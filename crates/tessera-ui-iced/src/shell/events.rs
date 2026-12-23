@@ -19,9 +19,6 @@ pub(super) fn subscription(state: &State) -> Subscription<Message> {
         }),
         iced::system::theme_changes().filter_map(theme_change),
         iced::event::listen_with(drag::pointer),
-        iced::event::listen_with(|event, _, window| {
-            crate::hud_draw::key(event).map(|key| Message::CardKey(window, key))
-        }),
         iced::event::listen_with(|event, status, window| {
             use iced::keyboard::{Event, Key, key::Named};
             if matches!(

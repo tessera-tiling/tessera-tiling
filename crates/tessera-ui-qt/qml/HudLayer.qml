@@ -14,7 +14,7 @@ HudWindow {
     layerRejectsKeyboard: LayerShell.Window.keyboardInteractivity === LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.scope: "tessera-hud"
     LayerShell.Window.layer: LayerShell.Window.LayerOverlay
-    LayerShell.Window.keyboardInteractivity: pointerMode === "button" ? LayerShell.Window.KeyboardInteractivityOnDemand : LayerShell.Window.KeyboardInteractivityNone
+    LayerShell.Window.keyboardInteractivity: LayerShell.Window.KeyboardInteractivityNone
     LayerShell.Window.anchors: LayerShell.Window.AnchorTop | LayerShell.Window.AnchorLeft
     LayerShell.Window.margins.left: placeLeft
     LayerShell.Window.margins.top: placeTop

@@ -174,7 +174,6 @@ impl HudSurface for RuntimeHud {
             Box::new(HudView {
                 labels: press.labels(&self.localizer),
                 speak: tree.root().live.is_some(),
-                focus: None,
                 press,
                 title,
                 detail,

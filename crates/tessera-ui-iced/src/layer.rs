@@ -35,7 +35,6 @@ const NAMESPACE: &str = "tessera-hud";
 #[derive(Clone, Debug)]
 enum Message {
     Press(window::Id, tessera_ui::hud::HudPress, usize),
-    CardKey(window::Id, hud_draw::CardInput),
     Sized(window::Id, iced::Size),
     Held(iced::keyboard::Modifiers),
     GuideKey(crate::shell::guide::GuideKey),
@@ -74,9 +73,6 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
         Subscription::batch([
             time::every(TICK).map(|_| Message::Tick),
             window::resize_events().map(|(id, size)| Message::Sized(id, size)),
-            iced::event::listen_with(|event, _, window| {
-                crate::hud_draw::key(event).map(|key| Message::CardKey(window, key))
-            }),
             iced::keyboard::listen().filter_map(|event| match event {
                 iced::keyboard::Event::ModifiersChanged(m) => Some(Message::Held(m)),
                 iced::keyboard::Event::KeyPressed {
@@ -129,16 +125,6 @@ fn overlay_settings() -> NewLayerShellSettings {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
-    if let Message::CardKey(window, input) = message {
-        if let Some(slot) = state
-            .windows
-            .get(&window)
-            .and_then(|id| state.slots.get_mut(id))
-        {
-            slot.view.input(window, input);
-        }
-        return Task::none();
-    }
     if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
             && press.activate_button(index)
@@ -257,7 +243,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             Queued::Pane(command) => eprintln!("{}", refused_pane(&command)),
             Queued::Action(window, request) if state.windows.contains_key(&window) => {
                 if let Some(slot) = state.slots.get_mut(&state.windows[&window]) {
-                    slot.view.request(window, request);
+                    slot.view.request(request);
                 }
             }
             Queued::Action(window, request) => {
@@ -291,7 +277,7 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
                 slot.shown = now;
                 return slot.size.map(|_| input_region(slot));
             }
-            let settings = card_settings(&view);
+            let settings = overlay_settings();
             let (window, task) = Message::layershell_open(settings);
             state.windows.insert(window, id);
             state.slots.insert(
@@ -319,14 +305,6 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
         // The layer surface places itself on its output; the core gives `Surface` no origin.
         HudCommand::PlaceWithin(..) => None,
     }
-}
-
-fn card_settings(view: &HudView) -> NewLayerShellSettings {
-    let mut settings = overlay_settings();
-    if view.press.enabled() {
-        settings.keyboard_interactivity = KeyboardInteractivity::OnDemand;
-    }
-    settings
 }
 
 fn pointer_rect(slot: &Slot) -> Option<Rect> {
@@ -461,7 +439,7 @@ mod tests {
             press,
             ..plain_card()
         };
-        let settings = card_settings(&view);
+        let settings = overlay_settings();
         let mut state = State::default();
         let _ = apply(&mut state, HudCommand::Show(7, Box::new(view)));
         let slot = state.slots.get_mut(&7).unwrap();
@@ -477,7 +455,6 @@ mod tests {
         HudView {
             labels: vec![],
             speak: true,
-            focus: None,
             reduced_motion: false,
             press: Default::default(),
             title: "Layout one".to_string(),

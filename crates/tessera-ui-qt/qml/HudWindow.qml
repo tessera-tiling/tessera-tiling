@@ -84,7 +84,7 @@ Window {
     readonly property bool rejectsKeyboard: layerRejectsKeyboard && (flags & Qt.WindowDoesNotAcceptFocus) !== 0
     readonly property bool acceptsPointer: (flags & Qt.WindowTransparentForInput) === 0
     property string pointerMode: ""
-    flags: (pointerMode === "button" ? 0 : Qt.WindowTransparentForInput) | Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | (pointerMode === "button" ? 0 : Qt.WindowDoesNotAcceptFocus)
+    flags: (pointerMode === "button" ? 0 : Qt.WindowTransparentForInput) | Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
     width: Math.ceil(card.width + 2 * shadowRoom)
     height: Math.ceil(card.height + 2 * shadowRoom)

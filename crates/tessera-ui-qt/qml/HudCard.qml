@@ -181,7 +181,7 @@ Kirigami.ShadowedRectangle {
                         required property int index
                         text: modelData
                         Accessible.name: modelData
-                        activeFocusOnTab: true
+                        focusPolicy: Qt.NoFocus
                         onClicked: card.activated(index)
                     }
                 }

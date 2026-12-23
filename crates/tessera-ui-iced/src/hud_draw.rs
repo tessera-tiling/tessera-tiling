@@ -112,16 +112,11 @@ pub(crate) fn card_element<M: Clone + 'static>(
         );
     }
     for (index, label) in view.labels.iter().enumerate() {
-        let style = if view.focus == Some(index) {
-            iced::widget::button::primary
-        } else {
-            iced::widget::button::secondary
-        };
         lines = lines.push(
             iced::widget::button(text(label.clone()).size(card.title_font_size))
                 .width(Length::Fill)
                 .height((card.title_font_size * 2 + 12) as f32)
-                .style(style)
+                .style(iced::widget::button::secondary)
                 .on_press(press(index)),
         );
     }
@@ -304,31 +299,6 @@ impl Tiles {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum CardInput {
-    Next(bool),
-    Press,
-    Focus(usize),
-    Click(usize),
-}
-
-pub(crate) fn key(event: iced::Event) -> Option<CardInput> {
-    use iced::keyboard::{Event, Key, key::Named};
-    let iced::Event::Keyboard(Event::KeyPressed {
-        key: Key::Named(key),
-        modifiers,
-        ..
-    }) = event
-    else {
-        return None;
-    };
-    match key {
-        Named::Tab => Some(CardInput::Next(modifiers.shift())),
-        Named::Space | Named::Enter => Some(CardInput::Press),
-        _ => None,
-    }
-}
-
 impl HudView {
     pub(crate) fn accessibility(&self) -> accesskit::TreeUpdate {
         use crate::a11y::ROOT;
@@ -343,7 +313,6 @@ impl HudView {
             let mut button = Node::new(Role::Button);
             button.set_label(label.clone());
             button.add_action(Action::Click);
-            button.add_action(Action::Focus);
             nodes.push((NodeId(index as u64 + 1), button));
         }
         root.set_children(nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>());
@@ -352,49 +321,17 @@ impl HudView {
             nodes,
             tree: Some(TreeInfo::new(ROOT)),
             tree_id: TreeId::ROOT,
-            focus: self.focus.map_or(ROOT, |i| NodeId(i as u64 + 1)),
+            focus: ROOT,
         }
     }
 
-    pub(crate) fn input(&mut self, window: iced::window::Id, input: CardInput) {
-        let count = self.labels.len();
-        if count == 0 {
-            return;
+    pub(crate) fn request(&self, request: accesskit::ActionRequest) {
+        if request.target_tree == accesskit::TreeId::ROOT
+            && request.action == accesskit::Action::Click
+            && let Some(index) = request.target_node.0.checked_sub(1)
+        {
+            self.press.activate_button(index as usize);
         }
-        match input {
-            CardInput::Next(back) => {
-                self.focus = Some(match self.focus {
-                    Some(i) if back => (i + count - 1) % count,
-                    Some(i) => (i + 1) % count,
-                    None if back => count - 1,
-                    None => 0,
-                })
-            }
-            CardInput::Focus(i) if i < count => self.focus = Some(i),
-            CardInput::Click(i) => {
-                self.press.activate_button(i);
-                return;
-            }
-            CardInput::Press => {
-                if let Some(i) = self.focus {
-                    self.press.activate_button(i);
-                }
-                return;
-            }
-            _ => return,
-        }
-        crate::a11y::adapter::update_focused(window, self.accessibility());
-    }
-    pub(crate) fn request(&mut self, window: iced::window::Id, request: accesskit::ActionRequest) {
-        let Some(index) = request.target_node.0.checked_sub(1) else {
-            return;
-        };
-        let input = match request.action {
-            accesskit::Action::Focus => CardInput::Focus(index as usize),
-            accesskit::Action::Click => CardInput::Click(index as usize),
-            _ => return,
-        };
-        self.input(window, input);
     }
 }
 
@@ -408,7 +345,6 @@ mod tests {
         HudView {
             labels: vec![],
             speak: true,
-            focus: None,
             reduced_motion: false,
             press: Default::default(),
             title: title.to_string(),

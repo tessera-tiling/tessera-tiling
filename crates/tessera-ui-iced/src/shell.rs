@@ -35,7 +35,6 @@ pub(crate) const TICK: Duration = Duration::from_millis(30);
 pub(crate) struct HudView {
     pub(crate) labels: Vec<String>,
     pub(crate) speak: bool,
-    pub(crate) focus: Option<usize>,
     pub(crate) reduced_motion: bool,
     pub(crate) press: tessera_ui::hud::HudPress,
     pub(crate) title: String,
@@ -106,7 +105,6 @@ pub(crate) enum Queued {
 #[derive(Clone, Debug)]
 enum Message {
     Press(window::Id, tessera_ui::hud::HudPress, usize),
-    CardKey(window::Id, hud_draw::CardInput),
     GuideKey(guide::GuideKey),
     PaneKey(window::Id, iced::keyboard::key::Named, bool),
     Focused(window::Id),
@@ -320,16 +318,6 @@ fn window_theme(state: &State, window: window::Id) -> Option<iced::Theme> {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
-    if let Message::CardKey(window, input) = message {
-        if let Some(slot) = state
-            .windows
-            .get(&window)
-            .and_then(|id| state.slots.get_mut(id))
-        {
-            slot.view.input(window, input);
-        }
-        return Task::none();
-    }
     if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
             && press.activate_button(index)
@@ -519,7 +507,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             }
             Queued::Action(window, request) if state.windows.contains_key(&window) => {
                 if let Some(slot) = state.slots.get_mut(&state.windows[&window]) {
-                    slot.view.request(window, request);
+                    slot.view.request(request);
                 }
             }
             Queued::Action(window, request) if request.action == accesskit::Action::Focus => {
