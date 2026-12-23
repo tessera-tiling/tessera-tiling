@@ -173,6 +173,32 @@ fn the_sync_folder_is_written_only_by_the_follower() {
 }
 
 #[test]
+fn sync_makes_the_path_of_a_received_name_in_one_place() {
+    let in_sync = |needle: &str| -> BTreeSet<String> {
+        let mut found = sites(needle);
+        found.retain(|site| site.starts_with("wiring/sync"));
+        found
+    };
+    // `file_in` refuses a name that leads out of its folder.
+    assert_eq!(
+        in_sync("write_atomic("),
+        set(&["wiring/sync/files.rs::write_in"])
+    );
+    assert_eq!(
+        in_sync("fs::remove_file("),
+        set(&["wiring/sync/files.rs::remove_in"])
+    );
+    for call in ["fs::write(", "fs::rename(", "fs::remove_dir", "fs::copy("] {
+        assert_eq!(in_sync(call), set(&[]), "{call}");
+    }
+    // The name of its own record.
+    assert_eq!(
+        in_sync("join(BASE_FILE)"),
+        set(&["wiring/sync.rs::recorded"])
+    );
+}
+
+#[test]
 fn the_exported_files_come_only_from_the_classification() {
     // `shared_keys` keeps the Shared keys; `cap_of` admits only classified paths.
     assert_eq!(
@@ -186,7 +212,11 @@ fn the_exported_files_come_only_from_the_classification() {
     );
     assert_eq!(
         sites("cap_of("),
-        set(&["wiring/sync/local.rs::local_sync_files"])
+        set(&[
+            "wiring/sync.rs::has_place",
+            "wiring/sync/import.rs::sync_candidate",
+            "wiring/sync/local.rs::local_sync_files",
+        ])
     );
     assert_eq!(
         sites("local_sync_files("),

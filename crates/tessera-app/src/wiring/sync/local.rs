@@ -99,15 +99,22 @@ impl App {
         ]
     }
 
-    /// Where the synced file `name` is on this machine, when it has the folder and can hold the
-    /// name.
-    pub(super) fn synced_path(&self, name: &str) -> Option<PathBuf> {
-        if !self.sync.link.as_ref()?.has_place(name) {
-            return None;
-        }
+    /// The folder of the synced file `name` on this machine, when it has one and can hold the name,
+    /// and the name in it.
+    fn synced_place<'a>(&self, name: &'a str) -> Option<(PathBuf, &'a str)> {
+        self.sync
+            .link
+            .as_ref()
+            .filter(|link| link.has_place(name))?;
         self.synced_folders()
             .into_iter()
-            .find_map(|(prefix, dir)| Some(dir?.join(name.strip_prefix(prefix)?)))
+            .find_map(|(prefix, dir)| Some((dir?, name.strip_prefix(prefix)?)))
+    }
+
+    /// Where the synced file `name` is on this machine, when it has a place.
+    pub(super) fn synced_path(&self, name: &str) -> Option<PathBuf> {
+        let (dir, name) = self.synced_place(name)?;
+        file_in(&dir, name)
     }
 
     /// Writes the synced file `name`, or removes it without a `text`. A machine without
@@ -118,15 +125,16 @@ impl App {
         name: &str,
         text: Option<&str>,
     ) -> Result<Option<PathBuf>, SyncError> {
-        let Some(file) = self.synced_path(name) else {
+        let Some((dir, name)) = self.synced_place(name) else {
             return Ok(None);
         };
+        let file = place(&dir, name)?;
         if is_there(&file) && !is_listed(&file).map_err(file_error(&file))? {
             return Ok(text.map(|_| file));
         }
         match text {
-            Some(text) => write_atomic(&file, text.as_bytes())?,
-            None => remove_file(&file)?,
+            Some(text) => write_in(&dir, name, text.as_bytes())?,
+            None => remove_in(&dir, name)?,
         }
         Ok(None)
     }
@@ -228,7 +236,9 @@ impl App {
             // unless the new name is synced too: then it was renamed.
             let listed: Vec<String> = files.texts.keys().map(|name| name.to_lowercase()).collect();
             for name in recorded() {
-                let path = dir.join(&name[prefix.len()..]);
+                let Some(path) = file_in(&dir, &name[prefix.len()..]) else {
+                    continue;
+                };
                 if !base.displaced.contains(name)
                     && !listed.contains(&name.to_lowercase())
                     && files.unread(name).is_none()
@@ -240,7 +250,7 @@ impl App {
             }
             let placed: Vec<_> = recorded()
                 .filter(|name| !base.displaced.contains(*name))
-                .map(|name| dir.join(&name[prefix.len()..]))
+                .filter_map(|name| file_in(&dir, &name[prefix.len()..]))
                 .collect();
             if base.restoring.contains(prefix)
                 || files.is_replaced(prefix, base) && !placed.iter().all(|path| is_there(path))

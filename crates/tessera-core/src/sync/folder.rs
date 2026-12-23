@@ -5,7 +5,8 @@
 //! after every other file, and never follows a symlink inside the folder.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 
 use super::snapshot::{MANIFEST_CAP, cap_of};
 
@@ -138,6 +139,14 @@ pub fn is_windows_name(path: &str) -> bool {
     );
     let is_refused = |c: char| c < ' ' || r#"<>:"\|?*"#.contains(c);
     !(is_port || is_device || name.contains(is_refused) || name.ends_with(['.', ' ']))
+}
+
+/// The file `name` right inside `dir`; `None` when this system would look anywhere else for it. Every
+/// path of a name that another computer chose comes from here.
+pub fn file_in(dir: &Path, name: &str) -> Option<PathBuf> {
+    let file = dir.join(name);
+    let is_inside = file.parent() == Some(dir) && file.file_name() == Some(OsStr::new(name));
+    (is_inside && has_place(name)).then_some(file)
 }
 
 /// File `path` of `machine` as the user finds it in the chosen folder.

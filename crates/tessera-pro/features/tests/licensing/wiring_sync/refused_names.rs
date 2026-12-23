@@ -137,8 +137,88 @@ mod beside_linux {
     }
 }
 
-/// The files of Windows itself: a snapshot whose names lead out of the folder, or into another file,
-/// changes no file but the ones of the scripts folder.
+const OTHER: &str = "0123456789abcdef0123456789abcdef";
+
+/// Writes a snapshot of a Linux computer: a changed setting, one script and `more` in its lists.
+fn plant(folder: &Path, shared: &str, more: impl FnOnce(&mut serde_json::Value)) {
+    let theirs = folder.join("Tessera/machines").join(OTHER);
+    std::fs::create_dir_all(theirs.join("layouts")).unwrap();
+    let shared = format!("window-margin-size: 13\n{shared}");
+    std::fs::write(theirs.join("shared.yml"), &shared).unwrap();
+    std::fs::write(theirs.join("layouts/plain.js"), THEIRS).unwrap();
+    let mut manifest = serde_json::json!({
+        "format": FORMAT, "machine": OTHER, "label": r"..\..\C:victim", "system": "Linux",
+        "generation": 50, "base": {}, "written_at_unix": 0, "open": [],
+        "files": {
+            "shared.yml": FileDigest::of(shared.as_bytes()),
+            "layouts/plain.js": FileDigest::of(THEIRS.as_bytes()),
+        },
+        "edits": { "window-margin-size": { OTHER: 50 }, "layouts/plain.js": { OTHER: 50 } },
+    });
+    more(&mut manifest);
+    std::fs::write(theirs.join("manifest.json"), manifest.to_string()).unwrap();
+}
+
+const THEIRS: &str = "export default 'theirs';";
+
+/// A shortcut key is free text. The conflict on it is one file of the conflicts folder, on every
+/// system, and the answer removes only that file.
+#[rstest::rstest]
+#[case::parent(r"select-x\..\..\victim-layout")]
+#[case::slashes("select-x/../../victim-layout")]
+#[case::stream("select-x:victim-layout")]
+fn a_key_with_a_path_in_it_is_one_file_of_the_conflicts_folder(
+    #[case] key: &str,
+    #[values(false, true)] conflict: bool,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut laptop = Machine::new(dir.path(), "laptop", "");
+    laptop.tick();
+    let sync = sync_dir(laptop.state.path());
+    let victim = sync.join("victim-layout.json");
+    std::fs::write(&victim, "mine").unwrap();
+    let shared = format!("'{key}': {{ mod: mod1, key: u }}\n");
+    plant(
+        dir.path(),
+        if conflict { &shared } else { "" },
+        |manifest| {
+            manifest["edits"][key] = serde_json::json!({ OTHER: 50 });
+            if conflict {
+                manifest["open"] = serde_json::json!([key]);
+            }
+        },
+    );
+
+    rounds(&mut [&mut laptop]);
+
+    let conflicts = || std::fs::read_dir(sync.join("conflicts")).unwrap().count();
+    assert_eq!(laptop.page_error(), None);
+    assert!(laptop.config_text().contains("window-margin-size: 13"));
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "mine");
+    assert_eq!(conflicts(), usize::from(conflict));
+    if conflict {
+        assert_eq!(laptop.conflicts()[0]["key"], key);
+        super::losses::resolve(&mut laptop, key, false);
+        assert_eq!(conflicts(), 0);
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "mine");
+    }
+    let mut left: Vec<_> = std::fs::read_dir(&sync)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    let own = [
+        "base",
+        "conflicts",
+        "machine-id",
+        "settings.json",
+        "victim-layout.json",
+    ];
+    assert_eq!(left, own);
+}
+
+/// The files of Windows itself: a snapshot whose names lead out of the folder, or into another
+/// file, changes no file but the ones of the scripts folder.
 #[cfg(windows)]
 #[rstest::rstest]
 #[case::drive("layouts/C:victim.js")]
@@ -146,7 +226,6 @@ mod beside_linux {
 #[case::stream("layouts/plain:victim.js")]
 #[case::parent(r"layouts/x\..\..\victim.js")]
 fn a_name_of_another_file_touches_no_file(#[case] name: &str, #[values(false, true)] listed: bool) {
-    let other = "0123456789abcdef0123456789abcdef";
     let dir = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();
     // `C:` names the current folder of that drive, so it must be the folder of this test.
@@ -154,56 +233,48 @@ fn a_name_of_another_file_touches_no_file(#[case] name: &str, #[values(false, tr
     std::env::set_current_dir(cwd.path()).unwrap();
     let mut laptop = Machine::new(dir.path(), "laptop", "");
     laptop.tick();
-    let mine = "export default 'mine';";
+    plant(dir.path(), "", |manifest| {
+        manifest["edits"][name] = serde_json::json!({ OTHER: 50 });
+        if listed {
+            manifest["files"][name] = serde_json::json!(FileDigest::of(THEIRS.as_bytes()));
+        }
+    });
+    // The text of the snapshot, so that a computer that looks there takes it for the script.
     let victims = [
         cwd.path().join("victim.js"),
         sync_dir(laptop.state.path()).join("victim.js.json"),
         dir.path()
             .join("Tessera/machines")
-            .join(other)
+            .join(OTHER)
             .join("victim.js"),
     ];
-    let theirs = dir.path().join("Tessera/machines").join(other);
-    std::fs::create_dir_all(theirs.join("layouts")).unwrap();
     for file in &victims {
-        std::fs::write(file, mine).unwrap();
+        std::fs::write(file, THEIRS).unwrap();
     }
-    std::fs::write(theirs.join("shared.yml"), "window-margin-size: 13\n").unwrap();
-    std::fs::write(theirs.join("layouts/plain.js"), mine).unwrap();
-    let mut files = serde_json::json!({
-        "shared.yml": FileDigest::of(b"window-margin-size: 13\n"),
-        "layouts/plain.js": FileDigest::of(mine.as_bytes()),
-    });
-    if listed {
-        files[name] = serde_json::json!(FileDigest::of(mine.as_bytes()));
-    }
-    let manifest = serde_json::json!({
-        "format": FORMAT, "machine": other, "label": "linux", "system": "Linux",
-        "generation": 50, "base": {}, "written_at_unix": 0, "files": files,
-        "edits": {
-            "window-margin-size": { other: 50 }, "layouts/plain.js": { other: 50 },
-            name: { other: 50 },
-        },
-    });
-    std::fs::write(theirs.join("manifest.json"), manifest.to_string()).unwrap();
 
+    rounds(&mut [&mut laptop]);
+    // Its removal on the other computer is not one of the file here.
+    plant(dir.path(), "", |manifest| {
+        manifest["generation"] = 60.into();
+        manifest["edits"][name] = serde_json::json!({ OTHER: 60 });
+    });
+    let error = laptop.page_error();
+    let taken = !(listed && name.contains('\\'));
+    // A path with `\` is no snapshot path on any system, so nothing of that snapshot is taken.
+    assert_eq!(laptop.text("layouts/plain.js").is_some(), taken);
+    if listed && taken {
+        let error = error.unwrap();
+        assert!(error.ends_with(name), "{error}");
+    }
     rounds(&mut [&mut laptop]);
 
     for file in &victims {
-        assert_eq!(std::fs::read_to_string(file).unwrap(), mine, "{file:?}");
+        let text = std::fs::read_to_string(file).ok();
+        assert_eq!(text.as_deref(), Some(THEIRS), "{file:?}");
     }
-    // A path with `\\` is no snapshot path on any system, so nothing of that snapshot is taken.
-    let taken = !(listed && name.contains('\\'));
-    assert_eq!(
-        laptop.config_text().contains("window-margin-size: 13"),
-        taken
-    );
-    assert_eq!(laptop.text("layouts/plain.js").is_some(), taken);
-    let scripts = laptop.file("layouts");
-    let scripts = std::fs::read_dir(scripts).map_or(0, |entries| entries.count());
-    assert_eq!(scripts, usize::from(taken));
-    if listed && taken {
-        let error = laptop.page_error().unwrap();
-        assert!(error.ends_with(name), "{error}");
-    }
+    assert!(laptop.config_text().contains("window-margin-size: 13"));
+    assert_eq!(laptop.page_error(), None);
+    let scripts = std::fs::read_dir(laptop.file("layouts")).unwrap();
+    let scripts: Vec<_> = scripts.map(|entry| entry.unwrap().file_name()).collect();
+    assert_eq!(scripts, ["plain.js"]);
 }

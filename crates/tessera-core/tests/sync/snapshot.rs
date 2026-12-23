@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::collections::BTreeMap;
+use std::path::Path;
 
-use tessera_core::sync::folder::is_windows_name;
+use tessera_core::sync::folder::{file_in, is_windows_name};
 use tessera_core::sync::snapshot::{
     FILE_CAP, FileDigest, MAX_FILES, MAX_GENERATION, Manifest, SHARED_CAP, SnapshotError,
     next_generation,
@@ -333,4 +334,33 @@ fn a_file_with_a_name_that_has_no_place_here_is_named_and_not_read() {
         manifest(listed).verify(read, is_windows_name, |_, _| false),
         Ok(vec!["layouts/a:b.js".to_owned()])
     );
+}
+
+#[test]
+fn a_file_of_a_folder_is_right_inside_it() {
+    let dir = Path::new("scripts");
+    assert_eq!(file_in(dir, "grid.js"), Some(dir.join("grid.js")));
+    for name in [
+        "",
+        ".",
+        "..",
+        "../grid.js",
+        "sub/grid.js",
+        "sub/../grid.js",
+        "/grid.js",
+        "grid.js/",
+    ] {
+        assert_eq!(file_in(dir, name), None, "{name}");
+    }
+    let on_windows = [
+        "C:grid.js",
+        "C:\\grid.js",
+        "grid:a.js",
+        "x\\..\\..\\grid.js",
+        "con.js",
+        "grid.js.",
+    ];
+    for name in on_windows {
+        assert_eq!(file_in(dir, name).is_none(), cfg!(windows), "{name}");
+    }
 }

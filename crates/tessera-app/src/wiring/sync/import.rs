@@ -362,7 +362,7 @@ impl App {
             let mut edits = remote.edits.get(&key).cloned().unwrap_or_default();
             let theirs = theirs.as_ref().and_then(to_json::<RawValue>);
             // The answer to this value is one to every computer that holds it.
-            if let Some(before) = read_json::<ConflictRecord>(&link.conflict_file(&key))
+            if let Some(before) = link.conflict(&key)
                 && before.remote == theirs
             {
                 include(&mut edits, &before.edits.unwrap_or_default());
@@ -385,7 +385,7 @@ impl App {
         }
         let settled = merged.settled.iter();
         for key in settled.filter(|key| !saved_since.contains(*key)) {
-            remove_file(&link.conflict_file(key))?;
+            link.forget_conflict(key)?;
             base.unsure.remove(key);
         }
         if let Some(computer) = self.sync.computers.get_mut(&manifest.machine) {
