@@ -4,7 +4,7 @@
 //! that names a node of the page, so a part it does not know shows here, whatever the page.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, PANEL, Probe, wait_until_still};
+use crate::support::fixtures::{OpenWindow, PANEL, wait_until_still};
 use tessera_ui::preferences::OpenWindows;
 use tessera_ui::preferences::navigation::SECTIONS;
 use tessera_ui::{Platform, SectionId};
