@@ -89,7 +89,9 @@ jobs:
 
       - name: Lint
         if: ${{ !cancelled() }}
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          python3 .github/scripts/lint-own-main.py linux --run
       # The lint build and the test build share no artifact, so the lint output is dead
       # weight: the hosted runner's disk ("No space left on device", run 48428168503) holds
       # the test build only.
@@ -171,7 +173,9 @@ jobs:
 
       - name: Lint
         if: ${{ !cancelled() }}
-        run: cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+        run: |
+          cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+          python3 .github/scripts/lint-own-main.py macos --run
 
       # The tests assert English messages: a runner locale must not pick another catalog.
       - name: Test (Tier 3)
@@ -222,7 +226,9 @@ jobs:
 
       - name: Lint
         if: ${{ !cancelled() }}
-        run: cargo clippy -p tessera-app -p tessera-backend-windows -p tessera-ui-platform-windows -p tessera-ui-windows --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+        run: |
+          cargo clippy -p tessera-app -p tessera-backend-windows -p tessera-ui-platform-windows -p tessera-ui-windows --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+          python .github/scripts/lint-own-main.py windows --run
 
       # The live Windows tests launch the freshly built tessera.exe, whose manifest
       # names the self-contained runtime: the provider only serves when the pinned
