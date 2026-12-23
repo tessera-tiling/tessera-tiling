@@ -17,18 +17,6 @@ pub mod agents;
 pub mod agents_pane;
 pub mod agents_state;
 pub mod pages;
-
-/// The pages of [`SECTIONS`].
-#[must_use]
-pub fn pages() -> Vec<Arc<dyn SectionContribution>> {
-    vec![
-        Arc::new(pro_state::ProSection),
-        Arc::new(sync_state::SyncSection),
-        Arc::new(agents_state::AgentsSection),
-        Arc::new(window_sessions_state::WindowSessionsSection),
-        Arc::new(profiles_state::ProfilesSection),
-    ]
-}
 pub mod pro;
 pub mod pro_state;
 pub mod profiles;
@@ -105,6 +93,18 @@ pub const ICONS: IconBundle = IconBundle {
         },
     ],
 };
+
+/// The pages of [`SECTIONS`].
+#[must_use]
+pub fn pages() -> Vec<Arc<dyn SectionContribution>> {
+    vec![
+        Arc::new(pro_state::ProSection),
+        Arc::new(sync_state::SyncSection),
+        Arc::new(agents_state::AgentsSection),
+        Arc::new(window_sessions_state::WindowSessionsSection),
+        Arc::new(profiles_state::ProfilesSection),
+    ]
+}
 
 /// The licence state the session left in `model` for the Pro pages; the unknown platform when
 /// it left none.
