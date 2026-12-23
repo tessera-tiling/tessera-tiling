@@ -219,4 +219,4 @@ pub fn is_builtin_name(connector: &str) -> bool {
 mod tests;
 
 #[cfg(test)]
-mod connector_tests;
+mod connectors;
