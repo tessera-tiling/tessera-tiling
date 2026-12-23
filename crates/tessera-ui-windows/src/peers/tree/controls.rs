@@ -255,7 +255,7 @@ impl Painter<'_, '_> {
         // The ink below is chosen against the accent in force, so the fill paints that accent.
         let button = if node.prominent && icon.is_none() {
             button
-                .background(brand_color(tessera_ui_platform_windows::system_accent()))
+                .background(brand_color(accent()))
                 .resource_overrides(accent_fill())
         } else if node.kind == NodeKind::Chip && !self.segmented.get() {
             // `.chip-btn`: a pill, its radius at most half the height of the button.
@@ -274,20 +274,14 @@ impl Painter<'_, '_> {
         match icon {
             // The prototype's flat icon button (`.btn.icon`): its symbol reads in the accent.
             Some(glyph) => button
-                .content(
-                    FontIcon::new()
-                        .glyph(glyph)
-                        .foreground(brand_color(tessera_ui_platform_windows::system_accent())),
-                )
+                .content(FontIcon::new().glyph(glyph).foreground(accent_ink()))
                 .into(),
             // The ink of the accent fill is chosen against the fill itself, so a call to
             // action like "New rule" keeps its 4.5:1 in any theme and with any accent.
             None => {
                 let text = TextBlock::new().text(self.text(node));
                 let text = if node.prominent {
-                    text.foreground(brand_color(on_accent_ink(
-                        tessera_ui_platform_windows::system_accent(),
-                    )))
+                    text.foreground(brand_color(on_accent()))
                 } else {
                     text
                 };

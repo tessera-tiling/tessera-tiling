@@ -2,7 +2,9 @@
 //! Colours, glyphs and pictures: how a node is painted from the core's drawn values.
 
 use super::*;
+use crate::platform::theme;
 use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::toolkit::names::ColorSpec;
 
 /// The Segoe Fluent Icons glyph of a button's symbol; a symbol with no glyph of its own has none.
 pub(super) fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
@@ -46,7 +48,7 @@ pub(super) fn fold_chevron_size() -> f64 {
 /// Whether the window paints dark: the scheme the user chose for the window, or the system's
 /// when the choice follows the system.
 pub(super) fn is_dark() -> bool {
-    match crate::platform::theme::current() {
+    match theme::current() {
         SchemeChoice::Dark => true,
         SchemeChoice::Light => false,
         SchemeChoice::System => {
@@ -76,7 +78,12 @@ pub(super) fn picked_fill(node: &TreeNode) -> Option<Color> {
     if node.state != NodeState::Checked(true) {
         return None;
     }
-    let bgr = Win32Translation::role(tint.color, is_dark());
+    // In a contrast theme the highlight stays a tint here: it marks the row, and the text on it
+    // is still the text of the window.
+    let bgr = theme::contrast().map_or_else(
+        || Win32Translation::role(tint.color, is_dark()),
+        |contrast| contrast.fill(ColorSpec::role(tint.color)),
+    );
     let alpha = (u32::from(tint.percent.min(100)) * 255 + 50) / 100;
     Some(Color::argb(
         alpha as u8,
@@ -89,7 +96,7 @@ pub(super) fn picked_fill(node: &TreeNode) -> Option<Color> {
 /// The underline a focused text box draws: the system accent, kept at 3:1 on the surface of the
 /// scheme in force (the stock one measured 2.74:1 under a dark dialog).
 pub(super) fn focus_underline() -> ResourceOverrides {
-    let accent = tessera_ui_platform_windows::system_accent();
+    let accent = accent();
     ResourceOverrides::new().set(
         "TextControlBorderBrushFocused",
         Color::rgb(accent.0, accent.1, accent.2),
@@ -100,7 +107,7 @@ pub(super) fn focus_underline() -> ResourceOverrides {
 /// in force, where the stock accent button paints the system accent. The rest fill is the
 /// button's own background, a local value that wins over the style's setter.
 pub(super) fn accent_fill() -> ResourceOverrides {
-    let accent = tessera_ui_platform_windows::system_accent();
+    let accent = accent();
     ResourceOverrides::new()
         .set(
             "AccentButtonBackgroundPointerOver",
@@ -116,9 +123,59 @@ pub(super) fn rgb(bgr: u32) -> Color {
     Color::rgb(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8)
 }
 
-/// The colour of a system role in the current theme.
+/// The colour of a text, a glyph or a line of `role` in the theme in force.
 pub(super) fn role(role: Role) -> Color {
-    rgb(Win32Translation::role(role, is_dark()))
+    ink(ColorSpec::role(role), is_dark())
+}
+
+/// The colour of a text, a glyph or a line drawn with `spec`: that of the contrast theme when one
+/// is on, else of the light or the dark table.
+pub(crate) fn ink(spec: ColorSpec, dark: bool) -> Color {
+    rgb(theme::contrast().map_or_else(
+        || Win32Translation::color(spec, dark),
+        |contrast| contrast.ink(spec.role),
+    ))
+}
+
+/// The colour of a surface painted with `spec`, as [`ink`] picks it.
+pub(super) fn fill(spec: ColorSpec, dark: bool) -> Color {
+    rgb(fill_bgr(spec, dark))
+}
+
+fn fill_bgr(spec: ColorSpec, dark: bool) -> u32 {
+    theme::contrast().map_or_else(
+        || Win32Translation::color(spec, dark),
+        |contrast| contrast.fill(spec),
+    )
+}
+
+/// The accent the window paints with: the highlight of a contrast theme, which also stands in for
+/// an accent the user chose here, else the accent in force.
+pub(crate) fn accent() -> tessera_ui::preview::PreviewColor {
+    theme::contrast().map_or_else(tessera_ui_platform_windows::system_accent, |contrast| {
+        preview(contrast.highlight)
+    })
+}
+
+/// The ink of a text or a glyph in the accent. A highlight is a ground, so in a contrast theme
+/// the ink is that of the window.
+pub(super) fn accent_ink() -> Color {
+    theme::contrast().map_or_else(
+        || brand_color(accent()),
+        |contrast| rgb(contrast.window_text),
+    )
+}
+
+/// The ink of the text on the accent.
+pub(super) fn on_accent() -> tessera_ui::preview::PreviewColor {
+    theme::contrast().map_or_else(
+        || on_accent_ink(accent()),
+        |contrast| preview(contrast.highlight_text),
+    )
+}
+
+const fn preview(bgr: u32) -> tessera_ui::preview::PreviewColor {
+    tessera_ui::preview::PreviewColor(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8)
 }
 
 pub(super) fn brand_color(color: tessera_ui::preview::PreviewColor) -> Color {
@@ -127,13 +184,13 @@ pub(super) fn brand_color(color: tessera_ui::preview::PreviewColor) -> Color {
 
 /// The layout mark in the title bar (`.brand-mark`): a layout glyph in the system accent, never
 /// the brand teal, so a change of the user's accent recolors it.
-pub(super) fn title_bar_mark(accent: tessera_ui::preview::PreviewColor) -> (&'static str, Color) {
-    ("\u{E80A}", brand_color(accent))
+pub(super) fn title_bar_mark(ink: Color) -> (&'static str, Color) {
+    ("\u{E80A}", ink)
 }
 
 /// The title bar's layout mark, drawn in the live system accent.
 pub(crate) fn title_bar_mark_icon() -> FontIcon {
-    let (glyph, ink) = title_bar_mark(tessera_ui_platform_windows::system_accent());
+    let (glyph, ink) = title_bar_mark(accent_ink());
     FontIcon::new()
         .glyph(glyph)
         .font_size(16.0)
@@ -151,7 +208,7 @@ pub(super) fn weight(weight: Weight) -> FontWeight {
 pub(super) fn verdict_fill(level: Level, dark: bool) -> u32 {
     let drawn = DrawnValues::for_design(Design::Windows);
     let scheme = if dark { drawn.dark } else { drawn.light };
-    Win32Translation::color(scheme.verdict_fill(level), dark)
+    fill_bgr(scheme.verdict_fill(level), dark)
 }
 
 /// What paints a pill: its drawn values, the width of its border and its fill, outline and
@@ -159,7 +216,7 @@ pub(super) fn verdict_fill(level: Level, dark: bool) -> u32 {
 /// border; the outlined pills (`.tag`, `.here`) take a border and no fill.
 pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
     let drawn = DrawnValues::for_design(Design::Windows);
-    let brand = brand_color(tessera_ui_platform_windows::system_accent());
+    let brand = accent_ink();
     let (values, outline, ink, fill) = match look {
         Look::Tag(TagTone::Muted) => (
             drawn.areas.tag,
@@ -193,6 +250,16 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
         }
         _ => (drawn.areas.here, brand, brand, None),
     };
+    if let Some(contrast) = theme::contrast() {
+        // The pill brings its ground: it also stands on a chosen entry, which has the highlight.
+        return TagPaint {
+            values,
+            border_width: values.border_width.max(1),
+            fill: Some(rgb(contrast.window)),
+            outline: rgb(contrast.window_text),
+            ink: rgb(contrast.window_text),
+        };
+    }
     TagPaint {
         values,
         border_width: if fill.is_some() {
@@ -235,9 +302,18 @@ pub(super) fn on_accent_ink(
     }
 }
 
+/// The scheme a picture is drawn in: that of the ground under it.
+pub(super) fn picture_scheme() -> ColorScheme {
+    match theme::contrast() {
+        Some(contrast) if contrast.is_dark() => ColorScheme::Dark,
+        Some(_) => ColorScheme::Light,
+        None => WindowsEnvironmentAppearance::default().color_scheme(),
+    }
+}
+
 pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<View> {
-    let drawn = DrawnValues::DEFAULT.with_accent(tessera_ui_platform_windows::system_accent());
-    let scheme = WindowsEnvironmentAppearance::default().color_scheme();
+    let drawn = DrawnValues::DEFAULT.with_accent(accent());
+    let scheme = picture_scheme();
     let mut badge = None;
     let (svg, width) = if let Some(frame) = &node.preview {
         let card = DesignValues::metric(Measure::AreaCardMinWidth).map(f64::from);
