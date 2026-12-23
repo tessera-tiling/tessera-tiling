@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use crate::common;
 // The tool registry: schemas, argument parsing and core-bound constants.
 

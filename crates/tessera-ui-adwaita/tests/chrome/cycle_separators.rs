@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The layout cycle of Layouts draws a separator between its rows (`.cycle-row { border-top }`,
 //! none over the first), in both looks, both widths and both appearances.
 use crate::appearance::{HEIGHT, WIDTHS, force_scheme};

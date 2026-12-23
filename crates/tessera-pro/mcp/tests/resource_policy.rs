@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use crate::common;
 // `resources/*` obey the allow-list and the read rate limiter exactly like
 // `tools/call`, and a refusal never carries the content it withholds.

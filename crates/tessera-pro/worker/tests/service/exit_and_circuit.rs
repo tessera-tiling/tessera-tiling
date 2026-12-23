@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Two recovery contracts of the real sidecar and its client:
 //! the sidecar exits on its own after reporting a deadline miss, and a script
 //! rejection resets the count of consecutive infrastructure failures.

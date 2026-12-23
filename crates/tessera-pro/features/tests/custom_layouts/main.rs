@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Custom layouts: the engine behind the custom-layout port and the session
 //! that drives it.
 

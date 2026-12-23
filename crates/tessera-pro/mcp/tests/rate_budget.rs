@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 // The listener-wide ceiling as the server shares it (the buckets themselves
 // are tested in `tessera-core`).
 

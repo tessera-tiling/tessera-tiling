@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Pro licence and its seats, configuration sync, and the features they gate.
 
 mod control_sync;

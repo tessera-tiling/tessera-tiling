@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Shared-service concurrency tests for the layout worker.
 //!
 //! Validates:

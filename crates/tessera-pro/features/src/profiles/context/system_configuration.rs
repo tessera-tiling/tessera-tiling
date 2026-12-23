@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The primary interface from the System Configuration dynamic store. A
 //! thread of its own runs the store's run loop source and re-reads the key on
 //! each change notification; it never polls. The SSID needs Location

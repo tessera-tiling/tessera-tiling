@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `tessera license`: the grammar, the file it writes and the status it prints.
 
 use std::io::Read;

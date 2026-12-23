@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The stdio bridge of `tessera mcp` over the daemon's Unix socket.
 //!
 //! Headless like the other subcommands: it never starts GTK. It refuses before

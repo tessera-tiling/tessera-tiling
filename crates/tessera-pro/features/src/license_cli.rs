@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `tessera license activate|status|deactivate|remove`: the Tessera Pro licence key, and
 //! the access the other commands resolve from it.
 //!

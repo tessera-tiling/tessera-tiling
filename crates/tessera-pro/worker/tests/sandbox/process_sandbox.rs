@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Tests for Linux process-level hardening of the layout worker.
 //!
 //! Covers:

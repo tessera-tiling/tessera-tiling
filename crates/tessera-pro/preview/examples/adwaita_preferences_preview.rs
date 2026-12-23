@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The libadwaita preferences preview with the Pro pages; a no-op off Linux.
 
 #[cfg(target_os = "linux")]

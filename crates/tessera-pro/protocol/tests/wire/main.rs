@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Wire contract of `tessera-protocol`, one test per (type, rule), grouped by subject.
 
 mod change;
