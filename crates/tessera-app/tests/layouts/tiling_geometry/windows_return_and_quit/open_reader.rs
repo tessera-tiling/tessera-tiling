@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Another program reads the files of Tessera on Windows, which then refuses to replace them.
-#![cfg(windows)]
-
+//! Another program reads the files of Tessera. Windows then refuses to replace them; the other
+//! systems replace an open file.
 use super::*;
 
 use std::io::{BufRead, BufReader, Write};
@@ -18,13 +17,22 @@ struct Reader(Child);
 
 impl Reader {
     fn open(path: &Path) -> Self {
-        let script = format!(
-            "$f = [IO.File]::Open('{}', 'Open', 'Read', 'Read'); 'ready'; \
-             [void][Console]::In.ReadLine(); Start-Sleep -Milliseconds 150; $f.Close()",
-            path.display()
-        );
-        let mut child = Program::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        let file = path.display();
+        let mut program = if cfg!(windows) {
+            let script = format!(
+                "$f = [IO.File]::Open('{file}', 'Open', 'Read', 'Read'); 'ready'; \
+                 [void][Console]::In.ReadLine(); Start-Sleep -Milliseconds 150; $f.Close()"
+            );
+            let mut shell = Program::new("powershell.exe");
+            shell.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+            shell
+        } else {
+            let script = format!("exec 3<'{file}'; echo ready; read -r line; sleep 0.15");
+            let mut shell = Program::new("sh");
+            shell.args(["-c", &script]);
+            shell
+        };
+        let mut child = program
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -65,11 +73,10 @@ fn quit_while_files_are_read(closes: bool) {
         });
         run(&mut f, &clock, 6);
         let _ = f.handle(Input::Action("arrangement-independent-per-output".into()));
-        assert_eq!(
-            [read(&places), read(&f.config)],
-            before,
-            "both saves are refused"
-        );
+        if cfg!(windows) {
+            let now = [read(&places), read(&f.config)];
+            assert_eq!(now, before, "both saves are refused");
+        }
         if closes {
             readers.iter_mut().for_each(Reader::close_soon);
         }
@@ -81,7 +88,7 @@ fn quit_while_files_are_read(closes: bool) {
     assert!(took < Duration::from_secs(4), "{took:?}");
     drop(readers);
     let after = [read(&places), read(&f.config)];
-    if closes {
+    if closes || !cfg!(windows) {
         let key = "independent-layouts-per-output: true";
         let kept = [after[0].contains("411"), after[1].contains(key)];
         assert_eq!(kept, [true; 2], "places and settings: {after:?}");
@@ -106,7 +113,7 @@ fn a_quit_keeps_the_last_change_when_another_program_soon_closes_the_files() {
 }
 
 #[test]
-fn a_quit_ends_and_keeps_the_old_files_when_another_program_reads_on() {
+fn a_quit_ends_and_leaves_whole_files_when_another_program_reads_on() {
     quit_while_files_are_read(false);
 }
 
@@ -161,16 +168,17 @@ fn a_save_waits_for_a_program_that_soon_closes_the_file() {
 }
 
 #[test]
-fn a_save_gives_up_on_a_program_that_reads_on_and_keeps_the_old_file() {
+fn a_save_beside_a_program_that_reads_on_leaves_one_whole_file() {
     for (name, save) in FILES {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(name);
         assert!(save(dir.path()), "{name}: the first save");
         let before = std::fs::read(&path).unwrap();
         let reader = Reader::open(&path);
-        assert!(!save(dir.path()), "{name}");
+        assert_eq!(save(dir.path()), !cfg!(windows), "{name}");
         drop(reader);
-        assert_eq!(std::fs::read(&path).unwrap(), before, "{name}");
+        let same = std::fs::read(&path).unwrap() == before;
+        assert_eq!(same, cfg!(windows), "{name}");
         let files = std::fs::read_dir(dir.path()).unwrap().count();
         assert_eq!(files, 1, "{name}: no temporary file stays");
     }
