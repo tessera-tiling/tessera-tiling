@@ -47,6 +47,8 @@ pub struct NoticesState {
     /// The toast on the window, with the number that keys it: each toast is a new node.
     floating: Option<(u64, Level, TextRef, bool)>,
     toasts: u64,
+    /// The failure band already speaks this toast, including the reason.
+    silent_toast: Option<u64>,
     /// Why the edit of each refused control is not applied, by the control id.
     pending: BTreeMap<tessera_i18n::Message, ChangeFailure>,
     /// The last refused change, sent again by the band's button.
@@ -85,6 +87,7 @@ impl NoticesState {
             permissions_page,
             floating: None,
             toasts: 0,
+            silent_toast: None,
             pending: BTreeMap::new(),
             retry: None,
             write_failures: Vec::new(),
@@ -174,6 +177,7 @@ impl NoticesState {
         });
         if news {
             self.float(Level::Failure, toast_id);
+            self.silent_toast = Some(self.toasts);
         } else if self.announcement.is_none() {
             self.announce(TextRef::new(toast_id));
         }
@@ -263,13 +267,17 @@ impl NoticesState {
     /// The toast on the window, a child of `window`; `None` when there is none.
     pub fn toast(&self) -> Option<TreeNode> {
         let (key, level, text, undo) = self.floating.as_ref()?;
-        Some(toast(
+        let mut notice = toast(
             &self.window,
             &key.to_string(),
             *level,
             text.clone(),
             undo.then(|| TextRef::new(tessera_i18n::ids::UI_TOAST_UNDO)),
-        ))
+        );
+        if self.silent_toast == Some(*key) {
+            notice.live = None;
+        }
+        Some(notice)
     }
 
     /// The failure band, a child of `content`, for a reader of its words; `None` while it has
