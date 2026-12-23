@@ -169,11 +169,13 @@ install -Dm644 crates/tessera-app/data/completions/tessera.fish \
     %{buildroot}%{_datadir}/fish/vendor_completions.d/tessera.fish
 # The About page opens %{_datadir}/licenses/tessera/THIRD_PARTY_LICENSES.txt: install it at that fixed
 # path (%%license alone follows the distribution's _docdir_fmt, e.g. tessera-0.1.0 on some builders).
-# crates/tessera-pro/packaging.env names the licence and notices of the official build; the core ships its own.
+# crates/tessera-pro/packaging.env names the licence of the official build; the core ships its own.
 TESSERA_OFFICIAL_LICENSE=LICENSE
 if [ -f crates/tessera-pro/packaging.env ]; then . ./crates/tessera-pro/packaging.env; fi
 install -Dm644 "${TESSERA_LICENSE_FILE:-$TESSERA_OFFICIAL_LICENSE}" %{buildroot}%{_datadir}/licenses/tessera/LICENSE
-install -Dm644 "THIRD_PARTY_LICENSES.txt" %{buildroot}%{_datadir}/licenses/tessera/THIRD_PARTY_LICENSES.txt
+while read -r name; do
+    install -m644 "$name" %{buildroot}%{_datadir}/licenses/tessera/
+done < .github/workflows/packages/notices.list
 install -Dm755 target/release/libtessera_ui_plugin_gtk.so %{buildroot}/usr/lib/tessera/libtessera_ui_plugin_gtk.so
 install -Dm755 target/release/libtessera_ui_plugin_qt.so %{buildroot}/usr/lib/tessera/libtessera_ui_plugin_qt.so
 # Deliberately no %%pre/%%post/%%preun/%%postun scriptlets: the user service is
@@ -184,8 +186,7 @@ install -Dm755 target/release/libtessera_ui_plugin_qt.so %{buildroot}/usr/lib/te
 %else
 %files
 %endif
-%license %{_datadir}/licenses/tessera/LICENSE
-%license %{_datadir}/licenses/tessera/THIRD_PARTY_LICENSES.txt
+%license %{_datadir}/licenses/tessera/*
 %{_bindir}/tessera
 %{_datadir}/applications/app.tesseratiling.Tessera.desktop
 %{_metainfodir}/app.tesseratiling.Tessera.metainfo.xml

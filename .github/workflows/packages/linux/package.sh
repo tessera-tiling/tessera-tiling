@@ -186,6 +186,10 @@ pacman)
     rm -rf "$out_dir"
     mkdir -p "$out_dir"
     cp "$work/arch/out"/tessera-*.pkg.tar.* "$out_dir"
+    for archive in "$out_dir"/tessera-tiling-[0-9]*.pkg.tar.*; do
+        bsdtar -xf "$archive" -C "$work" usr/share/licenses/tessera
+        bash "$script_dir/../release/check-notices.sh" "$work/usr/share/licenses/tessera"
+    done
     ;;
 esac
 rm -rf "$work"
