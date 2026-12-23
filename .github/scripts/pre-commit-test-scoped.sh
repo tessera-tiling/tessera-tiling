@@ -10,7 +10,7 @@ files=$(git diff --cached --name-only --diff-filter=ACM)
 if grep -qE '^(Cargo\.toml|Cargo\.lock)$' <<<"$files"; then
     exec cargo nextest run --profile tier3 --workspace --all-targets --locked
 fi
-pkgs=$(echo "$files" | grep -oE '^crates/[a-z0-9-]+' | sort -u | while read -r c; do printf -- '-p %s ' "$(basename "$c")"; done || true)
+pkgs=$(echo "$files" | grep -oE '^crates/(tessera-pro/tessera-)?[a-z0-9-]+' | sort -u | while read -r c; do printf -- '-p %s ' "$(basename "$c")"; done || true)
 if [ -z "$pkgs" ]; then
     # No crates touched (docs, config, scripts): nothing testable changed.
     exit 0

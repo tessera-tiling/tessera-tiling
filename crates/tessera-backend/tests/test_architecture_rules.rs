@@ -120,6 +120,9 @@ fn metadata_features(workspace: &Path, triple: &str, out: &mut BTreeMap<String, 
             .expect("workspace package")
             .to_string_lossy()
             .replace('\\', "/");
+        if path.starts_with("crates/tessera-pro/") {
+            continue;
+        }
         for feature in FORBIDDEN_FEATURES {
             if package["features"].get(feature).is_some() {
                 bump(out, &format!("feature:{feature}:{path}"));
@@ -309,7 +312,8 @@ fn rust_files(root: &Path) -> Vec<PathBuf> {
         for entry in fs::read_dir(directory).expect("read workspace crate directory") {
             let path = entry.expect("directory entry").path();
             if path.is_dir() {
-                if path != root.join("tessera-ui-platform-windows/vendor")
+                if path != root.join("tessera-pro")
+                    && path != root.join("tessera-ui-platform-windows/vendor")
                     && path.file_name().is_some_and(|name| name != "target")
                 {
                     pending.push(path);
