@@ -4,10 +4,11 @@
 //! A file Tessera cannot read (corrupt, too large, or from a newer version) is never
 //! overwritten; only a forced delete removes it.
 
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use tempfile::NamedTempFile;
 use tessera_core::saved_session::{SESSION_FORMAT_VERSION, SavedSession, SessionName};
 use thiserror::Error;
 
@@ -242,19 +243,32 @@ pub(crate) fn write_raw(path: &Path, raw: &Value, replace: bool) -> Result<(), S
     let failed = |source| io_error(path, source);
     let parent = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(parent).map_err(failed)?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(failed)?;
+    let mut temp = NamedTempFile::new_in(parent).map_err(failed)?;
     temp.write_all(&bytes).map_err(failed)?;
     temp.as_file().sync_all().map_err(failed)?;
     if replace {
         return crate::replace_file(temp, path).map_err(failed);
     }
-    match temp.persist_noclobber(path) {
-        Ok(_) => Ok(()),
-        Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+    match publish_new(temp, path, &bytes, |temp| {
+        temp.persist_noclobber(path)
+            .map(drop)
+            .map_err(|refused| refused.error)
+    }) {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
             Err(SessionFileError::Exists(path.to_owned()))
         }
-        Err(error) => Err(failed(error.error)),
+        published => published.map_err(failed),
     }
+}
+
+/// Gives the finished `temp` the name `path` with `publish`, only if nothing has that name.
+fn publish_new(
+    temp: NamedTempFile,
+    path: &Path,
+    bytes: &[u8],
+    publish: impl FnOnce(NamedTempFile) -> io::Result<()>,
+) -> io::Result<()> {
+    publish(temp)
 }
 
 pub(crate) fn io_error(path: &Path, source: std::io::Error) -> SessionFileError {
@@ -265,5 +279,29 @@ pub(crate) fn io_error(path: &Path, source: std::io::Error) -> SessionFileError 
             path: path.to_owned(),
             source,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_session_needs_no_exclusive_rename_and_no_hard_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("desk.json");
+        let save = |bytes: &[u8]| {
+            let temp = NamedTempFile::new_in(dir.path()).unwrap();
+            publish_new(temp, &path, bytes, |_| {
+                Err(io::ErrorKind::Unsupported.into())
+            })
+        };
+
+        save(b"first").unwrap();
+        let refused = save(b"second").unwrap_err();
+
+        assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&path).unwrap(), b"first");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }
