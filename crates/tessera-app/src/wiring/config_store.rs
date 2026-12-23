@@ -2,6 +2,7 @@
 //! The session's configuration: the file it reads and writes, the
 //! configuration in effect, and when the next write is due.
 
+use super::startup::first_start;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -75,7 +76,7 @@ impl ConfigStore {
         let (file_config, diagnostics, file_text) =
             load_or_default(&path, false, &std::thread::sleep)?;
         let mut config = file_config.clone();
-        if let Some(enabled) = super::startup::first_start::remembered(&path) {
+        if let Some(enabled) = first_start::fallback(&path) {
             config.tiling_enabled = enabled;
         }
         config.apply_overrides(overrides);
@@ -106,8 +107,8 @@ impl ConfigStore {
             load_or_default(&self.path, self.file_text.is_some(), &self.pause)?;
         self.file_config = file_config;
         self.config = self.layered(&self.file_config);
-        if self.tiling_override().is_none()
-            && let Some(enabled) = super::startup::first_start::remembered(&self.path)
+        if let Some(enabled) = first_start::fallback(&self.path)
+            && self.tiling_override().is_none()
         {
             self.config.tiling_enabled = enabled;
         }
@@ -188,6 +189,7 @@ impl ConfigStore {
         &mut self,
         changes: &BTreeMap<String, Option<RawValue>>,
     ) -> Result<(), ConfigError> {
+        let answer = first_start::fallback(&self.path);
         let document = apply_shared(&self.path, &self.file_config, changes)?;
         let request = SaveRequest::new(self.file_text.as_deref(), &self.flush_directory);
         let (text, unsynced) = match save_with(&self.path, &document, &request) {
@@ -204,6 +206,16 @@ impl ConfigStore {
             unsynced,
         });
         self.config = self.layered(&self.file_config);
+        // Sync rewrote the file without saving the local choice. Renew the
+        // record so the next load does not treat that write as a manual edit.
+        if let Some(enabled) = answer {
+            if let Err(error) = first_start::remember(&self.path, enabled) {
+                tracing::warn!(%error, "cannot renew first tiling decision");
+            }
+            if self.tiling_override().is_none() {
+                self.config.tiling_enabled = enabled;
+            }
+        }
         Ok(())
     }
 
@@ -305,6 +317,9 @@ impl ConfigStore {
         .save_observing(before_write)
         .map_err(|error| AppError::config_save(&error))?;
         self.adopt_saved(saved);
+        if self.tiling_override().is_none() && first_start::remembered(&self.path).is_some() {
+            first_start::answered(&self.path);
+        }
         Ok(())
     }
 
@@ -312,11 +327,6 @@ impl ConfigStore {
     fn adopt_saved(&mut self, saved: SavedSession) {
         self.last_write_failure = None;
         self.file_config = saved.document;
-        if self.tiling_override().is_none()
-            && super::startup::first_start::remembered(&self.path).is_some()
-        {
-            super::startup::first_start::answered(&self.path);
-        }
         if let Some(config) = saved.adopted {
             // shortcut: a profiled value the session changed is lost when an
             // outside edit is merged in the same save; keep it if users hit it.

@@ -56,6 +56,20 @@ pub(crate) fn remembered(file: &Path) -> Option<bool> {
     }
 }
 
+/// Only compare dates after a successful settings read. Equal timestamps
+/// cannot distinguish the original settings from a later rewrite.
+pub(crate) fn fallback(file: &Path) -> Option<bool> {
+    let enabled = remembered(file)?;
+    let modified = |path: &Path| path.metadata().and_then(|meta| meta.modified());
+    if let (Ok(settings), Ok(answer)) = (modified(file), modified(&file.with_file_name(PENDING)))
+        && settings > answer
+    {
+        answered(file);
+        return None;
+    }
+    Some(enabled)
+}
+
 pub(crate) fn remember(file: &Path, enabled: bool) -> std::io::Result<()> {
     use std::io::Write;
     let marker = file.with_file_name(PENDING);
