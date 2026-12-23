@@ -27,11 +27,14 @@ def btn(down): call(s, S, "NotifyPointerButton", GLib.Variant("(ib)", (272, down
 x = y = 0
 dragged = False
 def walk(tx, ty):
+    # The Shell stops the pointer at the right end of the top bar, so change the monitor below it.
+    for point in ((x, 540), (tx, 540), (tx, ty)): step(*point)
+    time.sleep(0.3)
+def step(tx, ty):
     global x, y
     while x != tx or y != ty:
         dx = max(-50, min(50, tx - x)); dy = max(-50, min(50, ty - y))
         rel(dx, dy); x += dx; y += dy
-    time.sleep(0.3)
 try:
     # To the origin, one axis at a time. Mutter keeps the pointer on its monitor when a move would
     # end outside all of them, so a move up and left stays at the top left corner of a second monitor.
