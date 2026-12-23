@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use crate::Hwnd;
-use crate::client::Win32Client;
+use crate::client::{Win32Client, WindowDesktop};
 use crate::error::Win32CallError;
 use crate::types::{
     DesktopGuid, MonitorInfoRecord, RawRect, ShowState, Win32WindowRecord, WinEvent,
@@ -182,14 +182,14 @@ impl Win32Client for FakeWin32Client {
         let elevated = self.elevated.lock().unwrap();
         let mut records: Vec<_> = windows
             .values()
-            .filter(|record| !elevated.contains(&record.hwnd))
+            .filter(|record| record.is_visible && !elevated.contains(&record.hwnd))
             .cloned()
             .collect();
         records.sort_by_key(|record| record.hwnd);
         Ok(records)
     }
 
-    fn window_desktops(&self) -> Result<Vec<(Hwnd, Option<DesktopGuid>)>, Win32CallError> {
+    fn window_desktops(&self) -> Result<Vec<WindowDesktop>, Win32CallError> {
         let windows = self.windows.lock().unwrap();
         let mut records: Vec<_> = windows.values().collect();
         records.sort_by_key(|record| record.hwnd);
@@ -201,7 +201,8 @@ impl Win32Client for FakeWin32Client {
         }
         let mut desktops: Vec<_> = records
             .into_iter()
-            .map(|r| (r.hwnd, r.desktop_id.known().copied().flatten()))
+            .filter(|r| !r.is_visible)
+            .map(|r| (r.hwnd, r.desktop_id))
             .collect();
         desktops.extend(
             self.cloaked_desktops
@@ -209,9 +210,15 @@ impl Win32Client for FakeWin32Client {
                 .unwrap()
                 .iter()
                 .enumerate()
-                .map(|(i, g)| (Hwnd::new(9000 + i as u64), Some(*g))),
+                .map(|(i, g)| (Hwnd::new(9000 + i as u64), Observed::Known(Some(*g)))),
         );
-        desktops.extend(self.hidden.lock().unwrap().iter().map(|&h| (h, None)));
+        desktops.extend(
+            self.hidden
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|&h| (h, Observed::Known(None))),
+        );
         Ok(desktops)
     }
 
