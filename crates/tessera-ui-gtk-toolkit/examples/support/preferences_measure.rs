@@ -4,6 +4,57 @@ use std::path::Path;
 use gtk4::gdk::prelude::PaintableExt;
 use gtk4::prelude::*;
 
+pub fn hud_count(name: &str) -> Option<bool> {
+    match name {
+        "10-aviso-na-tela-troca-de-layout" => Some(false),
+        "10-aviso-na-tela-com-contagem-de-janelas" => Some(true),
+        _ => None,
+    }
+}
+
+/// The notice is a separate native window, outside the preferences widget tree.
+pub fn dump_hud(
+    window: &gtk4::Window,
+    path: &Path,
+    count: bool,
+    design: tessera_ui::Design,
+    lang: &str,
+) {
+    use std::time::Duration;
+    use tessera_core::{geometry::Rect, layout::LayoutId};
+    use tessera_ui::{
+        HudSurface,
+        hud::{Hud, HudNotice},
+        toolkit::drawn::DrawnValues,
+    };
+    use tessera_ui_gtk_toolkit::GtkHud;
+
+    let app = window
+        .application()
+        .expect("the preview belongs to an application");
+    let localizer = tessera_i18n::Localizer::with_locale(lang);
+    let notice = HudNotice::layout_card(LayoutId::Tall, None, count.then_some(3), &localizer);
+    let hud = GtkHud::with_options(
+        &app,
+        DrawnValues::for_design(design),
+        Duration::from_secs(30),
+        &localizer,
+    );
+    hud.place_within(
+        Rect::new(0, 0, window.width() as u32, window.height() as u32).expect("nonempty preview"),
+    );
+    hud.show(&Hud::tree(&notice));
+    super::preferences_state_driver::settle_rounds(10, Duration::from_millis(50));
+    let card = hud.window();
+    let present = card.is_mapped() && card.width() > 0 && card.height() > 0;
+    std::fs::write(
+        path.with_extension("state.json"),
+        format!(r#"{{"present":{present}}}"#),
+    )
+    .expect("the notice measurement is written");
+    hud.destroy();
+}
+
 /// Writes live widget geometry, computed text color, and rendered surface/radius samples, with
 /// each widget's parent, mapped state, icon name, whether that icon loaded, and scroll offset.
 pub fn dump(root: &gtk4::Widget, path: &Path) {
@@ -420,8 +471,14 @@ mod tests {
 
     #[test]
     fn notice_states_request_the_right_card() {
-        assert_eq!(super::hud_count("10-aviso-na-tela-troca-de-layout"), Some(false));
-        assert_eq!(super::hud_count("10-aviso-na-tela-com-contagem-de-janelas"), Some(true));
+        assert_eq!(
+            super::hud_count("10-aviso-na-tela-troca-de-layout"),
+            Some(false)
+        );
+        assert_eq!(
+            super::hud_count("10-aviso-na-tela-com-contagem-de-janelas"),
+            Some(true)
+        );
         assert_eq!(super::hud_count("unknown"), None);
     }
 
