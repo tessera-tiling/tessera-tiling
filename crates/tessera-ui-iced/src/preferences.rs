@@ -109,6 +109,7 @@ pub(crate) struct Host {
     sheet_store: MirrorStore,
     sheet: tessera_ui::toolkit::realize::Realizer<IcedFactory>,
     sheet_shown: bool,
+    dialog_width: Option<u32>,
     inbox: Inbox,
     job: Option<IntegrationJob>,
 }
@@ -160,6 +161,7 @@ impl Host {
             )),
             sheet_store,
             sheet_shown: false,
+            dialog_width: None,
             inbox,
             job: None,
             session,
@@ -362,12 +364,15 @@ impl Host {
                     tree,
                     &self.drawn,
                     &self.session.spoken(),
+                    self.dialog_width
+                        .filter(|_| self.controller.question().is_some()),
                     self.size.1,
                 );
                 (self.services.paint_dialog)(Some(painted), dark);
                 self.sheet_shown = true;
             }
             None if self.sheet_shown => {
+                self.dialog_width = None;
                 self.sheet = tessera_ui::toolkit::realize::Realizer::new(IcedFactory::new(
                     self.sheet_store.clone(),
                 ));
@@ -402,6 +407,13 @@ impl Host {
                 .push_back(WindowInput::IntegrationEnded(result));
         }
         self.settle();
+    }
+
+    pub(crate) fn dialog_resized(&mut self, width: u32) {
+        if self.sheet_shown && width > 0 && self.dialog_width != Some(width) {
+            self.dialog_width = Some(width);
+            self.sync_sheet();
+        }
     }
 
     /// The reader closed the question's window (or the rule editor's): the question's cancel.
