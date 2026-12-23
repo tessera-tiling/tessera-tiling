@@ -135,7 +135,7 @@ Where a native control and a design mockup differ, the native control stays.
 
 ## Commits
 
-The working branch is `beta`. Conventional Commits, signed (`git commit -S`), staged by explicit path (`git add <path>`; never `git add -A`, `git add .` or `git commit -a`). If signing fails, stop and fix it; never disable it. The PR title follows the same format; open a pull request for review. Automated agents must not commit, push or sync without explicit authorization. Do not include credentials or `.env` files. Do not edit `CHANGELOG.md`: semantic-release writes it from the commit messages.
+Conventional Commits, signed (`git commit -S`), staged by explicit path (`git add <path>`; never `git add -A`, `git add .` or `git commit -a`). If signing fails, stop and fix it; never disable it. Work starts from `beta`: branch from it and open the pull request against it. A release is promoted by merging `beta` into `rc` and `rc` into `main`. The PR title follows the same format as a commit. Automated agents must not commit, push or sync without explicit authorization. Do not include credentials or `.env` files. Do not edit `CHANGELOG.md`: semantic-release writes it from the commit messages.
 
 ## Never
 

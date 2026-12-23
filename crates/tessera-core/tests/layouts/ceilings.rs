@@ -187,6 +187,7 @@ fn session_declared_maximum_applies_on_first_placement_and_clears_when_removed()
         workspaces: vec![],
         count_known: true,
         active_workspace: WorkspaceId::new(0),
+        outputs_on_every_workspace: Vec::new(),
         windows: vec![
             Window::new(w0, OutputId::new(1), WorkspaceId::new(0)),
             Window::new(w1, OutputId::new(1), WorkspaceId::new(0)),
@@ -357,6 +358,7 @@ fn two_window_session() -> (tessera_core::model::Session, WindowId, WindowId) {
         workspaces: vec![],
         count_known: true,
         active_workspace: WorkspaceId::new(0),
+        outputs_on_every_workspace: Vec::new(),
         windows: vec![
             Window::new(w0, OutputId::new(1), WorkspaceId::new(0)),
             Window::new(w1, OutputId::new(1), WorkspaceId::new(0)),

@@ -32,6 +32,7 @@ impl App {
                 .collect(),
             edits: Some(base.edits.clone()),
             before_update: base.before_update.clone(),
+            open: link.conflicts().into_iter().map(|c| c.key).collect(),
         };
         let bytes = base
             .files

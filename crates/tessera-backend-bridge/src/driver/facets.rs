@@ -260,6 +260,10 @@ impl<P: CompositorPlatform> OutputGeometry for BridgeSessionDriver<P> {
         self.platform.scale(output)
     }
 
+    fn spans_workspaces(&self, output: OutputId) -> bool {
+        self.platform.spans_workspaces(output)
+    }
+
     fn rotation(&self, output: OutputId) -> Result<Rotation, BackendError> {
         self.platform.rotation(output)
     }

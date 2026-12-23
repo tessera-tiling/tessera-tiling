@@ -78,6 +78,9 @@ pub struct Manifest {
     /// an edit up to it. Empty when no computer it comes from had an older version.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub before_update: Clock,
+    /// The entries with a conflict that the user did not answer on the writer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub open: Vec<String>,
 }
 
 /// Why a snapshot cannot be imported. Every variant but

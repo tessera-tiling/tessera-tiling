@@ -207,10 +207,14 @@ impl App {
         // A successful pick also replaces a different choice remembered only in the file.
         // A refused command must leave the running script and the file alone.
         if clears_custom {
-            self.clear_custom_layout(target);
+            // A layout for a workspace replaces the choice of each output it reaches in the core.
+            if footprint.clears_custom_layout == ClearsCustom::Always {
+                self.clear_custom_layout(target);
+            }
             workspaces.insert(self.state.workspace);
         }
-        if clears_custom || (changed.layouts && workspaces.contains(&self.state.workspace)) {
+        // A monitor may show the layout of another workspace than the active one.
+        if clears_custom || changed.layouts {
             self.persist_output_layouts();
         }
         if clears_custom && footprint.clears_custom_layout == ClearsCustom::Always {

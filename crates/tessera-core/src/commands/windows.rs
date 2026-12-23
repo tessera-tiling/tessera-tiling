@@ -27,7 +27,7 @@ pub(super) fn add_window(
         {
             state
                 .areas
-                .entry((window_workspace, output))
+                .entry(state.area_key(window_workspace, output))
                 .or_default()
                 .previous_main = Some(*main);
         }
@@ -37,14 +37,14 @@ pub(super) fn add_window(
     }
     state
         .areas
-        .entry((window_workspace, output))
+        .entry(state.area_key(window_workspace, output))
         .or_default()
         .rank = rank;
     state.windows.insert(window_id, window);
     if eligible && participates {
         state
             .areas
-            .entry((window_workspace, output))
+            .entry(state.area_key(window_workspace, output))
             .or_default()
             .bsp
             .get_or_insert_with(Default::default)

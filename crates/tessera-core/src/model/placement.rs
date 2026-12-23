@@ -121,7 +121,7 @@ impl Session {
         if let Some(slots) = weight_slot_count(layout, tiles.len()) {
             let weights = self
                 .areas
-                .get(&(self.workspace, output))
+                .get(&self.area_key(self.workspace, output))
                 .and_then(|area| area.weights.get(&layout))
                 .filter(|weights| weights.len() == slots)
                 .map_or(&[][..], Vec::as_slice);
@@ -184,7 +184,7 @@ impl Session {
     pub(super) fn reconciled_bsp_tree(&self, output: OutputId, tiles: &[WindowTile]) -> BspTree {
         let mut tree = self
             .areas
-            .get(&(self.workspace, output))
+            .get(&self.area_key(self.workspace, output))
             .and_then(|area| area.bsp.clone())
             .unwrap_or_default();
         let eligible: Vec<WindowId> = tiles.iter().map(|tile| tile.window).collect();
@@ -276,7 +276,10 @@ impl Session {
                 continue;
             }
             let tree = self.reconciled_bsp_tree(output, &self.tiles_for_output(output));
-            self.areas.entry((self.workspace, output)).or_default().bsp = Some(tree);
+            self.areas
+                .entry(self.area_key(self.workspace, output))
+                .or_default()
+                .bsp = Some(tree);
         }
     }
 

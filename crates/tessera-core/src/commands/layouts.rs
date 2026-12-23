@@ -64,13 +64,14 @@ pub(super) fn switch_layout(
     let scope = state.resolve_scope(target)?;
     let output = scope.slot.output;
     let previous = state.slot_mut(output).clone();
+    let workspace = state.live_workspace(output);
     state.remember_layout(RememberedLayout {
-        workspace: state.workspace,
+        workspace,
         output,
         layout: previous.layout(),
         options: previous.options,
     });
-    let restored = state.remembered_options(state.workspace, output, layout);
+    let restored = state.remembered_options(workspace, output, layout);
     let options = restored.unwrap_or(LayoutOptions {
         main_pane_ratio: LayoutOptions::default().main_pane_ratio,
         ..previous.options
@@ -269,7 +270,10 @@ pub(super) fn equalize_splits(
         })?;
         if let Target::InScope(outputs) = &target {
             for output in outputs {
-                if let Some(area) = state.areas.get_mut(&(state.workspace, *output)) {
+                if let Some(area) = state
+                    .areas
+                    .get_mut(&state.area_key(state.workspace, *output))
+                {
                     area.weights.clear();
                     if let Some(tree) = area.bsp.as_mut() {
                         tree.equalize();
@@ -297,7 +301,7 @@ pub(super) fn flip_bsp_split(
     rearrange(state, Some(output), |state| {
         let tree = state
             .areas
-            .get_mut(&(state.workspace, output))
+            .get_mut(&state.area_key(state.workspace, output))
             .and_then(|area| area.bsp.as_mut());
         let flipped = tree.is_some_and(|tree| {
             let split = tree.splits_above(window).first().copied();

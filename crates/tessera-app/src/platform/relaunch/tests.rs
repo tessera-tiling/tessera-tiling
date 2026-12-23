@@ -162,3 +162,9 @@ fn unpackaged_gui_follows_the_console_name() {
         Path::new("build/example-gui.exe")
     );
 }
+
+#[test]
+fn a_gui_name_in_capitals_is_the_gui() {
+    let current = Path::new("build/TESSERA-GUI.EXE");
+    assert_eq!(gui_executable_beside(current), current);
+}

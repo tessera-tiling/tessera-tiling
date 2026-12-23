@@ -166,7 +166,10 @@ impl Session {
             moved = true;
         }
         if moved {
-            self.areas.entry((self.workspace, output)).or_default().bsp = Some(tree);
+            self.areas
+                .entry(self.area_key(self.workspace, output))
+                .or_default()
+                .bsp = Some(tree);
         }
         moved
     }
@@ -198,7 +201,7 @@ impl Session {
         let options = self.effective(Some(output)).options;
         let stored = self
             .areas
-            .get(&(self.workspace, output))
+            .get(&self.area_key(self.workspace, output))
             .and_then(|area| area.weights.get(&layout))
             .filter(|w| w.len() == slots);
         let current_weights = stored.map_or_else(
@@ -258,7 +261,7 @@ impl Session {
         }
         if moved {
             self.areas
-                .entry((self.workspace, output))
+                .entry(self.area_key(self.workspace, output))
                 .or_default()
                 .weights
                 .insert(layout, weights);

@@ -29,4 +29,3 @@ __pycache__/
 
 # cargo-mutants output (mise run mutants).
 /mutants.out*/
-/pro/target/
