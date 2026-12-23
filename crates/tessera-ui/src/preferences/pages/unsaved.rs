@@ -115,7 +115,7 @@ impl UnsavedInputs {
     }
 
     /// Whether `node` held an input, which is gone now.
-    pub(super) fn remove(&mut self, node: &NodeId) -> bool {
+    pub fn remove(&mut self, node: &NodeId) -> bool {
         let held = self.0.len();
         self.0.retain(|(id, _)| id != node);
         self.0.len() < held
@@ -127,12 +127,14 @@ impl UnsavedInputs {
     }
 
     /// Whether the control `node` shows the input it was given.
-    pub(super) fn shown(&self, node: &NodeId) -> bool {
+    #[must_use]
+    pub fn shown(&self, node: &NodeId) -> bool {
         self.get(node).is_some_and(Unsaved::shown)
     }
 
     /// The control whose value the session could not write and `change` asks for again.
-    pub(super) fn retried(&self, change: &PreferencesChange) -> Option<NodeId> {
+    #[must_use]
+    pub fn retried(&self, change: &PreferencesChange) -> Option<NodeId> {
         self.0
             .iter()
             .find(|(_, kept)| kept.failed.as_ref() == Some(change))
