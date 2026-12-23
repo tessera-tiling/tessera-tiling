@@ -427,10 +427,17 @@ impl App {
             } else {
                 self.unmanaged_apps()
             };
+            let batch = std::cell::OnceCell::new();
             for app in missing {
                 let has_window = windows
                     .iter()
                     .any(|window| window.identity.get_field(app.field) == Some(app.value.as_str()));
+                let launcher = || {
+                    batch
+                        .get_or_init(|| restore.launcher.batch())
+                        .as_deref()
+                        .unwrap_or(restore.launcher.as_ref())
+                };
                 let launched = if !has_window
                     && unmanaged
                         .as_ref()
@@ -444,10 +451,10 @@ impl App {
                     Err(RestoreOutcome::Failed {
                         error: error.message_id().as_str().to_owned(),
                     })
-                } else if let Resolution::Launchable(handle) = restore.launcher.resolve(&app) {
+                } else if let Resolution::Launchable(handle) = launcher().resolve(&app) {
                     attempts
                         .entry(handle)
-                        .or_insert_with_key(|handle| restore.launcher.launch(handle))
+                        .or_insert_with_key(|handle| launcher().launch(handle))
                         .clone()
                         .map_err(|error| match error {
                             LaunchError::NotFound | LaunchError::Unsupported => {

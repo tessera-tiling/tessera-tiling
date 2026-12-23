@@ -26,7 +26,20 @@ pub struct Installed {
     pub id: String,
     pub program: String,
 }
+type Activate<'a> = Box<dyn Fn(&str) -> Result<(), LaunchError> + 'a>;
+
+pub struct Catalog<'a> {
+    entries: Vec<Installed>,
+    activate: Activate<'a>,
+}
+
 pub trait Applications {
+    fn catalog(&self) -> Catalog<'_> {
+        Catalog {
+            entries: self.entries(),
+            activate: Box::new(|id| self.activate(id)),
+        }
+    }
     fn entries(&self) -> Vec<Installed>;
     /// # Errors
     /// The entry disappeared or Windows refused activation.
@@ -47,32 +60,11 @@ impl<A: Applications> Launcher for WindowsLauncher<A> {
         pid.and_then(packaged_id)
             .or_else(|| (!executable.is_empty()).then(|| executable.to_owned()))
     }
+    fn batch(&self) -> Option<Box<dyn Launcher + '_>> {
+        Some(Box::new(self.0.catalog()))
+    }
     fn resolve(&self, app: &AppKey) -> Resolution {
-        if app.field != IdentityField::AppUserModelId
-            || app.value.trim().is_empty()
-            || own(&app.value)
-        {
-            return Resolution::NotFound;
-        }
-        let mut ids = self
-            .0
-            .entries()
-            .into_iter()
-            .filter(|e| {
-                !e.id.is_empty()
-                    && !own(&e.id)
-                    && !own(&e.program)
-                    && (e.id.eq_ignore_ascii_case(&app.value)
-                        || e.program.eq_ignore_ascii_case(&app.value))
-            })
-            .map(|e| e.id);
-        let Some(id) = ids.next() else {
-            return Resolution::NotFound;
-        };
-        if ids.any(|other| other != id) {
-            return Resolution::NotFound;
-        }
-        Resolution::Launchable(LaunchHandle::Activate(id))
+        resolve(&self.0.entries(), app)
     }
     fn launch(&self, handle: &LaunchHandle) -> Result<(), LaunchError> {
         let LaunchHandle::Activate(id) = handle else {
@@ -83,6 +75,45 @@ impl<A: Applications> Launcher for WindowsLauncher<A> {
         }
         self.0.activate(id)
     }
+}
+
+impl Launcher for Catalog<'_> {
+    fn resolve(&self, app: &AppKey) -> Resolution {
+        resolve(&self.entries, app)
+    }
+    fn launch(&self, handle: &LaunchHandle) -> Result<(), LaunchError> {
+        let LaunchHandle::Activate(id) = handle else {
+            return Err(LaunchError::Unsupported);
+        };
+        if id.is_empty() || own(id) {
+            return Err(LaunchError::NotFound);
+        }
+        (self.activate)(id)
+    }
+}
+
+fn resolve(entries: &[Installed], app: &AppKey) -> Resolution {
+    if app.field != IdentityField::AppUserModelId || app.value.trim().is_empty() || own(&app.value)
+    {
+        return Resolution::NotFound;
+    }
+    let mut ids = entries
+        .iter()
+        .filter(|e| {
+            !e.id.is_empty()
+                && !own(&e.id)
+                && !own(&e.program)
+                && (e.id.eq_ignore_ascii_case(&app.value)
+                    || e.program.eq_ignore_ascii_case(&app.value))
+        })
+        .map(|e| &e.id);
+    let Some(id) = ids.next() else {
+        return Resolution::NotFound;
+    };
+    if ids.any(|other| other != id) {
+        return Resolution::NotFound;
+    }
+    Resolution::Launchable(LaunchHandle::Activate(id.clone()))
 }
 fn packaged_id(pid: u32) -> Option<String> {
     let mut buffer = [0u16; 256];
@@ -148,43 +179,58 @@ fn visit(mut on_item: impl FnMut(Installed, &IShellItem) -> bool) -> ::windows::
         Ok(())
     }
 }
+struct ItemId(*mut ::windows::Win32::UI::Shell::Common::ITEMIDLIST);
+impl Drop for ItemId {
+    fn drop(&mut self) {
+        // SAFETY: this snapshot owns the allocation from SHGetIDListFromObject.
+        unsafe { CoTaskMemFree(Some(self.0.cast())) }
+    }
+}
+
 impl Applications for System {
-    fn entries(&self) -> Vec<Installed> {
-        let mut rows = Vec::new();
-        if visit(|entry, _| {
-            rows.push(entry);
+    fn catalog(&self) -> Catalog<'_> {
+        let mut entries = Vec::new();
+        let mut targets = std::collections::HashMap::new();
+        if visit(|entry, item| {
+            if !own(&entry.program) && !own(&entry.id) {
+                // SAFETY: item is live in the enumeration apartment. Only its owned ID leaves.
+                if let Ok(pidl) = unsafe { SHGetIDListFromObject(item) } {
+                    targets.entry(entry.id.clone()).or_insert(ItemId(pidl));
+                }
+            }
+            entries.push(entry);
             false
         })
         .is_err()
         {
-            rows.clear();
+            entries.clear();
+            targets.clear();
         }
-        rows
+        Catalog {
+            entries,
+            activate: Box::new(move |id| {
+                let pidl = targets.get(id).ok_or(LaunchError::NotFound)?;
+                // SAFETY: the snapshot keeps the enumerated ID alive through the shell request.
+                unsafe {
+                    let _guard = Apartment(CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok());
+                    let mut request = SHELLEXECUTEINFOW {
+                        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+                        fMask: SEE_MASK_IDLIST | SEE_MASK_FLAG_NO_UI,
+                        lpIDList: pidl.0.cast(),
+                        nShow: 1,
+                        ..Default::default()
+                    };
+                    ShellExecuteExW(&mut request)
+                        .map_err(|_| LaunchError::Failed(std::io::ErrorKind::Other))
+                }
+            }),
+        }
+    }
+
+    fn entries(&self) -> Vec<Installed> {
+        self.catalog().entries
     }
     fn activate(&self, id: &str) -> Result<(), LaunchError> {
-        let mut result = Err(LaunchError::NotFound);
-        let _ = visit(|entry, item| {
-            if entry.id != id || own(&entry.program) || own(id) {
-                return false;
-            }
-            // SAFETY: only the system's item list is passed, with no file, parameters or command.
-            unsafe {
-                let Ok(pidl) = SHGetIDListFromObject(item) else {
-                    return true;
-                };
-                let mut request = SHELLEXECUTEINFOW {
-                    cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
-                    fMask: SEE_MASK_IDLIST | SEE_MASK_FLAG_NO_UI,
-                    lpIDList: pidl.cast(),
-                    nShow: 1,
-                    ..Default::default()
-                };
-                result = ShellExecuteExW(&mut request)
-                    .map_err(|_| LaunchError::Failed(std::io::ErrorKind::Other));
-                CoTaskMemFree(Some(pidl.cast()));
-            }
-            true
-        });
-        result
+        (self.catalog().activate)(id)
     }
 }
