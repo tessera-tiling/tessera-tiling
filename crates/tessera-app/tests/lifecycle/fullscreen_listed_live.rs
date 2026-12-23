@@ -4,7 +4,6 @@
 //! Mutter (GNOME) through their compositor bridge, Win32 on Windows. The X11 case lives in
 //! `smoke_xfwm4/open_windows_x11_live.rs`.
 
-use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use tessera_app::wiring::{App, Input, open_windows_model};
@@ -12,14 +11,6 @@ use tessera_ui::preferences::{OpenWindows, PlacementState};
 
 const DEADLINE: Duration = Duration::from_secs(30);
 const TITLE: &str = "tessera-fullscreen-probe";
-
-struct Client(Child);
-impl Drop for Client {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
 
 /// On a GNOME Shell session the extension serves only listed executables: list this test binary.
 #[cfg(target_os = "linux")]
@@ -56,61 +47,6 @@ fn wait_for_session(_app: &App, wait: Duration) {
     std::thread::park_timeout(wait);
 }
 
-/// A GTK window that asks the compositor for full screen, as F11 of an application does.
-#[cfg(target_os = "linux")]
-fn spawn_fullscreen(dir: &std::path::Path) -> Client {
-    let script = dir.join("fullscreen.py");
-    std::fs::write(
-        &script,
-        r#"import sys, gi
-try:
-    gi.require_version("Gtk", "4.0")
-except ValueError:
-    gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk
-def activate(app):
-    win = Gtk.ApplicationWindow(application=app, title=sys.argv[1])
-    win.set_default_size(500, 400)
-    win.fullscreen()
-    win.present()
-app = Gtk.Application(application_id="app.tesseratiling.FullscreenProbe")
-app.connect("activate", activate)
-app.run([])
-"#,
-    )
-    .expect("client script");
-    Client(
-        Command::new("python3")
-            .arg(&script)
-            .arg(TITLE)
-            // The GL renderer may never map a window on a VM's virtual GPU.
-            .env("GSK_RENDERER", "cairo")
-            .stdout(Stdio::null())
-            .stderr(Stdio::from(
-                std::fs::File::create(dir.join("client.stderr.log")).expect("stderr log"),
-            ))
-            .spawn()
-            .expect("python3 with GObject introspection"),
-    )
-}
-
-/// A borderless window that covers its monitor, as a Win32 application's full screen is.
-#[cfg(windows)]
-fn spawn_fullscreen(_dir: &std::path::Path) -> Client {
-    let script = format!(
-        "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; \
-         $f.Text = '{TITLE}'; $f.FormBorderStyle = 'None'; $f.WindowState = 'Maximized'; \
-         [System.Windows.Forms.Application]::Run($f)"
-    );
-    Client(
-        Command::new("powershell.exe")
-            .args(["-NoProfile", "-Command", &script])
-            .stdout(Stdio::null())
-            .spawn()
-            .expect("powershell.exe"),
-    )
-}
-
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_window_in_system_full_screen_is_listed_full_screen_live() {
@@ -126,7 +62,7 @@ fn a_window_in_system_full_screen_is_listed_full_screen_live() {
     let (mut session, _) =
         App::load_with_registry(config, "en", &registry).expect("the live session loads");
 
-    let mut client = spawn_fullscreen(dir.path());
+    let mut client = super::live_client::spawn(dir.path(), TITLE, true);
 
     let deadline = Instant::now() + DEADLINE;
     let (state, rows) = loop {

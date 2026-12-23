@@ -1,31 +1,75 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Run only on an isolated desktop with two normal test windows.
+//! Run only on an isolated desktop where every window may move.
 
 use std::time::{Duration, Instant};
 use tessera_app::wiring::{App, Input};
 
+#[cfg(target_os = "macos")]
+const CONSENT: &str = "TESSERA_PRIVATE_DESKTOP";
+#[cfg(not(target_os = "macos"))]
+const CONSENT: &str = "TESSERA_DISPOSABLE_DESKTOP";
+
+fn require_desktop(value: Option<&str>) -> Result<(), String> {
+    if value == Some("1") {
+        Ok(())
+    } else {
+        Err(format!(
+            "UNRUN: requires {CONSENT}=1 on an isolated desktop"
+        ))
+    }
+}
+
 #[test]
 #[ignore = "private desktop with two test windows, Smoke identity on macOS"]
 fn broken_configuration_live() {
-    assert_eq!(std::env::var("TESSERA_PRIVATE_DESKTOP").as_deref(), Ok("1"));
+    require_desktop(std::env::var(CONSENT).ok().as_deref())
+        .unwrap_or_else(|reason| panic!("{reason}"));
     tessera_app_test_support::test_env::admit_live_peer();
-    let registry = tessera_app::platform::backend_registry().unwrap();
+    tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
+        .expect("UNRUN: desktop integrations");
+    tessera_app::platform::wait_for_integrations();
+    let registry = tessera_app::platform::backend_registry().expect("UNRUN: session backend");
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
     let bad = b"layouts: [tall]\nwindow-max-count: ]";
     std::fs::write(&path, bad).unwrap();
-    let (mut app, _) = App::load_with_registry(path.clone(), "en", &registry).unwrap();
+    let titles = ["left", "right"].map(|side| format!("paused-{}-{side}", std::process::id()));
+    #[cfg(any(target_os = "linux", windows))]
+    let _clients = titles
+        .each_ref()
+        .map(|title| super::live_client::spawn(dir.path(), title, false));
+    #[cfg(target_os = "macos")]
+    let mut clients = tessera_backend_test_support::own_windows::OwnWindows::default();
+    #[cfg(target_os = "macos")]
+    clients.open(&titles.each_ref().map(String::as_str));
+
+    let (mut app, _) =
+        App::load_with_registry(path.clone(), "en", &registry).expect("UNRUN: live session");
     let frames = |app: &App| {
-        app.state()
-            .windows
-            .iter()
-            .filter_map(|(id, w)| Some((*id, w.observed.frame?)))
-            .collect::<std::collections::BTreeMap<_, _>>()
+        titles.each_ref().map(|title| {
+            app.state().windows.iter().find_map(|(id, window)| {
+                let meta = app.backend().window_metadata(*id).ok()??;
+                (meta.title == *title).then_some(window.observed.frame?)
+            })
+        })
     };
-    let before = frames(&app);
-    assert!(before.len() >= 2, "provide two unarranged windows");
-    for _ in 0..3 {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let before = loop {
+        let pair = frames(&app);
+        if let [Some(_), Some(_)] = pair {
+            break pair;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "UNRUN: both test windows must be visible"
+        );
         app.handle(Input::Tick).result.unwrap();
+        std::thread::park_timeout(Duration::from_millis(100));
+    };
+    for _ in 0..3 {
+        std::thread::park_timeout(Duration::from_millis(150));
+        app.handle(Input::Tick).result.unwrap();
+        assert!(!app.state().policy.tiling_enabled);
         assert_eq!(frames(&app), before);
         assert_eq!(std::fs::read(&path).unwrap(), bad);
     }
@@ -40,15 +84,16 @@ fn broken_configuration_live() {
             app.handle(Input::Reload).result.unwrap();
         }
         app.handle(Input::Tick).result.unwrap();
+        let after = frames(&app);
         if app.state().policy.tiling_enabled
-            && before
-                .iter()
-                .any(|(id, frame)| frames(&app).get(id).is_some_and(|now| now != frame))
+            && after != before
+            && let [Some(first), Some(second)] = after
+            && first.intersection(second).is_none()
         {
             app.handle(Input::Shutdown).result.unwrap();
             return;
         }
-        std::thread::yield_now();
+        std::thread::park_timeout(Duration::from_millis(50));
     }
     panic!("no observed arrangement within five seconds");
 }

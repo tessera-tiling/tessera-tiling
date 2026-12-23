@@ -10,6 +10,8 @@ mod first_question;
 #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
 mod fullscreen_listed_live;
 mod launcher_contract;
+#[cfg(any(windows, target_os = "linux"))]
+mod live_client;
 mod observe_hardening;
 mod platform_dirs;
 #[cfg(target_os = "macos")]
