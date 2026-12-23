@@ -83,7 +83,7 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
         .with_child(local("intro").with_text(TextRef::new(UI_WELCOME_INTRO)))
         .with_child(pictures)
         .with_child(
-            TreeNode::new(keys, Kind::Group)
+            TreeNode::new(keys.clone(), Kind::Group)
                 .with_text(TextRef::new(UI_WELCOME_FIVE))
                 .with_children(rows),
         );
