@@ -32,8 +32,10 @@ impl App {
             }
             ProjectionCause::ResetLayouts => {
                 self.state.reconcile_rules(&self.store.rule_set());
+                self.state.end_profile_layouts();
                 self.clear_custom_layout(None);
                 self.project_config()?;
+                self.show_profile_layouts()?;
                 Vec::new()
             }
             ProjectionCause::PreferenceChange => {
@@ -123,7 +125,7 @@ impl App {
     ) -> Result<Vec<ConfigDiagnostic>, AppError> {
         self.state.reconcile_rules(&self.store.rule_set());
         // Every step below reads or writes what the user has; the profile comes on top at the end.
-        self.state.end_profile_layouts();
+        let chosen = self.state.end_profile_layouts();
         let diagnostics = self.warn_unsupported_selectors();
         let was_global = self.state.policy.layout_memory == LayoutMemory::Global;
         self.sync_layout_memory()?;
@@ -169,6 +171,7 @@ impl App {
             self.persist_output_layouts();
             self.persist_workspace_layouts();
         }
+        self.state.keep_over_profile(&chosen);
         self.show_profile_layouts()?;
         if self
             .require(crate::extensions::Feature::CUSTOM_LAYOUTS)

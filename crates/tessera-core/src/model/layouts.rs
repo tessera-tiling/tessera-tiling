@@ -27,10 +27,25 @@ impl Session {
     }
 
     /// Gives every entry back to the user, when a profile ends or before its layouts are read
-    /// again.
-    pub fn end_profile_layouts(&mut self) {
-        for entry in self.layouts.values_mut() {
-            *entry = entry.user().clone();
+    /// again. Returns the entries that the user chose over the profile, for
+    /// [`Self::keep_over_profile`].
+    pub fn end_profile_layouts(&mut self) -> Vec<LayoutSlot> {
+        let mut chosen = Vec::new();
+        for (slot, entry) in &mut self.layouts {
+            if entry.is_over_profile() {
+                chosen.push(*slot);
+            }
+            entry.end_profile();
+        }
+        chosen
+    }
+
+    /// Keeps the layout of the active profile away from `chosen` until the profile switches.
+    pub fn keep_over_profile(&mut self, chosen: &[LayoutSlot]) {
+        for slot in chosen {
+            if let Some(entry) = self.layouts.get_mut(slot) {
+                entry.keep_over_profile();
+            }
         }
     }
 

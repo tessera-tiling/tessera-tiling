@@ -411,13 +411,10 @@ impl App {
                     && let Some(ratio) = profile.main_pane_ratio
                 {
                     let entry = self.state.layouts().get(&slot).cloned();
-                    let mut options = entry.unwrap_or_default().options;
-                    options.main_pane_ratio = tessera_core::commands::clamp_main_ratio(ratio);
-                    self.apply(Command::RestoreSlotOptions {
-                        workspace: slot.workspace,
-                        output: slot.output,
-                        options,
-                    })?;
+                    let mut entry = entry.unwrap_or_default();
+                    entry.user_mut().options.main_pane_ratio =
+                        tessera_core::commands::clamp_main_ratio(ratio);
+                    self.state.store_layout(slot.workspace, slot.output, entry);
                 }
                 let overlay = self.store.overlay();
                 if overlay.is_none_or(|overlay| overlay.window_margin_size.is_none()) {
@@ -441,7 +438,7 @@ impl App {
         let mut owners = self.state.layouts().iter().filter(|(slot, entry)| {
             slot.output == active.output
                 && slot.workspace.is_some()
-                && (entry.options.main_pane_ratio - ratio).abs() < 1e-9
+                && (entry.user().options.main_pane_ratio - ratio).abs() < 1e-9
         });
         match (owners.next(), owners.next()) {
             (Some((only, _)), None) => only.workspace,

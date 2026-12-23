@@ -199,6 +199,8 @@ impl App {
         // Rebuilding from the file drops unsaved changes, so they are written first.
         self.flush_scheduled_save(true);
         self.store.set_profile(profile);
+        // What the user chose over the profile before counts only until this switch.
+        self.state.end_profile_layouts();
         self.project(ProjectionCause::ProfileSwitch)?;
         let name = self.store.profile().map(|name| name.as_str().to_owned());
         self.push_feedback(HudNotice::new(

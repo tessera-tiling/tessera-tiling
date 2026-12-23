@@ -246,16 +246,19 @@ impl App {
                 .layouts()
                 .iter()
                 .find(|(slot, _)| (slot.workspace, slot.output) == (workspace, Some(*output)));
-            // Under the layout of a profile the entry of the file stays as it is.
             if include(*output)
-                && let Some((_, entry)) = shown
-                && !entry.shows_profile_layout()
+                && let Some((_, shown)) = shown
             {
-                let entry = stored_entry(entry);
-                changed |= self.store.layout_changed(
-                    |config| config.set_output_layout_entry(&key.key, entry),
-                    &self.localizer,
-                );
+                let entry = stored_entry(shown.user());
+                changed |= if shown.shows_profile_layout() {
+                    self.store
+                        .covered_layout_changed(&key.key, entry, &self.localizer)
+                } else {
+                    self.store.layout_changed(
+                        |config| config.set_output_layout_entry(&key.key, entry),
+                        &self.localizer,
+                    )
+                };
             }
         }
         if changed {
