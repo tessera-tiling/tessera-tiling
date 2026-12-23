@@ -437,6 +437,21 @@ impl App {
         self.push_feedback(message);
     }
 
+    /// Capture the cause before Preferences rolls back the proposed size.
+    pub(in crate::wiring) fn room_error(&self, output: OutputId, error: &CoreError) -> AppError {
+        let failure = AppError::command(error);
+        if !matches!(error, CoreError::Layout(reason) if reason.is_refusal()) {
+            return failure;
+        }
+        let name = self
+            .translator
+            .output_names()
+            .get(&output)
+            .cloned()
+            .unwrap_or_default();
+        failure.with_room(name, configured_minimum_exceeds(&self.state, output))
+    }
+
     /// Tells the user that the windows of `output` do not fit and none of them can leave, or
     /// that the minimum size of the preferences is what does not fit.
     pub(in crate::wiring) fn announce_windows_do_not_fit(&mut self, output: OutputId) {

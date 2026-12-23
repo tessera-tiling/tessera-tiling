@@ -126,7 +126,7 @@ impl App {
         let restoring = is_restore(&command);
         let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
-        if let Err(CoreError::Layout(error)) = &ran
+        if let Err(refusal @ CoreError::Layout(error)) = &ran
             && error.is_refusal()
             && let Some(output) = retiled
                 .and_then(|window| self.state.window(window))
@@ -138,7 +138,7 @@ impl App {
                 })
                 .or(target)
         {
-            self.announce_windows_do_not_fit(output);
+            return Err(EffectFailure::Transient(self.room_error(output, refusal)));
         }
         let effects = ran.map_err(|error| {
             let app_error = AppError::command(&error);
@@ -325,6 +325,11 @@ impl App {
         let switched = command.clone();
         let queued = self.effects.len();
         if let Err(error) = self.apply_classified(command) {
+            if let EffectFailure::Transient(reason) = &error
+                && let Some(notice) = reason.room_notice(&self.localizer)
+            {
+                self.push_feedback(notice);
+            }
             if let EffectFailure::Transient(reason) = &error
                 && [
                     tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW,

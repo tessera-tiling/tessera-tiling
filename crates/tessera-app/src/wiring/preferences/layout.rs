@@ -113,8 +113,7 @@ fn dispatch_layout(session: &mut App, command: Command) -> Result<(), AppError> 
                         output,
                     )
                 {
-                    session.announce_windows_do_not_fit(output);
-                    return Err(AppError::command(&error));
+                    return Err(session.room_error(output, &error));
                 }
             }
         }
@@ -252,10 +251,7 @@ fn stage_independent_layouts(session: &mut App, picked: Option<OutputId>) -> Res
         if Some(output) != picked {
             let effect =
                 tessera_core::commands::retile_after_change(&before, &session.state, output)
-                    .map_err(|error| {
-                        session.announce_windows_do_not_fit(output);
-                        AppError::command(&error)
-                    })?;
+                    .map_err(|error| session.room_error(output, &error))?;
             session.effects.push(effect);
         }
     }

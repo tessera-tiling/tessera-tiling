@@ -167,7 +167,7 @@ pub fn preferences_on_change(
                 | PreferencesChange::SetCommandShortcut { .. }
                 | PreferencesChange::SetModifierGroup { .. }
         );
-        let Handled { result, feedback } = active_session.handle(Input::Preferences(change));
+        let Handled { result, feedback } = active_session.handle_window_change(change);
         drop(active_session);
 
         match result {
@@ -185,10 +185,7 @@ pub fn preferences_on_change(
                 // The window displays the rejection. Give it the monitor-specific
                 // sentence instead of also sending that sentence to the notifier.
                 let mut messages = feedback;
-                let failure = if error.message_id()
-                    == tessera_i18n::ids::ERROR_APP_COMMAND_GEOMETRY_REFUSED
-                    && let Some(notice) = messages.pop()
-                {
+                let failure = if let Some(notice) = error.room_notice(&localizer) {
                     ChangeFailure::Rejected(notice.text)
                 } else {
                     change_failure(&session, &localizer, &error, shortcut)
