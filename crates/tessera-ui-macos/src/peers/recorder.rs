@@ -36,18 +36,12 @@ use super::factory::AppKitFactory;
 use super::helpers::tinted;
 use super::native::Built;
 use super::peer::AppKitPeer;
+use crate::preferences::pages::shortcuts::recorder_press;
 use crate::preferences::widgets::stack;
 use crate::preferences::widgets::{self};
 use tessera_ui_tables::macos::font_size;
 
 mod display;
-
-/// The Shortcuts row starts from its separate Change button. The sheet field
-/// already records, so only a page row without that button starts on press.
-pub(crate) fn recorder_press(id: &NodeId) -> Option<Edit> {
-    (id.key("row").is_some() && id.key("page") != Some(tessera_ui::SectionId::Shortcuts.id()))
-        .then_some(Edit::Toggle(true))
-}
 
 /// The recorder of one shortcut: the caps of its combination in one control that records the
 /// next combination when it is pressed. The keys of a recording in flight stay in the control

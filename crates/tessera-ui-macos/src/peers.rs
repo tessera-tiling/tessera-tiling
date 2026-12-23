@@ -67,8 +67,6 @@ pub use picture::tessera_icon_for_native_test;
 /// The focus primitive on the answer path, for tests.
 pub use query::focus_in_for_test;
 pub(crate) use query::{editable_field, focus_in, owner_area, visible_area};
-#[cfg(test)]
-pub(crate) use recorder::recorder_press;
 /// Starts the capture of the recorder inside a view, as the sheet does.
 pub use recorder::{begin_capture, is_capturing};
 pub(crate) use text::tag_ink;

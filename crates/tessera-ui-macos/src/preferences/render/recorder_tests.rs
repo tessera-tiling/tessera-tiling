@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use crate::preferences::pages::shortcuts::recorder_press;
 use tessera_ui::preferences::pages::shortcuts::recorder_id;
 
 #[test]
@@ -35,13 +36,13 @@ fn session_recorder_press_opens_sheet_and_routes_its_keys() {
     let sheet = dialogs::question_id(&dialogs::window_id(), "shortcuts-change");
     let mut capture = ShortcutCaptureMachine::new();
     let shortcuts = recorder_id(&shortcuts_page(&content_id()), "Morning");
-    assert_eq!(crate::peers::recorder_press(&shortcuts), None);
+    assert_eq!(recorder_press(&shortcuts), None);
     assert_session_recorder(|gesture| {
         let node = row.node();
         match gesture {
             Gesture::Draw => assert_eq!(node.kind, NodeKind::ShortcutRecorder),
             Gesture::Press => {
-                row.receive(&node.id, crate::peers::recorder_press(&node.id).unwrap());
+                row.receive(&node.id, recorder_press(&node.id).unwrap());
                 assert!(recording_of(&row.node()).is_some());
                 capture.begin();
             }
