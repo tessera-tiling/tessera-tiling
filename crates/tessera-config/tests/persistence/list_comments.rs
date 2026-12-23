@@ -282,3 +282,51 @@ fn a_list_on_one_line_is_written_as_before() {
     let moved = after(text, |config| config.layouts.reverse());
     assert!(moved.contains("# cycle"), "{moved}");
 }
+
+const BEFORE_UNDO: &str = "floating:
+  - org.example.Clock # small
+  - org.example.Mail # inbox
+window-max-count: 8
+";
+
+fn undo_after(edit: impl FnOnce(&str) -> String) -> String {
+    let temp = TempConfig::with(BEFORE_UNDO);
+    let (mut config, _) = temp.load();
+    let removed = config.remove_floating_rule(1).unwrap();
+    let gone = save_config(&temp.path, &config).unwrap();
+    assert!(!gone.contains("org.example.Mail"), "{gone}");
+    let current = edit(&gone);
+    if current != gone {
+        fs::write(&temp.path, &current).unwrap();
+    }
+    let (mut config, _) = temp.load();
+    config.restore_floating_rule(removed);
+    let request = SaveRequest::new(Some(&current), &|_| Ok(())).floating_source(Some(BEFORE_UNDO));
+    save_with(&temp.path, &config, &request).unwrap();
+    assert_eq!(temp.load().0.floating, config.floating);
+    fs::read_to_string(&temp.path).unwrap()
+}
+
+#[test]
+fn rule_undo_restores_comments_on_an_untouched_list() {
+    assert_eq!(undo_after(str::to_owned), BEFORE_UNDO);
+}
+
+#[test]
+fn rule_undo_keeps_a_new_comment_on_another_rule() {
+    let back = undo_after(|text| text.replace("# small", "# always visible"));
+    assert!(
+        back.contains("org.example.Clock # always visible"),
+        "{back}"
+    );
+    assert!(!back.contains("# small"), "{back}");
+}
+
+#[test]
+fn rule_undo_restores_comments_after_an_edit_outside_the_list() {
+    let back = undo_after(|text| text.replace("window-max-count: 8", "window-max-count: 9"));
+    assert_eq!(
+        back,
+        BEFORE_UNDO.replace("window-max-count: 8", "window-max-count: 9")
+    );
+}
