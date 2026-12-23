@@ -557,6 +557,11 @@ fn a_pick_over_the_layout_of_a_profile_belongs_to_the_user() {
     };
 
     run(&mut state, on_a(Command::SelectLayout(LayoutId::Row)));
+    let before_reload = state.layouts().clone();
+    state.end_profile_layouts();
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    state.restore_profile_picks(&before_reload);
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Row);
     show_profile_layout(&mut state, A, LayoutId::Column);
     assert_eq!(state.effective(Some(A)).layout(), LayoutId::Row);
     state.end_profile_layouts();
