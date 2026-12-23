@@ -237,3 +237,69 @@ pub fn ui_provider_messages(
     });
     (in_use, fallen)
 }
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+    use tessera_core::layout::{LayoutId, WindowId};
+    use tessera_core::{Command, LearnedMinimum, OutputId, Window, WorkspaceId};
+    use tessera_ui::hud::HudNotice;
+    use tessera_ui::{NotificationError, NotificationStrategy};
+
+    #[derive(Default)]
+    struct Shown(RefCell<Vec<String>>);
+
+    impl NotificationStrategy for Shown {
+        fn try_deliver(&self, _: &str, content: &HudNotice) -> Result<(), NotificationError> {
+            self.0.borrow_mut().push(content.text.clone());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_refusal_in_presentation_mode_keeps_the_waiting_notice() {
+        let (_dir, mut app) = crate::wiring::session_helpers::session_with_config("");
+        let output = OutputId::new(0);
+        app.state.set_work_area(
+            output,
+            tessera_core::geometry::Rect::new(0, 0, 1000, 800).unwrap(),
+        );
+        for id in 1..=3 {
+            let id = WindowId::new(id);
+            let window = Window::new(id, output, WorkspaceId::new(0));
+            tessera_core::apply_command(&mut app.state, Command::AddWindow(Box::new(window)))
+                .unwrap();
+            app.state.record_learned_minimum(
+                id,
+                LearnedMinimum {
+                    width: 400,
+                    height: 0,
+                },
+            );
+        }
+        app.push_feedback(String::from("Earlier message"));
+        app.state.presentation_mode = true;
+        let shown = Rc::new(Shown::default());
+        let notifier = Notifier::with_strategies(
+            tessera_settings::NotificationStyle::Hud,
+            shown.clone(),
+            shown.clone(),
+        );
+        let change = preferences_on_change(
+            Rc::new(RefCell::new(app)),
+            Rc::default(),
+            Rc::new(RefCell::new(notifier)),
+            Rc::new(std::cell::Cell::new("en")),
+            tessera_i18n::LocaleEnv::new(Some("en"), &[]),
+        );
+        let ChangeFailure::Rejected(reason) = change(PreferencesChange::SetWorkspaceLayout {
+            workspace: 0,
+            layout: LayoutId::Column,
+        })
+        .unwrap_err() else {
+            panic!("expected a refusal")
+        };
+        assert!(reason.contains("do not fit"), "{reason}");
+        assert_eq!(shown.0.take(), ["Earlier message"]);
+    }
+}
