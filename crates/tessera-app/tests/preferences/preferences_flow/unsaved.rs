@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use serde_json::{Value, json};
+use serde_json::Value;
 use tessera_app::message_ids;
 use tessera_app::wiring::{Input, preferences_on_change};
 use tessera_app_test_support::assert_eq;
@@ -215,7 +215,7 @@ fn name(change: &C) -> String {
 /// A new change of the window fails here until it is in one of the lists.
 #[test]
 fn each_change_of_the_window_is_in_one_list() {
-    let refused = serde_json::from_value::<C>(json!({ "?": null })).unwrap_err();
+    let refused = serde_json::from_str::<C>(r#"{"?":null}"#).unwrap_err();
     let refused = refused.to_string();
     let every: BTreeSet<_> = refused.split('`').skip(3).step_by(2).collect();
     let fx = fixture(CONFIG);
