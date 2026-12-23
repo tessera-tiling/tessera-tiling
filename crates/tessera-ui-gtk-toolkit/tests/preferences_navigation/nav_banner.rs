@@ -6,7 +6,9 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use tessera_ui::toolkit::names::Color;
 use tessera_ui::wcag::AA_NORMAL_TEXT_RATIO;
-use tessera_ui_gtk_toolkit::preferences::style::scheme::{fallback_theme_colors, is_dark};
+use tessera_ui_gtk_toolkit::preferences::style::scheme::{
+    COLOR_SCHEME, fallback_theme_colors, is_dark,
+};
 use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook};
 use tessera_ui_linux_test_support::gtk::badge_contrast::painted_badge_contrast;
 
@@ -16,6 +18,15 @@ fn themes(look: Rc<dyn GtkLook>, id: &str, mut check: impl FnMut(&gtk4::Applicat
     support::light_theme_named("Greybird");
     let open = OpenPreferences::builder(look).id(id).open();
     let settings = gtk4::Settings::default().expect("GTK settings");
+    support::settle_layout();
+    // An Xfce session: no portal answers the colour scheme (1 is "no preference"). Set after the
+    // window settles, so a portal of the test session has already answered.
+    if let Some(property) = settings.find_property(COLOR_SCHEME) {
+        let value = gtk4::glib::EnumClass::with_type(property.value_type())
+            .and_then(|class| class.to_value(1))
+            .expect("enum value");
+        settings.set_property_from_value(COLOR_SCHEME, &value);
+    }
     for dark in [false, true, false] {
         settings.set_gtk_theme_name(Some(if dark { "Greybird-dark" } else { "Greybird" }));
         support::settle_layout();
