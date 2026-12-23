@@ -74,7 +74,7 @@ QQC2.ScrollView {
         Qt.callLater(() => {
             const item = root.nodeItem(body, heard.focus);
             if (item)
-                item.forceActiveFocus();
+                (item.focusTarget ?? item).forceActiveFocus();
         });
     }
 
@@ -125,6 +125,8 @@ QQC2.ScrollView {
 
         // What the last input said (saved, removed, moved, brought back), for the screen reader.
         QQC2.Label {
+            readonly property string nodeId: root.page ? root.page.id + "/said" : ""
+            readonly property bool placesItself: true
             objectName: "rules-announcement"
             Layout.fillWidth: true
             visible: root.spoken !== ""
@@ -173,6 +175,8 @@ QQC2.ScrollView {
         // The rule editor `pages::rule_editor` declares, inline in the list as the prototype
         // draws it on KDE: no header, Cancel and Save at its foot.
         RuleEditor {
+            readonly property string nodeId: root.page ? root.page.id + "/editor" : ""
+            readonly property bool placesItself: true
             node: root.editor
             controller: rules
         }
@@ -295,9 +299,6 @@ QQC2.ScrollView {
                     Repeater {
                         model: block.rows
                         RuleRow {
-                            // The drawn values arrive with the model; before that the rows
-                            // measure nothing instead of reading past a null.
-                            Layout.minimumHeight: root.drawn ? root.drawn.ruleRow.minHeight : 0
                             group: block.modelData.name
                             drawn: root.drawn
                             compact: root.compact

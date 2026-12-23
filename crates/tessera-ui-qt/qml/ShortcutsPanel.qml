@@ -539,6 +539,8 @@ QQC2.ScrollView {
         // What the last input said (a recorded combination, a restored default), for the screen
         // reader.
         QQC2.Label {
+            readonly property string nodeId: root.page ? root.page.id + "/said" : ""
+            readonly property bool placesItself: true
             objectName: "shortcuts-announcement"
             Layout.fillWidth: true
             visible: root.spoken !== ""

@@ -17,6 +17,7 @@ use tessera_ui::SectionId;
 use tessera_ui::preferences::{OpenWindows, RulesState};
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::names::Spacing;
+use tessera_ui_test_support::conformance::{SWEPT_WIDTHS, SessionState, swept_session};
 
 const KEY_Z: i32 = 0x5a;
 
@@ -140,7 +141,90 @@ fn node_text(open: &OpenWindow, suffix: &str) -> Option<String> {
     walk(&data["tree"], suffix).or_else(|| walk(&data["dialog"], suffix))
 }
 
+/// Every pair of `names` where the second starts above the end of the first.
+fn covered(open: &OpenWindow, at: &str, names: &[&str]) -> Vec<String> {
+    let rect = |name: &str| {
+        open.root
+            .item_rect(name)
+            .unwrap_or_else(|| panic!("{at}: {name} is in the window"))
+    };
+    names
+        .windows(2)
+        .filter_map(|pair| {
+            let ([_, top, _, height], below) = (rect(pair[0]), rect(pair[1])[1]);
+            let end = top + height;
+            (below < end - 1.0).then(|| {
+                format!(
+                    "{at}: {} starts at {below}, {} ends at {end}",
+                    pair[1], pair[0]
+                )
+            })
+        })
+        .collect()
+}
+
+/// The rows of the two lists whose last button stands outside them, or that leave their list.
+fn rows_out_of_their_line(open: &OpenWindow, width: u32) -> Vec<String> {
+    let rect = |name: String| {
+        open.root
+            .item_rect(&name)
+            .unwrap_or_else(|| panic!("{name} is drawn"))
+    };
+    let inside = |part: [f64; 4], whole: [f64; 4]| {
+        part[0] + part[2] <= whole[0] + whole[2] + 1.0
+            && part[1] + part[3] <= whole[1] + whole[3] + 1.0
+    };
+    [("areas", 2), ("exceptions", 3)]
+        .iter()
+        .flat_map(|(list, rows)| (0..*rows).map(move |row| (list, row)))
+        .filter_map(|(list, row)| {
+            let line = rect(format!("rules-{list}-line-{row}"));
+            let button = rect(format!("rules-{list}-remove-{row}"));
+            let card = rect(format!("rules-{list}-list"));
+            (!inside(button, line) || !inside(line, card)).then(|| {
+                format!("at {width}: {list} {row}: button {button:?}, row {line:?}, list {card:?}")
+            })
+        })
+        .collect()
+}
+
 crate::support::qt_tests! {
+    /// The core knows nothing of the open editor nor of the line that says what the last input
+    /// did: the page tells it their room. A row of a list holds its buttons.
+    fn no_part_of_the_rules_page_covers_the_next_one() {
+        let mut wrong = Vec::new();
+        for width in SWEPT_WIDTHS {
+            let (model, windows) = swept_session(SessionState::Populated, tessera_ui::Platform::Linux);
+            let open = OpenWindow::builder()
+                .locale("en")
+                .model(model)
+                .windows(OpenWindows::Listed(windows))
+                .open();
+            assert!(open.root.set_text("preferences", "fixedWidth", &width.to_string()));
+            open.show(SectionId::Rules);
+            // What is wrong once the page is at rest.
+            let mut at_rest = |found: &dyn Fn() -> Vec<String>| {
+                support::until(|| found().is_empty());
+                support::settle();
+                wrong.extend(found());
+            };
+            at_rest(&|| rows_out_of_their_line(&open, width));
+            at_rest(&|| covered(&open, &format!("at {width}"), &["rules-tester", "rules-areas", "rules-exceptions", "rules-others"]));
+
+            open.click("rules-new", "the page offers a new rule");
+            let at = format!("editor at {width}");
+            at_rest(&|| covered(&open, &at, &["rules-tester", "rules-editor", "rules-areas"]));
+            at_rest(&|| covered(&open, &at, &["rules-save", "rules-areas"]));
+            assert!(open.root.emit("rules-editor", "rejected"), "Escape closes the editor");
+            support::settle();
+
+            open.click("rules-exceptions-remove-0", "a rule can be removed");
+            assert_eq!(open.text("rules-announcement", "visible"), "true");
+            at_rest(&|| covered(&open, &format!("removed at {width}"), &["rules-announcement", "rules-tester"]));
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
     /// The pointer of the probe reaches the button as the user's does: it reads the pointer over it,
     /// then the button held down.
     fn the_new_rule_button_reads_the_pointer_and_the_press() {
