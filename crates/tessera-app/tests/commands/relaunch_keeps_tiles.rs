@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! A relaunch leaves the windows where they are. The next run knows which ones were tiles.
+use tessera_app::wiring::Input;
+use tessera_app_test_support::harness::*;
+use tessera_backend::WindowId;
+use tessera_core::Command;
+use tessera_core::geometry::Rect;
+
+/// Four windows that `bsp` tiles, the last two below `small-window-size`, and a small dialog.
+fn desk() -> Fixture {
+    let mut inventory = snapshot();
+    inventory.windows = (1..=5)
+        .map(|id| {
+            let side = if id == 5 { 200 } else { 600 };
+            window(id, SCREEN_A, rect(10 * id as i32, 10, side, side))
+        })
+        .collect();
+    let mut fx = fixture_with("layouts: [bsp]\n", Some(inventory));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    for id in 1..=5 {
+        let metadata = app_metadata("app", "App", "private");
+        let mut all = fx.shared.metadata.lock().unwrap();
+        all.insert(WindowId::new(id), metadata);
+    }
+    settle(&mut fx.session);
+    fx
+}
+
+fn focus(fx: &mut Fixture, id: u64) {
+    let mut inventory = fx.shared.inventory.lock().unwrap();
+    inventory.as_mut().unwrap().active_window = Some(WindowId::new(id));
+    drop(inventory);
+    settle(&mut fx.session);
+}
+
+fn relaunch(fx: &mut Fixture) {
+    fx.handle(Input::Command(Command::Relaunch)).unwrap();
+    fx.session = reopen(&fx.config, &fx.shared);
+    settle(&mut fx.session);
+}
+
+fn floating(fx: &Fixture) -> Vec<u64> {
+    let windows = fx.session.state().windows.values();
+    let floating = windows.filter(|w| w.is_floating());
+    floating.map(|w| w.id().raw()).collect()
+}
+
+fn frames(fx: &Fixture) -> Vec<Rect> {
+    let inventory = fx.shared.inventory.lock().unwrap();
+    let windows = inventory.as_ref().unwrap().windows.iter();
+    windows.map(|w| w.frame).collect()
+}
+
+#[test]
+fn a_small_tile_is_a_tile_and_a_small_dialog_floats_after_a_relaunch() {
+    let mut fx = desk();
+    let before = frames(&fx);
+    assert!(before[3].width() < 500 && before[3].height() < 500);
+    assert_eq!(floating(&fx), [5]);
+
+    relaunch(&mut fx);
+
+    assert_eq!(floating(&fx), [5]);
+    assert_eq!(frames(&fx), before);
+}
+
+/// The window that the user floated was large on its own, so only the record of the choice keeps
+/// it out of the layout. The user made it small in one case.
+#[test]
+fn a_window_the_user_floated_floats_after_a_relaunch() {
+    for own in [rect(300, 200, 640, 560), rect(300, 200, 300, 300)] {
+        let mut fx = desk();
+        focus(&mut fx, 2);
+        fx.handle(Input::Command(Command::ToggleFloat)).unwrap();
+        settle(&mut fx.session);
+        let mut inventory = fx.shared.inventory.lock().unwrap();
+        inventory.as_mut().unwrap().windows[1].frame = own;
+        inventory.as_mut().unwrap().windows[1].client = own;
+        drop(inventory);
+        settle(&mut fx.session);
+        assert_eq!(floating(&fx), [2, 5]);
+        let before = frames(&fx);
+        assert_eq!(before[1], own);
+
+        relaunch(&mut fx);
+
+        assert_eq!(floating(&fx), [2, 5], "{own:?}");
+        assert_eq!(frames(&fx), before, "{own:?}");
+    }
+}
+
+/// Without the record, a window is judged by the size it has.
+#[test]
+fn without_the_record_a_small_tile_floats_after_a_relaunch() {
+    let mut fx = desk();
+    fx.handle(Input::Command(Command::Relaunch)).unwrap();
+    std::fs::remove_file(fx.config.with_file_name("first-frames.json")).unwrap();
+    fx.session = reopen(&fx.config, &fx.shared);
+    settle(&mut fx.session);
+    assert_eq!(floating(&fx), [3, 4, 5]);
+}

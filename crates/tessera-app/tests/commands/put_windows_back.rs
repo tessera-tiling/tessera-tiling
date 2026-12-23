@@ -111,6 +111,7 @@ fn a_late_window_claims_its_entry_only_by_class_and_frame() {
                 frame: expected,
                 extents: None,
             },
+            user_float: None,
         };
         save(
             &path,

@@ -13,9 +13,22 @@ fn first_frames_private_bounded_round_trip() {
             frame: last,
             extents: None,
         },
+        user_float: Some(true),
     };
     save(&path, std::slice::from_ref(&row)).unwrap();
     assert_eq!(load(&path).unwrap().as_slice(), std::slice::from_ref(&row));
+    // An entry of a version that did not save the choice of the user.
+    let old = Entry {
+        user_float: None,
+        ..row.clone()
+    };
+    save(&path, std::slice::from_ref(&old)).unwrap();
+    assert!(
+        !std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("user_float")
+    );
+    assert_eq!(load(&path).unwrap(), [old]);
     assert!(!std::fs::read_to_string(&path).unwrap().contains("title"));
     #[cfg(unix)]
     {

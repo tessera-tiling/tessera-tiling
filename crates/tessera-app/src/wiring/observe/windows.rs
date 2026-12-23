@@ -102,6 +102,11 @@ impl App {
                     intent: Default::default(),
                     model: Default::default(),
                 };
+                if !known.contains(&state.id())
+                    && let Some(first) = self.recovery.claim(&mut state)
+                {
+                    self.state.restore_natural_size(state.id(), first);
+                }
                 let observed_size = state.client_size();
                 let natural_size = self.state.natural_size(state.id(), observed_size);
                 let previous = self.state.window(state.id());
@@ -247,11 +252,6 @@ impl App {
 
         for detail in metadata_failures {
             self.record_observation_failure(ObservationStage::WindowMetadata, detail);
-        }
-        for window in &mut refreshed {
-            if !known.contains(&window.id()) {
-                self.recovery.claim(window);
-            }
         }
         for window in sticky_requests {
             if let Ok(facet) = self.backend.window_sticky() {

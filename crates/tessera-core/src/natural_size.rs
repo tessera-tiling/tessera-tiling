@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashSet, VecDeque};
 
 use crate::layout::WindowId;
+use crate::observed::InitialFrame;
 use crate::{OutputId, Session, Window};
 
 /// How many windows that left the inventory keep their frozen size. A desktop
@@ -81,6 +82,11 @@ impl NaturalSizes {
         if let Some(entry) = self.entries.get_mut(&window) {
             entry.frozen = true;
         }
+    }
+
+    /// `window` was already tiled by an earlier run: `size` is the one it had before that.
+    fn restore(&mut self, window: WindowId, size: (u32, u32)) {
+        self.entries.insert(window, Entry { size, frozen: true });
     }
 
     /// Forgets the windows the inventory no longer shows, keeping the frozen
@@ -175,5 +181,14 @@ impl Session {
     /// later. A window the inventory never showed has no size to freeze.
     pub fn freeze_natural_size(&mut self, window: WindowId) {
         self.natural_sizes.freeze(window);
+    }
+
+    /// `window` still has the tile of an earlier run of Tessera. `first` is where it was before that,
+    /// so its size is the one `float-small-windows` judges.
+    pub fn restore_natural_size(&mut self, window: WindowId, first: InitialFrame) {
+        let client = first.extents.and_then(|extents| first.frame.inset(extents));
+        let own = client.unwrap_or(first.frame);
+        self.natural_sizes
+            .restore(window, (own.width(), own.height()));
     }
 }
