@@ -159,8 +159,10 @@ fn mouse_resize_follows_the_event_capability_and_keeps_the_saved_value() {
 
 #[test]
 fn mouse_resize_events_alone_do_not_prove_a_reachable_window_manager() {
-    let mut debug = DebugPaneModel::default();
-    debug.backend = backend(&["unavailable"]);
+    let mut debug = DebugPaneModel {
+        backend: backend(&["unavailable"]),
+        ..DebugPaneModel::default()
+    };
     debug
         .backend
         .as_mut()

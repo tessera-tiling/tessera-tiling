@@ -107,7 +107,10 @@ fn switch_between_answers_defers_only_the_remaining_inverse() {
         &mut host,
     );
     assert!(writes(host).is_empty());
-    assert_eq!(w.history.steps.last().unwrap().edits, [count.clone()]);
+    assert_eq!(
+        w.history.steps.last().unwrap().edits,
+        std::slice::from_ref(&count)
+    );
     model.borrow_mut().active_workspace = 0;
     model.borrow_mut().main_pane_ratio_percent = 70;
     let mut host = vec![];
