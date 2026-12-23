@@ -417,7 +417,7 @@ mod platform {
                 .collect()
         }
 
-        fn walk(&self, pages: &[&str]) -> Result<(), String> {
+        fn walk_tabs(&self, pages: &[&str]) -> Result<(), String> {
             use std::process::Command;
             use std::time::Instant;
             let deadline = Instant::now() + super::STEP;
@@ -491,7 +491,7 @@ mod platform {
 
     pub fn start_walk(client: Atspi, pages: Vec<&'static str>) {
         std::thread::spawn(move || {
-            let result = client.walk(&pages);
+            let result = client.walk_tabs(&pages);
             client.finish();
             if let Err(error) = result {
                 eprintln!("FAIL tab walk: {error}");
