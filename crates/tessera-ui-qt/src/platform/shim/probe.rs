@@ -6,9 +6,20 @@
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::time::Duration;
 
+use tessera_ui::color_scheme::SchemeChoice;
+
+use super::scheme::Appearance;
 use super::{Root, c_string, copy_text, milliseconds, on_app_thread};
 
 unsafe extern "C" {
+    fn tessera_qt_scheme_on_desktop(
+        code: c_int,
+        fallback: Appearance,
+        face: c_int,
+        ink: c_int,
+        high_contrast: c_int,
+        out: *mut c_int,
+    );
     fn tessera_qt_clipboard_text(out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_translate_qt(
         context: *const c_char,
@@ -471,4 +482,28 @@ pub fn take_announcements() -> Vec<(Politeness, String)> {
             Some((politeness, message.to_owned()))
         })
         .collect()
+}
+
+/// The window face, the ink over it and the ink of a link (`0xRRGGBB`) of the appearance `choice` names on a desktop
+/// that draws `face` and `ink` whatever appearance it is asked for.
+pub fn scheme_on_desktop(
+    choice: SchemeChoice,
+    (face, ink): (i32, i32),
+    high_contrast: bool,
+) -> [i32; 3] {
+    on_app_thread();
+    let fallback = Appearance::of_the_core(choice == SchemeChoice::Dark);
+    let mut out = [0; 3];
+    // SAFETY: the application exists on this thread and `out` holds the three values written.
+    unsafe {
+        tessera_qt_scheme_on_desktop(
+            c_int::from(choice.code()),
+            fallback,
+            face,
+            ink,
+            c_int::from(high_contrast),
+            out.as_mut_ptr(),
+        );
+    }
+    out
 }
