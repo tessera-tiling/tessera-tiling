@@ -244,6 +244,40 @@ fn page_violations(at: &str, tree: &Tree, live: &QtTable, window: &Window) -> Ve
         .collect()
 }
 
+/// Pin the palette once for the whole pass. Re-theming per page dominates the deadline.
+fn check_swept_pages(scheme: ColorScheme) {
+    let open = OpenWindow::builder().locale("en").open();
+    let mut wrong = Vec::new();
+    let mut without = Vec::new();
+    let mut read = 0;
+    let _scheme = PinnedScheme::new(scheme == ColorScheme::Dark);
+    for page in sweep::<QtProfile>(Platform::Linux).filter(|page| page.scheme == scheme) {
+        let width = page.viewport.size.width.to_string();
+        assert!(open.root.set_text("preferences", "fixedWidth", &width));
+        open.show(page.section);
+        wait_until_still(open.root);
+        let at = format!("{:?} at {width} ({:?})", page.section, page.scheme);
+        let Some(tree) = settings_tree(&open) else {
+            without.push(at);
+            continue;
+        };
+        let (live, window) = read_window(&open, &tree);
+        read += window.items.len();
+        wrong.extend(page_violations(&at, &tree, &live, &window));
+        dump_swept_page("kde", &page, &tree, &window);
+    }
+    assert!(without.is_empty(), "pages with no tree: {without:?}");
+    assert!(
+        read > 0,
+        "no item named its node: the readout reads nothing"
+    );
+    assert!(
+        wrong.is_empty(),
+        "layout invariants broken:\n{}",
+        wrong.join("\n")
+    );
+}
+
 const LIGHT: ColorScheme = ColorScheme::Light;
 const DARK: ColorScheme = ColorScheme::Dark;
 
@@ -291,38 +325,14 @@ crate::support::qt_tests! {
         assert!(wrong.is_empty(), "items off the resolver's frames:\n{}", wrong.join("\n"));
     }
 
-    /// Every swept page the window draws keeps the layout invariants and the core's order, at
-    /// the page's width and scheme, against the live `Translation.qml`. Every page must have a tree.
-    fn every_swept_page_keeps_the_layout_invariants() {
-        let open = OpenWindow::builder().locale("en").open();
-        let mut wrong = Vec::new();
-        let mut without = Vec::new();
-        let mut read = 0;
-        let pages: Vec<_> = sweep::<QtProfile>(tessera_ui::Platform::Linux).collect();
-        // One scheme pinned per pass: re-theming the whole application costs more than
-        // checking a page, so a pin per page spends most of the deadline on it.
-        for scheme in SWEPT_SCHEMES {
-            let _scheme = PinnedScheme::new(scheme == ColorScheme::Dark);
-            for page in pages.iter().filter(|page| page.scheme == scheme) {
-                let width = page.viewport.size.width.to_string();
-                assert!(open.root.set_text("preferences", "fixedWidth", &width));
-                open.show(page.section);
-                wait_until_still(open.root);
-                let at = format!("{:?} at {width} ({:?})", page.section, page.scheme);
-                let Some(tree) = settings_tree(&open) else {
-                    without.push(at);
-                    continue;
-                };
-                let (live, window) = read_window(&open, &tree);
-                read += window.items.len();
-                wrong.extend(page_violations(&at, &tree, &live, &window));
-                dump_swept_page("kde", page, &tree, &window);
-            }
-        }
-        assert!(without.is_empty(), "pages with no tree: {without:?}");
-        assert!(read > 0, "no item named its node: the readout reads nothing");
-        assert!(wrong.is_empty(), "layout invariants broken:\n{}", wrong.join("\n"));
+    fn swept_pages_keep_the_layout_invariants_in_light_mode() {
+        check_swept_pages(LIGHT);
     }
+
+    fn swept_pages_keep_the_layout_invariants_in_dark_mode() {
+        check_swept_pages(DARK);
+    }
+
     /// The pages of a session with two monitors, windows, rules and a selection keep the same
     /// invariants: a part that names no node, or that keeps a place of its own, fails here.
     fn every_page_of_a_busy_session_keeps_the_layout_invariants() {
