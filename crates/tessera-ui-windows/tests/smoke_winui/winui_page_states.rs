@@ -26,9 +26,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_ExpandCollapsePatternId, UIA_InvokePatternId, UIA_RangeValuePatternId,
     UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetDesktopWindow, GetWindowRect, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
-};
+use windows::Win32::UI::WindowsAndMessaging::{GetDesktopWindow, GetWindowRect};
 use windows::core::Interface;
 
 use crate::common;
@@ -625,11 +623,23 @@ fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
 }
 
 /// Every part of the hint on how to reorder the cycle shows inside the area the page gives it: over
-/// the card beside the cycle in the window's own width, and under the cycle at 430 px. The sentence
-/// breaks its lines there and none of it is cut.
+/// the card beside the cycle, and under the cycle in a narrow window. The sentence breaks its lines
+/// there and none of it is cut.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
-fn the_reorder_hint_shows_whole_in_its_area() {
+fn the_reorder_hint_shows_whole_over_the_card() {
+    assert_reorder_hint_is_whole(false);
+}
+
+/// The window has the narrow width only on a narrow work area: a person cannot change its width.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_reorder_hint_shows_whole_under_the_cycle_in_a_narrow_window() {
+    let _narrow = common::work_area::narrow_work_area();
+    assert_reorder_hint_is_whole(true);
+}
+
+fn assert_reorder_hint_is_whole(narrow: bool) {
     let localizer = Localizer::with_locale("en");
     let adapter = open_host(
         model(&localizer),
@@ -645,77 +655,60 @@ fn the_reorder_hint_shows_whole_in_its_area() {
         "\u{2193}".to_owned(),
         localizer.text("ui-layouts-reorder-hint-after-down"),
     ];
-    for narrow in [false, true] {
-        if narrow {
-            // SAFETY: the window is live and owned by this process.
-            unsafe {
-                SetWindowPos(
-                    window,
-                    None,
-                    0,
-                    0,
-                    px(window, 430),
-                    px(window, 760),
-                    SWP_NOMOVE | SWP_NOZORDER,
-                )
-            }
-            .expect("the window takes the narrow size");
+    let mut raw = String::new();
+    let whole = common::uia::scroll_until(window, TIMEOUT, |automation, root| {
+        let page = frame(window);
+        let cycle = rects_in(automation, root, &cycle, Some(LIST))?;
+        let mut shown = Vec::new();
+        for part in &parts {
+            shown.extend(
+                rects_in(automation, root, part, Some(TEXT))?
+                    .first()
+                    .copied(),
+            );
         }
-        let mut raw = String::new();
-        let whole = common::uia::scroll_until(window, TIMEOUT, |automation, root| {
-            let page = frame(window);
-            let cycle = rects_in(automation, root, &cycle, Some(LIST))?;
-            let mut shown = Vec::new();
-            for part in &parts {
-                shown.extend(
-                    rects_in(automation, root, part, Some(TEXT))?
-                        .first()
-                        .copied(),
-                );
+        // The picture is the first part of the card and as wide as the card inside its padding.
+        let picture = rects_in(automation, root, "", Some(IMAGE))?
+            .into_iter()
+            .find(|image| cycle.first().is_some_and(|cycle| image.left > cycle.right));
+        raw = format!("window {page:?}, cycle {cycle:?}, picture {picture:?}, parts {shown:?}");
+        let missing = windows::core::Error::empty;
+        let cycle = cycle.first().ok_or_else(missing)?;
+        let first = shown.first().ok_or_else(missing)?;
+        let area = if narrow {
+            // The list stands inside the border of its card, the hint does not.
+            RECT {
+                left: cycle.left - px(window, 1),
+                top: cycle.bottom,
+                right: cycle.right + px(window, 1),
+                bottom: page.bottom,
             }
-            // The picture is the first part of the card and as wide as the card inside its padding.
-            let picture = rects_in(automation, root, "", Some(IMAGE))?
-                .into_iter()
-                .find(|image| cycle.first().is_some_and(|cycle| image.left > cycle.right));
-            raw = format!("window {page:?}, cycle {cycle:?}, picture {picture:?}, parts {shown:?}");
-            let missing = windows::core::Error::empty;
-            let cycle = cycle.first().ok_or_else(missing)?;
-            let first = shown.first().ok_or_else(missing)?;
-            let area = if narrow {
-                // The list stands inside the border of its card, the hint does not.
-                RECT {
-                    left: cycle.left - px(window, 1),
-                    top: cycle.bottom,
-                    right: cycle.right + px(window, 1),
-                    bottom: page.bottom,
-                }
-            } else {
-                let picture = picture.ok_or_else(missing)?;
-                RECT {
-                    left: cycle.right,
-                    top: page.top,
-                    right: picture.right + (picture.left - first.left),
-                    bottom: picture.top,
-                }
-            };
-            let inside = shown.iter().all(|part| {
-                part.left >= area.left
-                    && part.top >= area.top
-                    && part.right <= area.right
-                    && part.bottom <= area.bottom
-            });
-            if inside && shown.len() == parts.len() {
-                Ok(shown)
-            } else {
-                Err(missing())
+        } else {
+            let picture = picture.ok_or_else(missing)?;
+            RECT {
+                left: cycle.right,
+                top: page.top,
+                right: picture.right + (picture.left - first.left),
+                bottom: picture.top,
             }
+        };
+        let inside = shown.iter().all(|part| {
+            part.left >= area.left
+                && part.top >= area.top
+                && part.right <= area.right
+                && part.bottom <= area.bottom
         });
-        eprintln!("reorder hint raw, narrow {narrow}: {raw}");
-        assert!(
-            whole.is_some(),
-            "a part of the hint {parts:?} is cut, narrow {narrow}: {raw}"
-        );
-    }
+        if inside && shown.len() == parts.len() {
+            Ok(shown)
+        } else {
+            Err(missing())
+        }
+    });
+    eprintln!("reorder hint raw, narrow {narrow}: {raw}");
+    assert!(
+        whole.is_some(),
+        "a part of the hint {parts:?} is cut, narrow {narrow}: {raw}"
+    );
 }
 
 /// The number box named `name`: its value and the buttons it shows, by automation id. `press` is
