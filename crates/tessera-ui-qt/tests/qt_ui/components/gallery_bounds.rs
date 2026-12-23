@@ -51,20 +51,14 @@ pub(super) fn assert_gallery_bounds(
         );
     }
     for (part, width) in [("layouts-gallery", gallery), ("layouts-detail", detail)] {
-        let end = open.number(part, "x") + width;
+        let end = open.corner(part)[0] - open.corner("layouts-split")[0] + width;
         assert!(
             end <= split + 0.5,
             "{what}: {part} ends at {end}, the split is {split} wide"
         );
     }
-    let (list_x, list_y) = (
-        open.number("layouts-gallery", "x"),
-        open.number("layouts-gallery", "y"),
-    );
-    let (card_x, card_y) = (
-        open.number("layouts-detail", "x"),
-        open.number("layouts-detail", "y"),
-    );
+    let [list_x, list_y] = open.corner("layouts-gallery");
+    let [card_x, card_y] = open.corner("layouts-detail");
     // The arrangement is the core's (`split_cells`): the card stands in the cell the core gives
     // it and no column outgrows the width it caps them to.
     let cells = split_cells(compact);
@@ -74,7 +68,7 @@ pub(super) fn assert_gallery_bounds(
         "{what}: the card is beside the list as the core says ({list_x},{list_y} then {card_x},{card_y})"
     );
     assert_eq!(
-        card_y > list_y,
+        card_y > list_y + 0.5,
         cells.detail.row > cells.gallery.row,
         "{what}: the card is under the list as the core says ({list_x},{list_y} then {card_x},{card_y})"
     );

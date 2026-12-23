@@ -444,7 +444,7 @@ fn solved_split(session: &Session, width: u32) -> ((u32, u32), (u32, u32)) {
         .nodes()
         .find(|node| node.anchor.as_deref() == Some("layouts.gallery"))
         .expect("the page declares the cycle");
-    // The list stands in the column of the cycle, and that column in the split.
+    // The list stands in one column of the split and the card in the other.
     let holder = |id: &NodeId| {
         tree.nodes()
             .find(|node| node.children.iter().any(|child| child.id == *id))
@@ -455,6 +455,7 @@ fn solved_split(session: &Session, width: u32) -> ((u32, u32), (u32, u32)) {
             split
                 .children
                 .iter()
+                .flat_map(|column| &column.children)
                 .find(|child| child.kind == NodeKind::Card)
         })
         .expect("the cycle shares its split with the card of the layout shown");

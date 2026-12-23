@@ -1,7 +1,7 @@
 # crates/tessera-ui-platform-freedesktop/tests/support
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Helpers shared by the test targets through `#[path = "support/..."]` includes (not test targets themselves).
@@ -21,7 +21,7 @@ Helpers shared by the test targets through `#[path = "support/..."]` includes (n
 - Fakes talk plain D-Bus on the private bus; never the owner's.
 
 ### Testing Requirements
-Exercised through `cargo nextest run --locked -p tessera-ui-platform-freedesktop --test tray_sni_live --test tray_resilience --test autostart_provider`.
+Exercised through `cargo nextest run --locked -p tessera-ui-platform-freedesktop --test autostart_provider`, and `--test smoke_tray --test smoke_notification_dbus --run-ignored only` in their live sessions.
 
 ## Manual Notes
 

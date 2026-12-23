@@ -1,10 +1,10 @@
 # crates/tessera-pro/mcp/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-Behaviour tests of the MCP server, one test binary per topic file. They use in-memory duplex streams, fake `ControlPort` implementations and temporary socket directories.
+Behaviour tests of the MCP server, one module per topic file of the single test binary `mcp_behavior`. They use in-memory duplex streams, fake `ControlPort` implementations and temporary socket directories.
 
 ## Key Files
 | File | Description |
@@ -16,8 +16,9 @@ Behaviour tests of the MCP server, one test binary per topic file. They use in-m
 | `mutation_gates.rs` | Gate behaviours a happy-path test cannot distinguish from a weaker gate. |
 | `resources.rs`, `resource_policy.rs`, `resource_busy.rs`, `list_outputs.rs` | Resource listing, redaction, allow-list and rate limits, typed `busy` refusal, `list_outputs`. |
 | `skills_protocol.rs` | The skills extension, catalog and transport. |
-| `audit.rs` | The audit event of every call (own binary because `tracing` caches callsite interest). |
+| `audit.rs` | The audit event of every call (`tracing` caches callsite interest for the whole process, so this test needs the separate process that Nextest gives each test). |
 | `ipc_security.rs`, `bridge.rs` | Unix socket permissions and endpoint checks; stdio bridge and its peer UID rejection (`#![cfg(unix)]`). |
+| `mcp_behavior.rs` | Root of the test binary; declares `common` and every topic module. |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -27,14 +28,14 @@ Behaviour tests of the MCP server, one test binary per topic file. They use in-m
 ## For AI Agents
 
 ### Working In This Directory
-- A new test is a new top-level `tests/<topic>.rs` file; shared helpers go in `common/mod.rs` and are included with `mod common;`.
+- A new test goes into the file of its topic. A new file must be declared in `mcp_behavior.rs` with `#[path]`, or it is not compiled; shared helpers go in `common/mod.rs`.
 - No external network calls, no tests that parse `Cargo.toml` or grep Markdown.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-mcp`, or `cargo nextest run --locked -p tessera-mcp --test <target>` with a file name above.
+`cargo nextest run --locked -p tessera-mcp --test mcp_behavior`.
 
 ### Common Patterns
-`mod common;` plus raw JSON-RPC lines over a duplex; fake `ControlPort`.
+`common` helpers plus raw JSON-RPC lines over a duplex; fake `ControlPort`.
 
 ## Dependencies
 

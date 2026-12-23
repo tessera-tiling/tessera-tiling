@@ -1,7 +1,7 @@
 # crates/tessera-ui/src/hud
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The heads-up display model: localized HUD text, the card visual contract, placement and fit math, the notice type and the fade/hold timeline. It reports what the backend reconciled and never issues geometry.
@@ -15,11 +15,12 @@ The heads-up display model: localized HUD text, the card visual contract, placem
 | `notice.rs` | `HudNotice`, `HudPlacement`, `NativeWindow` |
 | `place.rs` | `centered_origin`, `fit_card`, `hud_screen`, `HudFit`, `HudScreen` |
 | `timeline.rs` | `HudTimeline`, `HudPhase`, `HudStep`, `HudDriver`, `HudWindowLayer` |
+| `tests.rs` | Declares the unit test modules `card`, `message` and `notice` |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `tests/` | Unit tests for `message` and `notice` (see `tests/AGENTS.md`) |
+| `tests/` | Unit tests for `card`, `message` and `notice` (see `tests/AGENTS.md`) |
 
 ## For AI Agents
 

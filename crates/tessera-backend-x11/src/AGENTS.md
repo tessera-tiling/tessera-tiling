@@ -1,7 +1,7 @@
 # crates/tessera-backend-x11/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Crate entry of the xfwm4 / X11 adapter, laid out in the canonical backend roles. `lib.rs` is gated by `#![cfg(target_os = "linux")]`, forbids `unsafe`, denies `clippy::disallowed_methods` and `clippy::disallowed_macros` outside tests, declares the role modules and re-exports the public API.
@@ -21,10 +21,10 @@ Crate entry of the xfwm4 / X11 adapter, laid out in the canonical backend roles.
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `session/` | `driver.rs` (`SessionDriver`, settle), `drain.rs` (event drain), `inventory.rs` (managed clients, root reads), `mouse_focus.rs` (focus-follows-mouse hysteresis); the scripted-server tests of the drain, settle, sticky, inspection and output cache live in `tests/src_units/` |
-| `client/` | `batch.rs` + `batch/` (batched reads, read cache, transport; see `client/batch/AGENTS.md`), `controller.rs` + `controller/` (geometry reconciliation; see `client/controller/AGENTS.md`) |
-| `contracts/` | `focus.rs`, `geometry.rs`, `workspace.rs`, `outputs.rs`, `picker.rs`: one facet family per file |
-| `hotkeys/` | `inventory.rs` (`xfconf-query`), `worker.rs` (shortcut worker thread), `keymap.rs` (keymap and lock masks) |
+| `session/` | `driver.rs` (`SessionDriver`, settle), `drain.rs` (event drain), `inventory.rs` (managed clients, root reads), `mouse_focus.rs` (focus-follows-mouse hysteresis); see `session/AGENTS.md`. The scripted-server tests of the drain, settle, sticky, inspection and output cache live in `tests/src_units/` |
+| `client/` | See `client/AGENTS.md`. `batch.rs` + `batch/` (batched reads, read cache, transport; see `client/batch/AGENTS.md`), `controller.rs` + `controller/` (geometry reconciliation; see `client/controller/AGENTS.md`) |
+| `contracts/` | `focus.rs`, `geometry.rs`, `workspace.rs`, `outputs.rs`, `picker.rs`: one facet family per file (see `contracts/AGENTS.md`) |
+| `hotkeys/` | `inventory.rs` (`xfconf-query`), `worker.rs` (shortcut worker thread), `keymap.rs` (keymap and lock masks); see `hotkeys/AGENTS.md` |
 | `scripted_x.rs`, `scripted_x/server.rs` | The scripted X server the session tests drive (`server.rs` holds the server state and its replies), behind the non-default `test-doubles` feature; only this crate's dev-dependency on itself enables it |
 | `xfwm4/` | EWMH, RandR, keyboard, decorations, debug and drag-filter protocol (see `xfwm4/AGENTS.md`) |
 

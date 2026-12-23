@@ -1,16 +1,16 @@
-# crates/tessera-app/tests/observe_hardening
+# crates/tessera-app/tests/lifecycle/observe_hardening
 
-**Parent context:** `../../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-How the session reports and survives observation failures. Own target (`main.rs`).
+How the session reports and survives observation failures. Included by `tests/lifecycle/observe_hardening.rs` (target `lifecycle`).
 
 ## Key Files
 | File | Description |
 |---|---|
-| `main.rs` | Target root. |
 | `batch.rs, relayout.rs, reporting.rs, summary.rs` | Test modules. |
+| `work_area_fallback.rs` | When the backend cannot read a work area, an output with an unchanged coordinate space keeps its last-known area and stays tiled. |
 
 ## For AI Agents
 
@@ -23,7 +23,7 @@ Test-only directory. Add a file here and register it in the target file named un
 ## Dependencies
 
 ### Internal
-`tessera_app`, `tessera_backend`, `tessera_core`, `common` (`../common/`).
+`tessera_app`, `tessera_backend`, `tessera_core`, `tessera_app_test_support::harness` (imported as `common`).
 
 ## Manual Notes
 

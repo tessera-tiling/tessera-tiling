@@ -1,15 +1,14 @@
 # crates/tessera-ui-macos/src/preferences/pages/shortcuts
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The Shortcuts page and its key grammar.
+The key table of the Shortcuts recorder; `../shortcuts.rs` holds the grammar that uses it.
 
 ## Key Files
 | File | Description |
 |---|---|
-| `page.rs` | Page realized from `tessera_ui::preferences::pages::shortcuts`: search, filter chips, a recorder per command, conflicts, base combinations. |
 | `keys.rs` | Table mapping AppKit key codes into `ChordKey`. |
 
 ## For AI Agents
@@ -23,10 +22,7 @@ The key grammar is tested on every host in `tests/src_units/shortcuts.rs` (`chor
 ## Dependencies
 
 ### Internal
-`tessera-ui`, `tessera-settings`
-
-### External
-`objc2`, `objc2-app-kit`, `objc2-foundation`
+`tessera-ui`
 
 ## Manual Notes
 

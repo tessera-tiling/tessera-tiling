@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/ui_provider_registry
+# crates/tessera-ui/tests/ui_d/ui_provider_registry
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-The UI provider registry with fake providers only (no toolkit, no display): the selection chain, forced choices, the reasons recorded for each provider passed over, and the last-resort rule. The directory is one integration-test target named `ui_provider_registry` (`main.rs` is the root).
+The UI provider registry with fake providers only (no toolkit, no display): the selection chain, forced choices, the reasons recorded for each provider passed over, and the last-resort rule. The directory is the module `ui_provider_registry` of the test target `ui_d`.
 
 ## Key Files
 | File | Description |
@@ -23,7 +23,7 @@ Tests check Tessera's own behaviour through the public `tessera_ui` API; never r
 ## Dependencies
 
 ### Internal
-`tessera-ui::{hud, provider}`, shared `../common/fake_provider.rs`.
+`tessera-ui::{hud, provider}`, shared `../../common/fake_provider.rs`.
 
 ## Manual Notes
 

@@ -1,7 +1,7 @@
 # crates/tessera-pro/protocol/tests/wire
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Wire contract tests of `tessera-protocol`, one test per (type, rule), grouped by subject. Module of the `protocol` target.
@@ -18,7 +18,7 @@ Wire contract tests of `tessera-protocol`, one test per (type, rule), grouped by
 ## For AI Agents
 
 ### Working In This Directory
-Test `deny_unknown_fields` rejection, missing required fields and round-trips with a rule behind each; do not assert `PROTOCOL_VERSION == 3` or restate serde derives.
+Test `deny_unknown_fields` rejection, missing required fields and round-trips with a rule behind each; do not assert the number in `PROTOCOL_VERSION` or restate serde derives.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-protocol --test protocol wire`.

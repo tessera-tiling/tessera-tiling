@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/src/preferences
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The GTK Preferences window. It is the host of the core `WindowController` (`tessera_ui::preferences::window_controller`): it obeys each `WindowCommand` with GTK widgets, realizes the tree of the page the controller holds, and reports what the reader did as a `WindowInput`; every accepted edit reaches the session as a `PreferencesChange` through the controller. The look (`GtkLook`, `PlainLook`) and the frame (`WindowChrome`) are the seam that `tessera-ui-adwaita` implements.
@@ -21,7 +21,10 @@ The GTK Preferences window. It is the host of the core `WindowController` (`tess
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
+| `chrome/` | The window frame and the seams a look plugs into (see `chrome/AGENTS.md`) |
+| `navigation/` | Parts of the section list and search (see `navigation/AGENTS.md`) |
 | `pictures/` | Cairo pictures: layout previews, diagrams (see `pictures/AGENTS.md`) |
+| `sheet/` | Dialog hosts and the modal sheet (see `sheet/AGENTS.md`) |
 | `style/` | CSS and palette for the window chrome (see `style/AGENTS.md`) |
 | `widgets/` | Shared native-control helpers (see `widgets/AGENTS.md`) |
 | `window/` | The page view, the question host, focus and header (see `window/AGENTS.md`) |

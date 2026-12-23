@@ -1,7 +1,7 @@
 # tessera-backend-kwin
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -13,6 +13,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the KWi
 
 |File|Responsibility|
 |---|---|
+|`Cargo.toml`|Package manifest: the `test-doubles` feature and the test targets.|
 |`src/lib.rs`|Crate entry. Declares the modules below.|
 |`src/protocol.rs`|Versioned wire DTOs and the closed command enum.|
 |`src/error.rs`|`KWinIpcError` and its `BackendError` mapping (`snapshot_error`, `hotkey_error`, `protocol_error`).|
@@ -28,7 +29,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the KWi
 |`script/body.js`|KWin script logic (observation, mutations, long poll).|
 |`tests/kwin_contracts/`|Contract tests of handshake, probe, snapshot, events, geometry, operations.|
 |`tests/js/`, `tests/script_contract.rs`|Node tests of the script against a fake KWin.|
-|`tests/smoke_kwin.rs`, `tests/smoke_kwin_restart.rs`, `tests/support/kwin_live.rs`|Live tests on a KDE Plasma session.|
+|`tests/smoke_kwin.rs`, `tests/smoke_kwin_restart.rs`, `tests/smoke_kwin/kwin_live.rs`|Live tests on a KDE Plasma session.|
 
 ## Subdirectories
 

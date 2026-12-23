@@ -1,15 +1,15 @@
-# crates/tessera-ui/tests/toolkit_layout
+# crates/tessera-ui/tests/ui_a/toolkit_layout
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-The layout resolver: structure declared in the tree plus a table of native values gives frames that never overlap, stay inside the viewport and mirror exactly in right-to-left. The directory is one integration-test target named `toolkit_layout` (`main.rs` is the root).
+The layout resolver: structure declared in the tree plus a table of native values gives frames that never overlap, stay inside the viewport and mirror exactly in right-to-left. The directory is the module `toolkit_layout` of the test target `ui_a`.
 
 ## Key Files
 | File | Description |
 |---|---|
-| `goldens_and_tokens.rs`, `compact_hints.rs`, `row_wrapping.rs`, `support.rs` | Domain-named test modules, `mod`-declared from `main.rs` |
+| `goldens_and_tokens.rs`, `compact_hints.rs`, `row_wrapping.rs`, `support.rs` | Domain-named test modules, `mod`-declared from `mod.rs` |
 | `support.rs` | Fixtures and helpers shared by the parts |
 | `golden/` | Golden dumps of the reference tree (`light.txt`, `compact.txt`, `rtl.txt`, `text_150.txt`), `include_str!`-ed by `support.rs` (data) |
 

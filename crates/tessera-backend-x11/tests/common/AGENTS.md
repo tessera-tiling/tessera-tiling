@@ -1,7 +1,7 @@
 # crates/tessera-backend-x11/tests/common
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Plain helpers shared by the live X tests. A live test never waits a fixed time for xfwm4: it waits for the state it needs up to a deadline and reports what it waited for and what it last saw.
@@ -12,6 +12,7 @@ Plain helpers shared by the live X tests. A live test never waits a fixed time f
 | `mod.rs` | Wait-until helpers, X11 client-message and keymap helpers, display guard tests |
 | `live_window.rs` | Live window object-mother |
 | `pick.rs` | Live pick helpers shared by the pick suites |
+| `wm_restart.rs` | `WmRestart`: replaces xfwm4 and owns the replacement until the test ends |
 | `test_env.rs` | Re-exports `tessera_backend_test_support::live_session` (live-session guard) |
 
 ## For AI Agents

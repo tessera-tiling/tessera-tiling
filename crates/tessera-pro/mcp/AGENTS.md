@@ -1,7 +1,7 @@
 # tessera-mcp
 
-**Parent context:** `../../../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -94,7 +94,7 @@ Paths are relative to `crates/tessera-pro/mcp/`.
 
 - Write behavioural tests in `crates/tessera-pro/mcp/tests/` using in-memory duplex streams, fake `ControlPort` implementations, and temporary socket directories to verify tool dispatch, schema-parser parity, policy admission, rate budgets, title redaction, and peer UID rejection.
 - Never write tests that parse `Cargo.toml` text, grep Markdown documentation, or make external network calls.
-- **Focal command:** `cargo nextest run --locked -p tessera-mcp` (or `cargo nextest run --locked -p tessera-mcp --test <target>`).
+- **Focal command:** `cargo nextest run --locked -p tessera-mcp` (or `cargo nextest run --locked -p tessera-mcp --test mcp_behavior`).
 
 ## Known deviations
 

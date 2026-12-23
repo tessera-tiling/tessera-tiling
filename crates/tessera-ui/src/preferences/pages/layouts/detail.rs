@@ -222,7 +222,17 @@ pub(super) fn split(
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_child(cycle(bindings, page, state, model))
-        .with_child(detail(bindings, page, state, model, step))
+        .with_child(
+            TreeNode::new(shown_id(page), NodeKind::Group)
+                .with_layout(LayoutSpec {
+                    size: SizeRule::Fill,
+                    gap: Some(Spacing::Related),
+                    flush: true,
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
+                .with_child(reorder_hint(page, model))
+                .with_child(detail(bindings, page, state, model, step)),
+        )
 }
 
 /// The card that holds the two switches of "Where to use", under the group `where`.

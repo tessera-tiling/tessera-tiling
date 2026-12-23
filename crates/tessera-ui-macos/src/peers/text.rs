@@ -385,6 +385,12 @@ impl AppKitFactory {
                 label.setAlignment(NSTextAlignment::Center);
             }
         }
+        // A text is as high as its lines: the room a taller row leaves stays under it, past the 751
+        // at which a row holds its foot.
+        label.setContentHuggingPriority_forOrientation(
+            752.0,
+            NSLayoutConstraintOrientation::Vertical,
+        );
         // A unit after a number, or the words of a verdict line (`what`, before its cause), keep
         // their whole text: the text beside them gives way first.
         if self.row_part(node, kind) || (kind == NodeKind::Info && heading_level(node).is_none()) {

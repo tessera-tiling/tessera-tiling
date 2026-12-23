@@ -1,16 +1,23 @@
-# crates/tessera-ui/tests/pages_rows
+# crates/tessera-ui/tests/ui_c/pages_rows
 
-**Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The generic rows of a Preferences page: a group per run of controls, a row per control with the node its kind asks for, ids by control id, spacing by name. The directory is one integration-test target named `pages_rows` (`main.rs` is the root).
+The generic rows of a Preferences page: a group per run of controls, a row per control with the node its kind asks for, ids by control id, spacing by name. The directory is the module `pages_rows` of the test target `ui_c`.
 
 ## Key Files
 | File | Description |
 |---|---|
-| `page_goldens.rs`, `number_rows.rs`, `slider_wrapping.rs` | Domain-named test modules, `mod`-declared from `main.rs` |
+| `page_goldens.rs` | Page goldens, groups of controls and radio columns |
+| `number_rows.rs` | Number rows, their unit and refusal, and the node state of other controls |
+| `slider_wrapping.rs` | Slider and pop-up rows that wrap or stack in a narrow window |
 | `support.rs` | Fixtures and helpers shared by the parts |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `snapshots/` | `insta` snapshots of this target (data, no AGENTS.md) |
 
 ## For AI Agents
 
@@ -23,7 +30,7 @@ Tests check Tessera's own behaviour through the public `tessera_ui` API; never r
 ## Dependencies
 
 ### Internal
-`tessera-ui::preferences::pages::rows`, shared `../common/`.
+`tessera-ui::preferences::pages::rows`, shared `../../common/`.
 
 ## Manual Notes
 

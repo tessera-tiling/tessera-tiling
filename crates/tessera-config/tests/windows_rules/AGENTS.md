@@ -1,7 +1,7 @@
 # crates/tessera-config/tests/windows_rules
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Test target `windows_rules`: window rules decoded from the configuration into core rules.
@@ -20,7 +20,7 @@ Test target `windows_rules`: window rules decoded from the configuration into co
 ## For AI Agents
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-config --test windows_rules`
+`cargo nextest run --locked -p tessera-config --test config_behavior windows_rules::`
 
 ## Manual Notes
 

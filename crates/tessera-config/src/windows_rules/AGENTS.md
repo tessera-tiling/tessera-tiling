@@ -1,7 +1,7 @@
 # crates/tessera-config/src/windows_rules
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Window rules stored in the configuration: `floating` templates, window-to-workspace assignments, and the undo of a floating-rule removal. Rules are converted to `tessera-core` rule values.
@@ -20,7 +20,7 @@ Window rules stored in the configuration: `floating` templates, window-to-worksp
 - Per-rule `enabled` switch applies to both `floating` and `workspace-assignments`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-config --test windows_rules` and `--test workspaces` (`workspace_assignments.rs`).
+`cargo nextest run --locked -p tessera-config --test config_behavior windows_rules::` and `--test config_behavior workspaces::` (`workspace_assignments.rs`).
 
 ## Dependencies
 

@@ -1,7 +1,7 @@
 # crates/tessera-pro/features/src/custom_layout
 
-**Parent context:** `../../../../../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The custom-layout engine of the official build, behind the `tessera-app` custom-layout port: discovery of the user's layout scripts, the inputs the worker is asked about, the sidecar seam and the typed failure of one evaluation. Free of GTK, X11 and process-global state.

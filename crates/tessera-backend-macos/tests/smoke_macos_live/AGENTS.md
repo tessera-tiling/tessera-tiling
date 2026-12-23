@@ -1,7 +1,7 @@
 # crates/tessera-backend-macos/tests/smoke_macos_live
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Live smokes that need `NSScreen`, `NSWindow` or the Accessibility client on the process main thread. `main.rs` is the single runner (`[[test]] name = "macos_live"`, `harness = false`, `test = false`, so `cargo test` skips it).
@@ -14,6 +14,7 @@ Live smokes that need `NSScreen`, `NSWindow` or the Accessibility client on the 
 | `macos_screen_windows_live.rs` | Real `CGWindowListCopyWindowInfo` check of `AxClient::screen_windows` |
 | `macos_fullscreen_live.rs` | Real native fullscreen on a window of a child process |
 | `macos_reconcile_probe.rs` | Measurement, not a test: the time of each step from a window event to a confirmed frame |
+| `macos_input_source_live.rs` | Real input source switch: the key code of a text chord follows the layout; needs `TESSERA_INPUT_SOURCE_LIVE=1` |
 
 ## Reconcile probe
 

@@ -5,8 +5,7 @@ use std::collections::BTreeSet;
 
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::control_walk::{
-    Desk, layouts_per_monitor_after_a_restore, restore_layouts_and_undo, undo_layout_of_a_monitor,
-    walk,
+    Desk, layouts_per_monitor_after_a_restore, restore_layouts_and_undo, undo_a_layout, walk,
 };
 use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::edit::ControlId;
@@ -113,19 +112,33 @@ fn the_page_shows_the_layouts_that_come_back_after_a_restore(
     assert_eq!(in_force, shown);
 }
 
-#[test]
-fn undoing_the_layout_of_one_monitor_goes_back_to_one_layout_for_all() {
-    let desk = Desk::public(OTHER_WORKSPACE, Platform::Linux);
-    let pick = PreferencesChange::SetWorkspaceOutputLayout {
+/// The layout of one monitor also turns one layout per monitor on, and the layout of a workspace
+/// also takes the place of the ones of its monitors.
+#[rstest::rstest]
+#[case::of_one_monitor(
+    ArrangementChoice::Shared,
+    PreferencesChange::SetWorkspaceOutputLayout {
         workspace: 1,
         output: "B".to_owned(),
         layout: LayoutId::Tall,
-    };
+    }
+)]
+#[case::of_the_workspace(
+    ArrangementChoice::IndependentPerOutput,
+    PreferencesChange::SetWorkspaceLayout { workspace: 1, layout: LayoutId::Tall }
+)]
+fn undoing_a_layout_brings_back_what_it_changed_along(
+    #[case] arrangement: ArrangementChoice,
+    #[case] pick: PreferencesChange,
+) {
+    let mut desk = Desk::public(OTHER_WORKSPACE, Platform::Linux);
+    desk.arrangement = arrangement;
 
-    let [before, picked, undone] = undo_layout_of_a_monitor(desk, pick);
+    let [before, picked, undone] = undo_a_layout(desk, pick);
 
-    assert_eq!(before.0, ArrangementChoice::Shared);
+    assert_eq!(before.1[&(1, "B")], LayoutId::Column);
     assert_eq!(picked.0, ArrangementChoice::IndependentPerOutput);
+    assert_eq!(picked.1[&(1, "B")], LayoutId::Tall);
     assert_eq!(undone, before);
 }
 

@@ -1,7 +1,7 @@
 # crates/tessera-backend-x11/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Integration tests of the xfwm4 adapter. Some are pure (keymap, chords, codec, EWMH decoding, fake-server contracts); the `*_live.rs`, `live_*.rs` and `*_contract.rs` suites that need a real X server and xfwm4 run only inside the isolated display harness.
@@ -9,7 +9,12 @@ Integration tests of the xfwm4 adapter. Some are pure (keymap, chords, codec, EW
 ## Key Files
 | File | Description |
 |---|---|
-| `x11_behavior.rs` | One `x11_behavior` target, no X server: `ewmh_dispatch`, `ewmh_snapshot`, `ewmh_struts`, `decorations_codec`, `keyboard_chords`, `window_lifecycle`, `inventory_reconciliation`, `manageable_windows`, `pointer_warp`, and the policy tests of `debug_inspection` and `xfwm4_factory_contract` |
+| `x11_behavior.rs` | One `x11_behavior` target, no X server, with the modules in the rows below |
+| `ewmh_dispatch.rs`, `ewmh_snapshot.rs`, `ewmh_struts.rs` | EWMH client messages and frame encoding, decoding of window properties, and strut ranges |
+| `decorations_codec.rs`, `keyboard_chords.rs` | `_MOTIF_WM_HINTS` codec; chord parsing, modifier masks and collisions |
+| `window_lifecycle.rs`, `manageable_windows.rs`, `inventory_reconciliation.rs` | Debounced map, unmap and destroy; manageable-window rules; inventory sources and snapshot reconciliation |
+| `pointer_warp.rs`, `randr_behavior.rs` | Pointer warp target; output identity, order and cache, and the built-in output |
+| `debug_inspection.rs`, `xfwm4_factory_contract.rs` | Window inspection and redaction; which sessions the factory serves |
 | `src_units/` | Tier 2 target `src_units`: the session drain, settle, sticky, inspection and output-cache behaviour over the scripted X server of `tessera_backend_x11::scripted_x` (`scripted_x.rs` adds the hand-advanced clock and the ordinary window state), through `tessera_backend_x11::session_internals`. |
 | `contract.rs` | The adapter's `contract` target: the conformance kit (`contract/backend_conformance.rs`, `XfceHarness`) over the production session on the `x11` live session |
 | `smoke_x11.rs` | Tier 4 target: every suite of `smoke_x11/` (semantic and operation contracts per facet, `live_*`, `*_live`, RandR dummy harness, pointer, wake, read cache, operation trace, root reads, plus `debug_inspection_live.rs` and `xfwm4_factory_live.rs`) against a real X server and xfwm4 |
@@ -19,10 +24,10 @@ Integration tests of the xfwm4 adapter. Some are pure (keymap, chords, codec, EW
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
-| `smoke_x11/` | Modules of the `smoke_x11` target |
-| `contract/` | Modules of the `contract` target |
+| `smoke_x11/` | Modules of the `smoke_x11` target (see `smoke_x11/AGENTS.md`) |
+| `src_units/` | Modules of the `src_units` target (see `src_units/AGENTS.md`) |
+| `contract/` | Modules of the `contract` target (see `contract/AGENTS.md`) |
 | `common/` | Shared helpers of the live tests (see `common/AGENTS.md`) |
-| `support_live/` | Decoration fixture shared by two live suites (see `support_live/AGENTS.md`) |
 
 ## For AI Agents
 
