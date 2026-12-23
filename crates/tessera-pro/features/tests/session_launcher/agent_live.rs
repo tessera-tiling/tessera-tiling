@@ -164,14 +164,12 @@ impl Desk {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn agent_live_reads_and_changes_the_session() {
-    #[cfg(windows)]
-    if !tessera_backend_test_support::live_session::require_profile(
+    if tessera_backend_test_support::live_session::require_profile(
         "agent_live_reads_and_changes_the_session",
-        &["windows"],
+        &["x11", "gnome-wayland", "kwin-wayland", "windows"],
     ) {
-        return;
+        run();
     }
-    run();
 }
 
 pub fn run() {
