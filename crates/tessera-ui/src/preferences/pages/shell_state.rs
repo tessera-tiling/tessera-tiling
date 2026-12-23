@@ -17,9 +17,7 @@ use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::WindowSpec;
 use crate::{PERMISSIONS_PAGE, SectionId};
 
-/// The page a new Preferences window opens on: Areas and windows, whatever row it is in the
-/// sidebar.
-pub const OPENING_PAGE: SectionId = SectionId::Session;
+pub use crate::preferences::navigation::OPENING_PAGE;
 
 /// Which page the window shows and how wide it is. One value per window: its readers share it.
 #[derive(Debug)]

@@ -492,12 +492,9 @@ fn pro_pages_follow_without_moving_the_open_page() {
             .unwrap()
             .downcast::<gtk4::DropDown>()
             .unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !selector.is_mapped() && std::time::Instant::now() < deadline {
-            settle();
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        assert!(selector.is_mapped());
+        assert!(tessera_ui_linux_test_support::gtk::wait_until(
+            || selector.is_mapped()
+        ));
         for page in [
             activate,
             SectionId::Layouts,
