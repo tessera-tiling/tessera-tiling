@@ -81,9 +81,8 @@ impl Tree {
     fn without_refused(mut root: TreeNode) -> (Self, Vec<NodeId>) {
         let (mut refused, mut gone) = (Vec::new(), HashSet::new());
         loop {
-            let before = gone.len();
-            leave_out(&mut root, &mut refused, &mut gone);
-            if gone.len() == before {
+            let (_, changed) = leave_out(&mut root, &mut refused, &mut gone);
+            if !changed {
                 break;
             }
         }
@@ -161,13 +160,17 @@ enum Left {
 
 /// Takes the refused nodes out from under `node`, and the nodes that a line in `gone` describes.
 /// Two nodes of one id always have one parent, once every child is one segment below its own.
-fn leave_out(node: &mut TreeNode, refused: &mut Vec<NodeId>, gone: &mut HashSet<NodeId>) -> Left {
+fn leave_out(
+    node: &mut TreeNode,
+    refused: &mut Vec<NodeId>,
+    gone: &mut HashSet<NodeId>,
+) -> (Left, bool) {
     let mut count = HashMap::<_, usize>::new();
     for child in &node.children {
         *count.entry(child.id.clone()).or_default() += 1;
     }
     let had_control = holds_control(node);
-    let before = gone.len();
+    let mut changed = false;
     let mut lost_text = false;
     node.children.retain_mut(|child| {
         let wrong = !child.id.is_child_of(&node.id) || count[&child.id] > 1;
@@ -178,24 +181,32 @@ fn leave_out(node: &mut TreeNode, refused: &mut Vec<NodeId>, gone: &mut HashSet<
             lost_text |= !child.decorative && !holds_control(child);
             true
         } else {
-            let left = leave_out(child, refused, gone);
+            let (left, removed) = leave_out(child, refused, gone);
+            changed |= removed;
             lost_text |= left == Left::LostText;
             left == Left::Nothing
         };
         if goes {
+            changed = true;
             gone.extend(child.nodes().map(|node| node.id.clone()));
         }
         !goes
     });
-    if answered(node.kind) && gone.len() > before {
+    let left = if answered(node.kind) && changed {
         Left::Nothing
     } else if !lost_text || holds_parts(node.kind) {
         Left::Whole
-    } else if had_control {
+    } else if had_control
+        || matches!(
+            node.kind,
+            NodeKind::Card | NodeKind::ListRow | NodeKind::Fold | NodeKind::AreaBoard
+        )
+    {
         Left::Nothing
     } else {
         Left::LostText
-    }
+    };
+    (left, changed)
 }
 
 /// Whether a person answers a node of `kind` as a whole.
