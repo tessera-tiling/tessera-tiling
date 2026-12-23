@@ -23,6 +23,8 @@ use tessera_ui::toolkit::names::Color;
 use crate::input::IcedInput;
 use crate::picture::{Picture, PictureProgram};
 
+mod icon;
+pub(crate) use icon::TabIcon;
 mod parts;
 use parts::{keycap, title_bar, words};
 mod plan;
@@ -59,11 +61,11 @@ pub(crate) enum Widget {
         icon: Option<(&'static str, u32)>,
     },
     Button(String),
-    /// A navigation row: its section's glyph before the label, `open` when it is the open
+    /// A navigation row: its section's icon before the label, `open` when it is the open
     /// section, in the sidebar row's drawn values.
     Tab {
         label: String,
-        icon: Option<&'static str>,
+        icon: Option<TabIcon>,
         open: bool,
         row: tessera_ui::toolkit::drawn::SidebarItemValues,
     },
@@ -427,7 +429,10 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             row: values,
         } => button(
             row(icon
-                .map(|glyph| words(glyph).size(BODY).into())
+                .map(|icon| match icon {
+                    TabIcon::Glyph(text) => words(text).size(BODY).into(),
+                    TabIcon::Svg(svg) => icon::drawn(svg, *open, dark),
+                })
                 .into_iter()
                 .chain([words(label.as_str())
                     .size(BODY)
@@ -684,6 +689,29 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_navigation_row_without_a_glyph_draws_the_registered_svg() {
+        use tessera_ui::toolkit::component::Symbol;
+        use tessera_ui_test_support::test_support::extension::{FAKE_ICONS, FAKE_SECTION};
+        tessera_ui::extension::register_icons(FAKE_ICONS).expect("first registration");
+        let store = MirrorStore::new();
+        let id = NodeId::root(Surface::Preferences).child("section");
+        put_node(
+            &store,
+            &TreeNode::new(id.clone(), NodeKind::NavItem)
+                .with_symbol(Symbol::Section(FAKE_SECTION)),
+        );
+        let items = plan(&store, Surface::Preferences);
+        let row = items
+            .iter()
+            .find(|item| item.id == id)
+            .expect("navigation row");
+        assert!(
+            matches!(row.widget, Widget::Tab { icon: Some(TabIcon::Svg(bytes)), .. }
+            if bytes == FAKE_ICONS.icons[0].svg)
+        );
+    }
+
     /// An icon button the core gives no text draws its symbol's glyph, and the icon of an
     /// application with no picture of its own draws the initial of its name, not a blank square.
     #[test]
@@ -720,7 +748,7 @@ mod tests {
         };
         assert_eq!(
             widget("rule"),
-            Widget::Button(SectionId::Rules.glyph().to_owned())
+            Widget::Button(SectionId::Rules.glyph().expect("core glyph").to_owned())
         );
         assert_eq!(widget("edit"), Widget::Button("✎".to_owned()));
         assert_eq!(widget("icon"), Widget::Label("F".to_owned()));

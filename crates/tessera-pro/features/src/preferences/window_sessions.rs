@@ -35,7 +35,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     title_id: pro_ids::UI_TAB_WINDOW_SESSIONS,
     header_description_id: pro_ids::UI_HEADER_DESC_WINDOW_SESSIONS,
     icon_name: "app.tesseratiling.Tessera-window-sessions-symbolic",
-    glyph: "❐",
+    glyph: Some("❐"),
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
     offered,

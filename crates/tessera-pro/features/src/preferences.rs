@@ -76,19 +76,19 @@ pub const ICONS: IconBundle = IconBundle {
         ContributedIcon {
             name: "app.tesseratiling.Tessera-pro-symbolic",
             svg: include_bytes!("../assets/icons/app.tesseratiling.Tessera-pro-symbolic.svg"),
-            sf_symbol: "key",
+            sf_symbol: Some("key"),
             glyph: "\u{E8D7}",
         },
         ContributedIcon {
             name: "app.tesseratiling.Tessera-sync-symbolic",
             svg: include_bytes!("../assets/icons/app.tesseratiling.Tessera-sync-symbolic.svg"),
-            sf_symbol: "arrow.triangle.2.circlepath",
+            sf_symbol: Some("arrow.triangle.2.circlepath"),
             glyph: "\u{E895}",
         },
         ContributedIcon {
             name: "app.tesseratiling.Tessera-agents-symbolic",
             svg: include_bytes!("../assets/icons/app.tesseratiling.Tessera-agents-symbolic.svg"),
-            sf_symbol: "sparkles",
+            sf_symbol: None,
             glyph: "\u{E99A}",
         },
         ContributedIcon {
@@ -96,13 +96,13 @@ pub const ICONS: IconBundle = IconBundle {
             svg: include_bytes!(
                 "../assets/icons/app.tesseratiling.Tessera-window-sessions-symbolic.svg"
             ),
-            sf_symbol: "rectangle.on.rectangle",
+            sf_symbol: Some("rectangle.on.rectangle"),
             glyph: "\u{E7C4}",
         },
         ContributedIcon {
             name: "app.tesseratiling.Tessera-profiles-symbolic",
             svg: include_bytes!("../assets/icons/app.tesseratiling.Tessera-profiles-symbolic.svg"),
-            sf_symbol: "arrow.triangle.swap",
+            sf_symbol: Some("arrow.triangle.swap"),
             glyph: "\u{E8AB}",
         },
     ],

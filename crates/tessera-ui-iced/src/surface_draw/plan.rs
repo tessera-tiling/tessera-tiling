@@ -9,7 +9,9 @@ use tessera_ui::toolkit::layout::{TranslationTable as _, describes_row};
 use tessera_ui::toolkit::names::{Color, Measure, Spacing};
 use tessera_ui_tables::iced::IcedTable;
 
-use super::{BODY, HEADING_ONE, HEADING_TWO, Item, Semantics, Style, Widget, pill, pill_text};
+use super::{
+    BODY, HEADING_ONE, HEADING_TWO, Item, Semantics, Style, TabIcon, Widget, pill, pill_text,
+};
 use crate::mirror::MirrorStore;
 use crate::picture::Picture;
 
@@ -99,7 +101,7 @@ impl Style {
 /// The text glyph of an icon button's symbol; a symbol with no glyph of its own has none.
 pub(crate) fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
     Some(match symbol? {
-        Symbol::Section(section) => section.glyph(),
+        Symbol::Section(section) => return section.glyph(),
         Symbol::Plus => "+",
         Symbol::Copy => "⧉",
         Symbol::MoveEarlier => "↑",
@@ -111,6 +113,17 @@ pub(crate) fn glyph(symbol: Option<Symbol>) -> Option<&'static str> {
         Symbol::Search => "⌕",
         _ => return None,
     })
+}
+
+fn tab_icon(symbol: Option<Symbol>) -> Option<TabIcon> {
+    if let Some(text) = glyph(symbol) {
+        return Some(TabIcon::Glyph(text));
+    }
+    let Symbol::Section(section) = symbol? else {
+        return None;
+    };
+    let icon = tessera_ui::extension::registered_icons().icon(section.icon_name())?;
+    Some(TabIcon::Svg(icon.svg))
 }
 
 fn widget_of(node: &ResolvedNode) -> Widget {
@@ -193,7 +206,7 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         | NodeKind::ShortcutRecorder => Widget::Button(text),
         NodeKind::NavItem => Widget::Tab {
             label: text,
-            icon: glyph(node.symbol),
+            icon: tab_icon(node.symbol),
             open: matches!(node.state, NodeState::Checked(true)),
             row: node.drawn.sidebar_item,
         },

@@ -34,7 +34,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     title_id: pro_ids::UI_TAB_PROFILES,
     header_description_id: pro_ids::UI_HEADER_DESC_PROFILES,
     icon_name: "app.tesseratiling.Tessera-profiles-symbolic",
-    glyph: "⇄",
+    glyph: Some("⇄"),
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
     offered,

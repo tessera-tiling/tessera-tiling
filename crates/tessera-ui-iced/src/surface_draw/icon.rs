@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The shipped icon of a section, drawn on a canvas in the text colour of its row. An SVG renderer
+//! would add 27 packages for one icon.
+
+use iced::widget::canvas::{self, Canvas, Frame, Path};
+use iced::{Element, Point, Rectangle, Renderer, Theme, mouse};
+
+use super::BODY;
+
+/// What stands before the label of a navigation row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TabIcon {
+    Glyph(&'static str),
+    Svg(&'static [u8]),
+}
+
+/// The side of the grid that the shipped icons are drawn on.
+const GRID: f32 = 24.0;
+/// The straight pieces of one arc: under a tenth of a pixel from the curve at the size of an icon.
+const PIECES: u8 = 12;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Step {
+    Move(Point),
+    Line(Point),
+    Close,
+}
+
+/// The outline of the one path in `svg`; `None` for a command that no shipped icon uses.
+/// shortcut: reads absolute M, L, Z and circular A of at most half a turn, separated by spaces;
+/// take an SVG renderer when an icon needs more.
+fn outline(svg: &[u8]) -> Option<Vec<Step>> {
+    let data = std::str::from_utf8(svg).ok()?.split_once(" d=\"")?.1;
+    let mut words = data.split_once('"')?.0.split_ascii_whitespace();
+    let mut steps = Vec::new();
+    let mut at = Point::ORIGIN;
+    while let Some(command) = words.next() {
+        let mut number = || words.next()?.parse::<f32>().ok();
+        match command {
+            "M" => {
+                at = Point::new(number()?, number()?);
+                steps.push(Step::Move(at));
+            }
+            "L" => {
+                at = Point::new(number()?, number()?);
+                steps.push(Step::Line(at));
+            }
+            "A" => {
+                let radius = number()?;
+                if number()? != radius || number()? != 0.0 || number()? != 0.0 {
+                    return None;
+                }
+                let clockwise = number()? != 0.0;
+                let end = Point::new(number()?, number()?);
+                steps.extend(arc(at, end, radius, clockwise));
+                at = end;
+            }
+            "Z" => steps.push(Step::Close),
+            _ => return None,
+        }
+    }
+    (!steps.is_empty()).then_some(steps)
+}
+
+/// The arc of at most half a turn from `from` to `to`, as straight pieces.
+fn arc(from: Point, to: Point, radius: f32, clockwise: bool) -> impl Iterator<Item = Step> {
+    let (dx, dy) = (to.x - from.x, to.y - from.y);
+    let chord = dx.hypot(dy);
+    let side = if clockwise { 1.0 } else { -1.0 };
+    let rise = side * (radius * radius - chord * chord / 4.0).max(0.0).sqrt() / chord;
+    let center = Point::new(
+        (from.x + to.x) / 2.0 - dy * rise,
+        (from.y + to.y) / 2.0 + dx * rise,
+    );
+    let start = (from.y - center.y).atan2(from.x - center.x);
+    let turn = side * 2.0 * (chord / (2.0 * radius)).min(1.0).asin();
+    (1..=PIECES).map(move |piece| {
+        let angle = start + turn * f32::from(piece) / f32::from(PIECES);
+        Step::Line(Point::new(
+            center.x + radius * angle.cos(),
+            center.y + radius * angle.sin(),
+        ))
+    })
+}
+
+/// `svg` in the text colour of the navigation row it stands in, as large as the text.
+pub(super) fn drawn<M: 'static>(svg: &'static [u8], open: bool, dark: bool) -> Element<'static, M> {
+    Canvas::new(SectionIcon { svg, open, dark })
+        .width(BODY)
+        .height(BODY)
+        .into()
+}
+
+struct SectionIcon {
+    svg: &'static [u8],
+    open: bool,
+    dark: bool,
+}
+
+impl<Message> canvas::Program<Message> for SectionIcon {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &(),
+        renderer: &Renderer,
+        theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        if let Some(steps) = outline(self.svg) {
+            let path = Path::new(|path| {
+                for step in steps {
+                    match step {
+                        Step::Move(to) => path.move_to(to),
+                        Step::Line(to) => path.line_to(to),
+                        Step::Close => path.close(),
+                    }
+                }
+            });
+            let row = super::tab_style(
+                theme,
+                iced::widget::button::Status::Active,
+                self.open,
+                self.dark,
+            );
+            frame.scale(bounds.width / GRID);
+            frame.fill(&path, row.text_color);
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn points(d: &str) -> Vec<Point> {
+        outline(format!("<svg><path d=\"{d}\"/></svg>").as_bytes())
+            .expect("a known path")
+            .into_iter()
+            .filter_map(|step| match step {
+                Step::Move(at) | Step::Line(at) => Some(at),
+                Step::Close => None,
+            })
+            .collect()
+    }
+
+    /// The middle of the arc tells the side it bends to: y grows downwards.
+    #[rstest::rstest]
+    #[case::half_turn_clockwise("M 0 0 A 2 2 0 0 1 4 0", Point::new(2.0, -2.0), Point::new(4.0, 0.0))]
+    #[case::half_turn_back("M 0 0 A 2 2 0 0 0 4 0", Point::new(2.0, 2.0), Point::new(4.0, 0.0))]
+    #[case::corner(
+        "M 0 0 A 1 1 0 0 1 1 1",
+        Point::new(0.707, 0.293),
+        Point::new(1.0, 1.0)
+    )]
+    fn an_arc_bends_to_its_side_and_ends_at_its_end(
+        #[case] d: &str,
+        #[case] middle: Point,
+        #[case] end: Point,
+    ) {
+        let points = points(d);
+        let near = |a: Point, b: Point| a.distance(b) < 0.01;
+        assert!(near(points[usize::from(PIECES) / 2], middle), "{points:?}");
+        assert!(near(points[usize::from(PIECES)], end), "{points:?}");
+    }
+
+    #[rstest::rstest]
+    #[case::curve("M 0 0 C 1 1 2 2 3 3")]
+    #[case::large_arc("M 0 0 A 2 2 0 1 1 1 0")]
+    #[case::cut_short("M 0")]
+    #[case::empty("")]
+    fn an_unknown_path_draws_nothing(#[case] d: &str) {
+        assert_eq!(outline(format!("<path d=\"{d}\"/>").as_bytes()), None);
+    }
+}
