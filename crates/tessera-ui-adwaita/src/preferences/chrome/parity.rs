@@ -78,7 +78,6 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
          {w} .tessera-strip, {w} .tessera-status-banner \
          {{ border-left: %BANNER_BAR% solid @accent_color; border-radius: %CARD_RADIUS%; }}\n\
          {w} .tessera-strip.on {{ border-left-color: @success_color; }}\n\
-         {w} .tessera-banner {{ border-left-width: %BANNER_BAR%; border-radius: %CARD_RADIUS%; }}\n\
          {w} button.toggle.tessera-fold \
          {{ min-height: {fold_height}px; padding: 0 {fold_inline}px; background: none; border: none; box-shadow: none; }}\n\
         {w} .tessera-compact-nav {{ padding: %COMPACT_NAV_PAD_V% %SIDEBAR_INSET%; }}\n\

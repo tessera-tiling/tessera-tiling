@@ -13,7 +13,6 @@ use tessera_ui_gtk_toolkit::preferences::style::palette::{Palette, gtk_color_nam
 use tessera_ui_gtk_toolkit::preferences::style::{
     WINDOW_CLASS, XFCE_CLASS, stylesheet, use_system_accent,
 };
-use tessera_ui_tables::gtk::chrome::{ACCENT_BAR, hairline};
 use tessera_ui_tables::gtk::{DARK_CLASS, GnomeHig};
 
 #[test]
@@ -116,15 +115,8 @@ fn custom_drawn_colors_apply_to_toast_and_seal_in_both_schemes() {
                     "seal background",
                 );
 
-                // The banner's borders live in the stylesheet: the failure banner
-                // carries the table's accent bar on the left and a hairline around
-                // it, while the painted seal and toasts above prove the realized
-                // widgets honor their rules.
-                assert!(
-                    css.contains(&format!("border-left-width: {ACCENT_BAR};"))
-                        && css.contains(&format!("border: {} solid", hairline())),
-                    "banner carries left accent bar and 1 px border"
-                );
+                assert!(css.contains(".tessera-drawn-failure .tessera-notice-icon"));
+                assert!(css.contains(".tessera-banner.tessera-status-line"));
             }
         },
     );

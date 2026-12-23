@@ -107,19 +107,20 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {scope}.tessera-kbd {{ color: {muted}; background-color: alpha(@window_fg_color, {TINT}); border: {hairline} solid {line}; border-radius: {RADIUS_KEY}; \
  padding: {KBD_PADDING}; font-size: {TEXT_KBD}; }}
 {window} .tessera-banner {{ background-color: {surface}; background-image: none; color: {ink}; \
- border: {hairline} solid {line}; border-radius: {RADIUS_BOX}; \
+ border: {hairline} solid {line}; border-radius: {notice_radius}px; \
  padding: {BANNER_PADDING}; margin: {BANNER_MARGIN}; }}
-{window} .tessera-banner.tessera-drawn-failure {{ background-color: {failure_fill}; border-color: {danger}; border-left-width: {ACCENT_BAR}; }}
-{window} .tessera-banner.tessera-banner-warning {{ border-color: @warning_color; border-left-width: {ACCENT_BAR}; }}
-{window} .tessera-banner.tessera-banner-success {{ border-color: @success_color; border-left-width: {ACCENT_BAR}; }}
-{window} .tessera-banner.tessera-banner-info {{ border-color: {line}; border-left-color: {muted}; border-left-width: {ACCENT_BAR}; }}
+{window} .tessera-banner.tessera-drawn-failure {{ background-color: mix({surface}, {danger}, {tint}); }}
+{window} .tessera-banner.tessera-banner-warning {{ background-color: mix({surface}, @warning_color, {tint}); }}
+{window} .tessera-banner.tessera-banner-info {{ background-color: mix({surface}, {accent}, {tint}); }}
+{window} .tessera-banner.tessera-status-line {{ background-color: transparent; border: none; padding: 0; }}
+{window} .tessera-drawn-failure .tessera-notice-icon {{ color: {danger}; }}
+{window} .tessera-banner-warning .tessera-notice-icon {{ color: @warning_color; }}
+{window} .tessera-banner-success .tessera-notice-icon {{ color: @success_color; }}
 {window} .tessera-banner label {{ color: {ink}; font-weight: {WEIGHT_REGULAR}; }}
 {window} .tessera-banner > box > label:first-child {{ font-weight: {WEIGHT_BOLD}; }}
-{window} .tessera-banner.tessera-drawn-failure > box > label:first-child {{ color: {danger}; }}
 {window} .tessera-banner > box > box label {{ color: {muted}; font-size: {TEXT_BANNER_NOTE}; }}
 {window} .tessera-banner > box > box button label {{ color: {ink}; font-size: 1em; }}
 {window} .tessera-banner label.tessera-banner-title {{ color: {ink}; font-size: 1em; font-weight: {WEIGHT_BOLD}; }}
-{window} .tessera-banner.tessera-drawn-failure label.tessera-banner-title {{ color: {danger}; }}
 {window} .tessera-banner.tessera-banner-inset {{ margin: {BANNER_INSET_MARGIN}; }}
 {window} .tessera-health-card.tessera-level-success image, \
 {window} .tessera-health-card.tessera-level-success drawingarea {{ color: @success_color; }}
@@ -243,7 +244,8 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
         verdict_danger = p.verdict_danger,
         verdict_ink = p.verdict_ink,
         danger = p.danger,
-        failure_fill = p.failure_fill,
+        notice_radius = drawn.banner.radius,
+        tint = f64::from(drawn.notice_fill_percent) / 100.0,
         toast = p.toast,
         toast_ink = p.toast_ink,
         toast_error = p.toast_error,
@@ -413,8 +415,6 @@ pub fn xfce_rules() -> String {
 {window} button.suggested-action:not(:disabled):not(:active) {{ background-image: {primary}; }}
 {window} button.suggested-action:hover:not(:disabled):not(:active) {{ background-image: {primary_hover}; }}
 {window} .tessera-toast button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row) {{ background-image: none; border: none; box-shadow: none; color: inherit; }}
-{window} .tessera-banner {{ background-color: {field}; border-radius: {SQUARE_RADIUS}; }}
-{window} .tessera-banner.tessera-banner-info {{ border-color: {line}; border-left-color: {dim}; }}
 {window} .tessera-toast {{ border-radius: {XFCE_TOAST_RADIUS}; box-shadow: {XFCE_SHADOW_TOAST} {shade}; }}
 {window} .tessera-toast button {{ border-radius: {XFCE_RADIUS}; background-color: alpha(currentColor, {XFCE_TINT_SURFACE}); font-weight: {WEIGHT_REGULAR}; }}
 {window} .tessera-area-bulk, {window} .tessera-catalog-card, {window} .tessera-catalog, \

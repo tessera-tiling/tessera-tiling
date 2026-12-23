@@ -237,10 +237,12 @@ fn near_bgra(pixel: &[u8], hex: &str, tolerance: i32) -> bool {
         .all(|(want, got)| (*want as i32 - i32::from(*got)).abs() <= tolerance)
 }
 
-/// The banner's rendered pixels include its border in the warning colour of the palette
-/// (`danger`, light or dark): the banner is highlighted, not a plain grey bar.
+/// Only the failure icon carries the danger colour.
 pub fn assert_banner_is_highlighted(window: &gtk4::ApplicationWindow, danger: &[&str]) {
-    let banner = banner(window).expect("the banner shows");
+    let banner = banner(window)
+        .expect("the banner shows")
+        .first_child()
+        .expect("failure icon");
     let width = usize::try_from(banner.width()).expect("the banner has a positive width");
     let height = usize::try_from(banner.height()).expect("the banner has a positive height");
     let mut pixels = vec![0u8; width * height * 4];
@@ -257,9 +259,9 @@ pub fn assert_banner_is_highlighted(window: &gtk4::ApplicationWindow, danger: &[
                 .iter()
                 .filter(|pixel| danger.iter().any(|hex| near_bgra(&pixel[..], hex, 24)))
                 .count();
-            seen >= height
+            seen > 0
         }),
-        "the banner paints its border in {danger:?}: {seen} such pixels in {width}x{height}"
+        "the failure icon paints in {danger:?}: {seen} such pixels in {width}x{height}"
     );
 }
 
