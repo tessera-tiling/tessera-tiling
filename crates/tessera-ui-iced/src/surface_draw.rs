@@ -266,7 +266,29 @@ fn surface_style(theme: &Theme, fill: Color, dark: bool) -> container::Style {
     }
 }
 
-fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
+pub(crate) fn button_style(
+    style: &Style,
+    theme: &Theme,
+    status: button::Status,
+    dark: bool,
+) -> button::Style {
+    // A destructive answer also carries the prominent button's OnAccent ink.
+    if style.fill == Some(Color::Danger) {
+        button::danger(theme, status)
+    } else if style.fill == Some(Color::Accent) || style.ink == Some(Color::OnAccent) {
+        accent_button(theme, status)
+    } else if style.ink == Some(Color::OnSelection) {
+        let mut pill = button::text(theme, status);
+        pill.text_color = role(Color::OnSelection, dark);
+        pill
+    } else if style.flat {
+        button::text(theme, status)
+    } else {
+        button::secondary(theme, status)
+    }
+}
+
+pub(crate) fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
     let [r, g, b, _] = theme.extended_palette().primary.base.color.into_rgba8();
     let ([r, g, b], [red, green, blue]) = tessera_ui::accent::accent_fill([r, g, b]);
     let mut style = button::primary(theme, status);
@@ -418,45 +440,22 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             }
             field.into()
         }
-        Widget::Button(label) => {
-            // A pill (tinted backdrop) is its own surface: the button adds no chrome over it.
-            let primary = item.style.ink == Some(Color::OnAccent);
-            let pill = item.style.ink == Some(Color::OnSelection);
-            let flat = item.style.flat;
-            let fill = item.style.fill;
-            button(
-                words(label.as_str())
-                    .size(BODY)
-                    .wrapping(if item.style.wrap_answer {
-                        iced::widget::text::Wrapping::WordOrGlyph
-                    } else {
-                        iced::widget::text::Wrapping::None
-                    })
-                    .align_y(iced::alignment::Vertical::Center)
-                    .height(Length::Fill),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(move |theme: &Theme, status| {
-                if primary {
-                    accent_button(theme, status)
-                } else if pill {
-                    let mut style = button::text(theme, status);
-                    style.text_color = role(Color::OnSelection, dark);
-                    style
-                } else if flat {
-                    button::text(theme, status)
+        Widget::Button(label) => button(
+            words(label.as_str())
+                .size(BODY)
+                .wrapping(if item.style.wrap_answer {
+                    iced::widget::text::Wrapping::WordOrGlyph
                 } else {
-                    match fill {
-                        Some(Color::Danger) => button::danger(theme, status),
-                        Some(_) => button::primary(theme, status),
-                        None => button::secondary(theme, status),
-                    }
-                }
-            })
-            .on_press_maybe(on.then_some(Msg(id, IcedInput::Press)))
-            .into()
-        }
+                    iced::widget::text::Wrapping::None
+                })
+                .align_y(iced::alignment::Vertical::Center)
+                .height(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(move |theme, status| button_style(&item.style, theme, status, dark))
+        .on_press_maybe(on.then_some(Msg(id, IcedInput::Press)))
+        .into(),
         // A navigation row reads as a row, not as a chip.
         Widget::Tab {
             label,
