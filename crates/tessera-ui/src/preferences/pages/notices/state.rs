@@ -82,6 +82,8 @@ struct WriteFailure {
     change: PreferencesChange,
     message: String,
     retry: WriteRetry,
+    // Only sides the user edited can be superseded by a reload.
+    padding: [bool; 4],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -242,11 +244,17 @@ impl NoticesState {
         } else if self.announcement.is_none() {
             self.announce(TextRef::new(toast_id));
         }
+        let padding = self
+            .write_failures
+            .iter()
+            .find(|old| same_target(&old.change, &kept.change))
+            .map_or([false; 4], |old| old.padding);
         self.forget(&kept.change);
         self.write_failures.push(WriteFailure {
             change: kept.change,
             message: message.to_owned(),
             retry: WriteRetry::AwaitingModel,
+            padding,
         });
     }
 
@@ -277,13 +285,31 @@ impl NoticesState {
         self.write_failures = std::mem::take(&mut self.write_failures)
             .into_iter()
             .filter_map(|mut failure| {
-                if failure.retry == WriteRetry::AwaitingModel {
+                let awaiting = failure.retry == WriteRetry::AwaitingModel;
+                if matches!(failure.change, PreferencesChange::SetPaddingSides { .. }) {
+                    let sides = |m: &PreferencesModel| {
+                        let p = m.general.screen_padding;
+                        [p.top, p.right, p.bottom, p.left]
+                    };
+                    for ((pending, old), new) in failure
+                        .padding
+                        .iter_mut()
+                        .zip(sides(before))
+                        .zip(sides(now))
+                    {
+                        if old != new {
+                            *pending = awaiting;
+                        }
+                    }
+                }
+                if awaiting {
                     failure.retry = if in_force(&failure.change, before, now) {
                         WriteRetry::Save
                     } else {
                         WriteRetry::Resend
                     };
                 } else if failure.retry == WriteRetry::Save
+                    && !failure.padding.contains(&true)
                     && !same_setting(&failure.change, before, now)
                 {
                     // A reload replaced the edit that SaveNow was meant to write.
