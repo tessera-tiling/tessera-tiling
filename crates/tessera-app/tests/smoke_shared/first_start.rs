@@ -112,6 +112,19 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
         let start = |args: &[&str]| Running(app().args(args).spawn().unwrap());
         std::thread::sleep(Duration::from_secs(1));
         let before = frames();
+        let disable = || {
+            assert!(
+                app()
+                    .args(["service", "disable"])
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+            assert!(!login());
+        };
+        if scenario == "arrange" {
+            disable();
+        }
         let was_on = login();
         let mut controller = match scenario {
             "override" => start(&["--tiling-enabled"]),
@@ -200,6 +213,15 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
             until(|| frames().iter().zip(before).all(|(now, then)| *now != then));
             let [a, b] = frames();
             assert_ne!(a, b);
+            if scenario == "arrange" {
+                drop(controller);
+                disable();
+                let mut again = start(&[]);
+                std::thread::sleep(Duration::from_secs(10));
+                again.ui("absent");
+                assert!(!marker.exists());
+                assert!(!login(), "restart must respect an explicit disable");
+            }
         } else {
             assert_eq!(frames(), before);
             drop(controller);

@@ -59,6 +59,9 @@ pub(super) struct ConfigStore {
     pub(super) file_warnings: Vec<ConfigDiagnostic>,
     pub(super) save_told: bool,
     successful_saves: Cell<u64>,
+    /// A save wrote a file that was missing or empty, until the session takes it
+    /// ([`Self::take_brought_back`]).
+    brought_back: bool,
     /// What the last save reported about its durability, until the session
     /// takes it ([`Self::take_unsynced`]): the file was replaced but the
     /// directory flush that follows failed.
@@ -106,7 +109,6 @@ impl ConfigStore {
         let (file_config, diagnostics, file_text, fault) =
             match fault::read(&path, overrides, false, &std::thread::sleep) {
                 Ok((config, diagnostics, text)) => (config, diagnostics, text, None),
-                Err(fault) if !fault.is_of_the_file(&path) => return Err(fault.error),
                 Err(fault) => (Default::default(), Vec::new(), None, Some(fault)),
             };
         let file_present = file_text.is_some();
@@ -135,6 +137,7 @@ impl ConfigStore {
                 vec![]
             },
             successful_saves: Cell::new(0),
+            brought_back: false,
             unsynced: None,
             flush_directory: crate::platform::flush_directory,
             pause: Box::new(std::thread::sleep),
@@ -201,6 +204,22 @@ impl ConfigStore {
         config
     }
 
+    /// Names the list of profiles the file holds: an edit addresses one of its entries. A write
+    /// of another setting leaves it as it is, so an open editor can still save.
+    pub(super) fn profile_revision(&self) -> String {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut hash = DefaultHasher::new();
+        for entry in self.file_config.profile_entries() {
+            entry.to_string().hash(&mut hash);
+        }
+        format!("{:016x}", hash.finish())
+    }
+    pub(super) fn profile_base(&self) -> AppConfig {
+        self.overlay().map_or_else(
+            || self.config.clone(),
+            |overlay| self.config.without_profile(&overlay, &self.file_config),
+        )
+    }
     /// The active profile.
     pub(super) fn profile(&self) -> Option<&ProfileName> {
         self.profile.as_ref()
@@ -223,9 +242,10 @@ impl ConfigStore {
         self.overrides.tiling_enabled
     }
 
-    /// Whether the file was gone or blank when the session last read it.
+    /// Whether the file was gone or blank when the session last read it. A broken file is there:
+    /// what the user corrects in it stands.
     pub(super) fn file_is_missing(&self) -> bool {
-        is_lost(self.file_text.as_deref())
+        self.fault.is_none() && is_lost(self.file_text.as_deref())
     }
 
     /// The text of the file now. One the session knew is waited for before it counts as removed.
@@ -252,6 +272,7 @@ impl ConfigStore {
         changes: &BTreeMap<String, Option<RawValue>>,
     ) -> Result<(), ConfigError> {
         let document = apply_shared(&self.path, &self.file_config, changes)?;
+        let lost = self.is_lost_now();
         let request = SaveRequest::new(self.file_text.as_deref(), &self.flush_directory);
         let (text, unsynced) = match save_with(&self.path, &document, &request) {
             Ok(text) => (text, None),
@@ -266,6 +287,7 @@ impl ConfigStore {
             text,
             unsynced,
         });
+        self.brought_back |= lost;
         self.config = self.layered(&self.file_config);
         Ok(())
     }
@@ -353,10 +375,8 @@ impl ConfigStore {
         // An error shows again in the save, which reports it.
         let _ = self.present_text();
         // The profile's values stay out of the file like the overrides do.
-        let config = match self.overlay() {
-            Some(overlay) => self.config.without_profile(&overlay, &self.file_config),
-            None => self.config.clone(),
-        };
+        let config = self.profile_base();
+        let lost = self.is_lost_now();
         let saved = SessionSave {
             path: &self.path,
             config: &config,
@@ -369,7 +389,21 @@ impl ConfigStore {
         .save_observing(before_write)
         .map_err(|error| AppError::config_save(&error))?;
         self.adopt_saved(saved);
+        self.brought_back |= lost;
         Ok(())
+    }
+
+    /// Whether the file is missing or empty now.
+    fn is_lost_now(&self) -> bool {
+        match std::fs::read_to_string(&self.path) {
+            Ok(text) => is_lost(Some(&text)),
+            Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+
+    /// Whether a save wrote a file that was missing or empty, once.
+    pub(super) fn take_brought_back(&mut self) -> bool {
+        std::mem::take(&mut self.brought_back)
     }
 
     /// Records that the file now holds the text `saved` wrote.

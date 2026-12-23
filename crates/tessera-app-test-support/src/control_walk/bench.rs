@@ -268,7 +268,8 @@ impl Bench {
                         self.asked.push(WindowCommand::Copy(text));
                     }
                     WindowCommand::ChooseFolder(id, _) => {
-                        let folder = self.config.with_file_name("walk-sync");
+                        let own = self.config.parent().unwrap();
+                        let folder = own.with_file_name("walk-sync");
                         std::fs::create_dir_all(&folder).unwrap();
                         inputs.push(WindowInput::FolderChosen(
                             id,
@@ -296,6 +297,12 @@ impl Bench {
 
     pub fn saved(&self) -> Vec<u8> {
         std::fs::read(&self.config).unwrap()
+    }
+
+    /// A change made outside of the window, which the window keeps no step of.
+    pub(super) fn pick_elsewhere(&mut self, change: PreferencesChange) {
+        (self.on_change)(change).expect("the session takes the change");
+        self.settle();
     }
 
     fn tick(&mut self) {

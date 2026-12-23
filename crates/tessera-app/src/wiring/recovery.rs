@@ -3,6 +3,7 @@
 use super::*;
 use std::time::{Duration, Instant};
 use tessera_config::first_frames::{self, Entry};
+use tessera_core::conciliation::OrderWait;
 use tessera_core::observed::{Window, matching_frame};
 use tessera_ui::hud::{HudNotice, RestoreOutcome};
 
@@ -51,6 +52,17 @@ impl Recovery {
     }
 
     pub(super) fn flush(&mut self, state: &Session, now: Instant, force: bool) {
+        self.write(state, now, force, &HashMap::new());
+    }
+
+    /// `left` is where a window stands, or goes, when that is newer than the last observation.
+    fn write(
+        &mut self,
+        state: &Session,
+        now: Instant,
+        force: bool,
+        left: &HashMap<WindowId, Rect>,
+    ) {
         let Some(path) = &self.path else { return };
         // A window on another Space may first appear hours after launch.
         if !self.waiting.is_empty()
@@ -72,7 +84,7 @@ impl Recovery {
                 }
                 Some(Entry {
                     first: w.model.initial?,
-                    last: w.observed.frame?,
+                    last: left.get(&w.id()).copied().or(w.observed.frame)?,
                     class: class.to_string(),
                     user_float: w.model.user_float(),
                     own_size: state.frozen_natural_size(w.id()),
@@ -117,6 +129,40 @@ impl Recovery {
 }
 
 impl App {
+    /// Writes the record for a run that follows at once and finds the windows by their frames. The
+    /// windows are read once more, because the last moves may not have been observed yet. Nothing
+    /// is waited for: a window that has not moved yet is recorded where it was sent.
+    pub(super) fn record_for_relaunch(&mut self) {
+        let now = self.clock.now();
+        let snapshot = self.backend.snapshot().ok();
+        let sent: HashMap<WindowId, Rect> = self
+            .frames
+            .conciliator
+            .orders_view(now)
+            .into_iter()
+            .filter(|view| matches!(view.wait, OrderWait::Running { .. }))
+            .filter_map(|view| match view.order {
+                Order::Frame(target) => Some((view.window, target)),
+                _ => None,
+            })
+            .collect();
+        let left = self
+            .state
+            .windows
+            .values()
+            .filter_map(|window| {
+                let id = window.id();
+                let shown = snapshot
+                    .as_ref()
+                    .and_then(|snapshot| snapshot.window(id))
+                    .map(|info| info.frame);
+                let moved = shown.filter(|frame| window.observed.frame != Some(*frame));
+                Some((id, moved.or(sent.get(&id).copied()).or(shown)?))
+            })
+            .collect();
+        self.recovery.write(&self.state, now, true, &left);
+    }
+
     pub(super) fn record_move(&mut self, id: WindowId) {
         self.withdraw_restore(id);
         self.state.record_first_frame(id);
@@ -294,6 +340,8 @@ mod tests {
                 frame,
                 extents: None,
             },
+            user_float: None,
+            own_size: None,
         }
     }
 

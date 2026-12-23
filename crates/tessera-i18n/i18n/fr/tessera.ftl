@@ -265,7 +265,6 @@ cli-mcp-disabled = le serveur MCP est désactivé ; définissez mcp-enabled: tru
 cli-mcp-daemon-not-running = le démon Tessera n’est pas en cours d’exécution ou son écouteur MCP n’a pas démarré, il n’y a donc rien à quoi se connecter
 cli-mcp-daemon-closed = le démon Tessera a fermé la connexion sans répondre ; il sert peut-être déjà le nombre maximal d’agents MCP
 cli-mcp-daemon-untrusted = le socket MCP de Tessera n’est pas fiable : son dossier ou le socket n’est pas privé pour votre utilisateur (propriétaire ou permissions), ou le processus d’un autre utilisateur a répondu ; rien n’a été relayé
-cli-mcp-unsupported-platform = le pont MCP n'est pas encore disponible sur ce système d'exploitation
 error-service-exit-status = la commande du service s’est terminée avec un code d’erreur
 error-service-terminated = la commande du service a été interrompue avant la fin
 cli-service-status = LaunchAgent de Tessera : { $plist ->
@@ -1230,7 +1229,7 @@ ui-preferences-mcp-status-read-only = Mode lecture seule : l'agent voit seulemen
 ui-preferences-mcp-status-control = Mode Contrôle : l’agent peut déplacer, activer et faire flotter les fenêtres.
 ui-preferences-mcp-status-running = Le serveur MCP est en cours d’exécution
 ui-preferences-mcp-status-failed = Le serveur MCP n’a pas pu démarrer
-ui-preferences-mcp-status-unsupported = Le serveur MCP n’est disponible que sous Linux et macOS
+ui-preferences-mcp-status-unsupported = Le serveur MCP n’est disponible que sous Linux, macOS et Windows
 ui-preferences-mcp-status-not-in-build = Le serveur MCP n’est pas inclus dans cette version ; il est fourni avec Tessera Pro
 ui-preferences-mcp-status-locked = Le serveur MCP nécessite Tessera Pro
 error-config-invalid-output-layout = les dispositions par écran sont mal formées et n’ont pas été appliquées
@@ -1319,7 +1318,7 @@ error-app-gnome-extension-failed = l’extension GNOME Shell n’a pas pu être 
 
 # --- tessera kwin-script: opt-in install/remove of the KWin script ---
 cli-kwin-script-consent-install = Installer le script Tessera pour KWin dans { $path } ? Il permet à Tessera de lister, activer, déplacer et redimensionner vos fenêtres sous KDE Plasma Wayland. Tessera l’active dans les réglages de KWin (kwinrc). Si la disposition est activée, vos fenêtres sont organisées juste après. Rien d’autre n’est modifié. Continuer ? [y/N]
-cli-kwin-script-consent-remove = Retirer le script KWin de Tessera et supprimer { $path } ? Tessera ne gérera plus tes fenêtres sur KDE Plasma Wayland. Continuer ? [y/N]
+cli-kwin-script-consent-remove = Retirer le script KWin de Tessera et supprimer { $path } ? Tessera ne gérera plus vos fenêtres sur KDE Plasma Wayland. Continuer ? [y/N]
 cli-kwin-script-declined = Rien n’a été modifié.
 cli-kwin-script-installed = Script KWin de Tessera installé dans { $path }.
 cli-layout-suggest-line = { $output } ({ $class }, { $width ->
@@ -1335,13 +1334,13 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] aucune suggestion, elle n’est proposée que lorsque l’écran se connecte ou change de forme
     }
 cli-layout-suggest-applied = { $layout } appliquée à { $output }
-cli-kwin-script-enabled = Installée et active.
+cli-kwin-script-enabled = Installé et actif.
 cli-kwin-script-removed = Script KWin de Tessera supprimé de { $path }.
 cli-kwin-script-not-installed = Le script KWin de Tessera n’est pas installé ({ $path }).
 cli-kwin-script-status-current = Le script KWin de Tessera est installé et correspond à cette version de Tessera ({ $path }).
-cli-kwin-script-status-drifted = Le script KWin de Tessera installé diffère de la copie de cette version ({ $path }). Exécute `tessera kwin-script install` pour le mettre à jour.
+cli-kwin-script-status-drifted = Le script KWin de Tessera installé diffère de la copie de cette version ({ $path }). Exécutez `tessera kwin-script install` pour le mettre à jour.
 cli-kwin-script-status-unreadable = Le script KWin de Tessera installé n’a pas pu être lu ({ $path }) : { $detail }
-error-app-kwin-script-needs-consent = Modifier le script KWin de Tessera requiert ton consentement et aucun terminal n’est disponible. Exécute la commande à nouveau avec --yes pour accepter
+error-app-kwin-script-needs-consent = Modifier le script KWin de Tessera requiert votre consentement et aucun terminal n’est disponible. Exécutez la commande à nouveau avec --yes pour accepter
 error-app-kwin-script-failed = Le script KWin de Tessera n’a pas pu être modifié
 
 # --- Diagnostics: install/remove the opt-in window manager integration (GNOME Shell extension) ---
@@ -1561,7 +1560,6 @@ ui-unavailable-usable-area = Le système garde les fenêtres sous la barre des m
 ui-unavailable-builtin-display = Cet ordinateur n’a pas d’écran intégré.
 ui-unavailable-workspace-switches = Cette session ne signale pas les changements d’espace de travail.
 ui-unavailable-window-pick = Ce gestionnaire de fenêtres ne peut pas choisir une fenêtre d’un clic.
-ui-unavailable-mcp-windows = Le pont pour agents IA (`tessera mcp`) n’existe pas sous Windows.
 ui-unavailable-autostart-flatpak = Le lancement à l’ouverture de session ne peut pas être réglé depuis le bac à sable Flatpak.
 
 ui-rules-test-label = Tester avec une fenêtre ouverte
@@ -1841,7 +1839,7 @@ error-sync-file-too-large = un fichier du dossier de synchronisation est trop vo
 error-sync-session-invalid = un fichier de session du dossier de synchronisation n’est pas une session enregistrée valide ; il n’a donc pas été repris
 error-sync-snapshot-invalid = un ordinateur du dossier de synchronisation a des réglages illisibles ; il n’est donc pas synchronisé
 error-sync-file-unread = ce fichier ou ce dossier est illisible, trop volumineux ou n’est pas du texte ; il n’est donc pas synchronisé et les autres ordinateurs gardent leur version
-error-sync-file-restored = ce fichier ou ce dossier avait disparu ; Tessera a donc rétabli ce qu’il avait synchronisé en dernier
+error-sync-file-name-taken = un autre fichier porte ici ce nom avec d’autres majuscules ou minuscules ; celui-ci n’existe donc que sur les autres ordinateurs
 error-sync-conflict-not-found = aucun conflit n’est enregistré pour cette clé
 
 ui-folder-chooser-title = Choisir un dossier…
@@ -1964,15 +1962,19 @@ ui-integration-result-on = Installée et active.
 ui-integration-script-title = Script de KWin (KDE Plasma)
 ui-integration-script-description = Permet à Tessera de lister, activer, déplacer et redimensionner les fenêtres sous KDE Plasma Wayland. Il n’est installé que si vous le demandez.
 ui-integration-script-missing = L’intégration avec KDE Plasma est absente
+ui-integration-script-question-enable = Activer l’intégration avec KDE Plasma ?
 ui-integration-script-question-install = Installer l’intégration avec KDE Plasma ?
 ui-integration-script-question-remove = Supprimer l’intégration avec KDE Plasma ?
+ui-integration-script-question-update = Mettre à jour l’intégration avec KDE Plasma ?
 ui-integration-script-old = L’intégration avec KDE Plasma ne correspond pas à cette version de Tessera
 ui-integration-script-off = L’intégration avec KDE Plasma est désactivée
 ui-integration-script-waiting = En attente de la réponse de KWin.
 ui-integration-script-consent-install = Installer le script Tessera pour KWin dans { $path } ? Il permet à Tessera de lister, activer, déplacer et redimensionner vos fenêtres sous KDE Plasma Wayland. Tessera l’active dans les réglages de KWin (kwinrc). Si la disposition est activée, vos fenêtres sont organisées juste après. Rien d’autre n’est modifié.
 ui-integration-shell-missing = L’intégration avec GNOME est absente
+ui-integration-shell-question-enable = Activer l’intégration avec GNOME ?
 ui-integration-shell-question-install = Installer l’intégration avec GNOME ?
 ui-integration-shell-question-remove = Supprimer l’intégration avec GNOME ?
+ui-integration-shell-question-update = Mettre à jour l’intégration avec GNOME ?
 ui-integration-shell-old = L’intégration avec GNOME ne correspond pas à cette version de Tessera
 ui-integration-shell-off = L’intégration avec GNOME est désactivée
 ui-integration-shell-waiting = En attente de la réponse de GNOME Shell.

@@ -67,6 +67,11 @@ impl KWinWaylandAdapter {
         self.client.serve(builder)
     }
 
+    /// Ends the script session and the service of [`Self::serve`]; see [`KWinIpcClient::leave`].
+    pub fn leave(&self, connection: zbus::Connection) {
+        self.client.leave(connection);
+    }
+
     /// Borrows the read end of the wakeup pipe for polling.
     pub fn wake_fd(&self) -> Option<BorrowedFd<'_>> {
         self.client.wake_fd()

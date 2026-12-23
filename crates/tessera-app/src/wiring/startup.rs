@@ -319,6 +319,9 @@ pub(crate) fn run_mode_with_ui_config(
         super::tray::report_tray_failure(&error, &Localizer::with_locale(active_locale.get()));
     }
 
+    // Before a relaunch too: the replaced process answers no call.
+    crate::platform::leave_integrations();
+
     if exit_code != 0 {
         return Err(AppError::with_detail(
             message_ids::GTK,

@@ -223,12 +223,17 @@ fn undo_leaves_search_alone_and_restores_the_tray_switch() {
         let tray = find_named(window.upcast_ref(), ControlId::ShowTrayIcon.id()).unwrap();
         tray.set_property("active", false);
         assert!(wait_until(|| !log.changes.borrow().is_empty()));
-        let field = find_widget(window.upcast_ref(), &|w| {
-            w.is_mapped() && w.is::<gtk4::Text>()
-        })
-        .unwrap()
-        .downcast::<gtk4::Text>()
-        .unwrap();
+        let search = || {
+            find_widget(window.upcast_ref(), &|w| {
+                w.is_mapped() && w.is::<gtk4::Text>()
+            })
+        };
+        assert!(
+            wait_until(|| search().is_some()),
+            "{style}: no search field on the screen, window {} px wide",
+            window.width()
+        );
+        let field = search().unwrap().downcast::<gtk4::Text>().unwrap();
         for text in ["", "tray"] {
             field.set_text(text);
             assert!(field.grab_focus());
@@ -244,6 +249,109 @@ fn undo_leaves_search_alone_and_restores_the_tray_switch() {
         assert_eq!(
             *log.changes.borrow(),
             [SetHideMenuBarIcon(true), SetHideMenuBarIcon(false)]
+        );
+        window.destroy();
+    });
+}
+
+/// The widget a click at `(x, y)` of `window` reaches.
+fn under_the_pointer(window: &gtk4::ApplicationWindow, x: f32, y: f32) -> Option<gtk4::Widget> {
+    window.pick(f64::from(x), f64::from(y), gtk4::PickFlags::DEFAULT)
+}
+
+/// Whether a click on the centre of `widget` reaches it and nothing that lies over it.
+fn takes_the_pointer(window: &gtk4::ApplicationWindow, widget: &gtk4::Widget) -> bool {
+    widget.compute_bounds(window).is_some_and(|bounds| {
+        let centre = bounds.center();
+        under_the_pointer(window, centre.x(), centre.y())
+            .is_some_and(|hit| &hit == widget || hit.is_ancestor(widget))
+    })
+}
+
+/// The points of a grid over `page` where a click does not reach the page.
+fn covered(window: &gtk4::ApplicationWindow, page: &gtk4::Widget) -> Vec<gtk4::graphene::Point> {
+    let bounds = page.compute_bounds(window).expect("the page is laid out");
+    (1..20)
+        .flat_map(|column| (1..20).map(move |row| (column as f32 / 20.0, row as f32 / 20.0)))
+        .map(|(across, down)| {
+            gtk4::graphene::Point::new(
+                bounds.x() + bounds.width() * across,
+                bounds.y() + bounds.height() * down,
+            )
+        })
+        .filter(|point| {
+            under_the_pointer(window, point.x(), point.y())
+                .is_none_or(|hit| &hit != page && !hit.is_ancestor(page))
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn only_a_notice_on_screen_covers_the_page() {
+    each_look(|style, look| {
+        use tessera_ui::{PreferencesChange::SetHideMenuBarIcon, PreferencesModel};
+        let log = WriteLog::default();
+        let changes = log.changes.clone();
+        let services = log.services(move || {
+            let mut model = PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+            model.active_tab = PreferenceTab::Application;
+            model.general.hide_menu_bar_icon =
+                matches!(changes.borrow().last(), Some(SetHideMenuBarIcon(true)));
+            model
+        });
+        let (_app, window) = open_with_services(
+            &format!("app.tesseratiling.test.pointer.{style}"),
+            look.as_ref(),
+            &services,
+        );
+        let tray = find_named(window.upcast_ref(), ControlId::ShowTrayIcon.id()).unwrap();
+        // The focus scrolls the switch into view.
+        tray.grab_focus();
+        assert!(
+            wait_until(|| takes_the_pointer(&window, &tray)),
+            "{style}: something lies over the switch"
+        );
+        // The outermost scrolled window holds the whole page, and the notices float over it.
+        let page = std::iter::successors(tray.parent(), WidgetExt::parent)
+            .filter(|widget| widget.is::<gtk4::ScrolledWindow>())
+            .last()
+            .expect("the page scrolls");
+        let bare = covered(&window, &page);
+        assert!(
+            bare.is_empty(),
+            "{style}: no notice, but covered at {bare:?}"
+        );
+
+        tray.set_property("active", false);
+        let label = en("ui-toast-undo");
+        let undo = || {
+            find_widget(window.upcast_ref(), &|widget| {
+                widget.is_mapped()
+                    && widget
+                        .downcast_ref::<gtk4::Button>()
+                        .is_some_and(|button| button.label().as_deref() == Some(label.as_str()))
+            })
+        };
+        assert!(
+            wait_until(|| undo().is_some_and(|button| takes_the_pointer(&window, &button))),
+            "{style}: the Undo button does not take the pointer"
+        );
+        let notice = std::iter::successors(undo(), WidgetExt::parent)
+            .find(|widget| {
+                widget.has_css_class(tessera_ui_tables::gtk::TOAST_CLASS)
+                    || widget.css_name() == "toast"
+            })
+            .expect("the Undo button is in the notice")
+            .compute_bounds(&window)
+            .expect("the notice is laid out");
+        let beside: Vec<_> = covered(&window, &page)
+            .into_iter()
+            .filter(|point| !notice.contains_point(point))
+            .collect();
+        assert!(
+            beside.is_empty(),
+            "{style}: the notice at {notice:?} also covers {beside:?}"
         );
         window.destroy();
     });

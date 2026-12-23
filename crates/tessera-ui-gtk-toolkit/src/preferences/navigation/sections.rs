@@ -124,6 +124,8 @@ pub(super) fn install_group_headers(
                 // a gap put inside the row under it makes that row's name taller than the others.
                 line.set_margin_top(i32::try_from(rule.gap_above).unwrap_or(0));
                 line.set_margin_bottom(i32::try_from(rule.gap_below).unwrap_or(0));
+                line.set_margin_start(i32::try_from(rule.inset).unwrap_or(0));
+                line.set_margin_end(i32::try_from(rule.inset).unwrap_or(0));
             }
             Some(NavRow::Item(_)) | None => row.set_header(gtk4::Widget::NONE),
         }

@@ -178,14 +178,13 @@ fn every_action_through_the_tool(
         let mut ops = PendingOps::default();
         let start = Instant::now();
         let mut answer = submit_as(&mut fx, &mut ops, request, Some(spec), start);
-        for offset in [1, 2, 3] {
-            tick(&mut fx, &mut ops, start + Duration::from_millis(offset));
-        }
+        // A tick of the fixture drains the focus requests before the desktop can report them.
+        actions::settle_action(&mut fx);
+        ops.evaluate(&fx.session, start + Duration::from_millis(3));
         ops.evaluate(
             &fx.session,
             start + CONFIRM_DEADLINE + Duration::from_secs(1),
         );
-        actions::settle_action(&mut fx);
         let reply = answer.try_recv().unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(!matches!(reply, Response::Unavailable), "{name}");
         if let Some(id) = key {

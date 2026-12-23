@@ -125,8 +125,9 @@ impl GtkFactory {
             };
             let mode = match child_form(&first.layout, false).shared_extent {
                 Some(SharedExtent::Width) => gtk4::SizeGroupMode::Horizontal,
-                Some(SharedExtent::Height) => gtk4::SizeGroupMode::Vertical,
-                Some(SharedExtent::Both) => gtk4::SizeGroupMode::Both,
+                // In a vertical group GTK measures the other widgets without a width, so a text that
+                // wraps counts as one line. The columns these parts stand in are equally wide.
+                Some(SharedExtent::Height | SharedExtent::Both) => gtk4::SizeGroupMode::Both,
                 None => continue,
             };
             let group = gtk4::SizeGroup::new(mode);
