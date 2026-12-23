@@ -54,7 +54,7 @@ serde.workspace = true
 serde_json.workspace = true
 # The random bits of the sync machine id (`platform/sync_folder.rs`). A direct dep also keeps
 # getrandom 0.3's default runtime backends enabled for targets where none would be selected.
-getrandom = "0.3"
+getrandom = "0.4"
 tessera-control = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time", "rt", "net", "macros"] }
 tempfile.workspace = true
