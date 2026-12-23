@@ -344,8 +344,17 @@ impl TrayHost for NoopRuntime {
     }
 }
 
-/// Exercise the same one-shot target the provider installs on its card.
-pub fn assert_notice_press(surface: &dyn tessera_ui::HudSurface) {
+/// A press on the card of a notice runs its action once and takes the card away for good, and a
+/// target the provider installed for an earlier card runs nothing.
+///
+/// `press` sends the interface's own press to the card on screen, `frames` lets the interface draw
+/// for a while, shorter than the surface holds a card, and `shown` reads its window.
+pub fn assert_notice_press(
+    surface: &dyn tessera_ui::HudSurface,
+    frames: impl Fn(),
+    press: impl Fn(),
+    shown: impl Fn() -> bool,
+) {
     use tessera_ui::{
         hud::{Hud, HudNotice, NoticeAction},
         toolkit::component::TextRef,
@@ -364,11 +373,15 @@ pub fn assert_notice_press(surface: &dyn tessera_ui::HudSurface) {
         &tessera_i18n::Localizer::with_locale("en"),
     );
     surface.show(&Hud::tree(&action));
-    let press = input.current();
-    assert!(press.enabled());
-    assert!(press.activate());
-    assert!(!press.activate());
-    assert_eq!(rx.try_recv().unwrap(), TrayAction::OpenPreferences);
+    let target = input.current();
+    assert!(target.enabled());
+    frames();
+    assert!(shown(), "the card is on the screen");
+    press();
+    frames();
+    assert_eq!(rx.try_recv(), Ok(TrayAction::OpenPreferences));
+    assert!(!shown(), "the pressed card stays away");
+    assert!(!target.activate());
     surface.show(&Hud::tree(&action));
     let stale = input.current();
     surface.show(&Hud::tree(&plain));

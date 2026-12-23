@@ -47,6 +47,9 @@ impl std::fmt::Display for WindowAboveOutcome {
 
 /// Keeps a window of this process above the windows of other applications.
 ///
+/// Such a window is feedback over the work of the user, so it takes no focus either, not even
+/// when the user presses it.
+///
 /// The facet is optional: an adapter without it reports the operation as unsupported through
 /// the default [`crate::SessionDriver::window_above`], never as a success that changed
 /// nothing.

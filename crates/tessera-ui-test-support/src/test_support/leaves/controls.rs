@@ -340,7 +340,14 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
     ));
     out.push(("control_radius", format!("{control_radius:?}")));
     out.push(("checkbox_radius", format!("{checkbox_radius:?}")));
-    leaves!(out, "notice", NoticeValues { timeout_ms } = notice);
+    leaves!(
+        out,
+        "notice",
+        NoticeValues {
+            timeout_ms,
+            action_timeout_ms
+        } = notice
+    );
     leaves!(
         out,
         "menu",

@@ -435,7 +435,8 @@ fn notice_buttons_live() {
             if !waiting {
                 if step == 3 {
                     hud.show(&Hud::tree(&notice));
-                } else if system.try_deliver("Tessera", &notice).is_err() {
+                } else if let Err(error) = system.try_deliver("Tessera", &notice) {
+                    eprintln!("the system took no notice: {error:?}");
                     running.lifecycle().quit();
                     return false;
                 }

@@ -289,3 +289,82 @@ fn notice_actions_survive_a_system_refusal() {
 Open"
     ));
 }
+
+/// The card of a notice with an action waits for the press; every other card keeps the time the
+/// user chose, whatever was shown before it.
+#[test]
+fn a_card_with_an_action_stays_long_enough_to_press() {
+    use std::sync::Arc;
+    use std::time::Duration;
+    use tessera_core::geometry::Rect;
+    use tessera_ui::{
+        HudNotificationStrategy,
+        hud::{HUD_TIMEOUT, Hud, HudInput, HudPlacement, HudSurface, NoticeAction},
+        toolkit::component::{TextRef, Tree},
+    };
+
+    /// Keeps the time each card is shown for.
+    struct Surface {
+        input: HudInput,
+        time: Cell<Duration>,
+        shown: Rc<RefCell<Vec<Duration>>>,
+    }
+    impl HudSurface for Surface {
+        fn input(&self) -> Option<&HudInput> {
+            Some(&self.input)
+        }
+        fn show(&self, _: &Tree) {
+            self.shown.borrow_mut().push(self.time.get());
+        }
+        fn destroy(&self) {}
+        fn set_timeout(&self, timeout: Duration) {
+            self.time.set(timeout);
+        }
+        fn placement(&self) -> HudPlacement {
+            HudPlacement::Surface
+        }
+        fn place_within(&self, _: Rect) {}
+    }
+
+    let shown = Rc::new(RefCell::new(Vec::new()));
+    let hud = Rc::new(RefCell::new(Some(Hud::from_surface(Box::new(Surface {
+        input: HudInput::default(),
+        time: Cell::new(HUD_TIMEOUT),
+        shown: Rc::clone(&shown),
+    })))));
+    let strategy = HudNotificationStrategy::new(Rc::clone(&hud), || Rect::new(0, 0, 1920, 1080))
+        .with_callback(Arc::new(|_| {}));
+    let plain = HudNotice::from("Layout: Tall".to_owned());
+    let action = plain.clone().with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("View issues"),
+            action: tessera_ui::tray::TrayAction::OpenPreferences,
+        },
+        None,
+        &en(),
+    );
+    let choose = |time| hud.borrow().as_ref().unwrap().set_timeout(time);
+    let show = |notice| strategy.try_deliver("Tessera", notice).unwrap();
+
+    let press = Duration::from_secs(8);
+    show(&action);
+    show(&plain);
+    assert_eq!(shown.take(), [press, HUD_TIMEOUT], "the default time");
+
+    let short = Duration::from_millis(600);
+    show(&action);
+    choose(short);
+    show(&action);
+    show(&plain);
+    assert_eq!(
+        shown.take(),
+        [press, press, short],
+        "a time chosen meanwhile"
+    );
+
+    let long = Duration::from_secs(10);
+    choose(long);
+    show(&action);
+    show(&plain);
+    assert_eq!(shown.take(), [long, long], "a longer time wins");
+}

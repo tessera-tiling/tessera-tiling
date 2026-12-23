@@ -50,7 +50,7 @@ pub struct IcedRuntime {
     actions: Rc<ActionRegistry>,
     renderer: IcedRenderer,
     placement: HudPlacement,
-    shared: Arc<shell::Shared>,
+    pub(crate) shared: Arc<shell::Shared>,
     opener: RefCell<Rc<dyn tessera_ui::Opener>>,
     /// The pages of the contributed sections, set by the composition root.
     sections: RefCell<Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>>,
@@ -141,6 +141,7 @@ struct RuntimeHud {
     card: HudCard,
     id: u64,
     timeout: std::cell::Cell<Duration>,
+    area: std::cell::Cell<Option<tessera_core::geometry::Rect>>,
 }
 
 impl RuntimeHud {
@@ -178,6 +179,10 @@ impl HudSurface for RuntimeHud {
             }),
         ));
         self.send(HudCommand::SetTimeout(self.id, self.timeout.get()));
+        // The shell keeps no place for a card that is not open yet.
+        if let Some(area) = self.area.get() {
+            self.send(HudCommand::PlaceWithin(self.id, area));
+        }
     }
 
     fn destroy(&self) {
@@ -195,6 +200,7 @@ impl HudSurface for RuntimeHud {
     }
 
     fn place_within(&self, area: tessera_core::geometry::Rect) {
+        self.area.set(Some(area));
         self.send(HudCommand::PlaceWithin(self.id, area));
     }
 }
@@ -298,6 +304,7 @@ impl HudHost for IcedRuntime {
             card: drawn.hud,
             id: NEXT_HUD_ID.fetch_add(1, Ordering::Relaxed),
             timeout: std::cell::Cell::new(timeout),
+            area: std::cell::Cell::new(None),
         })
     }
 }

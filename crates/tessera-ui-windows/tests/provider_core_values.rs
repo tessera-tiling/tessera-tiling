@@ -981,6 +981,37 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
     }
 }
 
+/// The shared check of the press on a notice card, with a real click. The window in use stays the
+/// foreground window.
+fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowRect};
+    // The text of the notice of the check, which titles the window.
+    let card = || window_titled("Done");
+    tessera_ui_test_support::conformance::assert_notice_press(
+        surface,
+        || common::uia::pump_for(Duration::from_secs(1)),
+        || {
+            let window = card().expect("the card is on the screen");
+            let mut frame = RECT::default();
+            // SAFETY: plain queries of a window of this process.
+            let before = unsafe {
+                GetWindowRect(window, &raw mut frame).expect("the card has a frame");
+                GetForegroundWindow()
+            };
+            assert!(common::uia::click_at(
+                (frame.left + frame.right) / 2,
+                (frame.top + frame.bottom) / 2,
+            ));
+            common::uia::pump_for(Duration::from_millis(300));
+            // SAFETY: a plain query.
+            let after = unsafe { GetForegroundWindow() };
+            assert_eq!(after, before, "the press took the focus");
+        },
+        || card().is_some(),
+    );
+}
+
 #[test]
 #[ignore = "needs a Windows desktop session: run with --ignored"]
 fn the_live_hud_shows_the_core_card() {
@@ -992,7 +1023,7 @@ fn the_live_hud_shows_the_core_card() {
         window: None,
     };
     tessera_ui_test_support::conformance::assert_hud_conforms(&mut hud, &localizer);
-    tessera_ui_test_support::conformance::assert_notice_press(&hud.surface);
+    assert_notice_press(&hud.surface);
     tessera_ui::HudSurface::destroy(&hud.surface);
 }
 
