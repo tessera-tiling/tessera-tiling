@@ -1193,3 +1193,31 @@ fn the_reason_of_an_empty_output_is_a_sentence_in_every_language() {
         );
     }
 }
+
+#[test]
+fn screen_and_direction_keys_select_an_output_with_only_minimized_windows() {
+    for action in [ShortcutAction::FocusOutput(2), ShortcutAction::FocusRight] {
+        let mut inventory = snapshot();
+        inventory
+            .windows
+            .retain(|info| info.window != WindowId::new(2));
+        let target = inventory
+            .windows
+            .iter_mut()
+            .find(|info| info.output == Some(SCREEN_B))
+            .unwrap();
+        target.state.iconic = tessera_core::observed::Observed::Known(true);
+        let mut fx = fixture_with(CONFIG, Some(inventory));
+        fx.shared.take();
+
+        let handled = press(&mut fx, action);
+        handled.result.unwrap();
+        let calls = fx.shared.take();
+        assert!(
+            !calls.iter().any(|call| call.starts_with("focus:")),
+            "{calls:?}"
+        );
+        assert_eq!(fx.session.state().focused_output(), Some(SCREEN_B));
+        assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
+    }
+}
