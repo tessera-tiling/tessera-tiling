@@ -830,6 +830,7 @@ void tessera_qt_scheme_on_desktop(int code, tessera_qt_appearance fallback, int 
         tessera_qt::palette_of_scheme(code, desktop, high_contrast != 0, fallback);
     out[0] = int(drawn.color(QPalette::Window).rgb() & 0xFFFFFF);
     out[1] = int(drawn.color(QPalette::WindowText).rgb() & 0xFFFFFF);
+    out[2] = int(drawn.color(QPalette::Link).rgb() & 0xFFFFFF);
 }
 
 void tessera_qt_process_events(int milliseconds) {

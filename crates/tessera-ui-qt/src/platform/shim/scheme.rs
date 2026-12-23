@@ -20,6 +20,7 @@ pub(super) struct Appearance {
     field: c_int,
     control: c_int,
     weak_ink: c_int,
+    link: c_int,
 }
 
 impl Appearance {
@@ -35,6 +36,7 @@ impl Appearance {
             field: value(Color::Field),
             control: value(Color::Surface),
             weak_ink: value(Color::DisabledText),
+            link: value(Color::Accent),
         }
     }
 }

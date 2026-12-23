@@ -322,17 +322,26 @@ crate::support::qt_tests! {
         const LIGHT: (i32, i32) = (0xef_f0_f1, 0x23_26_29);
         const DARK: (i32, i32) = (0x20_23_26, 0xfc_fc_fc);
         assert!(with_runtime(|_| true));
-        let is_dark = |(face, ink): (i32, i32)| {
-            let green = |color: i32| (color >> 8) & 0xff;
-            green(face) < green(ink)
+        let rgb = |color: i32| {
+            [16, 8, 0].map(|shift| f64::from((color >> shift) & 0xff))
         };
-        assert!(is_dark(shim::scheme_on_desktop(Dark, LIGHT, false)));
-        assert!(!is_dark(shim::scheme_on_desktop(Light, DARK, false)));
+        for (choice, desktop) in [(Dark, LIGHT), (Light, DARK)] {
+            let [face, ink, link] = shim::scheme_on_desktop(choice, desktop, false);
+            assert_eq!(rgb(ink)[1] > rgb(face)[1], choice == Dark, "{choice:?}");
+            for text in [ink, link] {
+                let ratio = tessera_ui::wcag::contrast_ratio(rgb(text), rgb(face));
+                assert!(ratio >= tessera_ui::wcag::AA_NORMAL_TEXT_RATIO, "{choice:?}: {text:06x} on {face:06x} has {ratio:.2}:1");
+            }
+        }
+        let kept = |choice, desktop, high_contrast| {
+            let [face, ink, _] = shim::scheme_on_desktop(choice, desktop, high_contrast);
+            (face, ink)
+        };
         for desktop in [LIGHT, DARK] {
-            assert_eq!(shim::scheme_on_desktop(System, desktop, false), desktop);
+            assert_eq!(kept(System, desktop, false), desktop);
             for choice in [System, Light, Dark] {
                 assert_eq!(
-                    shim::scheme_on_desktop(choice, desktop, true),
+                    kept(choice, desktop, true),
                     desktop,
                     "{choice:?} took the colours of high contrast away"
                 );

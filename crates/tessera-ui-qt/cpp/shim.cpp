@@ -732,6 +732,7 @@ static QPalette palette_from_appearance(const tessera_qt_appearance &colors, con
         palette.setColor(QPalette::Disabled, role, rgb(colors.weak_ink));
     }
     palette.setColor(QPalette::PlaceholderText, rgb(colors.weak_ink));
+    palette.setColor(QPalette::Link, rgb(colors.link));
     for (const auto role : {QPalette::Highlight, QPalette::HighlightedText, QPalette::Accent}) {
         palette.setColor(role, theme.color(role));
     }

@@ -484,17 +484,17 @@ pub fn take_announcements() -> Vec<(Politeness, String)> {
         .collect()
 }
 
-/// The window face and the ink over it (`0xRRGGBB`) of the appearance `choice` names on a desktop
+/// The window face, the ink over it and the ink of a link (`0xRRGGBB`) of the appearance `choice` names on a desktop
 /// that draws `face` and `ink` whatever appearance it is asked for.
 pub fn scheme_on_desktop(
     choice: SchemeChoice,
     (face, ink): (i32, i32),
     high_contrast: bool,
-) -> (i32, i32) {
+) -> [i32; 3] {
     on_app_thread();
     let fallback = Appearance::of_the_core(choice == SchemeChoice::Dark);
-    let mut out = [0; 2];
-    // SAFETY: the application exists on this thread and `out` holds the two values written.
+    let mut out = [0; 3];
+    // SAFETY: the application exists on this thread and `out` holds the three values written.
     unsafe {
         tessera_qt_scheme_on_desktop(
             c_int::from(choice.code()),
@@ -505,5 +505,5 @@ pub fn scheme_on_desktop(
             out.as_mut_ptr(),
         );
     }
-    (out[0], out[1])
+    out
 }
