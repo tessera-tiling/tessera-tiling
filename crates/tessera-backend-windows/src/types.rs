@@ -32,7 +32,7 @@ pub enum ShowState {
 }
 
 /// A change the system reported since the last drain (`SetWinEventHook`, `WM_HOTKEY`,
-/// `WM_DISPLAYCHANGE`). Carries identities only: the session rereads what it needs.
+/// `WM_DISPLAYCHANGE`). The session rereads current geometry except for the start of a drag.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WinEvent {
     /// `EVENT_OBJECT_SHOW` on a top-level window.
@@ -45,6 +45,8 @@ pub enum WinEvent {
     Moved(Hwnd),
     /// `EVENT_SYSTEM_MOVESIZESTART`: the user's pointer took the window (move or resize loop).
     DragStarted(Hwnd),
+    /// The hook captured the visible frame before the first motion reached the queue.
+    DragStartedAt(Hwnd, RawRect),
     /// `EVENT_SYSTEM_MOVESIZEEND`: the pointer let the window go.
     DragEnded(Hwnd),
     /// `EVENT_SYSTEM_MINIMIZESTART`/`END`.

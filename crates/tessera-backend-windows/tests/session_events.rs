@@ -281,3 +281,23 @@ fn minimize_or_close_cancels_a_resize_even_without_a_release() {
         assert!(session.events().unwrap().is_empty());
     }
 }
+
+#[test]
+fn hook_frame_survives_start_and_motion_drained_together() {
+    let (client, session) = session_with_window();
+    client.push_event(WinEvent::DragStartedAt(
+        HWND,
+        RawRect::new(10, 20, 410, 320),
+    ));
+    motion(&client, RawRect::new(10, 20, 310, 320));
+    assert!(
+        matches!(session.events().unwrap().as_slice(), [BackendEvent::WindowResizedByMouse { frame, .. }] if frame.width() == 300)
+    );
+    client
+        .set_window_pos(HWND, RawRect::new(10, 20, 290, 320))
+        .unwrap();
+    client.push_event(WinEvent::DragEnded(HWND));
+    assert!(
+        matches!(session.events().unwrap().as_slice(), [BackendEvent::WindowResizedByMouse { frame, .. }] if frame.width() == 280)
+    );
+}

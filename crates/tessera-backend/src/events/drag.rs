@@ -313,20 +313,32 @@ pub const fn modal_blocks_hover(state: WindowState) -> bool {
 /// extension, a move-size loop): a frame change of a held window is a live drag, and only a held
 /// window reports a drop.
 #[derive(Clone, Debug, Default)]
-pub struct HeldDrags {
-    held: HashSet<WindowId>,
+pub struct HeldDrags<T = ()> {
+    held: HashMap<WindowId, T>,
 }
 
 impl HeldDrags {
     /// A drag of `window` started; with its frame (when known) it is reported as dragged.
     pub fn began(&mut self, window: WindowId, frame: Option<Rect>) -> Option<BackendEvent> {
-        self.held.insert(window);
+        self.hold(window, ());
         frame.map(|frame| BackendEvent::WindowDragged { window, frame })
+    }
+}
+
+impl<T> HeldDrags<T> {
+    /// Keep adapter-specific observations for the lifetime of this hold.
+    pub fn hold(&mut self, window: WindowId, observations: T) {
+        self.held.insert(window, observations);
+    }
+
+    /// Access a live gesture's observations without creating a new hold.
+    pub fn observations(&mut self, window: WindowId) -> Option<&mut T> {
+        self.held.get_mut(&window)
     }
 
     /// `window` now has `frame`: a live drag while it is held, a frame change otherwise.
     pub fn moved(&self, window: WindowId, frame: Rect) -> BackendEvent {
-        if self.held.contains(&window) {
+        if self.held.contains_key(&window) {
             BackendEvent::WindowDragged { window, frame }
         } else {
             BackendEvent::WindowFrameChanged { window, frame }
@@ -338,7 +350,7 @@ impl HeldDrags {
     pub fn ended(&mut self, window: WindowId, at: Option<(i32, i32)>) -> Option<BackendEvent> {
         self.held
             .remove(&window)
-            .then(|| BackendEvent::WindowDropped {
+            .map(|_| BackendEvent::WindowDropped {
                 window,
                 target: at.map_or(DropTarget::Unknown, |(x, y)| DropTarget::Position { x, y }),
             })
@@ -356,7 +368,7 @@ impl HeldDrags {
 
     /// The windows held now.
     pub fn windows(&self) -> HashSet<WindowId> {
-        self.held.clone()
+        self.held.keys().copied().collect()
     }
 }
 
