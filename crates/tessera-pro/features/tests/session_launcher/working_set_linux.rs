@@ -17,18 +17,29 @@ fn profile() -> String {
 const MUTTER: &str =
     include_str!("../../../../../.github/workflows/containers/gnome-session/keypress.py");
 
+/// Holds the keysyms of its arguments down in their order through XTEST. `xdotool` adds Alt to a
+/// function key where the keymap has a console switch on it, so it cannot press this chord.
+const XTEST: &str = r#"import ctypes, sys
+x, xtst = ctypes.CDLL('libX11.so.6'), ctypes.CDLL('libXtst.so.6')
+x.XOpenDisplay.restype = ctypes.c_void_p
+display = ctypes.c_void_p(x.XOpenDisplay(None))
+if not display:
+    sys.exit('no X display')
+codes = [x.XKeysymToKeycode(display, ctypes.c_ulong(int(key, 16))) for key in sys.argv[1:]]
+for code in codes:
+    xtst.XTestFakeKeyEvent(display, code, 1, ctypes.c_ulong(0))
+for code in reversed(codes):
+    xtst.XTestFakeKeyEvent(display, code, 0, ctypes.c_ulong(0))
+x.XSync(display, 0)
+"#;
+
 pub(super) fn press(key: u8) -> Result<(), String> {
     let mut command = match profile().as_str() {
-        "x11" => {
-            let mut cmd = Command::new("xdotool");
-            cmd.args(["key", &format!("ctrl+shift+F{key}")]);
-            cmd
-        }
-        "gnome-wayland" => {
+        kind @ ("x11" | "gnome-wayland") => {
             let mut cmd = Command::new("python3");
             cmd.args([
                 "-c",
-                MUTTER,
+                if kind == "x11" { XTEST } else { MUTTER },
                 "0xffe3",
                 "0xffe1",
                 &format!("{:#x}", 0xffbd + u32::from(key)),
