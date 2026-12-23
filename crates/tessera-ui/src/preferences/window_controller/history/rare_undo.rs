@@ -165,3 +165,81 @@ fn missing_workspace_never_borrows_the_active_layout() {
             .is_none()
     );
 }
+
+fn add_layout_step(w: &mut WindowController, area: u32) {
+    w.history.steps.push(Step {
+        page: SectionId::Layouts,
+        area,
+        focus: None,
+        restored: false,
+        edits: vec![Delta {
+            key: Setting::Control(ControlId::TilingLayout),
+            before: C::SelectLayout(LayoutId::Wide),
+            after: C::SelectLayout(LayoutId::Tall),
+        }],
+    });
+}
+
+#[test]
+fn removed_workspace_does_not_block_an_older_step() {
+    let (mut w, model) = window(vec![ratio()]);
+    add_layout_step(&mut w, 1);
+    model.borrow_mut().workspace_layout_rows.pop();
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert_eq!(writes(host), [ratio().before]);
+    assert!(w.history.steps.is_empty());
+}
+
+#[test]
+fn one_undo_skips_two_removed_workspaces() {
+    let (mut w, model) = window(vec![ratio()]);
+    add_layout_step(&mut w, 1);
+    add_layout_step(&mut w, 2);
+    model.borrow_mut().workspace_layout_rows.pop();
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert_eq!(writes(host), [ratio().before]);
+    assert!(w.history.steps.is_empty());
+}
+
+#[test]
+fn reused_workspace_number_does_not_revive_a_discarded_step() {
+    let (mut w, model) = window(vec![ratio()]);
+    w.history.steps.clear();
+    add_layout_step(&mut w, 1);
+    let mut row = model.borrow_mut().workspace_layout_rows.pop().unwrap();
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert!(writes(host).is_empty());
+
+    row.name = "New workspace".into();
+    model.borrow_mut().workspace_layout_rows.push(row);
+    model.borrow_mut().active_workspace = 1;
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert!(writes(host).is_empty());
+    assert!(!w.can_undo());
+}
+
+#[test]
+fn removal_between_answers_discards_only_the_remaining_step() {
+    let count = Delta {
+        key: Setting::Control(ControlId::MainPaneCount),
+        before: C::SetMainPaneCount(2),
+        after: C::SetMainPaneCount(1),
+    };
+    let (mut w, model) = window(vec![ratio(), count]);
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert_eq!(writes(host), [ratio().before]);
+    model.borrow_mut().active_workspace = 1;
+    model.borrow_mut().workspace_layout_rows.remove(0);
+    let mut host = vec![];
+    w.handle(
+        WindowInput::ChangeAnswered(ratio().before, Ok(())),
+        &mut host,
+    );
+    assert!(writes(host).is_empty());
+    assert!(!w.can_undo());
+}
