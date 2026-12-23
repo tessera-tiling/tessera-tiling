@@ -228,8 +228,10 @@ pub fn capture_window(window: &gtk4::ApplicationWindow, name: &str) {
         .expect("the GTK-rendered window saves as PNG");
 }
 
-// Read the composited window so translucent notice fills include the underlying card.
-fn assert_icon_contrast(window: &gtk4::ApplicationWindow, strip: &gtk4::Widget) {
+/// Read the composited window so translucent notice fills include the underlying card.
+pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
+    super::pump_for(std::time::Duration::from_millis(300));
+    let strip = banner(window).expect("visible failure banner");
     let icon = strip.first_child().expect("failure glyph");
     let root: &gtk4::Widget = window.upcast_ref();
     let bounds = icon.compute_bounds(root).expect("glyph inside window");
@@ -271,7 +273,6 @@ fn near_bgra(pixel: &[u8], hex: &str, tolerance: i32) -> bool {
 /// (`danger`, light or dark): the banner is highlighted, not a plain grey bar.
 pub fn assert_banner_is_highlighted(window: &gtk4::ApplicationWindow, danger: &[&str]) {
     let banner = banner(window).expect("the banner shows");
-    assert_icon_contrast(window, &banner);
     let width = usize::try_from(banner.width()).expect("the banner has a positive width");
     let height = usize::try_from(banner.height()).expect("the banner has a positive height");
     let mut pixels = vec![0u8; width * height * 4];
