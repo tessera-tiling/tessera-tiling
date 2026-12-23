@@ -487,3 +487,15 @@ fn paused_swap_to_another_monitor_moves_without_a_card() {
     assert_eq!(fx.session.state().window(window).unwrap().output(), output);
     assert!(requested_frames(&fx.shared.take()).is_empty());
 }
+
+#[rstest]
+#[case("focus-left", 100, 300)]
+#[case("focus-right", 700, 300)]
+#[case("focus-up", 400, 0)]
+#[case("focus-down", 400, 600)]
+fn paused_focus_only_requests_the_neighbour(#[case] id: &str, #[case] x: i32, #[case] y: i32) {
+    let mut fx = paused_pair(x, y);
+    assert_eq!(cards(&mut fx, id), "");
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(2)));
+    assert_eq!(fx.shared.take(), ["focus:2"]);
+}
