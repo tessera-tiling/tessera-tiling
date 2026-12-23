@@ -260,6 +260,7 @@ impl App {
                 .into_iter()
                 .filter_map(|(_, read)| read.ok())
                 .collect(),
+            misnamed_files: session_files::misnamed_session_files(dir),
             restoring: self.restore_in_progress(),
             last_restore: self.window_sessions.last.as_ref().map(|last| {
                 (

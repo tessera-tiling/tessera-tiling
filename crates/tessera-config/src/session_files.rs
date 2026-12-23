@@ -96,6 +96,27 @@ pub fn list_sessions(dir: &Path) -> Result<Vec<ListedSession>, SessionFileError>
         .collect())
 }
 
+/// The `.json` files in `dir` that [`list_sessions`] skips because no session can have their name,
+/// sorted. Hidden files, which the system and sync tools leave, do not count.
+#[must_use]
+pub fn misnamed_session_files(dir: &Path) -> Vec<String> {
+    let mut files: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_file())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|file| {
+            !file.starts_with('.')
+                && file
+                    .strip_suffix(".json")
+                    .is_some_and(|stem| SessionName::new(stem).is_err())
+        })
+        .collect();
+    files.sort();
+    files
+}
+
 /// Writes atomically with owner-only permissions, refusing to replace a file it cannot read.
 ///
 /// # Errors

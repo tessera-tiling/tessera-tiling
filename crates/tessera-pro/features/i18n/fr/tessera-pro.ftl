@@ -169,6 +169,7 @@ ui-window-sessions-name-help = Lettres minuscules, chiffres et tirets.
 ui-window-sessions-launch-missing-help = Lors de la restauration, lance les applications installées qui ne sont pas ouvertes.
 ui-window-sessions-saved-heading = Sessions enregistrées
 ui-window-sessions-empty = Aucune session enregistrée
+ui-window-sessions-misnamed = Fichiers absents de la liste : { $files }. Le nom d’une session ne peut contenir que des lettres minuscules de a à z, des chiffres et des tirets, avec 64 caractères au maximum.
 ui-window-sessions-delete-confirm = La session « { $name } » sera supprimée. Les applications et les fenêtres ne changent pas.
 ui-window-sessions-entries = { $count ->
     [one] { $count } fenêtre

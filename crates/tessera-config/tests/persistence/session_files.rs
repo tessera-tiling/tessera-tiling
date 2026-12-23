@@ -3,7 +3,7 @@ use std::path::Path;
 
 use tessera_config::{
     SESSION_FILE_MAX_BYTES, SESSION_MAX_ENTRIES, SessionFileError, delete_session, list_sessions,
-    read_session, rename_session, session_path, write_session,
+    misnamed_session_files, read_session, rename_session, session_path, write_session,
 };
 use tessera_core::model::{IdentityField, OutputKey};
 use tessera_core::saved_session::{
@@ -203,6 +203,30 @@ fn the_session_list_is_sorted_by_name_and_keeps_unreadable_files() {
     assert_eq!(names, ["broken", "evening", "work"]);
     assert!(matches!(listed[0].1, Err(SessionFileError::Corrupt(_))));
     assert_eq!(listed[2].1.as_ref().unwrap().entries.len(), 2);
+}
+
+#[test]
+fn a_json_file_no_session_can_be_called_is_named_and_other_files_are_not() {
+    let dir = tempfile::tempdir().unwrap();
+    write_session(dir.path(), &session("work", 1)).unwrap();
+    let long = format!("{}.json", "a".repeat(65));
+    for file in [
+        "work (copy).json",
+        "Work.json",
+        "._work.json",
+        "notes.txt",
+        &long,
+    ] {
+        std::fs::write(dir.path().join(file), "{}").unwrap();
+    }
+    std::fs::create_dir(dir.path().join("Old Ones.json")).unwrap();
+
+    // One file on a disk that ignores the case of names: "Work.json" is then "work.json".
+    let mut files = misnamed_session_files(dir.path());
+    files.retain(|file| file != "Work.json");
+
+    assert_eq!(files, [long.as_str(), "work (copy).json"]);
+    assert!(misnamed_session_files(&dir.path().join("missing")).is_empty());
 }
 
 /// The name inside a copied file is still the one of the original.

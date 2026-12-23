@@ -166,6 +166,7 @@ ui-window-sessions-name-help = 小文字、数字、ハイフン。
 ui-window-sessions-launch-missing-help = 復元時に、インストール済みで起動していないアプリを起動します。
 ui-window-sessions-saved-heading = 保存したセッション
 ui-window-sessions-empty = 保存したセッションはありません
+ui-window-sessions-misnamed = 一覧に表示されないファイル: { $files }。セッション名に使えるのは小文字の a から z、数字、ハイフンだけで、64 文字までです。
 ui-window-sessions-delete-confirm = セッション「{ $name }」を削除します。アプリとウィンドウは変わりません。
 ui-window-sessions-entries = { $count } 個のウィンドウ
 ui-window-sessions-saved-at = { $entries } · { $date } に保存
