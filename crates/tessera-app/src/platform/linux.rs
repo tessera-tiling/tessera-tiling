@@ -6,7 +6,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -140,9 +140,9 @@ fn build_gnome() -> GnomeWaylandAdapter {
 /// Adapters and once-only flags of this process.
 struct Integrations {
     kwin: KWinWaylandAdapter,
-    /// Kept for the process lifetime: dropping the connection would release
+    /// Kept until the controller quits: dropping the connection would release
     /// `app.tesseratiling.Tessera.KWin` and the script's next `Hello` would find no daemon.
-    served_kwin: OnceLock<zbus::Connection>,
+    served_kwin: Mutex<Option<zbus::Connection>>,
     gnome: GnomeWaylandAdapter,
     /// Whether this process already dialed the GNOME extension (the outcome lives in the adapter).
     dialed_gnome: AtomicBool,
@@ -152,7 +152,7 @@ struct Integrations {
 // adapters, and the KWin bus name and the extension dial are once-per-process by nature.
 static PROCESS: LazyLock<Integrations> = LazyLock::new(|| Integrations {
     kwin: build_kwin(),
-    served_kwin: OnceLock::new(),
+    served_kwin: Mutex::new(None),
     gnome: build_gnome(),
     dialed_gnome: AtomicBool::new(false),
 });
@@ -193,9 +193,17 @@ type Integration = fn(&SessionFacts<'_>, &crate::ProcessLanguage) -> Result<(), 
 /// What each adapter needs done before selection, so adding a backend adds an entry, not a branch.
 const INTEGRATIONS: [Integration; 2] = [serve_kwin, |facts, _| connect_gnome(facts)];
 
+/// The connection that serves the KWin script, if one does.
+fn served_kwin() -> std::sync::MutexGuard<'static, Option<zbus::Connection>> {
+    PROCESS
+        .served_kwin
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The KWin script endpoint, served on the session bus for a Plasma Wayland session.
 fn serve_kwin(facts: &SessionFacts<'_>, language: &crate::ProcessLanguage) -> Result<(), AppError> {
-    if !PROCESS.kwin.serves(facts) || PROCESS.served_kwin.get().is_some() {
+    if !PROCESS.kwin.serves(facts) || served_kwin().is_some() {
         return Ok(());
     }
     // The adapter is built before the configuration is read; its refusal sink reads this.
@@ -209,7 +217,7 @@ fn serve_kwin(facts: &SessionFacts<'_>, language: &crate::ProcessLanguage) -> Re
             }
             other => AppError::backend_start(other),
         })?;
-    let _ = PROCESS.served_kwin.set(connection);
+    *served_kwin() = Some(connection);
     // The script retries its `Hello` after `HELLO_BACKOFF_MIN_MS`; wait through that retry but
     // stay below systemd's startup timeout.
     wait_for_hello(&PROCESS.kwin, HELLO_GRACE);
@@ -269,6 +277,15 @@ impl NativePlatform for Native {
         INTEGRATIONS
             .iter()
             .try_for_each(|integration| integration(&facts, language))
+    }
+
+    /// The KWin script is told at once, so it looks for the next controller without delay. The
+    /// GNOME extension sees its socket close.
+    fn leave_integrations() {
+        let connection = served_kwin().take();
+        if let Some(connection) = connection {
+            PROCESS.kwin.leave(connection);
+        }
     }
 
     /// What a read-only command (`--debug-info`) needs of the integrations: only those that dial a
