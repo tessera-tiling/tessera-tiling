@@ -55,6 +55,21 @@ pub const OPEN_PANEL: &str = "open-panel";
 pub const BACK: &str = "panel-back";
 /// The name the window gives the panel it shows.
 pub const PANEL: &str = "panel";
+
+/// Waits until nothing in the window moves: the page draws its parts at the places of their QML
+/// containers first, and `PanelLayout.qml` moves them a moment later. A test that reads a place
+/// too early reads the first one. A window that never stands still is read after three seconds.
+pub fn wait_until_still(root: shim::Root) {
+    let mut last = None;
+    for _ in 0..20 {
+        super::settle();
+        let now = root.tree_dump();
+        if now == last {
+            return;
+        }
+        last = now;
+    }
+}
 /// The view the About page scrolls in (the ScrollView's own Flickable).
 pub const ABOUT_VIEW: &str = "about-view";
 

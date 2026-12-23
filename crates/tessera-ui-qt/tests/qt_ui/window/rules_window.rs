@@ -10,7 +10,7 @@
 //!   field and the field focused.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe};
+use crate::support::fixtures::{OpenWindow, Probe, wait_until_still};
 use std::rc::Rc;
 use tessera_settings::FloatingBundle;
 use tessera_ui::SectionId;
@@ -241,10 +241,8 @@ crate::support::qt_tests! {
                 .open();
             assert!(open.root.set_text("preferences", "fixedWidth", &width.to_string()));
             open.show(SectionId::Rules);
-            // What is wrong once the page is at rest.
             let mut at_rest = |found: &dyn Fn() -> Vec<String>| {
-                support::until(|| found().is_empty());
-                support::settle();
+                wait_until_still(open.root);
                 wrong.extend(found());
             };
             at_rest(&|| rows_out_of_their_line(&open, width));

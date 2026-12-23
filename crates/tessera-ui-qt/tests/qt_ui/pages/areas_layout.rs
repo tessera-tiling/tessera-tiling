@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{PinnedScheme, Probe, QmlProbe};
+use crate::support::fixtures::{PinnedScheme, Probe, QmlProbe, wait_until_still};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::edit::ControlId;
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
@@ -566,7 +566,7 @@ crate::support::qt_tests! {
         let (window, cards) = wide_960_window();
         let root = window.root;
         assert!(root.set_text("preferences", "fixedWidth", "1120"));
-        support::settle();
+        wait_until_still(root);
 
         let want = tessera_ui::toolkit::drawn::DrawnValues::for_design(
             tessera_ui::Design::Kde,

@@ -4,7 +4,7 @@
 //! of the page load `AreasPanel.qml` alone, where the QML containers place the parts.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, PANEL, Probe};
+use crate::support::fixtures::{OpenWindow, PANEL, Probe, wait_until_still};
 use tessera_ui::SectionId;
 use tessera_ui::preferences::OpenWindows;
 use tessera_ui_test_support::conformance::SWEPT_WIDTHS;
@@ -78,6 +78,7 @@ crate::support::qt_tests! {
         for width in SWEPT_WIDTHS {
             let window = long_page(width);
             select(window.root, 1);
+            wait_until_still(window.root);
             let parts = [
                 "areas-monitor-map", "areas-monitor-band", "areas-board", "areas-list-head",
                 "areas-list", "areas-selection-slot", "areas-on-move",
@@ -110,6 +111,7 @@ crate::support::qt_tests! {
             let root = window.root;
             select(root, 1);
             select(root, 2);
+            wait_until_still(root);
             let foot = span(&window, PANEL).1 - root.number("areas-selection-bar", "footGap");
             for scrolled in [0, 300, 1000] {
                 assert!(root.set_text("areas-view", "contentY", &scrolled.to_string()));
