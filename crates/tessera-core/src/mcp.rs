@@ -3,6 +3,8 @@
 //! how fast, who gets a connection slot, and how a request ended. The
 //! extension that serves MCP only speaks the protocol on top of these.
 
+pub mod activity;
+
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -271,7 +273,9 @@ pub fn reject_code(error: &CoreError) -> RejectCode {
         CoreError::InvalidResizeStep => RejectCode::InvalidResizeStep,
         CoreError::InvalidScreenIndex(_) => RejectCode::InvalidScreenIndex,
         CoreError::NoOutputs => RejectCode::NoOutputs,
-        CoreError::WorkspaceTopologyUnavailable => RejectCode::WorkspaceTopologyUnavailable,
+        CoreError::WorkspaceTopologyUnavailable | CoreError::OutputWithoutWorkspaces(_) => {
+            RejectCode::WorkspaceTopologyUnavailable
+        }
         CoreError::InvalidWorkspace(_) => RejectCode::InvalidWorkspace,
         CoreError::UnknownPreset | CoreError::InvalidPresetName => RejectCode::InvalidArgument,
         CoreError::Unhandled => RejectCode::Unavailable,

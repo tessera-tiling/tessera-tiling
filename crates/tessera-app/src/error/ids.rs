@@ -41,6 +41,8 @@ pub mod message_ids {
     pub const CONFIG_LOAD: Message = ids::ERROR_APP_CONFIG_LOAD;
     /// The configuration file could not be saved.
     pub const CONFIG_SAVE: Message = ids::ERROR_APP_CONFIG_SAVE;
+    /// The same, while the change applies and its save is tried again.
+    pub const CONFIG_SAVE_OPEN: Message = ids::ERROR_APP_CONFIG_SAVE_OPEN;
     /// The short sentence a preferences window shows when a valid change
     /// could not be written; the system error stays out of it.
     pub const CHANGE_NOT_SAVED: Message = ids::UI_FEEDBACK_NOT_SAVED;
@@ -151,6 +153,8 @@ pub mod message_ids {
     /// A window's decorations could not be given back when the controller
     /// stopped.
     pub const DECORATIONS_RESTORE: Message = ids::ERROR_APP_DECORATIONS_RESTORE;
+    /// Windows that a put-back moved do not show their first place.
+    pub const WINDOWS_NOT_BACK: Message = ids::ERROR_APP_WINDOWS_NOT_BACK;
     /// The log subscriber could not be installed; the command still runs.
     pub const LOGGING_INIT: Message = ids::ERROR_APP_LOGGING_INIT;
     /// A command was rejected by the tiling core.
@@ -168,6 +172,12 @@ pub mod message_ids {
     pub const ALREADY_RUNNING: Message = ids::ERROR_APP_ALREADY_RUNNING;
     /// `tessera service reload` found no running controller to signal.
     pub const SERVICE_NOT_RUNNING: Message = ids::ERROR_APP_SERVICE_NOT_RUNNING;
+    /// The command line found no running controller to answer it.
+    pub const NOT_RUNNING: Message = ids::ERROR_APP_NOT_RUNNING;
+    /// The running controller is still starting, so it answers no command yet.
+    pub const STARTING: Message = ids::ERROR_APP_STARTING;
+    /// The controller runs, but the compositor's side of the connection is not there yet.
+    pub const AWAITING_DESKTOP: Message = ids::ERROR_APP_AWAITING_DESKTOP;
     /// A second launch handed Preferences to the instance already running.
     pub const REOPEN_FORWARDED: Message = ids::UI_APP_REOPEN_FORWARDED;
     /// Command-line arguments were not understood.
@@ -244,8 +254,6 @@ pub mod message_ids {
     /// `tessera mcp`: the socket or its directory is not this user's, or the
     /// process behind it is not; nothing was relayed.
     pub const MCP_DAEMON_UNTRUSTED: Message = ids::CLI_MCP_DAEMON_UNTRUSTED;
-    /// `tessera mcp`: the MCP bridge is not built for this operating system.
-    pub const MCP_UNSUPPORTED_PLATFORM: Message = ids::CLI_MCP_UNSUPPORTED_PLATFORM;
     /// The MCP listener could not start; the detail is the cause.
     pub const MCP_LISTEN_FAILED: Message = ids::ERROR_MCP_LISTEN_FAILED;
     /// The MCP socket directory is open to other users, so the listener did

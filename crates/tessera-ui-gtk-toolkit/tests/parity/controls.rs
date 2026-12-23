@@ -34,6 +34,18 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         SectionId::Application,
+        "application.notify-new-version",
+        "application.notify-new-version",
+        Kind::Switch,
+    ),
+    control(
+        SectionId::Application,
+        "application.check-new-version",
+        "application.check-new-version",
+        Kind::Button,
+    ),
+    control(
+        SectionId::Application,
         "application.notification-style",
         "application.notification-style",
         Kind::List,
@@ -274,18 +286,6 @@ pub const CONTROLS: &[Control] = &[
         "layouts.table",
         "layouts.table",
         Kind::List,
-    ),
-    control(
-        SectionId::Layouts,
-        "session.scope",
-        "session.scope",
-        Kind::Choice,
-    ),
-    control(
-        SectionId::Layouts,
-        "session.output",
-        "session.output",
-        Kind::Choice,
     ),
     control(SectionId::Rules, "rules.new", "rules.list", Kind::List),
     control(SectionId::Rules, "rules.test", "rules.list", Kind::List),

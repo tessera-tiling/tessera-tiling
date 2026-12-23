@@ -66,6 +66,13 @@ pub(super) const PREFERENCES: &[ConfigKey] = &[
         doc: "Percentage step for keyboard window resize operations in 1..=100.",
     },
     ConfigKey {
+        key: "notify-new-version",
+        kind: KeyKind::Preference,
+        value: ValueType::Bool,
+        default: Some("false"),
+        doc: "Check the public release list once a day and announce newer versions on this machine.",
+    },
+    ConfigKey {
         key: "mouse-follows-focus",
         kind: KeyKind::Preference,
         value: ValueType::Bool,
@@ -280,7 +287,7 @@ pub(super) const PREFERENCES: &[ConfigKey] = &[
         kind: KeyKind::Preference,
         value: ValueType::Bool,
         default: Some("false"),
-        doc: "Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux and macOS.",
+        doc: "Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux, macOS and Windows.",
     },
     ConfigKey {
         key: "mcp-mode",

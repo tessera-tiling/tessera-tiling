@@ -274,9 +274,11 @@ impl<P: Profile> LayoutsPageState<P> {
             }
             Message::Add => {
                 if press {
+                    let model = &self.draft.model.preferences;
                     self.dialog = Some(DialogRequest::AddToCycle {
+                        custom: super::layouts::custom_visible(model),
                         outside: outside_cycle(&self.cycle),
-                        drawn: Box::new(self.draft.model.preferences.drawn),
+                        drawn: Box::new(model.drawn),
                     });
                 }
             }

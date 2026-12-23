@@ -10,12 +10,21 @@
 //! it reads of the protocol.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::Shutdown;
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, SyncSender};
+use tokio::io::{
+    AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader as AsyncReader, ReadHalf, WriteHalf,
+};
+use tokio::sync::mpsc;
+#[cfg(unix)]
+type Client = tokio::net::UnixStream;
+#[cfg(windows)]
+type Client = tokio::net::windows::named_pipe::NamedPipeClient;
+type Reader = AsyncReader<ReadHalf<Client>>;
 use std::thread;
 
+#[cfg(unix)]
 use rustix::process::geteuid;
 use serde_json::{Value, json};
 
@@ -58,8 +67,9 @@ pub fn run(
     run_as(socket, Trust::own(), input, output)
 }
 
+#[cfg(unix)]
 /// Whose uid the bridge accepts on the daemon's end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trust {
     /// Owner of the socket's directory and of the socket file.
     pub endpoint: u32,
@@ -67,6 +77,7 @@ pub struct Trust {
     pub peer: u32,
 }
 
+#[cfg(unix)]
 impl Trust {
     /// This process's euid for both: a daemon of the same user.
     pub fn own() -> Self {
@@ -87,14 +98,17 @@ pub fn run_as(
     input: impl Read + Send + 'static,
     output: impl Write,
 ) -> Result<(), BridgeError> {
-    let reopen = || connect(socket, trust).map_err(|error| error.to_string());
-    relay(connect(socket, trust)?, reopen, input, output)
+    runtime()?.block_on(async {
+        let reopen = || connect(socket, trust.clone()).map_err(|error| error.to_string());
+        relay(connect(socket, trust.clone())?, reopen, input, output).await
+    })
 }
 
 /// Opens the daemon's socket once its directory, file and answering process
 /// pass the `trust` checks. A socket that is missing or refuses the
 /// connection is [`BridgeError::DaemonNotRunning`].
-pub fn connect(socket: &Path, trust: Trust) -> Result<UnixStream, BridgeError> {
+#[cfg(unix)]
+pub fn connect(socket: &Path, trust: Trust) -> Result<Client, BridgeError> {
     let not_running = |error: &io::Error| {
         matches!(
             error.kind(),
@@ -117,7 +131,76 @@ pub fn connect(socket: &Path, trust: Trust) -> Result<UnixStream, BridgeError> {
     // this connection cannot.
     tessera_control::peer::verify_peer_as(&stream, trust.peer)
         .map_err(|refused| BridgeError::Untrusted(refused.into()))?;
-    Ok(stream)
+    stream.set_nonblocking(true)?;
+    Ok(Client::from_std(stream)?)
+}
+
+#[cfg(windows)]
+#[derive(Debug, Clone)]
+pub enum Trust {
+    Current,
+    User(String),
+}
+
+#[cfg(windows)]
+impl Trust {
+    pub fn own() -> Self {
+        Self::Current
+    }
+}
+
+/// Open at Tokio's identification level. Only return the checked handle, never
+/// reopen by name after verifying the owner.
+#[cfg(windows)]
+pub fn connect(socket: &Path, trust: Trust) -> Result<Client, BridgeError> {
+    use tokio::net::windows::named_pipe::ClientOptions;
+    use windows::Win32::Foundation::ERROR_PIPE_BUSY;
+    let untrusted = |error| BridgeError::Untrusted(IpcError::Io(error));
+    let user = match trust {
+        Trust::Current => ipc::current_user().map_err(untrusted)?,
+        Trust::User(user) => user,
+    };
+    let pipe = ClientOptions::new().open(socket).map_err(|error| {
+        if error.kind() == io::ErrorKind::PermissionDenied {
+            untrusted(error)
+        } else if error.kind() == io::ErrorKind::NotFound
+            || error.raw_os_error() == Some(ERROR_PIPE_BUSY.0 as i32)
+        {
+            BridgeError::DaemonNotRunning(socket.to_owned())
+        } else {
+            BridgeError::Io(error)
+        }
+    })?;
+    ipc::verify_server_session(&pipe).map_err(untrusted)?;
+    let owner = ipc::pipe_owner(&pipe).map_err(untrusted)?;
+    ipc::pipe_policy::check_owner(&user, &owner).map_err(untrusted)?;
+    Ok(pipe)
+}
+
+pub fn runtime() -> io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+}
+
+async fn finish(daemon: &mut WriteHalf<Client>) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        daemon.shutdown().await
+    }
+    #[cfg(windows)]
+    {
+        // write_all on an empty slice would elide the message.
+        daemon.write(&[]).await.map(|_| ())
+    }
+}
+
+async fn next_line(reader: &mut Reader) -> Line {
+    let mut line = Vec::new();
+    let limit = MAX_FRAME_BYTES as u64 + 1;
+    let read = reader.take(limit).read_until(b'\n', &mut line).await?;
+    check_size(&line, read)?;
+    Ok((read > 0).then_some(line))
 }
 
 /// How many lines may wait for the relay before their reader pauses.
@@ -143,15 +226,19 @@ enum Event {
 /// the end-of-session rules of [`run`]. `reopen` reaches the daemon again, or
 /// says why it cannot: the waiting request is answered with that reason, and the
 /// next one tries again.
-pub fn relay(
-    daemon: UnixStream,
-    reopen: impl FnMut() -> Result<UnixStream, String>,
+pub async fn relay(
+    daemon: Client,
+    reopen: impl FnMut() -> Result<Client, String>,
     input: impl Read + Send + 'static,
     output: impl Write,
 ) -> Result<(), BridgeError> {
-    let (events, received) = mpsc::sync_channel(QUEUED_LINES);
+    let (events, mut received) = mpsc::channel(QUEUED_LINES);
     let agent = events.clone();
-    thread::spawn(move || read_lines(BufReader::new(input), |line| agent.send(Event::Agent(line))));
+    thread::spawn(move || {
+        read_lines(BufReader::new(input), |line| {
+            agent.blocking_send(Event::Agent(line))
+        })
+    });
     let mut relay = Relay {
         events,
         reopen,
@@ -164,16 +251,19 @@ pub fn relay(
         requested: false,
         replied: false,
     };
-    let reader = BufReader::new(daemon.try_clone()?);
-    relay.adopt(daemon, reader);
-    for event in received {
+    let (reader, writer) = tokio::io::split(daemon);
+    relay.adopt(writer, AsyncReader::new(reader));
+    while let Some(event) = received.recv().await {
         match event {
-            Event::Agent(Ok(Some(line))) => relay.forward(&line)?,
+            Event::Agent(Ok(Some(line))) => relay.forward(&line).await?,
             Event::Agent(Ok(None)) => {
                 relay.input_open = false;
                 // No more requests come; the replies to the last ones still follow.
-                if let Some(daemon) = &relay.daemon {
-                    let _ = daemon.shutdown(Shutdown::Write);
+                if let Some(daemon) = &mut relay.daemon
+                    && let Err(error) = finish(daemon).await
+                    && !hung_up(&error)
+                {
+                    return Err(error.into());
                 }
             }
             Event::Daemon(_, Ok(Some(line))) => relay.deliver(&line)?,
@@ -189,11 +279,11 @@ pub fn relay(
 }
 
 struct Relay<F, W> {
-    events: SyncSender<Event>,
+    events: mpsc::Sender<Event>,
     reopen: F,
     output: W,
     /// The open connection, `None` after the daemon closed it.
-    daemon: Option<UnixStream>,
+    daemon: Option<WriteHalf<Client>>,
     /// Its number; a line of an earlier connection can still arrive after it.
     connection: usize,
     session: Session,
@@ -260,11 +350,11 @@ impl Session {
     }
 }
 
-impl<F: FnMut() -> Result<UnixStream, String>, W: Write> Relay<F, W> {
+impl<F: FnMut() -> Result<Client, String>, W: Write> Relay<F, W> {
     /// Agent -> daemon, over a new connection when the last one is gone.
     ///
     /// `shortcut: a JSON-RPC batch array counts as no request; MCP dropped batches in 2025-06-18, revisit if a client still sends them.`
-    fn forward(&mut self, line: &[u8]) -> Result<(), BridgeError> {
+    async fn forward(&mut self, line: &[u8]) -> Result<(), BridgeError> {
         let message: Value = serde_json::from_slice(line).unwrap_or_default();
         let method = message["method"].as_str();
         let id = message.get("id");
@@ -278,7 +368,7 @@ impl<F: FnMut() -> Result<UnixStream, String>, W: Write> Relay<F, W> {
             if self.daemon.is_none() {
                 // Nobody waits for the answer to a notification: it opens nothing.
                 let Some(id) = request else { break };
-                if let Err(reason) = self.resume() {
+                if let Err(reason) = self.resume().await {
                     return self.refuse(id, &reason);
                 }
                 reopened = true;
@@ -286,7 +376,7 @@ impl<F: FnMut() -> Result<UnixStream, String>, W: Write> Relay<F, W> {
             let Some(daemon) = &mut self.daemon else {
                 break;
             };
-            match daemon.write_all(line) {
+            match daemon.write_all(line).await {
                 // Closed since the last line, so this one was never read.
                 Err(error) if hung_up(&error) && self.replied && !reopened => self.daemon = None,
                 Err(error) if !hung_up(&error) => return Err(error.into()),
@@ -338,10 +428,15 @@ impl<F: FnMut() -> Result<UnixStream, String>, W: Write> Relay<F, W> {
     /// Reaches the daemon again and repeats the session; the agent got the answers
     /// to those lines before. A change of the tools in between was told to nobody, so
     /// the agent is asked to read the list again.
-    fn resume(&mut self) -> Result<(), String> {
+    async fn resume(&mut self) -> Result<(), String> {
         let daemon = (self.reopen)()?;
-        let reader = self.replay(&daemon).map_err(|error| error.to_string())?;
-        self.adopt(daemon, reader);
+        let (read, mut write) = tokio::io::split(daemon);
+        let mut reader = AsyncReader::new(read);
+        tokio::time::timeout(HANDSHAKE_TIMEOUT, self.replay(&mut write, &mut reader))
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
+        self.adopt(write, reader);
         for notice in self.session.tool_notices() {
             self.write(format!("{notice}\n").as_bytes())
                 .map_err(|error| error.to_string())?;
@@ -349,36 +444,41 @@ impl<F: FnMut() -> Result<UnixStream, String>, W: Write> Relay<F, W> {
         Ok(())
     }
 
-    fn replay(&mut self, mut daemon: &UnixStream) -> io::Result<BufReader<UnixStream>> {
-        let mut reader = BufReader::new(daemon.try_clone()?);
-        // macOS refuses the option on a socket the daemon already closed; that one never blocks.
-        let _ = daemon.set_read_timeout(Some(HANDSHAKE_TIMEOUT));
+    async fn replay(
+        &mut self,
+        daemon: &mut WriteHalf<Client>,
+        reader: &mut Reader,
+    ) -> io::Result<()> {
         for line in self.session.lines() {
-            daemon.write_all(line)?;
+            daemon.write_all(line).await?;
             let sent: Value = serde_json::from_slice(line)?;
             let Some(id) = sent.get("id") else { continue };
             loop {
-                let mut answer = Vec::new();
-                if read_bounded_line(&mut reader, &mut answer)? == 0 {
-                    return Err(io::Error::other(BridgeError::ClosedWithoutReply));
-                }
+                let answer = next_line(reader)
+                    .await?
+                    .ok_or_else(|| io::Error::other(BridgeError::ClosedWithoutReply))?;
                 if answers(&serde_json::from_slice(&answer)?, id) {
                     break;
                 }
                 self.output.write_all(&answer)?;
             }
         }
-        let _ = daemon.set_read_timeout(None);
-        Ok(reader)
+        Ok(())
     }
 
     /// Makes `daemon` the open connection and relays what `reader` gets from it.
-    fn adopt(&mut self, daemon: UnixStream, reader: BufReader<UnixStream>) {
+    fn adopt(&mut self, daemon: WriteHalf<Client>, mut reader: Reader) {
         self.connection += 1;
         self.daemon = Some(daemon);
         let (events, connection) = (self.events.clone(), self.connection);
-        thread::spawn(move || {
-            read_lines(reader, |line| events.send(Event::Daemon(connection, line)));
+        tokio::spawn(async move {
+            loop {
+                let line = next_line(&mut reader).await;
+                let last = !matches!(line, Ok(Some(_)));
+                if events.send(Event::Daemon(connection, line)).await.is_err() || last {
+                    break;
+                }
+            }
         });
     }
 
@@ -392,15 +492,6 @@ impl<F: FnMut() -> Result<UnixStream, String>, W: Write> Relay<F, W> {
     fn write(&mut self, line: &[u8]) -> Result<(), BridgeError> {
         self.output.write_all(line)?;
         Ok(self.output.flush()?)
-    }
-}
-
-/// The thread that reads the connection holds it open: only a shutdown ends it.
-impl<F, W> Drop for Relay<F, W> {
-    fn drop(&mut self) {
-        if let Some(daemon) = &self.daemon {
-            let _ = daemon.shutdown(Shutdown::Both);
-        }
     }
 }
 
@@ -437,11 +528,16 @@ fn read_lines<E>(mut source: impl BufRead, send: impl Fn(Line) -> Result<(), E>)
 fn read_bounded_line(reader: &mut impl BufRead, line: &mut Vec<u8>) -> io::Result<usize> {
     let limit = MAX_FRAME_BYTES as u64 + 1;
     let read = reader.by_ref().take(limit).read_until(b'\n', line)?;
-    if read as u64 == limit && line.last() != Some(&b'\n') {
+    check_size(line, read)?;
+    Ok(read)
+}
+
+fn check_size(line: &[u8], read: usize) -> io::Result<()> {
+    if read > MAX_FRAME_BYTES && line.last() != Some(&b'\n') {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             format!("line exceeds {MAX_FRAME_BYTES} bytes"),
         ));
     }
-    Ok(read)
+    Ok(())
 }

@@ -2,8 +2,9 @@
 //! Preferences changes: the dispatch table and the session rollback.
 //!
 //! The session stays the source of truth: every change is applied through the
-//! same reducer the keyboard path uses, and a change that cannot be persisted
-//! is refused instead of being dropped silently.
+//! same reducer the keyboard path uses. A change that cannot be persisted is
+//! reported. The session keeps it and tries the save again; only an edit of a list
+//! of rules goes back.
 
 use super::*;
 
@@ -24,7 +25,29 @@ pub(super) use layout::set_workspace_output_layout;
 /// Commands go through [`tessera_core::apply_command`]. Preferences that the
 /// configuration can represent are persisted; preferences it cannot represent
 /// yet are refused with a localized error instead of being dropped silently.
+///
+/// The one place that answers with a save that failed while the change stays in force.
 pub(super) fn apply_change(
+    session: &mut App,
+    change: PreferencesChange,
+) -> Result<Option<Announcement>, AppError> {
+    session.store.unsaved = None;
+    let answer = apply_or_roll_back(session, change);
+    match (answer, session.store.unsaved.take()) {
+        (Ok(_), Some(unsaved)) => Err(unsaved),
+        (Err(error), Some(unsaved)) => {
+            // The answer is another failure, so the notice tells this one.
+            if !error.is_config_save() {
+                session.report_write_failure(&unsaved);
+            }
+            Err(error)
+        }
+        (answer, None) => answer,
+    }
+}
+
+/// Applies the change, and puts the session back when it is refused.
+fn apply_or_roll_back(
     session: &mut App,
     change: PreferencesChange,
 ) -> Result<Option<Announcement>, AppError> {
@@ -32,6 +55,11 @@ pub(super) fn apply_change(
     if area_of(&change) == Area::Shortcuts {
         return shortcuts::apply(session, change);
     }
+    let permissions = if let PreferencesChange::SetMcpPermissions { mode, tools } = &change {
+        Some((*mode, tools.clone()))
+    } else {
+        None
+    };
     let confirmed_config = session.store.config.clone();
     let confirmed_state = session.state.clone();
     let confirmed_effects = session.effects.clone();
@@ -40,9 +68,13 @@ pub(super) fn apply_change(
     match apply_change_inner(session, change) {
         Ok(announcement) => Ok(announcement),
         Err(error) => {
+            let kept = session.store.unsaved.is_some();
+            if kept && error.is_config_save() {
+                return Err(error);
+            }
             let saved = session.store.successful_saves() != saves_before;
             let effects_attempted = session.attempted_effects.get() != effects_before;
-            if saved {
+            if saved || kept {
                 return Err(AppError::with_cause(
                     message_ids::PREFERENCES_PARTIAL,
                     error,
@@ -56,6 +88,9 @@ pub(super) fn apply_change(
                 ));
             }
             session.store.config = confirmed_config;
+            if let Some((mode, tools)) = permissions {
+                behavior::retain_revocations(session, mode, &tools);
+            }
             session.state = confirmed_state;
             session.effects = confirmed_effects;
             Err(error)
@@ -132,6 +167,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::FocusMain
         | C::SwapFocused
         | C::SetTilingEnabled(_)
+        | C::ShowShortcuts
         | C::Relaunch
         | C::Quit
         | C::UndoLastAgentAction
@@ -150,8 +186,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetOverflowHudWarning(_)
         | C::SetWindowSessionsLaunch(_)
         | C::SetMcpEnabled(_)
-        | C::SetMcpMode(_)
-        | C::SetMcpAllowedTools(_) => Area::Behavior,
+        | C::SetMcpPermissions { .. } => Area::Behavior,
         C::SetLanguage(_)
         | C::SetWindowDecorations(_)
         | C::SetSmartGaps(_)
@@ -166,12 +201,26 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetEnablesWindowCountHud(_)
         | C::SetDebugLayoutInfo(_)
         | C::SetHudDuration(_)
+        | C::SetNotifyNewVersion(_)
+        | C::CheckNewVersion
         | C::TestNotification
         | C::OpenNotificationSettings => Area::Appearance,
-        C::SetAutostart(_) | C::OpenAutostartSettings => Area::Autostart,
-        C::ActivateLicense(_) | C::RemoveLicense | C::DeactivateSeat | C::OpenConfigFolder => {
-            Area::Support
-        }
+        C::WelcomeShown
+        | C::SetWelcomeStartAtLogin(_)
+        | C::PressWelcome(_)
+        | C::SetAutostart(_)
+        | C::OpenAutostartSettings => Area::Autostart,
+        C::ActivateLicense(_)
+        | C::RemoveLicense
+        | C::DeactivateSeat
+        | C::OpenConfigFolder
+        | C::OpenConfigFile
+        | C::RetryConfiguration
+        | C::OpenLogFolder
+        | C::SaveNow
+        | C::ReevaluateWindows
+        | C::ReloadConfiguration
+        | C::RegisterShortcuts => Area::Support,
         C::Contributed { .. } => Area::Contributed,
     }
 }

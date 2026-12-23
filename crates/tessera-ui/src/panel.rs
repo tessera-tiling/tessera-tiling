@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The shortcut guide. Providers draw the same bands and return only user input.
+use crate::preferences::{
+    PreferencesModel, layout_label, pages::shortcuts::keycap_titles_on,
+    sections::describe_command_shortcuts,
+};
+use tessera_i18n::Localizer;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Item {
+    pub commands: Vec<String>,
+    pub keys: Vec<String>,
+    pub label: String,
+    pub accessible: String,
+    pub active: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Band {
+    pub chord: Held,
+    pub modifiers: Vec<String>,
+    pub cards: Vec<Item>,
+    pub columns: [Vec<Item>; 3],
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Panel {
+    pub held: Held,
+    pub title: String,
+    pub toggle: Vec<String>,
+    pub toggle_hint: String,
+    pub hold: String,
+    pub active: String,
+    pub heads: [String; 3],
+    pub close: String,
+    pub change: String,
+    pub bands: Vec<Band>,
+    pub accent: [u8; 3],
+    pub ink: [u8; 3],
+}
+
+mod controller;
+pub use controller::Controller;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Held {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub meta: bool,
+}
+pub enum PanelEvent {
+    Closed,
+    Change,
+    Held(Held),
+}
+impl PanelEvent {
+    /// What one place for the last event holds when `self` comes after `earlier`: nothing takes
+    /// the place of an event that ended the panel.
+    #[must_use]
+    pub fn after(self, earlier: Option<Self>) -> Self {
+        match earlier {
+            Some(ended @ (Self::Closed | Self::Change)) => ended,
+            _ => self,
+        }
+    }
+}
+
+pub trait PanelSurface {
+    /// The work area of the screen the layout card uses, handed over once before the first
+    /// `show`: the panel stands inside it ([`Scene::within`]). A toolkit whose windows only the
+    /// window manager places ignores it.
+    fn place_within(&mut self, _area: tessera_core::geometry::Rect) {}
+    fn show(&mut self, panel: &Panel);
+    fn close(&mut self);
+    fn event(&mut self) -> Option<PanelEvent>;
+}
+
+fn colors(mut accent: [u8; 3]) -> ([u8; 3], [u8; 3]) {
+    let white = [255; 3];
+    let black = [16, 17, 20];
+    let ratio =
+        |a: [u8; 3], b: [u8; 3]| crate::wcag::contrast_ratio(a.map(f64::from), b.map(f64::from));
+    for _ in 0..20 {
+        if ratio(accent, [28, 28, 31]) >= 3. {
+            break;
+        }
+        accent = accent.map(|c| c + ((255 - u16::from(c) + 5) / 10) as u8);
+    }
+    let w = ratio(accent, white);
+    (
+        accent,
+        if w >= 4.5 || w >= ratio(accent, black) {
+            white
+        } else {
+            black
+        },
+    )
+}
+
+impl Panel {
+    pub fn build(
+        model: &PreferencesModel,
+        l: &Localizer,
+        monitors: usize,
+        areas: usize,
+        layout: &str,
+        accent: [u8; 3],
+    ) -> Self {
+        let (accent, ink) = colors(accent);
+        let mut panel = Self {
+            held: Held::default(),
+            title: l.text("ui-panel-title"),
+            toggle: vec![],
+            toggle_hint: l.text("ui-panel-toggle"),
+            hold: l.text("ui-panel-hold"),
+            active: l.text("ui-panel-active"),
+            heads: [
+                l.text("ui-panel-layouts"),
+                l.text("ui-panel-windows"),
+                l.text(if areas > 0 {
+                    "ui-panel-areas"
+                } else {
+                    "ui-panel-monitors"
+                }),
+            ],
+            close: l.text("ui-panel-close"),
+            change: l.text("ui-panel-change"),
+            bands: vec![],
+            accent,
+            ink,
+        };
+        let rows = describe_command_shortcuts(l, model);
+        let mut groups = vec![vec![], vec![], vec![], vec![]];
+        for row in &rows {
+            if row.accelerator.is_empty() || row.conflict.is_some() {
+                continue;
+            }
+            let mut keys =
+                keycap_titles_on(model.general.terms.modifier_names, &row.accelerator, l);
+            if row.command == "show-shortcuts" {
+                panel.toggle = keys;
+                continue;
+            }
+            let Some(key) = keys.pop() else { continue };
+            let index = model
+                .shortcuts
+                .modifier_groups
+                .iter()
+                .position(|group| {
+                    group.as_ref().is_some_and(|mods| {
+                        let accel = mods.iter().map(|m| format!("<{m}>")).collect::<String>() + "a";
+                        let mut caps =
+                            keycap_titles_on(model.general.terms.modifier_names, &accel, l);
+                        caps.pop();
+                        caps == keys
+                    })
+                })
+                .unwrap_or(3);
+            groups[index].push((keys, key, row));
+        }
+        for (mods, key, row) in groups.into_iter().flatten() {
+            let Some(band) = panel.bands.iter_mut().find(|b| b.modifiers == mods) else {
+                panel.bands.push(Band {
+                    chord: crate::tray::TrayShortcut::parse(&row.accelerator).map_or_else(
+                        Held::default,
+                        |s| Held {
+                            ctrl: s.control,
+                            alt: s.alt,
+                            shift: s.shift,
+                            meta: s.super_key,
+                        },
+                    ),
+                    modifiers: mods,
+                    cards: vec![],
+                    columns: Default::default(),
+                });
+                panel.bands.last_mut().unwrap().insert(
+                    &key,
+                    &row.command,
+                    &row.label,
+                    layout,
+                    monitors,
+                    areas,
+                );
+                continue;
+            };
+            band.insert(&key, &row.command, &row.label, layout, monitors, areas);
+        }
+        panel
+            .bands
+            .retain(|b| !b.cards.is_empty() || b.columns.iter().any(|c| !c.is_empty()));
+        for b in &mut panel.bands {
+            for card in &mut b.cards {
+                if let Some(layout) =
+                    tessera_core::actions::layout_selection_layout(&card.commands[0])
+                {
+                    card.label = layout_label(layout, l);
+                }
+            }
+            for line in b.columns.iter_mut().flatten() {
+                if let Some(label) = line_label(&line.commands, l) {
+                    line.label = label;
+                }
+                if line.keys.len() > 2 {
+                    line.keys = vec![
+                        line.keys[0].clone(),
+                        "…".into(),
+                        line.keys.last().unwrap().clone(),
+                    ];
+                }
+            }
+        }
+        panel
+    }
+}
+
+/// The commands of each line, with the text of the whole line. A line without one, or without
+/// all its commands, has the name of its command.
+const COLUMNS: [&[(&str, &str)]; 3] = [
+    &[
+        ("cycle-layout", ""),
+        ("cycle-layout-backward", ""),
+        ("shrink-main expand-main", "ui-panel-line-size"),
+        ("increase-main decrease-main", "ui-panel-line-count"),
+        ("display-current-layout", ""),
+    ],
+    &[
+        ("focus-ccw focus-cw", "ui-panel-line-focus"),
+        ("swap-ccw swap-cw", "ui-panel-line-swap"),
+        ("focus-main", "ui-panel-line-focus-main"),
+        ("swap-main", "ui-panel-line-swap-main"),
+        ("toggle-float", "ui-panel-line-float"),
+        ("toggle-tiling", "ui-panel-line-tiling"),
+        ("reevaluate-windows", ""),
+    ],
+    &[
+        (
+            "focus-screen-ccw focus-screen-cw",
+            "ui-panel-line-focus-side",
+        ),
+        ("focus-screen", "ui-panel-line-focus-number"),
+        ("swap-screen-ccw swap-screen-cw", "ui-panel-line-move-side"),
+        ("throw-screen", "ui-panel-line-move-number"),
+        (
+            "throw-space-left throw-space-right",
+            "ui-panel-line-area-side",
+        ),
+        ("throw-space", "ui-panel-line-area-number"),
+    ],
+];
+
+fn line_label(commands: &[String], l: &Localizer) -> Option<String> {
+    let (first, last) = (commands.first()?, commands.last()?);
+    let (col, index) = position(first)?;
+    let (row, text) = COLUMNS[col][index];
+    if text.is_empty() || (commands.len() == 1 && first != row) {
+        return None;
+    }
+    let mut args = tessera_i18n::FluentArgs::new();
+    args.set("count", commands.len());
+    for (name, id) in [("first", first), ("last", last)] {
+        if let Some((_, number)) = tessera_core::actions::parse_indexed(id) {
+            args.set(name, number);
+        }
+    }
+    Some(l.text_with(text, &args))
+}
+
+fn position(id: &str) -> Option<(usize, usize)> {
+    let stem = id
+        .rsplit_once('-')
+        .filter(|(_, n)| n.parse::<usize>().is_ok())
+        .map_or(id, |(s, _)| s);
+    COLUMNS.iter().enumerate().find_map(|(col, rows)| {
+        rows.iter()
+            .position(|(row, _)| row.split_whitespace().any(|s| s == stem))
+            .map(|i| (col, i))
+    })
+}
+
+impl Band {
+    fn insert(
+        &mut self,
+        key: &str,
+        id: &str,
+        label: &str,
+        layout: &str,
+        monitors: usize,
+        areas: usize,
+    ) {
+        let full = self
+            .modifiers
+            .iter()
+            .map(String::as_str)
+            .chain([key])
+            .collect::<Vec<_>>()
+            .join("+");
+        let mut item = Item {
+            commands: vec![id.into()],
+            keys: vec![key.into()],
+            label: label.into(),
+            accessible: format!("{label} {full}"),
+            active: false,
+        };
+        if let Some(name) = id
+            .strip_prefix("select-")
+            .and_then(|s| s.strip_suffix("-layout"))
+        {
+            if self.cards.len() < 6 {
+                item.active = name == layout;
+                self.cards.push(item);
+            }
+            return;
+        }
+        let Some((col, index)) = position(id) else {
+            return;
+        };
+        let count = if id.starts_with("throw-space-") {
+            areas
+        } else {
+            monitors
+        };
+        if col == 2
+            && (count < 2
+                || id
+                    .rsplit_once('-')
+                    .and_then(|(_, s)| s.parse::<usize>().ok())
+                    .is_some_and(|n| n > count))
+        {
+            return;
+        }
+        let lines = &mut self.columns[col];
+        let pos = lines.partition_point(|i| position(&i.commands[0]) < Some((col, index)));
+        if let Some(line) = lines
+            .get_mut(pos)
+            .filter(|line| position(&line.commands[0]) == Some((col, index)))
+        {
+            line.commands.push(id.into());
+            line.keys.push(key.into());
+            line.accessible.push_str(&format!(", {}", item.accessible));
+        } else {
+            lines.insert(pos, item);
+        }
+    }
+}
+mod scene;
+pub use scene::{Cell, Contrast, LINE, Scene};

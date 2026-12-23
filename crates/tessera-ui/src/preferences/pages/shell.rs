@@ -17,7 +17,7 @@ use super::super::navigation::{
     NavGroup, NavRow, NavigationSearch, SearchIndex, SectionId, navigation_rows, search_clear_node,
     search_node,
 };
-use super::super::sections::{page_description_id, shown_collisions};
+use super::super::sections::page_description_id;
 use super::nav::{list_id, permission_item_id, selector_id};
 use crate::preferences::PreferencesModel;
 use crate::preferences::edit::ControlId;
@@ -29,6 +29,12 @@ use crate::toolkit::id::{NodeId, Surface};
 use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, ShellFrame, SizeRule};
 use crate::toolkit::names::{Measure, Spacing, Text};
 use crate::tray::TrayShortcut;
+
+mod badges;
+mod organization;
+pub use badges::{NavBadge, section_badges};
+pub use organization::paused_resume_id;
+use organization::{organization_line, paused_line};
 
 fn node(id: &NodeId, kind: NodeKind, text: tessera_i18n::Message) -> TreeNode {
     TreeNode::new(id.clone(), kind).with_text(TextRef::new(text))
@@ -63,7 +69,7 @@ pub fn headed(
     mut page: TreeNode,
     section: SectionId,
     model: &PreferencesModel,
-    action: Option<TreeNode>,
+    action: impl IntoIterator<Item = TreeNode>,
 ) -> TreeNode {
     let line = page_head_line(&page.id);
     let title = TreeNode::new(page_head_id(&page.id).child("title"), NodeKind::Info)
@@ -99,6 +105,9 @@ pub fn headed(
         first.layout.lead = Some(Spacing::Head);
     }
     page.children.insert(0, head);
+    if model.configuration_fault.is_some() {
+        super::notices::lock_while_broken(&mut page);
+    }
     page
 }
 
@@ -117,43 +126,15 @@ pub fn shell(offered: impl Fn(SectionId) -> bool, shown: SectionId, tiling: Opti
     shell_with(offered, shown, tiling, &ShellOptions::default())
 }
 
-/// A count or status badge rendered as a [`Look::NavBadge`] on a sidebar [`NodeKind::NavItem`].
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct NavBadge {
-    pub text: TextRef,
-    pub level: Level,
-}
-
-/// The sidebar shows the shared shortcut conflict count. No section carries a Pro marker: the
-/// Pro group's caption states the requirement, and a locked page explains it.
-pub fn section_badges(model: &PreferencesModel) -> BTreeMap<SectionId, NavBadge> {
-    let mut badges = BTreeMap::new();
-    let conflicts = shown_collisions(model).len();
-    if conflicts > 0 {
-        badges.insert(
-            SectionId::Shortcuts,
-            NavBadge {
-                text: TextRef::verbatim(conflicts.to_string()),
-                level: Level::Warning,
-            },
-        );
-    }
-    badges
-}
-
-/// The id of the inline "Resume" action button on the persistent paused-tiling banner.
-pub fn paused_resume_id() -> NodeId {
-    NodeId::root(Surface::Preferences)
-        .child("window")
-        .child("content")
-        .keyed("banner", "paused")
-        .child("action")
-}
-
 /// What a library needs beyond the plain [`shell`] to build the window from the tree alone.
 /// The default adds nothing: the title sits at the start and the organization switch packs
 /// at the end of the header line.
 pub struct ShellOptions<'a> {
+    /// Header state when the organization switch cannot act.
+    pub pause_reason: Option<tessera_i18n::Message>,
+
+    pub waiting_for_answer: bool,
+    pub integration_reason: Option<tessera_i18n::Message>,
     /// The neutral permission-page capability, absent until the page is listed; `Some` carries
     /// whether that available page is open. The row and caption follow the sections.
     pub permission: Option<bool>,
@@ -181,7 +162,10 @@ pub struct ShellOptions<'a> {
 impl Default for ShellOptions<'_> {
     fn default() -> Self {
         Self {
+            waiting_for_answer: false,
+            integration_reason: None,
             permission: None,
+            pause_reason: None,
             search: None,
             unreadable: false,
             permission_missing: false,
@@ -303,8 +287,14 @@ pub fn shell_with(
     // Without the permission nothing else in the header is true: no session reads a window.
     let missing = options.permission_missing;
     let unreadable = options.unreadable && !missing;
-    let reason =
+    let permission =
         missing.then(|| TextRef::new(tessera_i18n::ids::UI_HEADER_TILING_SWITCH_PERMISSION));
+    let pause_reason = options.pause_reason.filter(|_| !missing);
+    let reason = permission.clone().or_else(|| {
+        pause_reason
+            .or(options.integration_reason)
+            .map(TextRef::new)
+    });
     let header_node = node(&header, NodeKind::Header, title_id)
         .with_layout(LayoutSpec {
             text_align: options.title_align,
@@ -321,12 +311,31 @@ pub fn shell_with(
                         NodeKind::Switch,
                         tessera_i18n::ids::UI_HEADER_TILING_SWITCH,
                     );
-                    switch.accessible_name = reason.clone();
+                    switch.accessible_name =
+                        permission.or_else(|| options.integration_reason.map(TextRef::new));
                     [
-                        organization_line(&header, tiling, unreadable, missing),
+                        if let Some(reason) = pause_reason {
+                            paused_line(&header, reason)
+                        } else if options.waiting_for_answer {
+                            node(
+                                &header.child("organization"),
+                                NodeKind::Info,
+                                tessera_i18n::ids::UI_WELCOME_WAIT,
+                            )
+                        } else if options.integration_reason.is_some() {
+                            node(
+                                &header.child("organization"),
+                                NodeKind::Info,
+                                tessera_i18n::ids::UI_INTEGRATION_PAUSED,
+                            )
+                        } else {
+                            organization_line(&header, tiling, unreadable, missing)
+                        },
                         switch
-                            .with_state(NodeState::Checked(tiling && !missing))
-                            .with_enabled(!missing)
+                            .with_state(NodeState::Checked(
+                                tiling && !missing && options.integration_reason.is_none(),
+                            ))
+                            .with_enabled(reason.is_none())
                             .with_disabled_reason(reason)
                             .with_anchor(ControlId::Tiling.id())
                             .with_layout(LayoutSpec {
@@ -461,7 +470,8 @@ pub fn shell_with(
         });
 
     let content = window.child("content");
-    let paused_banner = (tiling == Some(false) && !missing).then(|| {
+    let held = missing || options.pause_reason.is_some() || options.integration_reason.is_some();
+    let paused_banner = (tiling == Some(false) && !held).then(|| {
         let mut banner = super::notices::banner(
             &content,
             "paused",
@@ -556,38 +566,6 @@ pub fn shell_with(
         content_node,
     ]);
     Tree::new(root).expect("the shell ids are unique and nested")
-}
-
-/// The line beside the organization switch: on or off, paused while the permission is `missing`,
-/// or the warning while the windows of other apps cannot be read.
-fn organization_line(header: &NodeId, tiling: bool, unreadable: bool, missing: bool) -> TreeNode {
-    let id = header.child("organization");
-    // The compact bar keeps the switch alone.
-    let hidden = LayoutSpec {
-        compact: Compact::Hide,
-        ..LayoutSpec::of(NodeKind::Info)
-    };
-    if unreadable {
-        let mut line = node(
-            &id,
-            NodeKind::Info,
-            tessera_i18n::ids::UI_HEADER_WINDOW_LISTS_UNREADABLE,
-        );
-        line.level = Level::Warning;
-        return line.with_layout(hidden);
-    }
-    node(
-        &id,
-        NodeKind::Info,
-        if missing {
-            tessera_i18n::ids::UI_HEADER_TILING_PAUSED
-        } else if tiling {
-            tessera_i18n::ids::UI_HEADER_TILING_ON
-        } else {
-            tessera_i18n::ids::UI_HEADER_TILING_OFF
-        },
-    )
-    .with_layout(hidden)
 }
 
 /// The caption of a sidebar group: it names the rows that follow it.

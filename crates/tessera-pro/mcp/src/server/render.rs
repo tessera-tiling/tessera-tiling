@@ -34,19 +34,8 @@ pub const AUDIT_TARGET: &str = "tessera::mcp::audit";
 
 pub(super) const JSON_MIME: &str = "application/json";
 
-/// `confirmed`/`no_change`/... for mutations, `ok` for reads, `rejected` for errors.
-fn outcome_label(result: &CallToolResult) -> &str {
-    result
-        .structured_content
-        .as_ref()
-        .and_then(|body| body.get("outcome"))
-        .and_then(Value::as_str)
-        .unwrap_or(if result.is_error == Some(true) {
-            "rejected"
-        } else {
-            "ok"
-        })
-}
+mod outcome;
+use outcome::outcome_label;
 
 fn rejected(code: RejectCode, detail: Option<String>) -> CallToolResult {
     CallToolResult::structured_error(to_json(&Outcome::Rejected { code, detail }))
@@ -163,6 +152,8 @@ pub(crate) struct WorkspacesOut {
 pub(crate) struct OutputOut {
     id: u32,
     name: String,
+    frame: Option<FrameOut>,
+    work_area: Option<FrameOut>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -320,6 +311,7 @@ pub(crate) enum MutationOut {
     },
     Unsupported {
         facet: String,
+        detail: String,
         state: StateOut,
     },
     Unconfirmed {
@@ -341,6 +333,12 @@ fn mutation(outcome: &Outcome, state: &StateView) -> CallToolResult {
     let mut body = to_json(outcome);
     if let Some(map) = body.as_object_mut() {
         map.insert("state".into(), to_json(state));
+        if let Outcome::Unsupported { facet } = &outcome {
+            map.insert(
+                "detail".into(),
+                json!(tessera_control::unsupported_text(facet)),
+            );
+        }
     }
     if matches!(outcome, Outcome::Rejected { .. }) {
         CallToolResult::structured_error(body)
@@ -382,28 +380,6 @@ impl TesseraServer {
         )
     }
 
-    /// One line per call: who, which tool, how it ended. Never the arguments,
-    /// never a title (CONVENTIONS: logs carry ids, not user text).
-    pub(super) fn audit_tool(&self, tool: &str, outcome: &str, started: Instant) {
-        tracing::info!(
-            target: AUDIT_TARGET,
-            tool = %tool,
-            outcome = %outcome,
-            pid = self.peer_pid.unwrap_or(0),
-            duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        );
-    }
-
-    pub(super) fn audit_resource(&self, resource: &str, outcome: &str, started: Instant) {
-        tracing::info!(
-            target: AUDIT_TARGET,
-            resource = %resource,
-            outcome = %outcome,
-            pid = self.peer_pid.unwrap_or(0),
-            duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        );
-    }
-
     /// `tools/call`: rate limit, policy, the port, and one audit line however
     /// it ends.
     pub(super) async fn call_tool_audited(
@@ -415,18 +391,21 @@ impl TesseraServer {
         let class = found.map_or(ToolClass::Read, |spec| spec.class);
         if !self.admitted(class) {
             let target = found.map_or("<unknown>", |spec| spec.name);
+            if let Some(spec) = found {
+                self.connection
+                    .record(self.connection.number(), spec.name, "rate_limited");
+            }
             self.audit_tool(target, "rate_limited", started);
             return Ok(rejected(RejectCode::RateLimited, None).into());
         }
         let Some(spec) = found else {
             // The unknown name is caller-controlled text: it stays out of the log.
             self.audit_tool("<unknown>", "unknown_tool", started);
-            return Err(McpError::invalid_params(
-                format!("unknown tool `{}`", request.name),
-                None,
-            ));
+            return Err(McpError::invalid_params("unknown tool", None));
         };
         let policy = self.policy.get();
+        let number = self.connection.number();
+        let mut uncertain = false;
         let result = if policy.permits(spec) {
             let arguments = Value::Object(request.arguments.unwrap_or_default());
             match spec.build(&arguments) {
@@ -435,12 +414,29 @@ impl TesseraServer {
                 {
                     rejected(RejectCode::PolicyDenied, None)
                 }
-                Ok(request) => render(self.port.call(Some(spec), request, CONFIRM_DEADLINE).await),
+                Ok(request) => {
+                    let response = self
+                        .port
+                        .call_numbered(spec, request, CONFIRM_DEADLINE, number)
+                        .await;
+                    uncertain =
+                        spec.class != ToolClass::Read && matches!(response, Response::Unavailable);
+                    render(response)
+                }
                 Err(error) => rejected(RejectCode::InvalidArgument, Some(error.0)),
             }
         } else {
             rejected(RejectCode::PolicyDenied, None)
         };
+        self.connection.record(
+            number,
+            spec.name,
+            if uncertain {
+                "unconfirmed"
+            } else {
+                outcome_label(&result)
+            },
+        );
         self.audit_tool(spec.name, outcome_label(&result), started);
         Ok(result.into())
     }
@@ -460,6 +456,10 @@ impl TesseraServer {
                     .map(|spec| spec.uri)
                     .unwrap_or("<unknown>")
             };
+            if let Some(spec) = resources::find(target) {
+                self.connection
+                    .record(self.connection.number(), spec.grant, "rate_limited");
+            }
             self.audit_resource(target, "rate_limited", started);
             return Err(Self::rejected(RejectCode::RateLimited));
         }
@@ -477,13 +477,15 @@ impl TesseraServer {
         }
         let Some(spec) = resources::find(&request.uri) else {
             self.audit_resource("<unknown>", "unknown_resource", started);
-            return Err(McpError::invalid_params(
-                format!("unknown resource `{}`", request.uri),
-                None,
-            ));
+            return Err(McpError::invalid_params("unknown resource", None));
+        };
+        let record = |outcome: &str| {
+            self.connection
+                .record(self.connection.number(), spec.grant, outcome);
+            self.audit_resource(spec.uri, outcome, started);
         };
         if !self.policy.get().permits_resource(spec.uri) {
-            self.audit_resource(spec.uri, "policy_denied", started);
+            record("policy_denied");
             return Err(Self::rejected(RejectCode::PolicyDenied));
         }
         let response = self
@@ -491,25 +493,25 @@ impl TesseraServer {
             .call(None, Request::Read((spec.request)()), CONFIRM_DEADLINE)
             .await;
         if !self.policy.get().permits_resource(spec.uri) {
-            self.audit_resource(spec.uri, "policy_denied", started);
+            record("policy_denied");
             return Err(Self::rejected(RejectCode::PolicyDenied));
         }
         if matches!(response, Response::Busy) {
-            self.audit_resource(spec.uri, "busy", started);
+            record("busy");
             return Err(Self::rejected(RejectCode::Busy));
         }
         if let Response::Refused(outcome) = &response {
-            self.audit_resource(spec.uri, "refused", started);
+            record("refused");
             return Err(McpError {
                 data: Some(to_json(outcome)),
                 ..Self::rejected(RejectCode::Unavailable)
             });
         }
         let Some(text) = resources::body(response) else {
-            self.audit_resource(spec.uri, "unavailable", started);
+            record("unavailable");
             return Err(Self::rejected(RejectCode::Unavailable));
         };
-        self.audit_resource(spec.uri, "ok", started);
+        record("ok");
         Ok(ReadResourceResult::new(vec![
             ResourceContents::text(text, spec.uri).with_mime_type(JSON_MIME),
         ])
@@ -533,10 +535,7 @@ impl TesseraServer {
         }
         let Some(spec) = resources::find(&request.uri) else {
             self.audit_resource("<unknown>", "unknown_resource", started);
-            return Err(McpError::invalid_params(
-                format!("unknown resource `{}`", request.uri),
-                None,
-            ));
+            return Err(McpError::invalid_params("unknown resource", None));
         };
         if !self.policy.get().permits_resource(spec.uri) {
             self.audit_resource(spec.uri, "policy_denied", started);
@@ -568,10 +567,7 @@ impl TesseraServer {
         }
         let Some(spec) = resources::find(&request.uri) else {
             self.audit_resource("<unknown>", "unknown_resource", started);
-            return Err(McpError::invalid_params(
-                format!("unknown resource `{}`", request.uri),
-                None,
-            ));
+            return Err(McpError::invalid_params("unknown resource", None));
         };
         self.subscriptions
             .lock()

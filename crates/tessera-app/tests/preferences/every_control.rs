@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::control_walk::{
-    Desk, layouts_per_monitor_after_a_restore, restore_layouts_and_undo, undo_a_layout, walk,
+    Desk, layouts_per_monitor_after_a_restore, restore_layouts_and_undo,
+    undo_a_change_that_failed_once_saved, undo_a_layout, undo_from_another_workspace, walk,
 };
 use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::edit::ControlId;
@@ -16,42 +17,33 @@ const DESK: &str = include_str!("every_control/desk.yml");
 /// The settings the walk finds no row for. The rules page draws its settings outside of rows, and
 /// the walk drives them there; the desk of the walk does not offer the others.
 const WITHOUT_A_ROW: &[ControlId] = &[
-    ControlId::IgnoreMenuBar,
-    ControlId::Look,
     ControlId::McpEnabled,
     ControlId::McpMode,
     ControlId::McpToolsScope,
-    ControlId::OpenAutostartSettings,
-    ControlId::OpenNotificationSettings,
-    ControlId::RuleApplications,
     ControlId::RuleBlacklist,
     ControlId::RuleSmallThreshold,
     ControlId::RuleSmallWindows,
-    ControlId::SessionOutput,
-    ControlId::SessionScope,
-    ControlId::Tiling,
-    ControlId::UiStyle,
-    ControlId::UiStyleRelaunch,
 ];
 
 #[rstest::rstest]
-#[case::macos(Platform::MacOs, &[ControlId::DisablePadding])]
-#[case::linux(Platform::Linux, &[])]
-#[case::windows(Platform::Windows, &[])]
-fn every_control_has_the_effect_it_shows(
-    #[case] platform: Platform,
-    #[case] without_a_row: &[ControlId],
-) {
+#[case::macos(Platform::MacOs)]
+#[case::linux(Platform::Linux)]
+#[case::windows(Platform::Windows)]
+fn every_control_has_the_effect_it_shows(#[case] platform: Platform) {
     let found = walk(Desk::public(DESK, platform));
 
     assert_eq!(found.faults, BTreeSet::new());
+
+    for control in [ControlId::NotifyNewVersion, ControlId::CheckNewVersion] {
+        assert!(found.settings.contains(control.id()), "{control:?}");
+    }
 
     let missing: BTreeSet<&str> = ControlId::ALL
         .iter()
         .map(|setting| setting.id())
         .filter(|setting| !found.settings.contains(setting))
         .collect();
-    let expected = WITHOUT_A_ROW.iter().chain(without_a_row);
+    let expected = WITHOUT_A_ROW.iter();
     assert_eq!(missing, expected.map(|setting| setting.id()).collect());
 }
 
@@ -61,6 +53,10 @@ fn undo_every_control_in_a_temporary_home() {
         DESK,
         Platform::Linux,
     ));
+    assert!(
+        checked.contains(ControlId::NotifyNewVersion.id()),
+        "{checked:?}"
+    );
     assert!(checked.contains(ControlId::TilingGap.id()), "{checked:?}");
 }
 
@@ -142,10 +138,171 @@ fn undoing_a_layout_brings_back_what_it_changed_along(
     assert_eq!(undone, before);
 }
 
+/// The other workspace shows the picked value by itself, and an undo does not write to it.
+#[rstest::rstest]
+#[case::layout(PreferencesChange::SelectLayout(LayoutId::Wide))]
+#[case::main_pane(PreferencesChange::SetMainPaneRatio(63))]
+fn an_undo_leaves_the_layout_of_another_workspace_alone(#[case] pick: PreferencesChange) {
+    let sent = undo_from_another_workspace(Desk::public(DESK, Platform::Linux), pick);
+
+    assert_eq!(sent, []);
+}
+
+#[test]
+fn an_undo_brings_the_one_layout_of_all_workspaces_back_from_each_of_them() {
+    let desk = Desk::public(
+        "layouts: [tall, column, wide]\nper-workspace-layouts: false\n",
+        Platform::Linux,
+    );
+    let pick = PreferencesChange::SelectLayout(LayoutId::Wide);
+
+    let sent = undo_from_another_workspace(desk, pick);
+
+    assert_eq!(sent, [PreferencesChange::SelectLayout(LayoutId::Tall)]);
+}
+
+/// The notice of the change before it is gone: its button would undo another change.
+#[rstest::rstest]
+#[case::of_the_gap(false)]
+#[case::of_a_restore(true)]
+fn an_undo_takes_back_the_change_that_was_saved_and_then_failed(#[case] restore: bool) {
+    let desk = Desk::public(DESK, Platform::Linux);
+
+    let ([first, second, undone], offered) = undo_a_change_that_failed_once_saved(desk, restore);
+
+    assert!(second.0 && second.1 != first.1, "{second:?}");
+    assert_eq!(undone, first);
+    assert!(!offered);
+}
+
 #[test]
 fn undo_preserves_unread_edit() {
     tessera_app_test_support::control_walk::undo_preserves_unread_edit(Desk::public(
         DESK,
         Platform::Linux,
     ));
+}
+
+#[rstest::rstest]
+fn every_action_saved_setting(
+    #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
+) {
+    for (id, control) in [
+        ("toggle-tiling", ControlId::Tiling),
+        ("toggle-focus-follows-mouse", ControlId::FocusFollowsMouse),
+        ("toggle-new-windows-to-main", ControlId::NewWindowsToMain),
+        ("increase-window-max-count", ControlId::MaxCount),
+    ] {
+        tessera_app_test_support::control_walk::saved_action(
+            Desk::public("layouts: [tall, wide]\n", platform),
+            id,
+            control,
+        );
+    }
+}
+
+#[test]
+fn monitor_return_survives_a_restart() {
+    use tessera_ui::preferences::{edit::Edit, navigation::SectionId};
+    use tessera_ui::toolkit::component::{NodeKind, NodeState};
+
+    Desk::public(DESK, Platform::Linux).with_restart(SectionId::Session, |bench, restart| {
+        let tree = bench.tree();
+        let switch = tree.nodes().find(|node| {
+            node.kind == NodeKind::Switch && node.id.key("row") == Some(ControlId::ReturnMonitor.id())
+        }).expect("monitor return switch");
+        assert!(switch.enabled);
+        let wanted = !bench.model().general.return_windows_with_monitor;
+        let before = bench.saved();
+        bench.edit(&(switch.id.clone(), Edit::Toggle(wanted)));
+        assert!(matches!(bench.sent.last(), Some((PreferencesChange::SetReturnMonitor(on), Ok(()))) if *on == wanted));
+        assert_ne!(bench.saved(), before);
+        for desk in [&*bench, &restart()] {
+            assert_eq!(desk.model().general.return_windows_with_monitor, wanted);
+            assert_eq!(desk.tree().get(&switch.id).unwrap().state, NodeState::Checked(wanted));
+        }
+    });
+}
+
+#[test]
+fn shortcut_copy_returns_grouped_keycaps_without_changing_bindings() {
+    use tessera_ui::preferences::{edit::Edit, navigation::SectionId};
+    Desk::public(DESK, Platform::Linux).exercise(SectionId::Shortcuts, |bench| {
+        let id = bench
+            .tree()
+            .nodes()
+            .find(|node| node.id.name() == Some("copy-markdown"))
+            .expect("copy shortcuts")
+            .id
+            .clone();
+        let saved = bench.saved();
+        bench.edit(&(id, Edit::Press));
+        let text = bench.take_copy();
+        assert!(text.starts_with("## "));
+        assert!(
+            text.lines().any(|line| line.starts_with("- **")
+                && line.contains("**: `")
+                && line.ends_with('`'))
+        );
+        assert_eq!(saved, bench.saved());
+    });
+}
+
+/// A row on its own is insufficient. Require a driver and the corresponding session change.
+#[test]
+fn update_size_and_panel_controls_reach_the_session() {
+    use tessera_app_test_support::control_walk::inputs;
+    use tessera_ui::preferences::{edit::Edit, navigation::SectionId};
+    use tessera_ui::toolkit::component::NodeKind;
+
+    for (section, row, kind) in [
+        (
+            SectionId::Application,
+            Some(ControlId::NotifyNewVersion),
+            NodeKind::Switch,
+        ),
+        (
+            SectionId::Application,
+            Some(ControlId::CheckNewVersion),
+            NodeKind::Button,
+        ),
+        (
+            SectionId::Layouts,
+            Some(ControlId::MainPaneRatio),
+            NodeKind::Number,
+        ),
+        (SectionId::Shortcuts, None, NodeKind::Button),
+    ] {
+        Desk::public(DESK, Platform::Linux).exercise(section, |b| {
+            let tree = b.tree();
+            let node = tree
+                .nodes()
+                .find(|n| {
+                    n.enabled
+                        && n.kind == kind
+                        && match row {
+                            Some(id) => n.id.key("row") == Some(id.id()),
+                            None => n.id.name() == Some("cheat-sheet"),
+                        }
+                })
+                .unwrap_or_else(|| panic!("missing {section:?} {row:?}"));
+            let (edit, _) = inputs(node).into_iter().next().expect("missing driver");
+            let expected = match (row, &edit) {
+                (Some(ControlId::NotifyNewVersion), Edit::Toggle(on)) => {
+                    PreferencesChange::SetNotifyNewVersion(*on)
+                }
+                (Some(ControlId::CheckNewVersion), Edit::Press) => {
+                    PreferencesChange::CheckNewVersion
+                }
+                (Some(ControlId::MainPaneRatio), Edit::Number(size)) => {
+                    PreferencesChange::SetMainPaneRatio(*size)
+                }
+                (None, Edit::Press) => PreferencesChange::ShowShortcuts,
+                _ => panic!("wrong driver for {}", node.id),
+            };
+            let start = b.sent.len();
+            b.edit(&(node.id.clone(), edit));
+            assert_eq!(&b.sent[start..], &[(expected, Ok(()))]);
+        });
+    }
 }

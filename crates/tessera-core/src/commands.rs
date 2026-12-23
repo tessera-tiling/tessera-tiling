@@ -57,6 +57,7 @@ use focused::{
 };
 pub use forwarded::{ForwardedCommand, runs_in_extension};
 use layouts::*;
+pub use memory::workspace_layout_refusal;
 use memory::*;
 use navigation::*;
 pub use routing::{
@@ -69,6 +70,7 @@ use targets::{
     CommandTarget, Target, active_window, excluded_focus, frame_effects, leave_if_excluded,
     rearrange, target_effects, wrap_step,
 };
+pub use targets::{require_room, size_change_outputs};
 use transfer::*;
 use windows::*;
 
@@ -181,6 +183,7 @@ pub enum Command {
     Relaunch,
     ReevaluateWindows,
     RestoreWindowPositions,
+    ShowShortcuts,
     DisplayLayoutHud,
     /// Forwards one of command1–command4 to the active layout owner.
     CustomLayoutCommand(CustomCommand),
@@ -402,6 +405,7 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::ToggleFocusFollowsMouse => toggle_focus_follows_mouse(state),
         Command::ToggleNewWindowsToMain => toggle_new_windows_to_main(state),
         Command::Relaunch => Ok(vec![Effect::Relaunch]),
+        Command::ShowShortcuts => Ok(vec![Effect::ShowShortcuts]),
         Command::ReevaluateWindows => Ok(vec![Effect::ReevaluateWindows]),
         Command::DisplayLayoutHud => Ok(hud_request(
             state.policy.layout_hud && !state.layout_hud_silenced(),
@@ -432,7 +436,11 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::SelectWorkspace(workspace) => select_workspace(state, workspace),
         Command::SetLayoutMemory(memory) => set_layout_memory(state, memory),
         Command::SetWorkspaceLayout { workspace, layout } => {
-            set_workspace_layout(state, workspace, layout)
+            let effects = set_workspace_layout(state, workspace, layout)?;
+            if let Some((_, error)) = refused_retile(state, &effects) {
+                return Err(error);
+            }
+            Ok(effects)
         }
         Command::SetWorkspaceOutputLayout {
             workspace,

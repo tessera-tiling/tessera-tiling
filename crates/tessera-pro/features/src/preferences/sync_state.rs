@@ -15,7 +15,7 @@ use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::id::NodeId;
 
 use super::sync;
-use super::sync_pane::{SyncAccess, SyncChange};
+use super::sync_pane::SyncChange;
 
 /// What an input of the page asks the window for.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,8 +24,6 @@ pub enum SyncEffect {
     Realize,
     /// Send this change through the window's `OnChange`.
     Change(PreferencesChange),
-    /// Show this section.
-    Navigate(SectionId),
     /// Open the chooser at the configured folder, if there is one.
     ChooseFolder {
         action: NodeId,
@@ -73,22 +71,15 @@ impl SyncPageState {
         sync::SECTION
     }
 
-    /// What the reader did to `node`. Only turning sync off works while it is locked.
+    /// What the reader did to `node`.
     pub fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<SyncEffect>> {
+        if self.tree.get(node).is_some_and(|control| !control.enabled) {
+            return Some(Vec::new());
+        }
         let page = self.page_id();
         let model = sync::state(&(self.snapshot)());
-        let available = model.access == SyncAccess::Available;
         let change = match input {
-            Edit::Press if let Some(section) = self.tree.get(node).and_then(|node| node.opens) => {
-                return Some(vec![SyncEffect::Navigate(section)]);
-            }
             Edit::Press if *node == sync::disable_id(&page) => SyncChange::Disable,
-            Edit::Press if !available => {
-                return (*node == sync::choose_id(&page)
-                    || *node == sync::now_id(&page)
-                    || sync::conflict_of(&page, &model, node).is_some())
-                .then(Vec::new);
-            }
             Edit::Press if *node == sync::choose_id(&page) => {
                 return Some(vec![SyncEffect::ChooseFolder {
                     action: node.clone(),
@@ -96,6 +87,7 @@ impl SyncPageState {
                 }]);
             }
             Edit::Press if *node == sync::now_id(&page) => SyncChange::Now,
+            Edit::Press if *node == sync::close_restored_id(&page) => SyncChange::CloseRestored,
             Edit::Press => match sync::conflict_of(&page, &model, node) {
                 Some((key, take_remote)) => SyncChange::Resolve { key, take_remote },
                 None => return None,
@@ -168,7 +160,6 @@ fn page_effects(effects: Vec<SyncEffect>) -> Vec<PageEffect> {
         .map(|effect| match effect {
             SyncEffect::Realize => PageEffect::Realize,
             SyncEffect::Change(change) => PageEffect::Submit(change),
-            SyncEffect::Navigate(section) => PageEffect::Navigate(section),
             SyncEffect::ChooseFolder { action, initial } => {
                 PageEffect::ChooseFolder { action, initial }
             }

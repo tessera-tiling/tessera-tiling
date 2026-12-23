@@ -11,13 +11,14 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 |---|---|
 | `../wiring.rs` | `App`, `UiBinding`, `Announcement`, module wiring. |
 | `input.rs` | The session's single entry point: `Input`, `Reply`, `Handled`, `ShutdownOutcome`. |
-| `startup.rs` | Controller startup: application claim, session load, poll loop (`run_mode`, `run_mode_with_ui`). |
+| `startup.rs` | Controller startup: application claim, session load, poll loop (`run_mode`). |
 | `lifecycle.rs` | Configuration load, command application and persistence (`StartupEnv`, `OperationTraceSpec`). |
 | `config_apply.rs, config_store.rs` | Project a decoded configuration onto core state; hold the file, the configuration in effect and the next write time. |
 | `custom_layouts.rs` | The session side of the custom-layout port: selection, licence checks, arbitration and applying the geometry the engine returns. |
 | `layout_memory.rs` | Layouts remembered per output and workspace. |
 | `layout_splits.rs` | BSP splits and line weights remembered per area. |
 | `layout_workspaces.rs` | Saved layouts of a workspace that appears, or changes its number, while the session runs. |
+| `monitor_names.rs` | What follows when a monitor has another name, or another monitor is on a known output. |
 | `layout_suggestions.rs` | Layout offered per output by its shape class: triggers, explicit-choice protection, accept, stored dismissals and the per-output report. |
 | `observe.rs, events.rs` | Seed core state from a backend snapshot; drain and reconcile backend events. |
 | `effects.rs, frame_conciliation.rs` | Effect execution against backend facets; frame plan and conciliator bookkeeping. |

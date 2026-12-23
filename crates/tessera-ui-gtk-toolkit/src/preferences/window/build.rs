@@ -16,10 +16,10 @@ impl App {
 
         let stack = gtk4::Stack::builder()
             .transition_type(gtk4::StackTransitionType::Crossfade)
-            .transition_duration(GnomeHig.metric(Measure::PageFadeMillis))
             .hexpand(true)
             .vexpand(true)
             .build();
+        follow_motion(&stack);
         let app = page_application();
         let views: Vec<(SectionId, Rc<PageView>)> = SectionId::all()
             .iter()
@@ -94,6 +94,22 @@ impl App {
         let followers: Rc<RefCell<Vec<Observer>>> = Rc::default();
         let fitters: Rc<RefCell<Vec<Fitter>>> = Rc::default();
         let tiling = TilingState {
+            pause_reason: model.pause_reason(),
+            waiting_for_answer: {
+                let me = self.me.clone();
+                Rc::new(move || {
+                    me.upgrade()
+                        .is_some_and(|app| (app.session.snapshot_provider)().welcome.is_some())
+                })
+            },
+            integration_reason: {
+                let me = self.me.clone();
+                Rc::new(move || {
+                    me.upgrade().and_then(|app| {
+                        (app.session.snapshot_provider)().debug.integration_reason()
+                    })
+                })
+            },
             enabled: model.tiling_enabled,
             // The way the tray and the shortcut run it: the command, no preference written.
             toggle: {
@@ -239,6 +255,7 @@ impl App {
     /// of the sections, the compact selector labels, and the organization switch of the header.
     pub(super) fn follow_model(&self, ui: &Ui) {
         let model = (self.session.snapshot_provider)();
+        ui.shell.follow_model(&self.session.spoken(), &model);
         let badges = section_badges(&model);
         ui.shell.set_badges(&self.session.spoken(), &badges);
         if let Some(window) = ui.window()
@@ -249,7 +266,7 @@ impl App {
         let followers: Vec<Observer> = ui.followers.take();
         let kept: Vec<Observer> = followers
             .into_iter()
-            .filter(|follow| follow(model.tiling_enabled))
+            .filter(|follow| follow(model.tiling_enabled, model.pause_reason()))
             .collect();
         ui.followers.borrow_mut().extend(kept);
     }
@@ -340,4 +357,36 @@ impl App {
             window.destroy();
         }
     }
+}
+
+fn follow_motion(stack: &gtk4::Stack) {
+    fn update(stack: &gtk4::Stack) {
+        use crate::preferences::pictures::picture::are_animations_enabled;
+        stack.set_transition_duration(if are_animations_enabled() {
+            GnomeHig.metric(Measure::PageFadeMillis)
+        } else {
+            0
+        });
+    }
+    update(stack);
+    let Some(settings) = gtk4::Settings::default() else {
+        return;
+    };
+    let mut listeners = Vec::new();
+    for property in ["gtk-enable-animations", "gtk-interface-reduced-motion"] {
+        if settings.find_property(property).is_some() {
+            let weak = stack.downgrade();
+            listeners.push(settings.connect_notify_local(Some(property), move |_, _| {
+                if let Some(stack) = weak.upgrade() {
+                    update(&stack);
+                }
+            }));
+        }
+    }
+    let listeners = std::cell::RefCell::new(listeners);
+    stack.connect_destroy(move |_| {
+        for listener in listeners.take() {
+            settings.disconnect(listener);
+        }
+    });
 }

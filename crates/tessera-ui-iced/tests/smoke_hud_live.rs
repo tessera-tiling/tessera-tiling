@@ -23,6 +23,8 @@ use tessera_ui_iced::runtime::IcedRenderer;
 const SETTLE: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
+    #[cfg(target_os = "macos")]
+    tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("smoke_hud_live");
     #[cfg(target_os = "linux")]
     if wayland::session() {
         return wayland::main();
@@ -48,9 +50,11 @@ fn main() -> ExitCode {
     )
 }
 
+type AfterShown = Box<dyn FnOnce(&dyn HudSurface)>;
+
 /// Shows one card through the real daemon and runs `after` on the daemon's thread once the
 /// window had time to open and be dressed. Only returns when the daemon fails.
-fn show(placement: HudPlacement, after: Box<dyn FnOnce(&dyn HudSurface)>) -> ExitCode {
+fn show(placement: HudPlacement, after: AfterShown) -> ExitCode {
     let runtime = IcedRuntime::new(IcedRenderer::Wgpu, placement);
     let localizer = Arc::new(Localizer::with_locale("en"));
     let surface: Rc<dyn HudSurface> = Rc::from(runtime.create_hud(

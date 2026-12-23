@@ -213,7 +213,7 @@ adaptive-column-min-width-mm: 300
 # Whether restoring a window session starts the installed applications that are not running.
 window-sessions-launch: true
 
-# Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux and macOS.
+# Whether the embedded MCP server accepts AI agents; the agent can see and, in control mode, change the desktop. The `tessera mcp` bridge the agent runs is built for Linux, macOS and Windows.
 mcp-enabled: false
 
 # What an MCP agent may do: read-only inspects windows; control may also move, focus, float and stick them.
@@ -227,8 +227,8 @@ mcp-allowed-tools: []
 # Per-Output Layouts
 # ------------------------------------------------------------------------------
 
-# Map of output connector names to layout keys for persistent assignments.
-# The connector names are the RandR names reported by the X server (e.g. HDMI-1, DP-2).
+# Map monitor names to layout keys. Use the name Tessera writes for the monitor, or a port such as DP-1.
+# The entry with the name Tessera writes wins over the entry with the port.
 # An entry may also carry the main pane; the entry "*" is the one of every output.
 # tessera-output-layouts:
 #   DP-2: wide
@@ -392,6 +392,11 @@ display-current-layout:
 reevaluate-windows:
   mod: mod1
   key: z
+
+# Show the shortcuts on screen.
+show-shortcuts:
+  mod: mod1
+  key: /
 
 # Toggle the focus-follows-mouse preference.
 toggle-focus-follows-mouse:
@@ -557,3 +562,6 @@ per-workspace-layouts: true
 
 # Optional rules assigning new windows by class or title to a workspace.
 # workspace-assignments: []
+
+# Check the public release list daily. The server sees your internet address.
+notify-new-version: false

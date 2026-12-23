@@ -195,6 +195,7 @@ QQC2.ScrollView {
 
     // The line under a stepper at the end of its range: the stepper says it to a reader.
     component LimitLine: QQC2.Label {
+        textFormat: Text.PlainText
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         visible: text !== ""
@@ -229,6 +230,7 @@ QQC2.ScrollView {
             opacity: step.enabled && step.value < step.to ? 1 : Translation.opacityHint
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 objectName: step.objectName + "-plus"
                 text: "+"
@@ -241,6 +243,7 @@ QQC2.ScrollView {
             opacity: step.enabled && step.value > step.from ? 1 : Translation.opacityHint
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 anchors.centerIn: parent
                 objectName: step.objectName + "-minus"
                 text: "\u2212"
@@ -349,6 +352,7 @@ QQC2.ScrollView {
                     spacing: Ui.space(modelData.gap)
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "layouts-sheet-family-" + family.index
                         Layout.fillWidth: true
                         text: Ui.text(family.heading)
@@ -403,6 +407,7 @@ QQC2.ScrollView {
                                     }
 
                                     QQC2.Label {
+                                        textFormat: Text.PlainText
                                         readonly property string nodeId: card.label?.id ?? ""
                                         objectName: "layouts-sheet-card-name-" + (card.picture ? card.picture.key : card.modelData.key)
                                         Layout.fillWidth: true
@@ -425,6 +430,7 @@ QQC2.ScrollView {
             model: root.sheetNotes
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 readonly property string nodeId: modelData?.id ?? ""
                 required property var modelData
                 Layout.fillWidth: true
@@ -434,8 +440,9 @@ QQC2.ScrollView {
         }
     }
 
-    // A band the core puts over the cycle: its lines and the buttons it has. The native message
-    // draws the frame and the glyph; the parts over it stand where the core places them.
+    // A band the core puts over the cycle: its picture, its lines and the buttons it has. The
+    // native message draws the frame and the glyph of a failure; an offer has the tint of a
+    // notice. The parts over it stand where the core places them.
     component Band: Item {
         id: bandItem
         property var band: null
@@ -448,9 +455,38 @@ QQC2.ScrollView {
 
         Kirigami.InlineMessage {
             anchors.fill: parent
-            visible: true
-            type: bandItem.failed ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+            visible: bandItem.failed
+            type: Kirigami.MessageType.Error
             Accessible.ignored: true
+        }
+
+        Rectangle {
+            readonly property var metrics: root.drawn?.notice
+            readonly property color tone: Kirigami.Theme.highlightColor
+            anchors.fill: parent
+            visible: !bandItem.failed
+            radius: metrics?.radius ?? 0
+            color: Qt.tint(Kirigami.Theme.backgroundColor, Qt.alpha(tone, metrics?.fill ?? 0))
+            border.width: metrics?.width ?? 0
+            border.color: Qt.alpha(tone, metrics?.outline ?? 0)
+        }
+
+        // An image cannot be given its implicit size, so the slot around it has it.
+        Item {
+            id: bandPicture
+            readonly property var picture: Ui.part(bandItem.band, "preview")
+            readonly property string nodeId: picture?.id ?? ""
+            visible: !!picture
+            implicitWidth: picture?.preview?.capWidth ?? 0
+            implicitHeight: implicitWidth * (picture?.preview?.aspect ?? 0)
+            Image {
+                anchors.fill: parent
+                objectName: bandItem.objectName + "-preview"
+                source: bandPicture.picture ? root.previewSource(bandPicture.picture.key, root.model, root.dark) : ""
+                fillMode: Image.PreserveAspectFit
+                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                Accessible.ignored: true
+            }
         }
 
         ColumnLayout {
@@ -459,10 +495,14 @@ QQC2.ScrollView {
             Repeater {
                 model: Ui.parts(parent.group, "line")
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     required property var modelData
+                    required property int index
                     readonly property string nodeId: modelData.id
                     Layout.fillWidth: true
                     text: Ui.text(modelData)
+                    font.weight: !bandItem.failed && index === 0 ? Font.DemiBold : Font.Normal
+                    color: bandItem.failed || index === 0 ? Kirigami.Theme.textColor : Ui.mutedText
                     wrapMode: Text.Wrap
                     Accessible.ignored: true
                 }
@@ -476,6 +516,7 @@ QQC2.ScrollView {
                 readonly property string nodeId: modelData.id
                 objectName: bandItem.objectName + "-" + modelData.name
                 text: Ui.text(modelData)
+                Accessible.name: modelData.accessibleName || text
                 enabled: modelData.enabled
                 onClicked: root.press(nodeId)
             }
@@ -490,6 +531,9 @@ QQC2.ScrollView {
 
         // What the last input said (the place a layout took, the layout added or put in use).
         QQC2.Label {
+            textFormat: Text.PlainText
+            readonly property string nodeId: root.page ? root.page.id + "/said" : ""
+            readonly property bool placesItself: true
             objectName: "layout-moved"
             Layout.fillWidth: true
             visible: root.spoken !== ""
@@ -498,6 +542,14 @@ QQC2.ScrollView {
             color: Ui.mutedText
             Accessible.role: Accessible.StatusBar
             Accessible.name: text
+        }
+
+        // The groups that hold the suggestion and the monitors draw nothing of their own.
+        Item {
+            readonly property string nodeId: root.suggestion ? Ui.part(root.page, "page-head").id : ""
+        }
+        Item {
+            readonly property string nodeId: Ui.part(Ui.part(root.page, "suggestions"), "card")?.id ?? ""
         }
 
         Band {
@@ -525,6 +577,7 @@ QQC2.ScrollView {
                     readonly property string nodeId: root.headRow?.id ?? ""
                     id: cycleHeader
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: root.cycleHeading?.id ?? ""
                         objectName: "layouts-cycle-title"
                         Layout.maximumWidth: cycleHeader.width
@@ -767,6 +820,7 @@ QQC2.ScrollView {
                                         spacing: Translation.spacingNone
 
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             readonly property string nodeId: Ui.part(row.copy, "name")?.id ?? ""
                                             objectName: "layout-name-" + row.modelData.key
                                             Layout.fillWidth: true
@@ -780,6 +834,7 @@ QQC2.ScrollView {
 
                                         // Where the layout is in use, while it is.
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             readonly property string nodeId: Ui.part(row.copy, "in-use")?.id ?? ""
                                             objectName: "layout-in-use-" + row.modelData.key
                                             Layout.fillWidth: true
@@ -834,6 +889,7 @@ QQC2.ScrollView {
                                 }
 
                                 QQC2.Label {
+                                    textFormat: Text.PlainText
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     // The link is a third of the page in a narrow window: a long text wraps.
@@ -966,6 +1022,7 @@ QQC2.ScrollView {
                                 spacing: detail.prevBar && detail.prevBar.gap ? Ui.space(detail.prevBar.gap) : Translation.values.spacingRelated
 
                                 QQC2.Label {
+                                    textFormat: Text.PlainText
                                     objectName: "layouts-sample-label"
                                     Layout.fillWidth: true
                                     // Shrinks below its text so the row wraps and fits a narrow card.
@@ -998,6 +1055,7 @@ QQC2.ScrollView {
 
                         // Why a button of the stepper is off.
                         LimitLine {
+                            readonly property string nodeId: Ui.part(root.detail, "sample-windows-limit")?.id ?? ""
                             objectName: "layout-sample-value-limit"
                             text: Ui.text(Ui.part(root.detail, "sample-windows-limit"))
                         }
@@ -1021,6 +1079,7 @@ QQC2.ScrollView {
                                 spacing: Translation.values.spacingRelated
 
                                 QQC2.Label {
+                                    textFormat: Text.PlainText
                                     readonly property string nodeId: Ui.part(Ui.part(detail.head, "heading"), "title")?.id ?? ""
                                     objectName: "layout-detail-title"
                                     // The tag keeps its width; a longer name gives way to it and wraps.
@@ -1051,6 +1110,7 @@ QQC2.ScrollView {
                             }
 
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 readonly property string nodeId: Ui.part(detail.head, "description")?.id ?? ""
                                 objectName: "layout-detail-description"
                                 Layout.fillWidth: true
@@ -1099,6 +1159,7 @@ QQC2.ScrollView {
                             readonly property var ratioNode: Ui.parts(detail.knobs, "row").find(n => n.key === "session.main-pane-ratio") ?? null
 
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 readonly property string nodeId: Ui.part(detail.knobs, "heading")?.id ?? ""
                                 objectName: "layout-detail-knobs-title"
                                 Layout.fillWidth: true
@@ -1121,6 +1182,7 @@ QQC2.ScrollView {
                                     spacing: Translation.values.spacingRelated
 
                                     QQC2.Label {
+                                        textFormat: Text.PlainText
                                         objectName: "layout-knob-session.main-pane-count-label"
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
@@ -1152,6 +1214,7 @@ QQC2.ScrollView {
                             }
 
                             LimitLine {
+                                readonly property string nodeId: Ui.part(detail.knobs, "main-pane-count-limit")?.id ?? ""
                                 objectName: "layout-knob-session.main-pane-count-limit"
                                 text: Ui.text(Ui.part(detail.knobs, "main-pane-count-limit"))
                             }
@@ -1174,6 +1237,7 @@ QQC2.ScrollView {
                                         spacing: Translation.values.spacingRelated
 
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             objectName: "layout-knob-session.main-pane-ratio-label"
                                             Layout.fillWidth: true
                                             Layout.minimumWidth: 0
@@ -1185,6 +1249,7 @@ QQC2.ScrollView {
                                         // The value of a slider line reads with its unit beside
                                         // the label, never inside the knob.
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             objectName: "layout-knob-session.main-pane-ratio-unit"
                                             visible: modelData.number !== null
                                             text: modelData.number ? modelData.number.value + " " + Ui.tr("ui-unit-percent") : ""
@@ -1213,6 +1278,7 @@ QQC2.ScrollView {
                             }
 
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 readonly property string nodeId: reason?.id ?? ""
                                 objectName: "layout-no-main-pane"
                                 Layout.fillWidth: true
@@ -1356,6 +1422,7 @@ QQC2.ScrollView {
                                         }
 
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             objectName: parent.parent.objectName + "-label"
                                             text: modelData.text
                                             color: enabled ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
@@ -1405,6 +1472,7 @@ QQC2.ScrollView {
 
         // Why a change of the cycle or of the main pane was refused.
         QQC2.Label {
+            textFormat: Text.PlainText
             readonly property string nodeId: root.galleryError?.id ?? ""
             objectName: "layouts-gallery-error"
             Layout.fillWidth: true

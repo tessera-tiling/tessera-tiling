@@ -11,6 +11,7 @@
 //! cannot be blended against the desktop. The text and the facade the
 //! composition root holds live in `tessera_ui::hud`.
 
+mod first_paint;
 pub mod paint;
 pub use paint::CairoVectorPainter;
 
@@ -192,7 +193,7 @@ impl HudSurface for GtkHud {
         realize(
             &mut self.realizer.borrow_mut(),
             tree,
-            &self.drawn,
+            &self.drawn.for_notice(&GtkEnvironmentAppearance),
             &self.localizer,
         );
         let Some(work) = self.window.work.get() else {
@@ -215,6 +216,9 @@ impl HudSurface for GtkHud {
     fn set_timeout(&self, timeout: Duration) {
         self.window.set_timeout(timeout);
         self.driver.set_hold_duration(timeout);
+    }
+    fn after_map(&self, place: Box<dyn FnOnce()>) {
+        self.window.after_map(place);
     }
     fn placement(&self) -> HudPlacement {
         self.window.placement()

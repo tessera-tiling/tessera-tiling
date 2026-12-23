@@ -43,6 +43,7 @@ fn run_request(request: Request, permits: &dyn Fn(&str) -> bool) -> Response {
         &mut fx.session,
         permits,
         ControlJob {
+            number: None,
             request,
             deadline: CONFIRM_DEADLINE,
             reply,
@@ -111,6 +112,7 @@ fn an_agent_change_is_counted_for_the_agents_page_until_undone() {
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::Mutate {
                 tool: "cycle_layout",
                 command: Command::CycleLayout { forward: true },
@@ -121,9 +123,15 @@ fn an_agent_change_is_counted_for_the_agents_page_until_undone() {
         Instant::now(),
     );
     assert!(ops.last_arrangement_snapshot().is_some());
-    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
+    assert!(matches!(
+        preferences_model(&fx.session).general.agent_undo,
+        tessera_core::mcp::activity::AgentUndo::Ready(_)
+    ));
     ops.undo_last_arrangement(&mut fx.session);
-    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
+    assert!(!matches!(
+        preferences_model(&fx.session).general.agent_undo,
+        tessera_core::mcp::activity::AgentUndo::Ready(_)
+    ));
 }
 
 /// Taking the control away from agents is the first reaction to a bad change: it leaves the
@@ -142,6 +150,7 @@ fn stopping_agents_keeps_the_undo_of_their_last_change() {
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::Mutate {
                 tool: "set_main_pane_count",
                 command: Command::SetMainPaneCount(before + 1),
@@ -154,11 +163,17 @@ fn stopping_agents_keeps_the_undo_of_their_last_change() {
     assert_eq!(count(&fx.session), before + 1);
 
     for change in [
-        PreferencesChange::SetMcpMode(McpMode::ReadOnly),
+        PreferencesChange::SetMcpPermissions {
+            mode: McpMode::ReadOnly,
+            tools: vec![],
+        },
         PreferencesChange::SetMcpEnabled(false),
         PreferencesChange::UndoLastAgentAction,
     ] {
-        assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
+        assert!(matches!(
+            preferences_model(&fx.session).general.agent_undo,
+            tessera_core::mcp::activity::AgentUndo::Ready(_)
+        ));
         fx.session
             .handle(Input::Preferences(change))
             .result
@@ -167,7 +182,10 @@ fn stopping_agents_keeps_the_undo_of_their_last_change() {
     assert!(fx.session.take_undo_agent_request());
     ops.undo_last_arrangement(&mut fx.session);
     assert_eq!(count(&fx.session), before);
-    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
+    assert!(!matches!(
+        preferences_model(&fx.session).general.agent_undo,
+        tessera_core::mcp::activity::AgentUndo::Ready(_)
+    ));
 }
 
 /// With tiling off a layout choice moves no window, and it is still a change.
@@ -184,6 +202,7 @@ fn a_change_that_moves_no_window_is_kept_and_only_its_repeat_is_no_change() {
             &mut fx.session,
             &|_| true,
             ControlJob {
+                number: None,
                 request,
                 deadline: CONFIRM_DEADLINE,
                 reply,
@@ -258,6 +277,7 @@ fn restore_waits_and_restores_count_and_failed_batch_is_atomic() {
             session,
             &|_| true,
             ControlJob {
+                number: None,
                 request,
                 deadline: CONFIRM_DEADLINE,
                 reply,
@@ -336,6 +356,7 @@ fn denied_batch_never_applies_its_first_command() {
         &mut fx.session,
         &|name| name != "select_layout",
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::MutateBatch(vec![
                 ("set_main_count", Command::SetMainPaneCount(4)),
                 ("select_layout", Command::SelectLayout(LayoutId::Wide)),
@@ -366,6 +387,7 @@ fn select_wide_on(arrangement: ArrangementMode, output: OutputId) -> (Fixture, O
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::Mutate {
                 tool: "select_layout",
                 command: Command::OnOutput {
@@ -459,6 +481,7 @@ fn a_window_that_keeps_its_size_counts_only_on_the_changed_monitor(
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::Mutate {
                 tool: "select_layout",
                 command: Command::OnOutput {
@@ -513,6 +536,7 @@ fn an_undo_puts_back_the_monitor_the_agent_named() {
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::MutateBatch(vec![
                 ("select_layout", on_b(Command::SelectLayout(LayoutId::Wide))),
                 ("set_main_ratio", on_b(Command::SetMainPaneRatio(0.7))),
@@ -578,6 +602,7 @@ fn a_size_change_is_confirmed_only_where_windows_can_show_it(
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::Mutate {
                 tool: "set_main_ratio",
                 command: Command::SetMainPaneRatio(0.7),
@@ -612,4 +637,105 @@ fn a_size_change_is_confirmed_only_where_windows_can_show_it(
         Ok(Response::Mutation(Outcome::Confirmed { .. }, _))
     );
     assert_eq!((stored, confirmed), (crowded, !crowded), "{answer:?}");
+}
+
+#[test]
+fn unsupported_workspace_actions_precede_validation_and_leave_the_batch_untouched() {
+    use tessera_app_test_support::harness::FULL_X11_OPERATIONS;
+    use tessera_backend::BackendOperation as Op;
+    use tessera_control::AgentRequest;
+    use tessera_core::{WorkspaceId, commands::WorkspaceTarget};
+    let window = WindowId::new(1);
+    for index in [0, 99] {
+        let movement = Command::MoveWindowToWorkspace {
+            window,
+            workspace: WorkspaceId::new(index),
+        };
+        for (tool, command, facet) in [
+            (
+                "move_window_to_workspace",
+                movement.clone(),
+                Op::WindowWorkspaceMove,
+            ),
+            (
+                "throw_focused_to_workspace",
+                Command::ThrowWorkspace(WorkspaceTarget::Index(index)),
+                Op::WindowWorkspaceMove,
+            ),
+            (
+                "select_previous_workspace",
+                Command::SelectPreviousWorkspace,
+                Op::WorkspaceActivate,
+            ),
+            (
+                "set_window_sticky",
+                Command::SetWindowSticky {
+                    window,
+                    sticky: true,
+                },
+                Op::WindowSticky,
+            ),
+        ] {
+            for request in [
+                AgentRequest::Mutate {
+                    tool,
+                    command: command.clone(),
+                },
+                AgentRequest::MutateBatch(vec![
+                    ("select_layout", Command::SelectLayout(LayoutId::Wide)),
+                    (tool, command),
+                ]),
+            ] {
+                let mut fx = fixture_with(CONFIG, Some(snapshot()));
+                *fx.shared.declared.lock().unwrap() = Some(
+                    FULL_X11_OPERATIONS
+                        .without(Op::WindowWorkspaceMove)
+                        .without(Op::WorkspaceActivate)
+                        .without(Op::WorkspaceEnumerate)
+                        .without(Op::WindowSticky),
+                );
+                let before = fx.session.state().clone();
+                let (reply, mut receiver) = oneshot::channel();
+                PendingOps::default().submit(
+                    &mut fx.session,
+                    &|_| true,
+                    ControlJob {
+                        number: None,
+                        request: Request::Agent(request),
+                        deadline: CONFIRM_DEADLINE,
+                        reply,
+                    },
+                    Instant::now(),
+                );
+                let response = receiver.try_recv();
+                assert!(
+                    matches!(&response,Ok(Response::Mutation(Outcome::Unsupported {facet: name},_)) if name == facet.as_str()),
+                    "{tool} {index}: {response:?}"
+                );
+                assert_eq!(fx.session.state(), &before);
+            }
+        }
+        if index == 99 {
+            let result = run_request(
+                Request::Agent(AgentRequest::Mutate {
+                    tool: "move_window_to_workspace",
+                    command: movement,
+                }),
+                &|_| true,
+            );
+            assert!(
+                matches!(
+                    result,
+                    Response::Mutation(
+                        Outcome::Rejected {
+                            code: RejectCode::InvalidWorkspace,
+                            ..
+                        },
+                        _
+                    )
+                ),
+                "{result:?}"
+            );
+        }
+    }
 }

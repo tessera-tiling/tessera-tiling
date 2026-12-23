@@ -123,7 +123,7 @@ crate::support::qt_tests! {
         let open = OpenWindow::builder()
             .edit(|model| {
                 model.outputs = vec!["DP-1".to_owned(), "HDMI-1".to_owned()];
-                model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+                model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS].into_iter().collect();
                 tessera_ui::preferences::capture::reference(model);
             })
             .open();

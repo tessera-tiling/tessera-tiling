@@ -37,9 +37,9 @@ pub(crate) use control::ControlPort;
 pub(crate) use control::request_open_preferences;
 pub use control::{ControlReply, send_control_request, send_control_request_in};
 pub use desktop::{autostart_provider, tray_backend};
-pub use files::{flush_directory, open_regular_file};
-pub use relaunch::{relaunch, relaunch_target};
-pub use service_manager::{notify_service_manager, service_watchdog_interval};
+pub use files::{directory_identity, flush_directory, is_listed, open_regular_file};
+pub use relaunch::{relaunch, relaunch_marked, relaunch_target, restarted_after_loss};
+pub use service_manager::{notify_service_manager, service_watchdog_interval, supervised};
 pub use signals::SignalSource;
 pub(crate) use sync_folder::{computer_name, sync_system};
 pub use sync_folder::{machine_id_bits, validate_sync_folder};
@@ -53,6 +53,14 @@ fn notification_backend() -> tessera_ui_platform_macos::notification::UserNotifi
     tessera_ui_platform_macos::notification::UserNotificationCenterBackend::new(
         std::sync::Arc::new(opener::SystemOpener),
     )
+}
+
+pub(crate) fn request_notification_access() {
+    #[cfg(target_os = "macos")]
+    {
+        use tessera_ui::NativeNotificationBackend as _;
+        notification_backend().request_access();
+    }
 }
 
 /// What the user allowed for system notifications; only macOS asks.
@@ -220,6 +228,7 @@ pub fn open_notification_settings() -> Result<(), tessera_ui::NotificationError>
 pub use dirs::{
     BaseDirs, ConfigMigration, PlatformDirError, PlatformDirs, dirs, migrate_config_dir,
 };
+pub(crate) use entry::leave_integrations;
 pub(crate) use entry::loaded_ui_plugins;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) use entry::service_io_failure;
@@ -256,6 +265,7 @@ mod files;
 pub mod gnome;
 mod legacy_config;
 pub(crate) mod preferences_session;
+pub(crate) mod releases;
 mod sync_folder;
 // The one place the operating system is chosen. Each platform module implements
 // `NativePlatform` on its own `Native`; adding a platform is a new file plus one line here.
@@ -296,6 +306,8 @@ trait NativePlatform {
         facts: tessera_backend::SessionFacts<'_>,
         language: &crate::ProcessLanguage,
     ) -> Result<(), crate::AppError>;
+    /// The controller quits: tells the served peers. Only Linux serves one.
+    fn leave_integrations() {}
     fn connect_integrations_for(
         facts: tessera_backend::SessionFacts<'_>,
     ) -> Result<(), crate::AppError>;
@@ -323,6 +335,32 @@ trait NativePlatform {
         out: &mut dyn std::io::Write,
     ) -> Option<Result<(), crate::AppError>>;
 }
+/// Tells a compositor script that kept the session of a Tessera that crashed to look for this one,
+/// through `chord`, a shortcut that changes no window.
+pub(crate) fn wake_integrations(chord: tessera_backend::facets::KeyChord) {
+    #[cfg(target_os = "linux")]
+    native::wake_script(chord);
+    #[cfg(not(target_os = "linux"))]
+    drop(chord);
+}
+
+/// Allow a background launch to acquire the first inventory before selection.
+pub fn wait_for_integrations() {
+    #[cfg(target_os = "linux")]
+    native::wait_for_integrations();
+}
+
+pub(crate) fn integration_deadline() -> Option<std::time::Instant> {
+    #[cfg(target_os = "linux")]
+    {
+        native::integration_deadline()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
 #[cfg(test)]
 mod permission_tests {
     use std::cell::RefCell;

@@ -90,6 +90,7 @@ pub mod monitor_arrangements;
 mod overrides;
 pub mod preferences;
 mod profiles;
+pub use profiles::{ProfileEdit, ProfileError, UnknownField, profile_yaml, take_unknown};
 mod projection;
 mod raw;
 pub mod schema;
@@ -107,7 +108,8 @@ pub use bindings::{Bindings, ShortcutError, parse_chord};
 pub use error::{ConfigDiagnostic, ConfigError, InvalidReason, RowProblem, ValueError};
 pub use layouts::discover_custom_layouts;
 pub use layouts::workspace_layouts::{
-    LayoutProblem, LayoutReason, MAX_DESKTOPS, MalformedExtension, WorkspaceLayoutEntry,
+    LayoutProblem, LayoutReason, MAX_DESKTOPS, MalformedExtension, MonitorNames,
+    WorkspaceLayoutEntry, overlay_for_monitors,
 };
 pub use overrides::ConfigOverrides;
 pub use persistence::{RawValue, SaveRequest, load_config, merge_config, save_config, save_with};
@@ -118,7 +120,8 @@ pub use schema::{
 };
 pub use session_files::{
     ListedSession, SESSION_FILE_MAX_BYTES, SESSION_MAX_ENTRIES, SessionFileError, check_session,
-    delete_session, list_sessions, read_session, rename_session, session_path, write_session,
+    delete_session, list_sessions, misnamed_session_files, read_session, rename_session,
+    session_path, write_session,
 };
 pub use settings::StoredKey;
 pub use tessera_settings::shortcuts::{CommandBinding, KeyBinding};
@@ -221,5 +224,27 @@ impl AppConfig {
         keys.extend(self.unknown_layouts.iter().cloned());
 
         keys
+    }
+
+    /// These settings with the layout cycle, the active layout and the remembered layouts of `file`,
+    /// and with what Tessera itself noted there about the monitors and the desktops.
+    #[must_use]
+    pub fn with_layouts_of(mut self, file: &Self) -> Self {
+        self.layouts.clone_from(&file.layouts);
+        self.unknown_layouts.clone_from(&file.unknown_layouts);
+        for key in [
+            preferences::ACTIVE_LAYOUT_KEY,
+            OUTPUT_LAYOUTS_KEY,
+            WORKSPACE_LAYOUTS_KEY,
+            TOPOLOGY_PROFILES_KEY,
+            SPANNING_OUTPUTS_KEY,
+            DESKTOPS_KEY,
+        ] {
+            match file.extra.get(key) {
+                Some(value) => self.extra.insert(key.to_owned(), value.clone()),
+                None => self.extra.remove(key),
+            };
+        }
+        self
     }
 }

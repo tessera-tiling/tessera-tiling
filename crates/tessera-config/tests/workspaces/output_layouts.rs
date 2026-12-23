@@ -209,7 +209,7 @@ fn sizes_and_splits_round_trip_and_a_plain_name_means_the_defaults() {
     ] {
         let (workspace, key, ratios) = splits(ratios);
         assert_eq!(
-            config.set_every_output_splits(LayoutId::Column, workspace, &key, &ratios),
+            config.set_every_output_splits(LayoutId::Column, workspace, &key, &[], &ratios),
             Ok(changed),
             "{ratios:?}"
         );

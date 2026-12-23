@@ -67,8 +67,14 @@ fn each_group_title_is_a_parented_header_over_its_first_row() {
                     let rule = tessera_ui::toolkit::drawn::DrawnValues::for_design(design)
                         .sidebar_separator;
                     assert_eq!(
-                        (line.margin_top(), line.margin_bottom()),
-                        (rule.gap_above as i32, rule.gap_below as i32),
+                        [
+                            line.margin_top(),
+                            line.margin_bottom(),
+                            line.margin_start(),
+                            line.margin_end()
+                        ],
+                        [rule.gap_above, rule.gap_below, rule.inset, rule.inset]
+                            .map(|gap| gap as i32),
                         "the line keeps the core gaps of {design:?}",
                     );
                 }
@@ -312,6 +318,14 @@ fn clicking_a_section_row_opens_it_once_and_selects_it() {
         for (index, section) in SectionId::all().iter().enumerate() {
             press(&shell.list, index as i32);
             expected.push(*section);
+            for (index, id) in SectionId::all().iter().enumerate() {
+                let row = shell.list.row_at_index(index as i32).expect("section");
+                assert_eq!(row.is_selected(), id == section);
+                assert!(gtk4::test_accessible_has_state(
+                    &row,
+                    gtk4::AccessibleState::Selected
+                ));
+            }
 
             assert_eq!(
                 opened.borrow().as_slice(),
@@ -467,5 +481,47 @@ fn a_section_that_is_not_offered_has_no_row() {
             .filter(|section| *section != SectionId::Mouse)
             .collect();
         assert_eq!(rows, offered);
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+    if !display_available("pro_pages_follow_the_license_in_an_open_window") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let _pages = register();
+        let words = Rc::new(Localizer::with_locale("en"));
+        let (shell, _) = shell(&words);
+        let mut model = tessera_ui::PreferencesModel::new(&words);
+
+        for active in [false, true, false, true] {
+            let expected = update(&mut model, active);
+            shell.set_query(&words.text("ui-header-desc-session"));
+            shell.follow_model(&words, &model);
+            assert_eq!(
+                shell
+                    .results
+                    .first_child()
+                    .and_then(|row| row.first_child())
+                    .is_some_and(|child| child.is::<gtk4::Button>()),
+                active
+            );
+            for (section, visible) in expected {
+                assert_eq!(
+                    !shell.index.borrow().entries_for(section).is_empty(),
+                    visible
+                );
+                let mut row = shell.list.first_child();
+                let mut found = false;
+                while let Some(widget) = row {
+                    found |= widget.widget_name().as_str() == section.id();
+                    row = widget.next_sibling();
+                }
+                assert_eq!(found, visible);
+            }
+        }
     });
 }

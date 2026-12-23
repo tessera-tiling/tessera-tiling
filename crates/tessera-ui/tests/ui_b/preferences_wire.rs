@@ -3,7 +3,6 @@
 //! remote window sends back. The envelope is versioned and refuses what it does not know.
 
 use tessera_i18n::Localizer;
-use tessera_ui::extension::FeatureGate;
 use tessera_ui::preferences::wire::{
     WIRE_VERSION, WireError, decode_change, decode_model, encode_change, encode_model,
 };
@@ -14,6 +13,11 @@ fn model() -> PreferencesModel {
     model.tiling_enabled = true;
     model.main_pane_count = 3;
     model.outputs = vec!["DP-1".to_owned(), "HDMI-1".to_owned()];
+    model.debug.last_write_failure = Some("disk full".to_owned());
+    model.debug.window_sizes_unsaved = true;
+    model.debug.file_warnings = vec!["2  key: unknown".to_owned()];
+    model.debug.first_arrangement_failure = Some("no answer".to_owned());
+    model.debug.log_folder = Some("logs".to_owned());
     model
 }
 
@@ -22,6 +26,11 @@ fn samples() -> Vec<PreferencesChange> {
     use tessera_settings::{ThemePreference, UiStyle};
     vec![
         PreferencesChange::OpenPreferences,
+        PreferencesChange::OpenLogFolder,
+        PreferencesChange::SaveNow,
+        PreferencesChange::ReevaluateWindows,
+        PreferencesChange::ReloadConfiguration,
+        PreferencesChange::RegisterShortcuts,
         PreferencesChange::Quit,
         PreferencesChange::CycleLayout { forward: false },
         PreferencesChange::SetPadding(12),
@@ -32,7 +41,10 @@ fn samples() -> Vec<PreferencesChange> {
             command: "toggle-tiling".to_owned(),
             accelerator: "Ctrl+Alt+T".to_owned(),
         },
-        PreferencesChange::SetMcpAllowedTools(vec!["a".to_owned(), "b".to_owned()]),
+        PreferencesChange::SetMcpPermissions {
+            mode: tessera_settings::McpMode::Control,
+            tools: vec!["a".to_owned(), "b".to_owned()],
+        },
         PreferencesChange::SetTheme(ThemePreference::default()),
         PreferencesChange::SetUiStyle(UiStyle::default()),
         PreferencesChange::SetLanguage(None),
@@ -49,20 +61,23 @@ fn a_model_survives_the_wire_unchanged() {
 }
 
 #[rstest::rstest]
-#[case::available(FeatureGate::Available, serde_json::Value::Null)]
-#[case::locked(FeatureGate::Locked, serde_json::json!({"status": {"Free": "Absent"}}))]
-#[case::unsupported(FeatureGate::Unsupported, serde_json::json!([1, "two", null]))]
+#[case::available(true, serde_json::Value::Null)]
+#[case::locked(false, serde_json::json!({"status": {"Free": "Absent"}}))]
+#[case::unsupported(false, serde_json::json!([1, "two", null]))]
 fn the_gate_and_the_extension_state_survive_the_wire(
-    #[case] gate: FeatureGate,
+    #[case] gate: bool,
     #[case] extension: serde_json::Value,
 ) {
     let mut model = model();
-    model.custom_layouts = gate;
+    model.features = gate
+        .then_some(tessera_ui::extension::Feature::CUSTOM_LAYOUTS)
+        .into_iter()
+        .collect();
     model.extension = extension;
     let back = decode_model(&encode_model(&model)).expect("the model decodes");
     assert_eq!(
-        (back.custom_layouts, back.extension),
-        (model.custom_layouts, model.extension)
+        (back.features, back.extension),
+        (model.features, model.extension)
     );
 }
 

@@ -10,11 +10,13 @@ impl App {
     /// Applies one core command, keeping its effects for the reconciler.
     pub(crate) fn apply(&mut self, command: Command) -> Result<(), AppError> {
         self.apply_classified(command)
+            .map(|_| ())
             .map_err(EffectFailure::into_app_error)
     }
 
     /// Refuses `command`, before any effect, when this build or the licence does not run it.
     pub(crate) fn admit(&self, command: &Command) -> Result<(), AppError> {
+        self.check_paused(command)?;
         if self.extensions.lacks_handler(command) {
             return Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE));
         }
@@ -64,10 +66,22 @@ impl App {
         result
     }
 
-    fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {
+    /// Returns whether the command rearranged windows within a layout.
+    fn apply_classified(&mut self, command: Command) -> Result<bool, EffectFailure> {
+        if self.stopped() {
+            if matches!(command, Command::Relaunch) {
+                self.process_requests.insert(ProcessRequest::Relaunch);
+                return Ok(false);
+            }
+            return Err(EffectFailure::Transient(AppError::new(
+                tessera_i18n::ids::ERROR_WINDOW_STOPPED,
+            )));
+        }
         self.observe_pointer_output();
         let target = match &command {
-            Command::OnOutput { output, .. } => Some(*output),
+            Command::OnOutput { output, .. } | Command::SetWorkspaceOutputLayout { output, .. } => {
+                Some(*output)
+            }
             _ => self.state.command_output(),
         };
         self.admit(&command).map_err(EffectFailure::Transient)?;
@@ -79,6 +93,11 @@ impl App {
         if self.state.turns_tiling_on(&command)
             && let Some(&operation) = self.missing_tiling_operations().first()
         {
+            if self.backend.awaits_component() {
+                return Err(EffectFailure::Transient(AppError::new(
+                    crate::message_ids::AWAITING_DESKTOP,
+                )));
+            }
             let capabilities = self.backend.capabilities();
             let reason = capabilities.unavailable_reason(operation);
             return Err(EffectFailure::Transient(AppError::missing_operation(
@@ -107,7 +126,11 @@ impl App {
             | Command::FlipBspSplit => self.state.active_window(),
             _ => None,
         };
-        let restoring = super::super::monitor_return::is_restore(&command);
+        let workspace_pick = match &command {
+            Command::SetWorkspaceLayout { workspace, layout } => Some((*workspace, *layout)),
+            _ => None,
+        };
+        let restoring = is_restore(&command);
         let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
         if let Err(CoreError::Layout(error)) = &ran
@@ -115,6 +138,11 @@ impl App {
             && let Some(output) = retiled
                 .and_then(|window| self.state.window(window))
                 .map(Window::output)
+                .or_else(|| {
+                    let (workspace, layout) = workspace_pick?;
+                    tessera_core::commands::workspace_layout_refusal(&self.state, workspace, layout)
+                        .map(|(output, _)| output)
+                })
                 .or(target)
         {
             self.announce_windows_do_not_fit(output);
@@ -141,6 +169,7 @@ impl App {
                 | CoreError::Unhandled
                 // `throw-space-N` / `focus-screen-N` beyond what the desktop has: the user's pick, not the backend's fault.
                 | CoreError::InvalidWorkspace(_)
+                | CoreError::OutputWithoutWorkspaces(_)
                 | CoreError::InvalidScreenIndex(_)
                 // Hotplug or desktop without workspaces: the session state, not a failing backend.
                 | CoreError::NoOutputs
@@ -161,7 +190,7 @@ impl App {
         self.queue_command_effects(effects.effects, cause);
         // Configuration projection must not write a partially restored workspace back.
         if restoring {
-            return Ok(());
+            return Ok(false);
         }
         let changed = effects.changed;
         if changed.policy {
@@ -176,11 +205,6 @@ impl App {
                 self.store.config.window_max_count =
                     u32::try_from(policy.window_max_count).unwrap_or(u32::MAX);
                 self.schedule_save();
-            }
-            if before.tiling_enabled != policy.tiling_enabled {
-                self.store.config.tiling_enabled = policy.tiling_enabled;
-                let saved = self.save();
-                self.report_failed_save(saved);
             }
             if (before.focus_follows_mouse != policy.focus_follows_mouse
                 || before.new_windows_to_main != policy.new_windows_to_main)
@@ -224,12 +248,34 @@ impl App {
             self.store.config.set_presets(&self.state.presets);
             self.schedule_save();
         }
-        Ok(())
+        Ok(changed.rearranged)
     }
 
-    /// Writes the configuration back atomically ([`ConfigStore::save`]).
+    /// Writes the configuration back atomically ([`ConfigStore::save`]). The session keeps a
+    /// change that could not be written, so the save is tried again.
     pub fn save(&mut self) -> Result<(), AppError> {
-        self.store.save()
+        self.store.save_or_retry(self.clock.now())
+    }
+
+    /// Saves a change of the settings window. `Ok` means that the session keeps the change, so the
+    /// caller gives it to the windows; `apply_change` then answers with a failed save. An error is
+    /// a change that no file can hold.
+    pub(in crate::wiring) fn save_or_keep(&mut self) -> Result<(), AppError> {
+        self.store.unsaved = None;
+        let saved = self.save();
+        if self.store.unsaved.is_some() {
+            return Ok(());
+        }
+        saved
+    }
+
+    /// Mutates and validates the preferences, and saves them ([`Self::save_or_keep`]).
+    pub(in crate::wiring) fn update_prefs(
+        &mut self,
+        mutate: impl FnOnce(&mut tessera_settings::Preferences),
+    ) -> Result<(), AppError> {
+        self.store.edit_prefs(mutate)?;
+        self.save_or_keep()
     }
 
     /// Writes the layouts the session remembers at most once per
@@ -247,7 +293,10 @@ impl App {
     pub(in crate::wiring) fn flush_scheduled_save(&mut self, now: bool) {
         self.recovery.flush(&self.state, self.clock.now(), now);
         let saved = self.store.flush_scheduled_save(self.clock.now(), now);
-        self.report_failed_save(saved);
+        if saved.is_err() {
+            self.store.retry_save(self.clock.now());
+        }
+        self.report_scheduled_save(saved);
     }
 
     /// Applies one command and executes every effect it produced.
@@ -282,21 +331,35 @@ impl App {
         let command = self.action_command(id).map_err(EffectFailure::Fatal)?;
         let switched = command.clone();
         let queued = self.effects.len();
-        if let Err(error) = self.apply_classified(command) {
-            if let EffectFailure::Transient(reason) = &error
-                && reason.message_id() == tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
-            {
-                // The core has one answer for "no focus" and "no window in the scratchpad".
-                let notice = if switched == Command::ToggleScratchpad {
-                    HudNotice::new(HudMessage::ScratchpadEmpty, &self.localizer)
-                } else {
-                    reason.render(&self.localizer).into()
+        let previous_focus = self.state.active_window();
+        let rearranged = self.apply_classified(command).inspect_err(|error| {
+            if let EffectFailure::Transient(reason) = error {
+                let notice = match reason.message_id() {
+                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_TILED_WINDOW
+                        if matches!(switched, Command::SwapCardinal(_))
+                            && !self.state.policy.tiling_enabled =>
+                    {
+                        HudNotice::new(HudMessage::TilingSwitched(false), &self.localizer)
+                    }
+                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+                        if switched == Command::ToggleScratchpad =>
+                    {
+                        HudNotice::new(HudMessage::ScratchpadEmpty, &self.localizer)
+                    }
+                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+                    | tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES => {
+                        reason.render(&self.localizer).into()
+                    }
+                    _ => return,
                 };
                 self.push_feedback(notice);
             }
-            return Err(error);
-        }
-        if only_left_alone(&self.effects[queued..]) {
+        })?;
+        let effects = &self.effects[queued..];
+        let deferred = rearranged
+            && self.state.active_window() == previous_focus
+            && self.only_rearranged_while_paused(effects);
+        if only_left_alone(effects) {
             self.push_feedback(HudNotice::new(
                 HudMessage::MonitorOutsideScope,
                 &self.localizer,
@@ -313,7 +376,8 @@ impl App {
         let card = scratchpad
             .as_deref()
             .map(|app| HudMessage::ScratchpadAssigned { app })
-            .or_else(|| shortcut_card(&switched, &self.state));
+            .or_else(|| shortcut_card(&switched, &self.state))
+            .or_else(|| deferred.then_some(HudMessage::TilingSwitched(false)));
         if let Some(message) = card {
             let notice = HudNotice::new(message, &self.localizer);
             if matches!(message, HudMessage::PresentationModeChanged(_)) {
@@ -326,50 +390,24 @@ impl App {
         flushed
     }
 
+    // Reasserting the same focus and offering an absent custom layout a command
+    // do not show the user the new order. All other effects get their usual response.
+    fn only_rearranged_while_paused(&self, effects: &[Effect]) -> bool {
+        !self.state.policy.tiling_enabled
+            && effects.iter().all(|effect| match effect {
+                Effect::FocusWindow { window } => self.state.active_window() == Some(*window),
+                Effect::ForwardToCustomLayout { output, .. } => {
+                    self.custom_layout_of(Some(*output)).is_none()
+                }
+                _ => false,
+            })
+    }
+
     /// Resolves an action id to its command.
     fn action_command(&self, id: &str) -> Result<Command, AppError> {
         let focused_output = self.state.focused_output();
         tessera_core::actions::action_command_for(id, focused_output)
             .ok_or_else(|| AppError::with_detail(message_ids::USAGE, id))
-    }
-
-    /// Re-reads the configuration without ending the session (`SIGHUP`).
-    ///
-    /// An unreadable or invalid file leaves the running configuration and the
-    /// tiled windows untouched and returns the error for the caller to report.
-    /// A binding that loads but cannot be registered is another matter: the
-    /// new file is already in force, so, as at the start, the failure is
-    /// reported and the reload goes on with the observation and the layout
-    /// pass, and returns the file's diagnostics.
-    ///
-    /// The remembered per-output layouts obey the
-    /// `restore-layouts-on-launch` preference here too: the file carries both
-    /// the preference and the remembered layouts, so a reload must not bring
-    /// back what the user asked not to restore.
-    pub(crate) fn reload_config(&mut self) -> Result<Vec<ConfigDiagnostic>, AppError> {
-        self.reload_license();
-        // A layout change still waiting for its save goes into the file first,
-        // or the reload would bring back the older entry.
-        self.flush_scheduled_save(true);
-        let mut diagnostics = self.store.reload()?;
-        // The file is in force from here, so its language is too, whatever the steps below answer.
-        self.process_requests.insert(ProcessRequest::FollowLanguage);
-        let mut commands = Vec::new();
-        let (mut ctx, components) = self.components(&mut commands);
-        for component in components {
-            component.on_config_changed(&mut ctx);
-        }
-        match self.project(ProjectionCause::Reload) {
-            Ok(projected) => diagnostics.extend(projected),
-            Err(error) => {
-                // The error takes the place of the answer that carries them.
-                for diagnostic in &diagnostics {
-                    report_diagnostic(&self.localizer, diagnostic);
-                }
-                return Err(error);
-            }
-        }
-        Ok(diagnostics)
     }
 }
 
@@ -403,3 +441,13 @@ fn shortcut_card(command: &Command, state: &Session) -> Option<HudMessage<'stati
 
 #[cfg(test)]
 mod tests;
+
+/// Whether `command` puts the windows back where a saved arrangement had them.
+fn is_restore(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::RestoreSlot { .. }
+            | Command::RestoreSlotOptions { .. }
+            | Command::RestoreArrangement(_)
+    )
+}

@@ -47,6 +47,11 @@ pub fn serve_integrations_for(
     Native::serve_integrations_for(facts, language)
 }
 
+/// Tells the peers of the served endpoints that this controller quits.
+pub(crate) fn leave_integrations() {
+    Native::leave_integrations();
+}
+
 /// Dials the integration peers of the session `facts` describe that already exist, serving
 /// nothing: what a read-only command needs to see the window system the way the controller does.
 pub fn connect_integrations_for(facts: SessionFacts<'_>) -> Result<(), AppError> {

@@ -11,6 +11,7 @@ Live tests of the real `tessera` binary on an interactive Windows desktop. Inclu
 |---|---|
 | `windows_drag_retile_live.rs` | Drag returns a window to its cell; a drop over a window swaps cells. |
 | `windows_multi_output_live.rs` | A layout command acts on the display under the pointer. |
+| `windows_notice_live.rs`, `notice.ps1` | Windows keeps the notice that Tessera sends at a start with a broken settings file. |
 
 ## For AI Agents
 

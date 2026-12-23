@@ -119,6 +119,34 @@ pub enum ReconciliationStatus {
 /// How long a mutation waits for the backend to show its effect.
 pub const CONFIRM_DEADLINE: Duration = Duration::from_millis(2000);
 
+/// The agent-facing explanation for a missing operation, alongside its stable name.
+#[must_use]
+pub fn unsupported_text(facet: &str) -> &'static str {
+    match facet {
+        "window_workspace_move" => {
+            "This system does not let Tessera move a window to another workspace."
+        }
+        "workspace_activate" => "This system does not let Tessera switch workspaces.",
+        "window_sticky" => "This system does not let Tessera show a window on every workspace.",
+        "window_focus_request" => "This system does not let Tessera focus a window.",
+        "window_minimize" => "This system does not let Tessera minimize a window.",
+        "window_move" => "This system does not let Tessera move a window.",
+        "window_resize" => "This system does not let Tessera resize a window.",
+        "window_focus_read" => "This system does not let Tessera identify the focused window.",
+        "window_enumerate" => "This system does not let Tessera list windows.",
+        "window_observe" => "This system does not let Tessera observe window changes.",
+        "window_geometry_read" => {
+            "This system does not let Tessera read window positions and sizes."
+        }
+        "output_enumerate" => "This system does not let Tessera list monitors.",
+        "output_geometry_read" => {
+            "This system does not let Tessera read monitor positions and sizes."
+        }
+        "output_observe" => "This system does not let Tessera observe monitor changes.",
+        _ => "This system does not let Tessera perform this action.",
+    }
+}
+
 /// One sentence per refusal, for a client that only reads the message: the
 /// `code` in the error data is the authoritative reason.
 pub fn reject_text(code: RejectCode) -> &'static str {
@@ -137,7 +165,9 @@ pub fn reject_text(code: RejectCode) -> &'static str {
         RejectCode::InvalidResizeStep => "invalid resize step",
         RejectCode::InvalidScreenIndex => "invalid screen index",
         RejectCode::NoOutputs => "no outputs",
-        RejectCode::WorkspaceTopologyUnavailable => "the workspace topology is unavailable",
+        RejectCode::WorkspaceTopologyUnavailable => {
+            "the workspaces are unavailable, or the monitor of the window shows the same windows on every workspace"
+        }
         RejectCode::InvalidWorkspace => "invalid workspace",
         RejectCode::Layout => "the layout refused the request",
         RejectCode::BackendFailed => "the backend refused or failed the request",
@@ -303,7 +333,16 @@ pub fn read_response(facts: &impl SessionFacts, request: &ReadRequest) -> Respon
                 .map(|(id, name)| {
                     // The name comes from the monitor or AirPlay receiver: untrusted.
                     let name = sanitize_text(&name, WINDOW_LABEL_MAX_CHARS);
-                    serde_json::json!({ "id": id.raw(), "name": name })
+                    let output = state.output(id);
+                    let work_area = output.and_then(|o| {
+                        o.work_area(state.policy.ignore_menu_bar, state.work_area_source)
+                    });
+                    serde_json::json!({
+                        "id": id.raw(),
+                        "name": name,
+                        "frame": output.and_then(|o| o.frame).map(frame_view),
+                        "work_area": work_area.map(frame_view),
+                    })
                 })
                 .collect(),
         )),

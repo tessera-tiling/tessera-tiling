@@ -8,8 +8,6 @@ use crate::origin;
 
 use crate::fake_script;
 
-use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -21,8 +19,8 @@ use tessera_backend::BackendFactory;
 use tessera_backend::facets::WorkAreaSource;
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendError, BackendEvent, BackendSlug, CapabilityReport, OperationSet, OutputId, OutputInfo,
-    SessionDriver, SettlePolicy, SupportProfile, TILING_REQUIRED, WindowId,
+    BackendError, BackendEvent, BackendSlug, CapabilityReport, OperationSet, OutputHandle,
+    OutputId, OutputInfo, SessionDriver, SettlePolicy, SupportProfile, TILING_REQUIRED, WindowId,
 };
 use tessera_backend_bridge::{
     OperationReply, WindowStateDto, WireParent, WireParentId, WireRect, WireScale,
@@ -39,6 +37,9 @@ use tessera_backend_test_support::contract::conformance::{
     Check, ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
+};
+use tessera_backend_test_support::contract::monitors::{
+    NativeMonitor, listed_monitors, write_kernel_ports,
 };
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
@@ -60,34 +61,6 @@ const ROLES: [(Role, u64); 7] = [
     (Role::Sticky, 15),
     (Role::Transient, 16),
 ];
-
-/// A `dbus-daemon` serving a session bus of this test alone, stopped when dropped.
-struct PrivateBus(Child);
-
-impl PrivateBus {
-    fn start() -> Self {
-        let mut daemon = Command::new("dbus-daemon")
-            .args(["--session", "--nofork", "--print-address=1"])
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("dbus-daemon starts a private session bus");
-        let mut address = String::new();
-        BufReader::new(daemon.stdout.take().expect("the daemon's address"))
-            .read_line(&mut address)
-            .expect("the daemon prints its address");
-        // SAFETY: no other thread of this test process has started yet, so none reads the
-        // environment while it changes.
-        unsafe { std::env::set_var("DBUS_SESSION_BUS_ADDRESS", address.trim()) };
-        Self(daemon)
-    }
-}
-
-impl Drop for PrivateBus {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
 
 /// One poll of the script's loop; `None` when the bus call timed out.
 fn poll(script: &Script, epoch: u64) -> Option<KWinReply> {
@@ -257,7 +230,6 @@ fn two_outputs() -> Vec<KWinOutputDto> {
 
 fn output(id: u64, name: &str, x: i32) -> KWinOutputDto {
     KWinOutputDto {
-        identity: None,
         id,
         name: name.to_owned(),
         geometry: Some(WireRect::new(x, 0, 1920, 1080)),
@@ -274,22 +246,31 @@ struct KwinHarness {
     client: OnceLock<Arc<KWinIpcClient>>,
     /// The client's clock, which judges the script's silence.
     script_clock: FakeClock,
+    /// What the kernel lists on the computer of the script.
+    kernel_ports: OnceLock<tempfile::TempDir>,
 }
 
 impl KwinHarness {
+    fn kernel_ports(&self) -> &std::path::Path {
+        self.kernel_ports
+            .get_or_init(|| tempfile::tempdir().expect("a folder"))
+            .path()
+    }
+
     fn session(&self) -> (&'static dyn SessionDriver, &'static ScriptState) {
         *self.session.get_or_init(|| {
-            let client = Arc::new(KWinIpcClient::with_origin_and_clock(
+            let client = KWinIpcClient::with_origin_and_clock(
                 Timeouts::default(),
                 Arc::new(AdmitOwnerOrigin),
                 Arc::new(self.script_clock.clone()),
-            ));
+            );
+            let client = Arc::new(client.with_kernel_ports(self.kernel_ports().into()));
             let _ = self.client.set(Arc::clone(&client));
             let adapter: &'static KWinWaylandAdapter =
                 Box::leak(Box::new(KWinWaylandAdapter::with_client(client)));
             Box::leak(Box::new(claim_bus(|builder| adapter.serve(builder))));
             let state: &'static ScriptState = Box::leak(Box::new(ScriptState {
-                script: Script::connect(),
+                script: crate::fake_script::connect_script(),
                 outputs: Mutex::new(two_outputs()),
                 windows: Mutex::new(population_windows()),
                 epoch: AtomicU64::new(0),
@@ -328,7 +309,7 @@ impl ConformanceHarness for KwinHarness {
             check: Check::DerivedCapabilities,
             since: "2026-12-12",
             reason: "the fake script declares the tiling set while the session offers inspect, \
-                     pointer, size limits and workspace facets",
+                         pointer, size limits and workspace facets",
         }]
     }
 
@@ -360,11 +341,21 @@ impl ConformanceHarness for KwinHarness {
         }
     }
 
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let outputs = (1..)
+            .zip((0..).step_by(1920))
+            .zip(connected)
+            .map(|((id, x), monitor)| output(id, monitor.port, x))
+            .collect();
+        write_kernel_ports(self.kernel_ports(), connected);
+        self.outputs_after(outputs);
+        listed_monitors(self.session().0)
+    }
+
     // The script reports the work area under a 44-pixel bottom panel; KWin lets a frame cover it.
     fn reserved_edge(&self) -> ReservedEdge<'_> {
         let outputs = self.outputs_after(vec![
             KWinOutputDto {
-                identity: None,
                 work_area: Some(WireRect::new(0, 0, 1920, 1036)),
                 ..output(1, "DP-1", 0)
             },
@@ -495,8 +486,30 @@ impl ConformanceHarness for KwinHarness {
 
 #[test]
 fn the_kwin_backend_passes_the_backend_contract() {
-    let bus = PrivateBus::start();
+    crate::test_env::private_session_bus(env!("CARGO_CRATE_NAME"));
     let found = run(&KwinHarness::default());
-    drop(bus);
     assert!(found.is_empty(), "{found:#?}");
+}
+
+/// `callDBus` tells the script nothing about a call that failed, so a script whose `Poll` is open
+/// at the quit, or comes during it, gets its refusal before the connection closes.
+#[test]
+fn a_quit_refuses_the_open_poll_before_it_leaves_the_bus() {
+    crate::test_env::private_session_bus(env!("CARGO_CRATE_NAME"));
+    let adapter = KWinWaylandAdapter::with_client(Arc::new(KWinIpcClient::with_origin(
+        Timeouts::default(),
+        Arc::new(AdmitOwnerOrigin),
+    )));
+    let service = adapter
+        .serve(zbus::connection::Builder::session())
+        .expect("the name is free on a private bus");
+    let script = crate::fake_script::connect_script();
+    let epoch = script.open();
+    let open = std::thread::spawn(move || poll(&script, epoch));
+    adapter.leave(service);
+    let answer = open.join().expect("the script thread ends");
+    assert!(
+        matches!(answer, Some(KWinReply::Refused { .. })),
+        "{answer:?}"
+    );
 }

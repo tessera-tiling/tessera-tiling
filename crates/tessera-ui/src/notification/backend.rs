@@ -131,6 +131,7 @@ impl NotificationGate {
 ///
 /// [`ToolkitFactory`]: crate::toolkit::factory::ToolkitFactory
 pub trait NativeNotificationBackend {
+    fn request_access(&self) {}
     /// Checks authorization status / availability of the notification platform.
     fn availability(&self) -> NotificationAvailability;
 
@@ -308,6 +309,9 @@ impl Default for NativeNotificationProvider {
 }
 
 impl NotificationStrategy for NativeNotificationProvider {
+    fn access(&self) -> NotificationAccess {
+        self.backend.access()
+    }
     /// Posts the card of `title` and `notice.text`: the notifier already worded both in the
     /// reader's language, so the tree carries them verbatim and the locale given is never read.
     fn try_deliver(&self, title: &str, notice: &HudNotice) -> Result<(), NotificationError> {

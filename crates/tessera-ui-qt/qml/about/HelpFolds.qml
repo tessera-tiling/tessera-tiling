@@ -150,6 +150,7 @@ FormCard.FormCard {
             spacing: Translation.values.spacingTight
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "diag-recovery-explains"
                 Layout.fillWidth: true
                 text: Ui.text(Ui.part(Ui.part(help.recovery, "body"), "hint"))
@@ -251,6 +252,7 @@ FormCard.FormCard {
 
             // The summary in the reader's language; the whole text is on the site, a button away.
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "about-license-summary"
                 Layout.fillWidth: true
                 text: Ui.text(Ui.part(Ui.part(help.license, "body"), "text"))
@@ -281,6 +283,7 @@ FormCard.FormCard {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 readonly property string nodeId: node?.id ?? ""
                 objectName: "about-license-refusal"
                 readonly property var node: Ui.part(Ui.part(help.license, "body"), "open-failure")

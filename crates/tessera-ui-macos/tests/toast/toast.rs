@@ -492,27 +492,23 @@ mod native {
         window.close();
     }
 
-    /// A refused edit shows the failure band with the bar its node declares at its start.
-    fn the_failure_band_draws_the_declared_bar() {
+    /// A refused edit shows the failure band without a side bar.
+    fn the_failure_band_has_no_side_bar() {
         let refuse = Rc::new(Cell::new(true));
         let adapter = session(Rc::clone(&refuse));
         let window = present(&adapter, SectionId::Application);
         flip(&window);
         let content = window.contentView().expect("the window has content");
-        let width = f64::from(AppKitTable.metric(Measure::BannerBar));
         let bar = find(&content, &|view| {
             view.layer()
                 // SAFETY: the sublayers of a view's own layer, read on the main thread.
                 .and_then(|layer| unsafe { layer.sublayers() })
                 .is_some_and(|subs| {
-                    subs.iter().any(|sub| {
-                        sub.name().is_some_and(|n| n.to_string() == "bar")
-                            && (sub.frame().size.width - width).abs() < 0.5
-                            && sub.frame().origin.x == 0.0
-                    })
+                    subs.iter()
+                        .any(|sub| sub.name().is_some_and(|n| n.to_string() == "bar"))
                 })
         });
-        assert!(bar.is_some(), "the band draws no {width} pt bar");
+        assert!(bar.is_none(), "unexpected side bar");
         let retry = button(
             &content,
             &Localizer::with_locale("en").text("ui-feedback-retry"),
@@ -528,9 +524,9 @@ mod native {
         window.close();
     }
 
-    /// A failure note stays red, and only the lines under the title of a band are muted:
-    /// the core declares the ink of each, the library maps it to the system colour.
-    fn a_failure_note_is_red_and_the_lines_under_a_band_title_are_muted() {
+    /// A failure note is red. The title of a band has the normal ink, and the lines under it are
+    /// muted: the core declares the ink of each, the library maps it to the system colour.
+    fn a_failure_note_is_red_and_the_text_of_a_band_is_not() {
         let mtm = MainThreadMarker::new().expect("the test owns the main thread");
         let localizer = Localizer::with_locale("en");
         let root = NodeId::root(Surface::Preferences);
@@ -576,22 +572,22 @@ mod native {
         for (name, dark, values) in [(aqua, false, &DRAWN.light), (dark_aqua, true, &DRAWN.dark)] {
             let appearance = NSAppearance::appearanceNamed(name).expect("a named appearance");
             let wanted = values.danger.role.srgb(dark);
-            for (id, what) in [
-                ("ui-feedback-not-saved-detail-hint", "the failure note"),
-                ("ui-feedback-not-saved", "the failure band's title"),
-            ] {
-                let color = ink(id);
-                let got = Cell::new(([0; 3], 0));
-                appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
-                    got.set(rgba(&color));
-                }));
-                assert_eq!(
-                    got.get(),
-                    (wanted, 100),
-                    "{what} takes the drawn danger (dark: {dark})"
-                );
-            }
+            let color = ink("ui-feedback-not-saved-detail-hint");
+            let got = Cell::new(([0; 3], 0));
+            appearance.performAsCurrentDrawingAppearance(&StackBlock::new(|| {
+                got.set(rgba(&color));
+            }));
+            assert_eq!(
+                got.get(),
+                (wanted, 100),
+                "the failure note takes the drawn danger (dark: {dark})"
+            );
         }
+        assert_eq!(
+            ink("ui-feedback-not-saved"),
+            NSColor::labelColor(),
+            "only the icon of a band has the colour of its level"
+        );
         assert_eq!(
             ink("ui-feedback-retry-saved"),
             NSColor::secondaryLabelColor(),
@@ -702,12 +698,12 @@ mod native {
                 the_failure_toast_stays_inside_a_narrow_window,
             ),
             (
-                "the_failure_band_draws_the_declared_bar",
-                the_failure_band_draws_the_declared_bar,
+                "the_failure_band_has_no_side_bar",
+                the_failure_band_has_no_side_bar,
             ),
             (
-                "a_failure_note_is_red_and_the_lines_under_a_band_title_are_muted",
-                a_failure_note_is_red_and_the_lines_under_a_band_title_are_muted,
+                "a_failure_note_is_red_and_the_text_of_a_band_is_not",
+                a_failure_note_is_red_and_the_text_of_a_band_is_not,
             ),
         ];
         for (name, run) in cases {

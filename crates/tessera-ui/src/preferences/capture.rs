@@ -309,7 +309,9 @@ fn fresh_config_duration(model: &mut PreferencesModel) {
 }
 
 fn pro_licensed(model: &mut PreferencesModel) {
-    model.custom_layouts = crate::extension::FeatureGate::Available;
+    model.features = [crate::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
 }
 
 /// The session that organizes nothing: the report of the page words the tiling as off.
@@ -384,6 +386,7 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
         C::SetWorkspaceAutoBackAndForth(on) => {
             model.general.workspace_auto_back_and_forth = *on;
         }
+        C::SetNotifyNewVersion(on) => model.general.updates.enabled = *on,
         C::SetNotificationStyle(style) => model.general.notification_style = *style,
         C::SetEnablesLayoutHud(on) => model.general.hud.enables_layout_hud = *on,
         C::SetEnablesWindowCountHud(on) => model.general.hud.enables_window_count_hud = *on,
@@ -405,8 +408,10 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
                 McpListenerState::Stopped
             };
         }
-        C::SetMcpMode(mode) => model.general.mcp_mode = *mode,
-        C::SetMcpAllowedTools(list) => model.general.mcp_allowed_tools = list.clone().into(),
+        C::SetMcpPermissions { mode, tools } => {
+            model.general.mcp_mode = *mode;
+            model.general.mcp_allowed_tools = tools.clone().into();
+        }
         C::SetWindowMargins(on) => model.general.window_margins = *on,
         C::SetSmartWindowMargins(on) => model.general.smart_window_margins = *on,
         C::SetMargins(margins) => {
@@ -534,4 +539,27 @@ fn keep_shortcut(model: &mut PreferencesModel, command: &str, accelerator: &str)
 /// The place of the base combination `group` (1 to 4).
 pub(super) fn group_index(group: u8) -> Option<usize> {
     group.checked_sub(1).map(usize::from)
+}
+
+fn broken_configuration(model: &mut PreferencesModel) {
+    model.tiling_enabled = false;
+    model.configuration_fault = Some(super::ConfigurationFault {
+        title: "The configuration file has an error on line 14".into(),
+        code: Some("14  window-margin-size: 8px".into()),
+        reason: "Use a whole number without a unit.".into(),
+    });
+}
+
+/// Reference session without an answering integration. Its provider can never write files.
+pub fn missing_integration(model: &mut PreferencesModel) {
+    model.debug.backend = Some(crate::preferences::BackendFacts::default());
+    model.debug.integration = Some(crate::IntegrationHandle::new(std::sync::Arc::new(
+        crate::integration::wire::Detached {
+            status: crate::IntegrationStatus {
+                kind: crate::IntegrationKind::script(),
+                state: crate::IntegrationState::Absent,
+                location: "~/.local/share/kwin/scripts/tessera-kwin-wayland".into(),
+            },
+        },
+    )));
 }

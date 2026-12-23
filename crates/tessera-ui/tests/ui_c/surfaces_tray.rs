@@ -154,7 +154,6 @@ fn the_tray_menu_golden_covers_the_state_the_place_and_the_custom_layouts() {
         .with_custom_layouts(
             vec!["ripple".to_owned(), "spiral".to_owned()],
             Some("spiral".to_owned()),
-            tessera_ui::extension::FeatureGate::Available,
         );
     let numbered = model().with_layout_place(Some(TrayLayoutPlace::Workspace {
         index: 1,
@@ -255,11 +254,9 @@ fn a_missing_grant_pauses_the_menu_and_a_custom_layout_takes_the_check_mark() {
     );
     assert!(tray_menu(&model()).root().attention.is_none());
 
-    let custom = tray_menu(&model().with_custom_layouts(
-        vec!["spiral".to_owned()],
-        Some("spiral".to_owned()),
-        tessera_ui::extension::FeatureGate::Available,
-    ));
+    let custom = tray_menu(
+        &model().with_custom_layouts(vec!["spiral".to_owned()], Some("spiral".to_owned())),
+    );
     assert_eq!(
         node(&custom, "tray/menu/layout/layout:layout-grid").state,
         NodeState::Checked(false)
@@ -291,11 +288,9 @@ fn the_notification_is_named_by_the_application_in_every_catalog() {
 
 #[test]
 fn every_text_reads_as_its_catalog_message_in_every_locale() {
-    let mut trees = vec![tray_menu(&model().with_custom_layouts(
-        vec!["spiral".to_owned()],
-        Some("spiral".to_owned()),
-        tessera_ui::extension::FeatureGate::Available,
-    ))];
+    let mut trees = vec![tray_menu(
+        &model().with_custom_layouts(vec!["spiral".to_owned()], Some("spiral".to_owned())),
+    )];
     trees.extend(messages().into_iter().map(notification));
 
     for locale in shipped_locales() {
@@ -314,11 +309,9 @@ fn every_text_reads_as_its_catalog_message_in_every_locale() {
 
 #[test]
 fn a_custom_layout_is_named_by_the_script_the_user_wrote() {
-    let tree = tray_menu(&model().with_custom_layouts(
-        vec!["spiral".to_owned()],
-        Some("spiral".to_owned()),
-        tessera_ui::extension::FeatureGate::Available,
-    ));
+    let tree = tray_menu(
+        &model().with_custom_layouts(vec!["spiral".to_owned()], Some("spiral".to_owned())),
+    );
     let text = node(&tree, "tray/menu/layout/custom:spiral")
         .text
         .as_ref()
@@ -339,11 +332,10 @@ fn tooltip_falls_back_to_the_product_name() {
     assert_eq!(tooltip_text(&tree, &Localizer::with_locale("en")), APP_NAME);
 }
 
-fn profiles(manual: Option<&str>, locked: bool) -> TrayProfiles {
+fn profiles(manual: Option<&str>) -> TrayProfiles {
     TrayProfiles {
         names: vec!["docked".into(), "evening".into()],
         manual: manual.map(str::to_owned),
-        locked,
     }
 }
 
@@ -352,7 +344,7 @@ fn profiles(manual: Option<&str>, locked: bool) -> TrayProfiles {
 #[test]
 fn the_profile_submenu_offers_automatic_and_each_profile_as_one_choice() {
     use tessera_ui::tray::TrayAction;
-    let tree = tray_menu(&model().with_profiles(Some(profiles(Some("evening"), false))));
+    let tree = tray_menu(&model().with_profiles(Some(profiles(Some("evening")))));
     let ids: Vec<String> = tree
         .root()
         .children
@@ -399,7 +391,7 @@ fn the_profile_submenu_offers_automatic_and_each_profile_as_one_choice() {
         submenu.children[1].text,
         Some(TextRef::verbatim("docked".to_owned()))
     );
-    let automatic = tray_menu(&model().with_profiles(Some(profiles(None, false))));
+    let automatic = tray_menu(&model().with_profiles(Some(profiles(None))));
     assert_eq!(
         node(&automatic, "tray/menu/profile").children[0].state,
         NodeState::Checked(true),
@@ -423,13 +415,44 @@ fn without_profiles_on_offer_the_menu_has_no_profile_submenu() {
 /// The core menu has no window-session submenu: an extension contributes it.
 #[test]
 fn the_core_menu_has_no_restore_session_submenu() {
-    use tessera_ui::extension::FeatureGate;
-    let tree =
-        tray_menu(&model().with_window_sessions(FeatureGate::Available, vec!["work".to_owned()]));
+    let tree = tray_menu(&model());
     assert!(
         !tree
             .nodes()
             .any(|node| node.id.to_string().contains("restore-session")),
         "no restore session submenu"
+    );
+}
+
+#[test]
+fn integration_band_tray_reports_the_reason_and_disables_layouts() {
+    let mut tray = model();
+    let mut ui = tessera_ui::view_model::UiModel::for_locale("en");
+    tessera_ui::preferences::capture::missing_integration(&mut ui.preferences);
+    let status = ui.preferences.debug.integration.unwrap().status().clone();
+    let reason = TextRef::new(status.reason());
+    tray.integration = Some(status);
+    let tree = tray_menu(&tray);
+    let root = &tree.root().id;
+    assert_eq!(
+        tree.get(&root.child("state")).unwrap().text.as_ref(),
+        Some(&reason)
+    );
+    assert!(!tree.get(&root.child("reevaluate")).unwrap().enabled);
+
+    for key in ["layout", "reevaluate"] {
+        let entry = tree.get(&root.child(key)).unwrap();
+        assert!(!entry.enabled);
+        assert_eq!(entry.disabled_reason.as_ref(), Some(&reason));
+    }
+    assert_eq!(
+        tree.get(&root.child("organize"))
+            .unwrap()
+            .text
+            .as_ref()
+            .unwrap()
+            .id
+            .as_str(),
+        "ui-integration-tray-install"
     );
 }

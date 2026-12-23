@@ -103,6 +103,8 @@ impl qobject::ShortcutsController {
             "drawn": drawn_of(&factory),
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
         });
+        // QML answers new data at once and can call back, for example when a recorder stops.
+        drop(controller);
         self.set_data(QString::from(data.to_string()));
     }
 

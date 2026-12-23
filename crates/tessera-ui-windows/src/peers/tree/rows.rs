@@ -123,21 +123,30 @@ impl Painter<'_, '_> {
 
     /// One option of a column of radios. The core emits a node per option, so each is a
     /// `RadioButton`: the options of a row share its `GroupName` (the row key of the id) and
-    /// checking one asks for `Toggle(true)`, which the core turns into the option's index. The
+    /// checking one sends `Toggle(true)` for a card or `Press` for a level. The
     /// lines under the option stand below it, in line with its label.
-    pub(super) fn radio(&self, node: &TreeNode) -> View {
+    pub(super) fn radio(&self, node: &TreeNode, checked: bool) -> View {
         let id = node.id.clone();
-        let button =
-            RadioButton::new()
-                .group_name(node.id.key("row").unwrap_or_default())
-                .is_checked(matches!(node.state, NodeState::Checked(true)))
-                .is_enabled(node.enabled)
-                .automation_name(self.spoken(node))
-                .automation_help_text(self.help(node))
-                .content(TextBlock::new().text(self.text(node)))
-                .on_checked(self.context.callback(move |_: Option<bool>| {
-                    Message::Control(id.clone(), Edit::Toggle(true))
-                }));
+        let edit = if node.kind == NodeKind::Chip {
+            Edit::Press
+        } else {
+            Edit::Toggle(true)
+        };
+        let button = RadioButton::new()
+            .group_name(node.id.key("row").unwrap_or_default())
+            .is_checked(checked)
+            .is_enabled(node.enabled)
+            .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node))
+            .content(TextBlock::new().text(self.text(node)))
+            .on_checked(
+                self.context
+                    .callback(move |_: Option<bool>| Message::Control(id.clone(), edit.clone())),
+            );
+        let button = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => button.element_ref(*reference),
+            _ => button,
+        };
         if node.children.is_empty() {
             return button.into();
         }
@@ -421,12 +430,14 @@ impl Painter<'_, '_> {
     /// A check box and a filter field stand alone: the row around them would repeat their
     /// own text as a title, and a row that ends in one draws it the same way.
     pub(super) fn standalone(&self, node: &TreeNode) -> Option<View> {
+        if let Some(checked) = exclusive_choice(node, self.levels.get()) {
+            return Some(self.radio(node, checked));
+        }
         match (node.kind, &node.look) {
             (NodeKind::Switch, Look::Checkbox | Look::CaptionedCheckbox) => {
                 Some(self.checkbox(node))
             }
             (NodeKind::TextField, _) => Some(self.filter(node)),
-            (NodeKind::Radio, _) => Some(self.radio(node)),
             // `.area-card select { width: 100% }`: the layout pop-up of an area card stands
             // alone under the caption, its name spoken but never drawn beside it.
             (NodeKind::Choice, _) if self.in_area_card.get() => Some(self.control(node)),

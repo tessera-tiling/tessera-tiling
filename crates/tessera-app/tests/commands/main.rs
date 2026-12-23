@@ -11,6 +11,8 @@ mod every_shortcut;
 mod extensions;
 mod minimize_effect;
 mod put_windows_back;
+mod random_sessions;
+mod relaunch_keeps_tiles;
 mod reload_projection;
 mod runtime_hud_controller;
 mod window_decorations;

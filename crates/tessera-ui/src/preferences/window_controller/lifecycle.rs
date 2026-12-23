@@ -25,6 +25,24 @@ impl WindowController {
         host.apply(WindowCommand::Present);
         if fresh || page.is_some() {
             self.show_current(host);
+            if page == Some(SectionId::About.id())
+                && let Some(current) = self.page()
+            {
+                let tree = current.tree();
+                let heading = tree.root().id.keyed("group", "warnings");
+                if tree.get(&heading).is_some_and(|node| {
+                    node.children.iter().any(|card| {
+                        card.children.iter().any(|row| {
+                            row.children.iter().any(|node| {
+                                node.kind == crate::toolkit::component::NodeKind::Button
+                            })
+                        })
+                    })
+                }) {
+                    self.focus = Some(heading.clone());
+                    host.apply(WindowCommand::Focus(heading));
+                }
+            }
         }
     }
 
@@ -113,7 +131,28 @@ impl WindowController {
         };
     }
 
+    pub(super) fn resolve_current(&self) -> bool {
+        if self.shell.permission_open() {
+            return false;
+        }
+        let wanted = self.shell.shown();
+        let Some(pages) = &self.pages else {
+            return false;
+        };
+        let offered = pages.resolve(wanted);
+        if offered == wanted {
+            return false;
+        }
+        self.shell.select(offered);
+        true
+    }
+
     pub(super) fn show_current(&mut self, host: &mut dyn WindowHost) {
+        self.resolve_current();
+        self.show_resolved(host);
+    }
+
+    pub(super) fn show_resolved(&mut self, host: &mut dyn WindowHost) {
         self.reopen_page();
         if self.shell.permission_open() {
             host.apply(WindowCommand::ShowPermissions);

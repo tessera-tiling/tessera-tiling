@@ -48,7 +48,7 @@ Window {
                 specs: probe.specs
                 drawn: ({})
                 model: ({ actions: {} })
-                cards: false
+                pageCards: false
                 dark: false
                 controller: null
 

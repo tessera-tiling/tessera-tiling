@@ -93,6 +93,7 @@ GridLayout {
                     spacing: Translation.values.spacingTight
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: card.title?.id ?? ""
                         Layout.fillWidth: true
                         text: Ui.text(card.title)
@@ -103,6 +104,7 @@ GridLayout {
                     }
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: card.status?.id ?? ""
                         Layout.fillWidth: true
                         text: Ui.text(card.status)

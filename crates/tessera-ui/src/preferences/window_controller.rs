@@ -237,6 +237,10 @@ impl WindowHost for Vec<WindowCommand> {
 /// Opens the page state of a section and speaks to the session the pages share:
 /// [`PageSet`](super::pages::page_set::PageSet) is the one implementation.
 pub trait PageOpener {
+    /// Resolve a navigation request against the current snapshot.
+    fn resolve(&self, wanted: SectionId) -> SectionId {
+        wanted
+    }
     fn snapshot(&self) -> Option<super::PreferencesModel> {
         None
     }
@@ -316,6 +320,7 @@ pub struct WindowController {
     dialogs: Option<DialogsState>,
     /// The copy the clipboard has not answered yet.
     copying: Option<Copying>,
+    pending_integration: Option<crate::IntegrationAction>,
     open_sequence: u64,
     pending_open: Option<PageOpenId>,
     pending_folder: Option<(FolderChoiceId, Option<NodeId>)>,
@@ -367,6 +372,7 @@ impl WindowController {
             left: Vec::new(),
             dialogs: None,
             copying: None,
+            pending_integration: None,
             open_sequence: 0,
             pending_open: None,
             pending_folder: None,

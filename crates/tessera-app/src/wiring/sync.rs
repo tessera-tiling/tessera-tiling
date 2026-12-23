@@ -8,8 +8,8 @@
 //! its files, the edits each entry includes and the generation seen of each
 //! machine. A conflict is one file under `<state>/sync/conflicts/`.
 
-use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -22,7 +22,8 @@ use tessera_config::{AppConfig, ConfigError, RawValue, check_session};
 use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder, SyncFolderError};
 use tessera_core::sync::merge::{Clock, Conflict, Entries, include, includes, merge_with_defaults};
 use tessera_core::sync::snapshot::{
-    FORMAT, FileDigest, Manifest, SHARED_FILE, SnapshotError, cap_of, next_generation,
+    FILE_CAP, FORMAT, FileDigest, Manifest, SHARED_FILE, SnapshotError, Snapshots, cap_of,
+    next_generation,
 };
 
 use super::App;
@@ -46,6 +47,7 @@ mod error;
 mod export;
 mod import;
 mod local;
+mod own;
 mod pane;
 use base::Base;
 pub use error::SyncError;
@@ -115,8 +117,11 @@ pub(super) struct SyncFollower {
     incomplete: BTreeMap<String, u32>,
     computers: BTreeMap<String, SyncComputer>,
     unreachable: bool,
-    /// The file that is not a session in the last snapshot imported of each machine.
+    /// The file that this machine left out of the last snapshot imported of each machine: it is
+    /// not a session, or the folder has no place for it.
     invalid: BTreeMap<String, String>,
+    /// The value here of each conflict, as the page or the command listed it last.
+    listed: RefCell<BTreeMap<String, Option<serde_json::Value>>>,
     last_error: Option<String>,
     /// The catalog id of `last_error` and the file it refused, for the preferences window.
     last_error_shown: Option<(tessera_i18n::Message, Option<String>)>,
@@ -178,7 +183,7 @@ fn read_json<T: for<'de> Deserialize<'de>>(file: &Path) -> Option<T> {
     serde_json::from_slice(&std::fs::read(file).ok()?).ok()
 }
 
-fn write_atomic(file: &Path, bytes: &[u8]) -> Result<(), SyncError> {
+pub(super) fn write_atomic(file: &Path, bytes: &[u8]) -> Result<(), SyncError> {
     use std::io::Write;
     let dir = file.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir).map_err(file_error(dir))?;
@@ -243,41 +248,6 @@ impl SyncLink {
         base
     }
 
-    /// What this machine recorded and the generation it published. A publish whose record
-    /// was lost used its generation already.
-    fn base(&self) -> Base {
-        let mut base = self.recorded();
-        let published = self
-            .folder
-            .as_ref()
-            .and_then(|folder| folder.read(&self.machine, MANIFEST_FILE).ok()?)
-            .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok());
-        if let Some(own) = published.filter(Manifest::generations_in_range) {
-            base.published = own.format == FORMAT;
-            include(
-                &mut base.seen,
-                &Clock::from([(self.machine.clone(), own.generation)]),
-            );
-            // An older version that ran here since then may have changed settings and published
-            // nothing.
-            let last = base.before_update.get(&self.machine);
-            if base.published && last == Some(&own.generation) {
-                let changed = Clock::from([(self.machine.clone(), own.generation + 1)]);
-                include(&mut base.before_update, &changed);
-                include(&mut base.seen, &changed);
-            }
-        }
-        // The user chose neither value of an open conflict, so the one here is an edit that no
-        // other computer replaces.
-        let now = next_generation(base.seen.values().copied());
-        for conflict in self.conflicts() {
-            base.edits
-                .entry(conflict.key)
-                .or_insert_with(|| Clock::from([(self.machine.clone(), now)]));
-        }
-        base
-    }
-
     /// Whether the chosen folder is absent or cannot be listed.
     fn is_out_of_reach(&self) -> bool {
         !self
@@ -296,12 +266,17 @@ impl SyncLink {
         write_atomic(&self.state.base_dir().join(BASE_FILE), &bytes)
     }
 
+    /// The conflicts, one for each key: a copy of a conflict file under another name is none.
     fn conflicts(&self) -> Vec<ConflictRecord> {
         let Ok(entries) = std::fs::read_dir(self.state.conflicts_dir()) else {
             return Vec::new();
         };
         let mut records: Vec<ConflictRecord> = entries
-            .filter_map(|entry| read_json(&entry.ok()?.path()))
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                read_json(&path)
+                    .filter(|record: &ConflictRecord| self.conflict_file(&record.key) == path)
+            })
             .collect();
         records.sort_by(|a, b| a.key.cmp(&b.key));
         records
@@ -357,6 +332,9 @@ impl App {
     /// Whether the follower runs: sync is on and Pro allows it. Without Pro
     /// the folder, base and conflicts stay as they are.
     fn following_sync(&self) -> bool {
+        if self.store.fault.is_some() {
+            return false;
+        }
         self.sync.active()
             && self
                 .require(crate::extensions::Feature::CONFIG_SYNC)
@@ -422,6 +400,7 @@ impl App {
     /// Syncs through `folder` from now on: checked, saved, then synced at once. The answer
     /// says what was saved; a failed first sync is the last sync error, like a failed poll.
     pub(crate) fn set_sync_folder(&mut self, folder: &Path) -> Result<(), SyncError> {
+        self.store.refuse_while_broken()?;
         let config_dir = self.store.path().parent().map(Path::to_path_buf);
         let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
         let state_dir = link.state.base_dir();
@@ -460,6 +439,7 @@ impl App {
 
     /// Polls and exports now; the next poll is a full interval away.
     pub(crate) fn sync_now(&mut self) -> Result<(), SyncError> {
+        self.store.refuse_while_broken()?;
         if !self.sync.active() {
             return Err(SyncError::Off);
         }
@@ -478,20 +458,37 @@ impl App {
         key: &str,
         take_remote: bool,
     ) -> Result<(), SyncError> {
+        self.store.refuse_while_broken()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let file = link.conflict_file(key);
         let record: ConflictRecord =
             read_json(&file).ok_or_else(|| SyncError::NoConflict(key.to_owned()))?;
         self.restore_lost()?;
-        if let Some(path) = self.local_sync_files()?.unread(key) {
-            return Err(SyncError::Unread(path.to_path_buf()));
+        self.sync
+            .link
+            .as_mut()
+            .ok_or(SyncError::Off)?
+            .leave_shared_id()?;
+        let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.recorded();
+        let here = self.local_sync_files(&base)?;
+        if let Some(error) = here.refusal(key) {
+            return Err(error);
+        }
+        if take_remote && is_synced_file(key) {
+            let local = here.text(key).map(serde_json::Value::from);
+            let listed = self.sync.listed.borrow().get(key).cloned();
+            if local != listed.unwrap_or_else(|| record.local.clone()) {
+                // The text in the file now was not listed when the user answered.
+                let path = self.synced_path(key).unwrap_or_default();
+                return Err(ConfigError::ChangedDuringSave { path }.into());
+            }
         }
         if take_remote {
             self.take_remote(&record)?;
         }
-        let here = self.local_sync_files()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();
+        let here = self.local_sync_files(&base)?;
         base.commit(&link.machine, &here, self.store.path(), self.store.saved())?;
         // The answer is an edit that includes the two values listed, so a machine that holds
         // another one keeps it and lists a conflict.
@@ -503,6 +500,7 @@ impl App {
             link.machine.clone(),
             next_generation(base.seen.values().copied()),
         );
+        base.unsure.remove(&record.key);
         base.edits.insert(record.key, answer);
         link.save_base(&base)?;
         std::fs::remove_file(&file).map_err(file_error(&file))?;
@@ -515,7 +513,9 @@ impl App {
     fn take_remote(&mut self, record: &ConflictRecord) -> Result<(), SyncError> {
         if is_synced_file(&record.key) {
             let text = record.remote.as_ref().and_then(serde_json::Value::as_str);
-            self.put_synced_file(&record.key, text)?;
+            if let Some(path) = self.put_synced_file(&record.key, text)? {
+                return Err(SyncError::NameTaken(path));
+            }
         } else {
             let value = record
                 .remote
@@ -532,34 +532,8 @@ impl App {
         self.reload_config()?;
         Ok(())
     }
-
-    /// What sync is doing, for `ReadSync`.
-    pub fn sync_report(&self) -> serde_json::Value {
-        let link = self.sync.link.as_ref();
-        let waiting: Vec<&String> = self
-            .sync
-            .incomplete
-            .iter()
-            .filter(|(_, polls)| **polls >= WAITING_AFTER)
-            .map(|(machine, _)| machine)
-            .collect();
-        serde_json::json!({
-            "enabled": self.sync.active(),
-            "folder": link.and_then(|link| link.settings.folder.as_ref()),
-            "system":crate::platform::sync_system(),
-            "machines": self.sync.computers.values().collect::<Vec<_>>(),
-            "label": link.map(|link| link.settings.machine_label.as_str()),
-            "machine": link.map(|link| link.machine.as_str()),
-            "seen": link.map(|link| link.recorded().seen),
-            "incomplete": self.sync.incomplete,
-            "waiting": waiting,
-            "conflicts": self.sync_conflicts().iter().filter_map(to_json).collect::<Vec<_>>(),
-            "last_error": self.sync.last_error,
-            "last_export": self.sync.last_export,
-            "last_import": self.sync.last_import,
-        })
-    }
 }
+mod report;
 
 #[cfg(test)]
 mod tests {

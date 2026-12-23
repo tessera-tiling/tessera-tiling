@@ -143,6 +143,18 @@ impl<P: Profile> PreferencesPage for LayoutsPageState<P> {
 }
 
 impl PreferencesPage for AreasPageState {
+    fn integration_started(&mut self) -> Vec<PageEffect> {
+        self.change.start_install(&self.model);
+        PreferencesPage::session_changed(self)
+    }
+    fn integration_finished(
+        &mut self,
+        action: crate::IntegrationAction,
+        result: &crate::IntegrationResult,
+    ) -> Vec<PageEffect> {
+        self.change.finish(action, result);
+        PreferencesPage::session_changed(self)
+    }
     fn section(&self) -> SectionId {
         SectionId::Session
     }
@@ -254,6 +266,10 @@ impl PreferencesPage for RulesPageState {
         self.move_rule_to(from, to)
     }
 
+    fn drop_onto(&self, node: &NodeId, onto: &NodeId) -> Option<(usize, usize)> {
+        Self::drop_onto(self, node, onto)
+    }
+
     fn order_hint(&self) -> Vec<Segment> {
         Self::order_hint(self)
     }
@@ -318,11 +334,7 @@ impl PreferencesPage for ShortcutsPageState {
     }
 
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
-        self.has_message(node).then(|| {
-            let mut effects = self.on_event(node, input);
-            effects.extend(self.dialog_request().cloned().map(PageEffect::Ask));
-            effects
-        })
+        self.has_message(node).then(|| self.on_event(node, input))
     }
 
     fn change_answered(

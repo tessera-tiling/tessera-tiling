@@ -11,6 +11,10 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Item {
+    readonly property string nodeId: modelData.id
+    readonly property bool placesItself: true
+    // What takes the focus that the core sends to the row.
+    readonly property Item focusTarget: sentence
     id: line
     required property var modelData
     required property int index
@@ -62,8 +66,9 @@ Item {
     readonly property string base: "rules-" + group + "-"
     objectName: base + "line-" + index
     Layout.fillWidth: true
-    // The row measures its content (47.25px); a wrapped sentence still grows it.
-    implicitHeight: grid.implicitHeight + 2 * pad
+    // The row measures its content (47.25px); a wrapped sentence still grows it. The drawn values
+    // arrive with the model; before that the row has no least height.
+    implicitHeight: Math.max(grid.implicitHeight + 2 * pad, drawn ? drawn.ruleRow.minHeight : 0)
     // The wide row is its 47.25px minimum with the content centred; the stacked row keeps its padding.
     readonly property real pad: compact ? Translation.values.spacingRowPadV : 0
 
@@ -125,6 +130,7 @@ Item {
             Accessible.ignored: true
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             id: pillLabel
             visible: pill.glyph === ""
             anchors.centerIn: parent
@@ -179,7 +185,6 @@ Item {
                     event.accepted = true;
                 }
             }
-            readonly property string nodeId: line.modelData.id
             opacity: ((line.copyGroup && line.copyGroup.dimmed) || line.modelData.dimmed) && line.drawn ? line.drawn.dimmedOpacity : 1.0
             Accessible.name: line.modelData.accessibleName || Ui.text(line.modelData) || line.ruleText
             readonly property string accessibleLabel: Accessible.name
@@ -226,6 +231,7 @@ Item {
                     }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: line.base + "place-" + line.index
                     visible: line.gripNode !== null
                     Layout.preferredWidth: Translation.measureOrdinalWidth
@@ -263,6 +269,7 @@ Item {
                     spacing: Translation.values.spacingTight
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "app-" + line.index
                         visible: line.appNode !== null
                         width: Math.min(implicitWidth, parent.width)
@@ -273,6 +280,7 @@ Item {
                     }
                     // What the rule reaches: the catalog text opens with the one " · ".
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "text-" + line.index
                         readonly property string said: Ui.text(line.conditionNode ?? line.beforeNode)
                         visible: said !== ""
@@ -283,6 +291,7 @@ Item {
                         Accessible.ignored: true
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "pattern-" + line.index
                         visible: line.patternNode !== null
                         width: Math.min(implicitWidth, parent.width)
@@ -292,6 +301,7 @@ Item {
                         Accessible.ignored: true
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "after-" + line.index
                         visible: line.afterNode !== null
                         color: Ui.mutedText
@@ -308,6 +318,7 @@ Item {
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         visible: line.arrowNode !== null
                         text: Ui.text(line.arrowNode)
                         Accessible.ignored: true
@@ -321,8 +332,9 @@ Item {
                     }
                     // Why a move of the rule is off: its button says it to a reader.
                     Repeater {
-                        model: ["first", "last"]
+                        model: ["only", "first", "last"]
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             required property string modelData
                             objectName: line.base + modelData + "-" + line.index
                             visible: text !== ""

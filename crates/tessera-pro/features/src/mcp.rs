@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The embedded MCP control port: the daemon-side job bridge and the listener thread.
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub mod listener;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod port;
 
 use std::pin::Pin;
@@ -19,18 +19,16 @@ use tessera_mcp::port::{ControlPort, SessionChangeTopic};
 use tessera_mcp::tools::ToolSpec;
 use tokio::sync::{broadcast, oneshot};
 
-/// The MCP listener of one session: a Unix socket, woken through `waker`.
-#[cfg(unix)]
+/// The MCP listener of one session: a local endpoint, woken through `waker`.
+#[cfg(any(unix, windows))]
 pub fn listener(waker: Result<LoopWaker, WakeUnavailable>) -> Box<dyn McpListenerPort> {
     Box::new(port::McpPort::new(waker))
 }
 
-/// Without Unix sockets there is no listener: the core's one, unsupported on this platform.
-#[cfg(not(unix))]
+/// Without local IPC there is no listener: the core's one, unsupported on this platform.
+#[cfg(not(any(unix, windows)))]
 pub fn listener(_waker: Result<LoopWaker, WakeUnavailable>) -> Box<dyn McpListenerPort> {
-    Box::new(tessera_app::NoMcpListener::new(
-        tessera_app::McpUnavailable::Platform,
-    ))
+    Box::new(tessera_app::NoMcpListener::new())
 }
 
 /// Names the per-user runtime directory where the MCP socket lives, once per
@@ -98,8 +96,31 @@ impl ControlPort for McpBridge {
         request: Request,
         deadline: Duration,
     ) -> Pin<Box<dyn Future<Output = Response> + Send>> {
+        self.enqueue(request, deadline, None)
+    }
+    fn call_numbered(
+        &self,
+        _tool: &'static ToolSpec,
+        request: Request,
+        deadline: Duration,
+        number: u64,
+    ) -> Pin<Box<dyn Future<Output = Response> + Send>> {
+        self.enqueue(request, deadline, Some(number))
+    }
+    fn subscribe_events(&self) -> Option<broadcast::Receiver<SessionChangeTopic>> {
+        Some(self.events.subscribe())
+    }
+}
+impl McpBridge {
+    fn enqueue(
+        &self,
+        request: Request,
+        deadline: Duration,
+        number: Option<u64>,
+    ) -> Pin<Box<dyn Future<Output = Response> + Send>> {
         let (reply, receiver) = oneshot::channel();
         let queued = (self.submit)(ControlJob {
+            number,
             request,
             deadline,
             reply,
@@ -119,14 +140,9 @@ impl ControlPort for McpBridge {
             }
         })
     }
-
-    fn subscribe_events(&self) -> Option<broadcast::Receiver<SessionChangeTopic>> {
-        Some(self.events.subscribe())
-    }
 }
 
-/// The bridge serves only the Unix listener, and only Unix has a wake channel.
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod tests {
     use tessera_mcp::port::{ControlPort, SessionChangeTopic};
 

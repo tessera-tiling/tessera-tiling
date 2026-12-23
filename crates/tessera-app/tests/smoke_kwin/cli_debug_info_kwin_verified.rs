@@ -24,6 +24,7 @@ fn debug_info_under_kwin_wayland_reports_the_kwin_backend_as_verified() {
         .env("HOME", home.path())
         .env("XDG_CONFIG_HOME", home.path().join("config"))
         .env("XDG_DATA_HOME", home.path().join("data"))
+        .env("XDG_STATE_HOME", home.path().join("state"))
         .env("WAYLAND_DISPLAY", &wayland)
         .env("TESSERA_LANG", "en")
         .env_remove("RUST_LOG")

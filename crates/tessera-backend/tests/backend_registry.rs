@@ -147,7 +147,7 @@ fn a_script_that_never_connected_leaves_a_session_that_waits_and_reselects_when_
     });
     assert!(registry.select(None).is_err(), "the script is not there");
     let session = registry
-        .select_awaiting_connection()
+        .select_unreachable()
         .expect("the daemon stays up without the script");
     assert!(
         session.capabilities().operations().is_empty(),
@@ -162,30 +162,35 @@ fn a_script_that_never_connected_leaves_a_session_that_waits_and_reselects_when_
 }
 
 #[test]
-fn only_an_absent_compositor_script_keeps_the_daemon_waiting() {
+fn both_integrations_keep_the_daemon_waiting() {
     use tessera_backend::IntegrationKind::{CompositorScript, ShellExtension};
-    for reason in [
-        UnavailableReason::IntegrationAbsent {
-            kind: ShellExtension,
-        },
-        UnavailableReason::IntegrationIncompatible {
-            kind: CompositorScript,
-            detail: "old".into(),
-        },
-        UnavailableReason::PeerUnverified {
-            kind: CompositorScript,
-            detail: "who".into(),
-        },
-        UnavailableReason::DisplayConnectionFailed,
-    ] {
-        assert!(!reason.awaits_connection(), "{reason:?}");
-        assert!(
-            script_registry(reason.clone())
-                .select_awaiting_connection()
-                .is_err(),
-            "{reason:?} must still end the daemon"
-        );
+    for kind in [CompositorScript, ShellExtension] {
+        for reason in [
+            UnavailableReason::IntegrationAbsent { kind },
+            UnavailableReason::IntegrationIncompatible {
+                kind,
+                detail: "old".into(),
+            },
+            UnavailableReason::PeerUnverified {
+                kind,
+                detail: "who".into(),
+            },
+            UnavailableReason::PeerRefused {
+                kind,
+                detail: "no".into(),
+            },
+        ] {
+            assert!(
+                script_registry(reason.clone()).select_unreachable().is_ok(),
+                "{reason:?}"
+            );
+        }
     }
+    assert!(
+        script_registry(UnavailableReason::WindowManagerCheckAbsent)
+            .select_unreachable()
+            .is_err()
+    );
 }
 
 #[test]
@@ -520,8 +525,8 @@ fn facet_support_round_trips_and_formats() {
         BackendOperation::OutputEnumerate.as_str(),
         "output_enumerate"
     );
-    assert!(BackendOperation::WindowMove.is_required_for_tiling());
-    assert!(!BackendOperation::GlobalHotkeyRegister.is_required_for_tiling());
+    assert!(BackendOperation::TILING_REQUIRED.contains(&BackendOperation::WindowMove));
+    assert!(!BackendOperation::TILING_REQUIRED.contains(&BackendOperation::GlobalHotkeyRegister));
     assert_eq!(
         OperationSet::from_slice(&BackendOperation::TILING_REQUIRED),
         OperationSet::empty()

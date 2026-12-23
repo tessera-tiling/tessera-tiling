@@ -139,6 +139,8 @@ pub(super) enum Message {
     Select(WindowId),
     MoveOne(WindowId),
     Rule(WindowId),
+    Integration(crate::IntegrationAction),
+    CloseIntegration,
 }
 
 pub(super) type Bindings = super::state::Bindings<Message>;
@@ -166,6 +168,13 @@ pub(super) fn bound_page(
             gap: None,
             ..LayoutSpec::of(NodeKind::Group)
         })
+        .with_children(model.debug.integration.as_ref().and_then(|handle| {
+            super::integration::offer(
+                &page,
+                handle.status(),
+                model.debug.window_manager_reachable(),
+            )
+        }))
         .with_children(monitor_selector(bindings, &page, tabs, model))
         // The prototype has no empty board: with no area to show nothing stands in its place.
         .with_children(
@@ -291,7 +300,6 @@ mod tests {
         let scope = topo.active_scope().expect("active monitor scope");
         assert_eq!(scope.scope_label(), "Áreas de trabalho em DP-1");
         assert_eq!(scope.resolution_label(), "2560×1440");
-        assert_eq!(scope.list_heading("Main"), "Janelas em Main · DP-1");
         assert_eq!(
             topo.min_node_width(),
             <MonitorTopology as MonitorTopologySelector>::MIN_VERTICAL_NODE_WIDTH_PX

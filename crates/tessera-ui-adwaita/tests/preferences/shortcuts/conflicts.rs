@@ -106,7 +106,7 @@ fn the_notices_card_counts_the_conflicts_with_see_in_shortcuts_beside_the_count(
                 assert_eq!(en("ui-section-debug-problems"), "Issues");
                 let count = support::find_widget(&page, &|w| {
                     w.downcast_ref::<gtk4::Label>()
-                        .is_some_and(|l| l.text() == count_text("ui-debug-conflicts-count"))
+                        .is_some_and(|l| l.text() == count_text("hud-problem-keys"))
                 })
                 .unwrap_or_else(|| panic!("{style} {width}: the card counts two conflicts"));
                 let see: gtk4::Button = support::named(&page, &support::open_shortcuts_node());

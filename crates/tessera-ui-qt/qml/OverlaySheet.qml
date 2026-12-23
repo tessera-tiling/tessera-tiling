@@ -72,6 +72,7 @@ QQC2.Dialog {
         spacing: Translation.values.spacingRelated
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.margins: Translation.values.spacingRelated
             Layout.fillWidth: true
             text: sheet.title
@@ -85,6 +86,7 @@ QQC2.Dialog {
 
                 Layout.margins: Translation.values.spacingRelated
                 objectName: modelData.id
+                enabled: modelData.enabled !== false
                 text: modelData.text
                 // The core's `Clear` on the sheet's close button is a dismiss `×`; Breeze draws
                 // `edit-clear` (the symbol `Ui.symbol` gives it, for a search field) as `⌫`.

@@ -4,18 +4,24 @@
 use super::values::{Delta, Setting, same_target, settings_of};
 use super::*;
 use crate::preferences::{ArrangementChoice, PreferencesChange as C, PreferencesModel as Model};
-use crate::toolkit::component::NodeKind;
+use crate::toolkit::component::{NodeKind, TextArg};
 use tessera_i18n::ids::*;
+
+mod workspaces;
 
 struct Step {
     page: SectionId,
+    /// The area in use when the change was made.
+    area: u32,
     focus: Option<NodeId>,
     edits: Vec<Delta>,
     restored: bool,
 }
 struct Pending {
+    sent: C,
     id: TimerId,
     page: SectionId,
+    area: u32,
     focus: Option<NodeId>,
     before: Vec<(Setting, C)>,
 }
@@ -33,7 +39,9 @@ pub(super) struct History {
     pub(super) join: Option<TimerId>,
     batch: Option<Batch>,
     /// The undos the session could not write, each still a step.
-    retry: Vec<C>,
+    retry: Vec<workspaces::Retry>,
+    identities: std::collections::BTreeMap<u32, u64>,
+    pub(super) preview_area: Option<u32>,
     pub(super) preview: Vec<Delta>,
     button: Option<NodeId>,
 }
@@ -54,14 +62,17 @@ impl WindowController {
     }
     pub(super) fn capture(&mut self, id: TimerId, c: &C) {
         let Some(m) = self.snapshot() else { return };
+        self.history.follow(&m);
         let before = settings_of(c, &m)
             .into_iter()
             .filter_map(|key| Some((key.clone(), key.value_of(&m)?)))
             .collect::<Vec<_>>();
         if !before.is_empty() {
             self.history.pending.push(Pending {
+                sent: c.clone(),
                 id,
                 page: self.shown(),
+                area: m.active_workspace,
                 focus: self.editing.clone(),
                 before,
             });
@@ -71,13 +82,27 @@ impl WindowController {
         let Some(at) = self.history.pending.iter().position(|p| p.id == id) else {
             return;
         };
+        let Some(model) = self.snapshot() else {
+            self.history.pending.remove(at);
+            return;
+        };
+        self.history.follow(&model);
         let pending = self.history.pending.remove(at);
-        self.history.retry.retain(|undo| !same_target(undo, c));
-        let Some(model) = self.snapshot() else { return };
+        self.history
+            .retry
+            .retain(|undo| !same_target(&undo.original, c));
+        let original = c;
+        let c = &pending.sent;
         let mut edits: Vec<_> = pending
             .before
             .into_iter()
             .filter_map(|(key, before)| {
+                if key.is_of_the_area_in_use()
+                    && model.per_workspace_layouts
+                    && pending.area != model.active_workspace
+                {
+                    return None;
+                }
                 let after = key.value_of(&model)?;
                 // The echoed snapshot can already include a later writer's value.
                 if std::mem::discriminant(c) == std::mem::discriminant(&after) && c != &after {
@@ -116,13 +141,29 @@ impl WindowController {
                     waiting.after.clone_from(&edit.after);
                 }
             }
+            if batch.current.is_none() && !ok {
+                // A rejected request can still be offered by the failure banner.
+                self.history.retry.push(workspaces::Retry {
+                    original: original.clone(),
+                    target: None,
+                });
+            }
             if let Some(delta) = batch.current.take() {
-                if !ok {
-                    batch.failed.push(delta);
+                // Arranging windows can fail after the inverse was saved.
+                let saved_undo = batch.undo
+                    && !Self::needs_other_area(&model, pending.area, std::iter::once(&delta))
+                    && delta.key.value_of(&model).as_ref() == Some(c);
+                if !ok && !saved_undo {
                     if batch.undo {
-                        self.history.retry.push(c.clone());
+                        self.history.retry.push(workspaces::Retry {
+                            original: original.clone(),
+                            target: Some((pending.area, delta.key.clone())),
+                        });
                     }
-                } else if !batch.undo {
+                    batch.failed.push(delta);
+                }
+                // A value that was saved before the failure is part of the restore.
+                if !batch.undo {
                     for edit in edits.drain(..) {
                         if let Some(previous) =
                             batch.step.edits.iter_mut().find(|e| e.key == edit.key)
@@ -139,11 +180,13 @@ impl WindowController {
             self.advance(host);
             return;
         }
-        if !ok || edits.is_empty() {
+        // A change that failed after it was saved is a step too: the values say what it left.
+        if edits.is_empty() {
             return;
         }
         let mut step = Step {
             page: pending.page,
+            area: pending.area,
             focus: pending.focus,
             edits,
             restored: false,
@@ -151,6 +194,7 @@ impl WindowController {
         if self.history.join.is_some()
             && self.history.steps.last().is_some_and(|top| {
                 !top.restored
+                    && top.area == step.area
                     && top
                         .edits
                         .first()
@@ -171,9 +215,11 @@ impl WindowController {
         }
         self.history.join = None;
         if step.edits.is_empty() {
-            self.notices
-                .borrow_mut()
-                .say(Level::Info, TextRef::new(UI_FEEDBACK_RETRY_SAVED));
+            if ok {
+                self.notices
+                    .borrow_mut()
+                    .say(Level::Info, TextRef::new(UI_FEEDBACK_RETRY_SAVED));
+            }
             return;
         }
         let next = self.next_timer();
@@ -215,6 +261,11 @@ impl WindowController {
                 .toast()
                 .and_then(|t| t.children.first().map(|b| b.id.clone()));
             self.history.button = button;
+        } else {
+            // The failure shows in the band; the notice before it would undo another change.
+            self.toast = None;
+            self.notices.borrow_mut().expire();
+            host.apply(WindowCommand::HideToast);
         }
         self.history.steps.push(step);
     }
@@ -292,6 +343,7 @@ impl WindowController {
     }
     fn undo_step(&mut self, host: &mut dyn WindowHost) {
         let Some(model) = self.snapshot() else { return };
+        self.history.follow(&model);
         if model.pending_reload {
             self.notices
                 .borrow_mut()
@@ -299,6 +351,20 @@ impl WindowController {
             return;
         }
         while let Some(step) = self.history.steps.pop() {
+            if self.history.unknown(&model, &step.edits) {
+                self.history.steps.push(step);
+                self.notices
+                    .borrow_mut()
+                    .say(Level::Info, TextRef::new(UI_SETTING_STALE));
+                return;
+            }
+            // Keep a mixed step intact until its area is visible.
+            if Self::needs_other_area(&model, step.area, step.edits.iter()) {
+                if self.defer_undo(step, &model) {
+                    return;
+                }
+                continue;
+            }
             let mut queue: VecDeque<_> = step
                 .edits
                 .iter()
@@ -346,9 +412,17 @@ impl WindowController {
             .say(Level::Info, TextRef::new(UI_SETTING_EMPTY));
     }
     pub(super) fn begin_restore(&mut self, host: &mut dyn WindowHost) {
+        let Some(model) = self.snapshot() else { return };
+        self.history.follow(&model);
+        let area = self
+            .history
+            .preview_area
+            .take()
+            .unwrap_or(model.active_workspace);
         self.history.join = None;
         let step = Step {
             page: self.shown(),
+            area,
             focus: None,
             edits: vec![],
             restored: true,
@@ -367,16 +441,36 @@ impl WindowController {
     }
     fn advance(&mut self, host: &mut dyn WindowHost) {
         let Some(model) = self.snapshot() else { return };
+        self.history.follow(&model);
         let Some(mut batch) = self.history.batch.take() else {
             return;
         };
-        if model.pending_reload {
-            if batch.undo || !batch.step.edits.is_empty() {
+        if model.pending_reload
+            || self.history.unknown(&model, batch.queue.make_contiguous())
+            || (!batch.undo && Self::needs_other_area(&model, batch.step.area, batch.queue.iter()))
+        {
+            if batch.undo {
+                batch.step.edits = batch.failed;
+                batch.step.edits.extend(batch.queue);
+            }
+            if !batch.step.edits.is_empty() {
                 self.history.steps.push(batch.step);
             }
             self.notices
                 .borrow_mut()
                 .say(Level::Info, TextRef::new(UI_SETTING_STALE));
+            return;
+        }
+        // Each answer can bring a new workspace. Never replay completed writes.
+        if batch.undo && Self::needs_other_area(&model, batch.step.area, batch.queue.iter()) {
+            batch.step.edits = batch.failed;
+            batch.step.edits.extend(batch.queue);
+            if !self.defer_undo(batch.step, &model) {
+                // This press already sent a write. Leave older steps for the next Undo.
+                self.notices
+                    .borrow_mut()
+                    .say(Level::Info, TextRef::new(UI_SETTING_STALE));
+            }
             return;
         }
         while let Some(delta) = batch.queue.pop_front() {
@@ -417,7 +511,7 @@ impl WindowController {
         } else if !batch.failed.is_empty() {
             step.edits = batch.failed;
             self.history.steps.push(step);
-        } else {
+        } else if !step.edits.is_empty() {
             let away = if step.page == self.shown() {
                 String::new()
             } else {
@@ -446,31 +540,9 @@ impl WindowController {
                         )
                     })
             {
+                self.focus = Some(focus.clone());
                 host.apply(WindowCommand::Focus(focus));
             }
-        }
-    }
-    pub(super) fn retry_history(&mut self, change: C, host: &mut dyn WindowHost) {
-        let undo = self
-            .history
-            .retry
-            .iter()
-            .any(|undo| same_target(undo, &change));
-        let step = self.snapshot().filter(|_| undo).and_then(|model| {
-            let asks = |delta: &Delta| {
-                let inverse = delta.inverse(&model);
-                inverse.is_some_and(|inverse| same_target(&inverse, &change))
-            };
-            let steps = &self.history.steps;
-            steps.iter().rposition(|step| step.edits.iter().any(asks))
-        });
-        if let Some(at) = step.filter(|_| self.available()) {
-            let step = self.history.steps.remove(at);
-            self.history.steps.push(step);
-            self.history.join = None;
-            self.undo_step(host);
-        } else {
-            self.dispatch(WindowInput::Submit(change), host);
         }
     }
     pub(super) fn hold_window_toast(
@@ -491,3 +563,6 @@ impl WindowController {
         }
     }
 }
+
+#[cfg(test)]
+mod rare_undo;

@@ -19,6 +19,9 @@ Window {
     // Whether the desktop asks for less motion: `hud.rs` reads it at each announcement. The
     // timeline of the core moves the card, this window never does.
     property bool lessMotion: Translation.lessMotion
+    // Whether the desktop asks for more contrast, read by `hud.rs` in the same way. Qt before 6.10
+    // has no such hint and says no.
+    property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1 // Qt.HighContrast
     // Where the core puts the card: the window's offset from the top-left corner of the screen
     // it appears on, set by `hud.rs` for each announcement (the layer-shell overlay reads it,
     // `HudLayer.qml`), and the index of that screen in `screenRects`.
@@ -46,6 +49,9 @@ Window {
         shown = JSON.parse(content);
         card.layoutNow();
         visible = true;
+        const speech = shown.summary || shown.message;
+        if (speech)
+            card.Accessible.announce(speech, Accessible.Polite);
         hideTimer.interval = milliseconds;
         hideTimer.restart();
     }

@@ -89,9 +89,7 @@ impl IntegrationProvider for FakeIntegration {
         match confirmed.action() {
             IntegrationAction::Install => {
                 *self.state.lock().unwrap() = IntegrationState::Installed;
-                Ok(IntegrationOutcome::Installed {
-                    enable_failure: None,
-                })
+                Ok(IntegrationOutcome::NextLogin)
             }
             IntegrationAction::Remove => {
                 *self.state.lock().unwrap() = IntegrationState::Absent;
@@ -414,5 +412,52 @@ impl ToolkitFactory for RecordingFactory {
         search_popup => Search,
         text_field => Control,
         separator => Control,
+    }
+}
+
+/// Evidence for one direction of a keyboard walk: a return to navigation counts only after focus
+/// entered the open page.
+#[derive(Default)]
+pub struct PageVisit {
+    entered: bool,
+}
+
+impl PageVisit {
+    /// Record whether the newly focused element belongs to the page content.
+    pub fn observe(&mut self, in_page: bool) {
+        self.entered |= in_page;
+    }
+
+    /// Did this pass reach at least one page descendant?
+    #[must_use]
+    pub fn entered(&self) -> bool {
+        self.entered
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PageVisit;
+
+    #[test]
+    fn a_page_without_a_stop_fails_even_when_search_and_footer_receive_focus() {
+        let mut visit = PageVisit::default();
+        assert!(!visit.entered());
+        for in_page in [false, false] {
+            visit.observe(in_page);
+        }
+        assert!(!visit.entered());
+    }
+
+    #[test]
+    fn only_the_direction_that_reached_page_content_passes() {
+        let mut forward = PageVisit::default();
+        for in_page in [false, true, false] {
+            forward.observe(in_page);
+        }
+        assert!(forward.entered());
+        let mut reverse = PageVisit::default();
+        reverse.observe(false);
+        assert!(!reverse.entered());
     }
 }

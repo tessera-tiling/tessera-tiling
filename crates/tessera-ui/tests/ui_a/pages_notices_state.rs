@@ -12,7 +12,9 @@ use tessera_ui::preferences::pages::notices::state::{NoticesRequest, NoticesStat
 use tessera_ui::preferences::pages::notices::{
     TOAST_ACTION_LIFETIME, TOAST_LIFETIME, lifetime, toast,
 };
-use tessera_ui::preferences::{ChangeFailure, PreferencesChange, RuleSource, SessionTerms};
+use tessera_ui::preferences::{
+    ChangeFailure, PreferencesChange, RuleSource, SessionTerms, ShortcutAction,
+};
 use tessera_ui::toolkit::component::{Level, TextArg, TextRef, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 
@@ -57,6 +59,21 @@ fn saved(notices: &mut NoticesState, change: &PreferencesChange) {
 
 fn fail(notices: &mut NoticesState, change: &PreferencesChange, failure: ChangeFailure) {
     notices.record(change, &Err(failure), SessionTerms::default());
+}
+
+/// The session kept these edits and only the write failed.
+fn blocked_settings() -> tessera_ui::preferences::PreferencesModel {
+    let mut model = tessera_ui::preferences::PreferencesModel::new(&Localizer::with_locale("en"));
+    model.general.hud.duration_ms = 3000;
+    model.main_pane_count = 2;
+    model.debug.last_write_failure = Some("disk full".into());
+    model
+}
+
+fn fail_kept_hud(notices: &mut NoticesState) {
+    fail(notices, &hud(), not_saved("disk full"));
+    let model = blocked_settings();
+    notices.follow(&model, &model);
 }
 
 fn not_saved(message: &str) -> ChangeFailure {
@@ -284,7 +301,7 @@ fn the_band_sits_in_the_page_head_under_the_description() {
     let mut notices = state();
     assert_eq!(with_band(&plain, &notices), plain, "no failure, no band");
 
-    fail(&mut notices, &hud(), not_saved("disk full"));
+    fail_kept_hud(&mut notices);
     let banded = with_band(&plain, &notices);
     let head = page_head_id(&page);
     let ids: Vec<&NodeId> = banded
@@ -299,7 +316,7 @@ fn the_band_sits_in_the_page_head_under_the_description() {
     assert_eq!(ids, [&title, &page_head_line(&page), &band]);
     assert_eq!(
         notices.on_event(&band.child("action"), Edit::Press),
-        Some(NoticesRequest::Resend(vec![hud()]))
+        Some(NoticesRequest::Resend(vec![PreferencesChange::SaveNow]))
     );
 }
 
@@ -337,14 +354,14 @@ fn the_page_stands_a_banner_gap_under_the_band() {
 fn a_session_only_edit_keeps_the_failure_and_its_retry_and_an_edit_of_the_same_control_clears_them()
 {
     let mut notices = state();
-    fail(&mut notices, &hud(), not_saved("disk full"));
+    fail_kept_hud(&mut notices);
 
     saved(&mut notices, &PreferencesChange::OpenCustomLayoutsFolder);
     saved(&mut notices, &panes());
     assert_eq!(band_lines(&notices).len(), 2);
     assert_eq!(
         notices.on_event(&action(), Edit::Press),
-        Some(NoticesRequest::Resend(vec![hud()]))
+        Some(NoticesRequest::Resend(vec![PreferencesChange::SaveNow]))
     );
 
     saved(&mut notices, &hud());
@@ -408,11 +425,11 @@ fn a_refusal_that_waits_on_a_permission_changes_the_action_and_asks_to_open_the_
     assert_eq!(notices.announcement(), None);
 
     // A write failure makes the retry useful again: the permission is not the only obstacle.
-    fail(&mut notices, &hud(), not_saved("disk full"));
+    fail_kept_hud(&mut notices);
     assert_eq!(band_action(&notices).as_deref(), Some("ui-feedback-retry"));
     assert_eq!(
         notices.on_event(&action(), Edit::Press),
-        Some(NoticesRequest::Resend(vec![hud()]))
+        Some(NoticesRequest::Resend(vec![PreferencesChange::SaveNow]))
     );
 
     // A window without the permissions page keeps the retry.
@@ -461,11 +478,15 @@ fn another_node_or_another_input_changes_nothing() {
 #[test]
 fn a_resend_that_saves_or_fails_is_announced_until_the_next_record() {
     let mut notices = state();
-    fail(&mut notices, &hud(), not_saved("disk full"));
+    fail_kept_hud(&mut notices);
     assert_eq!(id_of(notices.announcement()), None);
 
     assert!(notices.on_event(&action(), Edit::Press).is_some());
-    fail(&mut notices, &hud(), not_saved("disk full"));
+    fail(
+        &mut notices,
+        &PreferencesChange::SaveNow,
+        not_saved("disk full"),
+    );
     assert_eq!(
         id_of(notices.announcement()),
         Some("ui-feedback-retry-failed")
@@ -475,13 +496,13 @@ fn a_resend_that_saves_or_fails_is_announced_until_the_next_record() {
     assert_eq!(id_of(notices.announcement()), None);
 
     assert!(notices.on_event(&action(), Edit::Press).is_some());
-    saved(&mut notices, &hud());
+    saved(&mut notices, &PreferencesChange::SaveNow);
     assert_eq!(
         id_of(notices.announcement()),
         Some("ui-feedback-retry-saved")
     );
 
-    saved(&mut notices, &hud());
+    saved(&mut notices, &PreferencesChange::SaveNow);
     assert_eq!(id_of(notices.announcement()), None);
 }
 
@@ -497,13 +518,13 @@ fn a_record_of_another_change_after_a_resend_is_not_the_retry() {
 #[test]
 fn a_record_of_another_change_between_the_resend_and_its_result_keeps_the_retry() {
     let mut notices = state();
-    fail(&mut notices, &hud(), not_saved("disk full"));
+    fail_kept_hud(&mut notices);
     assert!(notices.on_event(&action(), Edit::Press).is_some());
 
     saved(&mut notices, &panes());
     assert_eq!(id_of(notices.announcement()), None);
 
-    saved(&mut notices, &hud());
+    saved(&mut notices, &PreferencesChange::SaveNow);
     assert_eq!(
         id_of(notices.announcement()),
         Some("ui-feedback-retry-saved")
@@ -649,4 +670,495 @@ fn every_state_text_is_in_every_shipped_catalog() {
             );
         }
     }
+}
+
+#[test]
+fn checking_once_preserves_the_failed_new_version_switch_for_retry() {
+    let mut notices = state();
+    let choice = PreferencesChange::SetNotifyNewVersion(true);
+    fail(&mut notices, &choice, not_saved("disk full"));
+    saved(&mut notices, &PreferencesChange::CheckNewVersion);
+    assert_eq!(band_action(&notices).as_deref(), Some("ui-feedback-retry"));
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![choice]))
+    );
+}
+#[test]
+fn the_failure_band_is_the_only_live_notice_for_a_refused_write() {
+    use tessera_ui::toolkit::component::Live;
+    let mut notices = state();
+    for reason in ["Disk full", "Volume read only"] {
+        fail(&mut notices, &panes(), not_saved(reason));
+        assert_eq!(notices.band().unwrap().live, Some(Live::Assertive));
+        assert_eq!(notices.toast().unwrap().live, None);
+    }
+    notices.say(Level::Failure, TextRef::verbatim("A separate failure"));
+    assert_eq!(notices.toast().unwrap().live, Some(Live::Polite));
+}
+
+/// The page of `section` with the bands of `notices`, for a model with these faults.
+fn banded(
+    notices: &mut NoticesState,
+    stopped: bool,
+    broken: bool,
+) -> tessera_ui::toolkit::component::Tree {
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::preferences::pages::{notices::with_band, shell::headed};
+    use tessera_ui::preferences::{ConfigurationFault, PreferencesModel};
+    use tessera_ui::toolkit::component::{NodeKind, Tree};
+
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.stopped = stopped;
+    model.configuration_fault = broken.then(|| ConfigurationFault {
+        title: "Line 14".to_owned(),
+        code: None,
+        reason: "Invalid input".to_owned(),
+    });
+    notices.follow_configuration(&model);
+    let page = content().keyed("page", SectionId::Application.id());
+    let page = TreeNode::new(page, NodeKind::Group);
+    let plain = Tree::new(headed(page, SectionId::Application, &model, None)).unwrap();
+    with_band(&plain, notices)
+}
+
+fn bands(tree: &tessera_ui::toolkit::component::Tree) -> Vec<&TreeNode> {
+    use tessera_ui::toolkit::component::NodeKind;
+    tree.nodes()
+        .filter(|node| node.kind == NodeKind::Banner)
+        .collect()
+}
+
+/// Settings can still be changed while Tessera is stopped, so a refused save keeps its band and
+/// its retry, under the band that restarts Tessera.
+#[test]
+fn a_failed_save_stands_under_the_band_of_the_stop() {
+    let mut notices = state();
+    fail_kept_hud(&mut notices);
+    let tree = banded(&mut notices, true, false);
+    let shown = bands(&tree);
+    let keys: Vec<_> = shown.iter().map(|band| band.id.key("banner")).collect();
+    assert_eq!(keys, [Some("stopped"), Some("save-failed")]);
+    let presses = shown.iter().map(|band| {
+        let button = band.children.last().unwrap();
+        assert!(button.enabled);
+        notices.on_event(&button.id, Edit::Press)
+    });
+    let presses: Vec<_> = presses.collect();
+    assert_eq!(
+        presses,
+        [PreferencesChange::Relaunch, PreferencesChange::SaveNow]
+            .map(|change| Some(NoticesRequest::Resend(vec![change])))
+    );
+}
+
+#[test]
+fn concurrent_failures_show_each_line_and_action_once() {
+    use tessera_ui::toolkit::component::NodeKind;
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    let tree = banded(&mut notices, true, true);
+    let shown = bands(&tree);
+    assert_eq!(shown.len(), 3);
+    let words = Localizer::with_locale("en");
+    let mut seen = std::collections::BTreeSet::new();
+    for (band, actions) in shown
+        .iter()
+        .zip([&["action"][..], &["action", "retry"], &["action"]])
+    {
+        let [copy, buttons @ ..] = band.children.as_slice() else {
+            panic!("missing notice content")
+        };
+        assert_eq!(copy.kind, NodeKind::Group);
+        assert_eq!(buttons.len(), actions.len());
+        for (button, action) in buttons.iter().zip(actions) {
+            assert_eq!(button.kind, NodeKind::Button);
+            assert_eq!(button.id, band.id.child(action));
+        }
+        for line in &copy.children {
+            let text = line.text.as_ref().unwrap().resolve(&words);
+            assert!(seen.insert(text.clone()), "duplicate notice line {text}");
+        }
+    }
+    assert!(seen.contains("disk full"));
+    let toast = notices.toast().unwrap();
+    assert!(toast.children.is_empty());
+    assert!(seen.insert(toast.text.unwrap().resolve(&words)));
+}
+
+/// Nothing can be saved into a broken file, so the retry waits for the correction.
+#[test]
+fn the_retry_of_a_failed_save_is_off_while_the_file_is_broken() {
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    let tree = banded(&mut notices, true, true);
+    let shown = bands(&tree);
+    let keys: Vec<_> = shown.iter().map(|band| band.id.key("banner")).collect();
+    assert_eq!(
+        keys,
+        [Some("stopped"), Some("configuration"), Some("save-failed")]
+    );
+    let on = |band: usize| {
+        shown[band].children[1..]
+            .iter()
+            .all(|button| button.enabled)
+    };
+    assert_eq!([on(0), on(1), on(2)], [true, true, false]);
+}
+
+/// A button holds no value: its refusal is one sentence, and no control appears as unsaved. The
+/// page itself answers "Try again".
+#[test]
+fn a_refused_button_says_the_reason_and_names_no_control() {
+    for change in [
+        PreferencesChange::CheckNewVersion,
+        PreferencesChange::SaveNow,
+        PreferencesChange::ReevaluateWindows,
+        PreferencesChange::ReloadConfiguration,
+        PreferencesChange::RegisterShortcuts,
+        PreferencesChange::OpenLogFolder,
+        PreferencesChange::ResetLayouts,
+    ] {
+        let mut notices = state();
+        fail(
+            &mut notices,
+            &change,
+            ChangeFailure::Rejected("the reason".to_owned()),
+        );
+        assert!(notices.band().is_none(), "{change:?}");
+        let said = notices.toast().and_then(|toast| toast.text);
+        let said = said.map(|text| text.resolve(&Localizer::with_locale("en")));
+        let expected = (change != PreferencesChange::SaveNow).then(|| "the reason".to_owned());
+        assert_eq!(said, expected, "{change:?}");
+    }
+}
+
+#[test]
+fn notices_show_the_pending_layout_and_explain_the_monitor() {
+    use tessera_core::layout::{LayoutId, OutputClass};
+    use tessera_ui::preferences::LayoutSuggestionRow;
+    use tessera_ui::toolkit::component::{Look, NodeKind};
+    let en = Localizer::with_locale("en");
+    for (class, measured, reason, width) in [
+        (
+            OutputClass::Portrait,
+            true,
+            "The monitor is in portrait.",
+            40.0,
+        ),
+        (
+            OutputClass::Large,
+            false,
+            "The monitor is large (about 800 mm).",
+            72.0,
+        ),
+        (
+            OutputClass::Large,
+            true,
+            "The monitor is large (800 mm).",
+            72.0,
+        ),
+    ] {
+        let mut notices = state();
+        let row = LayoutSuggestionRow {
+            output: "DP-2".into(),
+            name: "Vertical".into(),
+            class,
+            width_mm: 800,
+            measured,
+            layout: Some(LayoutId::Row),
+        };
+        for (button, change) in [
+            (
+                "action",
+                PreferencesChange::ApplyLayoutSuggestion {
+                    output: row.output.clone(),
+                },
+            ),
+            (
+                "dismiss",
+                PreferencesChange::DismissLayoutSuggestion {
+                    output: row.output.clone(),
+                },
+            ),
+        ] {
+            notices.offer_layout_suggestion(std::slice::from_ref(&row));
+            let band = notices.layout_suggestion_band_under(&content()).unwrap();
+            assert_eq!(band.look, Look::StatusBanner);
+            assert_eq!(band.layout.bar, None);
+            assert!(band.symbol.is_none());
+            let [picture, lines, apply, close] = band.children.as_slice() else {
+                panic!("expected picture, copy and two buttons")
+            };
+            assert_eq!(picture.kind, NodeKind::Preview);
+            assert!(picture.decorative);
+            assert_eq!(picture.preview.as_ref().unwrap().cap_width, Some(width));
+            assert_eq!(
+                picture.preview.as_ref().unwrap().aspect > 1.0,
+                class == OutputClass::Portrait
+            );
+            let title = lines.children[0].text.as_ref().unwrap().resolve(&en);
+            assert!(
+                title.starts_with("Try ") && title.ends_with(" on Vertical"),
+                "{title}"
+            );
+            assert_eq!(
+                lines.children[1].text.as_ref().unwrap().resolve(&en),
+                reason
+            );
+            assert_eq!(apply.text.as_ref().unwrap().resolve(&en), "Use");
+            assert!(!apply.prominent && !close.prominent);
+            assert_eq!(
+                close.accessible_name.as_ref().unwrap().resolve(&en),
+                "Dismiss"
+            );
+            assert_eq!(
+                notices.on_event(&band.id.child(button), Edit::Press),
+                Some(NoticesRequest::Resend(vec![change]))
+            );
+            assert!(notices.layout_suggestion_band_under(&content()).is_none());
+        }
+    }
+}
+
+#[test]
+fn retry_saves_the_accepted_layout_without_applying_the_suggestion_twice() {
+    use tessera_core::layout::{LayoutId, OutputClass};
+    use tessera_ui::preferences::LayoutSuggestionRow;
+
+    let mut notices = state();
+    let mut before = blocked_settings();
+    before.layout_suggestions = vec![LayoutSuggestionRow {
+        output: "DP-2".into(),
+        name: "Vertical".into(),
+        class: OutputClass::Portrait,
+        width_mm: 400,
+        measured: true,
+        layout: Some(LayoutId::Row),
+    }];
+    notices.offer_layout_suggestion(&before.layout_suggestions);
+    let band = notices.layout_suggestion_band_under(&content()).unwrap();
+    let apply = PreferencesChange::ApplyLayoutSuggestion {
+        output: "DP-2".into(),
+    };
+    assert_eq!(
+        notices.on_event(&band.id.child("action"), Edit::Press),
+        Some(NoticesRequest::Resend(vec![apply.clone()]))
+    );
+    fail(&mut notices, &apply, not_saved("disk full"));
+    let mut after = before.clone();
+    after.layout_suggestions[0].layout = None;
+    after.workspace_output_layouts.push((
+        before.active_workspace,
+        "Vertical".into(),
+        LayoutId::Row,
+    ));
+    notices.follow(&before, &after);
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![PreferencesChange::SaveNow]))
+    );
+    saved(&mut notices, &PreferencesChange::SaveNow);
+    assert!(notices.band().is_none());
+    assert!(notices.layout_suggestion_band_under(&content()).is_none());
+    assert_eq!(
+        id_of(notices.announcement()),
+        Some("ui-feedback-retry-saved")
+    );
+}
+
+#[test]
+fn one_save_retries_two_settings_and_only_the_rolled_back_rule_is_repeated() {
+    let mut notices = state();
+    for change in [hud(), panes(), rule()] {
+        fail(&mut notices, &change, not_saved("disk full"));
+    }
+    let blocked = blocked_settings();
+    notices.follow(&blocked, &blocked);
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![
+            PreferencesChange::SaveNow,
+            rule()
+        ]))
+    );
+    saved(&mut notices, &PreferencesChange::SaveNow);
+    assert!(notices.band().is_some());
+    saved(&mut notices, &rule());
+    assert!(notices.band().is_none());
+}
+
+/// The session keeps all shortcuts in one table, and the edit names one of them.
+#[rstest::rstest]
+#[case::action(PreferencesChange::SetShortcut {
+    shortcut: ShortcutAction::CycleLayoutForward,
+    accelerator: "Ctrl+Alt+F9".into(),
+})]
+#[case::command(PreferencesChange::SetCommandShortcut {
+    command: "focus-main".into(),
+    accelerator: "Ctrl+Alt+F9".into(),
+})]
+#[case::group(PreferencesChange::SetModifierGroup {
+    group: 1,
+    modifiers: vec!["command".into()],
+})]
+fn a_shortcut_that_is_not_saved_stays_in_the_retry(#[case] change: PreferencesChange) {
+    use tessera_ui::preferences::{PreferencesModel, capture};
+
+    let before = PreferencesModel::new(&Localizer::with_locale("en"));
+    let mut kept = before.clone();
+    capture::keep(&mut kept, &change);
+    kept.debug.last_write_failure = Some("disk full".into());
+    for (now, asked) in [
+        (&kept, PreferencesChange::SaveNow),
+        (&before, change.clone()),
+    ] {
+        let mut notices = state();
+        fail(&mut notices, &change, not_saved("disk full"));
+        notices.follow(&before, now);
+        assert_eq!(
+            notices.on_event(&action(), Edit::Press),
+            Some(NoticesRequest::Resend(vec![asked]))
+        );
+    }
+}
+
+#[test]
+fn restoring_the_old_setting_leaves_no_save_to_retry() {
+    let mut notices = state();
+    fail(&mut notices, &tiling(false), not_saved("disk full"));
+    saved(&mut notices, &tiling(true));
+    assert_eq!(notices.on_event(&action(), Edit::Press), None);
+}
+
+#[test]
+fn a_background_save_clears_all_in_force_failures_without_another_edit() {
+    for changes in [vec![hud()], vec![hud(), panes()]] {
+        let mut notices = state();
+        let blocked = blocked_settings();
+        for change in changes {
+            fail(&mut notices, &change, not_saved("disk full"));
+        }
+        notices.follow(&blocked, &blocked);
+        assert!(notices.band().is_some());
+
+        let mut written = blocked.clone();
+        written.debug.last_write_failure = None;
+        notices.follow(&blocked, &written);
+        assert!(notices.band().is_none());
+        assert_eq!(notices.on_event(&action(), Edit::Press), None);
+    }
+}
+
+#[test]
+fn a_background_save_leaves_a_refused_control_and_its_retry() {
+    let mut notices = state();
+    fail(
+        &mut notices,
+        &panes(),
+        ChangeFailure::Rejected("Too many.".into()),
+    );
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    let blocked = blocked_settings();
+    let mut written = blocked.clone();
+    written.debug.last_write_failure = None;
+    notices.follow(&blocked, &written);
+    assert_eq!(band_lines(&notices), ["ui-preference-pending"]);
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![panes()]))
+    );
+}
+
+#[test]
+fn a_failed_look_waits_for_the_file_even_if_another_setting_fails() {
+    use tessera_ui::preferences::PreferencesModel;
+
+    for other in [false, true] {
+        let mut notices = state();
+        let original = PreferencesModel::new(&Localizer::with_locale("en"));
+        let mut blocked = original.clone();
+        blocked.general.hud.duration_ms = 3000;
+        blocked.general.ui_style = tessera_settings::UiStyle::new("gtk");
+        blocked.debug.last_write_failure = Some("disk full".into());
+        let look = PreferencesChange::SetUiStyle(blocked.general.ui_style.clone());
+        fail(&mut notices, &look, not_saved("disk full"));
+        notices.follow(&original, &blocked);
+        if other {
+            fail(&mut notices, &hud(), not_saved("disk full"));
+            notices.follow(&blocked, &blocked);
+        }
+        assert!(!notices.restart_pending());
+        assert!(notices.band().is_some());
+
+        let mut written = blocked.clone();
+        written.debug.last_write_failure = None;
+        if other {
+            saved(&mut notices, &PreferencesChange::SaveNow);
+        }
+        notices.follow(&blocked, &written);
+        assert!(notices.restart_pending());
+        assert!(notices.band().is_none());
+    }
+}
+
+#[test]
+fn returning_to_the_original_look_before_recovery_needs_no_restart() {
+    use tessera_ui::preferences::PreferencesModel;
+
+    for immediate in [false, true] {
+        let mut notices = state();
+        let original = PreferencesModel::new(&Localizer::with_locale("en"));
+        let mut blocked = original.clone();
+        blocked.general.ui_style = tessera_settings::UiStyle::new("gtk");
+        blocked.debug.last_write_failure = Some("disk full".into());
+        let look = PreferencesChange::SetUiStyle(blocked.general.ui_style.clone());
+        fail(&mut notices, &look, not_saved("disk full"));
+        notices.follow(&original, &blocked);
+
+        let restore = PreferencesChange::SetUiStyle(original.general.ui_style.clone());
+        if immediate {
+            saved(&mut notices, &restore);
+        } else {
+            fail(&mut notices, &restore, not_saved("disk full"));
+            let mut restored = original.clone();
+            restored.debug.last_write_failure = blocked.debug.last_write_failure.clone();
+            notices.follow(&blocked, &restored);
+            blocked = restored;
+        }
+        notices.follow(&blocked, &original);
+        assert!(!notices.restart_pending());
+        assert!(notices.band().is_none());
+    }
+}
+
+#[test]
+fn a_successful_write_clears_only_the_value_held_by_the_session() {
+    use tessera_ui::preferences::PreferencesModel;
+
+    let mut notices = state();
+    let mut blocked = PreferencesModel::new(&Localizer::with_locale("en"));
+    blocked.general.hud.duration_ms = 3000;
+    blocked.main_pane_count = 1;
+    blocked.debug.last_write_failure = Some("disk full".into());
+    for change in [hud(), panes()] {
+        fail(&mut notices, &change, not_saved("disk full"));
+        notices.follow(&blocked, &blocked);
+    }
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![
+            PreferencesChange::SaveNow,
+            panes()
+        ]))
+    );
+    saved(&mut notices, &PreferencesChange::SaveNow);
+    let mut written = blocked.clone();
+    written.debug.last_write_failure = None;
+    notices.follow(&blocked, &written);
+    assert!(notices.band().is_some());
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![panes()]))
+    );
 }

@@ -503,8 +503,14 @@ fn drag(gap: bool) {
                 window_id: 7,
                 frame: tessera_backend_bridge::WireRect::new(10, 20, 300, 200),
             },
-            |epoch| GnomeEvent::WindowDragEnded {
+            |epoch| GnomeEvent::WindowFrameChanged {
                 seq: 2,
+                epoch,
+                window_id: 7,
+                frame: tessera_backend_bridge::WireRect::new(30, 40, 300, 200),
+            },
+            |epoch| GnomeEvent::WindowDragEnded {
+                seq: 3,
                 epoch,
                 window_id: 7,
                 x: 50,
@@ -541,6 +547,13 @@ fn drag(gap: bool) {
     assert_eq!(driver.held_windows(), HashSet::from([id]));
 
     driver.snapshot().expect("second page");
+    let step = driver.events().expect("events");
+    assert!(
+        matches!(step.as_slice(), [BackendEvent::WindowDragged { window, .. }] if *window == id),
+        "a step of a held window is no change to arrange: {step:?}"
+    );
+
+    driver.snapshot().expect("third page");
     let ended = driver.events().expect("events");
     if gap {
         assert!(matches!(

@@ -77,9 +77,12 @@ fn the_about_group_shows_the_consent_flow_any_page_embeds() {
         .expect("the session offers an integration");
     assert_eq!(consent_flow(group), consent_flow(&embedded));
 
-    state.integration_finished(&Ok(IntegrationOutcome::Removed {
-        cleanup_failures: Vec::new(),
-    }));
+    state.integration_finished(
+        IntegrationAction::Remove,
+        &Ok(IntegrationOutcome::Removed {
+            cleanup_failures: Vec::new(),
+        }),
+    );
     let tree = page(&content(), &state, &model);
     let group = find(&tree, &integration::group_id(&tree.id));
     assert!(find(group, &button).enabled, "the buttons are back");
@@ -258,10 +261,13 @@ fn a_press_on_the_integration_asks_for_the_consent_question_and_nothing_runs_bef
     );
     drop(job);
 
-    state.integration_finished(&Err(IntegrationError {
-        fault: tessera_ui::integration::IntegrationFault::Interrupted,
-        detail: String::new(),
-    }));
+    state.integration_finished(
+        IntegrationAction::Install,
+        &Err(IntegrationError {
+            fault: tessera_ui::integration::IntegrationFault::Interrupted,
+            detail: String::new(),
+        }),
+    );
     assert!(!state.integration_running());
     let tree = page(&content(), &state, &model);
     let group = find(&tree, &integration::group_id(&tree.id));
@@ -317,14 +323,11 @@ fn the_conflicts_are_a_title_with_its_line_and_the_way_to_the_shortcuts() {
     let row = find(card, &card.id.keyed("row", "conflicts"));
     assert_eq!(row.kind, NodeKind::ListRow);
     let title = row.text.as_ref().expect("the title of the row");
-    assert_eq!(title.id, "ui-debug-conflicts-count");
+    assert_eq!(title.id, "hud-problem-keys");
     assert_eq!(title.args, [("count", TextArg::Count(1))]);
     let line = find(row, &row.id.child("description"));
     assert_eq!(line.kind, NodeKind::Note);
-    assert_eq!(
-        line.text.as_ref().expect("a line").id,
-        "ui-shortcuts-conflict-system-uses"
-    );
+    assert_eq!(line.text.as_ref().expect("a line").id, "hud-problem-held");
     assert!(
         nodes(row).iter().all(|node| node.heading.is_none()),
         "the count is in the row's own face, not a heading"

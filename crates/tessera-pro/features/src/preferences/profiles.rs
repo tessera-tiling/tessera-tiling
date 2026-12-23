@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The Profiles page of the Preferences window: the profile in force and why, the facts the
 //! session cannot read, the Automatic switch, one row per profile of the configuration with its
-//! "Use now" button, and the button that opens the configuration folder. Without Pro every
-//! control is off and the Pro gate leads the page, its button opening the Pro page.
+//! "Use now" button, and the button that opens the configuration folder.
 //!
-//! The profiles are written in the configuration file; the page only shows them and chooses one.
+//! The editor and confirmation belong to the open window.
 
-use crate::access::{Access, ProFeature};
 use crate::i18n::ids as pro_ids;
 use tessera_i18n::ids;
 
@@ -15,7 +13,7 @@ use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::navigation::{
     ContributedSection, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
 };
-use tessera_ui::preferences::pages::notices::pro_gate;
+
 use tessera_ui::preferences::pages::rows::{LINE_ROW, card_at, form_row, row_help};
 use tessera_ui::preferences::pages::shell;
 
@@ -37,6 +35,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     glyph: Some("⇄"),
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
+    requires: Some(crate::access::ProFeature::ContextProfiles.feature()),
     offered,
 };
 
@@ -45,6 +44,7 @@ pub const SECTION: SectionId = SectionId::Contributed(ContributedSection::of(&DE
 
 /// The Profiles rows: the Automatic switch and the list whose rows each use a profile now.
 const ANCHORS: &[SearchAnchor] = &[
+    SearchAnchor::control("profiles.new", pro_ids::UI_PE_NEW, &[]),
     SearchAnchor::control(
         "profiles.automatic",
         crate::i18n::ids::UI_PROFILES_AUTOMATIC,
@@ -58,9 +58,8 @@ const ANCHORS: &[SearchAnchor] = &[
     }),
 ];
 
-/// Locked context profiles keep the page to say that they need Pro.
 fn offered(model: &PreferencesModel) -> bool {
-    super::access(model).access(ProFeature::ContextProfiles) != Access::Unsupported
+    model.pages.contains_key(SECTION.id())
 }
 
 /// The id of the page under `content`.
@@ -77,17 +76,6 @@ pub fn active_id(page: &NodeId) -> NodeId {
 
 fn status_row(page: &NodeId) -> NodeId {
     page.child("status").child("card").keyed("row", "active")
-}
-
-/// The gate shown without Pro.
-fn locked_id(page: &NodeId) -> NodeId {
-    page.child("locked")
-}
-
-/// The button of the gate shown without Pro, which leads to the Pro page.
-#[must_use]
-pub fn requires_pro_id(page: &NodeId) -> NodeId {
-    locked_id(page).child("action")
 }
 
 /// The Automatic switch.
@@ -127,13 +115,7 @@ fn group(id: NodeId, gap: Spacing) -> TreeNode {
     })
 }
 
-/// Why a control is off: the session has no Pro licence.
-fn locked_reason(available: bool) -> Option<TextRef> {
-    (!available).then(|| TextRef::new(ids::UI_FEATURE_GATE_PROFILES_REQUIRES_PRO))
-}
-
-/// The untitled card of the profile in force: its name, why it applies, and the facts the
-/// session cannot read.
+/// The active profile and any pending change.
 fn status(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
     let row = status_row(page);
     let copy = row.child("copy");
@@ -166,14 +148,12 @@ fn status(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
     super::list_card(page.child("status"), None, vec![form_row(row, lines, [])])
 }
 
-fn automatic(page: &NodeId, profiles: &ProfilesPaneModel, available: bool) -> TreeNode {
+fn automatic(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
     let card = page.child("automatic");
     let row = card.keyed("row", "automatic");
     let switch = TreeNode::new(automatic_id(page), NodeKind::Switch)
         .with_text(TextRef::new(crate::i18n::ids::UI_PROFILES_AUTOMATIC))
         .with_state(NodeState::Checked(!profiles.manual))
-        .with_enabled(available)
-        .with_disabled_reason(locked_reason(available))
         .with_anchor("profiles.automatic");
     card_at(
         card,
@@ -191,8 +171,8 @@ fn automatic(page: &NodeId, profiles: &ProfilesPaneModel, available: bool) -> Tr
     .with_look(Look::RowList)
 }
 
-fn profile_row(page: &NodeId, profile: &ProfileRow, available: bool) -> TreeNode {
-    let row = row_id(page, &profile.name);
+fn profile_row(page: &NodeId, profile: &ProfileRow, key: &str) -> TreeNode {
+    let row = row_id(page, key);
     // The prototype puts priority and changes on one line. An invalid profile shows only the error.
     let meta = profile.error.is_none().then(|| {
         TreeNode::new(row.child("description"), NodeKind::Note).with_text(
@@ -203,6 +183,7 @@ fn profile_row(page: &NodeId, profile: &ProfileRow, available: bool) -> TreeNode
     });
     TreeNode::new(row.clone(), NodeKind::ListRow)
         .with_layout(LINE_ROW)
+        .with_reorderable(profile.error.is_none())
         .with_text(TextRef::verbatim(profile.name.clone()))
         .with_children(meta)
         .with_children(profile.error.as_ref().map(|reason| {
@@ -215,14 +196,12 @@ fn profile_row(page: &NodeId, profile: &ProfileRow, available: bool) -> TreeNode
         }))
         // An invalid profile never activates: its row says why and offers nothing.
         .with_children(profile.error.is_none().then(|| {
-            TreeNode::new(use_id(page, &profile.name), NodeKind::Button)
+            TreeNode::new(use_id(page, key), NodeKind::Button)
                 .with_text(TextRef::new(pro_ids::UI_PROFILES_USE_NOW))
-                .with_enabled(available)
-                .with_disabled_reason(locked_reason(available))
         }))
 }
 
-fn list(page: &NodeId, profiles: &ProfilesPaneModel, available: bool) -> TreeNode {
+fn list(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
     let id = list_id(page);
     let node = group(id.clone(), Spacing::Heading)
         .with_anchor("profiles.use")
@@ -236,8 +215,16 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel, available: bool) -> TreeNod
                 .with_text(TextRef::new(pro_ids::UI_PROFILES_DESCRIPTION))
                 .with_layout(LayoutSpec::description()),
         );
+    let node = node.with_child(
+        TreeNode::new(id.child("new"), NodeKind::Button)
+            .with_text(TextRef::new(pro_ids::UI_PE_NEW))
+            .with_anchor("profiles.new"),
+    );
     if profiles.rows.is_empty() {
-        return node;
+        return node.with_child(
+            TreeNode::new(id.child("empty"), NodeKind::Note)
+                .with_text(TextRef::new(pro_ids::UI_PE_EMPTY)),
+        );
     }
     node.with_child(
         card_at(
@@ -245,41 +232,89 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel, available: bool) -> TreeNod
             profiles
                 .rows
                 .iter()
-                .map(|profile| profile_row(page, profile, available))
+                .enumerate()
+                .flat_map(|(i, profile)| {
+                    let valid = profile.error.is_none();
+                    let key = row_key(profiles, i);
+                    let mut parts = vec![profile_row(page, profile, &key)];
+                    if let Some(v) = profiles.verdicts.get(i) {
+                        let manual =
+                            profiles.manual && profiles.active.as_ref() == Some(&profile.name);
+                        parts.push(
+                            TreeNode::new(
+                                id.child("card").keyed("verdict", i.to_string()),
+                                NodeKind::Note,
+                            )
+                            .with_text(super::profile_editor::verdict(v, manual))
+                            .with_live(Live::Polite),
+                        );
+                    }
+                    let action = |key: &'static str, title, enabled| {
+                        TreeNode::new(
+                            id.child("card")
+                                .keyed("actions", i.to_string())
+                                .keyed(key, i.to_string()),
+                            NodeKind::Button,
+                        )
+                        .with_text(TextRef::new(title))
+                        .with_accessible_name(TextRef::lines([
+                            TextRef::new(title),
+                            TextRef::verbatim(profile.name.clone()),
+                        ]))
+                        .with_enabled(enabled)
+                    };
+                    let mut buttons = vec![action(
+                        "edit",
+                        if valid {
+                            pro_ids::UI_PE_EDIT
+                        } else {
+                            pro_ids::UI_PE_FIX
+                        },
+                        true,
+                    )];
+                    if valid {
+                        buttons.push(action("up", pro_ids::UI_PE_UP, i > 0));
+                        buttons.push(action(
+                            "down",
+                            pro_ids::UI_PE_DOWN,
+                            profiles.rows.get(i + 1).is_some_and(|r| r.error.is_none()),
+                        ));
+                    }
+                    parts.push(super::controls_line(
+                        id.child("card").keyed("actions", i.to_string()),
+                        buttons,
+                    ));
+                    parts
+                })
                 .collect(),
         )
         .with_look(Look::RowList),
     )
 }
 
-/// The page, a group under `content`, in this order: the Pro gate without Pro, status,
+/// The page, a group under `content`, in this order: status,
 /// Automatic, the profiles, the configuration folder.
 #[must_use]
 pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let id = page_id(content);
-    let available = super::access(model).access(ProFeature::ContextProfiles) == Access::Available;
     let profiles = &page_state::<ProfilesPaneModel>(model, SECTION);
-    let gate = (!available).then(|| {
-        let mut gate = pro_gate(
-            locked_id(&id),
-            TextRef::new(ids::UI_FEATURE_GATE_PROFILES_REQUIRES_PRO),
-            TextRef::new(pro_ids::UI_PROFILES_REQUIRES_PRO_NOTE),
-            super::pro::SECTION,
-        );
-        // This page's prototype names the gate button "Tessera Pro", not "Open Tessera Pro".
-        if let Some(action) = gate.children.last_mut() {
-            action.text = Some(TextRef::verbatim("Tessera Pro".to_owned()));
-        }
-        gate
-    });
-    let page = group(id.clone(), Spacing::Section)
-        .with_children(gate)
-        .with_children([
-            status(&id, profiles),
-            automatic(&id, profiles, available),
-            list(&id, profiles, available),
-            TreeNode::new(open_config_id(&id), NodeKind::Button)
-                .with_text(TextRef::new(ids::UI_PREFERENCES_OPEN_CONFIG_FOLDER)),
-        ]);
+    let page = group(id.clone(), Spacing::Section).with_children([
+        status(&id, profiles),
+        automatic(&id, profiles),
+        list(&id, profiles),
+        TreeNode::new(id.child("file"), NodeKind::Button)
+            .with_text(TextRef::new(pro_ids::UI_PE_FILE)),
+        TreeNode::new(open_config_id(&id), NodeKind::Button)
+            .with_text(TextRef::new(ids::UI_PREFERENCES_OPEN_CONFIG_FOLDER)),
+    ]);
     shell::headed(page, SECTION, model, None)
+}
+
+pub(super) fn row_key(model: &ProfilesPaneModel, i: usize) -> String {
+    let name = &model.rows[i].name;
+    if name.is_empty() || model.rows[..i].iter().any(|p| p.name == *name) {
+        format!("invalid:{i}")
+    } else {
+        name.clone()
+    }
 }

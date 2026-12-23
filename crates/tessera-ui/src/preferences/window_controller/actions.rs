@@ -16,12 +16,9 @@ impl WindowController {
             && dialogs.owns(node)
         {
             let result = dialogs.on_event(node, edit);
-            let copy = dialogs.copy_request().cloned();
+
             match result {
                 DialogResult::Unchanged => {
-                    if let Some(copy) = copy {
-                        self.copy(copy, host);
-                    }
                     host.apply(WindowCommand::Render);
                 }
                 result => self.answered(result, true, host),
@@ -179,10 +176,15 @@ impl WindowController {
         let effects = self.with_page(|page| page.question_answered(&result));
         match result {
             DialogResult::RestorePage => self.begin_restore(host),
-            DialogResult::Run(confirmed) => host.apply(WindowCommand::RunIntegration(confirmed)),
+            DialogResult::Run(confirmed) => {
+                self.pending_integration = Some(confirmed.action());
+                host.apply(WindowCommand::RunIntegration(confirmed));
+            }
             DialogResult::Submit(change) => {
                 // The restore notice waits for the answer of the session.
-                self.restoring = Some(change.clone());
+                if !matches!(change, PreferencesChange::ReloadConfiguration) {
+                    self.restoring = Some(change.clone());
+                }
                 self.dispatch(WindowInput::Submit(change), host);
             }
             _ => {}
@@ -192,6 +194,7 @@ impl WindowController {
         }
         self.run(effects, host);
         if let Some(node) = focus_return {
+            self.focus = Some(node.clone());
             host.apply(WindowCommand::Focus(node));
         }
         if let Some((next, _)) = self.questions.front().cloned() {
@@ -336,6 +339,10 @@ impl WindowController {
             AboutAction::ThirdPartyLicenses => {
                 self.open_page_target(OpenTarget::ThirdPartyLicenses, host);
             }
+            AboutAction::OpenLog
+            | AboutAction::SaveNow
+            | AboutAction::ViewFile
+            | AboutAction::Arrange => {}
             AboutAction::OpenShortcuts => self.run(vec![PageEffect::ShowShortcutConflicts], host),
             AboutAction::CopyReport => {
                 // The report is the platform's; its copy answers through `Copied` like ours.
@@ -343,7 +350,7 @@ impl WindowController {
                 host.apply(WindowCommand::About(action));
             }
             AboutAction::Copy => host.apply(WindowCommand::About(action)),
-            AboutAction::Install | AboutAction::Remove => {}
+            AboutAction::NewVersionNotes | AboutAction::Install | AboutAction::Remove => {}
         }
     }
 

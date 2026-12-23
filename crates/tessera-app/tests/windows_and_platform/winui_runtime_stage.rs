@@ -28,11 +28,13 @@ fn parses_committed_runtime_lock() {
     let lock = real_lock();
     assert_eq!(lock.package, "Microsoft.WindowsAppSDK.Runtime");
     assert!(!lock.version.is_empty());
-    assert!(
-        lock.files
-            .iter()
-            .any(|f| f == "Microsoft.WindowsAppRuntime.dll")
-    );
+    // The second one: `AppNotificationManager` registers no program without it.
+    for file in [
+        "Microsoft.WindowsAppRuntime.dll",
+        "Microsoft.WindowsAppRuntime.Insights.Resource.dll",
+    ] {
+        assert!(lock.files.iter().any(|f| f == file), "{file}");
+    }
     assert_eq!(wix_arch("x86_64").unwrap(), "x64");
     assert_eq!(wix_arch("aarch64").unwrap(), "arm64");
     assert!(wix_arch("x86").is_err());

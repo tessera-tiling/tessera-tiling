@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::codec::encode_config;
-use crate::{AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides};
+use crate::{AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MonitorNames};
 
 pub use super::config_text::{read_config_text, read_present_config_text};
 pub use super::merge_config;
@@ -36,6 +36,12 @@ macro_rules! wire_config {
     };
 }
 scalar_settings!(wire_config);
+
+/// Whether the accepted document explicitly sets tiling, even to its default.
+/// Inspect the same text that was decoded, including quoted and flow mapping keys.
+pub fn names_tiling_enabled(text: &str, path: &Path) -> bool {
+    crate::codec::parse_raw(text, path).is_ok_and(|keys| keys.contains_key("tiling-enabled"))
+}
 
 /// Loads the configuration at `path`.
 ///
@@ -193,7 +199,7 @@ pub fn save_with(
         None => encoded,
     };
     let text = match existing {
-        Some(existing) => super::preserve::carry_over(path, existing, &encoded)?,
+        Some(existing) => super::preserve::carry_over(path, existing, &encoded, floating_source)?,
         None => encoded,
     };
     let verify = || {
@@ -230,6 +236,9 @@ pub struct SessionSave<'a> {
     pub file_text: Option<&'a str>,
     /// The command-line overrides: they govern the run and are never written.
     pub overrides: &'a ConfigOverrides,
+    /// The names of the connected monitors: an outside edit of an entry under an earlier name
+    /// reaches the entry under the key.
+    pub monitors: &'a [MonitorNames],
     /// Formatting source for a restored floating rule ([`SaveRequest`]).
     pub floating_source: Option<&'a str>,
     pub flush_directory: &'a dyn Fn(&Path) -> std::io::Result<()>,
@@ -286,6 +295,15 @@ impl SessionSave<'_> {
             let adopted = if on_disk.as_deref() == self.file_text {
                 None
             } else {
+                // A profile edit addresses an entry of one exact list. Never replay
+                // those positions on another snapshot, even on a retry.
+                if self.config.extra.get(crate::PROFILES_KEY)
+                    != self.file_config.extra.get(crate::PROFILES_KEY)
+                {
+                    return Err(ConfigError::ChangedDuringSave {
+                        path: self.path.to_path_buf(),
+                    });
+                }
                 Some(self.merge_external_edit(on_disk.as_deref())?)
             };
             let (config, file_config) = adopted
@@ -336,6 +354,7 @@ impl SessionSave<'_> {
         };
         let in_effect = |config: &AppConfig| {
             let mut config = config.clone();
+            config.adopt_monitor_names(self.monitors);
             config.apply_overrides(self.overrides);
             config
         };

@@ -431,3 +431,97 @@ fn a_modifier_group_is_checked_before_it_is_sent() {
         None
     );
 }
+
+#[test]
+fn shortcuts_panel_session_row() {
+    let rows = describe_command_shortcuts(&english(), &PreferencesModel::new(&english()));
+    let row = rows
+        .iter()
+        .find(|r| r.command == "show-shortcuts")
+        .expect("panel command");
+    assert_eq!(
+        ShortcutSubject::of_command(&row.command),
+        Some(ShortcutSubject::Session)
+    );
+    assert!(row.accelerator.ends_with('/') || row.accelerator.ends_with("slash"));
+}
+
+#[test]
+fn shortcuts_panel_tracks_bindings_and_session() {
+    use tessera_ui::panel::Panel;
+    let l = english();
+    let mut model = PreferencesModel::new(&l);
+    let panel = Panel::build(&model, &l, 1, 0, "tall", [0, 0, 0]);
+    assert!(panel.bands.iter().any(|b| b.cards.iter().any(|c| c.active)));
+    assert!(panel.bands.iter().all(|b| b.columns[2].is_empty()));
+    assert_ne!(panel.accent, [0, 0, 0]);
+    let keys = &mut model.shortcuts.command_accelerators;
+    keys.insert("focus-cw".into(), "<Control>y".into());
+    keys.insert("swap-main".into(), String::new());
+    for i in 1..=3 {
+        keys.insert(format!("focus-screen-{i}"), format!("<Alt>{i}"));
+    }
+    let panel = Panel::build(&model, &l, 3, 0, "wide", [255, 255, 255]);
+    let mut items = panel.bands.iter().flat_map(|b| b.columns.iter().flatten());
+    assert!(
+        items
+            .clone()
+            .any(|i| i.commands == ["focus-cw"] && i.keys == ["Y"])
+    );
+    assert!(
+        !items
+            .clone()
+            .any(|i| i.commands.contains(&"swap-main".to_string()))
+    );
+    assert!(items.any(|i| i.keys == ["1", "…", "3"]));
+}
+
+#[test]
+fn shortcuts_panel_shared_scene_preserves_names_sizes_and_held_keys() {
+    use tessera_ui::panel::Panel;
+    let l = english();
+    let mut model = PreferencesModel::new(&l);
+    model.shortcuts.command_accelerators.insert(
+        "show-shortcuts".into(),
+        "<Control><Shift><Alt><Super>Page_Down".into(),
+    );
+    let mut panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+    let idle = panel.scene(&[]);
+    let first = panel
+        .bands
+        .iter()
+        .find(|b| !b.modifiers.is_empty())
+        .unwrap();
+    panel.held = first.chord;
+    let held = panel.scene(&[]);
+    assert_ne!(held, idle);
+    assert_eq!(held.cells.iter().filter(|c| c.edit).count(), 1);
+    assert!(held.cells.iter().any(|c| c.edit && c.name == panel.change));
+    for item in panel
+        .bands
+        .iter()
+        .flat_map(|b| b.cards.iter().chain(b.columns.iter().flatten()))
+    {
+        assert!(!item.accessible.is_empty());
+        assert!(
+            held.cells
+                .iter()
+                .any(|c| c.name == item.accessible && c.text == item.label)
+        );
+    }
+    for cell in &held.cells {
+        assert!(
+            cell.width > 0
+                && cell.height > 0
+                && cell.x >= 0
+                && cell.y >= 0
+                && cell.x + cell.width <= held.width
+                && cell.y + cell.height <= held.height,
+            "{cell:?}"
+        );
+        if cell.fill == Some(panel.accent) && !cell.text.is_empty() {
+            assert!(cell.radius > 0);
+            assert_eq!(cell.ink, panel.ink);
+        }
+    }
+}

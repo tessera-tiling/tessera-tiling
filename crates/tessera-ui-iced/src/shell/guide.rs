@@ -1,0 +1,296 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+use iced::keyboard::key::{Key, Named};
+use iced::widget::{operation, scrollable};
+use tessera_ui::panel::{LINE, Panel, Scene as GuideScene};
+
+/// The guide and the work area it stands in, when the session knows one.
+pub(crate) type Placed = (Panel, Option<Rect>);
+
+const SCROLL: &str = "guide";
+
+pub(crate) struct GuideWindow {
+    pub id: window::Id,
+    pub title: String,
+    pub canvas: GuideScene,
+    /// Whether the keyboard is on the one control of the guide.
+    pub focused: bool,
+}
+
+/// What a key does in the guide.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum GuideKey {
+    Focus,
+    Press,
+    Scroll(f32, f32),
+}
+
+impl GuideKey {
+    pub(crate) fn of(key: &Key) -> Option<Self> {
+        let line = LINE as f32;
+        let page = line * 10.;
+        Some(match key {
+            Key::Named(Named::Tab) => Self::Focus,
+            Key::Named(Named::Enter | Named::Space) => Self::Press,
+            Key::Named(Named::ArrowUp) => Self::Scroll(0., -line),
+            Key::Named(Named::ArrowDown) => Self::Scroll(0., line),
+            Key::Named(Named::ArrowLeft) => Self::Scroll(-line, 0.),
+            Key::Named(Named::ArrowRight) => Self::Scroll(line, 0.),
+            Key::Named(Named::PageUp) => Self::Scroll(0., -page),
+            Key::Named(Named::PageDown) => Self::Scroll(0., page),
+            _ => return None,
+        })
+    }
+}
+
+impl GuideWindow {
+    pub(crate) fn new(id: window::Id, title: String, canvas: GuideScene) -> Self {
+        Self {
+            id,
+            title,
+            canvas,
+            focused: false,
+        }
+    }
+
+    /// Obeys `key`; `change` is the message of the control, for a press while it has the focus.
+    pub(crate) fn key<M: Send + 'static>(&mut self, key: GuideKey, change: M) -> Task<M> {
+        match key {
+            GuideKey::Focus => {
+                self.focused = !self.focused;
+                a11y::adapter::update_focused(
+                    self.id,
+                    a11y::guide(&self.title, &self.canvas, self.focused),
+                );
+                // The control stands at the foot of the guide.
+                operation::snap_to_end(SCROLL)
+            }
+            GuideKey::Press if self.focused => Task::done(change),
+            GuideKey::Press => Task::none(),
+            GuideKey::Scroll(x, y) => {
+                operation::scroll_by(SCROLL, scrollable::AbsoluteOffset { x, y })
+            }
+        }
+    }
+}
+
+/// The frame of the guide in its work area, or its whole size where none is known.
+pub(crate) fn frame(canvas: &GuideScene, area: Option<Rect>) -> (iced::Size, Option<iced::Point>) {
+    area.and_then(|area| canvas.within(area)).map_or(
+        (
+            iced::Size::new(canvas.width as f32, canvas.height as f32),
+            None,
+        ),
+        |f| {
+            (
+                iced::Size::new(f.width() as f32, f.height() as f32),
+                Some(iced::Point::new(f.x() as f32, f.y() as f32)),
+            )
+        },
+    )
+}
+
+/// `area` in the units of a window position. X11 and Windows give the work area in the pixels of
+/// the device; macOS gives points.
+fn logical(area: Rect, scale: f32) -> Option<Rect> {
+    let scale = if cfg!(target_os = "macos") { 1. } else { scale };
+    let down = |v: f32| (v / scale) as i32;
+    Rect::new(
+        down(area.x() as f32),
+        down(area.y() as f32),
+        down(area.width() as f32).unsigned_abs(),
+        down(area.height() as f32).unsigned_abs(),
+    )
+}
+
+/// Puts the guide in its work area: only an open window knows the scale of its desktop.
+fn place(window: window::Id, canvas: &GuideScene, area: Option<Rect>, scale: f32) -> Task<Message> {
+    let (size, origin) = frame(canvas, area.and_then(|area| logical(area, scale)));
+    window::resize(window, size)
+        .chain(origin.map_or_else(Task::none, |at| window::move_to(window, at)))
+}
+
+pub(super) fn apply_guide(
+    state: &mut State,
+    placed: Option<Placed>,
+    shared: &Arc<Shared>,
+) -> Task<Message> {
+    let Some((panel, area)) = placed else {
+        return state.guide.take().map_or_else(Task::none, |g| {
+            a11y::adapter::detach(g.id);
+            window::close(g.id)
+        });
+    };
+    let canvas = panel.scene(&[]);
+    let tree = a11y::guide(
+        &panel.title,
+        &canvas,
+        state.guide.as_ref().is_some_and(|g| g.focused),
+    );
+    if let Some(g) = &mut state.guide {
+        a11y::adapter::update(g.id, tree);
+        g.canvas = canvas;
+        g.title = panel.title;
+        return Task::none();
+    }
+    let (id, task) = window::open(window::Settings {
+        size: frame(&canvas, area).0,
+        position: window::Position::Centered,
+        decorations: false,
+        transparent: true,
+        level: window::Level::AlwaysOnTop,
+        // Until the accessibility adapter is attached, as for a pane window.
+        visible: false,
+        ..Default::default()
+    });
+    a11y::adapter::expect(id, tree);
+    state.guide = Some(GuideWindow::new(id, panel.title, canvas.clone()));
+    let shared = Arc::clone(shared);
+    task.then(move |window| {
+        let (shared, canvas) = (Arc::clone(&shared), canvas.clone());
+        window::run(window, move |handle| {
+            a11y::adapter::attach(handle, window, shared);
+        })
+        .then(move |()| window::scale_factor(window))
+        .then(move |scale| place(window, &canvas, area, scale))
+        .chain(window::set_mode(window, window::Mode::Windowed))
+        .chain(window::gain_focus(window))
+    })
+}
+
+pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Element<'_, M> {
+    render(g, change)
+}
+
+#[cfg(test)]
+mod observation;
+
+fn render<M: Clone + 'static, R: iced::advanced::text::Renderer<Font = iced::Font> + 'static>(
+    g: &GuideWindow,
+    change: M,
+) -> Element<'_, M, iced::Theme, R> {
+    use iced::widget::{Stack, container, mouse_area, text};
+    let color = |[r, g, b]: [u8; 3]| iced::Color::from_rgb8(r, g, b);
+    let mut layers = Stack::new()
+        .width(g.canvas.width as f32)
+        .height(g.canvas.height as f32);
+    for c in &g.canvas.cells {
+        let label = text(c.text.as_str())
+            .size(c.size as f32)
+            .color(color(c.ink));
+        let ring = if c.edit && g.focused { 2. } else { 0. };
+        let tile = container(label)
+            .center_y(c.height as f32)
+            .width(c.width as f32)
+            .style(move |_| container::Style {
+                background: c.fill.map(|rgb| iced::Background::Color(color(rgb))),
+                border: iced::Border::default()
+                    .rounded(c.radius as f32)
+                    .width(ring)
+                    .color(color(c.ink)),
+                ..Default::default()
+            });
+        let tile: Element<'_, M, iced::Theme, R> = if c.edit {
+            mouse_area(tile).on_press(change.clone()).into()
+        } else {
+            tile.into()
+        };
+        layers = layers.push(
+            container(tile).padding(iced::Padding::default().top(c.y as f32).left(c.x as f32)),
+        );
+    }
+    let bar = scrollable::Scrollbar::default();
+    scrollable(layers)
+        .id(SCROLL)
+        .direction(scrollable::Direction::Both {
+            vertical: bar,
+            horizontal: bar,
+        })
+        .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn guide() -> GuideWindow {
+        let l = tessera_i18n::Localizer::with_locale("en");
+        let model = tessera_ui::PreferencesModel::new(&l);
+        let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+        GuideWindow::new(window::Id::unique(), String::new(), panel.scene(&[]))
+    }
+
+    /// Tab reaches the control of the guide, and only then a press works.
+    #[test]
+    fn the_keyboard_reaches_the_control_of_the_guide() {
+        let mut g = guide();
+        let press = GuideKey::of(&Key::Named(Named::Enter)).unwrap();
+        assert_eq!(g.key(press, ()).units(), 0);
+        let _ = g.key(GuideKey::of(&Key::Named(Named::Tab)).unwrap(), ());
+        assert!(g.focused);
+        assert_eq!(g.key(press, ()).units(), 1);
+    }
+
+    /// "The shortcuts panel SHALL be a dialog with a name", with each line whole.
+    #[test]
+    fn a_screen_reader_finds_a_dialog_with_the_name_of_each_line() {
+        use accesskit::{Action, Role};
+        let g = guide();
+        let tree = a11y::guide("Shortcuts", &g.canvas, false);
+        assert_eq!(tree.focus, a11y::ROOT);
+        let (_, root) = &tree.nodes[0];
+        assert_eq!(
+            (root.role(), root.label()),
+            (Role::Dialog, Some("Shortcuts"))
+        );
+        let names: Vec<_> = tree.nodes[1..]
+            .iter()
+            .filter_map(|(_, n)| n.label())
+            .collect();
+        for cell in g.canvas.cells.iter().filter(|c| !c.name.is_empty()) {
+            assert!(names.contains(&cell.name.as_str()), "{}", cell.name);
+        }
+        let pressed: Vec<_> = tree
+            .nodes
+            .iter()
+            .filter(|(id, _)| a11y::guide_press(&g.canvas, *id, Action::Click))
+            .map(|(_, node)| node.role())
+            .collect();
+        assert_eq!(pressed, [Role::Button]);
+        let focus = a11y::guide("Shortcuts", &g.canvas, true).focus;
+        assert!(a11y::guide_press(&g.canvas, focus, Action::Click));
+    }
+
+    /// The work area of a desktop at 200 % is twice as large as the units of its windows.
+    #[test]
+    #[cfg(not(target_os = "macos"))]
+    fn a_scaled_desktop_holds_the_whole_window() {
+        let area = logical(Rect::new(3840, 0, 3840, 2160).unwrap(), 2.);
+        assert_eq!(area, Rect::new(1920, 0, 1920, 1080));
+    }
+
+    #[test]
+    fn a_small_work_area_holds_the_whole_window() {
+        let g = guide();
+        let (size, origin) = frame(&g.canvas, Rect::new(1920, 30, 1024, 640));
+        let origin = origin.unwrap();
+        assert!(size.width <= 1024. && size.height <= 640.);
+        assert!(origin.x >= 1920. && origin.x + size.width <= 2944.);
+        assert!(origin.y >= 30. && origin.y + size.height <= 670.);
+    }
+
+    #[test]
+    fn opening_the_guide_registers_its_dialog_before_paint() {
+        let l = tessera_i18n::Localizer::with_locale("en");
+        let model = tessera_ui::PreferencesModel::new(&l);
+        let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+        let mut state = State::default();
+        let _ = apply_guide(&mut state, Some((panel, None)), &Shared::new());
+        let guide = state.guide.unwrap();
+        let tree = a11y::adapter::initial_tree(guide.id).expect("missing guide accessibility tree");
+        a11y::adapter::detach(guide.id);
+        let root = &tree.nodes[0].1;
+        assert_eq!(root.role(), accesskit::Role::Dialog);
+        assert_eq!(root.label(), Some(guide.title.as_str()));
+    }
+}

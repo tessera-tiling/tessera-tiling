@@ -97,7 +97,7 @@ fn faults(root: Root, scope: Option<&str>, rows: &[&str]) -> Vec<String> {
 /// A window open on `section`, its panel loaded.
 fn shown(section: SectionId, panel: &str) -> OpenWindow {
     let open = OpenWindow::builder()
-        .edit(|model| model.custom_layouts = tessera_ui::extension::FeatureGate::Locked)
+        .edit(|model| model.features = Default::default())
         .open();
     open.show(section);
     assert!(

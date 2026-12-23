@@ -85,6 +85,18 @@ QQC2.ScrollView {
         }
     }
 
+    QuestionPrompt {
+        id: consentPrompt
+        objectName: "areas-consent"
+        actionPrefix: "areas-consent"
+        question: root.model.dialog ?? null
+        onAnswered: name => {
+            const node = Ui.part(question, name)
+            if (node)
+                root.press(node.id)
+        }
+    }
+
     AreasController {
         id: areas
         objectName: "areas-controller"
@@ -95,6 +107,10 @@ QQC2.ScrollView {
             const shown = root.model.notice;
             const noticed = next.notice !== null && (shown === null || next.notice.id !== shown.id || next.notice.text !== shown.text);
             root.model = next;
+            if (next.dialog && !consentPrompt.opened)
+                consentPrompt.open();
+            else if (!next.dialog && consentPrompt.opened)
+                consentPrompt.close();
             const window = root.host;
             if (noticed && window && window.say) {
                 const undoId = next.notice.undoId;
@@ -106,6 +122,7 @@ QQC2.ScrollView {
     }
 
     Component.onCompleted: {
+        root.contentItem.objectName = "areas-view";
         Ui.host = QQC2.ApplicationWindow.window ?? Ui.host;
         Bus.attach();
         reload();
@@ -121,14 +138,35 @@ QQC2.ScrollView {
 
 
     ColumnLayout {
+        id: column
         width: root.availableWidth
         readonly property string nodeId: root.page ? root.page.id : ""
         spacing: Ui.space(root.page ? root.page.gap : null)
+
+        Kirigami.InlineMessage {
+            readonly property var band: root.part(root.page, "integration")
+            readonly property var button: band && band.children.length > 1 ? band.children[1] : null
+            Layout.fillWidth: true
+            visible: !!band
+            text: band ? band.children[0].children.map(line => line.text).join("\n") : ""
+            actions: [
+                Kirigami.Action {
+                    objectName: "areas-integration"
+                    enabled: !!parentBand.button && parentBand.button.enabled
+                    visible: !!parentBand.button
+                    text: parentBand.button ? parentBand.button.text : ""
+                    onTriggered: root.press(parentBand.button.id)
+                }
+            ]
+            id: parentBand
+        }
 
         // The map of monitors (`.mon-scope`): the nodes centred, each sized from its screen, and
         // under them the band that names the scope. The selector is the only monitor control; its
         // nodes report the selected monitor to the controller.
         Rectangle {
+            readonly property string nodeId: root.monitorCard?.id ?? ""
+            readonly property bool placesItself: true
             id: monitorCardBox
             objectName: "areas-monitor-selector"
             readonly property color brand: root.scheme ? root.scheme.accent.fill : Ui.accentColor
@@ -190,6 +228,7 @@ QQC2.ScrollView {
                                         width: parent.width
                                         spacing: Translation.measureMonitorNodeLineGap
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             objectName: monitor.objectName + "-name"
                                             Layout.fillWidth: true
                                             text: monitor.text
@@ -200,6 +239,7 @@ QQC2.ScrollView {
                                             elide: Text.ElideRight
                                         }
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             objectName: monitor.objectName + "-connector"
                                             Layout.fillWidth: true
                                             visible: !!monitor.modelData.connector
@@ -248,7 +288,7 @@ QQC2.ScrollView {
                         spacing: Translation.values.spacingTight
 
                         // The whole sentence is `text`; the monitor's name inside it is drawn bold.
-                        Row {
+                        Flow {
                             id: scopeText
                             objectName: "areas-monitor-scope"
                             readonly property string text: root.monitorScopeLabel ? root.monitorScopeLabel.text : ""
@@ -258,16 +298,25 @@ QQC2.ScrollView {
                             Accessible.name: text
                             Accessible.role: Accessible.StaticText
                             QQC2.Label {
+                                textFormat: Text.PlainText
+                                width: Math.min(implicitWidth, scopeText.width)
+                                wrapMode: Text.Wrap
                                 text: scopeText.at < 0 ? scopeText.text : scopeText.text.slice(0, scopeText.at)
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
+                                width: Math.min(implicitWidth, scopeText.width)
+                                wrapMode: Text.Wrap
                                 visible: scopeText.at >= 0
                                 text: scopeText.monitorName
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
                                 font.weight: Font.Bold
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
+                                width: Math.min(implicitWidth, scopeText.width)
+                                wrapMode: Text.Wrap
                                 visible: scopeText.at >= 0
                                 text: scopeText.at < 0 ? "" : scopeText.text.slice(scopeText.at + scopeText.monitorName.length)
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
@@ -322,6 +371,7 @@ QQC2.ScrollView {
             Layout.topMargin: Ui.lead(root.head, root.page ? root.page.gap : null)
             columns: root.compact && root.head && root.head.stack ? 1 : 2
             QQC2.Label {
+                textFormat: Text.PlainText
                 readonly property string nodeId: root.part(root.head, "title")?.id ?? ""
                 objectName: "areas-heading"
                 Layout.fillWidth: true
@@ -371,6 +421,7 @@ QQC2.ScrollView {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             readonly property string nodeId: root.unavailable?.id ?? ""
             objectName: "areas-unavailable"
             Layout.fillWidth: true
@@ -418,6 +469,7 @@ QQC2.ScrollView {
                     Layout.margins: Translation.values.spacingSection
                     visible: node !== null
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: root.part(empty.node, "title")?.id ?? ""
                         objectName: "areas-empty-text"
                         Layout.fillWidth: true
@@ -427,6 +479,7 @@ QQC2.ScrollView {
                         text: root.part(empty.node, "title") ? root.part(empty.node, "title").text : ""
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: root.part(empty.node, "hint")?.id ?? ""
                         objectName: "areas-empty-hint"
                         Layout.fillWidth: true
@@ -442,25 +495,27 @@ QQC2.ScrollView {
         // The bar sits where the list ends and sticks to the foot of the viewport when that is
         // below the fold (`.bulk { position: sticky; bottom: 14px }`): the slot keeps its room in
         // the column, the bar itself is a child of the scroll view and follows the scroll.
+        // The slot stands for the node: the core places it with the page, and the bar floats.
         Item {
+            readonly property string nodeId: root.selection?.id ?? ""
+            readonly property bool placesItself: true
             id: barSlot
             objectName: "areas-selection-slot"
             Layout.fillWidth: true
-            Layout.preferredHeight: bar.height
+            implicitHeight: bar.implicitHeight
             visible: root.selection !== null
         }
         QQC2.Frame {
-            readonly property string nodeId: root.selection?.id ?? ""
             id: bar
             objectName: "areas-selection-bar"
             readonly property var move: root.part(root.selection, "move")
             parent: root
             z: 4
-            x: 0
+            x: column.x + barSlot.x
             // How far the bar floats above the foot of the page: the gutter the core names.
             readonly property real footGap: Translation.values.spacingFloat
-            y: Math.min(barSlot.y - root.contentItem.contentY, root.height - height - footGap)
-            width: root.availableWidth
+            y: Math.min(column.y + barSlot.y - root.contentItem.contentY, root.height - height - footGap)
+            width: barSlot.width
             visible: root.selection !== null
             background: Rectangle {
                 radius: Translation.values.measureCardRadius
@@ -468,10 +523,13 @@ QQC2.ScrollView {
                 border.width: Translation.measureControlBorder
                 border.color: Ui.accentColor
             }
-            contentItem: RowLayout {
-                spacing: Ui.space(root.selection ? root.selection.gap : null)
+            // The compact window stacks the count and the buttons.
+            contentItem: GridLayout {
+                columns: root.compact && root.selection && root.selection.stack ? 1 : 3
+                columnSpacing: Ui.space(root.selection ? root.selection.gap : null)
+                rowSpacing: columnSpacing
                 QQC2.Label {
-                    readonly property string nodeId: root.part(root.selection, "count")?.id ?? ""
+                    textFormat: Text.PlainText
                     objectName: "areas-selection"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
@@ -479,7 +537,6 @@ QQC2.ScrollView {
                     text: root.part(root.selection, "count") ? root.part(root.selection, "count").text : ""
                 }
                 ChoiceBox {
-                    readonly property string nodeId: bar.move?.id ?? ""
                     objectName: "areas-bar-move"
                     visible: bar.move !== null
                     displayText: bar.move ? bar.move.text : ""
@@ -489,7 +546,6 @@ QQC2.ScrollView {
                     onActivated: index => root.choose(bar.move.id, index)
                 }
                 QQC2.Button {
-                    readonly property string nodeId: clear?.id ?? ""
                     objectName: "areas-clear"
                     readonly property var clear: root.part(root.selection, "clear")
                     flat: true
@@ -499,48 +555,52 @@ QQC2.ScrollView {
             }
         }
 
-        // "When moving": the title with its rule, then the switches the tree declares in a Plasma form list.
-        ColumnLayout {
-            readonly property string nodeId: group?.id ?? ""
-            id: onMove
-            objectName: "areas-on-move"
-            readonly property var group: root.part(root.page, "on-move")
-            Layout.fillWidth: true
-            Layout.topMargin: Ui.lead(onMove.group, root.page ? root.page.gap : null)
-            spacing: Translation.spacingNone
-            visible: group !== null
-            GroupHeading {
-                objectName: "areas-on-move-heading"
+        // "When moving" and "Monitors": each title with its rule, then the switches the tree declares in a Plasma form list.
+        Repeater {
+            model: ["on-move", "monitor-return"]
+            ColumnLayout {
+                readonly property string nodeId: group?.id ?? ""
+                id: onMove
+                objectName: "areas-" + modelData
+                required property string modelData
+                readonly property var group: root.part(root.page, modelData)
                 Layout.fillWidth: true
-                title: Ui.text(onMove.group)
-            }
-            FormListCard {
-                readonly property string nodeId: root.part(onMove.group, "card")?.id ?? ""
-                Layout.fillWidth: true
-                Repeater {
-                    model: root.parts(root.part(onMove.group, "card"), "row")
-                    SwitchRow {
-                        readonly property string nodeId: modelData.id
-                        controlNodeId: control?.id ?? ""
-                        descriptionNodeId: root.part(modelData, "description")?.id ?? ""
-                        required property var modelData
-                        readonly property var control: root.part(modelData, "control")
-                        objectName: "areas-follow-" + modelData.key
-                        Layout.fillWidth: true
-                        // Plasma form row (`.row`): the label aligned right with its
-                        // colon, the switch, the help beside it; no card behind.
-                        formRow: true
-                        sideHelp: true
-                        // The form-card band the delegate paints is not this row's card.
-                        background: Rectangle { color: "transparent" }
-                        label: Ui.text(modelData)
-                        description: Ui.text(root.part(modelData, "description"))
-                        enabled: control.enabled
-                        Accessible.name: label
-                        onToggled: areas.toggle(control.id, checked)
-                        Binding on checked {
-                            value: control.checked === true
-                            restoreMode: Binding.RestoreNone
+                Layout.topMargin: Ui.lead(onMove.group, root.page ? root.page.gap : null)
+                spacing: Translation.spacingNone
+                visible: group !== null
+                GroupHeading {
+                    objectName: "areas-" + onMove.modelData + "-heading"
+                    Layout.fillWidth: true
+                    title: Ui.text(onMove.group)
+                }
+                FormListCard {
+                    readonly property string nodeId: root.part(onMove.group, "card")?.id ?? ""
+                    Layout.fillWidth: true
+                    Repeater {
+                        model: root.parts(root.part(onMove.group, "card"), "row")
+                        SwitchRow {
+                            readonly property string nodeId: modelData.id
+                            controlNodeId: control?.id ?? ""
+                            descriptionNodeId: root.part(modelData, "description")?.id ?? ""
+                            required property var modelData
+                            readonly property var control: root.part(modelData, "control")
+                            objectName: "areas-follow-" + modelData.key
+                            Layout.fillWidth: true
+                            // Plasma form row (`.row`): the label aligned right with its
+                            // colon, the switch, the help beside it; no card behind.
+                            formRow: true
+                            sideHelp: true
+                            // The form-card band the delegate paints is not this row's card.
+                            background: Rectangle { color: "transparent" }
+                            label: Ui.text(modelData)
+                            description: Ui.text(root.part(modelData, "description"))
+                            enabled: control.enabled
+                            Accessible.name: label
+                            onToggled: areas.toggle(control.id, checked)
+                            Binding on checked {
+                                value: control.checked === true
+                                restoreMode: Binding.RestoreNone
+                            }
                         }
                     }
                 }

@@ -127,7 +127,7 @@ impl WindowHarness for ReferenceHost {
 /// table order: a section the model does not offer (sync where it is unsupported) is absent.
 fn offered_sections() -> Vec<SectionId> {
     let mut model = crate::preferences::PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Locked;
+    model.features = Default::default();
     crate::SectionId::all()
         .iter()
         .copied()

@@ -95,12 +95,18 @@ fn feedback(parent: &NodeId, strip: &IntegrationStrip) -> Option<TreeNode> {
     if strip.running {
         return Some(note.with_text(TextRef::new(tessera_i18n::ids::UI_INTEGRATION_WORKING)));
     }
-    let (level, text) = strip.outcome.clone()?;
-    Some(note.with_level(level).with_state(NodeState::Text(text)))
+    let (level, text) = strip.outcome.as_ref()?;
+    Some(
+        note.with_level(*level)
+            .with_state(NodeState::Text(text.clone())),
+    )
 }
 
 /// The sentence that names the state, with the location the state names.
 fn state_text(status: &IntegrationStatus) -> TextRef {
+    if status.state == IntegrationState::Waiting {
+        return TextRef::new(status.reason());
+    }
     with_location(TextRef::new(status.state.message_id()), status)
 }
 
@@ -121,3 +127,184 @@ fn name_of(action: IntegrationAction) -> &'static str {
         IntegrationAction::Remove => "remove",
     }
 }
+
+#[cfg(test)]
+mod feedback_tests {
+    use super::*;
+    use crate::toolkit::component::Level;
+    use crate::toolkit::id::Surface;
+
+    #[test]
+    fn feedback_shows_the_outcome_supplied_by_the_page() {
+        let parent = NodeId::root(Surface::Preferences);
+        let mut strip = IntegrationStrip {
+            status: Some(IntegrationStatus {
+                state: IntegrationState::Installed,
+                ..IntegrationStatus::unreachable()
+            }),
+            running: false,
+            outcome: Some((Level::Failure, String::new())),
+        };
+        assert!(feedback(&parent, &strip).is_some());
+        strip.status.as_mut().unwrap().state = IntegrationState::Connected;
+        assert!(feedback(&parent, &strip).is_some());
+        strip.outcome = Some((Level::Success, String::new()));
+        assert!(feedback(&parent, &strip).is_some());
+        strip.running = true;
+        strip.outcome = None;
+        assert!(feedback(&parent, &strip).is_some());
+    }
+}
+
+pub(super) fn offer(page: &NodeId, status: &IntegrationStatus, reached: bool) -> Option<TreeNode> {
+    use crate::toolkit::component::Level;
+    if reached {
+        return None;
+    }
+    let title = status.reason();
+    let action = IntegrationAction::Install;
+    let available = status.state.actions().contains(&action);
+    let mut lines = vec![TextRef::new(title)];
+    if available {
+        use tessera_i18n::ids as m;
+        lines.push(TextRef::new(match status.state {
+            IntegrationState::Installed => m::UI_INTEGRATION_OFF_DETAIL,
+            IntegrationState::Outdated => m::UI_INTEGRATION_OLD_DETAIL,
+            _ => m::UI_INTEGRATION_MISSING_DETAIL,
+        }));
+    }
+    let mut band = super::notices::banner_row(
+        group_id(page),
+        if available {
+            Level::Warning
+        } else {
+            Level::Info
+        },
+        lines,
+        available.then(|| TextRef::new(action_label_id(action, &status.state))),
+    );
+    if available {
+        band.children[1].id = action_id(page, action);
+        band.children[1].anchor = Some(crate::integration::action_anchor(action).to_owned());
+    }
+    super::notices::band_shape(&mut band, true);
+    Some(band)
+}
+
+pub(crate) use crate::view_model::pages::IntegrationChange as Change;
+
+impl Change {
+    pub(super) fn ask(
+        &self,
+        model: &crate::preferences::PreferencesModel,
+        action: IntegrationAction,
+    ) -> Vec<super::driver::PageEffect> {
+        let Some(handle) = model.debug.integration.as_ref() else {
+            return Vec::new();
+        };
+        let status = handle.status();
+        if self.running() || !status.state.actions().contains(&action) {
+            return Vec::new();
+        }
+        vec![super::driver::PageEffect::Ask(
+            super::dialogs::DialogRequest::Consent {
+                action,
+                status: status.clone(),
+            },
+        )]
+    }
+}
+
+impl Change {
+    pub(super) fn start_install(&mut self, model: &crate::preferences::PreferencesModel) {
+        self.original = model
+            .debug
+            .integration
+            .as_ref()
+            .map(|h| h.status().state.clone());
+        self.start();
+    }
+}
+
+pub(super) fn feedback_band(
+    page: &mut TreeNode,
+    model: &crate::preferences::PreferencesModel,
+    change: &Change,
+) {
+    use crate::IntegrationOutcome;
+    use crate::toolkit::component::Level;
+    use tessera_i18n::ids as m;
+    let Some(handle) = model.debug.integration.as_ref() else {
+        return;
+    };
+    let id = group_id(&page.id);
+    let action = action_id(&page.id, IntegrationAction::Install);
+    let (working, failed) = match change.original.as_ref().unwrap_or(&handle.status().state) {
+        IntegrationState::Outdated => (m::UI_INTEGRATION_UPDATING, m::UI_INTEGRATION_UPDATE_FAILED),
+        IntegrationState::Installed => {
+            (m::UI_INTEGRATION_ENABLING, m::UI_INTEGRATION_ENABLE_FAILED)
+        }
+        _ => (
+            m::UI_INTEGRATION_INSTALLING,
+            m::UI_INTEGRATION_INSTALL_FAILED,
+        ),
+    };
+    let (level, lines, button) = if change.running() {
+        (
+            Level::Info,
+            vec![TextRef::new(working)],
+            Some((action, working)),
+        )
+    } else if let crate::view_model::IntegrationFeedback::Finished(_, result) = &change.feedback {
+        let (_, message) = crate::view_model::integration_outcome(
+            handle.status().kind,
+            result,
+            &model.localizer(),
+        );
+        let message = TextRef::verbatim(message);
+        match result {
+            Ok(IntegrationOutcome::Removed { .. }) => return,
+            Ok(IntegrationOutcome::Enabled) if !model.debug.window_manager_reachable() => return,
+            Ok(IntegrationOutcome::Enabled) => (
+                Level::Success,
+                vec![message],
+                Some((id.child("close"), m::UI_BUTTON_CLOSE)),
+            ),
+            Ok(IntegrationOutcome::NextLogin) => (Level::Info, vec![message], None),
+            // It answers after all, so there is nothing to try again.
+            _ if handle.status().state == IntegrationState::Connected => return,
+            _ => (
+                if result.is_ok() {
+                    Level::Warning
+                } else {
+                    Level::Failure
+                },
+                vec![TextRef::new(failed), message],
+                Some((action, m::UI_INTEGRATION_RETRY)),
+            ),
+        }
+    } else {
+        return;
+    };
+    let mut band = super::notices::banner_row(
+        id.clone(),
+        level,
+        lines,
+        button.as_ref().map(|(_, label)| TextRef::new(*label)),
+    );
+    if let Some((node, _)) = button {
+        band.children[1].id = node;
+        band.children[1].enabled = !change.running();
+    }
+    super::notices::band_shape(&mut band, true);
+    page.children.retain(|child| child.id != id);
+    let index = usize::from(
+        page.children
+            .first()
+            .is_some_and(|node| node.layout.page_head),
+    );
+    page.children.insert(index, band);
+}
+
+#[cfg(test)]
+mod tests;

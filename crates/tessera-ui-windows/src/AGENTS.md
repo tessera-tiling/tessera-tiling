@@ -15,7 +15,6 @@ Source of the WinUI 3 UI provider: the provider factory, the pure peers and prof
 | `hud.rs` | `WinUiSessionHud` and the `HudSurface` of a peer. |
 | `peers.rs` | `WinUiPeer`, `WinUiToolkitFactory`; `peers/dialog.rs` (`WinUiSheetPeer`, `WinUiDialogPeer`), `peers/services.rs` (tray and notification backends), `peers/tree.rs` + `peers/tree/` (Windows only: the `Painter`). |
 | `runtime.rs` | `Win32RuntimeAdapter`; `runtime/preferences.rs` (`dispatch_preferences_change`, opening Preferences, owner requests), `runtime/winui.rs` (`WinUiRuntimeAdapter`); delegates OS services to `tessera-ui-platform-windows`. |
-| `error.rs` | `Win32PreferencesError` (`thiserror`). |
 | `platform.rs` | Windows only: the WinUI 3 host (`open`, `reload`, `ask`, `STYLE`). |
 | `preferences.rs` | `WinUiThemePalette` and the `preferences/` parts (`#[doc(hidden)] pub`). |
 
@@ -43,7 +42,7 @@ Source of the WinUI 3 UI provider: the provider factory, the pure peers and prof
 `tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`, `tessera-ui-platform-windows`, `tessera-ui-tables`.
 
 ### External
-`thiserror`, `tracing`, `windows`, `windows-reactor` (Windows).
+`tracing`, `windows`, `windows-reactor` (Windows).
 
 ## Manual Notes
 

@@ -67,10 +67,7 @@ impl GnomeBridgeClient {
                     window_id, frame, ..
                 } => {
                     if let Some(r) = frame.to_rect() {
-                        out.push(BackendEvent::WindowFrameChanged {
-                            window: WindowId::new(window_id),
-                            frame: r,
-                        });
+                        out.push(held.moved(WindowId::new(window_id), r));
                     }
                 }
                 GnomeEvent::WindowStateChanged {

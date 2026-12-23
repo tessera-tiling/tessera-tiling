@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::access::{FeatureAccess, ProFeature};
+use crate::access::FeatureAccess;
 use tessera_ui::preferences::PreferencesModel;
 
 use tessera_ui::extension::{ContributedIcon, IconBundle, SectionContribution};
@@ -32,6 +32,7 @@ pub fn pages() -> Vec<Arc<dyn SectionContribution>> {
 }
 pub mod pro;
 pub mod pro_state;
+pub(crate) mod profile_editor;
 pub mod profiles;
 pub mod profiles_pane;
 pub mod profiles_state;
@@ -126,6 +127,6 @@ pub fn access(model: &PreferencesModel) -> FeatureAccess {
 /// Leaves `access` in `model` as the session does: the custom-layouts gate the core reads and
 /// the state the Pro pages read.
 pub fn set_access(model: &mut PreferencesModel, access: &FeatureAccess) {
-    model.custom_layouts = access.access(ProFeature::CustomLayouts).into();
+    model.features = access.granted();
     model.extension = access.state();
 }

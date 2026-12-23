@@ -36,6 +36,10 @@ impl SyncFolder for Held {
         self.0.read(machine, path)
     }
 
+    fn is_one_place(&self, _: &str, _: &str, _: &str) -> Result<bool, SyncFolderError> {
+        Ok(false)
+    }
+
     fn publish(
         &self,
         files: &BTreeMap<String, Vec<u8>>,
@@ -92,7 +96,7 @@ fn settings_an_older_version_does_not_sync_keep_their_values(
     )
     .expect("the session loads");
     app.with_feature_access(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Available,
+        tessera_app::FeatureGate::Available,
     ));
     app.open_sync(Some(dir.path().join("sync")));
     app.handle(Input::Tick).result.unwrap();

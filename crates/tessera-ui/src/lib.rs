@@ -37,6 +37,7 @@ pub mod headless;
 pub mod hud;
 pub mod integration;
 pub mod notification;
+pub mod panel;
 pub mod plugin;
 pub mod preferences;
 pub mod preview;
@@ -76,9 +77,8 @@ pub use hud::{
 };
 pub use integration::{
     Confirmed, FlowRefusal, IntegrationAction, IntegrationError, IntegrationFault, IntegrationFlow,
-    IntegrationHandle, IntegrationJob, IntegrationKind, IntegrationOutcome,
-    IntegrationPresentation, IntegrationProvider, IntegrationResult, IntegrationState,
-    IntegrationStatus,
+    IntegrationHandle, IntegrationJob, IntegrationKind, IntegrationOutcome, IntegrationProvider,
+    IntegrationResult, IntegrationState, IntegrationStatus,
 };
 #[cfg(test)]
 pub use notification::InMemoryNotificationBackend;
@@ -150,7 +150,7 @@ pub const PREFERENCES_ACTION: &str = "preferences";
 pub const PERMISSIONS_ACTION: &str = "preferences-permissions";
 
 /// Named action that presents the preferences window on the About page with the
-/// restore prompt open (`preferences::reset_layouts_prompt`): the tray asks before it acts.
+/// restore prompt open. The tray asks before it acts.
 pub const RESET_LAYOUTS_ACTION: &str = "preferences-reset-layouts";
 
 /// Named action a UI provider registers to rebuild its open preferences window after

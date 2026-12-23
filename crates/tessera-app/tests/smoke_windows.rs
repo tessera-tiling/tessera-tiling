@@ -9,3 +9,9 @@ use tessera_app_test_support::harness as common;
 mod windows_drag_retile_live;
 #[path = "smoke_windows/windows_multi_output_live.rs"]
 mod windows_multi_output_live;
+
+#[path = "smoke_windows/windows_first_start_live.rs"]
+mod windows_first_start_live;
+
+#[path = "smoke_windows/windows_notice_live.rs"]
+mod windows_notice_live;

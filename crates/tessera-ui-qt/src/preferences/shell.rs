@@ -5,7 +5,7 @@
 
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesModel;
-use tessera_ui::preferences::pages::shell::{section_badges, shell};
+use tessera_ui::preferences::pages::shell::{ShellOptions, section_badges, shell_with};
 use tessera_ui::preferences::sections::page_description_id;
 use tessera_ui::toolkit::component::{HeadingLevel, Level, NodeKind, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -50,6 +50,19 @@ pub fn panel_tree(page: Tree, drawn: &DrawnValues, whole: impl Fn(&str) -> bool)
         {
             let band = head.children.remove(at);
             *head = TreeNode::new(head.id.clone(), NodeKind::Group).with_child(band);
+        }
+    }
+    // What a panel draws beside the nodes of the core: what the last input said, at the top of the
+    // page, and the rule editor, under the test of the rules.
+    for (name, above) in [("said", "page-head"), ("editor", "test")] {
+        let id = root.id.child(name);
+        if whole(&id.to_string()) {
+            let at = root
+                .children
+                .iter()
+                .position(|part| part.id.name() == Some(above))
+                .map_or(0, |at| at + 1);
+            root.children.insert(at, TreeNode::new(id, NodeKind::Group));
         }
     }
     as_drawn(&mut root, drawn, &whole);
@@ -164,7 +177,17 @@ pub fn search(model: &PreferencesModel, localizer: &Localizer, query: &str) -> V
 
 /// The shell tree of the window for the session `model` says.
 fn tree(model: &PreferencesModel) -> Tree {
-    shell(|_| true, SectionId::all()[0], Some(model.tiling_enabled))
+    shell_with(
+        |_| true,
+        SectionId::all()[0],
+        Some(model.tiling_enabled),
+        &ShellOptions {
+            pause_reason: model.pause_reason(),
+            waiting_for_answer: model.welcome.is_some(),
+            integration_reason: model.debug.integration_reason(),
+            ..ShellOptions::default()
+        },
+    )
 }
 
 /// The line beside the header's switch, in the shell's wording.
@@ -356,5 +379,32 @@ mod columns {
     fn a_grid_counts_the_columns_the_core_counts() {
         assert_eq!(grid_columns_at(900, 8, 292, 4, 6), 3);
         assert_eq!(grid_columns_at(900, 8, 292, u32::MAX, 2), 2);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+    let _pages = register();
+    let words = tessera_i18n::Localizer::with_locale("en");
+    let mut model = tessera_ui::PreferencesModel::new(&words);
+
+    for active in [false, true, false, true] {
+        let expected = update(&mut model, active);
+        for (section, visible) in expected {
+            assert_eq!(
+                nav(&model, &words)
+                    .iter()
+                    .any(|row| row.section == section && !row.choice.is_empty()),
+                visible
+            );
+            assert_eq!(
+                search(&model, &words, &section.title(&words))
+                    .iter()
+                    .any(|hit| hit.section == section),
+                visible
+            );
+        }
     }
 }

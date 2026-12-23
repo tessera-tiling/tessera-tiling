@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::labels::keycap_frame;
 use super::*;
+use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::toolkit::component::TextRef;
 use tessera_ui::toolkit::id::Surface;
-use tessera_ui::toolkit::names::Text;
+use tessera_ui::toolkit::layout::LayoutSpec;
+use tessera_ui::toolkit::names::{ColorSpec, Text};
+use tessera_ui_tables::windows::ContrastTheme;
 
 #[test]
 fn the_core_heading_levels_map_to_distinct_uia_heading_levels() {
@@ -52,11 +55,14 @@ fn a_titled_group_frames_its_rows_unless_a_card_holds_it() {
 #[test]
 fn a_card_that_holds_only_settings_rows_is_a_list_of_cards() {
     let id = NodeId::root(Surface::Preferences).child("card");
-    let mut card = TreeNode::new(id.clone(), NodeKind::Card)
+    let card = TreeNode::new(id.clone(), NodeKind::Card)
+        .with_layout(LayoutSpec {
+            flush: true,
+            ..LayoutSpec::of(NodeKind::Card)
+        })
         .with_child(TreeNode::new(id.child("row"), NodeKind::ListRow))
         // The rules page marks a group of controls as a row (`Unmatched windows`).
         .with_child(TreeNode::new(id.child("mode"), NodeKind::Group).with_look(Look::FormRow));
-    card.layout.flush = true;
     assert!(is_row_list(&card));
     let picture = card.with_child(TreeNode::new(id.child("picture"), NodeKind::Preview));
     assert!(!is_row_list(&picture));
@@ -70,7 +76,10 @@ fn a_text_role_scales_the_body_font_by_its_em() {
     );
     let body = f64::from(Win32Translation::FONT_PIXELS);
     assert_eq!(text_size(&node), body);
-    node.layout.text = Some(Text::Title);
+    node = node.with_layout(LayoutSpec {
+        text: Some(Text::Title),
+        ..LayoutSpec::of(NodeKind::Group)
+    });
     assert_eq!(text_size(&node), body * f64::from(Text::TITLE_EM) / 1000.0);
     assert!(text_size(&node) > body);
 }
@@ -327,13 +336,91 @@ fn title_bar_layout_mark_follows_system_accent() {
         PreviewColor(0x7a, 0x2f, 0xd0),
         tessera_ui_platform_windows::system_accent(),
     ] {
-        let (glyph, ink) = title_bar_mark(accent);
+        let (glyph, ink) = title_bar_mark(brand_color(accent));
         assert!(!glyph.is_empty());
         assert_eq!(ink, brand_color(accent));
         for teal in [(0x0f, 0x76, 0x6e), (0x5f, 0xd6, 0xc8)] {
             assert_ne!(ink, Color::rgb(teal.0, teal.1, teal.2));
         }
     }
+}
+
+/// A contrast theme on black, like "Night sky".
+const ON_BLACK: ContrastTheme = ContrastTheme {
+    window: 0x0000_0000,
+    window_text: 0x00ff_ffff,
+    highlight: 0x00fd_b4d6,
+    highlight_text: 0x0052_1f2b,
+    gray_text: 0x00b3_a6a6,
+};
+
+/// The scheme of the applications says nothing about a contrast theme: a black one often comes
+/// with light applications.
+#[test]
+fn a_contrast_theme_gives_every_text_line_and_fill_its_colour() {
+    use crate::platform::theme;
+    for choice in [SchemeChoice::Light, SchemeChoice::Dark] {
+        theme::install(choice);
+        let before = role(Role::Text);
+        theme::set_contrast(Some(ON_BLACK));
+        for ink in [
+            Role::Text,
+            Role::SecondaryText,
+            Role::Separator,
+            Role::Danger,
+            Role::Success,
+        ] {
+            assert_eq!(role(ink), rgb(ON_BLACK.window_text), "{ink:?} {choice:?}");
+        }
+        assert_eq!(role(Role::DisabledText), rgb(ON_BLACK.gray_text));
+        assert_eq!(verdict_fill(Level::Success, is_dark()), ON_BLACK.window);
+        let highlighted = rgb(ON_BLACK.highlight);
+        assert_eq!(notice_fill(highlighted, is_dark()), rgb(ON_BLACK.window));
+        for look in [
+            Look::Tag(TagTone::Muted),
+            Look::Tag(TagTone::Brand),
+            Look::NavBadge(Level::Warning),
+            Look::Effect,
+            Look::Here,
+        ] {
+            let paint = tag_paint(look, is_dark());
+            assert_eq!(paint.ink, rgb(ON_BLACK.window_text), "{look:?}");
+            assert_eq!(paint.outline, rgb(ON_BLACK.window_text), "{look:?}");
+            // Its own ground: the pill also stands on a chosen entry, which has the highlight.
+            assert_eq!(paint.fill, Some(rgb(ON_BLACK.window)), "{look:?}");
+            assert!(paint.border_width >= 1, "{look:?}");
+        }
+        theme::set_contrast(None);
+        assert_eq!(role(Role::Text), before, "the colours of before come back");
+    }
+}
+
+#[test]
+fn a_picture_on_a_contrast_theme_is_drawn_for_the_window_under_it() {
+    let on_white = ContrastTheme {
+        window: ON_BLACK.window_text,
+        window_text: ON_BLACK.window,
+        ..ON_BLACK
+    };
+    for (theme, scheme) in [
+        (ON_BLACK, ColorScheme::Dark),
+        (on_white, ColorScheme::Light),
+    ] {
+        crate::platform::theme::set_contrast(Some(theme));
+        assert_eq!(picture_scheme(), scheme);
+    }
+}
+
+#[test]
+fn a_contrast_theme_gives_the_accent_its_highlight_pair() {
+    crate::platform::theme::set_contrast(Some(ON_BLACK));
+    assert_eq!(brand_color(accent()), rgb(ON_BLACK.highlight));
+    assert_eq!(brand_color(on_accent()), rgb(ON_BLACK.highlight_text));
+    // A glyph in the accent stands on the window.
+    assert_eq!(accent_ink(), rgb(ON_BLACK.window_text));
+    let accent = ColorSpec::role(Role::Accent);
+    assert_eq!(ON_BLACK.fill(accent), ON_BLACK.highlight);
+    assert_eq!(ON_BLACK.fill(accent.alpha(15)), ON_BLACK.window);
 }
 
 #[test]
@@ -451,4 +538,32 @@ fn a_key_cap_takes_the_drawn_key_cap_padding_radius_and_bottom_border() {
             Thickness::new(2.0, 2.0, 2.0, 7.0)
         )
     );
+}
+
+#[test]
+fn sheet_focus_is_scoped_to_the_open_tree() {
+    let root = NodeId::root(Surface::Preferences);
+    let card = root.child("clients").keyed("client", "selected");
+    let close = root.child("close");
+    let sheet = TreeNode::new(root.clone(), NodeKind::Group)
+        .with_child(TreeNode::new(card.clone(), NodeKind::Radio))
+        .with_child(TreeNode::new(close.clone(), NodeKind::Button));
+    for target in [card, close] {
+        assert_eq!(focus_in_tree(&sheet, Some(&target)), Some(target.clone()));
+    }
+    assert_eq!(focus_in_tree(&sheet, Some(&root.child("undo"))), None);
+}
+
+#[test]
+fn checked_levels_and_cards_remain_exclusive_choices() {
+    let root = NodeId::root(Surface::Preferences);
+    for kind in [NodeKind::Chip, NodeKind::Radio] {
+        let choice = TreeNode::new(root.child("choice"), kind).with_state(NodeState::Checked(true));
+        for _ in 0..2 {
+            assert_eq!(exclusive_choice(&choice, true), Some(true));
+        }
+    }
+    let ordinary =
+        TreeNode::new(root.child("filter"), NodeKind::Chip).with_state(NodeState::Checked(true));
+    assert_eq!(exclusive_choice(&ordinary, false), None);
 }

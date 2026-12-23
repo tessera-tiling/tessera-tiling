@@ -39,6 +39,20 @@ fn hud_stylesheet_with_compositor_has_transparent_window_margin() {
     );
 }
 
+/// The outline is an inner shadow: a CSS border would make the card larger.
+#[test]
+fn hud_stylesheet_draws_the_outline_of_the_stronger_card_inside_it() {
+    let strong = HUD_CARD.with_more_contrast();
+    let line = "inset 0 0 0 1px #ffffff";
+    for composited in [true, false] {
+        let css = hud_stylesheet(strong, composited);
+        assert!(css.contains(line), "composited {composited}: {css}");
+        assert!(css.contains("background-color: #1c1c1f;"), "solid: {css}");
+        assert!(css.contains("border: none;"), "no room is taken: {css}");
+        assert!(!hud_stylesheet(HUD_CARD, composited).contains("inset"));
+    }
+}
+
 struct HudStyleGuard {
     display: gtk4::gdk::Display,
     provider: gtk4::CssProvider,
@@ -566,6 +580,30 @@ fn display_style_of(hud: &GtkHud) -> (gtk4::gdk::Display, gtk4::CssProvider) {
     (style.display.clone(), style.provider.clone())
 }
 
+/// A notice reads the request for more contrast when it opens; the next one after the request
+/// ended has the card of before.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_notice_opens_with_the_contrast_that_is_asked_for() {
+    if !display_available("a_notice_opens_with_the_contrast_that_is_asked_for") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use crate::preferences::set_provider_high_contrast;
+        let hud = hud_on("contrast");
+        hud.place_within(Rect::new(0, 0, 1280, 720).expect("a work area"));
+        let outlined = |asked: bool| {
+            set_provider_high_contrast(asked);
+            hud.show(&Hud::tree(&HudNotice::from("Layout: Tall".to_owned())));
+            display_style_of(&hud).1.to_str().contains("inset")
+        };
+        assert!(!outlined(false), "no request, no outline");
+        assert!(outlined(true), "the request draws the outline");
+        assert!(!outlined(false), "the request ended");
+        hud.destroy();
+    });
+}
+
 /// The composition root builds a new HUD on every language switch, so what
 /// the old one added to the display has to go with it: a listener left
 /// behind reloads a dead stylesheet on every compositing change.
@@ -663,4 +701,36 @@ fn a_show_with_no_area_named_shows_nothing() {
         );
         hud.destroy();
     })
+}
+
+#[test]
+#[ignore = "live session: requires a display"]
+fn card_speaks_once_on_map_and_again_when_replaced() {
+    if !display_available("card_speaks_once_on_map_and_again_when_replaced") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let window = gtk4::Window::new();
+        let card = gtk4::Label::new(Some("Layout"));
+        window.set_child(Some(&card));
+        let heard = Rc::new(RefCell::new(Vec::new()));
+        let show = |text: &'static str| {
+            let heard = Rc::clone(&heard);
+            crate::platform::when_mapped(&card, move |widget| {
+                assert!(widget.is_mapped());
+                heard.borrow_mut().push(text);
+            });
+        };
+        show("Columns");
+        assert!(heard.borrow().is_empty());
+        window.present();
+        pump_until("the card to map", || card.is_mapped());
+        show("Rows");
+        assert_eq!(*heard.borrow(), ["Columns", "Rows"]);
+        window.set_visible(false);
+        window.present();
+        pump_until("the card to map", || card.is_mapped());
+        assert_eq!(heard.borrow().len(), 2);
+        window.destroy();
+    });
 }

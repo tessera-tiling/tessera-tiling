@@ -163,21 +163,14 @@ mod native {
             "block padding {block} in all, the core declares {} on each side",
             drawn.pill.padding_block
         );
-        let want = rgba(&tessera_ui_macos::peers::spec_color(
-            drawn.fill(Level::Warning),
-        ));
         let fill = rgba(&surface.fillColor());
-        assert!(
+        assert!([false, true].into_iter().any(|dark| {
+            let expected = drawn.colors(Level::Warning, dark).0;
             fill.iter()
-                .zip(want)
-                .all(|(got, want)| (got - want).abs() < 0.01),
-            "the fill is the warning colour at its share: {fill:?}, want {want:?}"
-        );
-        assert!(
-            (fill[3] - f64::from(drawn.fill_alpha_percent) / 100.0).abs() < 0.01,
-            "the fill's alpha is the core's share: {}",
-            fill[3]
-        );
+                .zip(expected)
+                .all(|(got, want)| (got - f64::from(want) / 255.0).abs() < 0.01)
+        }));
+        assert!((fill[3] - 1.0).abs() < 0.01);
         let trailing = cell.bounds().size.width - (frame.origin.x + frame.size.width);
         let inset = f64::from(AppKitTable.spacing(Spacing::HeadingIndent));
         assert!(

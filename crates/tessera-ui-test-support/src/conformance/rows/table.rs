@@ -31,10 +31,6 @@ fn persisted(anchor: &str, make: fn(bool) -> PreferencesChange) -> PreferenceRow
     row(anchor, RowAction::Persisted(Box::new(make)))
 }
 
-fn session(anchor: &str, make: fn(bool) -> PreferencesChange) -> PreferenceRow {
-    row(anchor, RowAction::Session(Box::new(make)))
-}
-
 fn rules(float_rules: &str, small_window_threshold: u32) -> RuleFields {
     RuleFields {
         float_rules: float_rules.to_owned(),
@@ -103,17 +99,6 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
             bottom: 3,
             left: if b { 4 } else { 9 },
         }),
-        session(K::SessionScope.id(), |_| {
-            C::SelectScope(ScopeChoice::AllOutputs)
-        }),
-        PreferenceRow {
-            refused: Some(C::SelectScope(ScopeChoice::Output(
-                "no-such-output".to_owned(),
-            ))),
-            ..session(K::SessionOutput.id(), |_| {
-                C::SelectScope(ScopeChoice::AllOutputs)
-            })
-        },
         persisted(K::Arrangement.id(), |b| {
             C::SetArrangement(if b {
                 ArrangementChoice::Shared
@@ -170,6 +155,11 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
             RowAction::ViewOnly(
                 "changes the login autostart through the platform provider, never the configuration; preferences_flow covers it",
             ),
+        ),
+        toggle(K::NotifyNewVersion.id(), C::SetNotifyNewVersion),
+        row(
+            K::CheckNewVersion.id(),
+            RowAction::Launches(C::CheckNewVersion),
         ),
         toggle(K::IgnoreMenuBar.id(), C::SetIgnoreMenuBar),
         toggle(K::LayoutHud.id(), C::SetEnablesLayoutHud),

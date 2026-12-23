@@ -37,8 +37,9 @@ FocusScope {
 
     visible: !!node
     Layout.fillWidth: true
-    implicitWidth: card.implicitWidth
-    implicitHeight: card.implicitHeight
+    readonly property real pad: Ui.space(node ? node.pad : null)
+    implicitWidth: card.implicitWidth + 2 * pad
+    implicitHeight: card.implicitHeight + 2 * pad
     Accessible.role: Accessible.Pane
     Accessible.name: title
     // A new rule starts on the application, as the GTK editor does.
@@ -53,7 +54,7 @@ FocusScope {
     ColumnLayout {
         id: card
         anchors.fill: parent
-        anchors.margins: Ui.space(dialog.node ? dialog.node.pad : null)
+        anchors.margins: dialog.pad
         spacing: Ui.space(dialog.node ? dialog.node.gap : null)
 
         ColumnLayout {
@@ -66,6 +67,7 @@ FocusScope {
                 Layout.fillWidth: true
                 spacing: Ui.space(dialog.whenGroup ? dialog.whenGroup.gap : null)
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     level: Ui.heading(dialog.whenGroup)
                     font.weight: Font.DemiBold
@@ -76,6 +78,7 @@ FocusScope {
                     Layout.fillWidth: true
                     spacing: Ui.space(dialog.appLine ? dialog.appLine.gap : null)
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-app-label"
                         visible: appField.entry !== null
                         // The tree's words name the field beside it, not only as a placeholder.
@@ -117,6 +120,7 @@ FocusScope {
                     }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "rules-windows-note"
                     Layout.fillWidth: true
                     visible: Ui.part(dialog.whenGroup, "windows-note") !== null
@@ -125,6 +129,7 @@ FocusScope {
                     text: Ui.text(Ui.part(dialog.whenGroup, "windows-note"))
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "rules-app-help"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
@@ -141,6 +146,7 @@ FocusScope {
                     visible: dialog.regex !== null
                     spacing: Ui.space(dialog.regex ? dialog.regex.gap : null)
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         font.weight: Font.DemiBold
@@ -148,6 +154,7 @@ FocusScope {
                     }
                     readonly property var shown: Ui.part(dialog.regex, "shown")
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-regex-pattern"
                         Layout.fillWidth: true
                         wrapMode: Text.WrapAnywhere
@@ -155,6 +162,7 @@ FocusScope {
                         text: Ui.text(Ui.part(parent.shown, "pattern")) || Ui.text(Ui.part(dialog.regex, "pattern"))
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         color: Kirigami.Theme.disabledTextColor
@@ -171,6 +179,7 @@ FocusScope {
                     visible: dialog.matchGroup !== null
                     spacing: Ui.space(dialog.matchGroup ? dialog.matchGroup.gap : null)
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         font.weight: Font.DemiBold
@@ -203,6 +212,7 @@ FocusScope {
                         spacing: Ui.space(dialog.titleGroup ? dialog.titleGroup.gap : null)
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "rules-title-label"
                             visible: titleField.entry !== null
                             // The tree's words name the field beside it, not only as a placeholder.
@@ -224,6 +234,7 @@ FocusScope {
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-title-help"
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
@@ -239,6 +250,7 @@ FocusScope {
                 Layout.fillWidth: true
                 spacing: Ui.space(dialog.thenGroup ? dialog.thenGroup.gap : null)
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
                     Layout.fillWidth: true
                     level: Ui.heading(dialog.thenGroup)
                     font.weight: Font.DemiBold
@@ -264,6 +276,7 @@ FocusScope {
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-float-help"
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
@@ -370,6 +383,7 @@ FocusScope {
                 contentItem: ColumnLayout {
                     spacing: Ui.space(dialog.reach ? dialog.reach.gap : null)
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-reach-count"
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
@@ -379,6 +393,7 @@ FocusScope {
                     Repeater {
                         model: Ui.parts(dialog.reach, "window")
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             required property var modelData
                             objectName: "rules-reach-window-" + modelData.key
                             Layout.fillWidth: true
@@ -387,6 +402,7 @@ FocusScope {
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-reach-hint"
                         Layout.fillWidth: true
                         visible: Ui.part(dialog.reach, "hint") !== null
@@ -418,6 +434,7 @@ FocusScope {
                     }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "rules-apply-help"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
@@ -442,6 +459,7 @@ FocusScope {
             objectName: "rules-editor-footer"
             spacing: Ui.space(dialog.footerNode ? dialog.footerNode.gap : null)
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "rules-needs"
                 Layout.fillWidth: true
                 Layout.margins: Translation.values.spacingRelated

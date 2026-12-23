@@ -34,6 +34,7 @@ pub use fakes::*;
 mod input;
 #[allow(unused_imports)]
 pub use input::*;
+mod line_sizes;
 mod looks;
 #[allow(unused_imports)]
 pub use looks::*;
@@ -409,3 +410,4 @@ mod tests {
         );
     }
 }
+pub mod guide;

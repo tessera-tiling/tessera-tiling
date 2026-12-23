@@ -48,9 +48,20 @@ int tessera_qt_watch_palette(tessera_qt_tick tick, tessera_qt_release release, v
 // Deletes every object still waiting on `deleteLater`. The application is leaked, so a delete
 // left pending at exit would run in Qt Core's static destructors, after Qt Gui is gone.
 void tessera_qt_flush_deferred_deletes(void);
+// The colours of one appearance as `0xRRGGBB` values: the window face, the ink over every face,
+// the face of a field, the face of a control, the ink of a text that is weak or disabled, and the ink of a link.
+typedef struct {
+    int window;
+    int ink;
+    int field;
+    int control;
+    int weak_ink;
+    int link;
+} tessera_qt_appearance;
 // Puts the appearance `code` names (0 System, 1 Light, 2 Dark) in force and publishes the
-// window roles of that palette to Kirigami.
-void tessera_qt_apply_scheme(int code);
+// window roles of that palette to Kirigami. `fallback` holds the colours of that appearance for
+// a desktop that has none of its own.
+void tessera_qt_apply_scheme(int code, tessera_qt_appearance fallback);
 // Runs the event loop until `tessera_qt_quit`. The exit code of the loop.
 int tessera_qt_exec(void);
 void tessera_qt_quit(void);
@@ -120,8 +131,13 @@ int tessera_qt_window_icon_is_null(void);
 // What `shim.cpp` shares with `shim_probe.cpp`; C++ only, not part of the C interface above.
 class QByteArray;
 class QObject;
+class QPalette;
 
 namespace tessera_qt {
+// The palette of the appearance `code` names, as `tessera_qt_apply_scheme` takes them, on a
+// desktop that answers `theme` to the request for it.
+QPalette palette_of_scheme(int code, const QPalette &theme, bool high_contrast,
+                           const tessera_qt_appearance &fallback);
 // Puts the icon theme of a host without a desktop in order (see `shim.cpp`).
 void complete_icon_theme();
 // The child `object_name` of `root` (`root` itself when it is so named), also searching the

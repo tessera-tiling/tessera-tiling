@@ -6,7 +6,7 @@
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::{Localizer, shipped_locales};
-use tessera_settings::{McpMode, NotificationStyle};
+use tessera_settings::NotificationStyle;
 
 mod assignments_text;
 mod bounds;
@@ -20,16 +20,15 @@ pub use super::floating_rule_fields;
 use super::sections::describe_shortcuts;
 use super::{
     ArrangementChoice, FieldError, NumericField, OVERFLOW_POLICY_OPTIONS, PreferencesChange,
-    PreferencesModel, RuleSource, ScopeChoice, SessionTerms, layout_label, length_unit_message_on,
-    overflow_policy_option_id, parse_numeric, parse_resize_step, parse_rule_list, parse_shortcut,
-    scope_output_label, uniform_margins,
+    PreferencesModel, RuleSource, SessionTerms, layout_label, length_unit_message_on,
+    overflow_policy_option_id, parse_numeric, parse_resize_step, parse_shortcut, uniform_margins,
 };
 use crate::toolkit::component::{ChoiceOption, TextArg, TextRef};
 use crate::view_model::pages::layouts::every_layout;
 use crate::view_model::{
-    SMART_GAPS_CHOICES, THEME_CHOICES, WINDOW_DECORATIONS_CHOICES, mcp_mode_message,
-    notification_overlay_rows_shown, notification_style_message_id_on, smart_gaps_message_id,
-    theme_message_id, window_decorations_message_id,
+    SMART_GAPS_CHOICES, THEME_CHOICES, WINDOW_DECORATIONS_CHOICES, notification_overlay_rows_shown,
+    notification_style_message_id_on, smart_gaps_message_id, theme_message_id,
+    window_decorations_message_id,
 };
 pub use assignments_text::{assignments_text, titles_text};
 use assignments_text::{carry_enabled, parse_assignments, parse_titles};
@@ -51,12 +50,9 @@ pub enum Edit {
 /// The notice channels in the order the radio row lists them: the overlay first.
 pub(crate) const NOTIFICATION_STYLES: [NotificationStyle; 2] =
     [NotificationStyle::Hud, NotificationStyle::System];
-const MCP_MODES: [McpMode; 2] = [McpMode::ReadOnly, McpMode::Control];
 pub(crate) const WORKSPACE_ROW: &str = "workspaces.row.";
 /// The assignment rules table, edited as one line of text (see [`assignments_text`]).
 pub const ASSIGNMENTS: &str = "workspaces.assignments";
-/// The rules list: a table no entry edits (the rule editor does), so it reports no edit.
-pub const RULES_LIST: &str = "rules.list";
 /// The window titles of the selected floating rule, edited as one line of text.
 pub const TITLES: &str = "window-rules.titles";
 
@@ -77,18 +73,6 @@ pub fn choices(id: &str, prefs: &PreferencesModel, localizer: &Localizer) -> Vec
                     .map(tessera_i18n::language_name),
             )
             .collect(),
-        Some(ControlId::SessionScope) => ["ui-action-scope-all-outputs", "ui-action-scope-output"]
-            .map(|id| localizer.text(id))
-            .to_vec(),
-        // Nothing connected means there is nothing to choose between.
-        Some(ControlId::SessionOutput) if prefs.outputs.is_empty() => {
-            vec![localizer.text("ui-no-output")]
-        }
-        Some(ControlId::SessionOutput) => prefs
-            .outputs
-            .iter()
-            .map(|output| scope_output_label(localizer, output))
-            .collect(),
         Some(ControlId::TilingLayout) => layout_choices(localizer),
         None if id.starts_with(WORKSPACE_ROW) => layout_choices(localizer),
         _ => Vec::new(),
@@ -104,14 +88,6 @@ pub fn option_ids(id: &str, prefs: &PreferencesModel) -> Option<Vec<tessera_i18n
             .iter()
             .map(|policy| overflow_policy_option_id(*policy))
             .collect(),
-        ControlId::McpMode => MCP_MODES
-            .iter()
-            .map(|mode| mcp_mode_message(*mode))
-            .collect(),
-        ControlId::McpToolsScope => vec![
-            tessera_i18n::ids::UI_PREFERENCES_MCP_TOOLS_ALL,
-            tessera_i18n::ids::UI_PREFERENCES_MCP_TOOLS_CHOSEN,
-        ],
         ControlId::Look => WINDOW_DECORATIONS_CHOICES
             .iter()
             .map(|decorations| window_decorations_message_id(*decorations))
@@ -345,21 +321,6 @@ pub fn change_for(
             };
             Ok(C::SetLanguage(tag))
         }
-        (Some(K::SessionScope), Edit::Choice(index)) => match index {
-            0 => Ok(C::SelectScope(ScopeChoice::AllOutputs)),
-            // "One output" keeps the output already chosen; without a discovered
-            // output it is not a selectable state.
-            1 => match (&prefs.scope, prefs.outputs.first()) {
-                (ScopeChoice::Output(name), _) | (_, Some(name)) => {
-                    Ok(C::SelectScope(ScopeChoice::Output(name.clone())))
-                }
-                (_, None) => Err(FieldError::new(tessera_i18n::ids::UI_NO_OUTPUT)),
-            },
-            _ => return None,
-        },
-        (Some(K::SessionOutput), Edit::Choice(index)) => Ok(C::SelectScope(ScopeChoice::Output(
-            prefs.outputs.get(index)?.clone(),
-        ))),
         (Some(K::Arrangement), Edit::Toggle(independent)) => {
             Ok(C::SetArrangement(if independent {
                 ArrangementChoice::IndependentPerOutput
@@ -372,28 +333,6 @@ pub fn change_for(
         (Some(K::MaxCount), Edit::Number(count)) => Ok(C::SetWindowMaxCount(count)),
         (Some(K::OverflowPolicy), Edit::Choice(index)) => {
             Ok(C::SetOverflowPolicy(*OVERFLOW_POLICY_OPTIONS.get(index)?))
-        }
-        (Some(K::McpMode), Edit::Choice(index)) => Ok(C::SetMcpMode(*MCP_MODES.get(index)?)),
-        (Some(K::McpToolsScope), Edit::Choice(0)) => Ok(C::SetMcpAllowedTools(Vec::new())),
-        // "Only mine" from "every tool" starts from what the mode offers; it keeps a list
-        // already chosen. A list with no tool never exists.
-        (Some(K::McpToolsScope), Edit::Choice(1)) => {
-            let general = &prefs.general;
-            let list: Vec<String> = match &general.mcp_allowed_tools {
-                crate::preferences::McpToolSelection::All => general
-                    .mcp_tools_offered()
-                    .into_iter()
-                    .map(|tool| tool.name.clone())
-                    .collect(),
-                crate::preferences::McpToolSelection::Selected(list) => list.clone(),
-            };
-            if list.is_empty() {
-                Err(FieldError::new(
-                    tessera_i18n::ids::ERROR_UI_PREFERENCES_MCP_TOOLS_EMPTY,
-                ))
-            } else {
-                Ok(C::SetMcpAllowedTools(list))
-            }
         }
         (Some(K::RestoreLayouts), Edit::Toggle(on)) => Ok(C::SetRestoreLayoutsOnLaunch(on)),
         (Some(K::FocusFollowsMouse), Edit::Toggle(on)) => Ok(C::SetFocusFollowsMouse(on)),
@@ -448,6 +387,7 @@ pub fn change_for(
         (Some(K::UiStyle), Edit::Choice(index)) => Ok(C::SetUiStyle(
             prefs.general.ui_styles.get(index)?.style.clone(),
         )),
+        (Some(K::NotifyNewVersion), Edit::Toggle(on)) => Ok(C::SetNotifyNewVersion(on)),
         (Some(K::NotificationStyle), Edit::Choice(index)) => {
             Ok(C::SetNotificationStyle(*NOTIFICATION_STYLES.get(index)?))
         }
@@ -494,11 +434,6 @@ pub fn change_for(
                 .set_rule_enabled(RuleSource::from_enabled_control_id(id)?, on)
                 .map(Ok);
         }
-        (Some(K::RuleApplications), Edit::Text(text)) => parse_rule_list(&text).map(|list| {
-            let mut fields = floating_rule_fields(floating, small_window);
-            fields.float_rules = list.join(", ");
-            C::SetRules(fields)
-        }),
         (None, Edit::Text(text)) if id == ASSIGNMENTS => {
             parse_assignments(&text).map(|mut rows| {
                 carry_enabled(&prefs.workspace_assignment_rows, &mut rows);
@@ -551,6 +486,10 @@ pub fn change_for(
 /// or `None` for a control that is not one.
 pub fn action_of(id: &str) -> Option<(tessera_i18n::Message, PreferencesChange)> {
     match ControlId::parse(id)? {
+        ControlId::CheckNewVersion => Some((
+            tessera_i18n::ids::UI_BUTTON_CHECK_NEW_VERSION,
+            PreferencesChange::CheckNewVersion,
+        )),
         ControlId::TestNotification => Some((
             tessera_i18n::ids::UI_BUTTON_TEST_NOTIFICATION,
             PreferencesChange::TestNotification,

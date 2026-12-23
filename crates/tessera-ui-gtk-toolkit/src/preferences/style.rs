@@ -4,7 +4,7 @@
 //! saved. The neutral ones are the theme's named colours and tints of its text; the teal,
 //! the seal tint, the toast and the failure border are the core's, per scheme.
 
-mod badge_ink;
+mod contrast;
 pub mod legible_accent;
 pub mod palette;
 pub mod rules;
@@ -21,6 +21,7 @@ use gtk4::prelude::*;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::names::Color;
 
+pub use contrast::set_provider_high_contrast;
 pub use legible_accent::install as install_legible_accent;
 pub use palette::GtkThemePalette;
 pub(crate) use palette::live_accent;
@@ -114,12 +115,27 @@ pub fn stylesheet(drawn: &DrawnValues) -> String {
         + &disabled_ink_rules()
         + &xfce_button_rules()
         + &xfce_segmented_rules()
+        + &level_rules(drawn)
         + &[".navigation-sidebar row", ".navigation-results button"]
             .map(|target| {
                 format!("window.{WINDOW_CLASS} .tessera-sidebar {target} {{ transition: none; }}\n")
             })
             .concat()
         + &system_accent_rings()
+}
+
+/// The chosen fill and its ink of the permission levels. They sit in a segmented container, so each
+/// stylesheet that styles its buttons adds this rule too. The class repeats to win over those rules.
+/// A level that is not chosen has no fill of its own: `card_bg_color` can be the light fallback
+/// under the light ink of a dark theme.
+pub fn level_rules(drawn: &DrawnValues) -> String {
+    let (_, chosen, ink) = drawn.levels();
+    let level = format!("button{}", ".permission-level".repeat(8));
+    format!(
+        "{level}:checked {{ background-image: none; background-color: {}; color: {}; }}\n",
+        GnomeHig.color(chosen),
+        GnomeHig.color(ink)
+    )
 }
 
 /// A disabled row keeps the ink of its text, a little softened, not the theme's faded

@@ -16,10 +16,11 @@ workspace = true
 async-channel = "2.5.0"
 async-io = "2.6.0"
 futures-lite.workspace = true
-rustix = { workspace = true, features = ["event", "fs"] }
+rustix = { workspace = true, features = ["event", "fs", "process"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 zbus.workspace = true
@@ -32,11 +33,10 @@ tessera-core = { workspace = true }
 test-doubles = []
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { workspace = true, features = ["p2p"] }
 tessera-backend-kwin = { workspace = true, features = ["test-doubles"] }
 # The guard of the live tests (Tier 4).
 tessera-backend-test-support.workspace = true
-tempfile.workspace = true
-rustix = { workspace = true, features = ["event", "process"] }
 
 [[test]]
 name = "contract"

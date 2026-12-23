@@ -149,11 +149,14 @@ impl AppConfig {
         layout: LayoutId,
         workspace: u32,
         output: &str,
+        older: &[String],
         ratios: &[u16],
     ) -> Result<bool, MalformedExtension> {
+        let numbered = |output: &str| format!("{workspace}/{output}");
+        let older: Vec<_> = older.iter().map(|output| numbered(output)).collect();
         let default = ratios.iter().all(|ratio| *ratio == DEFAULT_SPLIT_RATIO);
         self.edit_every_output(layout, default, |entry, own| {
-            store_splits(entry, own, &format!("{workspace}/{output}"), ratios)
+            store_splits(entry, own, (&numbered(output), &older), ratios)
         })
     }
 
@@ -164,10 +167,13 @@ impl AppConfig {
         layout: LayoutId,
         workspace: u32,
         output: &str,
+        older: &[String],
         flips: &[bool],
     ) -> Result<bool, MalformedExtension> {
+        let numbered = |output: &str| format!("{workspace}/{output}");
+        let older: Vec<_> = older.iter().map(|output| numbered(output)).collect();
         self.edit_every_output(layout, !flips.contains(&true), |entry, own| {
-            store_flips(entry, own, &format!("{workspace}/{output}"), flips)
+            store_flips(entry, own, (&numbered(output), &older), flips)
         })
     }
 

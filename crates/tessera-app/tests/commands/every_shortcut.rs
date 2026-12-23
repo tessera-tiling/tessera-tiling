@@ -8,128 +8,13 @@ use tessera_app::wiring::Input;
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::harness::*;
 use tessera_backend::{BackendEvent, ShortcutAction, WindowId};
-use tessera_core::WorkspaceId;
+
 use tessera_ui::PreferencesChange;
 use tessera_ui::tray::TrayAction;
 
-const CONFIG: &str = "layouts:\n  - tall\n  - wide\n  - bsp\n";
-
-/// What has to happen first for the action to have something to do.
-fn prelude(id: &str) -> &'static [&'static str] {
-    match id {
-        "select-tall-layout" => &["select-wide-layout"],
-        "decrease-main" => &["increase-main"],
-        "swap-main" | "focus-left" | "swap-left" => &["focus-cw"],
-        "throw-space-left" | "throw-space-1" => &["throw-space-right"],
-        "enable-tiling" => &["disable-tiling"],
-        "decrease-window-max-count" => &["increase-window-max-count", "increase-window-max-count"],
-        "toggle-scratchpad" => &["assign-scratchpad"],
-        "focus-screen-1" | "throw-screen-1" | "swap-screen-1" => &["focus-screen-2"],
-        "equalize-splits" => &["expand-main"],
-        "flip-bsp-split" => &["cycle-layout-backward"],
-        _ => &[],
-    }
-}
-
-/// Whether the desktop of the test lacks what the action names, so that there is nothing to do.
-fn has_no_target(id: &str) -> bool {
-    use tessera_core::actions::{IndexedFamily, parse_indexed};
-    match parse_indexed(id) {
-        Some((IndexedFamily::ThrowSpace, space)) => space > 3,
-        Some((_, screen)) => screen > 2,
-        // `command1` to `command4` belong to a custom layout, which this build does not run.
-        None => id.starts_with("command"),
-    }
-}
-
-fn press(fx: &mut Fixture, id: &str) -> Vec<String> {
-    let action = ShortcutAction::from_key(id).unwrap_or_else(|| panic!("{id} is no shortcut"));
-    event(fx, BackendEvent::ShortcutTriggered(action))
-}
-
-/// Hands `event` to the session, lets two more ticks settle it, and returns what was shown. The
-/// desktop then reports the window that took the focus, as a real one does.
-fn event(fx: &mut Fixture, event: BackendEvent) -> Vec<String> {
-    fx.shared.events.lock().unwrap().push(event);
-    let mut shown = Vec::new();
-    for _ in 0..3 {
-        let handled = fx.session.handle(Input::Tick);
-        handled.result.expect("a shortcut never fails the tick");
-        shown.extend(handled.feedback.into_iter().map(|notice| notice.text));
-        let focused = fx.shared.log.lock().unwrap().iter().rev().find_map(|line| {
-            let id = line.strip_prefix("focus:")?.parse().ok()?;
-            Some(WindowId::new(id))
-        });
-        if let (Some(focused), Some(inventory)) =
-            (focused, fx.shared.inventory.lock().unwrap().as_mut())
-            && inventory.active_window != Some(focused)
-        {
-            inventory.active_window = Some(focused);
-            let event = BackendEvent::ActiveWindowChanged(Some(focused));
-            fx.shared.events.lock().unwrap().push(event);
-        }
-    }
-    shown
-}
-
-/// Three windows on one monitor and one on the other, two of the same application, each of
-/// them focused once, on a desktop with three workspaces.
-fn scene(id: &str) -> Fixture {
-    scene_focusing("editor", id)
-}
-
-/// [`scene`] where the focused window is of the application `focused`.
-fn scene_focusing(focused: &str, id: &str) -> Fixture {
-    let mut fx = fixture_with(CONFIG, Some(inventory_with_window_four()));
-    for (id, class) in [(1, focused), (2, "editor"), (3, "mail"), (4, "browser")] {
-        fx.shared
-            .metadata
-            .lock()
-            .unwrap()
-            .insert(WindowId::new(id), app_metadata(class, class, class));
-    }
-    *fx.shared.apply_frames.lock().unwrap() = true;
-    fx.session.handle(Input::Start).result.unwrap();
-    for id in [2, 4, 1] {
-        let id = WindowId::new(id);
-        fx.shared
-            .inventory
-            .lock()
-            .unwrap()
-            .as_mut()
-            .unwrap()
-            .active_window = Some(id);
-        event(&mut fx, BackendEvent::ActiveWindowChanged(Some(id)));
-    }
-    for before in prelude(id) {
-        press(&mut fx, before);
-    }
-    match id {
-        // The desktop moved a window and told nobody.
-        "reevaluate-windows" => {
-            fx.shared
-                .inventory
-                .lock()
-                .unwrap()
-                .as_mut()
-                .unwrap()
-                .windows[1]
-                .frame = rect(20, 20, 600, 600);
-        }
-        // The user went to the second workspace.
-        "select-previous-workspace" => {
-            let second = WorkspaceId::new(1);
-            *fx.shared.active_workspace.lock().unwrap() = second;
-            let mut inventory = fx.shared.inventory.lock().unwrap().clone().unwrap();
-            inventory.workspace = second;
-            *fx.shared.inventory.lock().unwrap() = Some(inventory);
-            event(&mut fx, BackendEvent::WorkspaceChanged(second));
-        }
-        _ => {}
-    }
-    fx.shared.take();
-    fx
-}
+use tessera_app_test_support::control_walk::actions::{
+    event, has_no_target, press, scene, scene_focusing,
+};
 
 #[test]
 fn every_shortcut_gives_a_sign() {
@@ -139,7 +24,10 @@ fn every_shortcut_gives_a_sign() {
         .filter(|id| {
             let mut fx = scene(id);
             let shown = press(&mut fx, id);
-            shown.is_empty() && fx.shared.take().is_empty() && !fx.session.relaunch_requested()
+            shown.is_empty()
+                && fx.shared.take().is_empty()
+                && !fx.session.relaunch_requested()
+                && !fx.session.panel_requested()
         })
         .collect();
     assert_eq!(silent, [""; 0], "the actions without a sign");
@@ -267,7 +155,11 @@ fn a_shortcut_without_a_target_gives_the_reason_once(
         if shown.iter().any(|card| card == reason) {
             reasons += 1;
             assert_eq!((shown.len(), requests), (1, vec![]), "{id}");
-        } else if shown.is_empty() && requests.is_empty() && !fx.session.relaunch_requested() {
+        } else if shown.is_empty()
+            && requests.is_empty()
+            && !fx.session.relaunch_requested()
+            && !fx.session.panel_requested()
+        {
             without_sign.push(id);
         }
     }
@@ -305,9 +197,482 @@ fn a_focused_window_is_never_reported_as_missing(#[case] id: &str, #[case] expec
 }
 
 #[test]
+fn shortcuts_entry_and_shortcut_toggle_the_same_panel() {
+    let mut fx = scene("show-shortcuts");
+    fx.session
+        .handle(Input::Tray(TrayAction::ShowShortcuts))
+        .result
+        .unwrap();
+    assert!(fx.session.panel_requested());
+    press(&mut fx, "show-shortcuts");
+    assert!(!fx.session.panel_requested());
+    fx.session
+        .handle(Input::Action("show-shortcuts".into()))
+        .result
+        .unwrap();
+    assert!(fx.session.panel_requested());
+    press(&mut fx, "cycle-layout");
+    assert!(!fx.session.panel_requested());
+}
+
+#[test]
+fn shortcuts_panel_page_and_action_leave_the_desktop_alone() {
+    let mut fx = scene("show-shortcuts");
+    let _ = fx.shared.take();
+    fx.session
+        .handle(Input::Preferences(PreferencesChange::ShowShortcuts))
+        .result
+        .unwrap();
+    assert!(fx.session.panel_requested());
+    fx.session
+        .handle(Input::Action("show-shortcuts".into()))
+        .result
+        .unwrap();
+    assert!(!fx.session.panel_requested());
+    assert!(fx.shared.take().is_empty());
+}
+
+#[test]
+fn first_arrangement_one_notice_for_a_fresh_desktop() {
+    let mut fx = fixture_with(CONFIG, Some(inventory_with_window_four()));
+    let marker = fx.config.with_file_name("first-arrangement-notice");
+    std::fs::write(&marker, []).unwrap();
+    fx.session.handle(Input::Start).result.unwrap();
+    let mut feedback = vec![];
+    for _ in 0..3 {
+        let handled = fx.session.handle(Input::Tick);
+        handled.result.unwrap();
+        feedback.extend(handled.feedback.into_iter().map(|n| n.text));
+    }
+    assert!(!marker.exists());
+    let notices = feedback
+        .iter()
+        .filter(|text| text.contains("Your windows are arranged"))
+        .collect::<Vec<_>>();
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains('/'));
+}
+
+#[test]
+fn first_arrangement_with_a_removed_binding_keeps_the_way_back() {
+    let mut fx = fixture_with(
+        "layouts: [tall]\nshow-shortcuts: false\n",
+        Some(inventory_with_window_four()),
+    );
+    let marker = fx.config.with_file_name("first-arrangement-notice");
+    std::fs::write(&marker, []).unwrap();
+    fx.session.handle(Input::Start).result.unwrap();
+    let mut count = 0;
+    for _ in 0..3 {
+        let handled = fx.session.handle(Input::Tick);
+        handled.result.unwrap();
+        for notice in handled
+            .feedback
+            .iter()
+            .filter(|n| n.text.contains("Your windows are arranged"))
+        {
+            assert!(notice.actions.is_some() || notice.text.contains("Put my windows back"));
+            assert!(!notice.text.contains("All shortcuts"));
+            count += 1;
+        }
+    }
+    assert_eq!(count, 1);
+    assert!(!marker.exists());
+}
+
+#[test]
+fn shortcuts_panel_transient_focus_loss_keeps_the_former_client() {
+    let mut fx = scene("show-shortcuts");
+    let active = fx.session.state().active_window();
+    assert!(active.is_some());
+    let count = fx.session.state().tiled_window_count();
+    let _ = fx.shared.take();
+    press(&mut fx, "show-shortcuts");
+    assert!(fx.session.panel_requested());
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .active_window = None;
+    event(&mut fx, BackendEvent::ActiveWindowChanged(None));
+    assert_eq!(fx.session.state().active_window(), active);
+    assert_eq!(fx.session.state().tiled_window_count(), count);
+    assert!(fx.shared.take().is_empty());
+    press(&mut fx, "show-shortcuts");
+    assert!(!fx.session.panel_requested());
+    assert_eq!(fx.session.state().active_window(), active);
+}
+
+#[test]
 fn put_windows_back_has_one_shortcut_notice_unless_presenting() {
     let mut fx = scene("restore-window-positions");
     assert_eq!(press(&mut fx, "restore-window-positions").len(), 1);
     press(&mut fx, "toggle-presentation-mode");
     assert!(press(&mut fx, "restore-window-positions").is_empty());
+}
+
+use tessera_app_test_support::control_walk::actions as routes;
+
+#[test]
+fn every_action_has_an_entry() {
+    let ids = tessera_core::actions::action_ids();
+    assert!(!ids.is_empty());
+    for id in ids {
+        assert!(ShortcutAction::from_key(&id).is_some(), "key {id}");
+        routes::cli(&id);
+    }
+    for id in tessera_core::actions::RUNTIME_ACTION_IDS {
+        routes::cli(id);
+    }
+    assert!(!routes::menu(&scene("").session).is_empty());
+}
+
+use tessera_ui::Platform;
+
+#[rstest]
+fn every_action_by_key(
+    #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
+    #[values(true, false)] enabled: bool,
+) {
+    let mut faults = routes::Faults::default();
+    let ids = tessera_core::actions::action_ids();
+    assert!(!ids.is_empty());
+    for id in ids {
+        let mut fx = routes::on(platform, &id, enabled);
+        let before = routes::observed(&mut fx, vec![]);
+        let feedback = press(&mut fx, &id);
+        if routes::observed(&mut fx, feedback) == before && !has_no_target(&id) {
+            faults.record("key", &id);
+        }
+    }
+    faults.check(&["key"], platform, enabled);
+}
+
+type Observed = (String, Vec<String>, Vec<String>, Vec<u8>);
+
+/// The actions whose card repeats a state that the other routes answer or show themselves. The
+/// menu announces a picked layout in its reply.
+const CARD_ONLY_BY_KEY: &[&str] = &[
+    "assign-scratchpad",
+    "decrease-window-max-count",
+    "disable-tiling",
+    "enable-tiling",
+    "increase-window-max-count",
+    "select-tall-layout",
+    "select-wide-layout",
+    "toggle-new-windows-to-main",
+    "toggle-presentation-mode",
+    "toggle-tiling",
+];
+
+#[rstest]
+fn every_action_from_menu_and_command(
+    #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
+    #[values(true, false)] enabled: bool,
+) {
+    use tessera_app::wiring::Reply;
+    let mut faults = routes::Faults::default();
+    let drive = |id: &str, input: Input| {
+        let mut fx = routes::on(platform, id, enabled);
+        let handled = fx.session.handle(input);
+        let mut notices: Vec<_> = handled.feedback.into_iter().map(|n| n.text).collect();
+        notices.extend(routes::settle_action(&mut fx));
+        (routes::observed(&mut fx, notices), handled.result)
+    };
+    let by_key = |id: &str| {
+        let mut fx = routes::on(platform, id, enabled);
+        let notices = press(&mut fx, id);
+        routes::observed(&mut fx, notices)
+    };
+    // The card with the new state is for a key: a command answers, and the menu shows the state.
+    let same = |id: &str, actual: Observed, mut expected: Observed| {
+        if actual.1.is_empty() && CARD_ONLY_BY_KEY.contains(&id) {
+            expected.1.clear();
+        }
+        if actual != expected {
+            eprintln!("{id}:\n  found {actual:?}\n  by key {expected:?}");
+        }
+        actual == expected
+    };
+    let ids = tessera_core::actions::action_ids();
+    assert!(!ids.is_empty());
+    for id in ids {
+        let (actual, answer) = drive(&id, Input::Action(routes::cli(&id)));
+        let mut expected = by_key(&id);
+        if !enabled && REARRANGEMENTS.contains(&id.as_str()) {
+            assert_eq!(expected.1, ["Tiling paused"], "{id}");
+            // The command line gets its result without the shortcut card.
+            expected.1.clear();
+        }
+        if !same(&id, actual, expected) || (answer.is_err() && !has_no_target(&id)) {
+            faults.record("do", &id);
+        }
+    }
+    for id in tessera_core::actions::RUNTIME_ACTION_IDS {
+        use tessera_core::actions::ids::*;
+        let opposite = match *id {
+            SCOPE_ALL_OUTPUTS => SCOPE_FOCUSED_OUTPUT,
+            SCOPE_FOCUSED_SCREEN | SCOPE_FOCUSED_OUTPUT => SCOPE_ALL_OUTPUTS,
+            ARRANGEMENT_SHARED => ARRANGEMENT_INDEPENDENT_PER_OUTPUT,
+            ARRANGEMENT_INDEPENDENT_PER_OUTPUT => ARRANGEMENT_SHARED,
+            _ => panic!("undriven runtime action {id}"),
+        };
+        let mut fx = routes::on(platform, "", enabled);
+        fx.handle(Input::Action(routes::cli(opposite))).unwrap();
+        routes::settle_action(&mut fx);
+        let before = routes::effect(&fx);
+        let answer = fx.handle(Input::Action(routes::cli(id)));
+        routes::settle_action(&mut fx);
+        assert_ne!(before, routes::effect(&fx), "do {id}");
+        assert!(answer.is_ok(), "do {id}: {answer:?}");
+    }
+    let menu = routes::menu(&routes::on(platform, "", enabled).session);
+    assert!(!menu.is_empty());
+    for entry in menu {
+        let key = routes::key(&entry);
+        // Some layouts (including BSP) have no dedicated chord. The
+        // announcement acknowledges selection. Verify the transition too.
+        if let TrayAction::SelectLayout(layout) = &entry {
+            let mut fx = routes::on(platform, key.unwrap_or_default(), enabled);
+            let selected =
+                |fx: &Fixture| tessera_app::wiring::preferences_model(&fx.session).selected_layout;
+            if selected(&fx) == *layout {
+                press(&mut fx, "cycle-layout-backward");
+            }
+            assert_ne!(selected(&fx), *layout);
+            let answer = fx
+                .session
+                .handle(Input::Tray(entry.clone()))
+                .result
+                .unwrap();
+            routes::settle_action(&mut fx);
+            assert_eq!(selected(&fx), *layout);
+            assert!(
+                matches!(answer, Reply::Announce(tessera_app::wiring::Announcement::Layout(value)) if value == *layout)
+            );
+            if key.is_none() {
+                continue;
+            }
+        }
+        let (mut actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
+        if let TrayAction::SelectLayout(layout) = &entry {
+            // The menu picks as the page does: the file also names the layout of new workspaces.
+            let line = format!("active-layout: {}\n", layout.key());
+            let saved = String::from_utf8(actual.3).unwrap();
+            assert!(saved.contains(&line), "tray {entry:?}: {saved}");
+            actual.3 = saved.replace(&line, "").into_bytes();
+        }
+        let reply = reply.unwrap_or_else(|e| panic!("tray {entry:?}: {e}"));
+        if let Some(id) = key {
+            if !same(id, actual, by_key(id)) {
+                faults.record("tray", id);
+            }
+        } else {
+            let correct = match (&entry, &reply) {
+                (TrayAction::OpenPreferences, Reply::OpenPage(_))
+                | (TrayAction::OpenPermissions, Reply::OpenPermissions)
+                | (TrayAction::Quit, Reply::Quit)
+                | (TrayAction::ResetLayouts, Reply::ConfirmResetLayouts) => true,
+                (TrayAction::CopyReport, Reply::CopyReport(text)) => !text.is_empty(),
+                (TrayAction::OpenPage(a), Reply::OpenPage(b)) => a == b,
+                // The desk has no profile, so the automatic choice is already in force.
+                (TrayAction::UseProfile(None), Reply::Applied) => true,
+                _ => false,
+            };
+            assert!(correct, "tray {entry:?}: {reply:?}");
+        }
+    }
+    faults.check(&["do", "tray"], platform, enabled);
+}
+
+#[derive(Clone, Copy, Debug)]
+enum FocusState {
+    TilingOff,
+    AfterPausedSwap,
+    FirstQuestion,
+    BrokenSettings,
+}
+
+fn paused_pair(x: i32, y: i32) -> Fixture {
+    focus_pair(x, y, FocusState::TilingOff)
+}
+
+fn focus_pair(x: i32, y: i32, state: FocusState) -> Fixture {
+    use tessera_app::wiring::{App, StartupEnv, SystemClock};
+    use tessera_backend::BackendRegistry;
+
+    let inventory = mouse::inventory_of(&[rect(400, 300, 200, 200), rect(x, y, 200, 200)], 1);
+    let settings = match state {
+        FocusState::FirstQuestion => "tiling-enabled: true\n",
+        FocusState::BrokenSettings => "window-max-count: ]\n",
+        FocusState::TilingOff | FocusState::AfterPausedSwap => {
+            "tiling-enabled: false\nfloat-small-windows: false\nmouse-follows-focus: false\n"
+        }
+    };
+    let mut fx = fixture_with(settings, Some(inventory));
+    if matches!(state, FocusState::FirstQuestion) {
+        std::fs::write(fx.config.with_file_name("welcome-pending"), []).unwrap();
+        let mut env = StartupEnv::hermetic();
+        env.detect_first_start(&fx.config, None);
+        let factory = Box::leak(Box::new(Factory(fx.shared.clone())));
+        fx.session = App::load_with_registry_and_env(
+            fx.config.clone(),
+            "en",
+            &BackendRegistry::new().register(factory),
+            Box::new(SystemClock),
+            env,
+        )
+        .unwrap()
+        .0;
+    }
+    fx.session.handle(Input::Start).result.unwrap();
+    assert!(!fx.session.state().policy.tiling_enabled);
+    fx.shared.take();
+    fx
+}
+
+#[test]
+fn paused_swap_at_the_edge_explains_why_nothing_moved() {
+    let mut fx = paused_pair(700, 300);
+    assert_eq!(cards(&mut fx, "swap-right"), "Tiling paused");
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
+    assert!(fx.shared.take().is_empty());
+}
+
+#[test]
+fn paused_swap_to_another_monitor_moves_without_a_card() {
+    let mut fx = scene("");
+    press(&mut fx, "disable-tiling");
+    fx.shared.take();
+    assert_eq!(cards(&mut fx, "swap-right"), "");
+    let moves = requested_frames(&fx.shared.take());
+    assert!(
+        moves.iter().any(|&(id, x, _, _, _)| id == 1 && x >= 1000),
+        "{moves:?}"
+    );
+    assert!(moves.iter().all(|entry| entry.0 == 1));
+}
+
+#[rstest]
+#[case("focus-left", 100, 300)]
+#[case("focus-right", 700, 300)]
+#[case("focus-up", 400, 0)]
+#[case("focus-down", 400, 600)]
+fn paused_focus_only_requests_the_neighbour(
+    #[case] id: &str,
+    #[case] x: i32,
+    #[case] y: i32,
+    #[values(
+        FocusState::TilingOff,
+        FocusState::AfterPausedSwap,
+        FocusState::FirstQuestion,
+        FocusState::BrokenSettings
+    )]
+    state: FocusState,
+) {
+    let mut fx = focus_pair(x, y, state);
+    if matches!(state, FocusState::AfterPausedSwap) {
+        assert_eq!(cards(&mut fx, "swap-cw"), "Tiling paused");
+        assert!(requested_frames(&fx.shared.take()).is_empty());
+    }
+    let before = std::fs::read(&fx.config).unwrap();
+    assert!(!fx.session.state().policy.tiling_enabled);
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
+    assert_eq!(cards(&mut fx, id), "");
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(2)));
+    assert_eq!(fx.shared.take(), ["focus:2"]);
+    assert!(!fx.session.state().policy.tiling_enabled);
+    assert_eq!(std::fs::read(&fx.config).unwrap(), before);
+    if matches!(state, FocusState::FirstQuestion) {
+        assert!(fx.session.welcome().is_some());
+        assert!(fx.config.with_file_name("welcome-pending").exists());
+    }
+    if matches!(state, FocusState::BrokenSettings) {
+        assert_eq!(
+            cards(&mut fx, "enable-tiling"),
+            "Fix the file to change settings"
+        );
+    }
+}
+
+const REARRANGEMENTS: &[&str] = &[
+    "swap-cw",
+    "swap-ccw",
+    "swap-main",
+    "flip-bsp-split",
+    "equalize-splits",
+    "expand-main",
+    "shrink-main",
+    "increase-main",
+    "decrease-main",
+];
+
+#[test]
+fn resuming_uses_the_order_and_splits_chosen_while_paused() {
+    for &id in REARRANGEMENTS {
+        let mut fx = routes::on(Platform::Linux, id, false);
+        let output = fx.session.state().focused_output().unwrap();
+        press(&mut fx, id);
+        assert!(requested_frames(&fx.shared.take()).is_empty(), "{id}");
+        press(&mut fx, "enable-tiling");
+        let resumed = fx.session.state();
+        assert!(resumed.policy.tiling_enabled);
+        let order = match id {
+            "swap-cw" | "swap-main" => [2, 1, 4],
+            "swap-ccw" => [4, 2, 1],
+            _ => [1, 2, 4],
+        };
+        assert_eq!(
+            resumed.tiled_window_ids(output),
+            order.map(WindowId::new),
+            "{id}"
+        );
+
+        let mut tiled = routes::on(Platform::Linux, id, true);
+        let before = tiled.session.state().placements_for_output(output).unwrap();
+        press(&mut tiled, id);
+        let expected = tiled.session.state().placements_for_output(output).unwrap();
+        assert_ne!(expected, before, "{id}");
+        assert_eq!(
+            resumed.placements_for_output(output).unwrap(),
+            expected,
+            "{id}"
+        );
+    }
+}
+
+#[rstest]
+fn paused_rearrangements_explain_the_delay_once(
+    #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
+) {
+    for &id in REARRANGEMENTS {
+        let mut fx = routes::on(platform, id, false);
+        assert_eq!(press(&mut fx, id), ["Tiling paused"], "{id}");
+        assert!(requested_frames(&fx.shared.take()).is_empty(), "{id}");
+    }
+}
+
+#[test]
+fn paused_shortcuts_with_a_visible_result_keep_their_own_feedback() {
+    let mut fx = routes::on(Platform::Linux, "", false);
+    assert_eq!(cards(&mut fx, "focus-cw"), "");
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(2)));
+    assert_eq!(
+        cards(&mut fx, "increase-window-max-count"),
+        "Maximum windows: 1"
+    );
+}
+
+#[test]
+fn a_paused_command_reorders_without_shortcut_feedback() {
+    let mut fx = routes::on(Platform::Linux, "", false);
+    let command =
+        tessera_core::actions::action_command_for("swap-cw", fx.session.state().focused_output())
+            .unwrap();
+    let handled = fx.session.handle(Input::Command(command));
+    handled.result.unwrap();
+    assert!(handled.feedback.is_empty());
+    assert!(routes::settle_action(&mut fx).is_empty());
 }

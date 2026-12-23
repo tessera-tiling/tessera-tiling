@@ -23,7 +23,6 @@ ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = 窗口整理已暂停：缺少辅助功能权限
 ui-feedback-open-permissions = 打开辅助功能权限…
 ui-tray-preferences = 首选项…
-ui-tray-pro-required = 需要 Pro
 ui-tray-quit = 退出 Tessera
 ui-verbatim = { $value }
 ui-tray-help = 帮助
@@ -117,6 +116,7 @@ error-app-config-migration = 无法将配置移动到新文件夹
 error-app-config-path-appdata = APPDATA 不可用，且未找到现有的旧版配置文件
 error-app-config-load = 无法加载配置文件
 error-app-config-save = 无法保存配置文件
+error-app-config-save-open = 无法保存。更改现已生效，Tessera 会再次尝试。在此之前重新加载配置会丢失该更改。
 log-info-app-config-defaults = 未找到配置文件。使用内置默认值
 log-info-app-config-migrated = 配置已从 { $from } 移动到 { $to }
 log-warning-app-config-duplicate = 在 { $legacy } 和 { $native } 中都找到了配置：保留 { $native } 中的配置
@@ -140,14 +140,14 @@ error-app-unavailable-ewmh-atoms = 无法读取 EWMH 原子属性
 error-app-unavailable-wm-check-absent = 没有运行支持 EWMH 的窗口管理器
 error-app-unavailable-wrong-wm = 窗口管理器是 { $found }，而不是 { $expected }
 error-app-unavailable-wm-query-failed = 无法读取窗口管理器名称：{ $detail }
-error-app-unavailable-gnome-extension = GNOME Shell 的 Wayland 集成扩展缺失或未连接。请用 `tessera gnome-extension install` 安装，注销并重新登录，然后再次启动 Tessera
+error-app-unavailable-gnome-extension = 缺少与 GNOME 的集成。请用 `tessera gnome-extension install` 安装，然后注销并重新登录
 error-app-unavailable-gnome-extension-incompatible = GNOME Shell 的 Wayland 集成扩展不兼容：{ $detail }
 error-app-unavailable-gnome-extension-unverified = GNOME Shell 的 Wayland 集成扩展未通过验证：{ $detail }
 error-app-gnome-extension-drifted = 已安装的 GNOME Shell 扩展与 Tessera 随附的副本不同：{ $detail }
 error-app-gnome-extension-missing = 未找到已安装的 GNOME Shell 扩展，因此无法与随附副本比较：{ $detail }
 error-app-gnome-extension-unreadable = 无法读取已安装的 GNOME Shell 扩展：{ $detail }
 error-app-unavailable-gnome-extension-refused-peer = GNOME Shell 的 Wayland 集成扩展拒绝将此进程作为控制器：{ $detail }
-error-app-unavailable-kwin-script = KWin 的 Wayland 集成脚本缺失或未连接。请用 `tessera kwin-script install` 安装，注销并重新登录，然后再次启动 Tessera
+error-app-unavailable-kwin-script = 缺少与 KDE Plasma 的集成。请用 `tessera kwin-script install` 安装
 error-app-unavailable-kwin-script-incompatible = KWin 的 Wayland 集成脚本不兼容：{ $detail }
 error-app-unavailable-kwin-peer-unverified = 无法确认 KWin 集成的调用方为 KWin：{ $detail }
 error-app-unavailable-missing-operation = 会话缺少窗口整理所需的 { $operation } 操作
@@ -188,12 +188,16 @@ error-app-operation-window-not-found = 该窗口已不存在
 error-app-operation-workspace-not-found = 该工作区不存在
 error-app-lifecycle = 无法完成应用程序生命周期
 error-app-decorations-restore = 无法还原某个窗口的标题栏和边框
+error-app-windows-not-back = 部分窗口尚未回到原来的位置。响应较慢的应用的窗口可能稍后才会到位
 error-app-logging-init = 无法启动日志输出
 error-app-command = 无法完成所请求的窗口整理命令
 error-command-unavailable = 此 Tessera 版本不包含此命令
 error-app-application-id = 应用程序的应用程序 ID 不符合预期
 error-app-already-running = Tessera 已在此会话中运行
 error-app-service-not-running = Tessera 未在此会话中运行，因此没有可重新加载的内容
+error-app-not-running = Tessera 未在此会话中运行。请启动后重试
+error-app-starting = Tessera 仍在启动，暂时无法执行该命令。请几秒后重试
+error-app-awaiting-desktop = Tessera 尚未连接到桌面，因此无法排列窗口。它会自动连接；崩溃后可能需要半分钟。如果仍未连接，请运行 `tessera --debug-info` 查看原因
 ui-app-reopen-forwarded = Tessera 已在运行，正在现有实例中打开首选项
 error-app-usage = 命令行参数无效
 error-app-platform-unsupported = 此平台不支持所请求的功能
@@ -205,6 +209,7 @@ error-app-command-unknown-output = 所请求的窗口整理命令指定了未知
 error-app-command-no-window = 没有可操作的活动窗口
 error-app-command-no-tiled-window = 活动显示器上没有已整理的窗口
 error-app-command-no-output = 没有与请求匹配的已连接显示器
+error-app-command-monitor-without-workspaces = 此显示器在每个工作区都显示相同的窗口，因此该窗口留在此处
 error-app-command-unsupported = 此平台不支持该命令
 error-app-command-invalid-value = 命令收到了 Tessera 无法使用的值
 error-app-command-geometry-refused = 布局无法将窗口放入可用区域
@@ -263,7 +268,6 @@ cli-mcp-disabled = MCP 服务器已关闭。请在配置中设置 mcp-enabled: t
 cli-mcp-daemon-not-running = Tessera 守护进程未运行，或其 MCP 监听器未能启动，因此无法建立连接
 cli-mcp-daemon-closed = Tessera 守护进程未响应就关闭了连接。可能已达到 MCP 代理的数量上限
 cli-mcp-daemon-untrusted = Tessera 的 MCP 套接字不可信：其文件夹或套接字不是当前用户私有的（所有者或权限），或由其他用户的进程应答。未转发任何内容
-cli-mcp-unsupported-platform = MCP 桥接器在此操作系统上尚不可用
 error-service-exit-status = 服务命令以错误状态码退出
 error-service-terminated = 服务命令在完成前被终止
 cli-service-status = Tessera LaunchAgent：{ $plist ->
@@ -392,7 +396,6 @@ ui-header-desc-application = Tessera 的呈现方式：语言、启动、图标�
 ui-tab-session = 工作区和窗口
 ui-header-desc-session = Tessera 当前正在整理的内容。可在此更改工作区的布局或直接移动窗口。
 ui-header-desc-session-monitors = Tessera 在各显示器上整理的内容。可在此更换布局或直接移动窗口。
-ui-search-synonym-session = 会话 显示器 主窗格
 ui-tab-layouts = 布局
 ui-tab-shortcuts = 快捷键
 ui-tab-mouse = 鼠标
@@ -554,7 +557,7 @@ ui-feedback-retry-failed = 仍未保存。
 ui-feedback-not-saved = 无法保存
 ui-feedback-not-saved-detail-hint = 您的更改仍显示在屏幕上，但尚未保存。原因见“关于与诊断”。
 ui-feedback-not-saved-toast = 无法保存。更改现已生效，但尚未写入。
-ui-feedback-rule-not-saved-toast = 无法保存。规则保持原来的状态。
+ui-feedback-rule-not-saved-toast = 无法保存。规则保持原样。
 ui-preference-draft-not-saved = 尚未保存或确认。此控件当前显示的是未提交的草稿值。
 ui-preference-pending = { $control }：{ ui-preference-draft-not-saved } { $reason }
 ui-shortcuts-hint = 使用 GTK 组合键，例如 <Control><Alt>Return。清空字段可禁用该命令。
@@ -609,6 +612,7 @@ ui-shortcuts-bases-note = 快捷键共用的修饰键
 ui-shortcut-change-for = 更改“{ $action }”的快捷键
 ui-shortcut-disable-for = 停用“{ $action }”的快捷键
 ui-shortcut-restore-default-for = 恢复“{ $action }”的默认快捷键
+ui-shortcut-default-again = 已改回默认快捷键，因为另一个操作正在使用这些按键：{ $names }
 ui-shortcut-announce-set = “{ $action }”的快捷键：{ $combination }
 ui-shortcut-announce-disabled = “{ $action }”的快捷键已停用
 ui-shortcut-collision-occupied = 已被 { $owner } 使用。
@@ -870,6 +874,7 @@ ui-debug-config-preferences-undecodable = 无法读取已保存的首选项，�
 ui-debug-config-bindings-undecodable = 无法读取已保存的快捷键，因此不显示任何快捷键。已保存的值保持不变。
 ui-debug-workspace-index-out-of-range = 已保存的布局指定了工作区索引 { $index }，但此桌面没有该工作区，因此已忽略。
 ui-debug-workspace-assignment-out-of-range = 窗口 { $window } 被分配到工作区索引 { $index }，但此桌面没有该工作区，因此它保持在打开时的位置。
+ui-debug-workspace-assignment-without-workspaces = 窗口 { $window } 被分配到某个工作区，但其显示器在每个工作区都显示相同的窗口，因此它保持在打开时的位置。
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = 间距 窗口间距
@@ -1196,8 +1201,6 @@ ui-preferences-mcp-mode = 代理可以做什么
 ui-preferences-mcp-mode-read-only = 只读
 ui-preferences-mcp-mode-control = 控制
 ui-preferences-mcp-tools-title = 允许的工具
-ui-preferences-mcp-tools-all = 模式允许的所有工具
-ui-preferences-mcp-tools-chosen = 仅我选择的工具
 ui-preferences-mcp-tools-read = 读取
 ui-preferences-mcp-tools-control = 控制
 ui-preferences-mcp-tools-count = 允许 { $chosen } 个工具，共 { $total } 个
@@ -1209,9 +1212,8 @@ ui-preferences-mcp-status-read-only = 只读模式：代理只能看到窗口。
 ui-preferences-mcp-status-control = 控制模式：代理可以移动、聚焦和浮动窗口。
 ui-preferences-mcp-status-running = MCP 服务器正在运行
 ui-preferences-mcp-status-failed = 无法启动 MCP 服务器
-ui-preferences-mcp-status-unsupported = MCP 服务器仅在 Linux 和 macOS 上可用
+ui-preferences-mcp-status-unsupported = MCP 服务器仅在 Linux、macOS 和 Windows 上可用
 ui-preferences-mcp-status-not-in-build = 此版本不包含 MCP 服务器，它随 Tessera Pro 提供
-ui-preferences-mcp-status-locked = MCP 服务器需要 Tessera Pro
 error-config-invalid-output-layout = 各显示器的布局格式错误，未被应用
 error-app-layout-malformed = 布局未保存：配置中含有格式错误的值
 error-config-rule-selector-unsupported = 规则选择器 { $field } 不会由 { $backend } 后端填充，因此该规则不会匹配任何窗口
@@ -1280,12 +1282,12 @@ ui-rule-editor-cancel = 取消
 
 # --- tessera gnome-extension: opt-in install/remove of the GNOME Shell extension ---
 
-cli-gnome-ext-consent-install = 将适用于 GNOME Shell 的 Tessera 扩展安装到 { $path }？它让 Tessera 能在 GNOME Wayland 上列出、聚焦、移动和调整窗口大小，并请求 GNOME 启用它。不会更改其他任何内容。继续吗？[y/N]
+cli-gnome-ext-consent-install = 要将适用于 GNOME Shell 的 Tessera 扩展安装到 { $path } 吗？它让 Tessera 能在 GNOME Wayland 上列出、聚焦、移动窗口并调整窗口大小。Tessera 会在 GNOME 扩展列表 (enabled-extensions) 中启用它。如果已启用平铺，扩展开始运行后会立即排列窗口。不会更改其他任何内容。继续吗？[y/N]
 cli-gnome-ext-consent-remove = 停用 Tessera 扩展并删除 { $path }？Tessera 将不再管理 GNOME Wayland 上的窗口。继续吗？[y/N]
 cli-gnome-ext-declined = 未做任何更改。
 cli-gnome-ext-installed = 已将 Tessera 扩展安装到 { $path }。
-cli-gnome-ext-enabled = GNOME 已启用该扩展。请再次启动 Tessera 以建立连接。
-cli-gnome-ext-enable-pending = GNOME 尚未加载该扩展（{ $detail }）。请注销并重新登录，然后运行：gnome-extensions enable { $uuid }
+cli-gnome-ext-enabled = 已安装并开启。
+cli-gnome-ext-enable-pending = GNOME 没有启用它（{ $detail }）。请在 GNOME 的扩展设置中启用它，或运行：gnome-extensions enable { $uuid }
 cli-gnome-ext-removed = 已从 { $path } 移除 Tessera 扩展。请注销并重新登录，以将其从正在运行的 GNOME Shell 中卸载。
 cli-gnome-ext-not-installed = 未安装 Tessera 扩展（{ $path }）。
 cli-gnome-ext-status-current = Tessera 扩展已安装，且与此 Tessera 构建一致（{ $path }）。
@@ -1296,7 +1298,7 @@ error-app-gnome-extension-needs-consent = 更改 GNOME Shell 扩展需要您的�
 error-app-gnome-extension-failed = 无法更改 GNOME Shell 扩展
 
 # --- tessera kwin-script: opt-in install/remove of the KWin script ---
-cli-kwin-script-consent-install = 要将 Tessera KWin 脚本安装到 { $path } 吗？它允许 Tessera 在 KDE Plasma Wayland 上列出、对焦、移动窗口和调整窗口大小，Plasma 将在你下次登录时加载它。其他内容均不更改。继续吗？[y/N]
+cli-kwin-script-consent-install = 要将适用于 KWin 的 Tessera 脚本安装到 { $path } 吗？它让 Tessera 能在 KDE Plasma Wayland 上列出、聚焦、移动窗口并调整窗口大小。Tessera 会在 KWin 的设置 (kwinrc) 中启用它。如果已启用平铺，随后会立即排列窗口。不会更改其他任何内容。继续吗？[y/N]
 cli-kwin-script-consent-remove = 要禁用 Tessera KWin 脚本并删除 { $path } 吗？Tessera 将不再管理 KDE Plasma Wayland 上的窗口。继续吗？[y/N]
 cli-kwin-script-declined = 未更改任何内容。
 cli-kwin-script-installed = Tessera KWin 脚本已安装到 { $path }。
@@ -1313,13 +1315,13 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] 无建议，仅在显示器连接或形状改变时提供
     }
 cli-layout-suggest-applied = 已将 { $layout } 应用于 { $output }
-cli-kwin-script-restart-note = 注销并重新登录（或重启 Plasma）以使 KWin 加载该脚本，然后重新启动 Tessera。
+cli-kwin-script-enabled = 已安装并开启。
 cli-kwin-script-removed = 已从 { $path } 删除 Tessera KWin 脚本。
 cli-kwin-script-not-installed = Tessera KWin 脚本未安装 ({ $path })。
 cli-kwin-script-status-current = Tessera KWin 脚本已安装，且与此 Tessera 构建一致 ({ $path })。
 cli-kwin-script-status-drifted = 已安装的 Tessera KWin 脚本与此构建的副本不同 ({ $path })。运行 `tessera kwin-script install` 进行更新。
 cli-kwin-script-status-unreadable = 无法读取已安装的 Tessera KWin 脚本 ({ $path }): { $detail }
-error-app-kwin-script-needs-consent = 更改 Tessera KWin 脚本需要你的同意，但没有可用的终端。要同意，请使用 --yes 重新运行该命令
+error-app-kwin-script-needs-consent = 更改 Tessera KWin 脚本需要您的同意，但没有可用的终端。要同意，请使用 --yes 重新运行该命令
 error-app-kwin-script-failed = 无法更改 Tessera KWin 脚本
 
 # --- Diagnostics: install/remove the opt-in window manager integration (GNOME Shell extension) ---
@@ -1327,29 +1329,33 @@ ui-section-integration = 窗口管理器集成
 ui-integration-gnome-title = GNOME Shell 扩展
 ui-integration-gnome-description = 让 Tessera 在 GNOME Wayland 上列出、聚焦、移动和调整窗口大小。只有在您提出要求时才会安装。
 ui-integration-state-absent = 未安装。
-ui-integration-state-installed = 已安装。请注销后重新登录，让 GNOME Shell 加载该扩展。
+ui-integration-state-installed = 集成已关闭。
 ui-integration-state-outdated = 已安装，但来自另一版本的 Tessera。请更新以获得全部功能，例如显示器换接口后窗口仍会回到该显示器。
-ui-integration-state-unreadable = 无法读取已安装的扩展（{ $detail }）。
+ui-integration-state-unreadable = 无法读取已安装的集成（{ $detail }）。
 ui-integration-state-connected = 已安装并已连接。
-ui-integration-action-install = 安装扩展…
-ui-integration-action-update = 更新扩展…
-ui-integration-action-remove = 移除扩展…
-ui-integration-consent-install = 要将适用于 GNOME Shell 的 Tessera 扩展安装到 { $path } 吗？它让 Tessera 在 GNOME Wayland 上列出、聚焦、移动和调整您的窗口大小，并会请求 GNOME 启用它。不会更改其他任何内容。
-ui-integration-consent-remove = 要停用 Tessera 扩展并删除 { $path } 吗？Tessera 将不再在 GNOME Wayland 上管理窗口。
+ui-integration-action-install = 安装…
+ui-integration-action-update = 更新…
+ui-integration-action-remove = 移除…
+ui-integration-consent-install = 要将适用于 GNOME Shell 的 Tessera 扩展安装到 { $path } 吗？它让 Tessera 能在 GNOME Wayland 上列出、聚焦、移动窗口并调整窗口大小。Tessera 会在 GNOME 扩展列表 (enabled-extensions) 中启用它。如果已启用平铺，扩展开始运行后会立即排列窗口。不会更改其他任何内容。
+ui-integration-consent-remove = 要停用 Tessera 扩展并删除 { $path } 吗？Tessera 将不再在 GNOME Wayland 上排列窗口。
 ui-integration-confirm-install = 安装
 ui-integration-confirm-remove = 移除
 ui-integration-cancel = 取消
 ui-integration-working = 正在应用更改…
-ui-control-unavailable-unreachable = Tessera 暂时无法连接窗口管理器。请在“关于与诊断”页面安装扩展，然后注销后重新登录。
+ui-control-unavailable-mouse-resize = 此系统不支持通过拖动边框调整分割。
+ui-control-unavailable-unreachable = 在此会话中，Tessera 无法连接窗口管理器。
 ui-mouse-native-tiling-title = macOS 原生窗口平铺
 ui-mouse-native-tiling-warning = 请关闭 macOS 自带的窗口平铺（系统设置 → 桌面与程序坞 → 窗口：拖到边缘平铺、按住 Option 拖动平铺以及台前调度）。否则系统会在您松开窗口后调整其大小，Tessera 又会把它放回原位。
-ui-integration-result-installed = 扩展已安装。请注销后重新登录，让 GNOME Shell 加载它。
-ui-integration-result-installed-unenabled = 扩展已安装，但 GNOME 暂时无法启用它（{ $detail }）。请注销后重新登录，然后在 GNOME 的扩展设置中启用它。
-ui-integration-result-removed = 扩展已移除。请注销后重新登录，将其从正在运行的 GNOME Shell 中卸载。
-ui-integration-result-removed-warning = 扩展已移除，但有一个清理步骤未完成（{ $detail }）。请检查 GNOME 的扩展设置，然后注销后重新登录。
-ui-integration-error-data-directory = 无法更改扩展：找不到数据目录（{ $detail }）。
-ui-integration-error-files = 无法更改扩展文件（{ $detail }）。
-ui-integration-error-interrupted = 更改在完成前被中断。请查看此处显示的扩展状态。
+ui-integration-result-installed = 已安装。请注销后重新登录以启用它。
+ui-integration-result-installed-unenabled = 已安装，但 GNOME 没有启用它（{ $detail }）。请在 GNOME 的扩展设置中启用它。
+ui-integration-script-result-unenabled = 已安装，但 KWin 没有启用它（{ $detail }）。请在系统设置的“KWin 脚本”页面中启用它。
+ui-integration-result-removed = 已移除。请注销后重新登录，将其从正在运行的 GNOME Shell 中卸载。
+ui-integration-script-result-removed = 已移除。KWin 不再运行该脚本。
+ui-integration-result-removed-warning = 已移除，但有一个清理步骤未完成（{ $detail }）。请检查 GNOME 的扩展设置。
+ui-integration-script-result-removed-warning = 已移除，但有一个清理步骤未完成（{ $detail }）。请检查系统设置中的“KWin 脚本”页面。
+ui-integration-error-data-directory = 无法更改集成：找不到数据目录（{ $detail }）。
+ui-integration-error-files = 无法更改集成的文件（{ $detail }）。
+ui-integration-error-interrupted = 更改在完成前被中断。请查看此处显示的状态。
 
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = 窗口已整理
@@ -1404,6 +1410,7 @@ ui-areas-moved-partial = { $moved ->
 ui-areas-move-failed = { $failed ->
        *[other] { $failed } 个窗口无法移动到 { $area }，仍保持选中。
     }
+ui-areas-move-reason = { $result }原因：{ $reason }
 ui-areas-undo = 撤销
 ui-areas-move-undone = 已撤销移动。
 ui-areas-count = { $count ->
@@ -1520,7 +1527,6 @@ ui-unavailable-usable-area = 系统会让窗口保持在菜单栏下方。
 ui-unavailable-builtin-display = 这台电脑没有内置显示器。
 ui-unavailable-workspace-switches = 此会话不报告工作区切换。
 ui-unavailable-window-pick = 此窗口管理器无法通过点击选择窗口。
-ui-unavailable-mcp-windows = Windows 上没有 AI 代理桥接（`tessera mcp`）。
 ui-unavailable-autostart-flatpak = 无法在 Flatpak 沙箱内设置登录时启动。
 
 ui-rules-test-label = 用已打开的窗口测试
@@ -1589,7 +1595,8 @@ ui-layouts-main-pane-not-in-use = 使用此布局后才能更改其主窗格。
 ui-layouts-position-changed = { $layout } 已移到第 { $position } 位，共 { $count } 位。
 ui-layouts-change-refused = 更改未应用。{ $reason }
 ui-layouts-add-title = 添加到循环
-ui-layouts-gallery-count = 共 { $total } 种布局，其中 { $available } 种可添加，另有自定义布局。
+ui-layouts-gallery-count = 共 { $total } 种布局，其中 { $available } 种可添加。
+ui-layouts-gallery-count-custom = 共 { $total } 种布局，其中 { $available } 种可添加，另有自定义布局。
 ui-layouts-add-layout = 添加布局…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = 拖动布局可更改其位置，或在布局获得焦点时按 { $alt } + ↑ 或 ↓ 键。
@@ -1726,9 +1733,8 @@ ui-layouts-cli-title = JS 工作室
 ui-layouts-cli-description = 在终端中创建、验证和监视布局脚本。
 ui-layouts-cli-copied = 命令已复制到剪贴板。
 ui-shortcuts-cheat-sheet = 快捷键速查
-ui-shortcuts-cheat-sheet-title = 键盘快捷键
 ui-shortcuts-cheat-sheet-copy = 复制 Markdown
-ui-shortcuts-cheat-sheet-copied = 快捷键速查已复制到剪贴板。
+ui-shortcuts-cheat-sheet-copied = 快捷键已复制到剪贴板。
 
 
 
@@ -1741,18 +1747,23 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 # Licence: refusals of a Pro feature and of a licence key or file, and the HUD message on losing Pro.
 error-pro-required = 此功能需要 Tessera Pro。请激活许可证密钥后使用。
 error-access-platform-unavailable = 此平台不提供 Tessera Pro。
-ui-feature-gate-custom-layout-suspended = 自定义布局已暂停：需要 Tessera Pro
+ui-pro-ended = Tessera Pro 已停用。
 ui-custom-layout-not-restored = 未恢复自定义布局，脚本不存在或无法读取：{ $names }
 ui-custom-layout-not-restored-without-pro = 未恢复自定义布局，需要 Tessera Pro：{ $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = 为 { $output } 建议的布局：{ $layout }
-ui-layouts-suggestion-apply = 应用
+ui-layouts-suggestion = 在 { $output } 上试用{ $layout }
+ui-layouts-suggestion-apply = 使用
+ui-layouts-reason-portrait = 显示器为纵向。
+ui-layouts-reason-ultrawide = 这是超宽显示器。
+ui-layouts-reason-super-ultrawide = 这是超级超宽显示器。
+ui-layouts-reason-large = 这是大屏显示器（{ $width } 毫米）。
+ui-layouts-reason-estimated = 这是大屏显示器（约 { $width } 毫米）。
 ui-layouts-suggestion-dismiss = 忽略
 ui-layouts-suggestions-switch = 为每台显示器建议布局
-ui-layouts-suggestions-switch-help = 显示器连接或形状改变时，提供适合它的布局。在你应用之前不会有任何改变。
+ui-layouts-suggestions-switch-help = 显示器连接或形状改变时，提供适合它的布局。在您应用之前不会有任何改变。
 ui-layouts-suggestion-class-portrait = 纵向
 ui-layouts-suggestion-class-ultrawide = 超宽
 ui-layouts-suggestion-class-super-ultrawide = 特超宽
@@ -1769,14 +1780,11 @@ error-layout-suggestion-none = 此显示器没有待处理的布局建议。
 
 ui-preferences-license-key-label = 许可证密钥
 ui-preferences-license-remove = 移除许可证
-ui-feature-gate-requires-pro = 需要 Pro
-ui-feature-gate-open-pro = 打开 Tessera Pro
 error-profile-not-found = 配置中没有名为 { $name } 的配置方案
 error-profile-invalid = 某个配置方案无效，未被使用
 error-profile-overlay-key = 配置方案 { $name } 设置了 { $key }，配置方案不能更改此项，因此未使用该配置方案。
 
 ui-preferences-open-config-folder = 在配置文件中编辑
-ui-feature-gate-profiles-requires-pro = 需要 Tessera Pro
 
 
 error-sync-off = 同步已关闭：请先选择同步文件夹
@@ -1788,7 +1796,7 @@ error-sync-file-too-large = 同步文件夹中的一个文件过大，无法读�
 error-sync-session-invalid = 同步文件夹中的一个会话文件不是有效的已保存会话，因此未采用
 error-sync-snapshot-invalid = 同步文件夹中有一台电脑的设置无法读取，因此不会同步那台电脑
 error-sync-file-unread = 此文件或文件夹无法读取、过大或不是文本，因此不会同步，其他电脑保留各自的版本
-error-sync-file-restored = 此文件或文件夹已丢失，因此 Tessera 恢复了上次同步的内容
+error-sync-file-name-taken = 此处已有另一个文件使用此名称，仅大小写不同，因此此文件只保留在其他电脑上
 error-sync-conflict-not-found = 该键没有记录冲突
 
 ui-folder-chooser-title = 选择文件夹…
@@ -1826,6 +1834,7 @@ ui-restore-count = 已更改的设置: { $count }. { $key } — { ui-toast-undo 
 ui-restore-only = 只更改以下设置:
 ui-restore-rules = 不会重置您的规则。
 ui-restore-done = { $page } — 已恢复默认值 ({ $count }).
+ui-setting-undo-in-area = 请返回“{ $area }”以撤销此更改。
 ui-setting-stale = 已保留后续更改。
 ui-restore-unreadable = 请检查文件中无法读取的快捷键。
 ui-setting-unbound = 无快捷键
@@ -1843,3 +1852,176 @@ hud-windows-empty = 没有可还原的窗口。 窗口整理已关闭。
 hud-windows-unavailable = Tessera 暂时无法读取窗口，未将窗口放回原位。 窗口整理已关闭。 请稍后重试。
 ui-arrange-again = 重新排列
 hud-arrange-tray = 在托盘中选择“{ $entry }”。
+
+ui-section-application-updates = 更新
+ui-label-notify-new-version = 有新版本时通知我
+ui-help-notify-new-version = Tessera 每天读取一次公开的版本列表，不发送任何标识符。与访问其他网站一样，服务器能看到您的互联网地址。
+ui-label-running-version = 版本 { $version }
+ui-button-check-new-version = 立即检查
+ui-new-version-never = 尚未检查。
+ui-new-version-reading = 正在检查…
+ui-new-version-none = 您使用的是最新版本。
+ui-new-version-failed = 无法读取版本列表。请检查网络连接后重试。
+ui-new-version-available = Tessera { $version } 已发布
+ui-new-version-card = 您使用的是 { $version }。更新内容页面将在浏览器中打开。
+ui-button-new-version-notes = 查看更新内容
+hud-new-version = 您使用的是 { $version }。Tessera 不会下载或安装任何内容。请查看“关于和诊断”。
+ui-unavailable-new-version-flatpak = Tessera 的 Flatpak 版本无法访问网络，因此不会检查新版本。
+
+error-config-paused = 修复文件后才能更改设置
+error-window-stopped = Tessera 已停止排列窗口：与窗口系统失去了联系
+ui-config-back = 已读取配置：平铺已恢复。Tessera 读取了修正后的文件，无需重新启动。
+ui-config-off = 已读取配置。平铺仍关闭：文件中有“tiling-enabled: false”。
+ui-config-paused = 已暂停平铺
+ui-config-line = 配置文件第 { $line } 行有误
+ui-config-setting = 配置文件中 { $setting } 的值无效
+ui-config-read = 无法读取配置文件
+ui-config-paused-detail = 已暂停平铺。
+ui-config-unchanged = Tessera 未更改文件。
+ui-config-open = 打开文件
+ui-config-preferences = 打开偏好设置
+ui-config-unmoved = 未移动窗口，也未更改文件。
+ui-config-tray = 已暂停平铺：第 { $line } 行有误
+ui-config-resumed = Tessera 已恢复平铺
+ui-config-restarted = Tessera 已重新启动
+ui-config-still = 窗口保持原位。
+ui-config-retry = 已重新读取文件，但仍有错误。
+ui-config-retry-line = 已重新读取文件。第 { $line } 行的错误仍然存在。
+ui-config-detail = Tessera 无法理解此行：{ $detail }
+ui-config-lost = 与窗口系统失去联系：平铺已停止。请重新启动 Tessera。
+ui-config-no-contact = 失去联系
+ui-config-state-paused = 已暂停
+ui-config-stopped = 平铺已停止
+ui-config-tray-stopped = 平铺已停止：与窗口系统失去联系
+ui-config-login-read = 已暂停平铺：Tessera 无法读取配置文件
+ui-config-login-setting = 已暂停平铺：{ $setting } 的值无效
+ui-config-login-line = 已暂停平铺：配置文件第 { $line } 行有误
+
+
+hud-problem-sizes = 无法保存窗口大小。
+hud-problem-disk = 磁盘已满或文件夹不可写。
+hud-problem-keys = 系统拒绝了 { $count } 个快捷键。
+hud-problem-held = 其他程序可能正在使用相同的按键。
+hud-problem-settings = 已忽略文件中的 { $count } 项设置。
+hud-problem-first = 首次排列窗口失败。
+hud-problem-start = 启动时有 { $count } 条通知
+hud-problem-held-count = 演示期间有 { $count } 条通知
+hud-problem-count = { $count } 条通知
+hud-problem-see = 请查看“关于和诊断”。
+ui-problem-view = 查看问题
+ui-problem-retry = 重试
+ui-problem-file = 在文件中查看
+ui-problem-arrange = 重新排列
+ui-problem-log = Tessera 日志
+ui-problem-open = 打开日志文件夹
+ui-problem-register = 重新注册
+ui-problem-reread = 已修复，重新读取
+ui-problem-saved = 已保存大小和布局。
+ui-problem-failed = 仍无法保存。
+ui-problem-registered = 已注册快捷键。
+ui-problem-read = 已重新读取文件，没有错误。
+ui-problem-arranged = 已排列窗口。
+ui-problem-no-answer = 有窗口未及时响应。所有窗口保持原位。
+
+ui-integration-action-enable = 开启…
+ui-integration-retry = 重试…
+ui-integration-result-on = 已安装并开启。
+ui-integration-script-title = KWin 脚本 (KDE Plasma)
+ui-integration-script-description = 让 Tessera 在 KDE Plasma Wayland 上列出、聚焦、移动窗口并调整窗口大小。只有在您提出要求时才会安装。
+ui-integration-script-missing = 缺少与 KDE Plasma 的集成
+ui-integration-script-question-enable = 要启用与 KDE Plasma 的集成吗？
+ui-integration-script-question-install = 要安装与 KDE Plasma 的集成吗？
+ui-integration-script-question-remove = 要移除与 KDE Plasma 的集成吗？
+ui-integration-script-question-update = 要更新与 KDE Plasma 的集成吗？
+ui-integration-script-old = 与 KDE Plasma 的集成和此版本的 Tessera 不匹配
+ui-integration-script-off = 与 KDE Plasma 的集成已关闭
+ui-integration-script-waiting = 正在等待 KWin 响应。
+ui-integration-script-consent-install = 要将适用于 KWin 的 Tessera 脚本安装到 { $path } 吗？它让 Tessera 能在 KDE Plasma Wayland 上列出、聚焦、移动窗口并调整窗口大小。Tessera 会在 KWin 的设置 (kwinrc) 中启用它。如果已启用平铺，随后会立即排列窗口。不会更改其他任何内容。
+ui-integration-shell-missing = 缺少与 GNOME 的集成
+ui-integration-shell-question-enable = 要启用与 GNOME 的集成吗？
+ui-integration-shell-question-install = 要安装与 GNOME 的集成吗？
+ui-integration-shell-question-remove = 要移除与 GNOME 的集成吗？
+ui-integration-shell-question-update = 要更新与 GNOME 的集成吗？
+ui-integration-shell-old = 与 GNOME 的集成和此版本的 Tessera 不匹配
+ui-integration-shell-off = 与 GNOME 的集成已关闭
+ui-integration-shell-waiting = 正在等待 GNOME Shell 响应。
+ui-integration-script-consent-remove = 要停用适用于 KWin 的 Tessera 脚本并删除 { $path } 吗？Tessera 将不再在 KDE Plasma Wayland 上排列窗口。
+cli-kwin-script-enable-failed = KWin 没有启用它（{ $detail }）。请在系统设置的“KWin 脚本”页面中启用它。
+cli-kwin-script-cleanup-warning = 某个清理步骤未能完成（{ $detail }）。请检查系统设置中的“KWin 脚本”页面。
+cli-gnome-ext-next-login = 请注销后重新登录以启用它。
+ui-control-unavailable-integration = Tessera 暂时无法连接窗口管理器。请在“工作区和窗口”页面查看缺少的内容。
+ui-integration-paused = 窗口整理已暂停。
+cli-kwin-script-next-login = 请注销后重新登录以启用它。
+ui-integration-missing-detail = 缺少集成功能，Tessera 无法移动窗口。
+ui-integration-old-detail = 使用已安装的版本时，Tessera 无法移动窗口。
+ui-integration-off-detail = 集成功能关闭时，Tessera 无法移动窗口。
+ui-integration-installing = 正在安装集成功能…
+ui-integration-updating = 正在更新集成功能…
+ui-integration-enabling = 正在启用集成功能…
+ui-integration-install-failed = 无法安装集成功能
+ui-integration-update-failed = 无法更新集成功能
+ui-integration-enable-failed = 无法启用集成功能
+ui-integration-tray-install = 安装集成功能…
+ui-integration-tray-update = 更新集成功能…
+ui-integration-tray-enable = 启用集成功能…
+ui-integration-confirm-update = 更新
+ui-integration-confirm-enable = 启用
+
+ui-command-show-shortcuts = 在屏幕上显示快捷键
+ui-tray-shortcuts = 屏幕快捷键
+ui-panel-hold = 按住后按键
+ui-panel-toggle = 打开和关闭
+ui-panel-close = 关闭
+ui-panel-change = 更改快捷键…
+ui-panel-active = 使用中
+ui-panel-title = 快捷键
+ui-panel-layouts = 布局
+ui-panel-windows = 窗口
+ui-panel-monitors = 显示器
+ui-panel-areas = 显示器和工作区
+ui-panel-line-size = 主窗格：缩小 · 扩大
+ui-panel-line-count = 主窗格的窗口：增加 · 减少
+ui-panel-line-focus = 聚焦：上一个 · 下一个
+ui-panel-line-swap = 交换：上一个 · 下一个
+ui-panel-line-focus-main = 聚焦主窗口
+ui-panel-line-swap-main = 与主窗口交换
+ui-panel-line-float = 浮动或平铺
+ui-panel-line-tiling = 开启或暂停平铺
+ui-panel-line-focus-side = 聚焦：上一个 · 下一个
+ui-panel-line-focus-number = { $count ->
+        [2] 聚焦显示器 { $first } 或 { $last }
+       *[other] 聚焦显示器 { $first } 至 { $last }
+    }
+ui-panel-line-move-side = 移动：上一个 · 下一个
+ui-panel-line-move-number = { $count ->
+        [2] 移到显示器 { $first } 或 { $last }
+       *[other] 移到显示器 { $first } 至 { $last }
+    }
+ui-panel-line-area-side = 移到相邻工作区
+ui-panel-line-area-number = { $count ->
+        [2] 移到工作区 { $first } 或 { $last }
+       *[other] 移到工作区 { $first } 至 { $last }
+    }
+
+
+
+ui-welcome-title = 欢迎使用 Tessera
+ui-welcome-intro = Tessera 会排列打开的窗口，使它们互不遮挡。
+ui-welcome-five = 五个入门快捷键
+ui-welcome-all = 所有快捷键
+ui-welcome-login = 登录时打开 Tessera
+ui-welcome-arrange = 排列我的窗口
+ui-welcome-later = 暂不
+ui-welcome-permission = 授予权限…
+ui-welcome-missing = 缺少辅助功能权限
+ui-welcome-connecting = 正在等待窗口管理器响应。
+ui-welcome-wait = 等待您的答复
+ui-welcome-granted = 尚未移动任何窗口。Tessera 正在等待您的答复。
+hud-tiling-left-off = Tessera 已打开，窗口排列已关闭
+hud-first-arrangement = 窗口已排列
+ui-welcome-tray = 托盘中的 Tessera 菜单
+ui-welcome-menu = 菜单栏中的 Tessera 菜单
+ui-welcome-tooltip = Tessera 正在等待您的答复以排列窗口
+ui-welcome-unavailable = 登录时启动不可用。
+ui-welcome-relogin = 注销并重新登录以启用集成。然后打开 Tessera 来排列窗口。
+ui-welcome-open = 打开欢迎窗口

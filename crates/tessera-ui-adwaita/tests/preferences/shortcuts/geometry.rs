@@ -4,7 +4,9 @@
 //! 15 px in (the row's 14 px inside the card's line), a row 52 px high. Within 1 px.
 
 use super::*;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::names::Spacing;
 
 /// How far `widget` starts from the left edge of `card`, in the page's pixels.
 fn inset(page: &gtk4::Widget, card: &gtk4::Widget, widget: &gtk4::Widget) -> f32 {
@@ -99,6 +101,48 @@ fn the_hint_of_the_open_base_combinations_sits_at_the_prototype_inset() {
                 (at - want).abs() <= 1.0,
                 "{style}: the hint sits {at} px from the card edge, not {want}"
             );
+        }
+    });
+}
+
+/// The buttons of a command row have the room of a control on both sides of their text, however
+/// long the text is in a language.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_buttons_of_a_command_row_keep_their_side_padding_in_every_language() {
+    let least = DesignValues::spacing(Spacing::ControlPadH) as f32;
+    crate::support::synced(move || {
+        for (style, look) in looks().into_iter().filter(|(style, _)| *style == "adwaita") {
+            for locale in tessera_i18n::shipped_locales() {
+                let open = OpenPreferences::builder(Rc::clone(&look))
+                    .id(&format!("shortcuts.padding.{locale}"))
+                    .locale(locale)
+                    .open();
+                let page = support::show_section(&open.window, SectionId::Shortcuts, style);
+                support::settle_layout();
+                let mut buttons = 0;
+                support::walk(&page, &mut |w| {
+                    if !(w.has_css_class("tessera-plain-button") && w.is_mapped()) {
+                        return;
+                    }
+                    let in_row = std::iter::successors(w.parent(), |w| w.parent())
+                        .any(|w| w.has_css_class("tessera-shortcut-row"));
+                    if !in_row {
+                        return;
+                    }
+                    buttons += 1;
+                    // The coordinates of a widget leave out its padding: compare on the page.
+                    let edges = |w: &gtk4::Widget| w.compute_bounds(&page).expect("bounds");
+                    let (button, text) = (edges(w), edges(&first_label(w)));
+                    let before = text.x() - button.x();
+                    let after = button.x() + button.width() - text.x() - text.width();
+                    assert!(
+                        before >= least && after >= least,
+                        "{locale}: {before} px before the text and {after} px after it, not {least}"
+                    );
+                });
+                assert!(buttons > 0, "{locale}: no command row shows a button");
+            }
         }
     });
 }

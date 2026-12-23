@@ -67,10 +67,15 @@ enum Selection {
 }
 
 /// The selection and options stored for one [`LayoutSlot`].
+///
+/// A context profile shows its layout over the one of the user, who gets it back when the profile
+/// ends. What is shown is read from the entry, what is saved from [`SlotLayout::user`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlotLayout {
     selection: Selection,
     pub options: LayoutOptions,
+    /// The entry of the user while a profile shows its layout.
+    beneath: Option<Box<SlotLayout>>,
 }
 
 impl SlotLayout {
@@ -83,7 +88,48 @@ impl SlotLayout {
             },
             None => Selection::BuiltIn(layout),
         };
-        Self { selection, options }
+        Self {
+            selection,
+            options,
+            beneath: None,
+        }
+    }
+
+    /// This entry with the layout of a profile shown over what the user has. One that already
+    /// shows it stays as it is.
+    #[must_use]
+    pub fn with_profile_layout(self, layout: LayoutId) -> Self {
+        if self.beneath.is_some() && self.selection == Selection::BuiltIn(layout) {
+            return self;
+        }
+        let user = self.without_profile_layout();
+        let options = LayoutOptions {
+            margins: user.options.margins,
+            ..LayoutOptions::default()
+        };
+        Self {
+            beneath: Some(Box::new(user)),
+            ..Self::new(layout, None, options)
+        }
+    }
+
+    /// The entry of the user, without the layout of a profile.
+    #[must_use]
+    pub fn without_profile_layout(self) -> Self {
+        match self.beneath {
+            Some(user) => *user,
+            None => self,
+        }
+    }
+
+    /// What the user has here, for everything that is remembered.
+    pub fn user(&self) -> &Self {
+        self.beneath.as_deref().unwrap_or(self)
+    }
+
+    /// Whether a profile shows its layout here.
+    pub fn shows_profile_layout(&self) -> bool {
+        self.beneath.is_some()
     }
 
     /// Built-in layout in force or held as the script's fallback.
@@ -111,8 +157,12 @@ impl SlotLayout {
         })
     }
 
-    /// Selects a script over the current built-in layout or returns to it.
+    /// Selects a script over the built-in layout of the user or returns to it.
     pub(super) fn choose(&mut self, choice: LayoutChoice) {
+        if self.choice() == choice {
+            return;
+        }
+        *self = self.user().clone();
         let fallback = self.layout();
         match choice {
             LayoutChoice::Native => self.pick(fallback),
@@ -120,9 +170,20 @@ impl SlotLayout {
         }
     }
 
-    /// A built-in pick ends any custom layout.
+    /// A built-in pick ends any custom layout and the layout of a profile.
     pub fn pick(&mut self, layout: LayoutId) {
+        *self = self.user().clone();
         self.selection = Selection::BuiltIn(layout);
+    }
+
+    /// Leaves the script `key` for its built-in layout, shown or beneath the layout of a profile.
+    pub(super) fn forget_custom(&mut self, key: &str) {
+        if self.custom_key() == Some(key) {
+            self.selection = Selection::BuiltIn(self.layout());
+        }
+        if let Some(user) = &mut self.beneath {
+            user.forget_custom(key);
+        }
     }
 }
 

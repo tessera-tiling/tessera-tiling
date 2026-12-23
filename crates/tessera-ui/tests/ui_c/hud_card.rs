@@ -138,6 +138,53 @@ fn card_text_and_fill_are_overlay_roles() {
     assert!(card.detail.alpha < 100, "the detail is the dimmer line");
 }
 
+/// More contrast changes what the card is painted with and nothing else: nothing shows through,
+/// each text has 7:1 and the outline 4.5:1 on the ground.
+#[test]
+fn a_system_that_asks_for_more_contrast_gets_the_stronger_card() {
+    use tessera_ui::EnvironmentAppearance;
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::names::ColorScheme;
+    use tessera_ui::wcag::contrast_ratio;
+
+    struct Asks(bool);
+    impl EnvironmentAppearance for Asks {
+        fn color_scheme(&self) -> ColorScheme {
+            ColorScheme::Dark
+        }
+        fn prefers_high_contrast(&self) -> bool {
+            self.0
+        }
+    }
+
+    let drawn = DrawnValues::DEFAULT;
+    assert_eq!(drawn.for_notice(&Asks(false)), drawn);
+
+    let strong = drawn.for_notice(&Asks(true));
+    let card = strong.hud;
+    assert_eq!(card.background, ColorSpec::role(Color::Overlay));
+    assert_eq!(card.border_width, 1);
+    let ground = card.background.resolve(true);
+    let ground = [ground.red, ground.green, ground.blue].map(f64::from);
+    let on_ground = |spec: ColorSpec| {
+        let color = spec.resolve(true);
+        let share = f64::from(color.alpha_percent) / 100.0;
+        let ink = [color.red, color.green, color.blue].map(f64::from);
+        contrast_ratio(
+            std::array::from_fn(|i| ink[i] * share + ground[i] * (1.0 - share)),
+            ground,
+        )
+    };
+    assert!(on_ground(card.text) >= 7.0, "the title and the outline");
+    assert!(on_ground(card.detail) >= 7.0, "the second line");
+
+    let mut painted_as_before = strong;
+    painted_as_before.hud.background = drawn.hud.background;
+    painted_as_before.hud.detail = drawn.hud.detail;
+    painted_as_before.hud.border_width = drawn.hud.border_width;
+    assert_eq!(painted_as_before, drawn, "no size, place or time changes");
+}
+
 /// The layout card: the name alone in the title, then where it
 /// applies and, when asked for, how many windows are there.
 mod layout_card {

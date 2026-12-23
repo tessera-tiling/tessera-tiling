@@ -182,9 +182,6 @@ function snapshotPage(pageIndex, withKeys) {
             return {
                 id: i + 1,
                 name: o.name,
-                identity: [o.manufacturer, o.model, o.serialNumber].every(function (v) {
-                    return typeof v === 'string';
-                }) ? [o.manufacturer, o.model, o.serialNumber] : null,
                 geometry: rect(o.geometry),
                 work_area: clientAreaOf(o),
                 scale: o.devicePixelRatio,

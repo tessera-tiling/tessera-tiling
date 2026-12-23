@@ -56,7 +56,7 @@ A new case is a module with `pub fn run` in the matching subdirectory, registere
 `tessera-ui`, `tessera-ui-test-support`, `tessera-ui-macos`, `tessera-ui-platform-macos`, `tessera-core`
 
 ### External
-`objc2`, `objc2-app-kit`, `objc2-foundation`, `insta`
+`objc2`, `objc2-app-kit`, `objc2-foundation`
 
 ## Manual Notes
 

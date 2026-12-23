@@ -623,3 +623,37 @@ fn a_resolution_change_tells_an_open_page_to_read_the_session_again() {
         tessera_ui::PreferencesRefresh::Reread
     );
 }
+
+mod paused;
+
+#[test]
+fn workspace_ratios_follow_new_numbers_even_after_the_active_workspace_is_removed() {
+    use tessera_config::RawValue;
+    use tessera_core::WorkspaceId;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, r#"topology-profiles:
+  dock: { workspace: 0, main-pane-ratio: 0.7, workspace-ratios: { "1": 0.55, "2": 0.62, "3": 0.48 } }
+"#).unwrap();
+    let mut session = crate::wiring::session_helpers::isolated_session(path);
+    for pairs in [[(1, 0), (2, 1), (3, 2)], [(1, 0), (2, 1), (3, 3)]] {
+        let moved = pairs.map(|(from, to)| (WorkspaceId::new(from), WorkspaceId::new(to)));
+        assert!(session.topology_profiles.renumber_workspaces(&moved.into()));
+    }
+    session.persist_topology_profiles();
+    let RawValue::Mapping(profiles) = &session.store.config.extra["topology-profiles"] else {
+        panic!()
+    };
+    let RawValue::Mapping(profile) = &profiles["dock"] else {
+        panic!()
+    };
+    assert!(!profile.contains_key("main-pane-ratio"));
+    assert!(!profile.contains_key("workspace"));
+    assert_eq!(
+        profile["workspace-ratios"],
+        RawValue::Mapping(BTreeMap::from([
+            ("0".into(), RawValue::Float(0.62)),
+            ("1".into(), RawValue::Float(0.48))
+        ]))
+    );
+}

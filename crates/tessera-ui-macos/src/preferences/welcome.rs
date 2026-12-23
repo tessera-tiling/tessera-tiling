@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::PrefsController;
+use crate::peers::AppKitFactory;
+use objc2::{MainThreadMarker, Message, rc::Retained};
+use objc2_app_kit::{NSButton, NSScreen, NSWindow};
+use std::{rc::Rc, sync::Arc};
+use tessera_ui::preferences::{
+    PreferencesChange as Change, WelcomePress, pages::state::Escape, welcome,
+};
+use tessera_ui::stacking::Presentation;
+use tessera_ui::toolkit::{
+    component::{Tree, TreeNode},
+    event::UiEvent,
+    id::NodeId,
+    realize::{Placement, Realizer},
+};
+
+pub(super) struct Surface {
+    window: Retained<NSWindow>,
+    body: Realizer<AppKitFactory>,
+}
+
+impl PrefsController {
+    pub(crate) fn welcome(self: &Rc<Self>, open: bool) -> bool {
+        let model = (self.host.snapshot)();
+        self.host
+            .permission
+            .borrow_mut()
+            .set_waiting(model.welcome.is_some());
+        let Some(root) = welcome::tree(&model) else {
+            if let Some(shown) = self.welcome.borrow_mut().take() {
+                shown.window.orderOut(None);
+            }
+            return false;
+        };
+        let Some(mtm) = MainThreadMarker::new() else {
+            return false;
+        };
+        let tree = Tree::new(root).expect("welcome tree");
+        let mut slot = self.welcome.borrow_mut();
+        if slot.is_none() && !open {
+            return false;
+        }
+        if slot.is_none() {
+            let weak = Rc::downgrade(self);
+            let escape = weak.clone();
+            let factory = AppKitFactory::new(
+                mtm,
+                Arc::new(tessera_ui::UnsupportedOpener),
+                Rc::new(move |event| {
+                    if let UiEvent::Control { node, input } = event
+                        && let Some(this) = weak.upgrade()
+                        && let Some(state) = (this.host.snapshot)().welcome
+                        && let Some(action) = welcome::event(state, &node, input)
+                    {
+                        match action {
+                            welcome::Action::Change(c) => {
+                                let _ = (this.host.on_change)(c);
+                            }
+                            welcome::Action::Permissions => this.open(
+                                Some(tessera_ui::PERMISSIONS_PAGE),
+                                Presentation::user_requested(),
+                            ),
+                        }
+                    }
+                }),
+            )
+            .with_localizer(model.localizer().into())
+            .with_escape(Rc::new(move || {
+                if let Some(this) = escape.upgrade() {
+                    let _ = (this.host.on_change)(Change::PressWelcome(WelcomePress::Closed));
+                }
+                Escape::Closed
+            }));
+            let mut body = Realizer::new(factory);
+            if body
+                .realize(
+                    &tree,
+                    &model.drawn,
+                    &model.localizer(),
+                    Placement::Containers,
+                )
+                .is_err()
+            {
+                return false;
+            }
+            let Some(window) = body.factory().peers().iter().find_map(|peer| {
+                peer.object
+                    .as_ref()?
+                    .downcast_ref::<NSWindow>()
+                    .map(|w| w.retain())
+            }) else {
+                return false;
+            };
+            if let Some(screen) = NSScreen::mainScreen(mtm) {
+                let mut size = screen.visibleFrame().size;
+                size.width = size.width.min(640.);
+                size.height = (size.height - 48.).min(600.);
+                window.setContentSize(size);
+            }
+            window.setTitle(&objc2_foundation::NSString::from_str(
+                &model.localizer().text(tessera_i18n::ids::UI_WELCOME_TITLE),
+            ));
+            window.center();
+            *slot = Some(Surface { window, body });
+            let _ = (self.host.on_change)(Change::WelcomeShown);
+        } else if let Some(shown) = slot.as_mut() {
+            let _ = shown.body.realize(
+                &tree,
+                &model.drawn,
+                &model.localizer(),
+                Placement::Containers,
+            );
+        }
+        if let Some(shown) = slot.as_ref() {
+            let footer = tree.root().children.last().expect("welcome footer");
+            assign_return(footer, |id, key| {
+                if let Some(view) = shown.body.factory().view_of(id)
+                    && let Some(button) = view.downcast_ref::<NSButton>()
+                {
+                    button.setKeyEquivalent(&objc2_foundation::NSString::from_str(key));
+                }
+            });
+            if open {
+                shown.window.makeKeyAndOrderFront(None);
+                if let Some(main) = shown.body.factory().view_of(welcome::initial_focus(footer)) {
+                    shown.window.makeFirstResponder(Some(&main));
+                }
+            }
+        }
+        true
+    }
+}
+
+fn assign_return(footer: &TreeNode, mut assign: impl FnMut(&NodeId, &'static str)) {
+    let default = welcome::initial_focus(footer);
+    for button in &footer.children {
+        assign(&button.id, if &button.id == default { "\r" } else { "" });
+    }
+}
+
+#[test]
+fn welcome_window_return_tracks_refresh_and_reopen() {
+    let mut model = tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+    let mut keys = std::collections::HashMap::new();
+    for can_arrange in [false, true, true, false] {
+        model.welcome = Some(tessera_ui::preferences::Welcome {
+            can_arrange,
+            needs_permission: false,
+            start_at_login: Some(false),
+        });
+        let root = welcome::tree(&model).unwrap();
+        let footer = root.children.last().unwrap();
+        assign_return(footer, |id, key| {
+            keys.insert(id.clone(), key);
+        });
+        assert_eq!(keys.values().filter(|key| **key == "\r").count(), 1);
+        assert_eq!(keys[welcome::initial_focus(footer)], "\r");
+    }
+}

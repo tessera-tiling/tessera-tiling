@@ -3,7 +3,7 @@
 
 use super::{ContractFixture, ContractSubject};
 use tessera_backend::facets::{WindowFocusRead, WindowFocusRequest, confirm_focus};
-use tessera_backend::operation::{OperationResult, SystemClock};
+use tessera_backend::operation::OperationResult;
 use tessera_backend::registry::BackendError;
 use tessera_backend::{FocusOutcome, WindowId};
 
@@ -58,14 +58,6 @@ pub(super) fn focus_case(subject: &ContractSubject<'_>, fixture: &ContractFixtur
 
 /// Focusing must become observable, and an unmanaged window must never be
 /// reported as focused.
-pub fn focus_violations(
-    request: &dyn WindowFocusRequest,
-    read: &dyn WindowFocusRead,
-    fixture: &ContractFixture,
-) -> Vec<String> {
-    focus_violations_on(&SystemClock, request, read, fixture)
-}
-
 fn focus_violations_on(
     timeline: &dyn Timeline,
     request: &dyn WindowFocusRequest,

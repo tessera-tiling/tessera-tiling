@@ -92,6 +92,7 @@ fn a_count_selects_the_plural_form_of_its_catalog() {
 // shortcut: the samples are listed by hand, std cannot enumerate variants; upgrade to a derive if a second enum needs it.
 fn one_of_each() -> Vec<HudMessage<'static>> {
     let all = vec![
+        HudMessage::TilingLeftOff,
         HudMessage::LayoutChanged(LayoutId::Tall),
         HudMessage::LayoutChangedIn {
             layout: LayoutId::Tall,
@@ -101,6 +102,16 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             place: "Work",
             windows: "2 windows",
         },
+        HudMessage::SizesUnsaved,
+        HudMessage::WriteRefused,
+        HudMessage::ShortcutKeysHeld,
+        HudMessage::FirstArrangementFailed,
+        HudMessage::SeeDiagnostics,
+        HudMessage::RefusedShortcuts(3),
+        HudMessage::IgnoredSettings(3),
+        HudMessage::StartupProblems(3),
+        HudMessage::PresentationProblems(3),
+        HudMessage::Problems(3),
         HudMessage::CardLayout,
         HudMessage::ScopeChanged("Global"),
         HudMessage::ArrangementChanged("Shared"),
@@ -140,6 +151,7 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
         },
         HudMessage::PermissionRevoked,
         HudMessage::PermissionGranted,
+        HudMessage::FirstArrangement { key: "Alt+Shift+/" },
         HudMessage::FocusFollowsMouseChanged(true),
         HudMessage::FocusFollowsMouseChanged(false),
         HudMessage::TilingSwitched(true),
@@ -156,6 +168,10 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
         HudMessage::ScratchpadAssigned { app: "Editor" },
         HudMessage::ZoomToggled(true),
         HudMessage::ZoomToggled(false),
+        HudMessage::NewVersion {
+            version: "2.0.0",
+            running: "1.0.0",
+        },
         HudMessage::LayoutSuggestion {
             output: "DP-1",
             layout: LayoutId::Centered,
@@ -165,9 +181,21 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
     ];
     for message in &all {
         match message {
-            HudMessage::LayoutChanged(_)
+            HudMessage::TilingLeftOff
+            | HudMessage::FirstArrangement { .. }
+            | HudMessage::LayoutChanged(_)
             | HudMessage::LayoutChangedIn { .. }
             | HudMessage::CardDetail { .. }
+            | HudMessage::SizesUnsaved
+            | HudMessage::WriteRefused
+            | HudMessage::ShortcutKeysHeld
+            | HudMessage::FirstArrangementFailed
+            | HudMessage::SeeDiagnostics
+            | HudMessage::RefusedShortcuts(_)
+            | HudMessage::IgnoredSettings(_)
+            | HudMessage::StartupProblems(_)
+            | HudMessage::PresentationProblems(_)
+            | HudMessage::Problems(_)
             | HudMessage::CardLayout
             | HudMessage::ScopeChanged(_)
             | HudMessage::ArrangementChanged(_)
@@ -205,6 +233,7 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             | HudMessage::WindowMaximumChanged(_)
             | HudMessage::ScratchpadAssigned { .. }
             | HudMessage::ZoomToggled(_)
+            | HudMessage::NewVersion { .. }
             | HudMessage::LayoutSuggestion { .. }
             | HudMessage::ProfileSwitched(_) => {}
         }

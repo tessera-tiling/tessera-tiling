@@ -35,6 +35,10 @@ pub(super) fn name_areas(realizer: &dyn TreeRealizer, tree: &Tree) {
             "session.window-search",
             native(&page.child("head").child("search")),
         ),
+        (
+            action_anchor(IntegrationAction::Install),
+            native(&integration::action_id(&page, IntegrationAction::Install)),
+        ),
     ];
     for (anchor, widget) in found {
         if let Some(widget) = widget {

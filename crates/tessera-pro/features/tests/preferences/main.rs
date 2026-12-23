@@ -5,7 +5,7 @@ mod agents;
 mod pro;
 mod pro_navigation;
 mod pro_routes;
-mod pro_tray;
+mod pro_visibility;
 mod pro_window;
 mod profiles;
 mod sync;
@@ -19,3 +19,5 @@ fn registered() {
     let _ = tessera_ui::register_sections(&tessera_pro::preferences::SECTIONS);
     let _ = tessera_ui::extension::register_icons(tessera_pro::preferences::ICONS);
 }
+
+mod every_control;

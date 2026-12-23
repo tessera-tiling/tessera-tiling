@@ -72,6 +72,8 @@ pub struct Reorganized {
 /// localizer the notice was built with; the tree is built from `refs`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HudNotice {
+    /// Use the card if posting would ask for permission.
+    pub unasked: bool,
     /// Primary button (also the card target) and optional second system button.
     pub actions: Option<(NoticeAction, Option<NoticeAction>)>,
     /// The whole announcement on one line.
@@ -122,12 +124,42 @@ impl HudNotice {
     /// Renders `message` and keeps the layout it names.
     pub fn new(message: HudMessage<'_>, localizer: &Localizer) -> Self {
         let summary = message_text(message);
+        if let HudMessage::NewVersion { version, running } = message {
+            use crate::preferences::updates::version_text;
+            let title = version_text(tessera_i18n::ids::UI_NEW_VERSION_AVAILABLE, version);
+            let detail = version_text(tessera_i18n::ids::HUD_NEW_VERSION, running);
+            return Self {
+                text: summary.resolve(localizer),
+                title: Some(title.resolve(localizer)),
+                detail: Some(detail.resolve(localizer)),
+                actions: None,
+                unasked: false,
+                layout: None,
+                refs: NoticeRefs {
+                    summary,
+                    title: Some(title),
+                    detail: Some(detail),
+                },
+            }
+            .with_actions(
+                NoticeAction {
+                    label: TextRef::new(tessera_i18n::ids::UI_BUTTON_NEW_VERSION_NOTES),
+                    action: crate::tray::TrayAction::NewVersionNotes(version.into()),
+                },
+                None,
+                localizer,
+            );
+        }
         Self {
             text: summary.resolve(localizer),
             title: None,
             detail: None,
             layout: message.layout(),
             actions: None,
+            unasked: matches!(
+                message,
+                HudMessage::TilingLeftOff | HudMessage::FirstArrangement { .. }
+            ),
             refs: NoticeRefs {
                 summary,
                 title: None,
@@ -172,6 +204,7 @@ impl HudNotice {
             detail: detail.as_ref().map(|detail| detail.resolve(localizer)),
             layout: Some(layout),
             actions: None,
+            unasked: false,
             refs: NoticeRefs {
                 summary,
                 title: Some(title),
@@ -221,6 +254,7 @@ impl HudNotice {
             None => line.to_owned(),
         };
         Self {
+            unasked: self.unasked,
             actions: self.actions.clone(),
             refs: NoticeRefs {
                 // A plain notice's title is its whole line: keep it as it was.
@@ -245,6 +279,7 @@ impl From<String> for HudNotice {
     fn from(text: String) -> Self {
         Self {
             actions: None,
+            unasked: false,
             refs: NoticeRefs {
                 summary: TextRef::verbatim(text.clone()),
                 title: None,

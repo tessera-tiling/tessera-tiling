@@ -11,10 +11,6 @@
 //! [`show_card`] lets Qt wrap and measure the text, and sets the rectangle the core answers
 //! with. The QML places and wraps nothing, and the library picks no screen.
 
-/// Vector painter recording draw commands for Qt/QML rendering via the shared
-/// [`DisplayListPainter`](tessera_ui::toolkit::paint::DisplayListPainter).
-pub type QtVectorPainter = tessera_ui::toolkit::paint::DisplayListPainter;
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -128,16 +124,14 @@ impl QtHud {
 
     /// The content of the card, as the factory realized the tree of the notice; `None` when the
     /// tree does not realize, which is recorded as a failure of the HUD.
-    fn content(&self, tree: &Tree) -> Option<CardContent> {
+    fn content(&self, tree: &Tree, drawn: &DrawnValues) -> Option<CardContent> {
         let mut realizer = self.realizer.borrow_mut();
-        if let Err(error) =
-            realizer.realize(tree, &self.drawn, &self.localizer, Placement::Containers)
-        {
+        if let Err(error) = realizer.realize(tree, drawn, &self.localizer, Placement::Containers) {
             self.failures
                 .record(tessera_i18n::ids::ERROR_UI_QT_HUD_OPEN, &error.to_string());
             return None;
         }
-        Some(card_content_of(realizer.factory(), tree, &self.drawn))
+        Some(card_content_of(realizer.factory(), tree, drawn))
     }
 
     /// The window, loaded on first use.
@@ -177,7 +171,16 @@ impl HudSurface for QtHud {
         let Some(root) = self.window() else {
             return;
         };
-        let Some(content) = self.content(tree) else {
+        let asks = |property| root.text_of(OBJECT_NAME, property).as_deref() == Some("true");
+        let appearance = crate::platform::QtEnvironmentAppearance::new(
+            None,
+            None,
+            asks("lessMotion"),
+            asks("moreContrast"),
+        );
+        let drawn = self.drawn.for_notice(&appearance);
+        dress(root, &drawn);
+        let Some(content) = self.content(tree, &drawn) else {
             return;
         };
         root.set_text(
@@ -187,11 +190,8 @@ impl HudSurface for QtHud {
         );
         TARGET.with(|target| target.replace(press));
         let milliseconds = i32::try_from(self.timeout.borrow().as_millis()).unwrap_or(i32::MAX);
-        show_card(root, &content, &self.drawn, self.area.get(), milliseconds);
+        show_card(root, &content, &drawn, self.area.get(), milliseconds);
         if let Some(bounds) = self.area.get() {
-            let less_motion = root.text_of(OBJECT_NAME, "lessMotion").as_deref() == Some("true");
-            let appearance =
-                crate::platform::QtEnvironmentAppearance::new(None, None, less_motion, false);
             self.driver.trigger(bounds, &QtTimers, &appearance);
         } else {
             self.driver.hide();
