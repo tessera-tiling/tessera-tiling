@@ -342,17 +342,23 @@ mod native {
         window.close();
     }
 
+    /// The views under `view` that can take the keyboard focus.
+    fn stops(view: &NSView, found: &mut Vec<Retained<NSView>>) {
+        for child in view.subviews() {
+            if child.canBecomeKeyView() {
+                found.push(child.clone());
+            }
+            stops(&child, found);
+        }
+    }
+
+    /// Walks the key views as Tab does. The window never becomes the key window, so AppKit gets
+    /// no key press: the test asks the window for the step that Tab asks for.
     pub fn tab_walk() {
         use tessera_backend_test_support::live_session::unrun;
         let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
-        if std::env::var("TESSERA_ISOLATED_APPKIT").as_deref() != Ok("1")
-            || !app.isFullKeyboardAccessEnabled()
-        {
-            unrun(
-                "tab_walk",
-                "AppKit",
-                "requires a dedicated session with keyboard navigation",
-            );
+        if !app.isFullKeyboardAccessEnabled() {
+            unrun("tab_walk", "AppKit", "requires keyboard navigation");
         }
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
         let _ = tessera_ui::register_sections(&FAKE_SECTIONS);
@@ -378,22 +384,22 @@ mod native {
                 v.class().name().to_str() == Ok("TesseraPrefsPageView")
             })
             .expect("page");
+            // AppKit builds the loop when a window becomes key, which this one never does.
+            window.recalculateKeyViewLoop();
             assert!(window.makeFirstResponder(Some(&nav)));
+            let mut wanted = Vec::new();
+            stops(&page, &mut wanted);
             for reverse in [false, true] {
                 let mut seen = Vec::new();
                 let mut entered = false;
+                let mut held = nav.clone();
                 loop {
-                    use objc2_app_kit::{NSControl, NSEvent, NSEventModifierFlags, NSEventType};
-                    let flags = if reverse {
-                        NSEventModifierFlags::Shift
+                    use objc2_app_kit::NSControl;
+                    if reverse {
+                        window.selectKeyViewPrecedingView(&held);
                     } else {
-                        NSEventModifierFlags::empty()
-                    };
-                    let event=NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
-                        NSEventType::KeyDown,objc2_foundation::NSPoint::ZERO,flags,0.0,window.windowNumber(),None,
-                        &NSString::from_str(if reverse {"\u{19}"} else {"\t"}), &NSString::from_str("\t"),false,48
-                    ).expect("Tab event");
-                    window.sendEvent(&event);
+                        window.selectKeyViewFollowingView(&held);
+                    }
                     let responder = window.firstResponder().expect("lost focus");
                     let focused = responder.downcast::<NSView>().expect("focus left controls");
                     // Text controls share a field editor. Count its current owner.
@@ -405,6 +411,11 @@ mod native {
                     .unwrap_or(focused);
                     if *view == *nav {
                         assert!(entered, "{section:?} skipped page");
+                        let missed: Vec<_> = wanted.iter().filter(|v| !seen.contains(*v)).collect();
+                        assert!(
+                            missed.is_empty(),
+                            "{section:?} reverse={reverse} skipped {missed:?}"
+                        );
                         println!("{section:?} reverse={reverse} presses={}", seen.len() + 1);
                         break;
                     }
@@ -414,6 +425,7 @@ mod native {
                         !seen.contains(&view),
                         "{section:?} reverse={reverse} repeated {view:?}"
                     );
+                    held = view.clone();
                     seen.push(view);
                 }
             }
