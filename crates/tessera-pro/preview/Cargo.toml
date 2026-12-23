@@ -73,3 +73,8 @@ name = "winui_preferences_preview"
 
 [[example]]
 name = "macos_preferences_preview"
+
+[[test]]
+name = "qt_declared_nodes"
+harness = false
+required-features = ["probe"]
