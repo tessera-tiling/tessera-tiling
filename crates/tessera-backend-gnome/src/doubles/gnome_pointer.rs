@@ -25,6 +25,7 @@ def rel(dx, dy):
     time.sleep(0.02)
 def btn(down): call(s, S, "NotifyPointerButton", GLib.Variant("(ib)", (272, down)))
 x = y = 0
+dragged = False
 def walk(tx, ty):
     global x, y
     while x != tx or y != ty:
@@ -40,12 +41,17 @@ try:
         start, end = list(map(int, line.split()))[:2], list(map(int, line.split()))[2:]
         walk(*start)
         if end:
+            dragged = True
             btn(True); time.sleep(0.25)
             for _ in range(20): rel((end[0] - x) / 20, (end[1] - y) / 20)
             x, y = end
             time.sleep(0.3); btn(False)
         print("ok", flush=True)
 finally:
+    # A press beside a window opens a menu of the Shell, which holds the input of every later test.
+    if dragged:
+        for down in (True, False): call(s, S, "NotifyKeyboardKeysym", GLib.Variant("(ub)", (0xff1b, down)))
+        time.sleep(0.3)
     call(s, S, "Stop")
 "#;
 
