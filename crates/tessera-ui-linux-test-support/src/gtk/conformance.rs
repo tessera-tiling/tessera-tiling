@@ -332,11 +332,16 @@ fn text_prop(w: &gtk4::Widget) -> Option<String> {
 }
 
 fn labelled_text(widget: &gtk4::Widget) -> Option<String> {
+    // The title of a row stands beside its control, and a tree can be realized without a window.
+    let mut top = widget.clone();
+    while let Some(parent) = top.parent() {
+        top = parent;
+    }
     accessible_relation_targets(widget, gtk4::AccessibleRelation::LabelledBy)
         .unwrap_or_default()
         .iter()
         .find_map(|address| {
-            within(widget, |w| w.as_ptr() as usize == *address).and_then(|w| text_prop(&w))
+            within(&top, |w| w.as_ptr() as usize == *address).and_then(|w| text_prop(&w))
         })
 }
 
@@ -376,6 +381,12 @@ pub fn text_of(widget: &gtk4::Widget, kind: NodeKind) -> String {
     if kind != NodeKind::Hud {
         if let Some(own) = text_prop(widget) {
             return own;
+        }
+        // An empty field shows its placeholder; its name is only heard.
+        if widget.find_property("placeholder-text").is_some()
+            && let Some(shown) = widget.property::<Option<String>>("placeholder-text")
+        {
+            return shown;
         }
         if let Some(name) = accessible_property_text(widget, gtk4::AccessibleProperty::Label) {
             return name;
