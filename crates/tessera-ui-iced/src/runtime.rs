@@ -96,11 +96,6 @@ impl IcedRuntime {
         });
     }
 
-    /// Closes the window of `key`; a key with no window is a no-op.
-    pub fn close_pane(&self, key: u64) {
-        self.shared.send_pane(shell::PaneCommand::Close(key));
-    }
-
     /// Which renderer booted this daemon.
     #[must_use]
     pub fn renderer(&self) -> IcedRenderer {

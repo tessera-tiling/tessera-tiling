@@ -17,7 +17,6 @@ tessera-i18n = { workspace = true }
 tessera-ui = { workspace = true }
 tessera-ui-platform-windows = { workspace = true }
 tessera-ui-tables = { workspace = true }
-thiserror = { workspace = true }
 tracing = { workspace = true }
 
 # WinUI 3 preferences window (`src/platform/winui/`).

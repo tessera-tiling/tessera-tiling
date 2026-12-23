@@ -54,8 +54,6 @@ const MCP_MODES: [McpMode; 2] = [McpMode::ReadOnly, McpMode::Control];
 pub(crate) const WORKSPACE_ROW: &str = "workspaces.row.";
 /// The assignment rules table, edited as one line of text (see [`assignments_text`]).
 pub const ASSIGNMENTS: &str = "workspaces.assignments";
-/// The rules list: a table no entry edits (the rule editor does), so it reports no edit.
-pub const RULES_LIST: &str = "rules.list";
 /// The window titles of the selected floating rule, edited as one line of text.
 pub const TITLES: &str = "window-rules.titles";
 

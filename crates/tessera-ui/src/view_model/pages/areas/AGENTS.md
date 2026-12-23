@@ -15,7 +15,7 @@ State of the "Areas and windows" page: which windows sit in which area, the filt
 | `board.rs` | Board of area cards |
 | `rows.rs` | Window rows |
 | `plan.rs` | Move plan |
-| `wording.rs` | Wording functions (`listed_windows`, `group_title`, `heading_text`); the message ids are the inline `text` module of `../areas.rs` |
+| `wording.rs` | Wording functions (`group_title`, `heading_text`); the message ids are the inline `text` module of `../areas.rs` |
 | `tests.rs` | Unit test root: declares the modules in `tests/` |
 
 ## Subdirectories

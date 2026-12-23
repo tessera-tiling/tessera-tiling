@@ -93,20 +93,6 @@ pub(crate) fn run_mode_with_config(
     run_mode_with_ui_config(mode, choice, selection.application, startup, extensions)
 }
 
-/// Runs the controller on an already opened UI application.
-///
-/// Tiling and the session do not depend on the toolkit: [`run_mode`] passes
-/// the application of the selected provider, and a test may pass a fake.
-pub fn run_mode_with_ui(
-    mode: crate::StartupMode,
-    overrides: &ConfigOverrides,
-    ui: UiChoice,
-    application: ApplicationHandle,
-) -> Result<(), AppError> {
-    let startup = StartupConfig::load(crate::platform::dirs()?.config_file()?, overrides)?;
-    run_mode_with_ui_config(mode, ui, application, startup, crate::Extensions::none())
-}
-
 fn wait_without_window(mode: crate::StartupMode, wait: impl FnOnce()) {
     if !mode.presents_preferences_on_start() {
         wait();

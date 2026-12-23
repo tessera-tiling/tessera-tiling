@@ -93,16 +93,6 @@ pub fn board_space(
     }
 }
 
-/// The width a card takes on a line of a flow that wraps, margin included: what its content
-/// needs (`natural`) and the margin on both sides, never under `least`, never over `room`, the
-/// width of the flow. A library reads the content width from its native card and sets the card
-/// as wide as this less its margin.
-pub const fn slot_width(natural: u32, margin: u32, least: u32, room: u32) -> u32 {
-    let wanted = natural.saturating_add(margin.saturating_mul(2));
-    let wanted = if wanted > least { wanted } else { least };
-    if wanted < room { wanted } else { room }
-}
-
 /// The runs of children that share a line in a flow that wraps `room` wide: `widths` is the
 /// width of each child, `lead(index)` the space before the child at `index` when it does not
 /// open a line, and `joined(index)` whether that child keeps with the one before it. A child goes

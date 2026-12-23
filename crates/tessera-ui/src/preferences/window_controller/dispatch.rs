@@ -187,8 +187,10 @@ impl WindowController {
                 self.run(effects, host);
             }
             WindowInput::IntegrationEnded(result) => {
-                let effects = self.with_page(|page| page.integration_finished(&result));
-                self.run(effects, host);
+                if let Some(action) = self.pending_integration.take() {
+                    let effects = self.with_page(|page| page.integration_finished(action, &result));
+                    self.run(effects, host);
+                }
             }
             WindowInput::ModelChanged => {
                 self.follow_session();

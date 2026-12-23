@@ -95,8 +95,11 @@ fn feedback(parent: &NodeId, strip: &IntegrationStrip) -> Option<TreeNode> {
     if strip.running {
         return Some(note.with_text(TextRef::new(tessera_i18n::ids::UI_INTEGRATION_WORKING)));
     }
-    let (level, text) = strip.outcome.clone()?;
-    Some(note.with_level(level).with_state(NodeState::Text(text)))
+    let (level, text) = strip.outcome.as_ref()?;
+    Some(
+        note.with_level(*level)
+            .with_state(NodeState::Text(text.clone())),
+    )
 }
 
 /// The sentence that names the state, with the location the state names.
@@ -122,6 +125,34 @@ fn name_of(action: IntegrationAction) -> &'static str {
     match action {
         IntegrationAction::Install => "install",
         IntegrationAction::Remove => "remove",
+    }
+}
+
+#[cfg(test)]
+mod feedback_tests {
+    use super::*;
+    use crate::toolkit::component::Level;
+    use crate::toolkit::id::Surface;
+
+    #[test]
+    fn feedback_shows_the_outcome_supplied_by_the_page() {
+        let parent = NodeId::root(Surface::Preferences);
+        let mut strip = IntegrationStrip {
+            status: Some(IntegrationStatus {
+                state: IntegrationState::Installed,
+                ..IntegrationStatus::unreachable()
+            }),
+            running: false,
+            outcome: Some((Level::Failure, String::new())),
+        };
+        assert!(feedback(&parent, &strip).is_some());
+        strip.status.as_mut().unwrap().state = IntegrationState::Connected;
+        assert!(feedback(&parent, &strip).is_some());
+        strip.outcome = Some((Level::Success, String::new()));
+        assert!(feedback(&parent, &strip).is_some());
+        strip.running = true;
+        strip.outcome = None;
+        assert!(feedback(&parent, &strip).is_some());
     }
 }
 
@@ -172,7 +203,7 @@ impl Change {
             return Vec::new();
         };
         let status = handle.status();
-        if self.running || !status.state.actions().contains(&action) {
+        if self.running() || !status.state.actions().contains(&action) {
             return Vec::new();
         }
         vec![super::driver::PageEffect::Ask(
@@ -218,13 +249,13 @@ pub(super) fn feedback_band(
             m::UI_INTEGRATION_INSTALL_FAILED,
         ),
     };
-    let (level, lines, button) = if change.running {
+    let (level, lines, button) = if change.running() {
         (
             Level::Info,
             vec![TextRef::new(working)],
             Some((action, working)),
         )
-    } else if let Some(result) = &change.result {
+    } else if let crate::view_model::IntegrationFeedback::Finished(_, result) = &change.feedback {
         let (_, message) = crate::view_model::integration_outcome(
             handle.status().kind,
             result,
@@ -263,7 +294,7 @@ pub(super) fn feedback_band(
     );
     if let Some((node, _)) = button {
         band.children[1].id = node;
-        band.children[1].enabled = !change.running;
+        band.children[1].enabled = !change.running();
     }
     super::notices::band_shape(&mut band, true);
     page.children.retain(|child| child.id != id);
@@ -384,7 +415,7 @@ mod tests {
             if level == Level::Success {
                 model.debug.backend = None;
             }
-            change.finish(&result);
+            change.finish(IntegrationAction::Install, &result);
             feedback_band(&mut page, &model, &change);
             assert_eq!(page.children.len(), 2);
             let band = &page.children[1];
@@ -406,7 +437,10 @@ mod tests {
                 NodeKind::Group,
             );
             let mut change = Change::default();
-            change.finish(&Ok(crate::IntegrationOutcome::NotEnabled("late".into())));
+            change.finish(
+                IntegrationAction::Install,
+                &Ok(crate::IntegrationOutcome::NotEnabled("late".into())),
+            );
             feedback_band(&mut page, model, &change);
             page.children.len()
         };

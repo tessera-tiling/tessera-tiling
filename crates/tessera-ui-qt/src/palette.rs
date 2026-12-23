@@ -23,24 +23,3 @@ pub fn css(spec: ColorSpec, dark: bool) -> String {
 pub fn qml(spec: ColorSpec, dark: bool) -> String {
     crate::hud::qml_color(resolve(spec, dark))
 }
-
-/// Semantic color palette for Qt/Kirigami surfaces.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct QtThemePalette;
-
-impl tessera_ui::toolkit::names::ThemePalette for QtThemePalette {
-    fn color(
-        &self,
-        role: tessera_ui::toolkit::names::Color,
-        scheme: tessera_ui::toolkit::names::ColorScheme,
-    ) -> HudColor {
-        resolve(
-            ColorSpec {
-                role,
-                alpha: 100,
-                mix: None,
-            },
-            scheme.is_dark(),
-        )
-    }
-}
