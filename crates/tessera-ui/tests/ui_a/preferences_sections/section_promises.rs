@@ -228,6 +228,7 @@ fn the_main_rows_come_in_order() {
             "focus-main",
             "swap-cw",
             "toggle-tiling",
+            "show-shortcuts",
         ]
     );
 }
@@ -265,12 +266,6 @@ fn the_layout_selection_commands_follow_the_layout_cycle() {
 }
 
 #[test]
-fn the_six_configurable_actions_are_the_primary_rows() {
-    let rows = describe_command_shortcuts(&english(), &PreferencesModel::new(&english()));
-    assert_eq!(rows.iter().filter(|row| row.primary).count(), 6);
-}
-
-#[test]
 fn without_areas_the_area_shortcuts_are_left_out() {
     let mut model = PreferencesModel::new(&english());
     let before = describe_command_shortcuts(&english(), &model);
@@ -296,7 +291,7 @@ fn a_query_ignores_the_filter() {
     let rows = describe_command_shortcuts(&english(), &PreferencesModel::new(&english()));
     assert_eq!(
         filter_command_shortcuts(&rows, ShortcutFilter::Primary, "").len(),
-        6
+        7
     );
     let (position, label) = rows
         .iter()

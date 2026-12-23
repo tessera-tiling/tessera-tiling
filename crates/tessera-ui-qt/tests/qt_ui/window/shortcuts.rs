@@ -537,7 +537,7 @@ crate::support::qt_tests! {
                 })
                 .count()
         };
-        assert_eq!(listed(&open), 6);
+        assert_eq!(listed(&open), 7);
         open.choose_filter(ShortcutFilter::All);
         assert_eq!(listed(&open), commands.len());
     }
