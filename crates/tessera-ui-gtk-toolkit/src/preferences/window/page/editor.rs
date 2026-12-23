@@ -15,9 +15,10 @@ impl PageView {
             .sheet
             .borrow()
             .as_ref()
-            .is_some_and(|(id, _)| *id != dialog.root().id)
+            .is_some_and(|current| current.id != dialog.root().id)
         {
             self.end_sheets();
+            editor.sheet.borrow_mut().take();
         }
         let Ok(mut form) = editor.realizer.try_borrow_mut() else {
             return;
@@ -34,6 +35,7 @@ impl PageView {
         self.open_editor(editor, &**form, dialog.root());
         // The form now sits in the sheet, inside the window: the notes can be pointed at.
         form.mounted();
+        form.show_miniatures(dialog);
     }
 
     /// Shows the editor as a sheet over the window of the page: the form is the content of the
@@ -94,8 +96,9 @@ impl PageView {
 
     /// Keep the same native sheet for updates to the same dialog.
     pub(super) fn sheet_of(&self, editor: &Editor, root: &TreeNode) -> Rc<Sheet> {
-        if let Some((_, sheet)) = editor.sheet.borrow().as_ref() {
-            return Rc::clone(sheet);
+        if let Some(current) = editor.sheet.borrow().as_ref() {
+            current.active.set(true);
+            return Rc::clone(&current.sheet);
         }
         let name = if self.section == SectionId::Rules {
             RULE_EDITOR_NAME
@@ -103,31 +106,34 @@ impl PageView {
             root.id.key("sheet").unwrap_or("page-editor")
         };
         let sheet = Sheet::new_owner(&*editor.host, root, "", name);
-        let current = editor.generation.get();
+        let active = Rc::new(Cell::new(true));
         // The sheet is closed by its own button and by Escape: the page's Close, outside this
         // handler because the close builds the tree again.
         let close = root.id.child("close");
         sheet.connect_closed({
-            let (post, open) = (Rc::clone(&self.post), Rc::clone(&editor.generation));
+            let (post, open) = (Rc::clone(&self.post), Rc::clone(&active));
             move || {
                 let (post, open, close) = (Rc::clone(&post), Rc::clone(&open), close.clone());
                 glib::idle_add_local_once(move || {
-                    if open.get() == current {
+                    if open.get() {
                         post(WindowInput::Edit(close, Edit::Press));
                     }
                 });
             }
         });
-        *editor.sheet.borrow_mut() = Some((root.id.clone(), Rc::clone(&sheet)));
+        *editor.sheet.borrow_mut() = Some(EditorSheet {
+            id: root.id.clone(),
+            sheet: Rc::clone(&sheet),
+            active,
+        });
         sheet
     }
 
     /// Ends the sheet the page holds, for a page that goes.
     pub(in crate::preferences::window) fn end_sheets(&self) {
-        if let Some((_, sheet)) = self.editor.sheet.borrow_mut().take() {
-            let generation = &self.editor.generation;
-            generation.set(generation.get().wrapping_add(1));
-            sheet.close();
+        if let Some(current) = self.editor.sheet.borrow().as_ref() {
+            current.active.set(false);
+            current.sheet.close();
         }
     }
 }

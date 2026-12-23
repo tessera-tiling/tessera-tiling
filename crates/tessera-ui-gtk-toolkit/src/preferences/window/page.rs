@@ -112,9 +112,14 @@ struct Editor {
     realizer: RefCell<Box<dyn TreeRealizer>>,
     host: Rc<dyn DialogHost>,
     /// The sheet that shows the form while the page has an editor open.
-    sheet: RefCell<Option<(NodeId, Rc<Sheet>)>>,
-    /// Invalidate late close signals when one dialog replaces another.
-    generation: Rc<Cell<u64>>,
+    sheet: RefCell<Option<EditorSheet>>,
+}
+
+struct EditorSheet {
+    id: NodeId,
+    sheet: Rc<Sheet>,
+    /// A close signal from a replaced sheet must not dismiss its successor.
+    active: Rc<Cell<bool>>,
 }
 
 /// One page, realized.
@@ -190,7 +195,6 @@ impl PageView {
             realizer: RefCell::new(look.realizer(app, session.spoken(), sink)),
             host: look.dialogs(),
             sheet: RefCell::new(None),
-            generation: Rc::default(),
         };
         let table = LookTable::for_design(look.design());
         let view = Rc::new_cyclic(|me| Self {
