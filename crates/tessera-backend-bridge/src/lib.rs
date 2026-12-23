@@ -28,6 +28,9 @@ mod transport;
 mod window_type;
 mod wire;
 
+/// An event name in a peer's handshake, outside the set of callable commands.
+pub const POINTER_RESIZE_EVENT: &str = "window_resize_started";
+
 pub use bridge::{
     BRIDGE_OPERATIONS, CommandKind, IpcFault, MAX_FRAME_BYTES, MAX_SNAPSHOT_PAGES,
     MAX_WINDOWS_PER_PAGE, Page, read_pages,

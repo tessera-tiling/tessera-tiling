@@ -44,6 +44,11 @@ pub trait CompositorPlatform: Send + Sync + Sized + 'static {
         Arc::new(SystemClock)
     }
 
+    /// Whether the connected peer announces pointer resize events.
+    fn reports_mouse_resize(&self) -> bool {
+        false
+    }
+
     /// The windows a pointer drag holds right now.
     fn held_windows(&self) -> HashSet<WindowId>;
 

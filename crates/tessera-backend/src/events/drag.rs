@@ -307,41 +307,61 @@ pub const fn modal_blocks_hover(state: WindowState) -> bool {
     state.modal.is_known_true() && !state.iconic.is_known_true()
 }
 
-/// The windows a drag the window system reports holds, from its start to its end.
-///
-/// For an adapter whose window system announces the start and the end of a move (a compositor
-/// extension, a move-size loop): a frame change of a held window is a live drag, and only a held
-/// window reports a drop.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Gesture {
+    Move,
+    Resize,
+}
+
+/// One hold per window, from the system's grab until its matching release.
+/// Only moves can produce drops.
 #[derive(Clone, Debug, Default)]
 pub struct HeldDrags {
-    held: HashSet<WindowId>,
+    held: HashMap<WindowId, Gesture>,
 }
 
 impl HeldDrags {
     /// A drag of `window` started; with its frame (when known) it is reported as dragged.
     pub fn began(&mut self, window: WindowId, frame: Option<Rect>) -> Option<BackendEvent> {
-        self.held.insert(window);
+        self.held.insert(window, Gesture::Move);
         frame.map(|frame| BackendEvent::WindowDragged { window, frame })
     }
 
-    /// `window` now has `frame`: a live drag while it is held, a frame change otherwise.
+    /// Hold even when the compositor could not read the initial frame.
+    pub fn resize_began(&mut self, window: WindowId, frame: Option<Rect>) -> Option<BackendEvent> {
+        self.held.insert(window, Gesture::Resize);
+        frame.map(|frame| BackendEvent::WindowResizedByMouse { window, frame })
+    }
+
+    /// Use the release frame even when no separate frame notification arrived.
+    pub fn resize_ended(&mut self, window: WindowId, frame: Option<Rect>) -> Option<BackendEvent> {
+        if self.held.get(&window) != Some(&Gesture::Resize) {
+            return None;
+        }
+        self.forget(window);
+        frame.map(|frame| BackendEvent::WindowResizedByMouse { window, frame })
+    }
+
+    /// A notification belongs to the gesture holding this window alone.
     pub fn moved(&self, window: WindowId, frame: Rect) -> BackendEvent {
-        if self.held.contains(&window) {
-            BackendEvent::WindowDragged { window, frame }
-        } else {
-            BackendEvent::WindowFrameChanged { window, frame }
+        match self.held.get(&window) {
+            Some(Gesture::Move) => BackendEvent::WindowDragged { window, frame },
+            Some(Gesture::Resize) => BackendEvent::WindowResizedByMouse { window, frame },
+            None => BackendEvent::WindowFrameChanged { window, frame },
         }
     }
 
     /// The drag of `window` ended with the pointer at `at` (`None` when unread, which drops on
     /// an unknown target); a window no drag held reports nothing.
     pub fn ended(&mut self, window: WindowId, at: Option<(i32, i32)>) -> Option<BackendEvent> {
-        self.held
-            .remove(&window)
-            .then(|| BackendEvent::WindowDropped {
-                window,
-                target: at.map_or(DropTarget::Unknown, |(x, y)| DropTarget::Position { x, y }),
-            })
+        if self.held.get(&window) != Some(&Gesture::Move) {
+            return None;
+        }
+        self.forget(window);
+        Some(BackendEvent::WindowDropped {
+            window,
+            target: at.map_or(DropTarget::Unknown, |(x, y)| DropTarget::Position { x, y }),
+        })
     }
 
     /// `window` is gone: no drag of it can end any more.
@@ -356,7 +376,7 @@ impl HeldDrags {
 
     /// The windows held now.
     pub fn windows(&self) -> HashSet<WindowId> {
-        self.held.clone()
+        self.held.keys().copied().collect()
     }
 }
 
