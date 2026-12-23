@@ -819,6 +819,7 @@ mod platform {
     pub struct AppKit(MainThreadMarker);
 
     pub fn connect() -> Result<AppKit, String> {
+        check_selector_guard();
         MainThreadMarker::new()
             .map(AppKit)
             .ok_or_else(|| "not on the main thread".to_owned())
@@ -841,6 +842,29 @@ mod platform {
                 value
             }
         }};
+    }
+
+    // This custom harness has no libtest runner. Exercise the missing-selector
+    // path before polling, even on systems that never insert an AppKit proxy.
+    fn check_selector_guard() {
+        let object = objc2::runtime::NSObject::new();
+        let missing = std::cell::RefCell::new(std::collections::BTreeSet::new());
+        for _ in 0..2 {
+            let pressed: bool = guarded!(missing, &object, "Parent", tesseraMissingPress);
+            assert!(!pressed);
+        }
+        let value: Option<Retained<NSString>> =
+            guarded!(missing, &object, "Parent", tesseraMissingTitle);
+        assert!(value.is_none());
+        let proxy: bool = guarded!(missing, &object, "Parent", isProxy);
+        assert!(!proxy);
+        assert_eq!(
+            missing.into_inner(),
+            std::collections::BTreeSet::from([
+                "NSObject (parent Parent) lacks tesseraMissingPress".to_owned(),
+                "NSObject (parent Parent) lacks tesseraMissingTitle".to_owned(),
+            ])
+        );
     }
 
     fn text(value: Option<Retained<NSString>>) -> String {
