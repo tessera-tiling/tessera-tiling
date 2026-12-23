@@ -165,6 +165,7 @@ impl App {
             self.seed_splits(&self.known_workspaces(), |output| late.contains(&output));
         }
         self.seed_layouts_from_config(true, None, Some(late))?;
+        self.restore_monitor_choices(late);
         self.show_profile_layouts()?;
         if self.state.custom_layout_keys() != loaded {
             self.resume_custom_layouts();
