@@ -349,31 +349,9 @@ impl AutostartProvider for Login {
 }
 
 impl Bench {
-    /// Try disabled peers even though a provider normally filters their events.
-    pub fn check_locked(&mut self) {
-        let tree = self.tree();
-        let mut count = 0;
-        for node in tree.nodes().filter(|n| !n.enabled) {
-            for (edit, _) in super::inputs::inputs(node) {
-                count += 1;
-                assert!(
-                    node.disabled_reason.is_some()
-                        || tree
-                            .nodes()
-                            .any(|n| n.id.to_string().contains("locked") && n.text.is_some()),
-                    "{}: no explanation",
-                    node.id
-                );
-                let before = (self.saved(), self.model());
-                self.edit(&(node.id.clone(), edit));
-                assert_eq!(
-                    before,
-                    (self.saved(), self.model()),
-                    "{}: changed while locked",
-                    node.id
-                );
-            }
-        }
-        assert!(count > 0, "{:?}: no locked control", self.window.shown());
+    pub fn has_tray_entries(&self) -> bool {
+        !tessera_app::wiring::tray_model(&self.app.borrow())
+            .entries
+            .is_empty()
     }
 }

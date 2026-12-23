@@ -48,11 +48,15 @@ profiles:
             })
             .with_sections(&preferences::SECTIONS, preferences::pages())
             .with_sync_folder(tessera_pro::sync_folder::open)
+            .with_tray(preferences::window_sessions_tray::WindowSessionsTray)
             .with_pages(preferences::pages::ProPages)
             .with_license(FakeLicense(free()))
     };
     desk.present = |model| {
-        let status = if model.custom_layouts == tessera_ui::extension::FeatureGate::Available {
+        let status = if model
+            .features
+            .shows(Some(tessera_ui::extension::Feature::CUSTOM_LAYOUTS))
+        {
             ProStatus::Licensed { holder: None }
         } else {
             ProStatus::Free(FreeReason::Absent)
@@ -209,13 +213,38 @@ fn profile_rules() {
 }
 
 #[test]
-fn locked_pages() {
-    for section in [
-        preferences::sync::SECTION,
-        preferences::agents::SECTION,
-        preferences::window_sessions::SECTION,
-        preferences::profiles::SECTION,
-    ] {
-        desk(false).exercise(section, Bench::check_locked);
-    }
+fn free_build_offers_only_activation() {
+    desk(false).exercise(license::SECTION, |b| {
+        let model = b.model();
+        assert!(model.pages.is_empty());
+        assert!(!b.has_tray_entries());
+        let index = tessera_ui::build_search_index(&tessera_i18n::Localizer::with_locale("en"))
+            .offered(&model);
+        let mut hidden = 0;
+        for page in preferences::SECTIONS {
+            if page.id == license::SECTION {
+                assert!(page.id.offered(&model));
+                continue;
+            }
+            hidden += 1;
+            assert!(!page.id.offered(&model), "{:?}", page.id);
+            assert!(index.entries_for(page.id).is_empty(), "{:?}", page.id);
+        }
+        assert_eq!(hidden, 4);
+        for command in model.shortcuts.command_accelerators.keys() {
+            assert!(
+                ![
+                    "restore-session",
+                    "use-profile",
+                    "select-custom-layout",
+                    "apply-preset",
+                    "save-preset",
+                    "sync-now"
+                ]
+                .iter()
+                .any(|prefix| command.starts_with(prefix)),
+                "{command}"
+            );
+        }
+    });
 }
