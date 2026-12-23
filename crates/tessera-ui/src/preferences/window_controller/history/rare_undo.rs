@@ -331,3 +331,30 @@ fn retry_after_removal_cannot_submit_the_old_inverse() {
     assert!(writes(host).is_empty());
     assert!(!w.can_undo());
 }
+
+/// A rule keeps the number it was written with, also when the workspaces change.
+#[test]
+fn undo_brings_a_workspace_rule_back_after_a_workspace_is_removed() {
+    let row = crate::preferences::WorkspaceAssignmentRow {
+        id: "Mail".into(),
+        workspace: 2,
+        window_titles: vec![],
+        enabled: false,
+    };
+    let switch = |enabled| C::SetRuleEnabled {
+        source: crate::preferences::RuleSource::Assignment { index: 0 },
+        enabled,
+    };
+    let (mut w, model) = window(vec![Delta {
+        key: Setting::Assignment(row.clone()),
+        before: switch(true),
+        after: switch(false),
+    }]);
+    model.borrow_mut().workspace_assignment_rows = vec![row];
+    model.borrow_mut().workspace_identities = [(0, 10), (1, 11), (2, 12)].into();
+    w.history.follow(&model.borrow().clone());
+    model.borrow_mut().workspace_identities = [(0, 10), (1, 12)].into();
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert_eq!(writes(host), [switch(true)]);
+}
