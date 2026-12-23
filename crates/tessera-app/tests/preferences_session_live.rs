@@ -245,3 +245,32 @@ fn a_silent_open_session_is_not_eof() {
     };
     listener.require_end(Duration::from_millis(100));
 }
+
+fn session_with_two_pushes() -> (Window, UnixStream) {
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::preferences::remote::PreferencesService;
+
+    let (socket, mut peer) = UnixStream::pair().unwrap();
+    for page in [None, Some(SectionId::Shortcuts)] {
+        writeln!(peer, "{}", PreferencesService::activate_line(page)).unwrap();
+    }
+    let listener = Window {
+        writer: socket.try_clone().unwrap(),
+        reader: BufReader::new(socket),
+    };
+    (listener, peer)
+}
+
+#[test]
+fn a_session_can_close_after_two_pushes() {
+    let (mut listener, peer) = session_with_two_pushes();
+    drop(peer);
+    listener.require_end(WATCHDOG);
+}
+
+#[test]
+#[should_panic(expected = "Shortcuts")]
+fn an_open_session_reports_the_last_push_on_timeout() {
+    let (mut listener, _open_peer) = session_with_two_pushes();
+    listener.require_end(Duration::from_millis(100));
+}
