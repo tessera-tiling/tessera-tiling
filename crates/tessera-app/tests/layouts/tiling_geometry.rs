@@ -27,6 +27,8 @@ mod malformed_layout_report;
 mod minimum_size_floor;
 #[path = "tiling_geometry/monitor_hotplug_and_work_area_reconcile.rs"]
 mod monitor_hotplug_and_work_area_reconcile;
+#[path = "tiling_geometry/monitor_names.rs"]
+mod monitor_names;
 #[path = "tiling_geometry/mouse_resize.rs"]
 mod mouse_resize;
 #[path = "tiling_geometry/mouse_resize_columns.rs"]

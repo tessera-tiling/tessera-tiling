@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The entries of a monitor in the configuration, when its key changes while Tessera runs or
+//! between two starts.
+
+use super::common::*;
+use super::monitor;
+use tessera_app_test_support::assert_eq;
+use tessera_backend::{BackendEvent, EdidIdentity, Snapshot};
+use tessera_core::commands::Command;
+use tessera_core::layout::LayoutId;
+
+const INDEPENDENT: &str = "layouts: [tall, wide, column]\nindependent-layouts-per-output: true\n";
+const FIRST: &str = "abc-0001-00000007";
+const SECOND: &str = "abc-0002-00000008";
+
+/// Two outputs, `A` and `B`, with these monitors.
+fn desk(a: Option<EdidIdentity>, b: Option<EdidIdentity>) -> Snapshot {
+    let mut desk = snapshot();
+    desk.outputs[0].identity = a;
+    desk.outputs[1].identity = b;
+    desk
+}
+
+fn report(f: &mut Fixture, desk: Snapshot) {
+    *f.shared.inventory.lock().unwrap() = Some(desk);
+    f.shared
+        .events
+        .lock()
+        .unwrap()
+        .push(BackendEvent::OutputsChanged);
+    f.session.handle(Input::Tick).result.unwrap();
+}
+
+fn layout_on(f: &Fixture, output: &str) -> LayoutId {
+    let output = output_id(&f.session, output);
+    f.session.state().effective(Some(output)).layout()
+}
+
+fn pick(f: &mut Fixture, output: &str, layout: LayoutId) {
+    let output = output_id(&f.session, output);
+    f.handle(Input::Command(Command::OnOutput {
+        output,
+        command: Box::new(Command::SelectLayout(layout)),
+    }))
+    .unwrap();
+}
+
+/// The layout that the file has under each of `keys`.
+fn stored<const N: usize>(f: &mut Fixture, keys: [&str; N]) -> [Option<LayoutId>; N] {
+    f.write_scheduled_save();
+    let (config, _) = tessera_config::load_config(&f.config).unwrap();
+    keys.map(|key| config.output_layouts().get(key).copied())
+}
+
+#[test]
+fn a_choice_goes_under_the_new_key_and_the_old_entry_stays() {
+    let config = format!("{INDEPENDENT}output-layouts:\n  A: column\n");
+    let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
+    assert_eq!(layout_on(&f, "A"), LayoutId::Column);
+
+    pick(&mut f, "A", LayoutId::Wide);
+    assert_eq!(
+        stored(&mut f, [FIRST, "A"]),
+        [Some(LayoutId::Wide), Some(LayoutId::Column)]
+    );
+
+    f.session = reopen(&f.config, &f.shared);
+    assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
+}
+
+#[test]
+fn an_edid_that_arrives_late_brings_the_saved_layout_of_the_monitor() {
+    let config = format!("{INDEPENDENT}output-layouts:\n  {FIRST}: column\n");
+    let mut f = fixture_with(&config, Some(desk(None, None)));
+    assert_eq!(layout_on(&f, "A"), LayoutId::Tall);
+
+    report(&mut f, desk(monitor(1, 7), None));
+    assert_eq!(layout_on(&f, "A"), LayoutId::Column);
+    assert_eq!(stored(&mut f, [FIRST]), [Some(LayoutId::Column)]);
+}
+
+#[test]
+fn another_monitor_on_the_same_port_shows_its_own_layout() {
+    let config = format!("{INDEPENDENT}output-layouts:\n  {FIRST}: column\n  {SECOND}: wide\n");
+    let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
+    assert_eq!(layout_on(&f, "A"), LayoutId::Column);
+
+    report(&mut f, desk(monitor(2, 8), None));
+    assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
+    assert_eq!(
+        stored(&mut f, [FIRST, SECOND]),
+        [Some(LayoutId::Column), Some(LayoutId::Wide)]
+    );
+}
+
+#[test]
+fn an_equal_monitor_that_connects_changes_the_key_and_not_the_layout() {
+    let config = format!("{INDEPENDENT}output-layouts:\n  {FIRST}: column\n");
+    let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
+    pick(&mut f, "A", LayoutId::Wide);
+
+    report(&mut f, desk(monitor(1, 7), monitor(1, 7)));
+    assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
+    assert_eq!(
+        stored(&mut f, [&format!("{FIRST}-a")]),
+        [Some(LayoutId::Wide)]
+    );
+
+    f.session = reopen(&f.config, &f.shared);
+    assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
+}
