@@ -456,6 +456,7 @@ impl App {
     }
 
     /// Keep the system reason in diagnostics, and notify once until a save succeeds.
+    /// The notice says whether the change is in force ([`ConfigStore::failed_change_is_open`]).
     pub(in crate::wiring) fn report_write_failure(&mut self, error: &AppError) -> String {
         report(&self.localizer, error);
         let detail = if error.message_id() == message_ids::CONFIG_SAVE {
