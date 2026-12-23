@@ -429,6 +429,7 @@ impl App {
                         options,
                     })?;
                 }
+                self.persist_workspace_layouts();
                 let overlay = self.store.overlay();
                 if overlay.is_none_or(|overlay| overlay.window_margin_size.is_none()) {
                     self.store.config.window_margin_size = profile.gap;
