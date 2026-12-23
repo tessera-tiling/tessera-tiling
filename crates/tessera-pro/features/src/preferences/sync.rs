@@ -237,14 +237,14 @@ pub(crate) fn shown_name(name: &str) -> String {
     sanitize_text(name, usize::MAX)
 }
 
-/// The value of a conflict, which can be the text of a file with its lines.
-pub(crate) fn shown_value(value: &serde_json::Value) -> String {
+/// The value of a conflict, which can be the text of a file with its lines, and whether a
+/// character was taken out of it. The line ending of Windows is no such character.
+pub(crate) fn shown_value(value: &serde_json::Value) -> (String, bool) {
     let text = value
         .as_str()
-        .map_or_else(|| value.to_string(), str::to_owned);
-    text.chars()
-        .filter(|c| matches!(c, '\n' | '\t') || !is_hostile(*c))
-        .collect()
+        .map_or_else(|| value.to_string(), |text| text.replace("\r\n", "\n"));
+    let hidden = |c: char| !matches!(c, '\n' | '\t') && is_hostile(c);
+    (text.replace(hidden, ""), text.contains(hidden))
 }
 
 pub(crate) fn computer_lines(
@@ -402,20 +402,38 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel) -> Option<TreeNode> {
                     "layouts" => TextRef::new(pro_ids::UI_SYNC_LAYOUTS),
                     _ => TextRef::verbatim(shown_name(key)),
                 });
-            let value = |v: &Option<serde_json::Value>| match v {
-                None => TextArg::Text(TextRef::new(pro_ids::CLI_SYNC_ABSENT)),
-                Some(v) => TextArg::Data(shown_value(v)),
-            };
-            let here = note(
-                row.child("copy").child("here"),
-                TextRef::new(pro_ids::UI_SYNC_HERE).arg("value", value(&conflict.local)),
-            );
-            let there = note(
-                row.child("copy").child("there"),
-                TextRef::new(pro_ids::UI_SYNC_THERE)
-                    .arg("label", TextArg::Data(conflict.label.clone()))
-                    .arg("value", value(&conflict.remote)),
-            );
+            let copy = row.child("copy");
+            let mut lines = vec![name];
+            for (side, below, text, value) in [
+                (
+                    "here",
+                    "here-removed",
+                    TextRef::new(pro_ids::UI_SYNC_HERE),
+                    &conflict.local,
+                ),
+                (
+                    "there",
+                    "there-removed",
+                    TextRef::new(pro_ids::UI_SYNC_THERE)
+                        .arg("label", TextArg::Data(conflict.label.clone())),
+                    &conflict.remote,
+                ),
+            ] {
+                let (value, removed) = match value {
+                    None => (TextArg::Text(TextRef::new(pro_ids::CLI_SYNC_ABSENT)), false),
+                    Some(value) => {
+                        let (text, removed) = shown_value(value);
+                        (TextArg::Data(text), removed)
+                    }
+                };
+                lines.push(note(copy.child(side), text.arg("value", value)));
+                if removed {
+                    lines.push(note(
+                        copy.child(below),
+                        TextRef::new(pro_ids::UI_SYNC_REMOVED),
+                    ));
+                }
+            }
             let take = |remote: bool, text| {
                 TreeNode::new(take_id(page, key, remote), NodeKind::Button).with_text(if remote {
                     TextRef::new(text).arg("label", TextArg::Data(conflict.label.clone()))
@@ -425,7 +443,7 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel) -> Option<TreeNode> {
             };
             let mut line = form_row(
                 row.clone(),
-                [name, here, there],
+                lines,
                 [super::controls_line(
                     row.child("controls"),
                     [

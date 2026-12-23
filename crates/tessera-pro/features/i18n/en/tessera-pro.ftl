@@ -279,6 +279,7 @@ ui-sync-gap = Gap between windows
 ui-sync-layouts = Layouts and cycle
 ui-sync-here = Here: { $value }
 ui-sync-there = { $label }: { $value }
+ui-sync-removed = Characters that cannot be shown were left out here. The saved value keeps them.
 ui-sync-shared = Goes to every computer
 ui-sync-rules = Window rules
 ui-sync-shortcuts = Shortcuts

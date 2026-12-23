@@ -276,6 +276,7 @@ ui-sync-gap = 窗口间距
 ui-sync-layouts = 布局和循环顺序
 ui-sync-here = 此处：{ $value }
 ui-sync-there = { $label }：{ $value }
+ui-sync-removed = 此处省略了无法显示的字符。保存的值仍保留这些字符。
 ui-sync-shared = 同步到所有电脑
 ui-sync-rules = 窗口规则
 ui-sync-shortcuts = 快捷键

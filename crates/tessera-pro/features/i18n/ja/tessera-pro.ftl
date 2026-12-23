@@ -276,6 +276,7 @@ ui-sync-gap = ウィンドウの間隔
 ui-sync-layouts = レイアウトと切り替え順
 ui-sync-here = ここ：{ $value }
 ui-sync-there = { $label }：{ $value }
+ui-sync-removed = 表示できない文字はここでは省かれています。保存される値には残ります。
 ui-sync-shared = すべてのコンピュータに同期
 ui-sync-rules = ウィンドウのルール
 ui-sync-shortcuts = ショートカット
