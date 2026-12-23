@@ -100,7 +100,7 @@ run = "typos"
 run = "actionlint .github/workflows/*.yml"
 
 [tasks.static]
-description = "Run the `lint` job of ci.yml: no build. Needs cargo-about 0.9.3."
+description = "Run the `lint` job of ci.yml: no build of Tessera. Needs cargo-about 0.9.3."
 run = [
   "mise run deny",
   ".github/scripts/third-party-licenses.sh --check",
@@ -109,6 +109,7 @@ run = [
   "mise run actionlint",
   "python3 .github/workflows/packages/windows/test_package.py",
   "bash .github/workflows/packages/test-edition.sh",
+  "bash .github/scripts/test-core-only.sh",
   "python3 .github/workflows/packages/release/test-one-tree.py",
 ]
 

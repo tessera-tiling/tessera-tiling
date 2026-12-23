@@ -11,6 +11,9 @@ else
     tar --exclude='./crates/tessera-pro' --exclude='./.git' --exclude='./wiki' --exclude='./target' --exclude='./.vmsnap' -cf - . | tar xf - -C "$dest"
 fi
 test ! -e "$dest/crates/tessera-pro"
+# mise refuses the tools of a folder it does not know: trust this copy, for this process only.
+MISE_TRUSTED_CONFIG_PATHS=$(cd "$dest" && pwd -P)
+export MISE_TRUSTED_CONFIG_PATHS
 python3 - "$dest" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1]) / "Cargo.toml"
@@ -34,7 +37,8 @@ if extra:
 PY
 cd "$dest"
 if [[ ${2:-} != --metadata-only ]]; then
-    cargo build --locked
-    cargo nextest run --locked --workspace
     cargo deny --locked check
+    cargo build --locked
+    # Without --no-fail-fast an UNRUN test (exit 3) stops the run, and the gate counts that as no failure.
+    cargo nextest run --locked --workspace --no-fail-fast
 fi
