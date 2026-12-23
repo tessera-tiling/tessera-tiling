@@ -447,7 +447,9 @@ fn a_toast_the_tree_drops_is_dismissed_through_its_own_handle() {
         let mut realizer = Realizer::new(factory);
         let window = NodeId::root(Surface::Preferences).child("window");
         let toast = |key: &'static str, text: tessera_i18n::Message| {
-            TreeNode::new(window.child(key), NodeKind::Toast).with_text(TextRef::new(text))
+            TreeNode::new(window.child(key), NodeKind::Toast)
+                .with_text(TextRef::new(text))
+                .with_live(tessera_ui::toolkit::component::Live::Polite)
         };
         let tree = |nodes: Vec<TreeNode>| {
             Tree::new(TreeNode::new(window.clone(), NodeKind::Window).with_children(nodes))
