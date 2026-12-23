@@ -171,3 +171,17 @@ fn a_provider_that_leaves_out_a_part_of_a_failure_fails_the_core_values_check() 
         assert!(failed.is_err(), "{part} may be missing");
     }
 }
+
+#[test]
+fn the_body_of_a_closed_fold_needs_no_peer() {
+    let localizer = Localizer::with_locale("en");
+    let mut trees = crate::toolkit::reference::reference_trees();
+    trees.push(control_and_rule_form_tree());
+    let mut provided = faithful(&trees, &localizer);
+    let body = provided
+        .iter()
+        .position(|node| node.id.ends_with("/custom/note:hint"))
+        .expect("the reference trees have a closed fold with a note");
+    provided.remove(body);
+    assert_provider_values_match(&trees, &localizer, &provided);
+}

@@ -70,16 +70,17 @@ mod native {
     }
 
     fn the_probe_changes_every_tray_entry() {
-        // The Profile submenu makes an even count: reversing an odd one leaves the middle entry
-        // where it was, and the probe could not tell it moved.
-        let tree = tray_menu(
-            &TrayMenuModel::new(true, LayoutId::Column, LayoutId::ALL.to_vec()).with_profiles(
-                Some(tessera_ui::tray::TrayProfiles {
-                    names: vec!["docked".to_owned()],
-                    manual: None,
-                    locked: false,
-                }),
-            ),
+        // Without the Profile submenu the count is even: reversing an odd one leaves the middle
+        // entry where it was, and the probe could not tell it moved.
+        let tree = tray_menu(&TrayMenuModel::new(
+            true,
+            LayoutId::Column,
+            LayoutId::ALL.to_vec(),
+        ));
+        assert_eq!(
+            tree.root().children.len() % 2,
+            0,
+            "an even count of entries"
         );
         let other = restructured(&tree);
         let before = tray_realized(&tree, &DrawnValues::DEFAULT);
