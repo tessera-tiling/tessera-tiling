@@ -32,7 +32,9 @@ def rel(dx, dy):
 def btn(down): call(s, S, "NotifyPointerButton", GLib.Variant("(ib)", (272, down)))
 try:
     x, y, dx, dy = map(int, sys.argv[1:5])
-    for _ in range(60): rel(-200, -200)
+    # One axis at a time: a move that also pushes past the top edge does not reach the other monitor.
+    for _ in range(60): rel(-200, 0)
+    for _ in range(60): rel(0, -200)
     for _ in range(x // 50): rel(50, 0)
     for _ in range(y // 50): rel(0, 50)
     rel(x % 50, y % 50); time.sleep(0.3)

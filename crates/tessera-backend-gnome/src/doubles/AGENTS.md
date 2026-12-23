@@ -15,6 +15,7 @@ Doubles of the GNOME Shell extension, declared inline as `doubles` in `../lib.rs
 | `dto.rs` | `window_dto`, `output_dto`, `rect`: wire DTO builders |
 | `transport.rs` | `submitted`: the bridge transport over a test's own client |
 | `gnome_live.rs` | Helpers of the live Shell tests: client windows, polling, extension client and Shell D-Bus controls |
+| `gnome_pointer.rs` | `Pointer`: the pointer of a live Shell, moved through RemoteDesktop |
 | `shell_process.rs` | Shell processes of this user read from `/proc`, and the display of its Xwayland |
 
 ## For AI Agents

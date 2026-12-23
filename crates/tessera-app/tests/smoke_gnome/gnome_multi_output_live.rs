@@ -3,7 +3,6 @@
 //! output of the focused window. The live GNOME Shell runs two 1920x1080 virtual monitors side by
 //! side; Mutter places a new window on the monitor under the pointer.
 
-use std::io::{BufRead, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -15,83 +14,10 @@ use crate::live_harness::{Controller, tessera};
 use tessera_backend_gnome::doubles::gnome_live::{
     Client, connect_observer, observed_frames, socket, wait_for, window_titled,
 };
+use tessera_backend_gnome::doubles::gnome_pointer::Pointer;
 
 /// Left edge of the second virtual monitor of the live Shell.
 const SECOND_OUTPUT_X: i32 = 1920;
-
-/// One RemoteDesktop pointer session: each stdin line `x y` moves the pointer there, then prints `ok`.
-const POINTER_PY: &str = r#"
-import sys, time, gi
-gi.require_version("Gio", "2.0")
-from gi.repository import Gio, GLib
-D = "org.gnome.Mutter.RemoteDesktop"; S = D + ".Session"
-bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-def call(p, i, m, a=None):
-    r = bus.call_sync(D, p, i, m, a, None, Gio.DBusCallFlags.NONE, 20000, None)
-    return r.unpack() if r else ()
-s = call("/org/gnome/Mutter/RemoteDesktop", D, "CreateSession")[0]
-call(s, S, "Start")
-def rel(dx, dy):
-    call(s, S, "NotifyPointerMotionRelative", GLib.Variant("(dd)", (float(dx), float(dy))))
-    time.sleep(0.02)
-x = y = 0
-try:
-    # One axis at a time: a move that also pushes past the top edge does not reach the other output.
-    for _ in range(20): rel(-300, 0)
-    for _ in range(20): rel(0, -300)
-    for line in sys.stdin:
-        tx, ty = map(int, line.split())
-        while x != tx or y != ty:
-            dx = max(-50, min(50, tx - x)); dy = max(-50, min(50, ty - y))
-            rel(dx, dy); x += dx; y += dy
-        time.sleep(0.3)
-        print("ok", flush=True)
-finally:
-    call(s, S, "Stop")
-"#;
-
-struct Pointer {
-    child: std::process::Child,
-    input: Option<std::process::ChildStdin>,
-    done: std::io::BufReader<std::process::ChildStdout>,
-}
-
-impl Pointer {
-    fn start(dir: &Path) -> Self {
-        let script = dir.join("pointer.py");
-        std::fs::write(&script, POINTER_PY).unwrap();
-        let mut child = Command::new("python3")
-            .arg(&script)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("python3 with PyGObject is part of the GNOME image");
-        let input = child.stdin.take();
-        let done = std::io::BufReader::new(child.stdout.take().unwrap());
-        Self { child, input, done }
-    }
-
-    fn move_to(&mut self, x: i32, y: i32) {
-        let input = self.input.as_mut().expect("the pointer session is open");
-        writeln!(input, "{x} {y}")
-            .and_then(|()| input.flush())
-            .expect("the pointer script is running");
-        let mut reply = String::new();
-        self.done.read_line(&mut reply).unwrap();
-        assert_eq!(
-            reply.trim(),
-            "ok",
-            "the pointer script failed (see its stderr)"
-        );
-    }
-}
-
-impl Drop for Pointer {
-    fn drop(&mut self) {
-        drop(self.input.take());
-        let _ = self.child.wait();
-    }
-}
 
 /// Side by side (`tall` with two windows) or one above the other (`wide`).
 fn side_by_side(pair: &[Rect]) -> bool {
