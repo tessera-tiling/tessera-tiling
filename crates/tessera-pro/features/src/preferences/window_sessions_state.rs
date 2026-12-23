@@ -24,8 +24,6 @@ use super::window_sessions_pane::WindowSessionChange;
 pub enum WindowSessionsEffect {
     /// Bring the peers to the rebuilt tree.
     Realize,
-    /// Show this section.
-    Navigate(SectionId),
     /// Send this change through the window's `OnChange`; its answer comes back through
     /// [`WindowSessionsPageState::change_answered`].
     Change(PreferencesChange),
@@ -96,14 +94,10 @@ impl WindowSessionsPageState {
     ) -> Option<Vec<WindowSessionsEffect>> {
         let id = self.page_id();
         let model = (self.snapshot)();
-        let unlocked = page::unlocked(&model);
         let sessions = page::state(&model).sessions;
         let of = |button| page::session_of(&id, node, &sessions, button).map(str::to_owned);
         let change = |change| vec![WindowSessionsEffect::Change(change)];
         Some(match input {
-            Edit::Press if *node == page::go_pro_id(&id) => {
-                vec![WindowSessionsEffect::Navigate(super::pro::SECTION)]
-            }
             Edit::Press => {
                 if let Some(name) = of(page::delete_id) {
                     self.draft.deleting = Some(name);
@@ -112,9 +106,6 @@ impl WindowSessionsPageState {
                 if let Some(name) = of(page::delete_confirm_id) {
                     self.draft.deleting = None;
                     return Some(change(sessions_change(&WindowSessionChange::Delete(name))));
-                }
-                if !unlocked {
-                    return None;
                 }
                 if *node == page::save_id(&id) {
                     let name = self.draft.name.trim();
@@ -165,7 +156,7 @@ impl WindowSessionsPageState {
                 }
                 Vec::new()
             }
-            Edit::Toggle(on) if *node == page::launch_id(&id) && unlocked => {
+            Edit::Toggle(on) if *node == page::launch_id(&id) => {
                 change(PreferencesChange::SetWindowSessionsLaunch(on))
             }
             _ => return None,
@@ -213,7 +204,7 @@ impl WindowSessionsPageState {
             .into_iter()
             .map(|effect| match effect {
                 WindowSessionsEffect::Realize => PageEffect::Realize,
-                WindowSessionsEffect::Navigate(section) => PageEffect::Navigate(section),
+
                 WindowSessionsEffect::Change(change) => PageEffect::Submit(change),
             })
             .collect()

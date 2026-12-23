@@ -15,7 +15,7 @@ use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::{PreferencesChange, PreferencesModel};
 use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Tree, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::toolkit::layout::{Compact, describes_row};
+use tessera_ui::toolkit::layout::{Axis, Compact, describes_row};
 
 use crate::registered;
 
@@ -111,7 +111,7 @@ fn profiles_closes_the_pro_group_with_its_slug() {
 #[test]
 fn the_section_is_hidden_only_where_context_profiles_are_not_offered() {
     assert!(!SECTION.offered(&model_with(FeatureAccess::unknown_platform())));
-    assert!(SECTION.offered(&free()));
+    assert!(!SECTION.offered(&free()));
     assert!(SECTION.offered(&licensed()));
 }
 
@@ -129,35 +129,7 @@ fn with_access_the_switch_and_each_valid_profile_can_be_used() {
     assert!(
         !tree
             .nodes()
-            .any(|n| n.id == profiles::requires_pro_id(&page()))
-    );
-}
-
-#[test]
-fn without_a_licence_the_controls_are_off_and_requires_pro_opens_support() {
-    let mut state = state(free());
-    let tree = state.tree().clone();
-    assert!(!node(&tree, &profiles::automatic_id(&page())).enabled);
-    assert!(!node(&tree, &profiles::use_id(&page(), "docked")).enabled);
-    assert!(node(&tree, &profiles::open_config_id(&page())).enabled);
-    let requires = profiles::requires_pro_id(&page());
-    assert_eq!(
-        node(&tree, &requires).opens,
-        Some(tessera_pro::preferences::pro::SECTION)
-    );
-    assert_eq!(
-        node(&tree, &requires).kind,
-        NodeKind::Button,
-        "the Pro gate ends with a button"
-    );
-    let gate = node(&tree, &page().child("locked"));
-    assert_eq!(gate.kind, NodeKind::Banner);
-    assert_eq!(gate.children.last().map(|n| &n.id), Some(&requires));
-    assert_eq!(
-        state
-            .handle_event(&requires, Edit::Press)
-            .expect("a bound control"),
-        vec![PageEffect::Navigate(tessera_pro::preferences::pro::SECTION)]
+            .any(|n| n.id == page().child("locked").child("action"))
     );
 }
 
@@ -309,24 +281,7 @@ fn resolved(model: PreferencesModel) -> Vec<String> {
 }
 
 #[test]
-fn a_valid_row_joins_priority_and_changes_and_the_gate_button_is_the_brand() {
-    let locked = resolved(free());
-    assert!(
-        locked.iter().any(|text| text == "Tessera Pro"),
-        "{locked:?}"
-    );
-    assert!(
-        locked
-            .iter()
-            .any(|text| text == "priority 10 · Changes layouts"),
-        "{locked:?}"
-    );
-    assert!(
-        !locked
-            .iter()
-            .any(|text| text == "priority 10" || text == "Open Tessera Pro"),
-        "{locked:?}"
-    );
+fn a_valid_row_joins_priority_and_changes() {
     let open = resolved(licensed());
     assert!(
         open.iter()
@@ -471,34 +426,6 @@ fn profiles_editor_defaults_verdict_file_and_failed_save() {
 }
 
 #[test]
-fn profiles_order_and_edit_are_locked_with_the_license() {
-    let tree = state(free()).tree().clone();
-    assert!(!node(&tree, &page().child("list").child("new")).enabled);
-    assert!(
-        !node(
-            &tree,
-            &page()
-                .child("list")
-                .child("card")
-                .keyed("actions", "0")
-                .keyed("edit", "0")
-        )
-        .enabled
-    );
-    assert!(
-        !node(
-            &tree,
-            &page()
-                .child("list")
-                .child("card")
-                .keyed("actions", "0")
-                .keyed("up", "0")
-        )
-        .enabled
-    );
-}
-
-#[test]
 fn profiles_network_matches_the_platform() {
     use tessera_core::profiles::{Fact, NetworkFacts};
     use tessera_pro::preferences::profiles_pane::network_offer;
@@ -561,6 +488,19 @@ fn a_monitor_that_the_profile_names_by_its_port_has_one_row() {
         dialog
             .nodes()
             .all(|n| n.id != id.keyed("monitor", "del-a0b1"))
+    );
+}
+#[test]
+fn the_buttons_of_a_profile_share_one_line_that_wraps() {
+    let page_state = state(editor_model());
+    let line = node(
+        page_state.tree(),
+        &page().child("list").child("card").keyed("actions", "0"),
+    );
+    assert!(line.children.len() > 1, "{line:?}");
+    assert_eq!(
+        (line.layout.axis, line.layout.wrap),
+        (Axis::Horizontal, true)
     );
 }
 

@@ -39,7 +39,9 @@ pub(crate) fn localizer() -> Rc<Localizer> {
 /// session offers and screen edges whose four values differ.
 pub(crate) fn model() -> PreferencesModel {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.general.mcp_enabled = true;
     model.general.mcp_listener = McpListenerState::Running;
     model.general.mcp_mode = McpMode::Control;
@@ -116,7 +118,9 @@ pub(crate) fn state_refusing(
     let asked: Asked = Rc::new(RefCell::new(Vec::new()));
     let log = Rc::clone(&asked);
     let mut ui = UiModel::for_locale("en");
-    ui.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     ui.preferences = model.clone();
     let snapshot = PreferencesDraft::from_model(ui);
     let page = SettingsState::<Radios>::new(

@@ -18,13 +18,16 @@ fn a_missing_permission_marks_the_items_that_need_the_user_with_the_warning_glyp
     assert_eq!(tree.root().symbol, Some(Symbol::Warning));
 }
 
-/// The layout submenu of a menu that knows one custom layout, `spiral`, under `gate`.
-fn layout_submenu(gate: FeatureGate) -> TreeNode {
+/// The layout submenu of a menu that knows one custom layout, `spiral`, when offered.
+fn layout_submenu(offered: bool) -> TreeNode {
     let tree = tray_menu(
         &TrayMenuModel::new(true, LayoutId::Grid, vec![LayoutId::Grid]).with_custom_layouts(
-            vec!["spiral".to_owned()],
+            if offered {
+                vec!["spiral".to_owned()]
+            } else {
+                vec![]
+            },
             None,
-            gate,
         ),
     );
     tree.root()
@@ -41,7 +44,7 @@ fn opens_pro(node: &TreeNode) -> bool {
 
 #[test]
 fn on_an_unknown_platform_no_custom_layout_is_listed() {
-    let submenu = layout_submenu(FeatureGate::Unsupported);
+    let submenu = layout_submenu(false);
     assert!(
         !submenu
             .children
@@ -54,7 +57,7 @@ fn on_an_unknown_platform_no_custom_layout_is_listed() {
 
 #[test]
 fn a_licensed_custom_layout_is_chosen_from_the_menu() {
-    let submenu = layout_submenu(FeatureGate::Available);
+    let submenu = layout_submenu(true);
     let spiral = submenu
         .children
         .iter()

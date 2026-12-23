@@ -1343,3 +1343,26 @@ fn a_corrected_file_gives_the_layouts_of_a_normal_start(
         "on the desktop b"
     );
 }
+
+#[test]
+fn public_tray_hides_the_stored_script_and_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.yml");
+    std::fs::write(&path, "profiles:\n  - name: docked\n    priority: 10\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      window-margins: false\n").unwrap();
+    let (app, _) = App::load_with_registry_and_env(
+        path,
+        "en",
+        &BackendRegistry::new().register(&tessera_app_test_support::ISOLATED_FACTORY),
+        Box::new(SystemClock),
+        StartupEnv {
+            extensions: tessera_app::Extensions::none()
+                .with_custom_layouts(|| Box::new(FakeCustomLayouts::with_scripts(SPIRAL))),
+            ..StartupEnv::hermetic()
+        },
+    )
+    .unwrap();
+    let tray = tessera_app::wiring::tray_model(&app);
+    assert!(tray.custom_layouts.is_empty());
+    assert!(tray.profiles.is_none());
+    assert!(tray.entries.is_empty());
+}

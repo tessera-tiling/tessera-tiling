@@ -94,7 +94,7 @@ crate::support::qt_tests! {
     fn every_text_the_core_declares_is_drawn_on_every_page() {
         let open = OpenWindow::builder()
             .model(areas_common::model())
-            .edit(|model| model.custom_layouts = tessera_ui::extension::FeatureGate::Available)
+            .edit(|model| model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS].into_iter().collect())
             .windows(areas_common::windows())
             .open();
         assert!(open.root.set_text("preferences", "compactWidth", "680"));

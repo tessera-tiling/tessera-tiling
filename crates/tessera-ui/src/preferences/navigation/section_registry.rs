@@ -47,9 +47,10 @@ static CORE_SECTIONS: [SectionId; SECTIONS.len()] = {
 ///     title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
 ///     header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
 ///     icon_name: APPLICATION_ICON,
-///     glyph: "",
+///     glyph: None,
 ///     group: NavGroup::Contributed(tessera_i18n::ids::UI_NAV_LABEL_GENERAL),
 ///     anchors: SectionAnchors::Controls(&[]),
+///     requires: None,
 ///     offered: |_| true,
 /// };
 /// assert_eq!(EXTRA.id.id(), "extra");

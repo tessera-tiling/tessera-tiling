@@ -78,7 +78,6 @@ mod native {
             tree = tray_menu(&menu.with_profiles(Some(tessera_ui::tray::TrayProfiles {
                 names: vec!["docked".to_owned()],
                 manual: None,
-                locked: false,
             })));
         }
         assert_eq!(

@@ -81,9 +81,9 @@ pub struct PreferencesModel {
     pub mouse: MousePaneModel,
     pub debug: DebugPaneModel,
     pub about: AboutPaneModel,
-    /// Whether the reader's own layouts can be used; a model read without it offers none.
+    /// Features granted when this snapshot was built.
     #[serde(default)]
-    pub custom_layouts: crate::extension::FeatureGate,
+    pub features: crate::extension::FeatureSet,
     /// State an extension writes and only its own pages read; the core carries it unread.
     #[serde(default)]
     pub extension: serde_json::Value,
@@ -505,7 +505,7 @@ impl PreferencesModel {
             mouse,
             debug,
             about: AboutPaneModel::default(),
-            custom_layouts: crate::extension::FeatureGate::Unsupported,
+            features: Default::default(),
             extension: serde_json::Value::Null,
             pages: BTreeMap::new(),
             active_tab: PreferenceTab::Session,
@@ -554,22 +554,4 @@ fn wire_drawn() -> DrawnValues {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn placeholder_defaults_match_loaded_preferences() {
-        let localizer = Localizer::with_locale("en");
-        let placeholder = PreferencesModel::new(&localizer).general;
-        let loaded = PreferencesModel::from_config(Settings::default(), &localizer).general;
-        assert_eq!(
-            placeholder.follow_space_thrown_windows,
-            loaded.follow_space_thrown_windows
-        );
-        assert_eq!(placeholder.hud, loaded.hud);
-        assert_eq!(
-            tessera_core::model::Policy::default().follow_space_thrown_windows,
-            loaded.follow_space_thrown_windows
-        );
-    }
-}
+mod tests;

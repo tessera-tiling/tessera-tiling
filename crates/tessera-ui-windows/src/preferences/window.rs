@@ -287,21 +287,26 @@ impl WinUiApp {
             .page()
             .map_or(Follow::Nothing, |page| page.follows());
         let shown = self.model();
-        let changed = match follows {
-            Follow::Nothing => false,
-            Follow::Session => model != shown,
-            Follow::Listener => {
-                let line = |model: &PreferencesModel| {
-                    let general = &model.general;
-                    (
-                        general.mcp_listener,
-                        general.mcp_switch_on(),
-                        general.mcp_mode,
-                    )
-                };
-                line(&model) != line(&shown)
-            }
-        };
+        // A page can ignore session changes while its navigation still changes.
+        let navigation_changed = SectionId::all()
+            .iter()
+            .any(|section| section.offered(&model) != section.offered(&shown));
+        let changed = navigation_changed
+            || match follows {
+                Follow::Nothing => false,
+                Follow::Session => model != shown,
+                Follow::Listener => {
+                    let line = |model: &PreferencesModel| {
+                        let general = &model.general;
+                        (
+                            general.mcp_listener,
+                            general.mcp_switch_on(),
+                            general.mcp_mode,
+                        )
+                    };
+                    line(&model) != line(&shown)
+                }
+            };
         if changed || model.welcome != shown.welcome {
             self.reload(model, open_windows, channel);
         }

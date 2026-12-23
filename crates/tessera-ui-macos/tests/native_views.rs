@@ -610,6 +610,10 @@ fn main() -> std::process::ExitCode {
             ("toast", toast::run),
             ("units_column", units_column::run),
             ("window_contract", window_contract::run),
+            (
+                "pro_pages_follow_the_license_in_an_open_window",
+                window_contract::pro_pages_follow_the_license_in_an_open_window,
+            ),
         ],
     )
 }

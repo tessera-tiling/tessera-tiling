@@ -152,7 +152,7 @@ pub fn restore_launches_the_saved_application_and_places_its_window() {
     )
     .expect("the session loads");
     app.with_feature_access(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Available,
+        tessera_app::FeatureGate::Available,
     ));
     let name = SessionName::new("live").expect("a session name");
     tessera_config::write_session(

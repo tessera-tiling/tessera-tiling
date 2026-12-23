@@ -306,7 +306,7 @@ fn a_saved_session_is_restored_renamed_and_deleted_by_name() {
 #[rstest::rstest]
 #[case::locked(free(), message_ids::ERROR_PRO_REQUIRED)]
 #[case::unsupported(
-    tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Unsupported),
+    tessera_app::uniform_state(tessera_app::FeatureGate::Unsupported),
     message_ids::ERROR_ACCESS_PLATFORM_UNAVAILABLE
 )]
 fn save_restore_and_rename_need_pro_and_delete_is_free(

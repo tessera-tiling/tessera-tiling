@@ -476,10 +476,22 @@ fn preferences_model_with(
             .collect(),
     });
     model.about = about_facts(session);
-    model.custom_layouts = session.feature_gate(crate::extensions::Feature::CUSTOM_LAYOUTS);
     model.layouts.custom_layouts = session.custom_layout_rows();
     model.extension = session.license_access().clone();
-    model.pages = session.extensions.pages.pages(session);
+    model.features = session.extensions.license.granted(session.license_access());
+    model.pages = session
+        .extensions
+        .sections
+        .iter()
+        .filter(|section| model.features.shows(section.requires))
+        .filter_map(|section| {
+            session
+                .extensions
+                .pages
+                .state(section.id, session)
+                .map(|state| (section.id.id().to_owned(), state))
+        })
+        .collect();
     model.fill_desktop_copy(session_desktop(session));
 
     model

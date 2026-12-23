@@ -23,7 +23,6 @@ ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = Организация окон приостановлена: нет разрешения «Универсальный доступ»
 ui-feedback-open-permissions = Открыть разрешение «Универсальный доступ»…
 ui-tray-preferences = Параметры…
-ui-tray-pro-required = Требуется Pro
 ui-tray-quit = Выйти из Tessera
 ui-verbatim = { $value }
 ui-tray-help = Справка
@@ -1263,7 +1262,6 @@ ui-preferences-mcp-status-running = MCP-сервер работает
 ui-preferences-mcp-status-failed = Не удалось запустить MCP-сервер
 ui-preferences-mcp-status-unsupported = MCP-сервер доступен только в Linux, macOS и Windows
 ui-preferences-mcp-status-not-in-build = MCP-сервер не входит в эту сборку; он входит в Tessera Pro
-ui-preferences-mcp-status-locked = Для MCP-сервера нужен Tessera Pro
 error-config-invalid-output-layout = раскладки по дисплеям заданы неверно и не были применены
 error-app-layout-malformed = раскладка не сохранена: в конфигурации задано неверное значение
 error-config-rule-selector-unsupported = селектор правила { $field } никогда не заполняется бэкендом { $backend }, поэтому правило не совпадает ни с одним окном
@@ -1695,7 +1693,8 @@ ui-layouts-main-pane-not-in-use = Используйте эту раскладк
 ui-layouts-position-changed = { $layout } теперь на позиции { $position } из { $count }.
 ui-layouts-change-refused = Изменение не применено. { $reason }
 ui-layouts-add-title = Добавить в цикл
-ui-layouts-gallery-count = Доступно для добавления { $available } из { $total } раскладок, а также пользовательские раскладки.
+ui-layouts-gallery-count = Доступно для добавления { $available } из { $total } раскладок.
+ui-layouts-gallery-count-custom = Доступно для добавления { $available } из { $total } раскладок, а также пользовательские раскладки.
 ui-layouts-add-layout = Добавить раскладку…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = Перетащите раскладку, чтобы изменить её позицию, или нажмите { $alt } + ↑ или ↓, когда на ней фокус.
@@ -1854,7 +1853,7 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 # Licence: refusals of a Pro feature and of a licence key or file, and the HUD message on losing Pro.
 error-pro-required = Для этой функции нужен Tessera Pro. Активируйте лицензионный ключ, чтобы ею пользоваться.
 error-access-platform-unavailable = Tessera Pro недоступен на этой платформе.
-ui-feature-gate-custom-layout-suspended = Пользовательская раскладка приостановлена: для неё нужен Tessera Pro
+ui-pro-ended = Tessera Pro больше не активна.
 ui-custom-layout-not-restored = Пользовательская раскладка не восстановлена, скрипт отсутствует или не читается: { $names }
 ui-custom-layout-not-restored-without-pro = Пользовательская раскладка не восстановлена, для неё нужен Tessera Pro: { $names }
 
@@ -1887,14 +1886,11 @@ error-layout-suggestion-none = Для этого монитора нет ожи�
 
 ui-preferences-license-key-label = Лицензионный ключ
 ui-preferences-license-remove = Удалить лицензию
-ui-feature-gate-requires-pro = Требуется Pro
-ui-feature-gate-open-pro = Открыть Tessera Pro
 error-profile-not-found = в конфигурации нет профиля с именем { $name }
 error-profile-invalid = профиль недействителен и не был использован
 error-profile-overlay-key = Профиль { $name } задаёт { $key }, который профиль не может менять, поэтому профиль не использован.
 
 ui-preferences-open-config-folder = Изменить в файле конфигурации
-ui-feature-gate-profiles-requires-pro = Требуется Tessera Pro
 
 
 error-sync-off = синхронизация выключена: сначала выберите папку синхронизации
