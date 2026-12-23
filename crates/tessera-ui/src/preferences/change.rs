@@ -307,6 +307,45 @@ pub enum PreferencesChange {
 }
 
 impl PreferencesChange {
+    /// This change, asked while the session held `before`, as it is asked now that it holds `now`.
+    /// A change can carry more settings than the one the user set: each one the session changed
+    /// since takes the place of the one carried. `None` when nothing is left to ask, or when the
+    /// setting can no longer be asked for without undoing another one.
+    pub(crate) fn asked_over(
+        &self,
+        before: &super::PreferencesModel,
+        now: &super::PreferencesModel,
+    ) -> Option<Self> {
+        let (before, now) = (&before.general, &now.general);
+        let (was, is) = (before.screen_padding, now.screen_padding);
+        match self {
+            Self::SetPaddingSides {
+                top,
+                right,
+                bottom,
+                left,
+            } => {
+                let side = |asked: u32, was, is| if was == is { asked } else { is };
+                let sides = Margins {
+                    top: side(*top, was.top, is.top),
+                    right: side(*right, was.right, is.right),
+                    bottom: side(*bottom, was.bottom, is.bottom),
+                    left: side(*left, was.left, is.left),
+                };
+                (sides != is).then_some(Self::SetPaddingSides {
+                    top: sides.top,
+                    right: sides.right,
+                    bottom: sides.bottom,
+                    left: sides.left,
+                })
+            }
+            Self::SetPadding(_) if was != is => None,
+            // A size also turns the margins on.
+            Self::SetMargins(_) if before.window_margins && !now.window_margins => None,
+            _ => Some(self.clone()),
+        }
+    }
+
     /// The notice for a failed write: rule switches revert rather than applying in memory.
     pub fn not_saved_toast_id(&self) -> tessera_i18n::Message {
         match self {

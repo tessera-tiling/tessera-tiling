@@ -83,8 +83,7 @@ impl<P: Profile> LayoutsPageState<P> {
                 self.refuse(gallery, Some(refused(&failure)));
             }
             Ok(()) => {
-                let now = (self.snapshot)();
-                self.unsaved.saved(node, change, &now.model.preferences);
+                self.unsaved.remove(node);
             }
         }
         self.finished()

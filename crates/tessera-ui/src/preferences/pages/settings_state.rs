@@ -175,10 +175,14 @@ impl<P: Profile> SettingsState<P> {
     /// The session changed on its own: the tree follows its confirmed model. A value the session
     /// could not write gives way when its setting is no longer the one it was asked over.
     pub fn session_changed(&mut self) -> Result<(), RowsError> {
+        self.follow_session();
+        self.rebuild()
+    }
+
+    fn follow_session(&mut self) {
         let before = std::mem::replace(&mut self.draft, (self.snapshot)());
         self.unsaved
             .follow(self.section, &self.localizer, &before, &self.draft);
-        self.rebuild()
     }
 
     /// Speaks the new language: the tree is drawn again in `localizer`; the unsaved values, the

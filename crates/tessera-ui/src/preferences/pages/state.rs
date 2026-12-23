@@ -193,15 +193,10 @@ impl<P: Profile> RowsState<P> {
         let mut refused = false;
         match outcome {
             Err(failure) if failure.is_not_saved() => self.unsaved.failed(node, change),
-            Err(_) => {
+            answer => {
                 self.unsaved.remove(node);
-                self.draft = (self.snapshot)();
-                refused = true;
-            }
-            Ok(()) => {
-                self.draft = (self.snapshot)();
-                self.unsaved
-                    .saved(node, change, &self.draft.model.preferences);
+                self.follow_session();
+                refused = answer.is_err();
             }
         }
         let mut effects = vec![match self.settled(node) {
@@ -262,10 +257,14 @@ impl<P: Profile> RowsState<P> {
     /// the session could not write gives way when its setting is no longer the one it was asked
     /// over.
     pub fn session_changed(&mut self) -> Result<(), RowsError> {
+        self.follow_session();
+        self.rebuild()
+    }
+
+    fn follow_session(&mut self) {
         let before = std::mem::replace(&mut self.draft, (self.snapshot)());
         self.unsaved
             .follow(self.section, &self.localizer, &before, &self.draft);
-        self.rebuild()
     }
 
     fn rebuild(&mut self) -> Result<(), RowsError> {

@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 
 use tessera_i18n::Localizer;
 
+use crate::preferences::PreferencesChange;
 use crate::preferences::capture;
 use crate::preferences::edit::Edit;
 use crate::preferences::navigation::SectionId;
-use crate::preferences::{PreferencesChange, PreferencesModel};
 use crate::toolkit::component::{ChoiceOption, NodeKind, NodeState, TreeNode};
 use crate::toolkit::id::NodeId;
 use crate::view_model::PreferencesDraft;
@@ -20,8 +20,15 @@ struct Unsaved {
     input: Edit,
     /// The key of the option picked: its place moves when the options change.
     option: Option<String>,
-    /// The change the session could not write, for the answer to its retry.
-    failed: Option<PreferencesChange>,
+    failed: Option<Failed>,
+}
+
+/// A change the session could not write.
+struct Failed {
+    /// As the control asked for it, for the answer to its retry.
+    asked: PreferencesChange,
+    /// As it is asked over the settings the session has now.
+    now: PreferencesChange,
 }
 
 impl Unsaved {
@@ -58,81 +65,73 @@ impl Unsaved {
     }
 }
 
-/// The input the user gave each control of a page and the session has not taken yet.
+/// The input the user gave each control of a page and the session has not taken yet, the last one
+/// last: a change can carry the values of other controls, so the newest one counts.
 #[derive(Default)]
-pub(super) struct UnsavedInputs(BTreeMap<NodeId, Unsaved>);
+pub(super) struct UnsavedInputs(Vec<(NodeId, Unsaved)>);
 
 impl UnsavedInputs {
+    fn get(&self, node: &NodeId) -> Option<&Unsaved> {
+        let of_node = self.0.iter().find(|(id, _)| id == node);
+        of_node.map(|(_, kept)| kept)
+    }
+
     /// `control` shows `input` in place of what it kept before; a radio also takes the place of
     /// the other radios of its row.
     pub(super) fn keep(&mut self, control: &TreeNode, input: Edit) {
         if control.kind == NodeKind::Radio {
             self.0
-                .retain(|node, _| node.key("row") != control.id.key("row"));
+                .retain(|(node, _)| node.key("row") != control.id.key("row"));
         }
         let option = match input {
             Edit::Choice(index) => control.options.get(index).map(|option| option.key.clone()),
             _ => None,
         };
-        self.0.insert(
-            control.id.clone(),
-            Unsaved {
-                input,
-                option,
-                failed: None,
-            },
-        );
+        self.remove(&control.id);
+        let kept = Unsaved {
+            input,
+            option,
+            failed: None,
+        };
+        self.0.push((control.id.clone(), kept));
     }
 
     /// The session could not write `change`, which the input of `node` asked for.
     pub(super) fn failed(&mut self, node: &NodeId, change: &PreferencesChange) {
-        if let Some(kept) = self.0.get_mut(node) {
-            kept.failed = Some(change.clone());
+        if let Some((_, kept)) = self.0.iter_mut().find(|(id, _)| id == node) {
+            kept.failed = Some(Failed {
+                asked: change.clone(),
+                now: change.clone(),
+            });
         }
-    }
-
-    /// The session saved `change`, which the input of `node` asked for, and holds `now`: an older
-    /// value it could not write gives way when it would undo that change.
-    pub(super) fn saved(
-        &mut self,
-        node: &NodeId,
-        change: &PreferencesChange,
-        now: &PreferencesModel,
-    ) {
-        self.0.remove(node);
-        let mut now = now.clone();
-        capture::keep(&mut now, change);
-        self.0.retain(|_, kept| {
-            kept.failed.as_ref().is_none_or(|older| {
-                let mut shown = now.clone();
-                capture::keep(&mut shown, older);
-                let mut again = shown.clone();
-                capture::keep(&mut again, change);
-                again == shown
-            })
-        });
     }
 
     /// Whether `node` held an input, which is gone now.
     pub(super) fn remove(&mut self, node: &NodeId) -> bool {
-        self.0.remove(node).is_some()
+        let held = self.0.len();
+        self.0.retain(|(id, _)| id != node);
+        self.0.len() < held
     }
 
     /// Whether the control `node` shows the input it was given.
     pub(super) fn shown(&self, node: &NodeId) -> bool {
-        self.0.get(node).is_some_and(Unsaved::shown)
+        self.get(node).is_some_and(Unsaved::shown)
     }
 
     /// The control whose value the session could not write and `change` asks for again.
     pub(super) fn retried(&self, change: &PreferencesChange) -> Option<NodeId> {
         self.0
             .iter()
-            .find(|(_, kept)| kept.failed.as_ref() == Some(change))
+            .find(|(_, kept)| {
+                let failed = kept.failed.as_ref();
+                failed.is_some_and(|failed| failed.asked == *change)
+            })
             .map(|(node, _)| node.clone())
     }
 
-    /// The session went from `before` to `now` on its own: a value it could not write gives way
-    /// when its setting is no longer the one it was asked over.
+    /// The session went from `before` to `now`. A value it could not write belongs to the one
+    /// setting its control was given: it gives way when that setting is no longer the one it was
+    /// asked over, and it covers no other setting the session changed.
     pub(super) fn follow(
         &mut self,
         section: SectionId,
@@ -140,27 +139,39 @@ impl UnsavedInputs {
         before: &PreferencesDraft,
         now: &PreferencesDraft,
     ) {
-        if self.0.values().any(Unsaved::failed) {
-            let values = |draft| values(draft, section, localizer);
-            let (before, now) = (values(before), values(now));
-            self.give_way(|node| {
-                let row = node.key("row").unwrap_or_default();
-                before.get(row) != now.get(row)
-            });
+        if !self.0.iter().any(|(_, kept)| kept.failed()) {
+            return;
         }
+        let of_rows = |draft| values(draft, section, localizer);
+        let (rows_before, rows_now) = (of_rows(before), of_rows(now));
+        self.give_way(|node| {
+            let row = node.key("row").unwrap_or_default();
+            // A row that comes or goes follows another setting; its own may be the same.
+            let held = rows_before.get(row).zip(rows_now.get(row));
+            held.is_some_and(|(before, now)| before != now)
+        });
+        let (before, now) = (&before.model.preferences, &now.model.preferences);
+        self.0.retain_mut(|(_, kept)| {
+            let Some(failed) = &mut kept.failed else {
+                return true;
+            };
+            let asked = failed.now.asked_over(before, now);
+            asked.map(|change| failed.now = change).is_some()
+        });
     }
 
     /// The values the session could not write are gone from the controls whose setting `changed`.
     pub(super) fn give_way(&mut self, changed: impl Fn(&NodeId) -> bool) {
-        self.0.retain(|node, kept| !kept.failed() || !changed(node));
+        self.0
+            .retain(|(node, kept)| !kept.failed() || !changed(node));
     }
 
     /// `saved` with the values the session could not write: what the page shows, so every control
     /// that depends on another one follows the value the reader sees.
     pub(super) fn over<'a>(&self, saved: &'a PreferencesDraft) -> Cow<'a, PreferencesDraft> {
         let mut shown = Cow::Borrowed(saved);
-        for change in self.0.values().filter_map(|kept| kept.failed.as_ref()) {
-            capture::keep(&mut shown.to_mut().model.preferences, change);
+        for failed in self.0.iter().filter_map(|(_, kept)| kept.failed.as_ref()) {
+            capture::keep(&mut shown.to_mut().model.preferences, &failed.now);
         }
         shown
     }
@@ -184,7 +195,7 @@ impl UnsavedInputs {
                 node.state = NodeState::Checked(self.shown(&node.id));
             }
         }
-        if let Some(kept) = self.0.get(&node.id).filter(|kept| kept.shown()) {
+        if let Some(kept) = self.get(&node.id).filter(|kept| kept.shown()) {
             kept.place(node);
         }
     }
