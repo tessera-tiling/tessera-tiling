@@ -28,13 +28,12 @@ A tiling layout manager. It asks your window manager or compositor to arrange yo
 
 Tessera watches the windows of your session and tells the window manager where
 each one should go. It is **not** a window manager and never competes with yours:
-your panel, theme and window rules keep working. Pick one of 20 built-in layouts,
-write your own in JavaScript, and tune everything from a preferences window (GTK 4 or
-libadwaita, or Qt on KDE) or a YAML file.
+your panel, theme and window rules keep working. Pick one of 20 built-in layouts
+and tune everything from a preferences window (GTK 4 or libadwaita, or Qt on KDE) or a
+YAML file. With Tessera Pro you can also write your own layouts in JavaScript.
 
-The preferences window has nine pages, in this order: **Tessera** (Application, AI agents),
-**Organization** (Workspaces and windows, Layouts, Rules, Spacing), **Input** (Shortcuts,
-Mouse) and, last and without a group title, **About and diagnostics**.
+The [preferences guide](https://tesseratiling.app/en/docs/preferences/) describes each page
+of the window.
 
 > [!IMPORTANT]
 > Tessera is in development. The XFCE on X11 (Xfwm4), GNOME, KDE Plasma, macOS and
