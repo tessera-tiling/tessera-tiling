@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use super::events::theme_change;
 use super::*;
 
 fn pane_window() -> window::Id {

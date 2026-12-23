@@ -71,7 +71,7 @@ pub fn open_dialog(dialog: &NSWindow, parent: Option<&NSWindow>, layout: &Layout
         if let Some(column) = column {
             buttons_on_one_line(&column, end);
             // The last arranged view now holds the two question actions.
-            if layout.scrolls {
+            if child_form(layout, false).scrolls {
                 column.setIdentifier(Some(&objc2_foundation::NSString::from_str(FOOTER_COLUMN)));
             }
         }

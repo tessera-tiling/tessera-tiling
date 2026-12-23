@@ -115,7 +115,7 @@ pub struct AboutPageState {
     /// The settings of the page the session could not write.
     unsaved: UnsavedInputs,
     tree: Tree,
-    bindings: super::bindings::Bindings<about::Message>,
+    bindings: super::state::Bindings<about::Message>,
     /// The copy the clipboard has not answered yet: the version or the report.
     copying: Option<Action>,
     /// What the last input made the status line say, for assistive technology.
@@ -163,7 +163,7 @@ impl AboutPageState {
     }
 
     fn build_tree(
-        bindings: &mut super::bindings::Bindings<about::Message>,
+        bindings: &mut super::state::Bindings<about::Message>,
         parent: &NodeId,
         state: &AboutState,
         model: &PreferencesModel,

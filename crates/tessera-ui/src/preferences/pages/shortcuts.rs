@@ -129,7 +129,7 @@ enum Message {
     Swap(String),
 }
 
-type Bindings = super::bindings::Bindings<Message>;
+type Bindings = super::state::Bindings<Message>;
 
 fn bound_page(
     content: &NodeId,

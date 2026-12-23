@@ -135,7 +135,7 @@ pub(super) enum Message {
     Control,
 }
 
-pub(super) type Bindings = super::bindings::Bindings<Message>;
+pub(super) type Bindings = super::state::Bindings<Message>;
 
 pub(super) fn bound_page(
     content: &NodeId,
