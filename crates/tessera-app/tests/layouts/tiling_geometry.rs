@@ -7,6 +7,8 @@ use tessera_app_test_support::harness::ui_plugin;
 
 #[path = "tiling_geometry/areas_move.rs"]
 mod areas_move;
+#[path = "tiling_geometry/arrange_after_drop.rs"]
+mod arrange_after_drop;
 #[path = "tiling_geometry/audit_layout_math.rs"]
 mod audit_layout_math;
 #[path = "tiling_geometry/conciliation_floor_audit.rs"]
