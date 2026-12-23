@@ -111,6 +111,12 @@ pub(crate) fn card_element<M: Clone + 'static>(
                 .font(font(card.detail_font_weight)),
         );
     }
+    // Keep primary and secondary after one text group even as detail comes and goes.
+    if !view.labels.is_empty() {
+        lines = iced::widget::Column::new()
+            .spacing(card.spacing as f32)
+            .push(lines);
+    }
     for (index, label) in view.labels.iter().enumerate() {
         lines = lines.push(
             iced::widget::button(text(label.clone()).size(card.title_font_size))

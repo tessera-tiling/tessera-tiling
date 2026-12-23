@@ -175,13 +175,13 @@ Kirigami.ShadowedRectangle {
                 objectName: card.namePrefix + "actions"
                 Repeater {
                     id: buttonList
-                    model: card.labels
+                    // Primary and secondary keep their delegates when only text changes.
+                    model: card.labels.length
                     Controls.Button {
-                        required property string modelData
                         required property int index
                         objectName: card.namePrefix + "hudButton" + index
-                        text: modelData
-                        Accessible.name: modelData
+                        text: card.labels[index] ?? ""
+                        Accessible.name: text
                         focusPolicy: Qt.NoFocus
                         onClicked: card.activated(index)
                     }
