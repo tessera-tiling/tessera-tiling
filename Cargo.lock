@@ -5840,7 +5840,7 @@ dependencies = [
 name = "tessera-backend-bridge"
 version = "0.1.0-alpha.4"
 dependencies = [
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "serde",
  "serde_json",
  "strum",
