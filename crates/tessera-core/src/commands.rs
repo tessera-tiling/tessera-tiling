@@ -57,6 +57,7 @@ use focused::{
 };
 pub use forwarded::{ForwardedCommand, runs_in_extension};
 use layouts::*;
+pub use memory::workspace_layout_refusal;
 use memory::*;
 use navigation::*;
 pub use routing::{
@@ -69,6 +70,7 @@ use targets::{
     CommandTarget, Target, active_window, excluded_focus, frame_effects, leave_if_excluded,
     rearrange, target_effects, wrap_step,
 };
+pub use targets::{require_room, size_change_outputs};
 use transfer::*;
 use windows::*;
 
@@ -432,7 +434,11 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::SelectWorkspace(workspace) => select_workspace(state, workspace),
         Command::SetLayoutMemory(memory) => set_layout_memory(state, memory),
         Command::SetWorkspaceLayout { workspace, layout } => {
-            set_workspace_layout(state, workspace, layout)
+            let effects = set_workspace_layout(state, workspace, layout)?;
+            if let Some((_, error)) = refused_retile(state, &effects) {
+                return Err(error);
+            }
+            Ok(effects)
         }
         Command::SetWorkspaceOutputLayout {
             workspace,
