@@ -5,6 +5,8 @@ use super::monitor;
 
 #[path = "windows_return_and_quit/desks.rs"]
 mod desks;
+#[path = "windows_return_and_quit/reused_number.rs"]
+mod reused_number;
 
 use std::time::Duration;
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
@@ -669,4 +671,82 @@ fn frames_from_before_the_dock_are_not_sent_again_while_the_script_computes() {
     assert!(f.session.pending_custom_layouts() > 0, "still computing");
     assert_eq!(frame(&f, 3), own);
     assert_eq!(frame(&f, 1), moved);
+}
+
+fn ignored_quit() -> (Fixture, ManualClock, Rect) {
+    let mut first = snapshot();
+    first.windows[2].frame = rect(1100, 90, 500, 400);
+    first.windows[2].client = first.windows[2].frame;
+    let (mut f, clock) = live("layouts: [tall]\n", first);
+    change(&mut f, unplug);
+    run(&mut f, &clock, 6);
+    let stayed = frame(&f, 3);
+    f.shared.take();
+    *f.shared.apply_frames.lock().unwrap() = false;
+    f.handle(Input::Shutdown).unwrap();
+    *f.shared.apply_frames.lock().unwrap() = true;
+    let (_, x, y, width, height) = requested_frames(&f.shared.take())
+        .into_iter()
+        .find(|&(id, ..)| id == 3)
+        .unwrap();
+    let target = Rect::new(x, y, width, height).unwrap();
+    assert_ne!(target, stayed);
+    assert_eq!(frame(&f, 3), stayed);
+    (f, clock, target)
+}
+
+fn restart_and_dock(f: &mut Fixture, clock: &ManualClock) {
+    f.session = reopen(&f.config, &f.shared);
+    f.session.set_clock(Box::new(clock.clone()));
+    settle_live(f, clock);
+    change(f, plug);
+    run(f, clock, 6);
+}
+
+#[test]
+fn a_window_that_ignored_the_quit_returns_after_the_next_start() {
+    let (mut f, clock, _) = ignored_quit();
+    restart_and_dock(&mut f, &clock);
+    assert!(on(&f, 3, "B"));
+}
+
+fn another_app3(f: &Fixture, id: u64, place: Rect) {
+    f.shared
+        .metadata
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(id), app_metadata("app", "App3", "x"));
+    f.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows
+        .push(window(id, SCREEN_A, place));
+}
+
+#[test]
+fn the_requested_frame_wins_even_when_the_other_window_is_seen_first() {
+    for duplicate in [false, true] {
+        let (mut f, clock, target) = ignored_quit();
+        another_app3(&f, 4, target);
+        if duplicate {
+            another_app3(&f, 5, frame(&f, 3));
+        }
+        restart_and_dock(&mut f, &clock);
+        assert!(on(&f, 4, "B"));
+        assert!(on(&f, 3, "A"));
+        if duplicate {
+            assert!(on(&f, 5, "A"));
+        }
+    }
+}
+
+#[test]
+fn two_windows_at_the_last_shown_frame_cannot_claim_the_same_entry() {
+    let (mut f, clock, _) = ignored_quit();
+    another_app3(&f, 4, frame(&f, 3));
+    restart_and_dock(&mut f, &clock);
+    assert!(on(&f, 3, "A") && on(&f, 4, "A"));
 }
