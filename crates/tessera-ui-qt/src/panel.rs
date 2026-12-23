@@ -58,6 +58,9 @@ impl PanelSurface for Guide {
     fn close(&mut self) {
         if let Some(root) = self.0.take() {
             root.invoke("dismiss");
+            // Each opening loads a window of its own.
+            root.invoke("deleteLater");
+            shim::flush_deferred_deletes();
         }
     }
 }

@@ -4,6 +4,7 @@
 
 use crate::support;
 use crate::support::fixtures::{KEY_DOWN, KEY_RETURN, KEY_TAB};
+use tessera_ui::HudHost;
 use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui_qt::QtRuntime;
 use tessera_ui_qt::platform::shim::{self, Root};
@@ -52,5 +53,18 @@ crate::support::qt_tests! {
         root.press_key("", KEY_RETURN, 0, "\r");
         assert_eq!(read("guide", "answer"), "change");
         root.invoke("dismiss");
+        root.invoke("deleteLater");
+        shim::flush_deferred_deletes();
+    }
+
+    fn closing_the_guide_deletes_its_window() {
+        let Ok(runtime) = QtRuntime::new("en", SchemeChoice::System) else {
+            support::skip_test("guide", "Qt could not start offscreen");
+            return;
+        };
+        let mut guide = runtime.create_panel().expect("the guide loads");
+        assert!(shim::top_window("guide").is_some());
+        guide.close();
+        assert!(shim::top_window("guide").is_none(), "a closed guide keeps its window");
     }
 }
