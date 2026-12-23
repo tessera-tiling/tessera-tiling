@@ -17,7 +17,7 @@ use tessera_config::RawValue;
 use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, StateView};
 use tessera_core::layout::LayoutId::{self, Bsp, Column, Tall, Wide};
 use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
-use tessera_core::{ArrangementMode, Command, WorkspaceId};
+use tessera_core::{ArrangementMode, Command, LayoutMemory, TilingScope, WorkspaceId};
 use tessera_ui::PreferencesChange as P;
 use tessera_ui::preferences::ArrangementChoice;
 use tessera_ui::tray::TrayAction;
@@ -1272,6 +1272,187 @@ fn each_monitor_set_restores_both_workspace_ratios(
     assert_eq!(ratios(&fx), dock.map(Some));
     monitor_set(&mut fx, &clock, leave, false);
     assert_eq!(ratios(&fx), laptop.map(Some));
+}
+
+fn laptop_with_dock_settings(extra: &str) -> Fixture {
+    let config = format!(
+        r#"{}tessera-workspace-layouts:
+  "0": {{ layout: column, main-pane-ratio: 0.48 }}
+  "1": {{ layout: wide, main-pane-ratio: 0.62 }}
+topology-profiles:
+  A+B: {{ gap: 12, main-pane-ratio: 0.7{extra} }}
+"#,
+        base(true, false).replace(
+            "window-margin-size: 5",
+            "window-margin-size: 5\n      layouts: [grid]"
+        )
+    );
+    let mut fx = fixture_with(&config, Some(without_b(snapshot())));
+    let alone = without_b(beside_b(&fx, 1, false));
+    *fx.shared.inventory.lock().unwrap() = Some(alone);
+    fx
+}
+
+fn check_workspace_ratios(fx: &Fixture, expected: [f64; 2]) {
+    assert_eq!(ratios(fx), expected.map(Some));
+    let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+    let entries = file.workspace_layout_entries();
+    assert_eq!(
+        [0, 1].map(|id| entries[&id].main_pane_ratio),
+        expected.map(Some)
+    );
+}
+
+#[rstest]
+fn workspace_ratios_survive_a_restart_at_the_dock(#[values(false, true)] profile: bool) {
+    let mut fx = laptop_with_dock_settings(r#", workspace: 0, workspace-ratios: { "1": 0.55 }"#);
+    let wall = std::sync::Arc::new(FakeWallClock::default());
+    if profile {
+        wall.set(at(19));
+        fx.session
+            .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
+        fx.session.with_feature_access(pro());
+    }
+    start(&mut fx.session);
+    let laptop = [0.48, 0.62];
+    let dock = [0.7, 0.55];
+    check_workspace_ratios(&fx, laptop);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(fx.session.active_profile().is_some(), profile);
+    check_workspace_ratios(&fx, dock);
+
+    fx.session = restart(&fx);
+    check_workspace_ratios(&fx, dock);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, false);
+    check_workspace_ratios(&fx, laptop);
+    monitor_set(&mut fx, &clock, 1, true);
+    check_workspace_ratios(&fx, dock);
+}
+
+#[rstest]
+fn dock_gap_survives_restart(#[values(false, true)] profile: bool) {
+    let mut fx = laptop_with_dock_settings("");
+    let wall = std::sync::Arc::new(FakeWallClock::default());
+    if profile {
+        wall.set(at(19));
+        fx.session
+            .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
+        fx.session.with_feature_access(pro());
+    }
+    start(&mut fx.session);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(
+        fx.session.config().window_margin_size,
+        if profile { 5 } else { 12 }
+    );
+    let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+    assert_eq!(file.window_margin_size, 12);
+    fx.session = restart(&fx);
+    assert_eq!(fx.session.config().window_margin_size, 12);
+}
+
+#[test]
+fn dock_memory_survives_restart() {
+    let mut fx = laptop_with_dock_settings(", layout-memory: global");
+    start(&mut fx.session);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(
+        fx.session.state().policy.layout_memory,
+        LayoutMemory::Global
+    );
+    fx.session = restart(&fx);
+    assert_eq!(
+        fx.session.state().policy.layout_memory,
+        LayoutMemory::Global
+    );
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, false);
+    assert_eq!(
+        fx.session.state().policy.layout_memory,
+        LayoutMemory::PerWorkspace
+    );
+    check_workspace_ratios(&fx, [0.48, 0.62]);
+    fx.session = restart(&fx);
+    check_workspace_ratios(&fx, [0.48, 0.62]);
+}
+
+#[test]
+fn dock_scope_survives_restart() {
+    let mut fx = laptop_with_dock_settings("");
+    start(&mut fx.session);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    let scope = |fx: &Fixture| TilingScope::Output(output_id(&fx.session, "B"));
+    let selected = scope(&fx);
+    fx.handle(Input::Command(Command::SelectScope(selected)))
+        .unwrap();
+    monitor_set(&mut fx, &clock, 1, false);
+    assert_eq!(fx.session.state().policy.scope, TilingScope::AllOutputs);
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(fx.session.state().policy.scope, scope(&fx));
+    fx.session = restart(&fx);
+    assert_eq!(fx.session.state().policy.scope, scope(&fx));
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, false);
+    assert_eq!(fx.session.state().policy.scope, TilingScope::AllOutputs);
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(fx.session.state().policy.scope, scope(&fx));
+
+    fx.handle(Input::Command(Command::SelectScope(
+        TilingScope::AllOutputs,
+    )))
+    .unwrap();
+    clock.advance(std::time::Duration::from_secs(1));
+    fx.handle(Input::Tick).unwrap();
+    fx.session = restart(&fx);
+    assert_eq!(fx.session.state().policy.scope, TilingScope::AllOutputs);
+}
+
+#[test]
+fn dock_save_keeps_the_user_ratio_under_a_monitor_profile() {
+    let config = format!(
+        r#"{}tessera-workspace-layouts:
+  "1": {{ layout: wide, outputs: {{ port-a: {{ layout: column, main-pane-ratio: 0.64 }} }} }}
+topology-profiles:
+  A+B: {{ gap: 12, workspace: 1, main-pane-ratio: 0.7 }}
+"#,
+        base(true, true).replace("window-margin-size: 5", "output-layouts: { A: wide }")
+    );
+    let mut fx = fixture_with(&config, Some(without_b(snapshot())));
+    let alone = without_b(beside_b(&fx, 1, false));
+    *fx.shared.inventory.lock().unwrap() = Some(alone);
+    let wall = std::sync::Arc::new(FakeWallClock::default());
+    wall.set(at(12));
+    fx.session
+        .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
+    fx.session.with_feature_access(pro());
+    start(&mut fx.session);
+    wall.set(at(19));
+    fx.handle(Input::Tick).unwrap();
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    let output = output_id(&fx.session, "A");
+    let shown = fx.session.state().effective(Some(output));
+    assert!(shown.shows_profile_layout());
+    assert_eq!(shown.options.main_pane_ratio, 0.5);
+    let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+    let entries = file.workspace_output_layout_entries(1);
+    assert_eq!(entries["port-a"].layout, Column);
+    assert_eq!(entries["port-a"].main_pane_ratio, Some(0.64));
+    fx.session = restart(&fx);
+    let output = output_id(&fx.session, "A");
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio,
+        0.64
+    );
 }
 
 #[rstest]

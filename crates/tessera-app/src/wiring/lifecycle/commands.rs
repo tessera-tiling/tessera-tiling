@@ -195,6 +195,17 @@ impl App {
         let changed = effects.changed;
         if changed.policy {
             let policy = self.state.policy.clone();
+            if before.scope != policy.scope
+                && let Some(key) = &self.current_topology_key
+                && !key.0.is_empty()
+            {
+                let profile = tessera_core::model::TopologyProfile::capture(
+                    &self.state,
+                    self.store.profile_base().window_margin_size,
+                );
+                self.topology_profiles.save(key.clone(), profile);
+                self.persist_topology_profiles();
+            }
             if before.arrangement != policy.arrangement {
                 self.restore_monitors_after(before.arrangement)
                     .map_err(EffectFailure::Transient)?;

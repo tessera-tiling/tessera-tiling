@@ -359,11 +359,31 @@ impl App {
         self.frames
             .drop_unconnected_outputs(&self.state.ordered_outputs());
         self.state.sync_bsp_trees();
+        if !self.observed_once {
+            self.adopt_topology_profile(&new_topology_key);
+            if let Some(profile) = self.topology_profiles.get(&new_topology_key) {
+                let scope = self.monitor_scope(profile);
+                self.state.update_policy(|policy| policy.scope = scope);
+            }
+        }
         self.observe_monitors(&snapshot, new_topology_key)?;
         self.refresh_layout_suggestions();
         self.observed_once = true;
 
         Ok(())
+    }
+
+    fn monitor_scope(
+        &self,
+        profile: &tessera_core::model::TopologyProfile,
+    ) -> tessera_core::TilingScope {
+        use tessera_core::TilingScope;
+        profile
+            .scoped_output
+            .as_ref()
+            .and_then(|output| self.monitor_key(output.as_str()))
+            .and_then(|key| self.output_of_key(key))
+            .map_or(TilingScope::AllOutputs, TilingScope::Output)
     }
 
     pub(super) fn apply_topology(
@@ -375,10 +395,13 @@ impl App {
             && prev_key != new_topology_key
         {
             // The values of the user: a context profile sets its own again on every set of monitors.
-            let active_profile = tessera_core::model::TopologyProfile::capture(
+            let mut active_profile = tessera_core::model::TopologyProfile::capture(
                 &self.state,
                 self.store.profile_base().window_margin_size,
             );
+            if let tessera_core::TilingScope::Output(id) = self.state.policy.scope {
+                active_profile.scoped_output = self.translator.previous_output_key(&prev_key, id);
+            }
             self.adopt_topology_profile(&new_topology_key);
             let mut restored = self.topology_profiles.on_outputs_changed(
                 &prev_key,
@@ -386,10 +409,23 @@ impl App {
                 active_profile,
             );
             if let Some(profile) = &mut restored {
+                let changed_memory = self.state.policy.layout_memory != profile.layout_memory;
+                let per_workspace =
+                    profile.layout_memory == tessera_core::LayoutMemory::PerWorkspace;
+                if changed_memory {
+                    self.store
+                        .edit_prefs(|prefs| prefs.per_workspace_layouts = per_workspace)?;
+                }
+                let scope = self.monitor_scope(profile);
                 self.state.update_policy(|policy| {
                     policy.layout_memory = profile.layout_memory;
-                    policy.scope = profile.scope;
+                    policy.scope = scope;
                 });
+                if changed_memory && per_workspace {
+                    // A start with global memory left the saved workspace slots on disk.
+                    self.seed_workspace_layouts()?;
+                    self.resume_custom_layouts();
+                }
                 if profile.workspace.is_none() {
                     profile.workspace = self.workspace_of_an_old_ratio(profile.main_pane_ratio);
                     if let Some(workspace) = profile.workspace {
@@ -429,12 +465,11 @@ impl App {
                         options,
                     })?;
                 }
-                let overlay = self.store.overlay();
-                if overlay.is_none_or(|overlay| overlay.window_margin_size.is_none()) {
-                    self.store.config.window_margin_size = profile.gap;
-                    self.state
-                        .update_policy(|policy| policy.window_frame_margins.size = profile.gap);
-                }
+                self.persist_workspace_layouts();
+                self.store.restore_monitor_gap(profile.gap);
+                let gap = self.store.config.window_margin_size;
+                self.state
+                    .update_policy(|policy| policy.window_frame_margins.size = gap);
                 self.frames.owe(RelayoutCause::OutputGeometry);
             }
         }
@@ -466,9 +501,10 @@ impl App {
                 tessera_core::LayoutMemory::Global => "global",
                 tessera_core::LayoutMemory::PerWorkspace => "per-workspace",
             };
-            let scope = match profile.scope {
-                tessera_core::TilingScope::AllOutputs => "all-outputs",
-                tessera_core::TilingScope::Output(_) => "output",
+            let scope = if profile.scoped_output.is_some() {
+                "output"
+            } else {
+                "all-outputs"
             };
             let mut fields = std::collections::BTreeMap::from([
                 (
@@ -484,6 +520,12 @@ impl App {
                     tessera_config::RawValue::String(scope.to_owned()),
                 ),
             ]);
+            if let Some(output) = &profile.scoped_output {
+                fields.insert(
+                    "scope-output".to_owned(),
+                    tessera_config::RawValue::String(output.as_str().to_owned()),
+                );
+            }
             if let Some(ratio) = profile.main_pane_ratio {
                 let ratio = tessera_config::RawValue::Float(ratio);
                 fields.insert("main-pane-ratio".to_owned(), ratio);
