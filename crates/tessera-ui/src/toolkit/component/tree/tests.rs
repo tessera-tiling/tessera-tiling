@@ -156,3 +156,14 @@ fn two_questions_with_the_same_stray_line_both_go() {
     }));
     assert_eq!(left(root), ["."]);
 }
+
+#[test]
+fn a_search_result_cannot_open_without_its_section_label() {
+    let result = node(&page().child("hit"), NodeKind::ListRow)
+        .with_opens(crate::preferences::navigation::SectionId::Rules)
+        .with_child(stray());
+    assert_eq!(
+        left(node(&page(), NodeKind::Page).with_child(result)),
+        ["."]
+    );
+}

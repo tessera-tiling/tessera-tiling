@@ -329,3 +329,27 @@ pub(super) fn row_key(model: &ProfilesPaneModel, i: usize) -> String {
         name.clone()
     }
 }
+
+#[test]
+fn a_profile_name_cannot_collide_with_an_unnamed_row() {
+    use tessera_ui::toolkit::{component::Tree, id::Surface};
+    let page = NodeId::root(Surface::Preferences).child("page");
+    let model = ProfilesPaneModel {
+        rows: vec![
+            ProfileRow {
+                name: "invalid:1".into(),
+                ..Default::default()
+            },
+            ProfileRow {
+                error: Some("missing".into()),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let tree = Tree::new(list(&page, &model)).unwrap();
+    assert!(tree.get(&row_id(&page, "invalid:1")).is_some());
+    for index in 0..2 {
+        assert!(tree.get(&actions_id(&page, index)).is_some());
+    }
+}

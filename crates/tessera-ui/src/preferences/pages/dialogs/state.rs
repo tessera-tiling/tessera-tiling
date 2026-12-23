@@ -326,3 +326,52 @@ mod tests {
         assert!(!dialogs.is_open());
     }
 }
+
+#[cfg(test)]
+mod refusal {
+    use super::*;
+    use crate::{IntegrationKind, IntegrationState};
+    use tessera_i18n::ids::*;
+
+    #[test]
+    fn a_refused_body_cancels_the_request_and_leaves_confirm_inert() {
+        let mut state = DialogsState::new();
+        for request in [
+            DialogRequest::ResetLayouts,
+            DialogRequest::Consent {
+                action: IntegrationAction::Install,
+                status: IntegrationStatus {
+                    kind: IntegrationKind::new(
+                        UI_INTEGRATION_GNOME_TITLE,
+                        UI_INTEGRATION_GNOME_DESCRIPTION,
+                        UI_SECTION_INTEGRATION,
+                    ),
+                    state: IntegrationState::Absent,
+                    location: String::new(),
+                },
+            },
+        ] {
+            let mut confirm = None;
+            let result = state.open_with(request.clone(), |mut question| {
+                confirm = Some(confirm_button_id(&question.id));
+                question.children.push(question.children[0].clone());
+                Tree::whole(question)
+            });
+            assert_eq!(result, Err(DialogRefusal::Incomplete));
+            assert!(state.tree().is_none());
+            let confirm = confirm.unwrap();
+            assert!(matches!(
+                state.on_event(&confirm, Edit::Press),
+                DialogResult::Unchanged
+            ));
+            assert!(state.reset.confirm().is_none());
+            assert!(state.integration.confirm().is_none());
+            state.open(request.clone()).unwrap();
+            assert!(matches!(
+                (request, state.on_event(&confirm, Edit::Press)),
+                (DialogRequest::ResetLayouts, DialogResult::Submit(_))
+                    | (DialogRequest::Consent { .. }, DialogResult::Run(_))
+            ));
+        }
+    }
+}
