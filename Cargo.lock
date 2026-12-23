@@ -5824,7 +5824,6 @@ dependencies = [
  "tessera-backend-gnome",
  "tessera-backend-macos",
  "tessera-backend-test-support",
- "tessera-control",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",
