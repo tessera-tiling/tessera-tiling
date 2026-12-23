@@ -452,6 +452,13 @@ fn editor_model() -> PreferencesModel {
     })
 }
 
+fn with_verdicts(model: PreferencesModel) -> PreferencesModel {
+    use tessera_core::profiles::Verdict;
+    with_profiles(model, |p| {
+        p.verdicts = vec![Verdict::Active, Verdict::Waiting];
+    })
+}
+
 #[test]
 fn the_buttons_of_a_profile_share_one_line_that_wraps() {
     let page_state = state(editor_model());
@@ -583,6 +590,10 @@ fn profiles_reorder_refusal_leaves_the_original_order() {
         .collect();
     assert_eq!(rows, ["docked", "broken"]);
     assert!(node(editor.tree(), &page().child("failure")).text.is_some());
+    // An accepted move takes the keyboard to a control that the page has.
+    editor.change_answered(change, &Ok(()));
+    let focus = editor.focus_return().expect("a control to return to");
+    assert_eq!(node(editor.tree(), &focus).kind, NodeKind::Button);
 }
 
 #[test]
@@ -753,10 +764,32 @@ fn profiles_sheet_and_order_use_the_window_contract_at_both_widths() {
     assert!(editor.dialog().is_none());
 }
 
+/// The state of a session with profiles: a verdict for each. A tree that refuses an id would end
+/// the program here.
+#[test]
+fn the_page_opens_with_a_verdict_and_working_buttons_for_each_profile() {
+    let model = with_verdicts(editor_model());
+    let opened = state(model.clone());
+    let nodes: Vec<_> = opened.tree().nodes().collect();
+    let verdicts = nodes.iter().filter(|n| n.id.name() == Some("verdict"));
+    assert_eq!(verdicts.count(), 2);
+    let edits: Vec<_> = nodes
+        .iter()
+        .filter(|n| n.id.name() == Some("edit"))
+        .map(|n| n.id.clone())
+        .collect();
+    assert_eq!(edits.len(), 2);
+    for edit in edits {
+        let mut page = state(model.clone());
+        page.handle_event(&edit, Edit::Press);
+        assert!(page.dialog().is_some(), "{edit:?} opens the sheet");
+    }
+}
+
 /// The card has no padding of its own, so a child that is no row would touch its edge.
 #[test]
 fn everything_in_the_card_of_the_profiles_stands_in_a_row() {
-    let model = editor_model();
+    let model = with_verdicts(editor_model());
     let tree = Tree::new(profiles::page(&content(), &model)).unwrap();
     let card = node(&tree, &page().child("list").child("card"));
     assert!(!card.children.is_empty());
