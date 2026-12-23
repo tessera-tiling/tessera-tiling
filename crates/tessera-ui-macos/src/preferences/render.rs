@@ -5,7 +5,7 @@
 //! The core controller owns the page (its state, its requests, its effects); this file only
 //! brings the tree the page declares to `AppKitFactory` peers and reports what a peer says as a
 //! [`WindowInput`]. Three things of the page are native presentation and nothing else: the bar
-//! of the Areas page that floats over its scroll area, the sheet of the Rules editor and the
+//! of the Areas page that floats over its scroll area, the page sheet and the
 //! sheet that carries a shortcut recording.
 
 use std::cell::{Cell, RefCell};
@@ -87,8 +87,8 @@ pub(crate) struct PageView {
     /// The command whose recording the sheet of the Shortcuts page holds, for the stand-in.
     recording: Rc<RefCell<Option<String>>>,
     sheet: Option<Sheet>,
-    /// Whether the Rules editor sheet is on screen.
-    editor_open: bool,
+    /// The sheet currently attached to the window.
+    editor_id: Option<NodeId>,
     events: EventSink,
     escape: EscapeHook,
     page: NodeId,
@@ -171,7 +171,7 @@ impl PageView {
             realizing,
             recording,
             sheet: None,
-            editor_open: false,
+            editor_id: None,
             events,
             escape,
             page: page_node(section),
@@ -192,22 +192,27 @@ impl PageView {
         self.page = page.tree().root().id.clone();
         let tree = Self::tree_of(page, tree);
         self.render_tree(&tree)?;
-        if self.section == SectionId::Rules {
-            self.follow_editor(page.dialog());
-        }
+        self.follow_editor(page.dialog());
         Ok(())
     }
 
     fn tree_of(page: &dyn PreferencesPage, banded: Tree) -> Tree {
-        if !wrapped(page.section()) {
+        let mut body = banded.root().clone();
+        // A contributed sheet belongs to the page. A window-owned dialog is
+        // its sibling under the window, as declared by its node path.
+        let dialog = page.dialog().map(Tree::root);
+        if let Some(node) = dialog.filter(|node| node.id.is_child_of(&body.id)) {
+            body.children.push(node.clone());
+            if !wrapped(page.section()) {
+                return Tree::new(body).expect("the sheet belongs to this page");
+            }
+        } else if !wrapped(page.section()) && dialog.is_none() {
             return banded;
         }
-        let mut content = TreeNode::new(content_id(), NodeKind::Group);
-        content.children.push(banded.root().clone());
-        let mut root = TreeNode::new(window_id(), NodeKind::Group);
-        root.children.push(content);
-        if let Some(dialog) = page.dialog() {
-            root.children.push(dialog.root().clone());
+        let content = TreeNode::new(content_id(), NodeKind::Group).with_child(body);
+        let mut root = TreeNode::new(window_id(), NodeKind::Group).with_child(content);
+        if let Some(node) = dialog.filter(|node| node.id.is_child_of(&root.id)) {
+            root.children.push(node.clone());
         }
         Tree::new(root).expect("the nodes of the page are unique and under the window")
     }
