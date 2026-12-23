@@ -514,3 +514,18 @@ fn first_question_at_login_corrected_existing_settings_do_not_prompt() {
     fx.session.wait_for_welcome_at_login();
     assert_eq!(fx.session.take_welcome_action(), None);
 }
+
+#[test]
+fn first_question_pending_fault_never_requests_welcome_at_login() {
+    let mut fx = waiting();
+    std::fs::write(&fx.config, "[").unwrap();
+    restart(&mut fx);
+    fx.session.wait_for_welcome_at_login();
+    assert!(fx.session.welcome().is_none());
+    assert_eq!(fx.session.take_welcome_action(), None);
+    std::fs::write(&fx.config, "tiling-enabled: true").unwrap();
+    fx.session.handle(Input::Reload).result.unwrap();
+    assert_eq!(fx.session.take_welcome_action(), None);
+    assert!(fx.session.welcome().is_some());
+    still(&fx);
+}
