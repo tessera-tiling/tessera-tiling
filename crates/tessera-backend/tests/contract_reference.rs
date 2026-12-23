@@ -920,6 +920,13 @@ impl WindowSticky for ContractDriver {
 }
 
 impl WindowAbove for ContractDriver {
+    fn prepare_no_focus(&self, window: WindowId) -> Result<(), BackendError> {
+        if window != WINDOW {
+            return Err(BackendError::WindowGone { window });
+        }
+        Ok(())
+    }
+
     fn keep_window_above(
         &self,
         window: WindowId,

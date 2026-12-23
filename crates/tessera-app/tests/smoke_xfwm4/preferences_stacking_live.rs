@@ -52,6 +52,7 @@ mod live {
     struct Recording {
         inner: SessionStacking,
         asks: Asks,
+        prepared: Cell<Option<WindowId>>,
     }
 
     impl WindowStacking for Recording {
@@ -59,7 +60,17 @@ mod live {
             self.inner.supports_above()
         }
 
+        fn prepare_no_focus(&self, window: WindowId) {
+            self.inner.prepare_no_focus(window);
+            assert_eq!(self.prepared.replace(Some(window)), None);
+        }
+
         fn keep_above(&self, window: Option<WindowId>) -> StackingOutcome {
+            assert_eq!(
+                self.prepared.take(),
+                window,
+                "prepare focus before stacking"
+            );
             let outcome = self.inner.keep_above(window);
             self.asks.borrow_mut().push((window, outcome));
             outcome
@@ -109,6 +120,7 @@ mod live {
         let stacking = Recording {
             inner: SessionStacking::new(Rc::new(RefCell::new(session)), Rc::new(Cell::new("en"))),
             asks: Rc::clone(&asks),
+            prepared: Cell::new(None),
         };
 
         // The Preferences window on the normal layer: the stacking it declares is applied
