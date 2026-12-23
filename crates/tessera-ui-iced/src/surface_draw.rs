@@ -880,7 +880,6 @@ mod tests {
         let _ = element(&items, false, None);
     }
 
-    /// A surface paints only its own nodes, at the frames solved for them.
     #[test]
     fn painted_notice_icons_in_both_schemes() {
         use tessera_ui::toolkit::component::{Level, Look, Symbol};
@@ -895,6 +894,7 @@ mod tests {
             put_node(
                 &store,
                 &TreeNode::new(id.clone(), NodeKind::Banner)
+                    .with_level(level)
                     .with_symbol(Symbol::Level(level))
                     .with_look(Look::StatusBanner),
             );
