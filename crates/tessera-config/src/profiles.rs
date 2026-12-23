@@ -7,8 +7,7 @@
 //! the user wrote it; an invalid entry is reported and ignored, never removed.
 
 mod editor;
-pub(crate) use editor::take_unknown;
-pub use editor::{ProfileEdit, profile_yaml};
+pub use editor::{ProfileEdit, profile_yaml, take_unknown};
 use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};

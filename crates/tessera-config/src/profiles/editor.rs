@@ -60,11 +60,12 @@ fn patch(target: &mut Value, fields: &Value, path: &str) -> Result<(), ProfileEr
     Ok(())
 }
 
-/// Takes the fields that no profile has out of `entry`, each with the path to it. An entry with one
-/// of them is never in force, and the page cannot show it, so a saved entry must not hold it: the
-/// store writes it as a comment.
-pub(crate) fn take_unknown(entry: &mut Value) -> Vec<(String, Value)> {
-    const MAPS: [(&[&str], &[&str]); 6] = [
+/// Takes the fields that keep `entry` from being a profile out of it, each inside the maps that
+/// hold it. An entry with one of them is never in force, and the page cannot show it, so a saved
+/// entry must not hold it: the store writes it as a comment.
+#[must_use]
+pub fn take_unknown(entry: &mut Value) -> Vec<Value> {
+    const MAPS: [(&[&str], &[&str]); 4] = [
         (&[], &["name", "priority", "when", "set"]),
         (&["when"], &["outputs", "time", "focused-app", "network"]),
         (
@@ -76,8 +77,6 @@ pub(crate) fn take_unknown(entry: &mut Value) -> Vec<(String, Value)> {
                 "count-at-most",
             ],
         ),
-        (&["when", "time"], &["days", "from", "to"]),
-        (&["when", "focused-app"], &["field", "pattern"]),
         (&["when", "network"], &["ssid", "interface"]),
     ];
     let mut taken = Vec::new();
@@ -87,7 +86,12 @@ pub(crate) fn take_unknown(entry: &mut Value) -> Vec<(String, Value)> {
             map.retain(|key, value| {
                 let keeps = known(key);
                 if !keeps {
-                    taken.push(([path, &[key.as_str()]].concat().join("."), value.take()));
+                    let field = serde_json::json!({ (key.as_str()): value.take() });
+                    let held = path
+                        .iter()
+                        .rev()
+                        .fold(field, |inner, map| serde_json::json!({ (*map): inner }));
+                    taken.push(held);
                 }
                 keeps
             });
@@ -97,7 +101,26 @@ pub(crate) fn take_unknown(entry: &mut Value) -> Vec<(String, Value)> {
         keep(path, &|key| known.contains(&key));
     }
     keep(&["set"], &|key| OverlayKey::parse(key).is_ok());
+    if !taken.is_empty() {
+        drop_empty(entry, &["when", "outputs"]);
+        drop_empty(entry, &["when", "network"]);
+        drop_empty(entry, &["when"]);
+        drop_empty(entry, &["set"]);
+    }
     taken
+}
+
+/// Removes the map at `path` when it holds nothing.
+fn drop_empty(entry: &mut Value, path: &[&str]) {
+    let Some((last, above)) = path.split_last() else {
+        return;
+    };
+    if let Some(map) = above.iter().try_fold(entry, |v, key| v.get_mut(*key))
+        && map[*last].as_object().is_some_and(Map::is_empty)
+        && let Some(map) = map.as_object_mut()
+    {
+        map.remove(*last);
+    }
 }
 
 impl AppConfig {
@@ -173,7 +196,7 @@ impl AppConfig {
                 }
                 let entry = entries.get_mut(i).ok_or_else(invalid)?;
                 patch(entry, fields, "")?;
-                take_unknown(entry);
+                let _ = take_unknown(entry);
                 if !order.contains(&i) {
                     entry["priority"] = 0.into();
                     if index.is_none() {

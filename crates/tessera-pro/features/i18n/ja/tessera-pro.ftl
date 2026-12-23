@@ -339,6 +339,7 @@ ui-pe-layout = { $value } の配置
 ui-pe-gap = ウィンドウ間隔 (px)
 ui-pe-pad = 画面の余白 (px)
 ui-pe-kept = ファイルで手動設定済み
+ui-pe-unknown = Tessera はこれらの項目を認識できません。保存すると、ファイル内のコメントになります：
 ui-pe-preview = ファイルに保存する内容
 ui-pe-save = プロファイルを保存
 ui-pe-delete = プロファイルを削除

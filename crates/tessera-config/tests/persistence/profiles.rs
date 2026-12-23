@@ -520,7 +520,9 @@ profiles:
 profiles:
   # OFFICE
   - name: office # tail
-    future: [1, two]
+    future: # my plan
+      - 1
+      - two
     when:
       network: { ssid: x, bssid: aa }
     set:
@@ -539,12 +541,37 @@ profiles:
             c.set_profiles(&edit).unwrap();
         });
         let text = saved.text();
-        let above = "  # OFFICE\n  # future: [1,\"two\"]\n  # when.network.bssid: \"aa\"\n  \
-                     # set.window-margn-size: 4\n  - name: office # tail\n";
-        assert!(text.contains(above), "{text}");
-        let (read, _) = crate::support::TempConfig::with(&text).load();
-        let (profiles, errors) = read.profiles();
+        let load = |text: &str| crate::support::TempConfig::with(text).load().0;
+        let (profiles, errors) = load(&text).profiles();
         assert_eq!((profiles.len(), errors.len()), (2, 0), "{text}");
+        let (_, above) = text.split_once("  # OFFICE\n").expect("the own comment");
+        let (block, _) = above
+            .split_once("  - name: office # tail\n")
+            .expect("the comments stand above their profile");
+        // Without the comment signs each block is the whole field again.
+        let mut fields: Vec<String> = Vec::new();
+        for line in block.lines() {
+            let line = line.strip_prefix("  # ").expect("only comments");
+            if line.starts_with([' ', '-']) {
+                let field = fields.last_mut().expect("a field");
+                *field = format!("{field}\n    {line}");
+            } else {
+                fields.push(format!("profiles:\n  - {line}"));
+            }
+        }
+        let fields: Vec<_> = fields
+            .iter()
+            .flat_map(|field| load(field).profile_entries())
+            .collect();
+        assert_eq!(
+            fields,
+            [
+                json!({"future": [1, "two"]}),
+                json!({"when": {"network": {"bssid": "aa"}}}),
+                json!({"set": {"window-margn-size": 4}}),
+            ],
+            "{text}"
+        );
     }
     /// A list on one line has no place for the comment.
     #[test]

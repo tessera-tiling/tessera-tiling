@@ -31,8 +31,8 @@ pub(super) fn align(existing: &str, held: &Entries, wanted: &Entries) -> (String
     (text, held)
 }
 
-/// The fields that no profile has and that `wanted` leaves out, each as a comment line with the
-/// position of its profile. A person wrote them, perhaps with a typing error, so none may vanish.
+/// The fields that no profile has and that `wanted` leaves out, as comment lines with the position
+/// of their profile. A person wrote them, perhaps with a typing error, so none may vanish.
 pub(super) fn dropped_fields(held: &Entries, wanted: &Entries) -> Vec<(usize, String)> {
     let (Some(RawValue::Sequence(held)), Some(RawValue::Sequence(wanted))) = (
         held.get(crate::PROFILES_KEY),
@@ -45,7 +45,7 @@ pub(super) fn dropped_fields(held: &Entries, wanted: &Entries) -> Vec<(usize, St
     }
     let unknown = |entry: &RawValue| {
         serde_json::to_value(entry)
-            .map(|mut entry| crate::profiles::take_unknown(&mut entry))
+            .map(|mut entry| crate::take_unknown(&mut entry))
             .unwrap_or_default()
     };
     let mut dropped = Vec::new();
@@ -55,7 +55,10 @@ pub(super) fn dropped_fields(held: &Entries, wanted: &Entries) -> Vec<(usize, St
             let gone = unknown(have)
                 .into_iter()
                 .filter(|field| !kept.contains(field));
-            dropped.extend(gone.map(|(path, value)| (at, format!("# {path}: {value}"))));
+            for field in gone {
+                let lines = crate::profile_yaml(&field);
+                dropped.extend(lines.lines().map(|line| (at, format!("# {line}"))));
+            }
         }
     }
     dropped
