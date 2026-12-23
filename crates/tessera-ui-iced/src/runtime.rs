@@ -479,6 +479,9 @@ impl PreferencesHost for IcedRuntime {
                         {
                             host.resized(width, height);
                         }
+                        shell::PaneEvent::Resized(key, width, _) if key == DIALOG_PANE => {
+                            host.dialog_resized(width);
+                        }
                         shell::PaneEvent::Resized(..) => {}
                     }
                 }

@@ -7,14 +7,14 @@
 
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::pages::dialogs::{CLOSE_KEY, FOOTER_KEY};
-use tessera_ui::toolkit::component::{HeadingLevel, NodeKind, Tree, TreeNode};
+use tessera_ui::toolkit::component::{HeadingLevel, Level, NodeKind, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::Surface;
 use tessera_ui::toolkit::layout::{
     self, Align, Axis, Direction, LayoutSpec, Size, SizeRule, TranslationTable as _, Viewport,
     child_form, container_hints,
 };
-use tessera_ui::toolkit::names::Spacing;
+use tessera_ui::toolkit::names::{Color, Spacing};
 use tessera_ui::toolkit::realize::Realizer;
 use tessera_ui_tables::iced::IcedTable;
 
@@ -37,10 +37,13 @@ pub(crate) type Painted = (Vec<Item>, (u32, u32));
 
 /// The key of the line that leads a dialog: its title, then its close button.
 const HEAD_KEY: &str = "head";
+/// The key of the line of the buttons that answer a question.
+const ANSWERS_KEY: &str = "answers";
 
 /// `tree` with its title, the text of its root, on a line above its parts. The close button ends
-/// that line. The line and the parts keep the title gap the root declares.
-fn with_head(tree: &Tree) -> Tree {
+/// that line. The line and the parts keep the title gap the root declares. The other buttons of
+/// the root share a last line when the root says which end they keep to.
+fn with_lines(tree: &Tree, width: u32, localizer: &Localizer, drawn: &DrawnValues) -> Tree {
     let mut root = tree.root().clone();
     let Some(title) = root.text.clone() else {
         return tree.clone();
@@ -57,10 +60,10 @@ fn with_head(tree: &Tree) -> Tree {
             close.id = id.child(CLOSE_KEY);
             close
         });
+    let hints = container_hints(tree.root(), false, drawn);
     if let Some(first) = root.children.first_mut() {
-        let title_gap = container_hints(tree.root(), false, &DrawnValues::DEFAULT).title_gap;
         first.layout = LayoutSpec {
-            lead: child_form(&first.layout, false).lead.or(title_gap),
+            lead: child_form(&first.layout, false).lead.or(hints.title_gap),
             ..first.layout
         };
     }
@@ -81,6 +84,45 @@ fn with_head(tree: &Tree) -> Tree {
         .with_child(title)
         .with_children(close);
     root.children.insert(0, head);
+    if hints.buttons.is_some() {
+        let (answers, parts): (Vec<_>, Vec<_>) = root
+            .children
+            .into_iter()
+            .partition(|child| child.kind == NodeKind::Button);
+        root.children = parts;
+        let spacing = |gap: Option<Spacing>| gap.map_or(0, |name| IcedTable.spacing(name));
+        let room = width.saturating_sub(2 * spacing(root.layout.pad));
+        let widths: Vec<_> = answers
+            .iter()
+            .map(|node| crate::preferences::measure(node, room, localizer).width)
+            .collect();
+        // Each run gets the core's button alignment, including a short final line.
+        let lines = layout::flow_lines(
+            &widths,
+            room,
+            |i| spacing(child_form(&answers[i].layout, false).lead.or(hints.gap)),
+            |i| answers[i].layout.keeps_with_previous,
+        );
+        let mut answers = answers.into_iter();
+        for line in lines {
+            let id = root.id.keyed(ANSWERS_KEY, line.start.to_string());
+            let mut row: Vec<_> = answers.by_ref().take(line.len()).collect();
+            for answer in &mut row {
+                answer.id = answer.id.moved(&root.id, &id).expect("a child of the root");
+            }
+            root.children.push(
+                TreeNode::new(id, NodeKind::Group)
+                    .with_layout(LayoutSpec {
+                        axis: Axis::Horizontal,
+                        align: Align::Center,
+                        gap: hints.gap,
+                        buttons: hints.buttons,
+                        ..LayoutSpec::of(NodeKind::Group)
+                    })
+                    .with_children(row),
+            );
+        }
+    }
     Tree::new(root).unwrap_or_else(|_| tree.clone())
 }
 
@@ -92,18 +134,29 @@ pub(crate) fn paint_tree(
     tree: &Tree,
     drawn: &DrawnValues,
     localizer: &Localizer,
+    width: Option<u32>,
     most: u32,
 ) -> Painted {
-    let tree = &with_head(tree);
+    let width = width.unwrap_or(SIZE.0);
+    let tree = &with_lines(tree, width, localizer, drawn);
     let viewport = |height| Viewport {
-        size: Size {
-            width: SIZE.0,
-            height,
-        },
+        size: Size { width, height },
         compact: false,
     };
     let least = SIZE.1.min(most);
-    let measure = |node: &TreeNode, width| crate::preferences::measure(node, width, localizer);
+    let measure = |node: &TreeNode, width: u32| {
+        if node.kind == NodeKind::Button && node.id.key(ANSWERS_KEY).is_some() {
+            let pad = iced::widget::button::DEFAULT_PADDING;
+            let inline = (pad.left + pad.right) as u32;
+            let room = width.saturating_sub(inline).max(1);
+            let mut size = crate::preferences::measure(node, room, localizer);
+            size.width = size.width.min(width);
+            size.height += (pad.top + pad.bottom) as u32;
+            size
+        } else {
+            crate::preferences::measure(node, width, localizer)
+        }
+    };
     let frames = layout::solve(
         tree,
         &IcedTable,
@@ -143,9 +196,22 @@ pub(crate) fn paint_tree(
     );
     debug_assert!(realized.is_ok(), "the dialog realizes: {realized:?}");
     let mut items = surface_draw::plan(store, Surface::Preferences);
-    let close = root.child(HEAD_KEY).child(CLOSE_KEY);
-    if let Some(item) = items.iter_mut().find(|item| item.id == close) {
-        item.id = root.child(CLOSE_KEY);
+    for item in &mut items {
+        if !matches!(item.widget, surface_draw::Widget::Button(_)) {
+            continue;
+        }
+        let line = if let Some(key) = item.id.key(ANSWERS_KEY) {
+            item.style.wrap_answer = true;
+            if tree.root().level == Level::Failure && item.style.fill.is_some() {
+                item.style.fill = Some(Color::Danger);
+            }
+            root.keyed(ANSWERS_KEY, key)
+        } else {
+            root.child(HEAD_KEY)
+        };
+        if let Some(declared) = item.id.moved(&line, root) {
+            item.id = declared;
+        }
     }
-    (items, (SIZE.0, height))
+    (items, (width, height))
 }

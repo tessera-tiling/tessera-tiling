@@ -70,6 +70,8 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
             .clone()
             .filter(|_| matches!(node.kind, NodeKind::Choice | NodeKind::Search)),
         flat: node.look == Look::Borderless,
+        fill: node.prominent.then_some(Color::Accent),
+        wrap_answer: false,
         keycap: None,
     }
     .placed_in(node, above)

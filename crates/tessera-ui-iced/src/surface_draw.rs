@@ -155,6 +155,9 @@ pub(crate) struct Style {
     pub(crate) placeholder: Option<String>,
     /// A button with no frame of its own: a bare glyph or text.
     pub(crate) flat: bool,
+    /// What fills a prominent button: the accent, or the colour of a failure when it destroys.
+    pub(crate) fill: Option<Color>,
+    pub(crate) wrap_answer: bool,
     /// The key cap a key hint draws in.
     pub(crate) keycap: Option<tessera_ui::toolkit::drawn::KeycapValues>,
 }
@@ -398,10 +401,15 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             // A pill (tinted backdrop) is its own surface: the button adds no chrome over it.
             let pill = item.style.ink == Some(Color::OnSelection);
             let flat = item.style.flat;
+            let fill = item.style.fill;
             button(
                 words(label.as_str())
                     .size(BODY)
-                    .wrapping(iced::widget::text::Wrapping::None)
+                    .wrapping(if item.style.wrap_answer {
+                        iced::widget::text::Wrapping::WordOrGlyph
+                    } else {
+                        iced::widget::text::Wrapping::None
+                    })
                     .align_y(iced::alignment::Vertical::Center)
                     .height(Length::Fill),
             )
@@ -415,7 +423,11 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                 } else if flat {
                     button::text(theme, status)
                 } else {
-                    button::secondary(theme, status)
+                    match fill {
+                        Some(Color::Danger) => button::danger(theme, status),
+                        Some(_) => button::primary(theme, status),
+                        None => button::secondary(theme, status),
+                    }
                 }
             })
             .on_press_maybe(on.then_some(Msg(id, IcedInput::Press)))
