@@ -37,6 +37,8 @@ mod tick;
 mod working_set;
 use tick::TickState;
 use working_set::WorkingSetSurface;
+#[cfg(test)]
+pub(crate) use working_set::assert_card_cancel;
 
 /// The outcome of one poll, as the failure streak counts it.
 ///

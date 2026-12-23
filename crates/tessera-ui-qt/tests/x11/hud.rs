@@ -143,6 +143,20 @@ crate::support::qt_tests! {
             assert_eq!(actions.try_recv(), Ok(TrayAction::OpenPreferences), "{card}");
             assert_eq!(root.text_of("hud", "visible").as_deref(), Some("false"), "{card}");
         }
+        use tessera_ui::working_set::{Card, CardEvent};
+        let before = focus();
+        let progress = Card {
+            title: "Desk".into(), placed: 0, total: 1, lines: vec![],
+            action: Some("Cancel".into()), close: None, speak: true,
+        };
+        hud.show(&progress.tree());
+        support::settle();
+        assert_eq!(focus(), before);
+        let root = shim::top_window("hud").expect("session card");
+        assert!(root.invoke_text("clickButton", "Cancel", 0));
+        support::settle();
+        assert_eq!(actions.try_recv(), Ok(TrayAction::SessionCard(CardEvent::Cancel)));
+        assert_eq!(focus(), before);
         hud.destroy();
         assert!(in_use.set_bool("visible", false));
         support::settle();
