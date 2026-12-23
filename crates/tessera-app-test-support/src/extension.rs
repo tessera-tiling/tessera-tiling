@@ -132,3 +132,26 @@ impl LicensePort for FakeLicense {
         None
     }
 }
+
+/// An entry that fails the test if called without its feature.
+pub struct FakeTrayEntry;
+impl tessera_app::TrayContribution for FakeTrayEntry {
+    fn requires(&self) -> Feature {
+        Feature("fake-extension")
+    }
+    fn entries(
+        &self,
+        menu: &tessera_ui::toolkit::id::NodeId,
+        host: &dyn tessera_app::PageHost,
+    ) -> Vec<tessera_ui::toolkit::component::TreeNode> {
+        use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+        assert_eq!(host.gate(self.requires()), FeatureGate::Available);
+        vec![
+            TreeNode::new(menu.child("fake-extension-entry"), NodeKind::MenuItem).with_action(
+                tessera_ui::tray::TrayAction::OpenPage(
+                    tessera_ui::preferences::navigation::SectionId::About,
+                ),
+            ),
+        ]
+    }
+}

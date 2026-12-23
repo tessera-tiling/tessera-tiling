@@ -2,7 +2,7 @@
 //! The UI ports an extension fills: Preferences pages, tray entries and icons.
 //!
 //! The core build fills none of them. The composition root hands the contributions to
-//! [`crate::preferences::pages::page_set::PageSet`] and [`crate::toolkit::tray::tray_menu_with`];
+//! [`crate::preferences::pages::page_set::PageSet`] and [`crate::toolkit::tray::tray_menu`];
 //! a provider realizes what they declare with its native widgets, as it does for core surfaces.
 
 use std::rc::Rc;
@@ -12,9 +12,8 @@ use crate::preferences::navigation::SectionId;
 use crate::preferences::pages::driver::PreferencesPage;
 use crate::preferences::pages::rows::RowsError;
 use crate::preferences::{PreferencesChange, PreferencesModel};
-use crate::toolkit::component::TreeNode;
+
 use crate::toolkit::id::NodeId;
-use crate::tray::TrayMenuModel;
 
 /// A feature the core asks the licence port about, by the name the port knows it under.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -133,12 +132,6 @@ pub trait SectionContribution: Send + Sync {
         content: NodeId,
         snapshot: Rc<dyn Fn() -> PreferencesModel>,
     ) -> Result<Box<dyn PreferencesPage>, RowsError>;
-}
-
-/// Entries an extension adds to the tray menu, after the core entries that organize windows.
-pub trait TrayContribution {
-    /// The entries for the menu `menu`, built from `model`. Their ids sit under `menu`.
-    fn entries(&self, menu: &NodeId, model: &TrayMenuModel) -> Vec<TreeNode>;
 }
 
 /// One icon an extension ships, in the form each provider family loads.

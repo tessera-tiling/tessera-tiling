@@ -35,11 +35,11 @@ fn session(dir: &Path, sessions_dir: Option<PathBuf>, launcher: Rc<FakeLauncher>
         StartupEnv {
             sessions_dir,
             launcher,
-            extensions: tessera_app::Extensions::none().with_license(
-                tessera_app_test_support::extension::FakeLicense(tessera_app::uniform_state(
-                    tessera_ui::extension::FeatureGate::Locked,
+            extensions: tessera_app::Extensions::none()
+                .with_tray(tessera_app_test_support::extension::FakeTrayEntry)
+                .with_license(tessera_app_test_support::extension::FakeLicense(
+                    tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Locked),
                 )),
-            ),
             ..StartupEnv::hermetic()
         },
     )
@@ -287,7 +287,7 @@ fn without_a_sessions_folder_every_session_request_is_unsupported() {
 /// sessions page belongs to the extension that contributes it.
 #[test]
 fn a_saved_session_is_listed_and_restored_from_the_tray() {
-    use tessera_app::wiring::{Input, tray_model};
+    use tessera_app::wiring::Input;
     use tessera_ui::tray::TrayAction;
 
     let dir = tempfile::tempdir().unwrap();
@@ -302,13 +302,6 @@ fn a_saved_session_is_listed_and_restored_from_the_tray() {
     );
     assert_eq!(saved, json!({ "ok": true }));
 
-    let tray = tray_model(&session);
-    assert_eq!(
-        tray.window_sessions_access,
-        tessera_ui::extension::FeatureGate::Available
-    );
-    assert_eq!(tray.window_sessions, ["work"]);
-
     session
         .handle(Input::Tray(TrayAction::RestoreSession("work".into())))
         .result
@@ -320,12 +313,35 @@ fn a_saved_session_is_listed_and_restored_from_the_tray() {
     assert_eq!(read["report"]["name"], json!("work"));
 }
 
-/// Without a sessions folder the platform keeps no sessions: no tray submenu.
 #[test]
-fn without_a_sessions_folder_the_tray_offers_no_sessions() {
+fn a_contributed_tray_entry_sits_before_the_window_entries_only_while_granted() {
     use tessera_app::wiring::tray_model;
+    use tessera_ui::tray::TrayAction;
     let dir = tempfile::tempdir().unwrap();
     let mut session = session(dir.path(), None, Rc::default());
+    let free = tray_model(&session);
+    assert!(free.entries.is_empty() && free.profiles.is_none() && free.custom_layouts.is_empty());
     pro(&mut session);
-    assert!(tray_model(&session).window_sessions.is_empty());
+    let extended = tessera_ui::toolkit::tray::tray_menu(&tray_model(&session));
+    let menu = extended.root();
+    let keys: Vec<String> = menu
+        .children
+        .iter()
+        .map(|child| child.id.to_string())
+        .collect();
+    let entry = keys
+        .iter()
+        .position(|key| key.ends_with("fake-extension-entry"))
+        .expect("the entry is in the menu");
+    let windows = keys
+        .iter()
+        .position(|key| key.ends_with("separator-windows"))
+        .expect("the separator is in the menu");
+    assert_eq!(entry + 1, windows);
+    assert_eq!(
+        menu.children[entry].action,
+        Some(TrayAction::OpenPage(
+            tessera_ui::preferences::navigation::SectionId::About
+        ))
+    );
 }

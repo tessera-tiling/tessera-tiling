@@ -81,7 +81,8 @@ pub use extensions::{
     LicensePort, LicenseState, McpListenerFactory, McpListenerPort, McpUnavailable,
     NoContextProfiles, NoCustomLayouts, NoLicense, NoMcpListener, NoPages, ObservedContext,
     PageHost, PagePort, SessionLauncherFactory, SyncComputer, SyncConflict, SyncFacts,
-    SyncFolderFactory, WindowSessionFacts, source_hash, uniform_gate, uniform_state,
+    SyncFolderFactory, TrayContribution, WindowSessionFacts, source_hash, uniform_gate,
+    uniform_state,
 };
 pub use wiring::{OperationTraceSpec, StartupEnv, run_mode, run_mode_with_ui};
 

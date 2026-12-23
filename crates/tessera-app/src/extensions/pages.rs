@@ -200,3 +200,13 @@ impl PagePort for NoPages {
         Err(AppError::new(message_ids::COMMAND_UNAVAILABLE))
     }
 }
+
+/// A menu contribution evaluated only for a granted feature.
+pub trait TrayContribution {
+    fn requires(&self) -> super::Feature;
+    fn entries(
+        &self,
+        menu: &tessera_ui::toolkit::id::NodeId,
+        host: &dyn PageHost,
+    ) -> Vec<tessera_ui::toolkit::component::TreeNode>;
+}

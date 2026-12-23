@@ -5,9 +5,7 @@
 
 use std::rc::Rc;
 
-use tessera_ui::extension::{
-    ContributedIcon, IconBundle, SectionContribution, TrayContribution, contributed_change,
-};
+use tessera_ui::extension::{ContributedIcon, IconBundle, SectionContribution, contributed_change};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::{
     ContributedSection, NavGroup, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
@@ -18,7 +16,6 @@ use tessera_ui::preferences::pages::shell::headed;
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
 use tessera_ui::toolkit::component::{Level, Live, NodeKind, NodeState, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::tray::{TrayAction, TrayMenuModel};
 
 /// The row of the section the fake extension declares, in a group of its own.
 pub static FAKE_DESCRIPTOR: SectionDescriptor = SectionDescriptor {
@@ -66,9 +63,6 @@ static CLASHING_DESCRIPTOR: SectionDescriptor = SectionDescriptor {
 
 /// The key of the fake page's root, under the window's content.
 pub const FAKE_PAGE: &str = "fake-extension-page";
-
-/// The key of the fake tray entry, under the menu.
-pub const FAKE_TRAY_ENTRY: &str = "fake-extension-entry";
 
 /// The name of the fake extension's one icon, which its section shows.
 pub const FAKE_ICON: &str = "fake-extension-symbolic";
@@ -340,17 +334,5 @@ impl SectionContribution for FakeSection {
         snapshot: Rc<dyn Fn() -> PreferencesModel>,
     ) -> Result<Box<dyn PreferencesPage>, RowsError> {
         Ok(Box::new(FakePage::new(content, snapshot)))
-    }
-}
-
-/// Contributes one tray entry that opens [`FAKE_SECTION`].
-pub struct FakeTrayEntry;
-
-impl TrayContribution for FakeTrayEntry {
-    fn entries(&self, menu: &NodeId, _model: &TrayMenuModel) -> Vec<TreeNode> {
-        vec![
-            TreeNode::new(menu.child(FAKE_TRAY_ENTRY), NodeKind::MenuItem)
-                .with_action(TrayAction::OpenPage(FAKE_SECTION)),
-        ]
     }
 }

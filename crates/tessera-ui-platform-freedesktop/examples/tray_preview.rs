@@ -12,13 +12,13 @@ fn main() {
 
     use tessera_core::layout::LayoutId;
     use tessera_i18n::Localizer;
+    use tessera_ui::toolkit::component::{NodeKind, TextRef, TreeNode};
     use tessera_ui::toolkit::drawn::DrawnValues;
-    use tessera_ui::toolkit::tray::tray_menu_with;
+    use tessera_ui::toolkit::tray::tray_menu;
     use tessera_ui::tray::{
         TrayActionCallback, TrayLayoutPlace, TrayMenuModel, TrayProfiles, TrayProvider,
         TrayShortcut,
     };
-    use tessera_ui_test_support::test_support::extension::FakeTrayEntry;
 
     let done = std::env::var_os("TESSERA_PREVIEW_DONE").expect("TESSERA_PREVIEW_DONE is not set");
     let lang = std::env::var("TESSERA_LANG").unwrap_or_else(|_| "pt-BR".into());
@@ -30,7 +30,7 @@ fn main() {
     // 6.3 knob: TESSERA_PREVIEW_PRO=1 exposes the Pro-gated rows (Perfil +
     // Restaurar sessao) as Available, as a licensed session does.
     let pro = std::env::var("TESSERA_PREVIEW_PRO").as_deref() == Ok("1");
-    let model = TrayMenuModel::new(
+    let mut model = TrayMenuModel::new(
         true,
         selected,
         vec![
@@ -45,29 +45,31 @@ fn main() {
         name: Some("Trabalho".into()),
     }))
     .with_toggle_shortcut(TrayShortcut::parse("<Control><Alt><Shift>t"))
-    .with_window_sessions(
-        if pro {
-            tessera_ui::extension::FeatureGate::Available
-        } else {
-            tessera_ui::extension::FeatureGate::Unsupported
-        },
-        if pro { vec!["Sessao 1".into()] } else { vec![] },
-    )
     .with_profiles(if pro {
         Some(TrayProfiles {
             names: vec!["Pessoal".into()],
             manual: None,
-            locked: false,
         })
     } else {
         None
     });
+    if pro {
+        model.entries.push(
+            TreeNode::new(
+                tessera_ui::toolkit::tray::tray_menu_id().child("restore-session"),
+                NodeKind::MenuItem,
+            )
+            .with_text(TextRef::verbatim("Sessao 1"))
+            .with_action(tessera_ui::tray::TrayAction::RestoreSession(
+                "Sessao 1".into(),
+            )),
+        );
+    }
     let ignore: TrayActionCallback = Arc::new(|_| {});
     let handle = tessera_ui_platform_freedesktop::sni_tray_provider(&DrawnValues::DEFAULT)
         .spawn(
             model.icon(),
-            // The extension entries come from the fake extension, after the core ones.
-            &tray_menu_with(&model, &[std::rc::Rc::new(FakeTrayEntry)]),
+            &tray_menu(&model),
             &DrawnValues::DEFAULT,
             Arc::new(Localizer::with_locale(&lang)),
             ignore,

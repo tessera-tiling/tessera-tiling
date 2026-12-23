@@ -6,7 +6,7 @@ use super::*;
 use crate::wiring::session_helpers::session_with_config;
 
 #[test]
-fn the_tray_offers_the_profiles_where_they_are_offered_and_locks_them_without_pro() {
+fn the_tray_offers_the_profiles_where_they_are_offered_and_hides_them_without_pro() {
     use tessera_ui::tray::TrayProfiles;
 
     let (_dir, mut session) = session_with_config(
@@ -20,18 +20,12 @@ fn the_tray_offers_the_profiles_where_they_are_offered_and_locks_them_without_pr
         Some(TrayProfiles {
             names: vec!["docked".to_owned()],
             manual: None,
-            locked: false,
         })
     );
     session.with_feature_access(crate::extensions::uniform_state(
         tessera_ui::extension::FeatureGate::Locked,
     ));
-    assert_eq!(
-        tray_model(&session)
-            .profiles
-            .map(|profiles| profiles.locked),
-        Some(true)
-    );
+    assert_eq!(tray_model(&session).profiles, None);
     session.with_feature_access(crate::extensions::uniform_state(
         tessera_ui::extension::FeatureGate::Unsupported,
     ));

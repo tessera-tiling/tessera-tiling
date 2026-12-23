@@ -77,7 +77,6 @@ mod native {
                 Some(tessera_ui::tray::TrayProfiles {
                     names: vec!["docked".to_owned()],
                     manual: None,
-                    locked: false,
                 }),
             ),
         );

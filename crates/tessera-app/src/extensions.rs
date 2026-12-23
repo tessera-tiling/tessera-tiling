@@ -19,9 +19,7 @@ use tessera_core::{
     commands::{Applied, apply_command},
 };
 use tessera_ui::Platform;
-use tessera_ui::extension::{
-    FeatureGate, IconBundle, SectionContribution, TrayContribution, register_icons,
-};
+use tessera_ui::extension::{FeatureGate, IconBundle, SectionContribution, register_icons};
 use tessera_ui::preferences::McpToolRow;
 use tessera_ui::preferences::navigation::{SectionDescriptor, register_sections};
 
@@ -42,7 +40,8 @@ pub use custom_layouts::{
 pub use context_profiles::{ContextProfilePort, NoContextProfiles, ObservedContext};
 pub use mcp_listener::{McpListenerPort, McpUnavailable, NoMcpListener};
 pub use pages::{
-    NoPages, PageHost, PagePort, SyncComputer, SyncConflict, SyncFacts, WindowSessionFacts,
+    NoPages, PageHost, PagePort, SyncComputer, SyncConflict, SyncFacts, TrayContribution,
+    WindowSessionFacts,
 };
 
 /// Makes the custom-layout engine of one session.
@@ -173,6 +172,18 @@ pub struct NoLicense;
 impl LicensePort for NoLicense {
     fn access(&self, _platform: Option<Platform>) -> Result<LicenseState, AppError> {
         Ok(uniform_state(tessera_ui::extension::FeatureGate::Locked))
+    }
+
+    fn granted(&self, access: &LicenseState) -> FeatureSet {
+        [
+            Feature::CUSTOM_LAYOUTS,
+            Feature::CONTEXT_PROFILES,
+            Feature::WINDOW_SESSIONS,
+            Feature::CONFIG_SYNC,
+        ]
+        .into_iter()
+        .filter(|feature| self.gate(access, *feature) == FeatureGate::Available)
+        .collect()
     }
 
     fn gate(&self, access: &LicenseState, _feature: Feature) -> FeatureGate {
