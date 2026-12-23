@@ -351,7 +351,19 @@ fn unsaved_faults(
     if bench.shown(&step.0) != *wanted {
         fault(Fault::NotKept);
     }
-    if controls(&bench) != controls(saved) {
+    let mut offered = controls(saved);
+    if step.0.key("row") == Some(ControlId::UiStyle.id()) {
+        // A restart takes the look from the file, so the page offers it only for a saved look.
+        offered.retain(|id| id.key("row") != Some(ControlId::UiStyleRelaunch.id()));
+    }
+    let kept = controls(&bench);
+    if kept != offered {
+        eprintln!(
+            "{}: missing {:?}, not expected {:?}",
+            step.0,
+            offered.difference(&kept).collect::<Vec<_>>(),
+            kept.difference(&offered).collect::<Vec<_>>()
+        );
         fault(Fault::DependentsBehind);
     }
 }
