@@ -539,3 +539,61 @@ fn the_undo_of_a_custom_layout_keeps_the_count_the_user_set() {
     );
     assert_eq!(after.options.main_pane_count, 3);
 }
+
+#[test]
+fn first_question_undo_of_a_layout_never_votes_on_tiling() {
+    use tessera_app::wiring::{App, StartupEnv, SystemClock};
+    use tessera_app_test_support::harness::Factory;
+    let (mut fx, mut ops) = pointer_on_b();
+    let marker = fx.config.with_file_name("welcome-pending");
+    std::fs::write(&marker, "").unwrap();
+    let factory = Box::leak(Box::new(Factory(fx.shared.clone())));
+    fx.session = App::load_with_registry_and_env(
+        fx.config.clone(),
+        "en",
+        &tessera_backend::BackendRegistry::new().register(factory),
+        Box::new(SystemClock),
+        StartupEnv {
+            first_question: true,
+            ..StartupEnv::hermetic()
+        },
+    )
+    .unwrap()
+    .0;
+    fx.session.handle(Input::Start).result.unwrap();
+    fx.shared.take();
+    let _answer = submit(
+        &mut fx,
+        &mut ops,
+        mutate(Command::SelectLayout(LayoutId::Grid)),
+    );
+    assert!(fx.session.welcome().is_some());
+    let before = std::fs::read(&fx.config).unwrap();
+    ops.undo_last_arrangement(&mut fx.session);
+    assert_eq!(std::fs::read(&fx.config).unwrap(), before);
+    assert_eq!(std::fs::read(&marker).unwrap(), Vec::<u8>::new());
+    assert!(fx.session.welcome().is_some());
+    assert!(fx.session.config().tiling_enabled);
+    assert!(marker.is_file());
+    let log = fx.shared.take();
+    assert!(
+        !log.iter()
+            .any(|s| s.starts_with("geometry:") || s.starts_with("minimize:")),
+        "{log:?}"
+    );
+    assert!(!fx.session.state().policy.tiling_enabled);
+}
+
+#[test]
+fn first_question_undo_skips_a_switch_already_restored() {
+    let (fx, _) = pointer_on_b();
+    let mut state = fx.session.state().clone();
+    state.update_policy(|policy| policy.tiling_enabled = false);
+    let snapshot = tessera_control::ArrangementSnapshot {
+        tiling_enabled: Some(false),
+        ..Default::default()
+    };
+    assert!(snapshot.commands(&state).is_empty());
+    state.update_policy(|policy| policy.tiling_enabled = true);
+    assert_eq!(snapshot.commands(&state), vec![Command::DisableTiling]);
+}

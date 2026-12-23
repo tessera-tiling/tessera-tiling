@@ -9,6 +9,8 @@
 /// One kind of change in the session an open Preferences window may show.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SessionChange {
+    /// A startup fault changed or was corrected.
+    Configuration,
     /// A monitor was plugged in or out or renamed: the monitor lists and the monitor move
     /// offer are stale.
     Outputs,
@@ -22,12 +24,18 @@ pub enum SessionChange {
 }
 
 impl SessionChange {
-    const ALL: [Self; 4] = [Self::Outputs, Self::Windows, Self::Values, Self::Geometry];
+    const ALL: [Self; 5] = [
+        Self::Configuration,
+        Self::Outputs,
+        Self::Windows,
+        Self::Values,
+        Self::Geometry,
+    ];
 
     /// What the open window does about this change alone.
     const fn refresh(self) -> PreferencesRefresh {
         match self {
-            Self::Outputs => PreferencesRefresh::Rebuild,
+            Self::Configuration | Self::Outputs => PreferencesRefresh::Rebuild,
             Self::Windows | Self::Values | Self::Geometry => PreferencesRefresh::Reread,
         }
     }
@@ -38,6 +46,7 @@ impl SessionChange {
             Self::Windows => 1 << 1,
             Self::Values => 1 << 2,
             Self::Geometry => 1 << 3,
+            Self::Configuration => 1 << 4,
         }
     }
 }

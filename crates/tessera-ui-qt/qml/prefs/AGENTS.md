@@ -14,6 +14,7 @@ Window chrome pieces of `PreferencesWindow.qml`.
 | `CompactBand.qml` | Section selector of the compact window |
 | `PanelButtons.qml` | Row that opens or leaves the section panel |
 | `ShortcutsHeader.qml` | Filter field of the Shortcuts page |
+| `FailureBand.qml` | One failure of the window: the stop, the broken file or the failed save |
 | `StyleRestart.qml` | Notice and restart offer for a changed look |
 
 ## For AI Agents

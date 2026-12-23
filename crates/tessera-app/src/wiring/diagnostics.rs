@@ -210,7 +210,7 @@ impl Diagnostics {
         self.assignment_warnings.extend(warnings);
     }
 
-    /// The assignment rules that named a workspace the session does not have.
+    /// The assignment rules that named a workspace the window cannot go to.
     pub fn assignment_warnings(&self) -> &[WorkspaceWarning] {
         &self.assignment_warnings
     }
@@ -219,7 +219,8 @@ impl Diagnostics {
     /// so the list never names more windows than are open.
     pub fn retain_assignment_warnings(&mut self, mut keep: impl FnMut(WindowId) -> bool) {
         self.assignment_warnings.retain(|warning| match *warning {
-            WorkspaceWarning::AssignmentOutOfRange { window, .. } => keep(window),
+            WorkspaceWarning::AssignmentOutOfRange { window, .. }
+            | WorkspaceWarning::AssignmentWithoutWorkspaces { window } => keep(window),
             WorkspaceWarning::LayoutIndexOutOfRange { .. } => true,
         });
     }

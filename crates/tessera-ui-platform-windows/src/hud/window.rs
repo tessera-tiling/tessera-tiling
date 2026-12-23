@@ -201,6 +201,15 @@ fn card_window(title: &str) -> Option<windows::Win32::Foundation::HWND> {
     search.found
 }
 
+/// The corner in device pixels and the frame in 96-dpi lengths of a toolkit window that `fit`
+/// places on the work `area` the root hands over. `None` when no monitor holds the area.
+pub fn window_within(
+    area: Rect,
+    fit: impl FnOnce(Rect) -> Option<Rect>,
+) -> Option<(tessera_core::geometry::Point, Rect)> {
+    pick_stage(area)?.window(fit)
+}
+
 /// The monitor stage of the work `area`.
 fn pick_stage(work_area: Rect) -> Option<Stage> {
     let mut monitors: Vec<Monitor> = Vec::new();

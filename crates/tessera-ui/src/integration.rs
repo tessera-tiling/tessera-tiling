@@ -23,12 +23,59 @@ use tessera_i18n::Localizer;
 /// The localized labels of an integration row, supplied by its provider.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct IntegrationKind {
+    script: bool,
     title_id: tessera_i18n::Message,
     description_id: tessera_i18n::Message,
     group_title_id: tessera_i18n::Message,
 }
 
+pub(crate) struct IntegrationTexts {
+    pub missing: tessera_i18n::Message,
+    pub old: tessera_i18n::Message,
+    pub off: tessera_i18n::Message,
+    pub waiting: tessera_i18n::Message,
+    pub install_title: tessera_i18n::Message,
+    pub install: tessera_i18n::Message,
+    pub remove_title: tessera_i18n::Message,
+    pub remove: tessera_i18n::Message,
+    pub not_enabled: tessera_i18n::Message,
+    pub removed: tessera_i18n::Message,
+    pub removed_warning: tessera_i18n::Message,
+}
 impl IntegrationKind {
+    pub(crate) const fn texts(self) -> IntegrationTexts {
+        use tessera_i18n::ids as m;
+        if self.script {
+            IntegrationTexts {
+                missing: m::UI_INTEGRATION_SCRIPT_MISSING,
+                old: m::UI_INTEGRATION_SCRIPT_OLD,
+                off: m::UI_INTEGRATION_SCRIPT_OFF,
+                waiting: m::UI_INTEGRATION_SCRIPT_WAITING,
+                install_title: m::UI_INTEGRATION_SCRIPT_QUESTION_INSTALL,
+                install: m::UI_INTEGRATION_SCRIPT_CONSENT_INSTALL,
+                remove_title: m::UI_INTEGRATION_SCRIPT_QUESTION_REMOVE,
+                remove: m::UI_INTEGRATION_SCRIPT_CONSENT_REMOVE,
+                not_enabled: m::UI_INTEGRATION_SCRIPT_RESULT_UNENABLED,
+                removed: m::UI_INTEGRATION_SCRIPT_RESULT_REMOVED,
+                removed_warning: m::UI_INTEGRATION_SCRIPT_RESULT_REMOVED_WARNING,
+            }
+        } else {
+            IntegrationTexts {
+                missing: tessera_i18n::ids::UI_INTEGRATION_SHELL_MISSING,
+                old: tessera_i18n::ids::UI_INTEGRATION_SHELL_OLD,
+                off: tessera_i18n::ids::UI_INTEGRATION_SHELL_OFF,
+                waiting: tessera_i18n::ids::UI_INTEGRATION_SHELL_WAITING,
+                install_title: m::UI_INTEGRATION_SHELL_QUESTION_INSTALL,
+                install: tessera_i18n::ids::UI_INTEGRATION_CONSENT_INSTALL,
+                remove_title: m::UI_INTEGRATION_SHELL_QUESTION_REMOVE,
+                remove: m::UI_INTEGRATION_CONSENT_REMOVE,
+                not_enabled: m::UI_INTEGRATION_RESULT_INSTALLED_UNENABLED,
+                removed: m::UI_INTEGRATION_RESULT_REMOVED,
+                removed_warning: m::UI_INTEGRATION_RESULT_REMOVED_WARNING,
+            }
+        }
+    }
+
     /// The catalog ids the provider uses to label an integration.
     pub const fn new(
         title_id: tessera_i18n::Message,
@@ -36,9 +83,20 @@ impl IntegrationKind {
         group_title_id: tessera_i18n::Message,
     ) -> Self {
         Self {
+            script: false,
             title_id,
             description_id,
             group_title_id,
+        }
+    }
+
+    pub const fn script() -> Self {
+        use tessera_i18n::ids as m;
+        Self {
+            script: true,
+            title_id: m::UI_INTEGRATION_SCRIPT_TITLE,
+            description_id: m::UI_INTEGRATION_SCRIPT_DESCRIPTION,
+            group_title_id: m::UI_SECTION_INTEGRATION,
         }
     }
 
@@ -66,6 +124,7 @@ pub enum IntegrationState {
     /// The files match this build, but the integration is not connected yet: the shell
     /// only loads a new extension at the next login.
     Installed,
+    Waiting,
     /// The installed files differ from this build's copy.
     Outdated,
     /// The installed files cannot be read; the string is the system cause.
@@ -79,8 +138,8 @@ impl IntegrationState {
     pub const fn actions(&self) -> &'static [IntegrationAction] {
         match self {
             Self::Absent => &[IntegrationAction::Install],
-            Self::Installed | Self::Connected => &[IntegrationAction::Remove],
-            Self::Outdated | Self::Unreadable(_) => {
+            Self::Waiting | Self::Connected => &[IntegrationAction::Remove],
+            Self::Installed | Self::Outdated | Self::Unreadable(_) => {
                 &[IntegrationAction::Install, IntegrationAction::Remove]
             }
         }
@@ -90,7 +149,7 @@ impl IntegrationState {
     pub const fn message_id(&self) -> tessera_i18n::Message {
         match self {
             Self::Absent => tessera_i18n::ids::UI_INTEGRATION_STATE_ABSENT,
-            Self::Installed => tessera_i18n::ids::UI_INTEGRATION_STATE_INSTALLED,
+            Self::Waiting | Self::Installed => tessera_i18n::ids::UI_INTEGRATION_STATE_INSTALLED,
             Self::Outdated => tessera_i18n::ids::UI_INTEGRATION_STATE_OUTDATED,
             Self::Unreadable(_) => tessera_i18n::ids::UI_INTEGRATION_STATE_UNREADABLE,
             Self::Connected => tessera_i18n::ids::UI_INTEGRATION_STATE_CONNECTED,
@@ -108,6 +167,15 @@ pub struct IntegrationStatus {
 }
 
 impl IntegrationStatus {
+    pub const fn reason(&self) -> tessera_i18n::Message {
+        match self.state {
+            IntegrationState::Absent | IntegrationState::Unreadable(_) => self.kind.texts().missing,
+            IntegrationState::Outdated => self.kind.texts().old,
+            IntegrationState::Installed => self.kind.texts().off,
+            IntegrationState::Waiting | IntegrationState::Connected => self.kind.texts().waiting,
+        }
+    }
+
     /// The state a window shows while the controller that owns the integration cannot be
     /// reached: nothing is claimed about the files.
     pub fn unreachable() -> Self {
@@ -160,8 +228,8 @@ pub(crate) mod wire {
     }
 
     /// The provider of a decoded handle nobody bound: it knows its state and changes nothing.
-    struct Detached {
-        status: IntegrationStatus,
+    pub(crate) struct Detached {
+        pub(crate) status: IntegrationStatus,
     }
 
     impl IntegrationProvider for Detached {
@@ -289,9 +357,12 @@ impl IntegrationFlow {
 /// What a change did.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum IntegrationOutcome {
-    /// The files are in place; the shell loads them at the next login. `enable_failure`
-    /// is the system's reason when asking the shell to enable them failed.
-    Installed { enable_failure: Option<String> },
+    /// Activation succeeded in this session.
+    Enabled,
+    /// The next login loads the installed files.
+    NextLogin,
+    /// Files were installed but the desktop refused activation.
+    NotEnabled(String),
     /// The files are gone; `cleanup_failures` are the shell steps that did not complete.
     Removed { cleanup_failures: Vec<String> },
 }
@@ -458,25 +529,6 @@ impl PartialEq for IntegrationHandle {
     }
 }
 
-/// One offered change, worded.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ActionPresentation {
-    pub action: IntegrationAction,
-    /// The stable anchor of the button.
-    pub anchor: &'static str,
-    pub label: String,
-}
-
-/// The row of one integration in the active language.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct IntegrationPresentation {
-    pub group_title: String,
-    pub title: String,
-    pub description: String,
-    pub state: String,
-    pub actions: Vec<ActionPresentation>,
-}
-
 /// The anchor of the group, the install button and the remove button.
 pub const ANCHOR_GROUP: &str = "debug.integration";
 pub const ANCHOR_INSTALL: &str = "debug.integration-install";
@@ -492,6 +544,9 @@ pub const fn action_label_id(
         (IntegrationAction::Install, IntegrationState::Outdated) => {
             tessera_i18n::ids::UI_INTEGRATION_ACTION_UPDATE
         }
+        (IntegrationAction::Install, IntegrationState::Installed) => {
+            tessera_i18n::ids::UI_INTEGRATION_ACTION_ENABLE
+        }
         (IntegrationAction::Install, _) => tessera_i18n::ids::UI_INTEGRATION_ACTION_INSTALL,
         (IntegrationAction::Remove, _) => tessera_i18n::ids::UI_INTEGRATION_ACTION_REMOVE,
     }
@@ -505,88 +560,25 @@ pub const fn action_anchor(action: IntegrationAction) -> &'static str {
     }
 }
 
-fn location_pairs(status: &IntegrationStatus) -> Vec<(&'static str, String)> {
-    let mut pairs = vec![("path", status.location.clone())];
-    if let IntegrationState::Unreadable(detail) = &status.state {
-        pairs.push(("detail", detail.clone()));
-    }
-    pairs
-}
-
-/// Words the row of `status`.
-pub fn present(status: &IntegrationStatus, localizer: &Localizer) -> IntegrationPresentation {
-    IntegrationPresentation {
-        group_title: localizer.text(status.kind.group_title_id().as_str()),
-        title: localizer.text(status.kind.title_id().as_str()),
-        description: localizer.text(status.kind.description_id().as_str()),
-        state: localizer
-            .text_with_pairs(status.state.message_id().as_str(), &location_pairs(status)),
-        actions: status
-            .state
-            .actions()
-            .iter()
-            .map(|&action| ActionPresentation {
-                action,
-                anchor: action_anchor(action),
-                label: localizer.text(action_label_id(action, &status.state).as_str()),
-            })
-            .collect(),
-    }
-}
-
-/// The consent prompt of one change.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ConsentPrompt {
-    pub title: String,
-    pub body: String,
-    pub confirm: String,
-    pub cancel: String,
-}
-
-/// Words the prompt that asks before `action` changes anything.
-pub fn consent_prompt(
-    action: IntegrationAction,
-    status: &IntegrationStatus,
+/// The sentence that reports a finished change of an integration of `kind`, including the
+/// log-out-and-in advice the shell needs before it loads or unloads the extension.
+pub fn outcome_text(
+    kind: IntegrationKind,
+    outcome: &IntegrationOutcome,
     localizer: &Localizer,
-) -> ConsentPrompt {
-    let (title, body, confirm) = match action {
-        IntegrationAction::Install => (
-            action_label_id(action, &status.state),
-            tessera_i18n::ids::UI_INTEGRATION_CONSENT_INSTALL,
-            tessera_i18n::ids::UI_INTEGRATION_CONFIRM_INSTALL,
-        ),
-        IntegrationAction::Remove => (
-            tessera_i18n::ids::UI_INTEGRATION_ACTION_REMOVE,
-            tessera_i18n::ids::UI_INTEGRATION_CONSENT_REMOVE,
-            tessera_i18n::ids::UI_INTEGRATION_CONFIRM_REMOVE,
-        ),
-    };
-    ConsentPrompt {
-        title: localizer.text(title.as_str()),
-        body: localizer.text_with_pairs(body.as_str(), &location_pairs(status)),
-        confirm: localizer.text(confirm.as_str()),
-        cancel: localizer.text("ui-integration-cancel"),
-    }
-}
-
-/// The sentence that reports a finished change, including the log-out-and-in advice
-/// the shell needs before it loads or unloads the extension.
-pub fn outcome_text(outcome: &IntegrationOutcome, localizer: &Localizer) -> String {
+) -> String {
     match outcome {
-        IntegrationOutcome::Installed {
-            enable_failure: None,
-        } => localizer.text("ui-integration-result-installed"),
-        IntegrationOutcome::Installed {
-            enable_failure: Some(detail),
-        } => localizer.text_with_pairs(
-            tessera_i18n::ids::UI_INTEGRATION_RESULT_INSTALLED_UNENABLED.as_str(),
+        IntegrationOutcome::Enabled => localizer.text("ui-integration-result-on"),
+        IntegrationOutcome::NextLogin => localizer.text("ui-integration-result-installed"),
+        IntegrationOutcome::NotEnabled(detail) => localizer.text_with_pairs(
+            kind.texts().not_enabled.as_str(),
             &[("detail", detail.clone())],
         ),
         IntegrationOutcome::Removed { cleanup_failures } if cleanup_failures.is_empty() => {
-            localizer.text("ui-integration-result-removed")
+            kind.texts().removed.text(localizer)
         }
         IntegrationOutcome::Removed { cleanup_failures } => localizer.text_with_pairs(
-            tessera_i18n::ids::UI_INTEGRATION_RESULT_REMOVED_WARNING.as_str(),
+            kind.texts().removed_warning.as_str(),
             &[("detail", cleanup_failures.join("; "))],
         ),
     }

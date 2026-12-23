@@ -139,8 +139,9 @@ impl App {
 
     /// Sets the user's explicit choice, or clears it with `None`, and follows
     /// it at once. The choice wins until it is cleared. Refused without
-    /// access to context profiles.
+    /// access to context profiles, and while the file that names them is broken.
     pub(crate) fn use_profile(&mut self, name: Option<&str>) -> Result<(), ProfileChoiceError> {
+        self.store.refuse_while_broken()?;
         self.require(Feature::CONTEXT_PROFILES)?;
         let manual = name.map(ProfileName::parse).transpose()?;
         if let Some(name) = &manual {

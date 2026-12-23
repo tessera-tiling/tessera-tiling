@@ -285,7 +285,7 @@ fn realized_inventory(realizer: &Realizer<AppKitFactory>, tree: &Tree) -> crate:
     let peers = realizer.factory().peers();
     let window = peers
         .iter()
-        .find(|record| record.id == shell_window_id())
+        .find(|record| record.id == tree.root().id)
         .and_then(|record| record.object.as_ref())
         .and_then(|object| object.downcast_ref::<NSWindow>().map(Retained::from))
         .expect("the preferences window");

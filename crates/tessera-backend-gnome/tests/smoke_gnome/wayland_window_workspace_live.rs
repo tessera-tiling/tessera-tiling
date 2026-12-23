@@ -17,6 +17,7 @@ use tessera_backend_gnome::doubles::transport::submitted;
 
 use crate::test_env;
 use tessera_backend_gnome::doubles::gnome_live;
+use tessera_backend_gnome::doubles::gnome_pointer::Pointer;
 
 use gnome_live::{Client, applied, connect, socket, wait_for, window_titled};
 
@@ -36,6 +37,7 @@ fn a_window_moves_to_another_workspace_and_back_confirmed_by_the_shell() {
     );
 
     let dir = tempfile::tempdir().unwrap();
+    Pointer::on_the_first_monitor(dir.path());
     let _window = Client::spawn(&[], dir.path(), "tessera-move-live");
     let window = window_titled(&mut client, "tessera-move-live");
 

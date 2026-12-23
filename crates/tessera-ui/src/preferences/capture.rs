@@ -535,3 +535,26 @@ fn keep_shortcut(model: &mut PreferencesModel, command: &str, accelerator: &str)
 pub(super) fn group_index(group: u8) -> Option<usize> {
     group.checked_sub(1).map(usize::from)
 }
+
+fn broken_configuration(model: &mut PreferencesModel) {
+    model.tiling_enabled = false;
+    model.configuration_fault = Some(super::ConfigurationFault {
+        title: "The configuration file has an error on line 14".into(),
+        code: Some("14  window-margin-size: 8px".into()),
+        reason: "Use a whole number without a unit.".into(),
+    });
+}
+
+/// Reference session without an answering integration. Its provider can never write files.
+pub fn missing_integration(model: &mut PreferencesModel) {
+    model.debug.backend = Some(crate::preferences::BackendFacts::default());
+    model.debug.integration = Some(crate::IntegrationHandle::new(std::sync::Arc::new(
+        crate::integration::wire::Detached {
+            status: crate::IntegrationStatus {
+                kind: crate::IntegrationKind::script(),
+                state: crate::IntegrationState::Absent,
+                location: "~/.local/share/kwin/scripts/tessera-kwin-wayland".into(),
+            },
+        },
+    )));
+}

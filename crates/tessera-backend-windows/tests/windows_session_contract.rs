@@ -849,6 +849,28 @@ fn a_desktop_has_the_same_id_after_a_restart_whatever_desktop_is_in_front() {
     assert_eq!(first[&guids[1].to_string()], on_second);
 }
 
+/// The file is read only after the desktops were counted: its numbers take their place.
+#[test]
+fn numbers_restored_after_the_first_inventory_replace_the_counted_ones() {
+    let guids = [DesktopGuid::new([1; 16]), DesktopGuid::new([2; 16])];
+    let (client, _clock, session) = setup_test_session();
+    client.insert_window(window(1, Some(guids[0])));
+    client.set_foreground(Some(Hwnd::new(1)));
+    *client.cloaked_desktops.lock().unwrap() = vec![guids[1]];
+    let read = || {
+        let snapshot = session.snapshot().expect("snapshot");
+        let keys = snapshot.workspace_keys.into_iter();
+        let ids: Vec<_> = keys.zip(snapshot.workspaces).collect();
+        (ids, snapshot.workspace)
+    };
+    let [a, b] = guids.map(|guid| guid.to_string());
+    let [one, two] = [1, 2].map(WorkspaceId::new);
+    assert_eq!(read(), (vec![(a.clone(), one), (b.clone(), two)], one));
+    let stored = [(a.clone(), two), (b.clone(), one)].into();
+    assert!(session.restore_workspace_ids(&stored, WorkspaceId::new(3)));
+    assert_eq!(read(), (vec![(b, one), (a, two)], two));
+}
+
 #[test]
 fn cloaking_and_minimizing_windows_are_events_the_app_relayouts_on() {
     let (client, _clock, session) = setup_test_session();

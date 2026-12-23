@@ -70,7 +70,7 @@ fn only_the_title_of_the_native_tiling_warning_is_bold() {
     let lines = &banner.children[0].children;
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[0].look, Look::BannerTitle);
-    assert_eq!(lines[0].layout.weight, Weight::Bold);
+    assert_eq!(lines[0].layout.weight, Weight::Semibold);
     assert_eq!(
         lines[0].text,
         Some(TextRef::new(

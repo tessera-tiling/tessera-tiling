@@ -44,12 +44,13 @@ impl Drop for Controller {
 }
 
 /// `binary` (the `tessera` executable under test) with the UI plugin built under
-/// `target_tmpdir`, a private config home and English.
+/// `target_tmpdir`, private config and state homes and English.
 pub fn tessera(binary: &str, target_tmpdir: &str, config: &Path) -> Command {
     let mut command = Command::new(binary);
     ui_plugin::provide(&mut command, target_tmpdir);
     command
         .env("XDG_CONFIG_HOME", config)
+        .env("XDG_STATE_HOME", config.join("state"))
         .env("XDG_CURRENT_DESKTOP", "GNOME")
         .env("XDG_SESSION_TYPE", "wayland")
         .env("TESSERA_LANG", "en")

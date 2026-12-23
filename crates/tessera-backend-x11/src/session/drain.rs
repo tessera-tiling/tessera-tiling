@@ -8,6 +8,27 @@ use tessera_backend::events::drag::{moved_between, size_differs};
 
 mod retention;
 
+/// X11 can auto-repeat as presses alone or a release/press at the same time.
+#[derive(Default)]
+pub(super) struct GuideKey {
+    down: Option<u8>,
+    released: Option<(u8, u32)>,
+}
+impl GuideKey {
+    fn press(&mut self, code: u8, time: u32) -> bool {
+        let repeat = self.down == Some(code) || self.released == Some((code, time));
+        self.down = Some(code);
+        self.released = None;
+        !repeat
+    }
+    fn release(&mut self, code: u8, time: u32) {
+        if self.down == Some(code) {
+            self.down = None;
+            self.released = Some((code, time));
+        }
+    }
+}
+
 /// Tags a failed read with the observation stage it belongs to, so every
 /// decoder error carries its own stage.
 pub(crate) fn failed_at(
@@ -134,6 +155,11 @@ impl Xfwm4Session {
             | X11Event::LeaveNotify(_)
             | X11Event::ButtonPress(_)
             | X11Event::ButtonRelease(_) => self.decode_pointer_event(&event, drain)?,
+            X11Event::KeyRelease(key) => self
+                .inner
+                .borrow_mut()
+                .guide_key
+                .release(key.detail, key.time),
             X11Event::KeyPress(_)
             | X11Event::MappingNotify(_)
             | X11Event::XkbMapNotify(_)
@@ -381,6 +407,15 @@ impl Xfwm4Session {
                     .find(|g| g.grab.keycode == key_press.detail && g.grab.modifiers == clean_mods)
                     .map(|g| g.grab.action);
                 if let Some(action) = action {
+                    if action == tessera_backend::ShortcutAction::ShowShortcuts
+                        && !self
+                            .inner
+                            .borrow_mut()
+                            .guide_key
+                            .press(key_press.detail, key_press.time)
+                    {
+                        return Ok(());
+                    }
                     drain.events.push(BackendEvent::ShortcutTriggered(action));
                 }
             }
@@ -545,5 +580,19 @@ fn push_live_drag(step: DragStep, drain: &mut EventDrain) {
                 .push(BackendEvent::WindowResizedByMouse { window, frame });
         }
         DragStep::Dropped { .. } | DragStep::ResizeEnded { .. } => {}
+    }
+}
+
+#[cfg(test)]
+mod guide_key_tests {
+    #[test]
+    fn shortcuts_panel_auto_repeat_is_not_a_second_press() {
+        let mut key = super::GuideKey::default();
+        assert!(key.press(61, 1));
+        assert!(!key.press(61, 2));
+        key.release(61, 3);
+        assert!(!key.press(61, 3));
+        key.release(61, 4);
+        assert!(key.press(61, 16));
     }
 }

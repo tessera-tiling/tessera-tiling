@@ -217,7 +217,7 @@ mod native {
     fn undo_menu_respects_the_field_editor(session: &Session) {
         use objc2::{MainThreadOnly, sel};
         use objc2_app_kit::{NSMenu, NSMenuItem, NSSearchField};
-        use objc2_foundation::NSString;
+        use objc2_foundation::{NSObjectProtocol, NSString};
 
         let mtm = MainThreadMarker::new().unwrap();
         let window = present(session, SectionId::Spacing);
@@ -239,6 +239,18 @@ mod native {
             )
         };
         menu.addItem(&item);
+        // AppKit looks for the target of the item from the first responder of the key window. The
+        // test program is not in front and has no key window, so the test walks that chain.
+        let update = || {
+            let target = std::iter::successors(window.firstResponder(), |responder| {
+                // SAFETY: reading the responder chain of a live window, on the main thread.
+                unsafe { responder.nextResponder() }
+            })
+            .find(|responder| responder.respondsToSelector(sel!(undo:)));
+            // SAFETY: the target outlives the update and the press that follow at once.
+            unsafe { item.setTarget(target.as_deref().map(AsRef::as_ref)) };
+            menu.update();
+        };
         session.sent.borrow_mut().clear();
         flip(&window);
         assert_eq!(
@@ -251,7 +263,7 @@ mod native {
                 .currentEditor()
                 .unwrap()
                 .setString(&NSString::from_str(value));
-            menu.update();
+            update();
             if item.isEnabled() {
                 menu.performActionForItemAtIndex(0);
             }
@@ -259,7 +271,7 @@ mod native {
             assert_eq!(session.sent.borrow().len(), 1, "field {value:?}");
         }
         assert!(window.makeFirstResponder(None));
-        menu.update();
+        update();
         assert!(item.isEnabled());
         menu.performActionForItemAtIndex(0);
         settle(&window);
@@ -270,7 +282,7 @@ mod native {
                 PreferencesChange::SetWindowMargins(false)
             ]
         );
-        menu.update();
+        update();
         assert!(!item.isEnabled());
         window.close();
     }

@@ -27,7 +27,7 @@ use tessera_ui::preferences::{
     ModifierNames, OpenWindows, PreferencesChange, PreferencesModel, RuleSource,
     ShortcutCollisionRow,
 };
-use tessera_ui::toolkit::component::{Level, NodeKind, NodeState, Tree, TreeNode};
+use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState, Tree, TreeNode};
 use tessera_ui::toolkit::layout::{Compact, Span};
 use tessera_ui::{ChangeFailure, SectionId};
 use tessera_ui_windows::ChangeResponse;
@@ -531,7 +531,16 @@ fn a_confirmed_cycle_move_is_handed_to_the_screen_reader() {
     rig.open(SectionId::Layouts);
     assert!(rig.app.host().announced().is_none(), "nothing is said yet");
 
-    rig.app.post(WindowInput::MoveItem { from: 0, to: 1 });
+    let page = Tree::new(rig.app.page_tree().expect("page rendered")).expect("page tree");
+    let rows: Vec<_> = page
+        .nodes()
+        .filter(|node| node.look == Look::CycleRow)
+        .map(|node| node.id.clone())
+        .collect();
+    rig.app.post(WindowInput::Drop {
+        node: rows[0].clone(),
+        onto: rows[1].clone(),
+    });
     let asked = rig.answer_all(&model, Ok(()));
     assert!(matches!(
         asked.as_slice(),

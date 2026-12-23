@@ -7,7 +7,10 @@ use tessera_ui::toolkit::drawn::{CardValues, DrawnValues, SmallValues};
 use tessera_ui::toolkit::names::{Color, Text};
 
 use super::chrome::*;
-use super::{CHIP_CLASS, DARK_CLASS, FAILURE_CLASS, GnomeHig, TOAST_CLASS};
+use super::{
+    CHIP_CLASS, DARK_CLASS, GnomeHig, LINE_OPACITY_HIGH, SECONDARY_OPACITY, SECONDARY_OPACITY_HIGH,
+    SEPARATOR_OPACITY, SMALL_MUTED_OPACITY, TOAST_CLASS,
+};
 
 /// The outline of a layout card, which the selection draws in the accent.
 pub(super) fn layout_card() -> String {
@@ -118,19 +121,6 @@ pub(super) fn framed(class: &str, card: &CardValues, fill: &str, border: &str) -
     )
 }
 
-/// The colours of the failure strip: the dark scheme under `prefix`, the light one without.
-pub(super) fn failure_colours(prefix: &str, drawn: &DrawnValues) -> String {
-    let dark = !prefix.is_empty();
-    let scheme = if dark { &drawn.dark } else { &drawn.light };
-    let css = GnomeHig::spec_theme_css;
-    format!(
-        "{prefix}.{FAILURE_CLASS} {{ color: {}; background-color: {}; border-color: {}; }}\n",
-        css(scheme.failure.foreground),
-        css(scheme.failure.background),
-        css(scheme.danger),
-    )
-}
-
 pub(super) fn chip(values: &SmallValues, border: &str) -> String {
     format!(
         ".{CHIP_CLASS} {{ border: {}px solid {border}; border-radius: {}px; \
@@ -186,6 +176,43 @@ pub(super) fn overlay_colors() -> String {
         hex(Color::ToastFill),
         hex(Color::ToastErrorFill),
         hex(Color::ToastOsdFill)
+    )
+}
+
+fn emphasis(secondary: &str, small: &str, separator: &str, outline: &str) -> String {
+    [
+        ("tessera_secondary_text", secondary),
+        ("tessera_small_muted", small),
+        ("tessera_separator", separator),
+        ("tessera_outline", outline),
+    ]
+    .map(|(name, share)| format!("@define-color {name} alpha(@window_fg_color, {share});\n"))
+    .concat()
+}
+
+/// The named colours of the secondary text and the lines, as shares of the text colour. Every
+/// stylesheet of the GNOME family that uses them defines them.
+#[must_use]
+pub fn emphasis_colors() -> String {
+    emphasis(
+        SECONDARY_OPACITY,
+        SMALL_MUTED_OPACITY,
+        SEPARATOR_OPACITY,
+        TINT_LINE,
+    )
+}
+
+/// The same colours while the system asks for more contrast, and the lines that take a share of
+/// their own ink. Loaded above the stylesheets that hold [`emphasis_colors`].
+#[must_use]
+pub fn high_contrast_rules() -> String {
+    emphasis(
+        SECONDARY_OPACITY_HIGH,
+        SECONDARY_OPACITY_HIGH,
+        LINE_OPACITY_HIGH,
+        LINE_OPACITY_HIGH,
+    ) + &format!(
+        ".keycap, .tessera-segments, .tessera-check-chip {{ border-color: alpha(currentColor, {LINE_OPACITY_HIGH}); }}\n"
     )
 }
 
