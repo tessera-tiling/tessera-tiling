@@ -152,8 +152,6 @@ fn leaves_the_room_to_the_policy(command: &Command) -> bool {
         command,
         Command::SelectScope(_)
             | Command::SelectArrangement(_)
-            | Command::SetWorkspaceLayout { .. }
-            | Command::SetWorkspaceOutputLayout { .. }
             | Command::RestoreSlotOptions { .. }
             | Command::RestoreSlot { .. }
     )
@@ -226,4 +224,37 @@ fn no_command_takes_the_room_of_an_output_that_keeps_its_windows() {
         }
     }
     assert!(taken.is_empty(), "{taken:#?}");
+}
+
+#[test]
+fn a_picked_layout_without_room_is_refused() {
+    let workspace = WorkspaceId::new(0);
+    let output = OutputId::new(0);
+    let layout = LayoutId::Column;
+    let mut state = tight(LayoutId::Tall, 1, 1, (560, 0));
+    state.workspaces.push(crate::observed::Workspace {
+        id: workspace,
+        name: "1".into(),
+    });
+    state.count_known = true;
+    crate::apply_command(
+        &mut state,
+        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+    )
+    .unwrap();
+    let frames = state.placements_for_output(output).unwrap();
+    for command in [
+        Command::SetWorkspaceLayout { workspace, layout },
+        Command::SetWorkspaceOutputLayout {
+            workspace,
+            output,
+            layout,
+        },
+    ] {
+        assert!(matches!(
+            crate::apply_command(&mut state, command),
+            Err(crate::CoreError::Layout(error)) if error.is_refusal()
+        ));
+        assert_eq!(state.placements_for_output(output).unwrap(), frames);
+    }
 }
