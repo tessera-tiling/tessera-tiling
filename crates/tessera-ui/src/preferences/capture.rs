@@ -535,3 +535,12 @@ fn keep_shortcut(model: &mut PreferencesModel, command: &str, accelerator: &str)
 pub(super) fn group_index(group: u8) -> Option<usize> {
     group.checked_sub(1).map(usize::from)
 }
+
+fn broken_configuration(model: &mut PreferencesModel) {
+    model.tiling_enabled = false;
+    model.configuration_fault = Some(super::ConfigurationFault {
+        title: "The configuration file has an error on line 14".into(),
+        code: Some("14  window-margin-size: 8px".into()),
+        reason: "Use a whole number without a unit.".into(),
+    });
+}

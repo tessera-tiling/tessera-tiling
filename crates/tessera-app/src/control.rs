@@ -346,6 +346,11 @@ impl PendingOps {
         if session.resync_required() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }
+        if matches!(mutation, Mutation::Custom(_) | Mutation::Restore)
+            && let Err(error) = session.allow_arrangement()
+        {
+            return send_outcome(session, reply, refused(session, &error));
+        }
         if session.end_monitor_wait().is_err() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }

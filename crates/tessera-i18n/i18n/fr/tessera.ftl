@@ -1887,3 +1887,64 @@ hud-windows-empty = Aucune fenêtre à remettre en place. La disposition automat
 hud-windows-unavailable = Tessera ne peut pas lire les fenêtres et ne les a pas remises en place. La disposition automatique est désactivée. Réessayez dans un instant.
 ui-arrange-again = Réorganiser
 hud-arrange-tray = Dans la zone de notification, choisissez « { $entry } ».
+
+error-config-paused = Corrigez le fichier pour modifier les réglages
+error-window-stopped = Tessera a arrêté la disposition : il a perdu le contact avec le système de fenêtres
+ui-config-back = Configuration lue : la disposition reprend. Tessera a lu le fichier corrigé, sans redémarrer.
+ui-config-off = Configuration lue. La disposition reste désactivée : le fichier contient « tiling-enabled: false ».
+ui-config-paused = Disposition en pause
+ui-config-line = Erreur de configuration à la ligne { $line }
+ui-config-setting = Le fichier de configuration contient une valeur incorrecte pour { $setting }
+ui-config-read = Tessera ne peut pas lire la configuration
+ui-config-paused-detail = Disposition en pause.
+ui-config-unchanged = Tessera n’a pas modifié le fichier.
+ui-config-open = Ouvrir le fichier
+ui-config-preferences = Ouvrir les préférences
+ui-config-unmoved = Aucune fenêtre déplacée. Le fichier est intact.
+ui-config-tray = Disposition en pause : erreur à la ligne { $line }
+ui-config-resumed = Tessera dispose à nouveau les fenêtres
+ui-config-restarted = Tessera a redémarré
+ui-config-still = Les fenêtres restent en place.
+ui-config-retry = Le fichier a été relu et contient encore une erreur.
+ui-config-retry-line = Le fichier a été relu. L’erreur de la ligne { $line } est toujours là.
+ui-config-detail = Tessera ne comprend pas cette ligne : { $detail }
+ui-config-lost = Aucun contact avec le système de fenêtres : la disposition est arrêtée. Relancez Tessera.
+ui-config-no-contact = Aucun contact
+ui-config-state-paused = En pause
+ui-config-stopped = Disposition arrêtée
+ui-config-tray-stopped = Disposition arrêtée : aucun contact avec le système de fenêtres
+ui-config-login-read = Disposition en pause : Tessera ne peut pas lire la configuration
+ui-config-login-setting = Disposition en pause : valeur incorrecte pour { $setting }
+ui-config-login-line = Disposition en pause : erreur à la ligne { $line } de la configuration
+
+
+hud-problem-sizes = Impossible d’enregistrer la taille des fenêtres.
+hud-problem-disk = Le disque est plein ou le dossier est en lecture seule.
+hud-problem-keys = { $count ->
+    [one] Le système a refusé un raccourci.
+   *[other] Le système a refusé { $count } raccourcis.
+    }
+hud-problem-held = Un autre programme utilise peut-être les mêmes touches.
+hud-problem-settings = { $count ->
+    [one] Un réglage du fichier a été ignoré.
+   *[other] { $count } réglages du fichier ont été ignorés.
+    }
+hud-problem-first = La première disposition des fenêtres a échoué.
+hud-problem-start = { $count } avis au démarrage
+hud-problem-held-count = { $count } avis pendant la présentation
+hud-problem-count = { $count } avis
+hud-problem-see = Voir À propos et diagnostic.
+ui-problem-view = Voir les problèmes
+ui-problem-retry = Réessayer
+ui-problem-file = Voir dans le fichier
+ui-problem-arrange = Réorganiser
+ui-problem-log = Journal de Tessera
+ui-problem-open = Ouvrir le dossier du journal
+ui-problem-register = Réenregistrer
+ui-problem-reread = Corrigé, relire
+ui-problem-saved = Tailles et dispositions enregistrées.
+ui-problem-failed = Échec de l’enregistrement.
+ui-problem-registered = Raccourcis enregistrés.
+ui-problem-read = Fichier relu sans erreur.
+ui-problem-arranged = Fenêtres organisées.
+ui-problem-no-answer = Une fenêtre n’a pas répondu à temps. Les fenêtres sont restées en place.

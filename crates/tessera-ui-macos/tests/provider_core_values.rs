@@ -171,8 +171,10 @@ fn main() {
         || {
             let localizer = Localizer::with_locale("en");
             let mut trees = reference_trees();
+            trees.extend(tessera_ui_test_support::conformance::problem_trees());
             trees.push(control_and_rule_form_tree());
             trees.push(contributed_page_tree());
+            trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
             trees.push(layout_suggestion_page_tree::<tessera_ui_macos::AppKitProfile>());
             trees.extend([true, false].map(granted_page_tree));
             let mut provided = Vec::new();

@@ -1884,3 +1884,64 @@ hud-windows-empty = Nessuna finestra da riposizionare. La disposizione è disatt
 hud-windows-unavailable = Tessera non riesce a leggere le finestre e non le ha riposizionate. La disposizione è disattivata. Riprova tra poco.
 ui-arrange-again = Disponi di nuovo
 hud-arrange-tray = Nell’area di notifica scegli «{ $entry }».
+
+error-config-paused = Correggi il file per cambiare le impostazioni
+error-window-stopped = Tessera ha smesso di disporre le finestre: ha perso il contatto con il sistema delle finestre
+ui-config-back = Configurazione letta: disposizione ripresa. Tessera ha letto il file corretto, senza riavviarsi.
+ui-config-off = Configurazione letta. Disposizione ancora disattivata: il file contiene “tiling-enabled: false”.
+ui-config-paused = Disposizione in pausa
+ui-config-line = Errore di configurazione alla riga { $line }
+ui-config-setting = Il file di configurazione contiene un valore non valido per { $setting }
+ui-config-read = Tessera non riesce a leggere la configurazione
+ui-config-paused-detail = Disposizione in pausa.
+ui-config-unchanged = Tessera non ha modificato il file.
+ui-config-open = Apri il file
+ui-config-preferences = Apri le preferenze
+ui-config-unmoved = Nessuna finestra spostata. File invariato.
+ui-config-tray = Disposizione in pausa: errore alla riga { $line }
+ui-config-resumed = Tessera dispone di nuovo le finestre
+ui-config-restarted = Tessera si è riavviato
+ui-config-still = Le finestre restano al loro posto.
+ui-config-retry = Il file è stato riletto e contiene ancora un errore.
+ui-config-retry-line = Il file è stato riletto. L’errore alla riga { $line } è ancora presente.
+ui-config-detail = Tessera non capisce questa riga: { $detail }
+ui-config-lost = Nessun contatto con il sistema delle finestre: la disposizione è interrotta. Riavvia Tessera.
+ui-config-no-contact = Nessun contatto
+ui-config-state-paused = In pausa
+ui-config-stopped = Disposizione interrotta
+ui-config-tray-stopped = Disposizione interrotta: nessun contatto con il sistema delle finestre
+ui-config-login-read = Disposizione in pausa: Tessera non riesce a leggere la configurazione
+ui-config-login-setting = Disposizione in pausa: valore non valido per { $setting }
+ui-config-login-line = Disposizione in pausa: errore alla riga { $line } della configurazione
+
+
+hud-problem-sizes = Impossibile salvare le dimensioni delle finestre.
+hud-problem-disk = Il disco è pieno o la cartella non consente la scrittura.
+hud-problem-keys = { $count ->
+    [one] Il sistema ha rifiutato una scorciatoia.
+   *[other] Il sistema ha rifiutato { $count } scorciatoie.
+    }
+hud-problem-held = Un altro programma potrebbe usare gli stessi tasti.
+hud-problem-settings = { $count ->
+    [one] Una delle impostazioni del file è stata ignorata.
+   *[other] { $count } impostazioni del file sono state ignorate.
+    }
+hud-problem-first = La prima disposizione delle finestre non è riuscita.
+hud-problem-start = { $count } avvisi all’avvio
+hud-problem-held-count = { $count } avvisi durante la presentazione
+hud-problem-count = { $count } avvisi
+hud-problem-see = Vedi Informazioni e diagnostica.
+ui-problem-view = Vedi problemi
+ui-problem-retry = Riprova
+ui-problem-file = Vedi nel file
+ui-problem-arrange = Disponi di nuovo
+ui-problem-log = Registro di Tessera
+ui-problem-open = Apri cartella del registro
+ui-problem-register = Registra di nuovo
+ui-problem-reread = Ho corretto, rileggi
+ui-problem-saved = Dimensioni e disposizioni salvate.
+ui-problem-failed = Salvataggio ancora non riuscito.
+ui-problem-registered = Scorciatoie registrate.
+ui-problem-read = File riletto senza errori.
+ui-problem-arranged = Finestre disposte.
+ui-problem-no-answer = Una finestra non ha risposto in tempo. Le finestre sono rimaste dov’erano.

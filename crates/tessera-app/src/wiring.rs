@@ -113,6 +113,7 @@ pub struct App {
     /// Pending retiles and the windows handled in this drain.
     overflow: OverflowDrain,
     feedback: Vec<HudNotice>,
+    problems: problem_notices::ProblemNotices,
     /// The session's time source: the conciliator's deadlines and the
     /// scheduled workspace return read it.
     clock: Box<dyn Clock>,
@@ -120,8 +121,8 @@ pub struct App {
     frames: FrameConciliation,
     recovery: recovery::Recovery,
     monitors: monitor_return::MonitorReturn,
-    /// The backend was re-opened and the loop has not yet asked for the new
-    /// session's readiness descriptor ([`App::take_backend_reopened`]).
+    /// The backend was re-opened, or the session stopped, and the loop has not yet asked for
+    /// the readiness descriptor that is valid now ([`App::take_backend_reopened`]).
     backend_reopened: bool,
     /// Observation failures, per-workspace layout warnings and workspace assignment warnings.
     diagnostics: Diagnostics,
@@ -506,6 +507,7 @@ pub use startup::{
 };
 pub use sync::SyncError;
 
+mod problem_notices;
 mod wakeup;
 
 mod window_sessions;

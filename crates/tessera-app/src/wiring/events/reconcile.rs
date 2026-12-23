@@ -81,6 +81,7 @@ impl App {
                 Ok(Some(tessera_backend::OperationResult::Applied { observed, .. })) => {
                     report_shortcut_collisions(&self.localizer, observed.collisions());
                     self.shortcuts.registration = Some(observed.collisions().to_vec());
+                    self.record_preferences_change(tessera_ui::SessionChange::Values);
                 }
                 Ok(Some(non_applied)) => {
                     let error =
@@ -203,9 +204,13 @@ impl App {
                         .and_then(|()| self.execute_event_action(&action.as_str()))
                     {
                         Ok(()) => {}
-                        // A Pro shortcut without Pro says why the key did nothing.
+                        // Without Pro, or with a broken file, say why the key did nothing.
                         Err(EffectFailure::Transient(error))
-                            if error.message_id() == tessera_i18n::ids::ERROR_PRO_REQUIRED =>
+                            if [
+                                tessera_i18n::ids::ERROR_PRO_REQUIRED,
+                                tessera_i18n::ids::ERROR_CONFIG_PAUSED,
+                            ]
+                            .contains(&error.message_id()) =>
                         {
                             self.push_feedback(error.render(&self.localizer));
                         }
@@ -354,6 +359,7 @@ impl App {
             tessera_backend::OperationResult::Applied { observed, .. } => {
                 report_shortcut_collisions(&self.localizer, observed.collisions());
                 self.shortcuts.registration = Some(observed.collisions().to_vec());
+                self.record_preferences_change(tessera_ui::SessionChange::Values);
                 Ok(())
             }
             tessera_backend::OperationResult::PendingConfirmation { .. } => Ok(()),
@@ -529,8 +535,9 @@ impl App {
         if !observed {
             // Without an inventory there is nothing new to reconcile: the
             // orders wait for the next observed tick.
-            self.run_effects().map_err(EffectFailure::into_app_error)
-        } else if let Some(cause) = self.frames.take_owed() {
+            return self.run_effects().map_err(EffectFailure::into_app_error);
+        }
+        let arranged = if let Some(cause) = self.frames.take_owed() {
             // A failed flush leaves the relayout unpaid.
             let paid = self.retile_all_at(cause, now);
             if paid.is_err() {
@@ -542,7 +549,11 @@ impl App {
             // now, so the window that did not fit is settled in this same
             // drain.
             self.flush_effects_at(now)
+        };
+        if arranged.is_ok() {
+            self.tell_recovery();
         }
+        arranged
     }
 }
 

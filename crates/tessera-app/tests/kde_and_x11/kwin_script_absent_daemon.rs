@@ -128,3 +128,36 @@ fn a_script_that_is_incompatible_still_ends_the_daemon() {
         "only a script that is absent keeps the daemon waiting"
     );
 }
+
+/// Without any desktop the start fails, and the log file says what the terminal says.
+#[test]
+fn log_file_and_stderr_share_the_start_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_tessera"))
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env("TESSERA_LANG", "xx-test")
+        .env("RUST_LOG", "debug")
+        .env("HOME", home.path())
+        .env("XDG_STATE_HOME", home.path())
+        .env("XDG_CONFIG_HOME", home.path())
+        .env("XDG_RUNTIME_DIR", home.path())
+        .arg("--autostart")
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let log = home.path().join("tessera/logs/tessera.log");
+    assert!(
+        log.exists(),
+        "missing log, stderr {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(log.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    let text = std::fs::read_to_string(log).unwrap();
+    assert!(
+        text.lines()
+            .any(|line| !line.is_empty() && String::from_utf8_lossy(&output.stderr).contains(line))
+    );
+}

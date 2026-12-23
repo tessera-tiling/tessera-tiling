@@ -19,6 +19,11 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_settings::{LanguagePreference, Settings, UndecodableSection};
 
+mod fault;
+mod rows;
+pub use fault::ConfigurationFault;
+pub use rows::{LayoutSuggestionRow, WorkspaceAssignmentRow, WorkspaceLayoutRow};
+
 /// How long a toast without an action stays on the window.
 pub const TOAST_LIFETIME: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -105,6 +110,12 @@ pub type PreferenceTab = navigation::SectionId;
 /// Everything the preferences window renders.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PreferencesModel {
+    /// The file needs a correction before settings can be changed.
+    #[serde(default)]
+    pub configuration_fault: Option<ConfigurationFault>,
+    #[serde(default)]
+    pub stopped: bool,
+
     pub application: ApplicationPaneModel,
     pub general: GeneralPaneModel,
     pub layouts: LayoutsPaneModel,
@@ -517,6 +528,10 @@ impl PreferencesModel {
             integration: None,
             backend: None,
             last_write_failure: None,
+            window_sizes_unsaved: false,
+            file_warnings: Vec::new(),
+            first_arrangement_failure: None,
+            log_folder: None,
             runtime: DebugRuntimeFacts::default(),
         };
 
@@ -544,6 +559,8 @@ impl PreferencesModel {
             pages: BTreeMap::new(),
             active_tab: PreferenceTab::Session,
             tiling_enabled: config.tiling_enabled,
+            configuration_fault: None,
+            stopped: false,
             window_lists_unreadable: false,
             permission_pane: crate::view_model::pages::permission::PermissionPane::default(),
             selected_layout: config

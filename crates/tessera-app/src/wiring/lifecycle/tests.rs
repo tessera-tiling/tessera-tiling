@@ -56,7 +56,11 @@ fn startup_discovery_reads_the_native_config_and_preserves_bad_source_error() {
     std::fs::write(&native, "window-margins: [invalid]\n").unwrap();
     assert!(
         App::load_with_overrides(native, "en", &defaults, &registry, StartupEnv::hermetic())
-            .is_err()
+            .unwrap()
+            .0
+            .store
+            .fault
+            .is_some()
     );
 }
 
@@ -326,3 +330,155 @@ fn the_debug_tab_lists_the_unsupported_selector_in_every_locale() {
         );
     }
 }
+
+#[test]
+fn broken_configuration_refuses_changes_and_sync_before_any_side_effect() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let bytes = "window-max-count: 8px";
+    std::fs::write(&path, bytes).unwrap();
+    let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
+    let (mut app, _) = App::load_with_registry(path.clone(), "en", &registry).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    app.open_sync(Some(state.path().into()));
+    app.follow_sync().unwrap();
+    for error in [
+        app.set_sync_folder(folder.path()),
+        app.sync_now(),
+        app.resolve_sync_conflict("layouts", true),
+        app.resolve_sync_conflict("layouts", false),
+    ] {
+        assert_eq!(
+            error.unwrap_err().message_id().as_str(),
+            "error-config-paused"
+        );
+    }
+    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
+    for cmd in [
+        Command::ToggleTiling,
+        Command::EnableTiling,
+        Command::ToggleNewWindowsToMain,
+        Command::ToggleFocusFollowsMouse,
+        Command::SelectLayout(tessera_core::layout::LayoutId::Tall),
+    ] {
+        assert_eq!(
+            app.apply(cmd).unwrap_err().message_id().as_str(),
+            "error-config-paused"
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), bytes);
+    }
+    app.tile_as_the_backend_allows();
+    assert!(!app.state.policy.tiling_enabled);
+    assert!(app.reload_config().is_err());
+    assert!(app.select_custom_layout("example").is_err());
+    app.disable_sync().unwrap();
+    app.handle(Input::Shutdown).result.unwrap();
+    assert_eq!(std::fs::read_to_string(path).unwrap(), bytes);
+}
+
+#[test]
+fn broken_configuration_publishes_no_snapshot_until_a_real_correction() {
+    use std::collections::BTreeMap;
+    use tessera_config::sync_state::{SyncSettings, SyncState};
+    use tessera_core::sync::folder::{SyncFolder, SyncFolderError};
+    struct Folder(PathBuf);
+    impl SyncFolder for Folder {
+        fn machines(&self) -> Result<Vec<String>, SyncFolderError> {
+            Ok(vec![])
+        }
+        fn clean_stale(&self) -> Result<(), SyncFolderError> {
+            Ok(())
+        }
+        fn read(&self, _: &str, _: &str) -> Result<Option<Vec<u8>>, SyncFolderError> {
+            Ok(None)
+        }
+        fn publish(
+            &self,
+            files: &BTreeMap<String, Vec<u8>>,
+            _: &[u8],
+        ) -> Result<(), SyncFolderError> {
+            std::fs::write(
+                self.0.join("published"),
+                files.values().flatten().copied().collect::<Vec<_>>(),
+            )
+            .unwrap();
+            Ok(())
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "window-max-count: ]").unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let sync = SyncState::open(state.path()).unwrap();
+    sync.save_settings(&SyncSettings {
+        enabled: true,
+        folder: Some(folder.path().into()),
+        machine_label: "local".into(),
+    })
+    .unwrap();
+    let env = StartupEnv {
+        sync_state: Some(state.path().into()),
+        sessions_dir: Some(state.path().join("sessions")),
+        extensions: crate::Extensions::none()
+            .with_sync_folder(|dir, _| Some(Box::new(Folder(dir.into())))),
+        ..StartupEnv::hermetic()
+    };
+    let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
+    let (mut app, _) = App::load_with_overrides(
+        path.clone(),
+        "en",
+        &ConfigOverrides::default(),
+        &registry,
+        env,
+    )
+    .unwrap();
+    app.follow_sync().unwrap();
+    assert!(app.sync_now().is_err());
+    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
+    std::fs::write(&path, "layouts: [tall]\nwindow-max-count: 7\n").unwrap();
+    app.reload_config().unwrap();
+    app.sync_now().unwrap();
+    let published = std::fs::read_to_string(folder.path().join("published")).unwrap();
+    assert!(published.contains("tall"), "{published}");
+}
+
+#[test]
+fn broken_configuration_correction_matches_clean_start_and_preserves_offline_profiles() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
+    let document = "layouts: [tall]\ntessera-layout-suggestions:\n  DP-2: [portrait]\ntopology-profiles:\n  first: {gap: 9}\n  second: {gap: 23}\n";
+    std::fs::write(&path, format!("{document}window-max-count: ]")).unwrap();
+    let (mut app, _) = App::load_with_registry(path.clone(), "en", &registry).unwrap();
+    assert_eq!(app.layout_suggestions.pending_count(), 0);
+    app.handle(Input::Tick).result.unwrap();
+    std::fs::write(&path, document).unwrap();
+    let result = app.handle(Input::Reload);
+    result.result.unwrap();
+    assert_eq!(
+        result
+            .feedback
+            .iter()
+            .filter(|n| n.text.contains("Configuration read"))
+            .count(),
+        1
+    );
+    let (clean, _) = App::load_with_registry(path.clone(), "en", &registry).unwrap();
+    assert_eq!(app.state.policy, clean.state.policy);
+    assert_eq!(app.state.layouts(), clean.state.layouts());
+    assert_eq!(app.state.presets, clean.state.presets);
+    assert_eq!(
+        app.layout_suggestions.dismissed(),
+        clean.layout_suggestions.dismissed()
+    );
+    assert_eq!(app.layout_suggestions.dismissed().len(), 1);
+    assert_eq!(app.topology_profiles, clean.topology_profiles);
+    assert_eq!(app.topology_profiles.len(), 2);
+    app.save().unwrap();
+    let (saved, _) = App::load_with_registry(path, "en", &registry).unwrap();
+    assert_eq!(saved.topology_profiles, clean.topology_profiles);
+}
+
+mod paused;

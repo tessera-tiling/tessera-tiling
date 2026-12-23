@@ -22,8 +22,9 @@ use crate::preferences::pages::shell::shell;
 use crate::preferences::pages::shortcuts::{self, ShortcutsPageState};
 use crate::preferences::pages::state::Snapshot;
 use crate::preferences::{
-    AboutState, ArrangementChoice, LayoutSuggestionRow, OpenWindowRow, OpenWindows,
-    PreferencesModel, RulesState, WindowPlacement, WorkspaceAssignmentRow, WorkspaceLayoutRow,
+    AboutState, ArrangementChoice, ChangeFailure, LayoutSuggestionRow, OpenWindowRow, OpenWindows,
+    PreferencesChange, PreferencesModel, RulesState, SessionTerms, WindowPlacement,
+    WorkspaceAssignmentRow, WorkspaceLayoutRow,
 };
 use crate::toolkit::component::{Tree, TreeNode};
 use crate::toolkit::id::{NodeId, Surface};
@@ -50,6 +51,10 @@ const SWEPT_HEIGHT: u32 = 800;
 /// The session a swept page is built for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SessionState {
+    /// Paused on a malformed line.
+    BrokenConfiguration,
+    /// Stopped after the window system went away, with a change that could not be saved: two bands.
+    StoppedUnsaved,
     /// A fresh session with no open window.
     Fresh,
     /// A busy session: a landscape monitor with a long name and a portrait one, three areas of
@@ -81,6 +86,9 @@ impl SessionState {
     /// their controls off.
     pub fn of(section: SectionId) -> &'static [SessionState] {
         match section {
+            SectionId::Application => {
+                &[Self::Fresh, Self::BrokenConfiguration, Self::StoppedUnsaved]
+            }
             SectionId::Session => &[
                 Self::Fresh,
                 Self::Populated,
@@ -253,7 +261,9 @@ fn populated_session(
                 "Areas cannot be moved between".to_owned(),
             );
         }
-        SessionState::Fresh
+        SessionState::BrokenConfiguration
+        | SessionState::StoppedUnsaved
+        | SessionState::Fresh
         | SessionState::Populated
         | SessionState::ShortcutsBasesOpen
         | SessionState::LayoutSuggestion
@@ -305,6 +315,21 @@ fn populated_session(
 /// The session of `state` on `platform` and its open windows.
 fn session_in(state: SessionState, platform: Platform) -> (PreferencesModel, Vec<OpenWindowRow>) {
     match state {
+        SessionState::BrokenConfiguration => {
+            let mut model = session(platform);
+            model.tiling_enabled = false;
+            model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+                title: "The configuration file has an error on line 14".into(),
+                code: Some("14  window-margin-size: 8px".into()),
+                reason: "Use a whole number.".into(),
+            });
+            (model, Vec::new())
+        }
+        SessionState::StoppedUnsaved => {
+            let mut model = session(platform);
+            model.stopped = true;
+            (model, Vec::new())
+        }
         SessionState::ShortcutCollision => {
             let mut model = session(platform);
             model
@@ -417,11 +442,30 @@ pub(super) fn window_tree<P: Profile>(
     session: (PreferencesModel, Vec<OpenWindowRow>),
 ) -> Tree {
     let localizer = Rc::new(Localizer::with_locale("en"));
+    let mut notices = tessera_ui::preferences::pages::notices::state::NoticesState::new(
+        NodeId::root(Surface::Preferences),
+        NodeId::root(Surface::Preferences).child("content"),
+        false,
+        false,
+    );
+    notices.follow_configuration(&session.0);
+    if state == SessionState::StoppedUnsaved {
+        let unsaved = ChangeFailure::NotSaved {
+            message: localizer.text("ui-feedback-not-saved"),
+            detail: "disk full".to_owned(),
+        };
+        notices.record(
+            &PreferencesChange::SetFocusFollowsMouse(true),
+            &Err(unsaved),
+            SessionTerms::default(),
+        );
+    }
     let page = page_tree::<P>(section, state, session, &localizer);
     // The modal editor has its own root and viewport, outside the content column.
     if state == SessionState::RuleEditor {
         return page;
     }
+    let page = tessera_ui::preferences::pages::notices::with_band(&page, &notices);
     let content = NodeId::root(Surface::Preferences)
         .child("window")
         .child("content");

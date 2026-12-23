@@ -138,6 +138,7 @@ fn autostart_approval_in_row(autostart: &mut TreeNode, open: &SectionControlDesc
         .find(|child| child.kind == NodeKind::Button)
     {
         button.prominent = true;
+        button.read_only = true;
     }
     autostart
         .children
@@ -163,6 +164,7 @@ fn relaunch_in_look(look: &mut TreeNode, relaunch: &SectionControlDescriptor) {
         .find(|child| child.kind == NodeKind::Button)
     {
         button.prominent = true;
+        button.read_only = true;
     }
     look.children
         .push(TreeNode::new(group, NodeKind::Group).with_child(banner));
@@ -180,6 +182,7 @@ fn test_of_notice<P: Profile>(
     let group = channel.keyed("row", &control.id);
     let mut parts = row_at::<P>(&group, control)?.children;
     parts.sort_by_key(|part| part.kind != NodeKind::Button);
+    parts.iter_mut().for_each(|part| part.read_only = true);
     Ok(TreeNode::new(group, NodeKind::Group)
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
@@ -229,6 +232,7 @@ fn access_group(
         .find(|child| child.kind == NodeKind::Button)
     {
         button.prominent = true;
+        button.read_only = true;
     }
     // `.list.form > .row`: the banner stands in the row of a card, the row padding itself.
     TreeNode::new(group, NodeKind::Card)

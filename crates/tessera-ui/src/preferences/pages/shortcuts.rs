@@ -117,6 +117,7 @@ pub fn page(
 #[derive(Clone)]
 enum Message {
     Sheet,
+    Register,
     Filter(ShortcutFilter),
     Search,
     Clear,
@@ -192,6 +193,16 @@ fn bound_page(
             };
             super::notices::banner(&id, key, Level::Warning, [TextRef::new(text)], None)
         }))
+        .with_children((conflicts > 0).then(|| {
+            bindings
+                .control(
+                    id.child("register-again"),
+                    NodeKind::Button,
+                    Message::Register,
+                )
+                .with_text(crate::preferences::problems::label("ui-problem-register"))
+                .with_read_only()
+        }))
         .with_child(filter_row(
             bindings,
             &id,
@@ -227,6 +238,7 @@ fn bound_page(
         }));
     let cheat_sheet = bindings
         .control(cheat_sheet_id(&id), NodeKind::Button, Message::Sheet)
-        .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET));
+        .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET))
+        .with_read_only();
     super::shell::headed(page, SectionId::Shortcuts, model, Some(cheat_sheet))
 }

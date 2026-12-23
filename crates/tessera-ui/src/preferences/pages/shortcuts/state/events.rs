@@ -17,6 +17,11 @@ impl ShortcutsPageState {
                     self.dialog = Some(self.cheat_sheet_request());
                 }
             }
+            Message::Register => {
+                if press {
+                    return vec![PageEffect::Submit(PreferencesChange::RegisterShortcuts)];
+                }
+            }
             Message::Filter(filter) => {
                 if press {
                     self.state.filter = filter;

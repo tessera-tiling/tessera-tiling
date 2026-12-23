@@ -267,10 +267,6 @@ impl App {
             );
         }
 
-        let topology_profiles = load_topology_profiles(&store.config);
-        let layout_suggestions = super::layout_suggestions::LayoutSuggestions::with_dismissed(
-            super::layout_suggestions::stored_dismissals(&store.config),
-        );
         let mut session = Self {
             localizer: Localizer::with_locale(locale),
             live_settings: super::live_settings::LiveSettings::of(&store.config),
@@ -279,6 +275,7 @@ impl App {
             state: Session::default(),
             effects: Vec::new(),
             feedback: Vec::new(),
+            problems: Default::default(),
             clock,
             frames: FrameConciliation::default(),
             recovery: recovery::Recovery::load(env.first_frames),
@@ -325,16 +322,17 @@ impl App {
             drag_origin: None,
             resize_notice: None,
             resize_loss: None,
-            topology_profiles,
+            topology_profiles: Default::default(),
             current_topology_key: None,
             sync: Default::default(),
-            layout_suggestions,
+            layout_suggestions: Default::default(),
             profiles: Box::new(crate::NoContextProfiles),
             window_sessions: super::window_sessions::WindowSessions::new(
                 env.sessions_dir,
                 env.launcher,
             ),
         };
+        session.load_initial_values();
         session.project_custom_layout_access();
         session.open_sync(env.sync_state);
         session.extensions.license().plan();
@@ -403,6 +401,7 @@ impl App {
 mod accessors;
 mod commands;
 mod project;
+mod reload;
 fn load_topology_profiles(
     config: &tessera_config::AppConfig,
 ) -> tessera_core::model::TopologyProfileStore {
@@ -461,3 +460,15 @@ fn load_topology_profiles(
 mod backend;
 #[cfg(test)]
 mod tests;
+
+impl App {
+    fn load_initial_values(&mut self) {
+        self.topology_profiles = load_topology_profiles(&self.store.config);
+        self.layout_suggestions = super::layout_suggestions::LayoutSuggestions::with_dismissed(
+            super::layout_suggestions::stored_dismissals(&self.store.config),
+        );
+        self.current_topology_key = None;
+        self.workspace_layouts_unseeded = false;
+        self.state.forget_layouts();
+    }
+}

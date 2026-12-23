@@ -285,6 +285,7 @@ impl Host {
         query.set_query(self.controller.search());
         let index = build_search_index(&localizer).offered(&model);
         let options = ShellOptions {
+            pause_reason: model.pause_reason(),
             badges: section_badges(&model),
             search: TrayShortcut::parse("<Control>k").map(|shortcut| ShellSearch {
                 query: &query,

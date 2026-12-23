@@ -321,6 +321,7 @@ fn main() {
             "qml/areas/AreaRow.qml",
             "qml/prefs/PageHeader.qml",
             "qml/prefs/StyleRestart.qml",
+            "qml/prefs/FailureBand.qml",
             "qml/prefs/PageList.qml",
             "qml/prefs/CompactBand.qml",
             "qml/prefs/ShortcutsHeader.qml",

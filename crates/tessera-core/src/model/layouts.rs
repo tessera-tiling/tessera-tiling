@@ -47,7 +47,14 @@ impl Session {
         ids
     }
 
-    /// Every remembered layout entry, keyed by slot.
+    /// Discard temporary layout choices before projecting the first readable configuration.
+    pub fn forget_layouts(&mut self) {
+        self.layouts.clear();
+        self.global_remembered_layouts.clear();
+        self.previous_layouts = Default::default();
+    }
+
+    /// All remembered layout slots.
     pub fn layouts(&self) -> &std::collections::BTreeMap<LayoutSlot, SlotLayout> {
         &self.layouts
     }

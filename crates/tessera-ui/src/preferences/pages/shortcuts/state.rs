@@ -62,6 +62,7 @@ pub struct ShortcutsPageState {
     reserved: ReservedChord,
     focus_return: Option<NodeId>,
     dialog: Option<DialogRequest>,
+    registering: bool,
 }
 
 impl ShortcutsPageState {
@@ -88,6 +89,7 @@ impl ShortcutsPageState {
             reserved: Box::new(|_| false),
             focus_return: None,
             dialog: None,
+            registering: false,
         }
     }
 
@@ -134,6 +136,12 @@ impl ShortcutsPageState {
     /// what was refused last stay as they are.
     pub fn session_changed(&mut self) {
         self.reload();
+        if self.registering
+            && crate::preferences::sections::shown_collisions(&self.model).is_empty()
+        {
+            self.registering = false;
+            self.announcement = Some(crate::preferences::problems::label("ui-problem-registered"));
+        }
         self.rebuild();
     }
 
@@ -215,6 +223,11 @@ impl ShortcutsPageState {
         change: &PreferencesChange,
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
+        if matches!(change, PreferencesChange::RegisterShortcuts) && outcome.is_ok() {
+            self.registering = true;
+            self.session_changed();
+            return vec![PageEffect::Realize];
+        }
         if let Some(then) = self.awaiting.answered(change) {
             return then(self, outcome.clone());
         }

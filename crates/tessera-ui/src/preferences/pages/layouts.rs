@@ -185,7 +185,7 @@ pub(super) fn bound_page(
             bindings
                 .0
                 .insert(custom_layout_error_action(&id), Message::Folder);
-            super::notices::banner(
+            let mut banner = super::notices::banner(
                 &id,
                 "custom-layout-error",
                 Level::Failure,
@@ -193,7 +193,11 @@ pub(super) fn bound_page(
                 Some(TextRef::new(
                     tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER,
                 )),
-            )
+            );
+            if let Some(open) = banner.children.last_mut() {
+                open.read_only = true;
+            }
+            banner
         }),
         Some(split(bindings, &id, state, model, main_pane)),
         refusals.gallery.clone().map(|reason| refusal(&id, reason)),

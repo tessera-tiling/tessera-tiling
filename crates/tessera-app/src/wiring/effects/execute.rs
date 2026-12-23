@@ -45,7 +45,7 @@ impl App {
             // A command the user gave must say so, or nothing would tell why no window moved.
             // It comes last: a card of the command itself must not cover it.
             if restoring {
-                self.restore_notice(None);
+                self.push_feedback(self.restore_notice(None));
             } else if dropped {
                 let notice = self
                     .localizer
@@ -226,7 +226,7 @@ impl App {
                 let outcome = self
                     .restore_initial_geometry(false)
                     .map_err(EffectFailure::Fatal)?;
-                let mut notice = HudNotice::restored(outcome, &self.localizer);
+                let mut notice = self.restore_notice(outcome);
                 for refusal in self.feedback.drain(before..) {
                     notice = notice.with_line(&refusal.text);
                 }
@@ -451,14 +451,18 @@ impl App {
         } else {
             error.render(&self.localizer)
         };
-        if self
-            .store
-            .last_write_failure
-            .replace(detail.clone())
-            .is_none()
-        {
-            self.push_feedback(self.localizer.text(message_ids::CONFIG_SAVE));
-        }
+        self.record_preferences_change(tessera_ui::SessionChange::Values);
+        let path = self.store.path().display().to_string();
+        let reason = detail
+            .strip_prefix(&path)
+            .map_or(detail.as_str(), |s| s.trim_start_matches(": "));
+        self.store.last_write_failure = Some(if reason.is_empty() {
+            self.localizer.text(error.message_id())
+        } else {
+            reason.to_owned()
+        });
+        self.store.window_sizes_unsaved = false;
+        self.problems.found(self.clock.now());
         detail
     }
 

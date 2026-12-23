@@ -145,12 +145,12 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
     // The MCP dry runs apply to a scratch copy, never to the session.
     assert_eq!(
         sites(".run_command(&mut scratch"),
-        set(&["control.rs::commit"])
+        set(&[
+            "control.rs::commit",
+            "wiring/config_store/fault.rs::check_paused"
+        ])
     );
-    assert_eq!(
-        sites("session.run_command("),
-        sites(".run_command(&mut scratch")
-    );
+    assert_eq!(sites("session.run_command("), set(&["control.rs::commit"]));
 }
 
 #[test]

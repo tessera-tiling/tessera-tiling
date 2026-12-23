@@ -26,8 +26,9 @@ pub use probe::{
     draws_drawn_values, node_draws_drawn_values, realized_from_inventory, unchanged_by_probe,
 };
 pub use provided::{
-    CONFORMANCE_COLOR, ProvidedNode, assert_provider_repeats_no_core_value, contributed_page_tree,
-    control_and_rule_form_tree, layout_suggestion_page_tree,
+    CONFORMANCE_COLOR, ProvidedNode, assert_provider_repeats_no_core_value,
+    broken_configuration_tree, contributed_page_tree, control_and_rule_form_tree,
+    layout_suggestion_page_tree,
 };
 
 /// What a native object reports about the node it realizes.

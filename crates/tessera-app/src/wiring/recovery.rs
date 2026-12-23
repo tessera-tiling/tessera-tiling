@@ -15,7 +15,8 @@ pub(super) struct Recovery {
     /// The frame a window had before its put-back order, and the one it is ordered to.
     pub(super) watches: HashMap<WindowId, (Rect, Rect)>,
     pub(super) due: Option<Instant>,
-    warned: bool,
+    waiting_since: Option<Instant>,
+    retry_at: Option<Instant>,
 }
 
 impl Recovery {
@@ -48,6 +49,16 @@ impl Recovery {
 
     pub(super) fn flush(&mut self, state: &Session, now: Instant, force: bool) {
         let Some(path) = &self.path else { return };
+        // A window on another Space may first appear hours after launch.
+        if !self.waiting.is_empty()
+            && now.duration_since(*self.waiting_since.get_or_insert(now))
+                >= Duration::from_secs(86400)
+        {
+            self.waiting.clear();
+        }
+        if !force && self.retry_at.is_some_and(|retry| now < retry) {
+            return;
+        }
         let active: Vec<_> = state
             .windows
             .values()
@@ -85,12 +96,16 @@ impl Recovery {
         }
         self.due = None;
         match first_frames::save(path, &rows) {
-            Ok(()) => self.written = Some(rows),
+            Ok(()) => {
+                self.retry_at = None;
+                self.written = Some(rows);
+            }
             Err(error) => {
-                if !self.warned {
+                if self.retry_at.is_none() {
                     tracing::warn!(%error,"first-frames.json");
-                    self.warned = true;
                 }
+                self.retry_at = Some(now + Duration::from_secs(60));
+                self.due = self.retry_at;
             }
         }
     }
@@ -135,8 +150,12 @@ impl App {
         });
     }
 
-    pub(super) fn restore_notice(&mut self, outcome: Option<RestoreOutcome>) {
-        self.push_feedback(HudNotice::restored(outcome, &self.localizer));
+    pub(super) fn restore_notice(&self, outcome: Option<RestoreOutcome>) -> HudNotice {
+        let mut notice = HudNotice::restored(outcome, &self.localizer);
+        if self.store.fault.is_some() {
+            notice = HudNotice::from(self.localizer.text("ui-config-paused"));
+        }
+        notice
     }
 
     pub(super) fn restore_initial_geometry(
@@ -233,5 +252,56 @@ impl App {
             self.recovery.flush(&self.state, self.clock.now(), true);
         }
         decorations.map(|()| Some(outcome))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_frame_failed_delete_backs_off_then_retries() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("first-frames.json");
+        std::fs::create_dir(&path).unwrap();
+        let mut recovery = Recovery::load(Some(path.clone()));
+        recovery.written = Some(vec![entry()]);
+        let now = Instant::now();
+        recovery.flush(&Session::default(), now, false);
+        std::fs::remove_dir(&path).unwrap();
+        recovery.flush(&Session::default(), now + Duration::from_secs(1), false);
+        assert!(
+            recovery
+                .written
+                .as_ref()
+                .is_some_and(|rows| !rows.is_empty())
+        );
+        recovery.flush(&Session::default(), now + Duration::from_secs(61), false);
+        assert!(recovery.written.as_ref().is_some_and(Vec::is_empty));
+    }
+
+    fn entry() -> Entry {
+        let frame = Rect::new(0, 0, 100, 100).unwrap();
+        Entry {
+            class: "Editor".into(),
+            last: frame,
+            first: tessera_core::observed::InitialFrame {
+                frame,
+                extents: None,
+            },
+        }
+    }
+
+    #[test]
+    fn first_frame_waits_for_late_windows_but_expires() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("first-frames.json");
+        first_frames::save(&path, &[entry()]).unwrap();
+        let mut recovery = Recovery::load(Some(path.clone()));
+        let now = Instant::now();
+        recovery.flush(&Session::default(), now, false);
+        assert!(path.exists());
+        recovery.flush(&Session::default(), now + Duration::from_secs(86400), false);
+        assert!(!path.exists());
     }
 }

@@ -682,6 +682,7 @@ fn copy_beside_command(
     };
     let copy = TreeNode::new(line.child("copy"), NodeKind::Button)
         .with_text(TextRef::new(pro_ids::UI_BUTTON_MCP_COPY))
+        .with_read_only()
         .with_symbol(Symbol::Copy);
     row.children.push(selector);
     row.children.push(
