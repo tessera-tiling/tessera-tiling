@@ -546,9 +546,9 @@ mod tests {
 
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, MSG, PM_REMOVE, PeekMessageW, WINDOW_EX_STYLE,
-        WS_OVERLAPPED,
+        WS_EX_NOACTIVATE, WS_OVERLAPPED, WS_POPUP, WS_VISIBLE,
     };
-    use windows::core::w;
+    use windows::core::{HSTRING, w};
 
     #[test]
     fn a_button_only_changes_pointer_transparency() {
@@ -588,6 +588,36 @@ mod tests {
         );
         assert_eq!(ink(normal.detail, None), hud_color(normal.detail));
         assert_eq!(picture_scheme(None), ColorScheme::Dark);
+    }
+
+    #[test]
+    fn a_card_is_found_by_its_whole_name_however_long_it_is() {
+        // The last unit stands past the 512 the lookup once read; the emoji takes two units.
+        let name = format!("{}\u{1f600}!", "a very long announcement ".repeat(40));
+        // SAFETY: a plain top-level `STATIC` window owned by this thread.
+        let window = unsafe {
+            CreateWindowExW(
+                WS_EX_NOACTIVATE,
+                w!("STATIC"),
+                &HSTRING::from(&name),
+                WS_POPUP | WS_VISIBLE,
+                0,
+                0,
+                10,
+                10,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("a window of this thread");
+        let whole = super::card_window(&name);
+        let shorter = super::card_window(&name[..name.len() - 1]);
+        // SAFETY: the window belongs to this thread.
+        let _ = unsafe { DestroyWindow(window) };
+        assert_eq!(whole, Some(window));
+        assert_eq!(shorter, None, "a longer title is not the name");
     }
 
     #[test]
