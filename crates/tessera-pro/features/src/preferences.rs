@@ -7,6 +7,9 @@ use tessera_ui::preferences::PreferencesModel;
 
 use tessera_ui::extension::{ContributedIcon, IconBundle, SectionContribution};
 use tessera_ui::preferences::navigation::{NavGroup, SectionDescriptor};
+use tessera_ui::preferences::pages::rows::group_card;
+use tessera_ui::toolkit::component::{Look, TextRef, TreeNode};
+use tessera_ui::toolkit::id::NodeId;
 
 pub mod agents;
 pub mod agents_pane;
@@ -85,6 +88,15 @@ pub fn pages() -> Vec<Arc<dyn SectionContribution>> {
         Arc::new(window_sessions_state::WindowSessionsSection),
         Arc::new(profiles_state::ProfilesSection),
     ]
+}
+
+/// A [`group_card`] whose rows are a list on a card, not a form.
+fn list_card(id: NodeId, title: Option<TextRef>, rows: Vec<TreeNode>) -> TreeNode {
+    let mut group = group_card(id, title, rows);
+    for card in &mut group.children {
+        card.look = Look::RowList;
+    }
+    group
 }
 
 /// The licence state the session left in `model` for the Pro pages; the unknown platform when

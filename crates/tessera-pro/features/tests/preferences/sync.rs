@@ -11,7 +11,7 @@ use tessera_ui::extension::{contributed_change, set_page_state};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::{SectionId, build_search_index};
 use tessera_ui::preferences::{PreferencesChange, PreferencesModel};
-use tessera_ui::toolkit::component::{Level, NodeKind, TextArg, TextRef, TreeNode};
+use tessera_ui::toolkit::component::{Level, Look, NodeKind, TextArg, TextRef, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::Compact;
 
@@ -163,10 +163,15 @@ fn a_locked_page_says_it_needs_pro_and_keeps_only_turning_off() {
         sync::now_id(&id),
         sync::take_id(&id, "gaps.inner", true),
     ] {
-        assert_eq!(page.handle_event(&node, Edit::Press), Vec::new());
+        assert_eq!(
+            page.handle_event(&node, Edit::Press)
+                .expect("a bound control"),
+            Vec::new()
+        );
     }
     assert_eq!(
-        page.handle_event(&sync::disable_id(&id), Edit::Press),
+        page.handle_event(&sync::disable_id(&id), Edit::Press)
+            .expect("a bound control"),
         vec![SyncEffect::Change(change(SyncChange::Disable))]
     );
 }
@@ -191,7 +196,8 @@ fn a_locked_page_leads_to_the_pro_page() {
         "Tessera Pro"
     );
     assert_eq!(
-        page.handle_event(&link, Edit::Press),
+        page.handle_event(&link, Edit::Press)
+            .expect("a bound control"),
         vec![SyncEffect::Navigate(tessera_pro::preferences::pro::SECTION)]
     );
     let available = state(pro_with_conflict());
@@ -318,7 +324,8 @@ fn the_buttons_ask_for_their_sync_changes() {
     let mut page = state(pro_with_conflict());
     let id = page.page_id();
     assert_eq!(
-        page.handle_event(&sync::choose_id(&id), Edit::Press),
+        page.handle_event(&sync::choose_id(&id), Edit::Press)
+            .expect("a bound control"),
         vec![SyncEffect::ChooseFolder {
             action: sync::choose_id(&id),
             initial: Some("/home/ana/Sync/tessera".into()),
@@ -344,7 +351,8 @@ fn the_buttons_ask_for_their_sync_changes() {
     ];
     for (node, change) in cases {
         assert_eq!(
-            page.handle_event(&node, Edit::Press),
+            page.handle_event(&node, Edit::Press)
+                .expect("a bound control"),
             vec![SyncEffect::Change(change)]
         );
     }
@@ -358,7 +366,8 @@ fn a_first_choice_does_not_need_an_initial_path() {
     });
     let id = page.page_id();
     assert_eq!(
-        page.handle_event(&sync::choose_id(&id), Edit::Press),
+        page.handle_event(&sync::choose_id(&id), Edit::Press)
+            .expect("a bound control"),
         vec![SyncEffect::ChooseFolder {
             action: sync::choose_id(&id),
             initial: None
@@ -496,4 +505,22 @@ fn the_page_distinguishes_missing_folders_and_both_update_directions() {
         assert_eq!(text.contains("Delete the folder"), format == 1);
         assert_eq!(text.contains("1970-01-02"), format == 1);
     }
+}
+
+/// The folder is a form; this machine and the conflicts are lists of rows on a card.
+#[test]
+fn the_status_and_the_conflicts_are_lists_and_the_folder_is_a_form() {
+    crate::registered();
+    let page = sync::page(&content(), &model(pro_with_conflict()));
+    let look = |group: &'static str| {
+        let card = sync::page_id(&content()).child(group).child("card");
+        let node = page.children.iter().flat_map(|part| &part.children);
+        node.clone()
+            .find(|node| node.id == card)
+            .expect("the card")
+            .look
+    };
+    assert_eq!(look("status"), Look::RowList);
+    assert_eq!(look("conflicts"), Look::RowList);
+    assert_eq!(look("folder"), Look::Plain);
 }

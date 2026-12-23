@@ -155,21 +155,28 @@ fn the_key_field_sends_the_trimmed_key_and_the_links_open() {
     assert!(
         page_state
             .handle_event(&pro::activate_id(&page), Edit::Press)
+            .expect("a bound control")
             .is_empty(),
         "an empty field activates nothing"
     );
-    page_state.handle_event(
-        &pro::key_field_id(&page),
-        Edit::Text("  tessera.a.b \n".into()),
-    );
+    page_state
+        .handle_event(
+            &pro::key_field_id(&page),
+            Edit::Text("  tessera.a.b \n".into()),
+        )
+        .expect("a bound control");
     assert_eq!(
-        page_state.handle_event(&pro::activate_id(&page), Edit::Press),
+        page_state
+            .handle_event(&pro::activate_id(&page), Edit::Press)
+            .expect("a bound control"),
         [ProEffect::Change(PreferencesChange::ActivateLicense(
             "tessera.a.b".into()
         ))]
     );
     assert_eq!(
-        page_state.handle_event(&pro::button_id(&page, Action::Recover), Edit::Press),
+        page_state
+            .handle_event(&pro::button_id(&page, Action::Recover), Edit::Press)
+            .expect("a bound control"),
         [ProEffect::Open(Action::Recover.url().to_owned())]
     );
 }
@@ -180,12 +187,16 @@ fn remove_asks_for_confirmation_before_the_change() {
     let mut page_state = state(licensed(Some("Ana")));
     assert!(node(page_state.tree(), &pro::remove_confirm_id(&page)).is_none());
     assert_eq!(
-        page_state.handle_event(&pro::remove_id(&page), Edit::Press),
+        page_state
+            .handle_event(&pro::remove_id(&page), Edit::Press)
+            .expect("a bound control"),
         [ProEffect::Realize]
     );
     assert!(node(page_state.tree(), &pro::remove_confirm_id(&page)).is_some());
     assert_eq!(
-        page_state.handle_event(&pro::remove_confirm_id(&page), Edit::Press),
+        page_state
+            .handle_event(&pro::remove_confirm_id(&page), Edit::Press)
+            .expect("a bound control"),
         [ProEffect::Change(PreferencesChange::RemoveLicense)]
     );
 }
@@ -196,12 +207,16 @@ fn deactivate_asks_for_confirmation_before_the_change() {
     let mut page_state = state(licensed(Some("Ana")));
     assert!(node(page_state.tree(), &pro::deactivate_confirm_id(&page)).is_none());
     assert_eq!(
-        page_state.handle_event(&pro::deactivate_id(&page), Edit::Press),
+        page_state
+            .handle_event(&pro::deactivate_id(&page), Edit::Press)
+            .expect("a bound control"),
         [ProEffect::Realize]
     );
     assert!(node(page_state.tree(), &pro::deactivate_confirm_id(&page)).is_some());
     assert_eq!(
-        page_state.handle_event(&pro::deactivate_confirm_id(&page), Edit::Press),
+        page_state
+            .handle_event(&pro::deactivate_confirm_id(&page), Edit::Press)
+            .expect("a bound control"),
         [ProEffect::Change(PreferencesChange::DeactivateSeat)]
     );
 }
@@ -230,7 +245,9 @@ fn a_licensed_page_names_when_the_lease_ends_and_a_free_one_has_no_seat_controls
 fn a_refused_key_keeps_the_text_and_shows_why_and_a_valid_one_empties_the_field() {
     let page = page_id();
     let mut page_state = state(free());
-    page_state.handle_event(&pro::key_field_id(&page), Edit::Text("tessera.x.y".into()));
+    page_state
+        .handle_event(&pro::key_field_id(&page), Edit::Text("tessera.x.y".into()))
+        .expect("a bound control");
     assert_eq!(
         page_state.activation_answered(Err("Bad key".into())),
         [ProEffect::Realize]
@@ -266,8 +283,12 @@ fn the_answer_to_a_removal_closes_its_confirmation_and_a_refusal_shows_why(
     use tessera_ui::preferences::pages::driver::PreferencesPage;
     let page = page_id();
     let mut page_state = state(licensed(Some("Ana")));
-    page_state.handle_event(&pro::remove_id(&page), Edit::Press);
-    page_state.handle_event(&pro::remove_confirm_id(&page), Edit::Press);
+    page_state
+        .handle_event(&pro::remove_id(&page), Edit::Press)
+        .expect("a bound control");
+    page_state
+        .handle_event(&pro::remove_confirm_id(&page), Edit::Press)
+        .expect("a bound control");
     PreferencesPage::change_answered(&mut page_state, &PreferencesChange::RemoveLicense, &answer);
     assert!(node(page_state.tree(), &pro::remove_confirm_id(&page)).is_none());
     let reason = node(page_state.tree(), &pro::reason_id(&page)).and_then(|node| node.text.clone());
@@ -300,7 +321,9 @@ fn an_activation_waits_on_the_page_until_the_late_answer(#[case] answer: Option<
     let none = FeatureAccess::offered(ProStatus::Free(FreeReason::Absent));
     let access = Rc::new(std::cell::RefCell::new(none.clone()));
     let mut page_state = live_page(&access);
-    page_state.handle_event(&pro::key_field_id(&page), Edit::Text("tessera.x.y".into()));
+    page_state
+        .handle_event(&pro::key_field_id(&page), Edit::Text("tessera.x.y".into()))
+        .expect("a bound control");
 
     *access.borrow_mut() = none.clone().with_request(Some(SeatRequest::Waiting));
     PreferencesPage::change_answered(
@@ -366,7 +389,9 @@ fn a_page_opened_during_a_release_waits_and_shows_its_refusal() {
         held.clone().with_request(Some(SeatRequest::Waiting)),
     ));
     let mut page_state = live_page(&access);
-    page_state.handle_event(&pro::remove_id(&page), Edit::Press);
+    page_state
+        .handle_event(&pro::remove_id(&page), Edit::Press)
+        .expect("a bound control");
     assert!(node(page_state.tree(), &pro::remove_confirm_id(&page)).is_none());
     assert!(node(page_state.tree(), &pro::waiting_id(&page)).is_some());
     assert!(!at(page_state.tree(), &pro::deactivate_id(&page)).enabled);

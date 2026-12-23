@@ -24,7 +24,9 @@ use tessera_ui::extension::set_page_state;
 use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::driver::{Follow, PageEffect, PreferencesPage};
-use tessera_ui::preferences::{McpListenerState, McpToolRow, PreferencesChange, PreferencesModel};
+use tessera_ui::preferences::{
+    ChangeFailure, McpListenerState, McpToolRow, PreferencesChange, PreferencesModel,
+};
 use tessera_ui::toolkit::component::{NodeKind, NodeState, TextArg, TextRef, Tree};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::Compact;
@@ -219,7 +221,9 @@ fn a_failed_start_shows_the_stored_switch_and_the_reason_under_it() {
     let (switch, on) = mcp_switch(state.tree());
     assert!(on);
     assert!(shows_reason(state.tree()));
-    let effects = state.handle_event(&switch, Edit::Toggle(false));
+    let effects = state
+        .handle_event(&switch, Edit::Toggle(false))
+        .expect("a bound control");
     assert!(
         effects.contains(&PageEffect::Submit(PreferencesChange::SetMcpEnabled(false))),
         "{effects:?}"
@@ -227,6 +231,64 @@ fn a_failed_start_shows_the_stored_switch_and_the_reason_under_it() {
 
     let running = state_of(model("en", McpMode::Control, &[]));
     assert!(!shows_reason(running.tree()));
+}
+
+#[test]
+fn the_switch_keeps_a_value_that_could_not_be_saved() {
+    let mut state = state_of(model("en", McpMode::Control, &[]));
+    let (switch, _) = mcp_switch(state.tree());
+    state
+        .handle_event(&switch, Edit::Toggle(false))
+        .expect("a bound control");
+    let not_saved = ChangeFailure::NotSaved {
+        message: "disk full".to_owned(),
+        detail: "no space left".to_owned(),
+    };
+    state.change_answered(&PreferencesChange::SetMcpEnabled(false), &Err(not_saved));
+    state.session_changed();
+    assert!(!mcp_switch(state.tree()).1);
+}
+
+/// The page with its switch turned off, which the session could not write.
+fn unsaved_off() -> (AgentsPageState, NodeId) {
+    let mut state = state_of(model("en", McpMode::Control, &[]));
+    let (switch, _) = mcp_switch(state.tree());
+    state
+        .handle_event(&switch, Edit::Toggle(false))
+        .expect("a bound control");
+    let not_saved = ChangeFailure::NotSaved {
+        message: "disk full".to_owned(),
+        detail: "no space left".to_owned(),
+    };
+    state.change_answered(&PreferencesChange::SetMcpEnabled(false), &Err(not_saved));
+    assert!(!mcp_switch(state.tree()).1);
+    (state, switch)
+}
+
+#[test]
+fn a_refused_retry_shows_the_value_of_the_session_again() {
+    let (mut state, _) = unsaved_off();
+    let refused = ChangeFailure::Rejected("no".to_owned());
+    state.change_answered(&PreferencesChange::SetMcpEnabled(false), &Err(refused));
+    assert!(mcp_switch(state.tree()).1);
+}
+
+#[test]
+fn escape_drops_a_value_that_could_not_be_saved() {
+    let (mut state, switch) = unsaved_off();
+    let effects = state.handle_escape();
+    assert_eq!(
+        effects,
+        [PageEffect::Realize, PageEffect::RefreshControl(switch)]
+    );
+    assert!(mcp_switch(state.tree()).1);
+}
+
+#[test]
+fn a_new_language_keeps_a_value_that_could_not_be_saved() {
+    let (mut state, _) = unsaved_off();
+    assert!(state.retext(&Rc::new(Localizer::with_locale("de"))));
+    assert!(!mcp_switch(state.tree()).1);
 }
 
 /// The press on the switch of a locked page reaches the file.
@@ -242,7 +304,9 @@ fn turning_off_a_stored_on_without_pro_is_saved() {
     let mut state = state_of(model);
     let (switch, on) = mcp_switch(state.tree());
     assert!(on);
-    let effects = state.handle_event(&switch, Edit::Toggle(false));
+    let effects = state
+        .handle_event(&switch, Edit::Toggle(false))
+        .expect("a bound control");
     let Some(PageEffect::Submit(change)) = effects
         .into_iter()
         .find(|effect| matches!(effect, PageEffect::Submit(_)))
@@ -357,10 +421,12 @@ fn the_tools_heading_is_not_drawn_twice() {
 #[test]
 fn a_tool_chip_saves_the_list_with_the_tool_toggled() {
     let mut state = state_of(model("en", McpMode::Control, &["list_windows"]));
-    let effects = state.handle_event(
-        &tool_chip("ui-preferences-mcp-tools-control", "focus_window"),
-        Edit::Press,
-    );
+    let effects = state
+        .handle_event(
+            &tool_chip("ui-preferences-mcp-tools-control", "focus_window"),
+            Edit::Press,
+        )
+        .expect("a bound control");
     assert!(
         effects.contains(&PageEffect::Submit(PreferencesChange::SetMcpAllowedTools(
             vec!["list_windows".to_owned(), "focus_window".to_owned()]
@@ -381,6 +447,7 @@ fn chip_of(tree: &Tree, name: &str) -> NodeId {
 fn asked_list(state: &mut AgentsPageState, node: &NodeId) -> Vec<String> {
     state
         .handle_event(node, Edit::Press)
+        .expect("a bound control")
         .into_iter()
         .find_map(|effect| match effect {
             PageEffect::Submit(PreferencesChange::SetMcpAllowedTools(list)) => Some(list),
@@ -509,10 +576,12 @@ fn select_all_grants_what_every_tool_grants_in_control_mode() {
 #[test]
 fn the_last_tool_stays_and_the_refusal_says_why() {
     let mut state = state_of(model("en", McpMode::Control, &["list_windows"]));
-    let effects = state.handle_event(
-        &tool_chip("ui-preferences-mcp-tools-read", "list_windows"),
-        Edit::Press,
-    );
+    let effects = state
+        .handle_event(
+            &tool_chip("ui-preferences-mcp-tools-read", "list_windows"),
+            Edit::Press,
+        )
+        .expect("a bound control");
     assert!(
         !effects
             .iter()
@@ -551,7 +620,11 @@ fn the_copy_button_copies_the_command_in_the_format_shown() {
     let cli = "/Applications/Tessera.app/Contents/MacOS/tessera mcp";
     assert_eq!(shown(&state), Some(NodeState::Text(cli.to_owned())));
     assert_eq!(
-        copied(state.handle_event(&copy, Edit::Press)),
+        copied(
+            state
+                .handle_event(&copy, Edit::Press)
+                .expect("a bound control")
+        ),
         Some(cli.to_owned())
     );
     let json = state
@@ -560,8 +633,15 @@ fn the_copy_button_copies_the_command_in_the_format_shown() {
         .find(|node| node.id.key("format") == Some("json"))
         .map(|node| node.id.clone())
         .expect("the JSON format is offered");
-    state.handle_event(&json, Edit::Press);
-    let json = copied(state.handle_event(&copy, Edit::Press)).expect("the copy is asked for");
+    state
+        .handle_event(&json, Edit::Press)
+        .expect("a bound control");
+    let json = copied(
+        state
+            .handle_event(&copy, Edit::Press)
+            .expect("a bound control"),
+    )
+    .expect("the copy is asked for");
     assert_eq!(shown(&state), Some(NodeState::Text(json.clone())));
     assert_eq!(server_of(&json), (pane.program, vec!["mcp".to_owned()]));
 }

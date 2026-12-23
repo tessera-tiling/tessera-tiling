@@ -73,30 +73,35 @@ impl SyncPageState {
     }
 
     /// What the reader did to `node`. Only turning sync off works while it is locked.
-    pub fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<SyncEffect> {
+    pub fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<SyncEffect>> {
         let page = self.page_id();
         let model = sync::state(&(self.snapshot)());
         let available = model.access == SyncAccess::Available;
         let change = match input {
             Edit::Press if let Some(section) = self.tree.get(node).and_then(|node| node.opens) => {
-                return vec![SyncEffect::Navigate(section)];
+                return Some(vec![SyncEffect::Navigate(section)]);
             }
             Edit::Press if *node == sync::disable_id(&page) => SyncChange::Disable,
-            Edit::Press if !available => return Vec::new(),
+            Edit::Press if !available => {
+                return (*node == sync::choose_id(&page)
+                    || *node == sync::now_id(&page)
+                    || sync::conflict_of(&page, &model, node).is_some())
+                .then(Vec::new);
+            }
             Edit::Press if *node == sync::choose_id(&page) => {
-                return vec![SyncEffect::ChooseFolder {
+                return Some(vec![SyncEffect::ChooseFolder {
                     action: node.clone(),
                     initial: model.folder.map(PathBuf::from),
-                }];
+                }]);
             }
             Edit::Press if *node == sync::now_id(&page) => SyncChange::Now,
             Edit::Press => match sync::conflict_of(&page, &model, node) {
                 Some((key, take_remote)) => SyncChange::Resolve { key, take_remote },
-                None => return Vec::new(),
+                None => return None,
             },
-            _ => return Vec::new(),
+            _ => return None,
         };
-        vec![SyncEffect::Change(sync_change(&change))]
+        Some(vec![SyncEffect::Change(sync_change(&change))])
     }
 
     /// Read the confirmed folder and status from the current session.
@@ -115,8 +120,8 @@ impl PreferencesPage for SyncPageState {
         Self::tree(self)
     }
 
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        page_effects(Self::handle_event(self, node, input))
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        Self::handle_event(self, node, input).map(page_effects)
     }
 
     fn handle_escape(&mut self) -> Vec<PageEffect> {

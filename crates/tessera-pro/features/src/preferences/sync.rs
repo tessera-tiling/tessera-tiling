@@ -350,7 +350,7 @@ fn status(page: &NodeId, sync: &SyncPaneModel, available: bool) -> TreeNode {
             [],
         ));
     }
-    group_card(
+    super::list_card(
         page.child("status"),
         Some(TextRef::new(pro_ids::UI_SYNC_COMPUTERS)),
         rows,
@@ -434,7 +434,7 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel, available: bool) -> Option<Tre
         })
         .collect();
     Some(
-        group_card(
+        super::list_card(
             page.child("conflicts"),
             Some(TextRef::new(crate::i18n::ids::UI_SYNC_CONFLICTS)),
             rows,
