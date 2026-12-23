@@ -80,10 +80,14 @@ impl GapPage for GtkPage {
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn gnome_undo_of_the_gap_moves_the_windows_back() {
     const TEST: &str = "gnome_undo_of_the_gap_moves_the_windows_back";
-    if !require_profile(TEST, &["gnome-wayland"]) || !libadwaita_or_unrun(TEST) {
+    if !require_profile(TEST, &["gnome-wayland"]) {
         return;
     }
+    // First: the check of libadwaita otherwise starts GTK on a thread of its own.
     gtk4::init().expect("GTK display is available");
+    if !libadwaita_or_unrun(TEST) {
+        return;
+    }
     let dir = tempfile::tempdir().expect("a scratch directory");
     let windows = TITLES.map(|title| Client::spawn(&[], dir.path(), title));
     let (mut observer, _) = connect_observer(&socket());
