@@ -170,9 +170,10 @@ pub(super) fn focus_window_on_output(
                 .find(|w| w.output() == output && state.is_window_visible(w))
                 .map(crate::observed::Window::id)
         });
-    // The adapter reports an empty output as a refusal. Keep the previous
-    // choice and its focus intent until there is a destination to select.
+    // A refused direction must preserve a minimized monitor selection.
+    // With no selection, an empty desktop still needs an initial focus choice.
     if target.is_none()
+        && state.selected_minimized_output().is_some()
         && !state
             .windows
             .values()
