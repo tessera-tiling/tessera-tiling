@@ -358,7 +358,7 @@ fn held_size(placed: &Placed, inventory: &impl PeerInventory, report: &mut impl 
 
 fn shared_extent(placed: &Placed, inventory: &impl PeerInventory, report: &mut impl FnMut(String)) {
     let tolerance = inventory.tolerance();
-    for (id, peers) in shared_peers(placed.tree) {
+    for (id, peers) in shared_peers(placed.tree, inventory.viewport().compact) {
         let (Some(rect), Some(extent)) = (
             placed.rect(&id),
             peers

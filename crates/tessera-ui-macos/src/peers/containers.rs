@@ -4,9 +4,9 @@
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSFont, NSImage, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
-    NSLayoutPriorityDefaultHigh, NSLayoutPriorityDefaultLow, NSLayoutPriorityRequired,
-    NSLineBreakMode, NSSlider, NSStackView, NSStackViewDistribution, NSTextField,
-    NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView,
+    NSLayoutPriorityDefaultHigh, NSLayoutPriorityDefaultLow, NSLayoutPriorityRequired, NSSlider,
+    NSStackView, NSStackViewDistribution, NSTextField, NSUserInterfaceLayoutDirection,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSEdgeInsets, NSString};
 use tessera_ui::toolkit::component::{Level, Look, NodeKind, Symbol};
@@ -236,11 +236,6 @@ impl AppKitFactory {
                 .constraintGreaterThanOrEqualToConstant(f64::from(self.table.metric(least)));
             room.setPriority(give_way(GiveWay::Never));
             room.setActive(true);
-        }
-        if kind == NodeKind::ListRow {
-            // The sentence of a row is one line, cut with an ellipsis where it ends.
-            label.setMaximumNumberOfLines(1);
-            label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
         }
         // A note is as wide as its text: in a line that is wider (a line of a verdict), the room
         // after it stays after it. A note that takes a part of the room grows into it.

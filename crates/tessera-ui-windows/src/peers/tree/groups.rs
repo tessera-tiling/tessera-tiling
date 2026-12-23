@@ -51,12 +51,12 @@ impl Painter<'_, '_> {
             );
             views.push(KeyedView::new("heading", title));
         }
-        // A title the core keeps on one line takes what its trailing parts leave and ends in an
-        // ellipsis there: a stack would let it run past the end of the line.
+        // The title of a row takes what its trailing parts leave, and wraps or ends in an ellipsis
+        // there: a stack would let it run past the end of the line.
         if !views.is_empty()
             && axis == Axis::Horizontal
             && hints.trail
-            && self.child_hint(node).lines.is_some()
+            && (node.kind == NodeKind::ListRow || self.child_hint(node).lines.is_some())
         {
             let gap = self.gap(node);
             let trail = StackPanel::new()
