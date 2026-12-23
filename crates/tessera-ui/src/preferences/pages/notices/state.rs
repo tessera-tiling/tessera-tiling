@@ -49,6 +49,8 @@ pub struct NoticesState {
     /// The toast on the window, with the number that keys it: each toast is a new node.
     floating: Option<(u64, Level, TextRef, bool)>,
     toasts: u64,
+    /// The failure band already speaks this toast, including the reason.
+    silent_toast: Option<u64>,
     /// Why the edit of each refused control is not applied, by the control id.
     pending: BTreeMap<tessera_i18n::Message, ChangeFailure>,
     /// The last refused change, sent again by the band's button.
@@ -92,6 +94,7 @@ impl NoticesState {
             permissions_page,
             floating: None,
             toasts: 0,
+            silent_toast: None,
             pending: BTreeMap::new(),
             retry: None,
             write_failures: Vec::new(),
@@ -188,11 +191,12 @@ impl NoticesState {
     /// the failure is new to the reader.
     fn not_saved(&mut self, kept: Kept, message: &str) {
         let toast_id = kept.change.not_saved_toast_id();
-        let news = self.write_failures.last().is_none_or(|(old, old_message)| {
-            old_message != message || old.not_saved_toast_id() != toast_id
-        });
-        if news {
+        let last = self.write_failures.last();
+        let band_is_new = last.is_none_or(|(_, old_message)| old_message != message);
+        if band_is_new || last.is_some_and(|(old, _)| old.not_saved_toast_id() != toast_id) {
             self.float(Level::Failure, toast_id);
+            // A band that keeps its words is not told again, so the toast speaks for it.
+            self.silent_toast = band_is_new.then_some(self.toasts);
         } else if self.announcement.is_none() {
             self.announce(TextRef::new(toast_id));
         }
@@ -282,13 +286,17 @@ impl NoticesState {
     /// The toast on the window, a child of `window`; `None` when there is none.
     pub fn toast(&self) -> Option<TreeNode> {
         let (key, level, text, undo) = self.floating.as_ref()?;
-        Some(toast(
+        let mut notice = toast(
             &self.window,
             &key.to_string(),
             *level,
             text.clone(),
             undo.then(|| TextRef::new(tessera_i18n::ids::UI_TOAST_UNDO)),
-        ))
+        );
+        if self.silent_toast == Some(*key) {
+            notice.live = None;
+        }
+        Some(notice)
     }
 
     /// The first failure band, a child of `content`, for a reader of its words; `None` while

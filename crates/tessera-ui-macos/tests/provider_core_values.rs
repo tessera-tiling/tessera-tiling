@@ -1407,4 +1407,32 @@ fn welcome_window_returns_the_core_button_and_checkbox_events() {
             WelcomePress::Arrange
         )))
     );
+    tessera_ui_test_support::conformance::assert_shortcut_states::<tessera_ui_macos::AppKitProfile>(
+        tessera_ui::Platform::MacOs,
+        |tree| {
+            use tessera_ui::toolkit::component::NodeKind;
+            realizer
+                .realize(
+                    tree,
+                    &DrawnValues::DEFAULT,
+                    &localizer,
+                    Placement::Containers,
+                )
+                .expect("the shortcuts page realizes");
+            let factory = realizer.factory();
+            tree.realized_nodes(false)
+                .filter_map(|node| {
+                    let view = factory.view_of(&node.id)?;
+                    let on = match node.kind {
+                        NodeKind::Fold => {
+                            common::first_of::<NSButton>(&view)?.isAccessibilityExpanded()
+                        }
+                        NodeKind::Chip => view.isAccessibilitySelected(),
+                        _ => return None,
+                    };
+                    Some((node.id.clone(), on))
+                })
+                .collect()
+        },
+    );
 }

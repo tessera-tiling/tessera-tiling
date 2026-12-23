@@ -241,6 +241,8 @@ impl Host {
                 ),
                 semantics: surface_draw::Semantics {
                     order: None,
+                    expanded: None,
+                    selected: None,
                     role: Some(toast.role),
                     name: toast
                         .accessible_name
@@ -268,6 +270,8 @@ impl Host {
                     ),
                     semantics: surface_draw::Semantics {
                         order: None,
+                        expanded: None,
+                        selected: None,
                         role: Some(action.role),
                         name: label.clone(),
                         description: None,
@@ -580,4 +584,4 @@ pub(crate) type Shared = Rc<std::cell::RefCell<Host>>;
 mod tests;
 
 #[cfg(test)]
-mod snapshot;
+pub(crate) mod snapshot;

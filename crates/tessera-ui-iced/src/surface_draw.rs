@@ -130,6 +130,8 @@ pub(crate) struct Semantics {
     pub(crate) name: String,
     /// What a reader hears after the name: the unit, the notes and why the control is off.
     pub(crate) description: Option<String>,
+    pub(crate) expanded: Option<bool>,
+    pub(crate) selected: Option<bool>,
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
 }
 
@@ -148,8 +150,15 @@ pub(crate) fn set_order(items: &mut [Item], tree: &tessera_ui::toolkit::componen
 impl Semantics {
     /// The semantics the core resolved for `node`.
     pub(crate) fn of(node: &ResolvedNode) -> Self {
+        use tessera_ui::toolkit::component::{NodeKind, NodeState};
+        let checked = match &node.state {
+            NodeState::Checked(value) => Some(*value),
+            _ => None,
+        };
         Self {
             order: None,
+            expanded: checked.filter(|_| node.kind == NodeKind::Fold),
+            selected: checked.filter(|_| node.kind == NodeKind::Chip),
             // A separator is decorative: no assistive technology lists it.
             role: (node.kind != tessera_ui::toolkit::component::NodeKind::Separator)
                 .then_some(node.role),
@@ -875,7 +884,46 @@ mod tests {
         let _ = element(&items, false, None, None);
     }
 
-    /// A surface paints only its own nodes, at the frames solved for them.
+    #[test]
+    fn painted_notice_icons_in_both_schemes() {
+        use tessera_ui::toolkit::component::{Level, Look, Symbol};
+        for (key, level) in [
+            ("layout-suggestion", Level::Info),
+            ("warning", Level::Warning),
+            ("information", Level::Info),
+            ("save-failed", Level::Failure),
+        ] {
+            let store = MirrorStore::new();
+            let id = NodeId::root(Surface::Preferences).keyed("banner", key);
+            put_node(
+                &store,
+                &TreeNode::new(id.clone(), NodeKind::Banner)
+                    .with_level(level)
+                    .with_symbol(Symbol::Level(level))
+                    .with_look(Look::StatusBanner),
+            );
+            let items = plan(&store, Surface::Preferences);
+            let mut icons = items.iter().filter(|item| item.id == id.child("icon"));
+            let (x, y, w, h) = icons.next().expect("banner paints its symbol").frame;
+            assert!(icons.next().is_none(), "duplicate icon for {key}");
+            for dark in [false, true] {
+                let pixels = crate::preferences::snapshot::render(&items, (144, 56), dark);
+                let rgb = |x: u32, y: u32| {
+                    let at = ((144 * y + x) * 4) as usize;
+                    [pixels[at], pixels[at + 1], pixels[at + 2]].map(f64::from)
+                };
+                let ground = rgb(x + w + 2, y + h / 2);
+                let mut peak = 0.0_f64;
+                for row in y..y + h {
+                    for col in x..x + w {
+                        peak = peak.max(tessera_ui::wcag::contrast_ratio(rgb(col, row), ground));
+                    }
+                }
+                assert!(peak >= 3.0, "{key} dark={dark}: {peak}");
+            }
+        }
+    }
+
     #[test]
     fn plan_filters_by_surface_and_keeps_frames() {
         let store = MirrorStore::new();

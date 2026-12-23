@@ -46,6 +46,7 @@ mod native {
     struct Session {
         adapter: AppKitRuntimeAdapter,
         refuse: Rc<Cell<bool>>,
+        reason: Rc<RefCell<String>>,
         sent: Rc<RefCell<Vec<PreferencesChange>>>,
     }
 
@@ -78,6 +79,9 @@ mod native {
         let adapter = AppKitRuntimeAdapter::new();
         grant(&adapter);
         let refuse = Rc::new(Cell::new(false));
+        let reason = Rc::new(RefCell::new(
+            Localizer::with_locale("en").text("ui-feedback-not-saved-detail-hint"),
+        ));
         let sent: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
         let windows: Rc<RefCell<Vec<OpenWindowRow>>> = Rc::new(RefCell::new(vec![
             on_monitor("Firefox", 1, 0, 1),
@@ -98,13 +102,13 @@ mod native {
             Rc::new(move || OpenWindows::Listed(listed.borrow().clone())),
             None,
             Rc::new({
+                let reason = Rc::clone(&reason);
                 let (refuse, sent) = (Rc::clone(&refuse), Rc::clone(&sent));
                 move |change: PreferencesChange| {
                     sent.borrow_mut().push(change.clone());
                     if refuse.get() {
                         return Err(ChangeFailure::NotSaved {
-                            message: Localizer::with_locale("en")
-                                .text("ui-feedback-not-saved-detail-hint"),
+                            message: reason.borrow().clone(),
                             detail: "test".to_owned(),
                         });
                     }
@@ -128,6 +132,7 @@ mod native {
         Session {
             adapter,
             refuse,
+            reason,
             sent,
         }
     }
@@ -344,12 +349,25 @@ mod native {
             label(&content, &hint).is_none() && button(&content, &retry).is_none(),
             "no band before a save fails"
         );
+        crate::common::take_posted();
         session.refuse.set(true);
         flip(&window);
         assert!(
             label(&content, &hint).is_some(),
             "the band says the session's own message"
         );
+        let first = crate::common::take_posted();
+        assert_eq!(first.len(), 1, "{first:?}");
+        assert!(first[0].contains(&hint));
+        window.display();
+        settle(&window);
+        assert!(crate::common::take_posted().is_empty());
+        session.reason.replace("Volume read only".into());
+        flip(&window);
+        let changed = crate::common::take_posted();
+        assert_eq!(changed.len(), 1, "{changed:?}");
+        assert!(changed[0].contains("Volume read only"));
+        session.reason.replace(hint.clone());
         let retry_button = button(&content, &retry).expect("the band has its retry button");
         let sent = session.sent.borrow().len();
         session.refuse.set(false);
@@ -453,15 +471,13 @@ mod native {
             (2.0 * scale) as isize,
         );
         let mut found = Vec::new();
+        let mut icon_seen = false;
         for label in all(band, &|view| {
-            view.downcast_ref::<NSTextField>()
-                .is_some_and(|field| !field.stringValue().to_string().is_empty())
+            (view.downcast_ref::<objc2_app_kit::NSImageView>().is_some() && !view.isHidden())
+                || view
+                    .downcast_ref::<NSTextField>()
+                    .is_some_and(|field| !field.stringValue().to_string().is_empty())
         }) {
-            let text = label
-                .downcast_ref::<NSTextField>()
-                .expect("a label")
-                .stringValue()
-                .to_string();
             let frame = band.convertRect_fromView(label.bounds(), Some(&label));
             // The band is flipped like its bitmap only when it says so: read the label's top from
             // the view's own coordinates.
@@ -479,8 +495,14 @@ mod native {
                     best = best.max(contrast_ratio(rgb(x, y), fill));
                 }
             }
-            found.push((text, best));
+            if let Some(field) = label.downcast_ref::<NSTextField>() {
+                found.push((field.stringValue().to_string(), best));
+            } else {
+                assert!(best >= 3.0, "failure icon contrast is {best}:1");
+                icon_seen = true;
+            }
         }
+        assert!(icon_seen, "missing failure icon");
         found
     }
 
@@ -497,6 +519,55 @@ mod native {
             }
             // SAFETY: reading the superview of a view of the window, on the main thread.
             view = unsafe { view.superview() }.expect("the button sits in a band");
+        }
+    }
+
+    fn check_other_icons(window: &NSWindow, content: &NSView) {
+        use std::sync::Arc;
+        use tessera_ui::toolkit::{
+            component::{Level, Look, NodeKind, Symbol, TextRef, Tree, TreeNode},
+            id::{NodeId, Surface},
+            realize::{Placement, Realizer},
+        };
+        use tessera_ui_macos::peers::AppKitFactory;
+        for (key, level) in [
+            ("layout-suggestion", Level::Info),
+            ("information", Level::Info),
+            ("warning", Level::Warning),
+        ] {
+            let root = NodeId::root(Surface::Preferences);
+            let id = root.keyed("banner", key);
+            let line =
+                TreeNode::new(id.child("line"), NodeKind::Note).with_text(TextRef::verbatim(key));
+            let group = TreeNode::new(id.child("text"), NodeKind::Group).with_child(line);
+            let band = TreeNode::new(id.clone(), NodeKind::Banner)
+                .with_level(level)
+                .with_symbol(Symbol::Level(level))
+                .with_look(Look::StatusBanner)
+                .with_child(group);
+            let tree = Tree::new(TreeNode::new(root.clone(), NodeKind::Group).with_child(band))
+                .expect("banner tree");
+            let mut realizer = Realizer::new(AppKitFactory::new(
+                MainThreadMarker::new().expect("main thread"),
+                Arc::new(tessera_ui::UnsupportedOpener),
+                Rc::new(|_| {}),
+            ));
+            realizer
+                .realize(
+                    &tree,
+                    &DrawnValues::DEFAULT,
+                    &Localizer::with_locale("en"),
+                    Placement::Containers,
+                )
+                .expect("native banner");
+            let host = realizer.factory().view_of(&root).expect("group");
+            let view = realizer.factory().view_of(&id).expect("band");
+            host.setFrameSize(NSSize::new(460.0, 96.0));
+            content.addSubview(&host);
+            host.layoutSubtreeIfNeeded();
+            settle(window);
+            let _ = band_contrasts(&view);
+            host.removeFromSuperview();
         }
     }
 
@@ -518,22 +589,30 @@ mod native {
                 (NSAppearanceNameDarkAqua, "dark"),
             ]
         };
-        for (name, theme) in themes {
-            window.setAppearance(Some(
-                &NSAppearance::appearanceNamed(name).expect("system appearance"),
-            ));
-            settle(&window);
-            for (what, open) in &bands {
-                let band = band_of(&content, open);
-                let lines = band_contrasts(&band);
-                assert!(!lines.is_empty(), "{what}: the band has text");
-                for (text, ratio) in lines {
-                    assert!(
-                        ratio >= AA_NORMAL_TEXT_RATIO,
-                        "{what} in {theme}: {text:?} is {ratio:.2}:1 on its fill, under {AA_NORMAL_TEXT_RATIO}:1"
-                    );
+        let original = window.appearance();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for (name, theme) in themes {
+                window.setAppearance(Some(
+                    &NSAppearance::appearanceNamed(name).expect("system appearance"),
+                ));
+                settle(&window);
+                check_other_icons(&window, &content);
+                for (what, open) in &bands {
+                    let band = band_of(&content, open);
+                    let lines = band_contrasts(&band);
+                    assert!(!lines.is_empty(), "{what}: the band has text");
+                    for (text, ratio) in lines {
+                        assert!(
+                            ratio >= AA_NORMAL_TEXT_RATIO,
+                            "{what} in {theme}: {text:?} is {ratio:.2}:1 on its fill, under {AA_NORMAL_TEXT_RATIO}:1"
+                        );
+                    }
                 }
             }
+        }));
+        window.setAppearance(original.as_deref());
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
         }
         session.refuse.set(false);
         window.close();

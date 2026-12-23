@@ -90,6 +90,7 @@ int tessera_qt_grab_stats(void *root, int *out);
 // Renders the item `object_name` of `root` alone (transparent behind it) and writes the pixel at
 // (`x`, `y`), in the item's own coordinates, into `out[0..4]` as premultiplied alpha, red, green,
 // blue. Returns 0 when there is no such item, it is empty, or the grab does not finish.
+double tessera_qt_notice_contrast(void *root, const char *name);
 int tessera_qt_item_pixel(void *root, const char *object_name, double x, double y, int *out);
 // How many visible QQuick items of the window `root` whose object name starts with `prefix`
 // paint an opaque pixel of `0xRRGGBB` `rgb` (each channel within one step) where they lie in the
@@ -100,6 +101,7 @@ void *tessera_qt_top_window(const char *object_name);
 // Whether the accessible interface of the child `object_name` is expanded (1), collapsed (0),
 // or missing or not expandable (-1).
 int tessera_qt_accessible_expanded(void *root, const char *object_name);
+int tessera_qt_accessible_selected(void *root, const char *object_name);
 // The `QAccessible::Role` of the child `object_name` of `root`, or -1 when it is missing or
 // has no accessible interface.
 int tessera_qt_accessible_role(void *root, const char *object_name);

@@ -663,6 +663,18 @@ fn checking_once_preserves_the_failed_new_version_switch_for_retry() {
         Some(NoticesRequest::Resend(vec![choice]))
     );
 }
+#[test]
+fn the_failure_band_is_the_only_live_notice_for_a_refused_write() {
+    use tessera_ui::toolkit::component::Live;
+    let mut notices = state();
+    for reason in ["Disk full", "Volume read only"] {
+        fail(&mut notices, &panes(), not_saved(reason));
+        assert_eq!(notices.band().unwrap().live, Some(Live::Assertive));
+        assert_eq!(notices.toast().unwrap().live, None);
+    }
+    notices.say(Level::Failure, TextRef::verbatim("A separate failure"));
+    assert_eq!(notices.toast().unwrap().live, Some(Live::Polite));
+}
 
 /// The page of `section` with the bands of `notices`, for a model with these faults.
 fn banded(
@@ -717,6 +729,40 @@ fn a_failed_save_stands_under_the_band_of_the_stop() {
         [PreferencesChange::Relaunch, hud()]
             .map(|change| Some(NoticesRequest::Resend(vec![change])))
     );
+}
+
+#[test]
+fn concurrent_failures_show_each_line_and_action_once() {
+    use tessera_ui::toolkit::component::NodeKind;
+    let mut notices = state();
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    let tree = banded(&mut notices, true, true);
+    let shown = bands(&tree);
+    assert_eq!(shown.len(), 3);
+    let words = Localizer::with_locale("en");
+    let mut seen = std::collections::BTreeSet::new();
+    for (band, actions) in shown
+        .iter()
+        .zip([&["action"][..], &["action", "retry"], &["action"]])
+    {
+        let [copy, buttons @ ..] = band.children.as_slice() else {
+            panic!("missing notice content")
+        };
+        assert_eq!(copy.kind, NodeKind::Group);
+        assert_eq!(buttons.len(), actions.len());
+        for (button, action) in buttons.iter().zip(actions) {
+            assert_eq!(button.kind, NodeKind::Button);
+            assert_eq!(button.id, band.id.child(action));
+        }
+        for line in &copy.children {
+            let text = line.text.as_ref().unwrap().resolve(&words);
+            assert!(seen.insert(text.clone()), "duplicate notice line {text}");
+        }
+    }
+    assert!(seen.contains("disk full"));
+    let toast = notices.toast().unwrap();
+    assert!(toast.children.is_empty());
+    assert!(seen.insert(toast.text.unwrap().resolve(&words)));
 }
 
 /// Nothing can be saved into a broken file, so the retry waits for the correction.
