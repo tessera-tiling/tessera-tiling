@@ -22,6 +22,7 @@ use crate::toolkit::names::{Spacing, Text};
 use state::NoticesState;
 
 pub mod state;
+mod voice;
 
 pub use crate::preferences::model::{TOAST_ACTION_LIFETIME, TOAST_LIFETIME};
 
