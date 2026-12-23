@@ -371,7 +371,7 @@ jobs:
         uses: crate-ci/typos@53821664afd79bb88fcdd22fdc2f49d8d3f6cac9 # v1
 
       - name: actionlint
-        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7 # v2.2.0
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
         with:
           # Only top-level YAML files are workflows; the packaging manifests are not.
           files: .github/workflows/*.yml, .github/workflows/*.yaml
