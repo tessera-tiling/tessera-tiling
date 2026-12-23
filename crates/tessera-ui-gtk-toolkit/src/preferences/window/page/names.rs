@@ -9,6 +9,7 @@ use super::*;
 /// named by the heading over it, which says whose windows it lists. The switch that makes the
 /// focus follow a thrown window keeps the core's id, which the factory gave it.
 pub(super) fn name_areas(realizer: &dyn TreeRealizer, tree: &Tree) {
+    register_tree_anchors(realizer, tree);
     let page = tree.root().id.clone();
     let native = |id: &NodeId| tree.get(id).and_then(|_| realizer.native(id));
     let list = page.child("windows");
