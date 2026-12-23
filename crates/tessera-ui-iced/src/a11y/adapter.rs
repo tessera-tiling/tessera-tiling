@@ -184,6 +184,11 @@ pub(crate) fn detach(id: window::Id) {
 }
 
 #[cfg(test)]
+pub(crate) fn initial_tree(id: window::Id) -> Option<TreeUpdate> {
+    ADAPTERS.with_borrow(|adapters| adapters.get(&id)?.latest.clone().request_initial_tree())
+}
+
+#[cfg(test)]
 mod tests {
     use accesskit::{Action, NodeId, TreeId};
 

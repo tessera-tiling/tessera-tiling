@@ -268,4 +268,19 @@ mod tests {
         assert!(origin.x >= 1920. && origin.x + size.width <= 2944.);
         assert!(origin.y >= 30. && origin.y + size.height <= 670.);
     }
+
+    #[test]
+    fn opening_the_guide_registers_its_dialog_before_paint() {
+        let l = tessera_i18n::Localizer::with_locale("en");
+        let model = tessera_ui::PreferencesModel::new(&l);
+        let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+        let mut state = State::default();
+        let _ = apply_guide(&mut state, Some((panel, None)), &Shared::new());
+        let guide = state.guide.unwrap();
+        let tree = a11y::adapter::initial_tree(guide.id).expect("missing guide accessibility tree");
+        a11y::adapter::detach(guide.id);
+        let root = &tree.nodes[0].1;
+        assert_eq!(root.role(), accesskit::Role::Dialog);
+        assert_eq!(root.label(), Some(guide.title.as_str()));
+    }
 }
