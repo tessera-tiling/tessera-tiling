@@ -7,7 +7,11 @@ impl Painter<'_, '_> {
     /// Notices and bands use the core's drawn values; other bars use WinUI's informational control.
     pub(super) fn bar(&self, node: &TreeNode) -> View {
         let drawn = DrawnValues::for_design(Design::Windows);
-        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+        let dark = if node.kind == NodeKind::Banner {
+            is_dark()
+        } else {
+            WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark
+        };
         let scheme = if dark { drawn.dark } else { drawn.light };
         let color = |spec| {
             let bgr = tessera_ui_tables::windows::Win32Translation::color(spec, dark);
