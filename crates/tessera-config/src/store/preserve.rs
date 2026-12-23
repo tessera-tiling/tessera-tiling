@@ -21,6 +21,7 @@ mod carry;
 mod edit;
 mod find;
 mod null_root;
+mod rows;
 
 use std::collections::BTreeMap;
 

@@ -10,6 +10,7 @@ use tessera_ui::hud::HudMessage;
 
 use super::*;
 use crate::extensions::{ContextProfilePort, ObservedContext};
+use crate::runtime::hud_controller::report;
 
 /// Why an explicit profile choice is refused.
 #[derive(Debug, thiserror::Error)]
@@ -330,8 +331,14 @@ impl App {
             }
         }
         self.store.set_profile(active);
-        self.project(ProjectionCause::ProfileSwitch)?;
-        self.follow_profiles()
+        // The file holds the edit: a failure to arrange the windows now is no failure to save.
+        if let Err(error) = self
+            .project(ProjectionCause::ProfileSwitch)
+            .and_then(|_| self.follow_profiles())
+        {
+            report(&self.localizer, &error);
+        }
+        Ok(())
     }
 }
 

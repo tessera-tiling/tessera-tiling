@@ -9,6 +9,7 @@ use yaml_edit::YamlFile;
 
 use super::aliases::repair_aliases;
 use super::edit::edit;
+use super::rows::carry_rows;
 use crate::codec::{decode_config, encode_config, holds_retired_spelling, parse_raw};
 use crate::error::serialization_error;
 use crate::schema::is_known_key;
@@ -49,6 +50,25 @@ pub(crate) fn carry_over(
     let wanted = parse_raw(encoded, path)?;
     let defaults = parse_raw(&encode_config(path, &AppConfig::default())?, path)?;
 
+    let expected = decode_config(encoded, path)?.0;
+    let says_it =
+        |text: &str| decode_config(text, path).is_ok_and(|(actual, _)| actual == expected);
+
+    // The rows of the profile list move as text, so each keeps its comments. When that text does
+    // not say what the save wants, the list is written whole below.
+    let by_rows = catch_unwind(AssertUnwindSafe(|| {
+        let text = carry_rows(existing, encoded, &held, &wanted)?;
+        let mut moved = held.clone();
+        let list = wanted.get(crate::PROFILES_KEY)?.clone();
+        moved.insert(crate::PROFILES_KEY.to_owned(), list);
+        edit(&text, encoded, &moved, &wanted, &defaults).ok()
+    }));
+    if let Ok(Some(text)) = by_rows
+        && says_it(&text)
+    {
+        return Ok(text);
+    }
+
     // `yaml-edit` is young: a panic on an unusual file must fail the save, not
     // take the daemon down with it.
     let edited = catch_unwind(AssertUnwindSafe(|| {
@@ -57,18 +77,14 @@ pub(crate) fn carry_over(
     }))
     .map_err(|_| ConfigError::NotEditableInPlace)??;
 
-    let expected = decode_config(encoded, path)?.0;
-    if let Ok((actual, _)) = decode_config(&edited, path)
-        && actual == expected
-    {
+    if says_it(&edited) {
         return Ok(edited);
     }
 
     // The edit changed the meaning of an alias: the alias is written out as
     // the literal it had, so the value the user wrote stays.
     if let Some(repaired) = repair_aliases(path, &edited, encoded, &wanted)?
-        && let Ok((actual, _)) = decode_config(&repaired, path)
-        && actual == expected
+        && says_it(&repaired)
     {
         return Ok(repaired);
     }

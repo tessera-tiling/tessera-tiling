@@ -60,6 +60,30 @@ fn patch(target: &mut Value, fields: &Value, path: &str) -> Result<(), ProfileEr
     Ok(())
 }
 
+/// Removes the fields that no profile has. An entry with one of them is never in force, and the
+/// page cannot show it, so the save of a repaired entry must not keep it.
+fn drop_unknown(entry: &mut Value) {
+    let mut keep = |path: &[&str], known: &dyn Fn(&str) -> bool| {
+        let map = path.iter().try_fold(&mut *entry, |v, key| v.get_mut(*key));
+        if let Some(map) = map.and_then(Value::as_object_mut) {
+            map.retain(|key, _| known(key));
+        }
+    };
+    keep(&[], &|key| {
+        matches!(key, "name" | "priority" | "when" | "set")
+    });
+    keep(&["when"], &|key| {
+        matches!(key, "outputs" | "time" | "focused-app" | "network")
+    });
+    keep(&["when", "outputs"], &|key| {
+        matches!(
+            key,
+            "connected-all" | "connected-any" | "count-at-least" | "count-at-most"
+        )
+    });
+    keep(&["set"], &|key| OverlayKey::parse(key).is_ok());
+}
+
 impl AppConfig {
     /// Source entries, including those skipped by the follower.
     #[must_use]
@@ -103,7 +127,7 @@ impl AppConfig {
         if self
             .extra
             .get(PROFILES_KEY)
-            .is_some_and(|v| !matches!(v, RawValue::Sequence(_)))
+            .is_some_and(|v| !matches!(v, RawValue::Sequence(_) | RawValue::Null))
         {
             return Err(invalid());
         }
@@ -133,6 +157,7 @@ impl AppConfig {
                 }
                 let entry = entries.get_mut(i).ok_or_else(invalid)?;
                 patch(entry, fields, "")?;
+                drop_unknown(entry);
                 if !order.contains(&i) {
                     entry["priority"] = 0.into();
                     if index.is_none() {

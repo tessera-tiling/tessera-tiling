@@ -364,7 +364,9 @@ impl Draft {
             return self.name.clone();
         }
         let name = slug(&self.name);
-        if !name.is_empty() || !self.name.chars().any(char::is_alphanumeric) {
+        // A name whose letters all got lost ("Дом 2") must not keep only its digits.
+        let has_letter = |name: &str| name.chars().any(char::is_alphabetic);
+        if has_letter(&name) || !has_letter(&self.name) {
             return name;
         }
         (1..=self.base.entries.len() + 1)
