@@ -74,6 +74,7 @@ pub struct Reorganized {
 pub struct HudNotice {
     /// Primary button (also the card target) and optional second system button.
     pub actions: Option<(NoticeAction, Option<NoticeAction>)>,
+    pub(crate) avoid_prompt: bool,
     /// The whole announcement on one line.
     pub text: String,
     /// A layout card's title, when it differs from `text`: the bare layout name.
@@ -128,6 +129,7 @@ impl HudNotice {
             detail: None,
             layout: message.layout(),
             actions: None,
+            avoid_prompt: matches!(message, HudMessage::FirstArrangement { .. }),
             refs: NoticeRefs {
                 summary,
                 title: None,
@@ -172,6 +174,7 @@ impl HudNotice {
             detail: detail.as_ref().map(|detail| detail.resolve(localizer)),
             layout: Some(layout),
             actions: None,
+            avoid_prompt: false,
             refs: NoticeRefs {
                 summary,
                 title: Some(title),
@@ -222,6 +225,7 @@ impl HudNotice {
         };
         Self {
             actions: self.actions.clone(),
+            avoid_prompt: self.avoid_prompt,
             refs: NoticeRefs {
                 // A plain notice's title is its whole line: keep it as it was.
                 title: self
@@ -245,6 +249,7 @@ impl From<String> for HudNotice {
     fn from(text: String) -> Self {
         Self {
             actions: None,
+            avoid_prompt: false,
             refs: NoticeRefs {
                 summary: TextRef::verbatim(text.clone()),
                 title: None,

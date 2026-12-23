@@ -31,6 +31,10 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
         shortcuts.as_ref(),
         tessera_core::actions::ids::TOGGLE_TILING,
     ))
+    .with_panel_shortcut(bound_shortcut(
+        shortcuts.as_ref(),
+        tessera_core::actions::ids::SHOW_SHORTCUTS,
+    ))
     .with_reevaluate_shortcut(bound_shortcut(
         shortcuts.as_ref(),
         tessera_core::actions::ids::REEVALUATE_WINDOWS,
@@ -166,7 +170,7 @@ fn layout_shortcuts(
 ///
 /// Reading the layout changes nothing: the global layout stays as it is, and
 /// a menu activation still selects the layout for that output.
-fn displayed_layout(session: &App) -> LayoutId {
+pub(super) fn displayed_layout(session: &App) -> LayoutId {
     session
         .state()
         .effective(session.state().command_output())
@@ -201,6 +205,7 @@ pub(super) fn start_tray_loop(
             (None, None, Some(error))
         }
     };
+    session.borrow_mut().shortcuts.panel_waker = waker.clone();
     if let Some(layout_waker) = waker.clone() {
         session
             .borrow_mut()

@@ -1763,9 +1763,8 @@ ui-layouts-cli-title = Estudio JS
 ui-layouts-cli-description = Crea, valida y observa scripts de diseño desde la terminal.
 ui-layouts-cli-copied = Comando copiado al portapapeles.
 ui-shortcuts-cheat-sheet = Chuleta de atajos
-ui-shortcuts-cheat-sheet-title = Atajos de teclado
 ui-shortcuts-cheat-sheet-copy = Copiar Markdown
-ui-shortcuts-cheat-sheet-copied = Chuleta copiada al portapapeles.
+ui-shortcuts-cheat-sheet-copied = Atajos copiados al portapapeles.
 
 
 
@@ -1880,3 +1879,40 @@ hud-windows-empty = No hay ventanas que devolver. La organización está desacti
 hud-windows-unavailable = Tessera no puede leer las ventanas y no las ha devuelto a su sitio. La organización está desactivada. Vuelve a intentarlo en un momento.
 ui-arrange-again = Organizar de nuevo
 hud-arrange-tray = En la bandeja, elige «{ $entry }».
+
+ui-command-show-shortcuts = Mostrar los atajos en pantalla
+ui-tray-shortcuts = Atajos en pantalla
+hud-first-arrangement = Ventanas organizadas. Todos los atajos: { $key }
+ui-panel-hold = Mantén y pulsa
+ui-panel-toggle = abre y cierra
+ui-panel-close = cierra
+ui-panel-change = Cambiar atajos…
+ui-panel-active = en uso
+ui-panel-title = Atajos
+ui-panel-layouts = Diseños
+ui-panel-windows = Ventanas
+ui-panel-monitors = Monitores
+ui-panel-areas = Monitores y espacios
+ui-panel-line-size = Panel principal: menor · mayor
+ui-panel-line-count = Ventanas principales: más · menos
+ui-panel-line-focus = Enfocar: anterior · siguiente
+ui-panel-line-swap = Intercambiar: anterior · siguiente
+ui-panel-line-focus-main = Enfocar la principal
+ui-panel-line-swap-main = Intercambiar con la principal
+ui-panel-line-float = Flotar u organizar
+ui-panel-line-tiling = Activar o pausar Tessera
+ui-panel-line-focus-side = Enfocar: anterior · siguiente
+ui-panel-line-focus-number = { $count ->
+        [2] Enfocar el monitor { $first } o { $last }
+       *[other] Enfocar el monitor { $first } a { $last }
+    }
+ui-panel-line-move-side = Mover: anterior · siguiente
+ui-panel-line-move-number = { $count ->
+        [2] Mover al monitor { $first } o { $last }
+       *[other] Mover al monitor { $first } a { $last }
+    }
+ui-panel-line-area-side = Mover al espacio contiguo
+ui-panel-line-area-number = { $count ->
+        [2] Mover al espacio { $first } o { $last }
+       *[other] Mover al espacio { $first } a { $last }
+    }

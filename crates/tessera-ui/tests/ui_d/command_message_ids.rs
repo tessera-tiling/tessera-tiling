@@ -39,6 +39,7 @@ const GOLDEN: [(&str, &str); 31] = [
     (ids::ENABLE_TILING, "ui-command-enable-tiling"),
     (ids::DISABLE_TILING, "ui-command-disable-tiling"),
     (ids::REEVALUATE_WINDOWS, "ui-command-reevaluate-windows"),
+    (ids::SHOW_SHORTCUTS, "ui-command-show-shortcuts"),
     (
         ids::RESTORE_WINDOW_POSITIONS,
         "ui-command-restore-window-positions",

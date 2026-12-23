@@ -431,6 +431,10 @@ impl Timers for AppKitRuntimeAdapter {
 }
 
 impl HudHost for AppKitRuntimeAdapter {
+    #[cfg(target_os = "macos")]
+    fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
+        Some(Box::new(crate::hud::panel::Guide::new()))
+    }
     fn create_hud(
         &self,
         timeout: Duration,

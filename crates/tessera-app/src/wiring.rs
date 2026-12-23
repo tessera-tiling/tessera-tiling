@@ -59,6 +59,7 @@ use tessera_core::geometry::translate_frame;
 enum ProcessRequest {
     /// Set by `Effect::Relaunch`; honoured by [`run_mode_with_ui`] once the loop has quit.
     Relaunch,
+    ShowShortcuts,
     /// Set by the About page's "Quit Tessera"; honoured by the poll loop like the tray's Quit.
     Quit,
     /// Set by the agents page's undo button; the poll loop restores the last arrangement.
@@ -289,6 +290,10 @@ impl UiBinding {
 /// The global shortcut registration of a session.
 #[derive(Default)]
 struct ShortcutState {
+    panel_waker: Option<crate::platform::LoopWaker>,
+    returning_focus: Option<(WindowId, Instant)>,
+    pending: bool,
+    notice_decided: bool,
     /// What the last registration reported: `None` when no registration
     /// succeeded (never ran, unsupported, denied, failed), the collisions of
     /// the grabs in force otherwise. The Shortcuts section shows them beside
@@ -487,6 +492,7 @@ pub use preferences::model::{
 
 mod profiles;
 
+mod panel;
 mod shortcuts;
 use shortcuts::{
     apply_command_shortcut_change, apply_modifier_group_change, apply_shortcut_change,

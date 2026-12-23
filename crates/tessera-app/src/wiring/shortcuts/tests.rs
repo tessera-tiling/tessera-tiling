@@ -112,7 +112,7 @@ fn a_pending_registration_is_confirmed_by_the_tick() {
         .register_shortcuts()
         .expect("a pending registration is not a failure");
     assert!(
-        collisions.is_empty(),
+        session.shortcuts.pending && collisions.is_empty(),
         "the collisions arrive with the confirmation, got {collisions:?}"
     );
 
@@ -126,6 +126,7 @@ fn a_pending_registration_is_confirmed_by_the_tick() {
         Some([collision].as_slice()),
         "the confirmed collision reaches the session"
     );
+    assert!(!session.shortcuts.pending);
 }
 
 #[cfg(target_os = "macos")]
@@ -294,13 +295,30 @@ fn a_shortcut_press_without_the_grant_is_explained_once() {
         .0;
 
     // The controller start grabs the chords; without it nothing is pressed.
+    let marker = dir.path().join("first-arrangement-notice");
+    std::fs::write(&marker, []).unwrap();
     let _ = session.handle(crate::wiring::Input::Start);
 
+    let (slash, modifiers) = client
+        .live_hotkeys()
+        .into_iter()
+        .find(|(code, _)| *code == 0x2c)
+        .expect("the shortcut guide is available before the grant");
+    assert!(client.press_hotkey(slash, modifiers));
+    let tick = session.handle(crate::wiring::Input::Tick);
+    tick.result.unwrap();
+    assert!(session.panel_requested());
+    assert!(marker.exists());
+    assert!(
+        tick.feedback
+            .iter()
+            .all(|n| !n.text.contains("Accessibility"))
+    );
     let press = |session: &mut App| {
         let (key_code, modifiers) = client
             .live_hotkeys()
             .into_iter()
-            .next()
+            .find(|(code, _)| *code != slash)
             .expect("the default configuration grabs a chord");
         assert!(
             client.press_hotkey(key_code, modifiers),
@@ -316,6 +334,7 @@ fn a_shortcut_press_without_the_grant_is_explained_once() {
     };
 
     let first = press(&mut session);
+    assert!(!session.panel_requested());
     assert_eq!(first.len(), 1, "the first press answers with one notice");
     assert!(
         first[0].text.contains("Tessera needs Accessibility"),
@@ -349,4 +368,111 @@ fn a_grant_arms_the_shortcut_accessibility_notice_again() {
         !session.shortcuts.accessibility_notice_shown,
         "the grant arms the notice for the next denial"
     );
+}
+
+#[test]
+fn first_arrangement_waits_for_registration_and_survives_restart() {
+    use crate::wiring::Input;
+    use tessera_backend::WindowInfo;
+    use tessera_core::{WorkspaceId, geometry::Rect, layout::WindowId};
+    for refused in [true, false] {
+        let script: &'static Script = Box::leak(Box::default());
+        let factory = Box::leak(Box::new(IsolatedFactory(Some(script))));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tessera.yml");
+        std::fs::write(&path, "layouts: [tall]\n").unwrap();
+        let marker = dir.path().join("first-arrangement-notice");
+        std::fs::write(&marker, []).unwrap();
+        let start = || scripted_session(path.clone(), factory);
+        let mut first = start();
+        first.handle(Input::Start).result.unwrap();
+        first.handle(Input::Tick).result.unwrap();
+        assert!(marker.exists());
+        drop(first);
+        let frame = Rect::new(0, 0, 500, 700).unwrap();
+        script.windows.lock().unwrap().push(WindowInfo {
+            window: WindowId::new(1),
+            frame,
+            client: frame,
+            extents: Some(tessera_backend::FrameExtents::default()),
+            state: tessera_backend_test_support::ordinary(),
+            membership: WorkspaceId::new(0).into(),
+            output: None,
+        });
+        let mut second = start();
+        let binding = second
+            .configured_shortcuts()
+            .unwrap()
+            .into_iter()
+            .find(|b| b.action.as_str() == "show-shortcuts")
+            .unwrap();
+        let collision = BindingCollision {
+            binding,
+            owner: tessera_backend::BindingOwner::Occupied { owner: None },
+        };
+        *script.shortcut_pending.lock().unwrap() =
+            Some(if refused { vec![collision] } else { vec![] });
+        second.handle(Input::Start).result.unwrap();
+        assert!(second.shortcuts.pending);
+        assert!(marker.exists());
+        second.state.presentation_mode = true;
+        let notices = |app: &mut App| {
+            let tick = app.handle(Input::Tick);
+            tick.result.unwrap();
+            tick.feedback
+                .iter()
+                .filter(|n| n.text.contains("Windows arranged"))
+                .count()
+        };
+        assert_eq!(notices(&mut second), 0);
+        assert!(!second.shortcuts.pending);
+        assert!(marker.exists());
+        second.state.presentation_mode = false;
+        assert_eq!(notices(&mut second), usize::from(!refused));
+        assert!(!marker.exists());
+        drop(second);
+        let mut third = start();
+        third.handle(Input::Start).result.unwrap();
+        assert_eq!(notices(&mut third), 0);
+    }
+}
+
+/// An update brings a new default for keys that the user already gave to another command.
+#[test]
+fn an_update_leaves_the_key_of_the_user_with_its_command() {
+    struct Keys;
+    impl tessera_backend::facets::ProtocolKeymap for Keys {
+        type Slot = String;
+        fn is_printable_key(&self, _: &str) -> bool {
+            false
+        }
+        fn resolve(
+            &self,
+            chord: &tessera_backend::facets::KeyChord,
+        ) -> Result<String, tessera_backend::facets::UnresolvedReason> {
+            Ok(format!("{chord:?}"))
+        }
+    }
+    let mut lost = Vec::new();
+    for command in ["cycle-layout", "swap-main", "toggle-float", "toggle-tiling"] {
+        let (_dir, session) = crate::wiring::session_helpers::session_with_config(&format!(
+            "{command}:\n  mod: mod1\n  key: \"/\"\n"
+        ));
+        let bindings = session.configured_shortcuts().unwrap();
+        let plan = tessera_backend::facets::plan_shortcut_registration(&Keys, &bindings);
+        if let Some(refused) = plan
+            .collisions
+            .iter()
+            .find(|c| c.collision.binding.action.as_str() == command)
+        {
+            lost.push(format!("{command}: {:?}", refused.collision.owner));
+        }
+        // The Shortcuts page shows the new command without a key.
+        let shown =
+            tessera_ui::PreferencesModel::from_config(session.config(), session.localizer())
+                .shortcuts;
+        assert_eq!(shown.command_accelerators["show-shortcuts"], "");
+        assert_ne!(shown.command_accelerators[command], "");
+    }
+    assert_eq!(lost, Vec::<String>::new(), "keys the update took away");
 }

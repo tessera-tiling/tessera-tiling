@@ -123,6 +123,7 @@ pub fn preference_control_id(
             tessera_i18n::ids::UI_LABEL_OPEN_AUTOSTART_SETTINGS
         }
         PreferencesChange::ResetLayouts => tessera_i18n::ids::UI_TRAY_RESET_LAYOUTS,
+        PreferencesChange::ShowShortcuts => tessera_i18n::ids::UI_COMMAND_SHOW_SHORTCUTS,
         PreferencesChange::Relaunch => tessera_i18n::ids::UI_TRAY_RELAUNCH,
         PreferencesChange::Quit => tessera_i18n::ids::UI_TRAY_QUIT,
         PreferencesChange::SetEnablesLayoutHud(_) => tessera_i18n::ids::UI_LABEL_ENABLES_LAYOUT_HUD,

@@ -80,6 +80,7 @@ impl App {
             match facet.poll_reregister_keymap() {
                 Ok(Some(tessera_backend::OperationResult::Applied { observed, .. })) => {
                     report_shortcut_collisions(&self.localizer, observed.collisions());
+                    self.shortcuts.pending = false;
                     self.shortcuts.registration = Some(observed.collisions().to_vec());
                 }
                 Ok(Some(non_applied)) => {
@@ -184,7 +185,12 @@ impl App {
                 BackendEvent::ShortcutTriggered(action) => {
                     // Without the Accessibility grant no window can be touched: say why the
                     // key did nothing instead of failing the tick on a refused write.
-                    if self.accessibility_withheld() {
+                    if action.as_str() != tessera_core::actions::ids::SHOW_SHORTCUTS {
+                        self.close_panel();
+                    }
+                    if self.accessibility_withheld()
+                        && action.as_str() != tessera_core::actions::ids::SHOW_SHORTCUTS
+                    {
                         let notice = self.localizer.text(
                             self.ui
                                 .permission_pane
@@ -331,6 +337,7 @@ impl App {
 
     /// Forgets the live registration, logs the failure and tells the HUD.
     fn reregister_failed(&mut self, error: &dyn std::fmt::Display) {
+        self.shortcuts.pending = false;
         self.shortcuts.registration = None;
         let msg = self.localizer.text(LOG_EVENTS_SHORTCUT_REREGISTER_FAILED);
         tracing::warn!(%error, "{}", msg);
@@ -353,6 +360,7 @@ impl App {
         match res {
             tessera_backend::OperationResult::Applied { observed, .. } => {
                 report_shortcut_collisions(&self.localizer, observed.collisions());
+                self.shortcuts.pending = false;
                 self.shortcuts.registration = Some(observed.collisions().to_vec());
                 Ok(())
             }
@@ -447,6 +455,7 @@ impl App {
                         // The integration's grabs went with its session.
                         SessionInvalidation::SessionRestarted
                         | SessionInvalidation::IntegrationLost => {
+                            self.shortcuts.pending = false;
                             self.shortcuts.registration = None;
                             self.shortcuts.disconnected = true;
                         }

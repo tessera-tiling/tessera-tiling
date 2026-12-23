@@ -182,9 +182,12 @@ impl App {
         let mut refreshed =
             self.refresh_windows(&snapshot, &outputs, fallback_output, &previous_order);
         self.hold_unsatisfied_outputs(&mut refreshed, &outputs);
-        let observed_active = snapshot
-            .active_window
-            .filter(|active| refreshed.iter().any(|window| window.id() == *active));
+        // A keyboard grab by the guide can leave the desktop without an active
+        // client. Keep the former target only while the session still holds it.
+        let listed = |active: &WindowId| refreshed.iter().any(|window| window.id() == *active);
+        let observed_active = self
+            .guide_focus(snapshot.active_window.filter(listed))
+            .filter(listed);
 
         if self.observed_once {
             let old_map: HashMap<_, _> = self

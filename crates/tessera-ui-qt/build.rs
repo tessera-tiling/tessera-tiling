@@ -293,6 +293,8 @@ fn main() {
             "qml/OverlaySheet.qml",
             "qml/RowDiagram.qml",
             "qml/HudWindow.qml",
+            "qml/GuideWindow.qml",
+            "qml/GuideLayer.qml",
             "qml/HudLayer.qml",
             "qml/FormDelegateCollapsible.qml",
             "qml/QuestionPrompt.qml",

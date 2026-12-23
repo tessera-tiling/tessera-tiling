@@ -1780,9 +1780,8 @@ ui-layouts-cli-title = Estúdio JS
 ui-layouts-cli-description = Crie, valide e observe scripts de layout pelo terminal.
 ui-layouts-cli-copied = Comando copiado para a área de transferência.
 ui-shortcuts-cheat-sheet = Guia rápido
-ui-shortcuts-cheat-sheet-title = Atalhos de teclado
 ui-shortcuts-cheat-sheet-copy = Copiar Markdown
-ui-shortcuts-cheat-sheet-copied = Guia rápido copiado para a área de transferência.
+ui-shortcuts-cheat-sheet-copied = Atalhos copiados para a área de transferência.
 
 
 
@@ -1897,3 +1896,40 @@ hud-windows-empty = Não há janela para devolver. A organização está desativ
 hud-windows-unavailable = O Tessera não consegue ler as janelas agora e não as devolveu ao lugar. A organização está desativada. Tente de novo em instantes.
 ui-arrange-again = Organizar de novo
 hud-arrange-tray = Na bandeja, escolha “{ $entry }”.
+
+ui-command-show-shortcuts = Mostrar os atalhos na tela
+ui-tray-shortcuts = Atalhos na tela
+hud-first-arrangement = Janelas organizadas. Todos os atalhos: { $key }
+ui-panel-hold = Segure e aperte
+ui-panel-toggle = abre e fecha
+ui-panel-close = fecha
+ui-panel-change = Mudar atalhos…
+ui-panel-active = em uso
+ui-panel-title = Atalhos
+ui-panel-layouts = Layouts
+ui-panel-windows = Janelas
+ui-panel-monitors = Monitores
+ui-panel-areas = Monitores e áreas
+ui-panel-line-size = Área principal: menor · maior
+ui-panel-line-count = Principais: mais · menos
+ui-panel-line-focus = Focar: anterior · próxima
+ui-panel-line-swap = Trocar: anterior · próxima
+ui-panel-line-focus-main = Focar a principal
+ui-panel-line-swap-main = Trocar com a principal
+ui-panel-line-float = Flutuar ou organizar
+ui-panel-line-tiling = Ligar ou pausar o Tessera
+ui-panel-line-focus-side = Focar: anterior · próximo
+ui-panel-line-focus-number = { $count ->
+        [2] Focar o monitor { $first } ou { $last }
+       *[other] Focar o monitor { $first } a { $last }
+    }
+ui-panel-line-move-side = Mover: anterior · próximo
+ui-panel-line-move-number = { $count ->
+        [2] Mover ao monitor { $first } ou { $last }
+       *[other] Mover ao monitor { $first } a { $last }
+    }
+ui-panel-line-area-side = Mover à área ao lado
+ui-panel-line-area-number = { $count ->
+        [2] Mover à área { $first } ou { $last }
+       *[other] Mover à área { $first } a { $last }
+    }

@@ -1722,9 +1722,8 @@ ui-layouts-cli-title = JS 工作室
 ui-layouts-cli-description = 在终端中创建、验证和监视布局脚本。
 ui-layouts-cli-copied = 命令已复制到剪贴板。
 ui-shortcuts-cheat-sheet = 快捷键速查
-ui-shortcuts-cheat-sheet-title = 键盘快捷键
 ui-shortcuts-cheat-sheet-copy = 复制 Markdown
-ui-shortcuts-cheat-sheet-copied = 快捷键速查已复制到剪贴板。
+ui-shortcuts-cheat-sheet-copied = 快捷键已复制到剪贴板。
 
 
 
@@ -1839,3 +1838,40 @@ hud-windows-empty = 没有可还原的窗口。 窗口整理已关闭。
 hud-windows-unavailable = Tessera 暂时无法读取窗口，未将窗口放回原位。 窗口整理已关闭。 请稍后重试。
 ui-arrange-again = 重新排列
 hud-arrange-tray = 在托盘中选择“{ $entry }”。
+
+ui-command-show-shortcuts = 在屏幕上显示快捷键
+ui-tray-shortcuts = 屏幕快捷键
+hud-first-arrangement = 窗口已排列。所有快捷键: { $key }
+ui-panel-hold = 按住后按键
+ui-panel-toggle = 打开和关闭
+ui-panel-close = 关闭
+ui-panel-change = 更改快捷键…
+ui-panel-active = 使用中
+ui-panel-title = 快捷键
+ui-panel-layouts = 布局
+ui-panel-windows = 窗口
+ui-panel-monitors = 显示器
+ui-panel-areas = 显示器和工作区
+ui-panel-line-size = 主窗格：缩小 · 扩大
+ui-panel-line-count = 主窗格的窗口：增加 · 减少
+ui-panel-line-focus = 聚焦：上一个 · 下一个
+ui-panel-line-swap = 交换：上一个 · 下一个
+ui-panel-line-focus-main = 聚焦主窗口
+ui-panel-line-swap-main = 与主窗口交换
+ui-panel-line-float = 浮动或平铺
+ui-panel-line-tiling = 开启或暂停平铺
+ui-panel-line-focus-side = 聚焦：上一个 · 下一个
+ui-panel-line-focus-number = { $count ->
+        [2] 聚焦显示器 { $first } 或 { $last }
+       *[other] 聚焦显示器 { $first } 至 { $last }
+    }
+ui-panel-line-move-side = 移动：上一个 · 下一个
+ui-panel-line-move-number = { $count ->
+        [2] 移到显示器 { $first } 或 { $last }
+       *[other] 移到显示器 { $first } 至 { $last }
+    }
+ui-panel-line-area-side = 移到相邻工作区
+ui-panel-line-area-number = { $count ->
+        [2] 移到工作区 { $first } 或 { $last }
+       *[other] 移到工作区 { $first } 至 { $last }
+    }

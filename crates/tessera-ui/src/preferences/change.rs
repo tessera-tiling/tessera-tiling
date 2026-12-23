@@ -214,6 +214,7 @@ pub enum PreferencesChange {
     ResetLayouts,
     /// Requests the same controller relaunch as the tray.
     Relaunch,
+    ShowShortcuts,
     /// Requests the same clean exit as the tray's "Quit Tessera".
     Quit,
     SetEnablesLayoutHud(bool),
@@ -346,7 +347,7 @@ impl PreferencesChange {
             | Self::OpenNotificationSettings
             | Self::OpenAutostartSettings
             | Self::ResetLayouts
-            | Self::Relaunch
+            | Self::ShowShortcuts | Self::Relaunch
             | Self::Quit
             | Self::ActivateLicense(_)
             | Self::RemoveLicense

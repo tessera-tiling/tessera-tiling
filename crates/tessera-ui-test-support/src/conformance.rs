@@ -15,6 +15,7 @@ mod announcements;
 mod chord;
 mod cycle_rows;
 mod disabled_reason;
+mod guide;
 mod hud;
 mod invariants;
 mod keyboard;
@@ -30,6 +31,7 @@ pub use announcements::RecordedAnnouncements;
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
 pub use disabled_reason::{ReasonRow, ReasonStep, ShownReason, assert_disabled_reason_conforms};
+pub use guide::{check_guide_dump, guide_dump};
 pub use hud::{ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline};
 pub use invariants::{
     LayoutInvariant, LayoutViolation, assert_layout_invariants, layout_violations,
@@ -343,6 +345,61 @@ impl TrayHost for NoopRuntime {
         _callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn NotificationStrategy> {
         Rc::new(crate::NativeNotificationProvider::default())
+    }
+}
+
+/// A panel peer for testing the poll-loop controller without a desktop.
+#[derive(Clone, Default)]
+pub struct GuidePeer {
+    pub scenes: std::rc::Rc<std::cell::RefCell<Vec<tessera_ui::panel::Scene>>>,
+    pub closed: std::rc::Rc<std::cell::Cell<usize>>,
+    pub events:
+        std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<tessera_ui::panel::PanelEvent>>>,
+}
+impl tessera_ui::panel::PanelSurface for GuidePeer {
+    fn show(&mut self, panel: &tessera_ui::panel::Panel) {
+        self.scenes.borrow_mut().push(panel.scene(&[]));
+    }
+    fn close(&mut self) {
+        self.closed.set(self.closed.get() + 1);
+    }
+    fn event(&mut self) -> Option<tessera_ui::panel::PanelEvent> {
+        self.events.borrow_mut().pop_front()
+    }
+}
+
+#[cfg(test)]
+mod guide_tests {
+    use super::GuidePeer;
+    use tessera_ui::panel::{Controller, Panel, PanelEvent};
+    #[test]
+    fn shortcuts_panel_repaints_only_changes_and_dies_with_the_loop() {
+        let peer = GuidePeer::default();
+        let l = tessera_i18n::Localizer::with_locale("en");
+        let model = tessera_ui::PreferencesModel::new(&l);
+        let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+        let make = || Some(Box::new(peer.clone()) as Box<dyn tessera_ui::panel::PanelSurface>);
+        {
+            let mut controller = Controller::default();
+            for _ in 0..2 {
+                controller.update(true, make, || panel.clone());
+            }
+            assert_eq!(&*peer.scenes.borrow(), &[panel.scene(&[])]);
+            peer.events.borrow_mut().push_back(PanelEvent::Change);
+            assert!(matches!(
+                controller.update(true, make, || panel.clone()),
+                Some(PanelEvent::Change)
+            ));
+            assert_eq!(peer.closed.get(), 1);
+            controller.update(true, make, || panel.clone());
+            peer.events.borrow_mut().push_back(PanelEvent::Closed);
+            assert!(matches!(
+                controller.update(true, make, || panel.clone()),
+                Some(PanelEvent::Closed)
+            ));
+            controller.update(true, make, || panel.clone());
+        }
+        assert_eq!(peer.closed.get(), 3);
     }
 }
 

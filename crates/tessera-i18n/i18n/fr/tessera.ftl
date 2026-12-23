@@ -1766,9 +1766,8 @@ ui-layouts-cli-title = Studio JS
 ui-layouts-cli-description = Créez, validez et surveillez des scripts de disposition depuis le terminal.
 ui-layouts-cli-copied = Commande copiée dans le presse-papiers.
 ui-shortcuts-cheat-sheet = Aide-mémoire
-ui-shortcuts-cheat-sheet-title = Raccourcis clavier
 ui-shortcuts-cheat-sheet-copy = Copier en Markdown
-ui-shortcuts-cheat-sheet-copied = Aide-mémoire copié dans le presse-papiers.
+ui-shortcuts-cheat-sheet-copied = Raccourcis copiés dans le presse-papiers.
 
 
 
@@ -1883,3 +1882,40 @@ hud-windows-empty = Aucune fenêtre à remettre en place. La disposition automat
 hud-windows-unavailable = Tessera ne peut pas lire les fenêtres et ne les a pas remises en place. La disposition automatique est désactivée. Réessayez dans un instant.
 ui-arrange-again = Réorganiser
 hud-arrange-tray = Dans la zone de notification, choisissez « { $entry } ».
+
+ui-command-show-shortcuts = Afficher les raccourcis à l’écran
+ui-tray-shortcuts = Raccourcis à l’écran
+hud-first-arrangement = Fenêtres organisées. Tous les raccourcis: { $key }
+ui-panel-hold = Maintenir puis appuyer
+ui-panel-toggle = ouvre et ferme
+ui-panel-close = ferme
+ui-panel-change = Modifier les raccourcis…
+ui-panel-active = actif
+ui-panel-title = Raccourcis
+ui-panel-layouts = Dispositions
+ui-panel-windows = Fenêtres
+ui-panel-monitors = Écrans
+ui-panel-areas = Écrans et espaces
+ui-panel-line-size = Zone principale : réduire · agrandir
+ui-panel-line-count = Fenêtres principales : plus · moins
+ui-panel-line-focus = Focus : précédente · suivante
+ui-panel-line-swap = Échanger : précédente · suivante
+ui-panel-line-focus-main = Focus sur la principale
+ui-panel-line-swap-main = Échanger avec la principale
+ui-panel-line-float = Flotter ou organiser
+ui-panel-line-tiling = Activer ou suspendre Tessera
+ui-panel-line-focus-side = Focus : précédent · suivant
+ui-panel-line-focus-number = { $count ->
+        [2] Focus sur l’écran { $first } ou { $last }
+       *[other] Focus sur l’écran { $first } à { $last }
+    }
+ui-panel-line-move-side = Déplacer : précédent · suivant
+ui-panel-line-move-number = { $count ->
+        [2] Déplacer vers l’écran { $first } ou { $last }
+       *[other] Déplacer vers l’écran { $first } à { $last }
+    }
+ui-panel-line-area-side = Déplacer vers l’espace voisin
+ui-panel-line-area-number = { $count ->
+        [2] Déplacer vers l’espace { $first } ou { $last }
+       *[other] Déplacer vers l’espace { $first } à { $last }
+    }

@@ -117,6 +117,7 @@ pub fn page(
 #[derive(Clone)]
 enum Message {
     Sheet,
+    Copy,
     Filter(ShortcutFilter),
     Search,
     Clear,
@@ -228,5 +229,13 @@ fn bound_page(
     let cheat_sheet = bindings
         .control(cheat_sheet_id(&id), NodeKind::Button, Message::Sheet)
         .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET));
-    super::shell::headed(page, SectionId::Shortcuts, model, Some(cheat_sheet))
+    let copy = bindings
+        .control(copy_id(&id), NodeKind::Button, Message::Copy)
+        .with_text(TextRef::new(
+            tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET_COPY,
+        ));
+    super::shell::headed(page, SectionId::Shortcuts, model, [cheat_sheet, copy])
+}
+pub fn copy_id(page: &NodeId) -> NodeId {
+    super::shell::page_head_line(page).child("copy-markdown")
 }

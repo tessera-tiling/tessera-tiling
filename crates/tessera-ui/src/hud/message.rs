@@ -97,6 +97,9 @@ pub enum HudMessage<'a> {
     PermissionRevoked,
     /// The Accessibility permission was granted again; tiling resumes.
     PermissionGranted,
+    FirstArrangement {
+        key: &'a str,
+    },
     /// A shortcut was pressed while a denied permission withholds window
     /// mutations: names "Tessera needs Accessibility" and the path to System
     /// Settings. `path` is the settings URI, or the localized fallback label.
@@ -170,6 +173,7 @@ impl HudMessage<'_> {
             Self::ReorganizedWaiting { .. } => tessera_i18n::ids::HUD_REORGANIZED_WAITING,
             Self::ReorganizedBlocked { .. } => tessera_i18n::ids::HUD_REORGANIZED_BLOCKED,
             Self::PermissionRevoked => tessera_i18n::ids::HUD_PERMISSION_REVOKED,
+            Self::FirstArrangement { .. } => tessera_i18n::ids::HUD_FIRST_ARRANGEMENT,
             Self::PermissionGranted => tessera_i18n::ids::HUD_PERMISSION_GRANTED,
             Self::ShortcutNeedsAccessibility { .. } => {
                 tessera_i18n::ids::HUD_SHORTCUT_NEEDS_ACCESSIBILITY
@@ -227,6 +231,7 @@ impl HudMessage<'_> {
             | Self::ReorganizedWaiting { .. }
             | Self::ReorganizedBlocked { .. }
             | Self::PermissionRevoked
+            | Self::FirstArrangement { .. }
             | Self::PermissionGranted
             | Self::ShortcutNeedsAccessibility { .. }
             | Self::FocusFollowsMouseChanged(_)

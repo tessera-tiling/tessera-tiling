@@ -139,7 +139,10 @@ fn every_shortcut_gives_a_sign() {
         .filter(|id| {
             let mut fx = scene(id);
             let shown = press(&mut fx, id);
-            shown.is_empty() && fx.shared.take().is_empty() && !fx.session.relaunch_requested()
+            shown.is_empty()
+                && fx.shared.take().is_empty()
+                && !fx.session.relaunch_requested()
+                && !fx.session.panel_requested()
         })
         .collect();
     assert_eq!(silent, [""; 0], "the actions without a sign");
@@ -267,7 +270,11 @@ fn a_shortcut_without_a_target_gives_the_reason_once(
         if shown.iter().any(|card| card == reason) {
             reasons += 1;
             assert_eq!((shown.len(), requests), (1, vec![]), "{id}");
-        } else if shown.is_empty() && requests.is_empty() && !fx.session.relaunch_requested() {
+        } else if shown.is_empty()
+            && requests.is_empty()
+            && !fx.session.relaunch_requested()
+            && !fx.session.panel_requested()
+        {
             without_sign.push(id);
         }
     }
@@ -302,6 +309,110 @@ fn reorganize_windows_answers_for_the_scope_when_the_focus_is_outside_it() {
 fn a_focused_window_is_never_reported_as_missing(#[case] id: &str, #[case] expected: &str) {
     let mut fx = scene("");
     assert_eq!(cards(&mut fx, id), expected);
+}
+
+#[test]
+fn shortcuts_entry_and_shortcut_toggle_the_same_panel() {
+    let mut fx = scene("show-shortcuts");
+    fx.session
+        .handle(Input::Tray(TrayAction::ShowShortcuts))
+        .result
+        .unwrap();
+    assert!(fx.session.panel_requested());
+    press(&mut fx, "show-shortcuts");
+    assert!(!fx.session.panel_requested());
+    fx.session
+        .handle(Input::Action("show-shortcuts".into()))
+        .result
+        .unwrap();
+    assert!(fx.session.panel_requested());
+    press(&mut fx, "cycle-layout");
+    assert!(!fx.session.panel_requested());
+}
+
+#[test]
+fn shortcuts_panel_page_and_action_leave_the_desktop_alone() {
+    let mut fx = scene("show-shortcuts");
+    let _ = fx.shared.take();
+    fx.session
+        .handle(Input::Preferences(PreferencesChange::ShowShortcuts))
+        .result
+        .unwrap();
+    assert!(fx.session.panel_requested());
+    fx.session
+        .handle(Input::Action("show-shortcuts".into()))
+        .result
+        .unwrap();
+    assert!(!fx.session.panel_requested());
+    assert!(fx.shared.take().is_empty());
+}
+
+#[test]
+fn first_arrangement_one_notice_for_a_fresh_desktop() {
+    let mut fx = fixture_with(CONFIG, Some(inventory_with_window_four()));
+    let marker = fx.config.with_file_name("first-arrangement-notice");
+    std::fs::write(&marker, []).unwrap();
+    fx.session.handle(Input::Start).result.unwrap();
+    let mut feedback = vec![];
+    for _ in 0..3 {
+        let handled = fx.session.handle(Input::Tick);
+        handled.result.unwrap();
+        feedback.extend(handled.feedback.into_iter().map(|n| n.text));
+    }
+    assert!(!marker.exists());
+    let notices = feedback
+        .iter()
+        .filter(|text| text.contains("Windows arranged"))
+        .collect::<Vec<_>>();
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains('/'));
+}
+
+#[test]
+fn first_arrangement_consumes_a_removed_binding_silently() {
+    let mut fx = fixture_with(
+        "layouts: [tall]\nshow-shortcuts: false\n",
+        Some(inventory_with_window_four()),
+    );
+    let marker = fx.config.with_file_name("first-arrangement-notice");
+    std::fs::write(&marker, []).unwrap();
+    fx.session.handle(Input::Start).result.unwrap();
+    for _ in 0..3 {
+        let handled = fx.session.handle(Input::Tick);
+        handled.result.unwrap();
+        assert!(
+            handled
+                .feedback
+                .iter()
+                .all(|n| !n.text.contains("Windows arranged"))
+        );
+    }
+    assert!(!marker.exists());
+}
+
+#[test]
+fn shortcuts_panel_transient_focus_loss_keeps_the_former_client() {
+    let mut fx = scene("show-shortcuts");
+    let active = fx.session.state().active_window();
+    assert!(active.is_some());
+    let count = fx.session.state().tiled_window_count();
+    let _ = fx.shared.take();
+    press(&mut fx, "show-shortcuts");
+    assert!(fx.session.panel_requested());
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .active_window = None;
+    event(&mut fx, BackendEvent::ActiveWindowChanged(None));
+    assert_eq!(fx.session.state().active_window(), active);
+    assert_eq!(fx.session.state().tiled_window_count(), count);
+    assert!(fx.shared.take().is_empty());
+    press(&mut fx, "show-shortcuts");
+    assert!(!fx.session.panel_requested());
+    assert_eq!(fx.session.state().active_window(), active);
 }
 
 #[test]

@@ -3,6 +3,7 @@
 
 mod chord_parse;
 mod defaults;
+mod defaults_yield;
 mod set_bindings;
 mod shortcut_update;
 mod swap_screen;

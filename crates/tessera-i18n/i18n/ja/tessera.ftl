@@ -1722,9 +1722,8 @@ ui-layouts-cli-title = JS スタジオ
 ui-layouts-cli-description = ターミナルからレイアウトスクリプトを作成、検証、監視します。
 ui-layouts-cli-copied = コマンドをクリップボードにコピーしました。
 ui-shortcuts-cheat-sheet = チートシート
-ui-shortcuts-cheat-sheet-title = キーボードショートカット
 ui-shortcuts-cheat-sheet-copy = Markdown をコピー
-ui-shortcuts-cheat-sheet-copied = チートシートをクリップボードにコピーしました。
+ui-shortcuts-cheat-sheet-copied = ショートカットをクリップボードにコピーしました。
 
 
 
@@ -1839,3 +1838,40 @@ hud-windows-empty = 戻すウィンドウがありません。 ウィンドウ�
 hud-windows-unavailable = Tessera はウィンドウを読み取れず、元の位置に戻せませんでした。 ウィンドウの整理はオフです。 しばらくしてから再試行してください。
 ui-arrange-again = もう一度整列
 hud-arrange-tray = トレイで「{ $entry }」を選択してください。
+
+ui-command-show-shortcuts = ショートカットを画面に表示
+ui-tray-shortcuts = ショートカット一覧
+hud-first-arrangement = ウィンドウを整列しました。全ショートカット: { $key }
+ui-panel-hold = 押しながら入力
+ui-panel-toggle = 開閉
+ui-panel-close = 閉じる
+ui-panel-change = ショートカットを変更…
+ui-panel-active = 使用中
+ui-panel-title = ショートカット
+ui-panel-layouts = レイアウト
+ui-panel-windows = ウィンドウ
+ui-panel-monitors = モニター
+ui-panel-areas = モニターとワークスペース
+ui-panel-line-size = メインペイン: 縮小 · 拡大
+ui-panel-line-count = メインのウィンドウ: 増やす · 減らす
+ui-panel-line-focus = フォーカス: 前 · 次
+ui-panel-line-swap = 入れ替え: 前 · 次
+ui-panel-line-focus-main = メインをフォーカス
+ui-panel-line-swap-main = メインと入れ替え
+ui-panel-line-float = フローティングまたは整列
+ui-panel-line-tiling = 自動配置のオン/オフ
+ui-panel-line-focus-side = フォーカス: 前 · 次
+ui-panel-line-focus-number = { $count ->
+        [2] モニター { $first } または { $last } をフォーカス
+       *[other] モニター { $first }～{ $last } をフォーカス
+    }
+ui-panel-line-move-side = 移動: 前 · 次
+ui-panel-line-move-number = { $count ->
+        [2] モニター { $first } または { $last } へ移動
+       *[other] モニター { $first }～{ $last } へ移動
+    }
+ui-panel-line-area-side = 隣のワークスペースへ移動
+ui-panel-line-area-number = { $count ->
+        [2] ワークスペース { $first } または { $last } へ移動
+       *[other] ワークスペース { $first }～{ $last } へ移動
+    }

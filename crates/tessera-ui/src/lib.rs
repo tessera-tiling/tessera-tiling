@@ -37,6 +37,7 @@ pub mod headless;
 pub mod hud;
 pub mod integration;
 pub mod notification;
+pub mod panel;
 pub mod plugin;
 pub mod preferences;
 pub mod preview;

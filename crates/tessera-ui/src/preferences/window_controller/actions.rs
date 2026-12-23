@@ -16,12 +16,9 @@ impl WindowController {
             && dialogs.owns(node)
         {
             let result = dialogs.on_event(node, edit);
-            let copy = dialogs.copy_request().cloned();
+
             match result {
                 DialogResult::Unchanged => {
-                    if let Some(copy) = copy {
-                        self.copy(copy, host);
-                    }
                     host.apply(WindowCommand::Render);
                 }
                 result => self.answered(result, true, host),

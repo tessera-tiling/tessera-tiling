@@ -33,6 +33,7 @@ fn every_command() -> Vec<Command> {
         Command::ToggleNewWindowsToMain,
         Command::Relaunch,
         Command::ReevaluateWindows,
+        Command::ShowShortcuts,
         Command::RestoreWindowPositions,
         Command::DisplayLayoutHud,
         Command::CustomLayoutCommand(CustomCommand::Command1),

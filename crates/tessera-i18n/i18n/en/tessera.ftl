@@ -1773,9 +1773,8 @@ ui-layouts-cli-title = JS Studio
 ui-layouts-cli-description = Create, validate, and watch layout scripts from the terminal.
 ui-layouts-cli-copied = Command copied to clipboard.
 ui-shortcuts-cheat-sheet = Shortcut guide
-ui-shortcuts-cheat-sheet-title = Keyboard shortcuts
 ui-shortcuts-cheat-sheet-copy = Copy Markdown
-ui-shortcuts-cheat-sheet-copied = Cheat sheet copied to clipboard.
+ui-shortcuts-cheat-sheet-copied = Shortcuts copied to the clipboard.
 
 
 
@@ -1890,3 +1889,40 @@ hud-windows-empty = There is no window to put back. Tiling is off.
 hud-windows-unavailable = Tessera cannot read the windows now, so they were not put back. Tiling is off. Try again in a moment.
 ui-arrange-again = Arrange again
 hud-arrange-tray = In the tray, choose “{ $entry }”.
+
+ui-command-show-shortcuts = Show the shortcuts on screen
+ui-tray-shortcuts = Shortcuts on screen
+hud-first-arrangement = Windows arranged. All shortcuts: { $key }
+ui-panel-hold = Hold, then press
+ui-panel-toggle = opens and closes
+ui-panel-close = closes
+ui-panel-change = Change shortcuts…
+ui-panel-active = in use
+ui-panel-title = Shortcuts
+ui-panel-layouts = Layouts
+ui-panel-windows = Windows
+ui-panel-monitors = Monitors
+ui-panel-areas = Monitors and workspaces
+ui-panel-line-size = Main area: smaller · larger
+ui-panel-line-count = Main windows: more · fewer
+ui-panel-line-focus = Focus: previous · next
+ui-panel-line-swap = Swap: previous · next
+ui-panel-line-focus-main = Focus the main one
+ui-panel-line-swap-main = Swap with the main one
+ui-panel-line-float = Float or tile
+ui-panel-line-tiling = Turn tiling on or off
+ui-panel-line-focus-side = Focus: previous · next
+ui-panel-line-focus-number = { $count ->
+        [2] Focus monitor { $first } or { $last }
+       *[other] Focus monitor { $first } to { $last }
+    }
+ui-panel-line-move-side = Move: previous · next
+ui-panel-line-move-number = { $count ->
+        [2] Move to monitor { $first } or { $last }
+       *[other] Move to monitor { $first } to { $last }
+    }
+ui-panel-line-area-side = Move to adjacent workspace
+ui-panel-line-area-number = { $count ->
+        [2] Move to workspace { $first } or { $last }
+       *[other] Move to workspace { $first } to { $last }
+    }

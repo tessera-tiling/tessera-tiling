@@ -63,7 +63,7 @@ pub fn headed(
     mut page: TreeNode,
     section: SectionId,
     model: &PreferencesModel,
-    action: Option<TreeNode>,
+    action: impl IntoIterator<Item = TreeNode>,
 ) -> TreeNode {
     let line = page_head_line(&page.id);
     let title = TreeNode::new(page_head_id(&page.id).child("title"), NodeKind::Info)
