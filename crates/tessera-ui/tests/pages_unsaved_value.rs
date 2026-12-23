@@ -522,13 +522,13 @@ fn every_padding_side_that_is_not_saved_is_in_the_retry() {
     );
 }
 
-/// The switch for one distance per side.
-fn per_side(window: &mut Window, on: bool) {
+/// One distance for the whole screen, as the switch for the sides gives it.
+fn give_one_distance(window: &mut Window) {
     let content = NodeId::root(Surface::Preferences)
         .child("window")
         .child("content");
     let node = tessera_ui::preferences::pages::spacing::sides_id(&content);
-    window.input(WindowInput::Edit(node, Edit::Toggle(on)));
+    window.input(WindowInput::Edit(node, Edit::Toggle(false)));
 }
 
 #[rstest]
@@ -543,8 +543,7 @@ fn the_retry_saves_the_distances_in_the_order_they_were_given(
     if !side_last {
         give_side(&mut window, ControlId::PaddingLeft, 10);
     }
-    per_side(&mut window, false);
-    per_side(&mut window, true);
+    give_one_distance(&mut window);
     if side_last {
         give_side(&mut window, ControlId::PaddingTop, 10);
     }
