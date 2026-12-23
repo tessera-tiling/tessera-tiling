@@ -23,6 +23,8 @@ use tessera_ui::toolkit::names::Color;
 use crate::input::IcedInput;
 use crate::picture::{Picture, PictureProgram};
 
+mod parts;
+use parts::{keycap, title_bar, words};
 mod plan;
 pub(crate) use plan::{glyph, plan};
 mod row_drag;
@@ -450,61 +452,6 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         .into(),
         Widget::Placeholder(label) => text(label.as_str()).color(role(Color::Danger, true)).into(),
     }
-}
-
-/// The window's title bar: the title over the sidebar fill, `inset` from the start and centred
-/// in the bar's height, over iced's own separator.
-fn title_bar<'a>(title: text::Text<'a>, inset: u32, dark: bool) -> Element<'a, Msg> {
-    container(column![
-        container(title)
-            .padding(iced::Padding::ZERO.left(inset as f32))
-            .center_y(Length::Fill),
-        iced::widget::rule::horizontal(1),
-    ])
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(role(Color::Sidebar, dark).into()),
-        ..container::Style::default()
-    })
-    .into()
-}
-
-/// A key hint drawn as the key cap the core names, at the end of its frame and in its middle.
-fn keycap<'a>(
-    content: &'a str,
-    cap: tessera_ui::toolkit::drawn::KeycapValues,
-    dark: bool,
-) -> Element<'a, Msg> {
-    let label = words(content)
-        .size(BODY * cap.text_percent as f32 / 100.0)
-        .color(role(cap.ink, dark))
-        .font(iced::Font {
-            weight: iced::font::Weight::Medium,
-            ..FONT
-        });
-    let shape = cap.shape;
-    container(
-        container(label)
-            .padding([shape.padding_block as f32, shape.padding_inline as f32])
-            .style(move |_: &Theme| container::Style {
-                background: Some(role(cap.fill, dark).into()),
-                border: iced::Border {
-                    color: role(Color::Outline, dark),
-                    width: shape.border_width as f32,
-                    radius: (shape.radius as f32).into(),
-                },
-                ..container::Style::default()
-            }),
-    )
-    .align_right(Length::Fill)
-    .center_y(Length::Fill)
-    .into()
-}
-
-/// A text shaped as `measure` shapes it: without the kerning it can wrap in its own width.
-fn words<'a>(content: impl text::IntoFragment<'a>) -> iced::widget::Text<'a> {
-    text(content).shaping(text::Shaping::Advanced)
 }
 
 /// The height the items need: the lowest bottom edge.

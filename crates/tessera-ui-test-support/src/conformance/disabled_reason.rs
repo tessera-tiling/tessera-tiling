@@ -8,7 +8,7 @@ use crate::Platform;
 use crate::preferences::edit::ControlId;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::pages::rules;
-use crate::preferences::{Margins, PreferencesModel, WorkspaceAssignmentRow};
+use crate::preferences::{PreferencesModel, WorkspaceAssignmentRow};
 use crate::toolkit::component::Tree;
 use crate::toolkit::factory::described_text;
 use crate::toolkit::id::{NodeId, Surface};
@@ -42,18 +42,11 @@ pub struct ShownReason {
     pub description: String,
 }
 
-/// The session on `platform` whose controls are `off`: no gaps, four different screen edges, small
-/// windows not floated, two area rules and one window in the main pane. Otherwise each of them
-/// can act.
+/// The session on `platform` whose controls are `off`: no gaps, small windows not
+/// floated, two area rules and one window in the main pane. Otherwise each of them can act.
 pub(super) fn controls(platform: Platform, off: bool) -> PreferencesModel {
     let mut model = session(platform);
     model.general.window_margins = !off;
-    model.general.screen_padding = Margins {
-        top: 8,
-        right: if off { 12 } else { 8 },
-        bottom: 8,
-        left: 8,
-    };
     model.floating.float_small_windows = !off;
     model.main_pane_count = if off { 1 } else { 2 };
     model.workspace_assignment_rows = ["slack", "code", "gimp"][..if off { 2 } else { 3 }]
@@ -75,22 +68,18 @@ fn rows(section: SectionId, tree: &Tree) -> Vec<ReasonRow> {
         .child("window")
         .child("content");
     match section {
-        SectionId::Spacing => [
-            ControlId::TilingGap,
-            ControlId::SmartMargins,
-            ControlId::TilingPadding,
-        ]
-        .into_iter()
-        .map(|control| {
-            let found = tree
-                .nodes()
-                .find(|node| {
-                    node.id.name() == Some("row") && node.id.key("row") == Some(control.id())
-                })
-                .unwrap_or_else(|| panic!("the Spacing page has the row {}", control.id()));
-            row(found.id.child("description"), found.id.child("control"))
-        })
-        .collect(),
+        SectionId::Spacing => [ControlId::TilingGap, ControlId::SmartMargins]
+            .into_iter()
+            .map(|control| {
+                let found = tree
+                    .nodes()
+                    .find(|node| {
+                        node.id.name() == Some("row") && node.id.key("row") == Some(control.id())
+                    })
+                    .unwrap_or_else(|| panic!("the Spacing page has the row {}", control.id()));
+                row(found.id.child("description"), found.id.child("control"))
+            })
+            .collect(),
         SectionId::Rules => {
             let (_, limit) = rules::small_windows_controls(&content);
             let small = rules::page_id(&content)

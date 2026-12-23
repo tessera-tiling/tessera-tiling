@@ -38,7 +38,7 @@ use tessera_i18n::BASE_KEYS;
 mod state;
 use state::RuleAction;
 pub(super) use state::{Field, Message};
-pub(super) type Commands = super::bindings::Bindings<Message>;
+pub(super) type Commands = super::state::Bindings<Message>;
 pub(super) fn command(
     bindings: &mut Commands,
     message: Message,

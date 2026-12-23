@@ -64,7 +64,7 @@ pub struct RulesPageState {
     tested: Option<usize>,
     editor: Option<RuleEditor>,
     tree: Tree,
-    bindings: super::super::bindings::Bindings<Message>,
+    bindings: super::super::state::Bindings<Message>,
     dialog: Option<Tree>,
     /// The place of the rule removed last, for the undo that brings it back.
     removed_at: Option<usize>,
