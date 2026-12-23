@@ -811,14 +811,12 @@ fn a_command_waits_for_a_controller_that_is_starting() {
 
     let path = dir.path().to_path_buf();
     let client = std::thread::spawn(move || send_wire_command(&path, WireCommand::ReadSync));
-    std::thread::sleep(late);
+    let jobs = port.receiver.as_ref().expect("an open port");
+    assert!(jobs.recv_timeout(late).is_err(), "the command did not wait");
     assert!(!client.is_finished(), "the command did not wait");
     port.starting
         .store(false, std::sync::atomic::Ordering::Relaxed);
-    let job = port
-        .receiver
-        .as_ref()
-        .expect("an open port")
+    let job = jobs
         .recv_timeout(super::START_WAIT)
         .expect("the command arrives after the start");
     let _ = job
@@ -854,9 +852,10 @@ fn a_port_that_closes_late_keeps_the_file_of_the_next_one() {
         let (waker, wakes) = crate::platform::wake_channel().expect("a wake channel");
         (ControlPort::start_in(dir.path(), waker), wakes)
     };
-    let ending = port();
-    // The time of a file can be as coarse as a tick of the system clock.
-    std::thread::sleep(std::time::Duration::from_millis(50));
+    let mut ending = port();
+    // The time of a file can be as coarse as a tick of the system clock: this one is older.
+    let (_, opened) = ending.0.cleanup_path.as_mut().expect("an open port");
+    *opened = opened.map(|time| time - std::time::Duration::from_secs(1));
     let (next, _wakes) = port();
 
     drop(ending);
