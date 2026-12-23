@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! In a row that is too short for its words the title takes more lines: the control beside it,
-//! its stepper and its unit stay whole.
+//! its stepper and its unit stay whole, and so do buttons on a line that wraps.
 //!
 //! `harness = false`: the views only exist on the process main thread. Needs a macOS session
 //! with a window server; the windows are transparent and click-through.
@@ -20,11 +20,16 @@ mod native {
     use objc2_foundation::{NSPoint, NSRect, NSSize};
     use tessera_i18n::Localizer;
     use tessera_ui::UnsupportedOpener;
+    use tessera_ui::preferences::pages::driver::PreferencesPage;
     use tessera_ui::preferences::pages::layouts_state::LayoutsPageState;
-    use tessera_ui::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
+    use tessera_ui::preferences::pages::rows::{form_row, group_card, row_help};
+    use tessera_ui::preferences::pages::rules::RulesPageState;
+    use tessera_ui::preferences::{OpenWindows, RulesState};
+    use tessera_ui::toolkit::component::{NodeKind, NodeState, TextRef, Tree, TreeNode};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::id::{NodeId, Surface};
-    use tessera_ui::toolkit::layout::{Compact, LayoutSpec, SizeRule};
+    use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule};
+    use tessera_ui::toolkit::names::Spacing;
     use tessera_ui::toolkit::realize::{Placement, Realizer};
     use tessera_ui::view_model::{PreferencesDraft, UiModel};
     use tessera_ui_macos::peers::AppKitFactory;
@@ -48,16 +53,14 @@ mod native {
         }
     }
 
-    /// The words and controls of the rows `row` picks that have less room than they draw in,
-    /// `page` realized `width` points wide.
-    fn cut(
+    /// `page` realized `width` points wide in a window nobody sees, which the caller closes.
+    fn laid_out(
         mtm: MainThreadMarker,
         page: TreeNode,
         width: f64,
         compact: bool,
         localizer: &Rc<Localizer>,
-        row: &dyn Fn(&NodeId) -> bool,
-    ) -> Vec<String> {
+    ) -> (Retained<NSWindow>, Realizer<AppKitFactory>, Tree) {
         let mut wrapper = TreeNode::new(content(), NodeKind::Group);
         wrapper.children.push(page);
         let tree = Tree::new(wrapper).expect("the page nests under its content");
@@ -110,6 +113,20 @@ mod native {
             pin.setActive(true);
         }
         settle(&window);
+        (window, realizer, tree)
+    }
+
+    /// The words and controls of the rows `row` picks that have less room than they draw in,
+    /// `page` realized `width` points wide.
+    fn cut(
+        mtm: MainThreadMarker,
+        page: TreeNode,
+        width: f64,
+        compact: bool,
+        localizer: &Rc<Localizer>,
+        row: &dyn Fn(&NodeId) -> bool,
+    ) -> Vec<String> {
+        let (window, realizer, tree) = laid_out(mtm, page, width, compact, localizer);
         let mut views = Vec::new();
         for node in tree.nodes().filter(|node| row(&node.id)) {
             let view = realizer
@@ -200,6 +217,216 @@ mod native {
         }
     }
 
+    /// A row of a card as the pages of window sessions and of sync build it: its words, then
+    /// `buttons` on one line that wraps, which goes under the words in a narrow window.
+    fn row_with_a_line(
+        id: &NodeId,
+        words: [&str; 2],
+        buttons: &[&str],
+        recorder: bool,
+    ) -> TreeNode {
+        let (copy, line) = (id.child("copy"), id.child("controls"));
+        let mut controls: Vec<TreeNode> = buttons
+            .iter()
+            .enumerate()
+            .map(|(index, text)| {
+                TreeNode::new(line.keyed("button", index.to_string()), NodeKind::Button)
+                    .with_text(TextRef::verbatim(*text))
+            })
+            .collect();
+        if recorder {
+            controls.push(
+                TreeNode::new(line.child("keys"), NodeKind::ShortcutRecorder)
+                    .with_text(TextRef::verbatim("Set shortcut"))
+                    .with_state(NodeState::Text(String::new())),
+            );
+        }
+        let mut row = form_row(
+            id.clone(),
+            [
+                TreeNode::new(copy.child("name"), NodeKind::Info)
+                    .with_text(TextRef::verbatim(words[0])),
+                row_help(copy.child("details"), TextRef::verbatim(words[1])),
+            ],
+            [TreeNode::new(line, NodeKind::Group)
+                .with_layout(LayoutSpec {
+                    axis: Axis::Horizontal,
+                    align: Align::Center,
+                    gap: Some(Spacing::OptionColumn),
+                    wrap: true,
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
+                .with_children(controls)],
+        );
+        row.layout.compact = Compact::Stack;
+        row
+    }
+
+    /// The card with a row of the page of window sessions, which has `session` for its buttons,
+    /// and a row of the page of sync, which has `conflict`.
+    fn card_of_lines(session: &[&str], conflict: &[&str], recorder: bool) -> TreeNode {
+        let long = "A value with more words than the row has room for beside its two buttons, \
+                    so that the words take more lines and the buttons stay whole on theirs";
+        let group = content().child("group");
+        let card = group.child("card");
+        let rows = vec![
+            row_with_a_line(
+                &card.child("session"),
+                ["work", "5 windows"],
+                session,
+                recorder,
+            ),
+            row_with_a_line(
+                &card.child("conflict"),
+                ["Gap between windows", long],
+                conflict,
+                false,
+            ),
+        ];
+        group_card(group, None, rows)
+    }
+
+    /// Where the controls and the names of `tree` stand in their card.
+    fn places(realizer: &Realizer<AppKitFactory>, tree: &Tree) -> Vec<(NodeId, NSRect)> {
+        let view_of = |id: &NodeId| realizer.factory().view_of(id).expect("a view");
+        let card = view_of(&content().child("group").child("card"));
+        tree.nodes()
+            .filter(|node| {
+                matches!(
+                    node.kind,
+                    NodeKind::Button | NodeKind::ShortcutRecorder | NodeKind::Info
+                )
+            })
+            .map(|node| {
+                let view = view_of(&node.id);
+                let at = view.convertRect_toView(view.bounds(), Some(&card));
+                println!("{} {:?} {:?}", node.id, at.origin, at.size);
+                (node.id.clone(), at)
+            })
+            .collect()
+    }
+
+    /// The parts that are smaller than they draw, leave the card or cover another part.
+    fn misplaced(realizer: &Realizer<AppKitFactory>, tree: &Tree) -> Vec<String> {
+        let view_of = |id: &NodeId| realizer.factory().view_of(id).expect("a view");
+        let room = view_of(&content().child("group").child("card")).bounds();
+        let parts = places(realizer, tree);
+        let mut problems = Vec::new();
+        for (index, (id, at)) in parts.iter().enumerate() {
+            let own = view_of(id).intrinsicContentSize();
+            if at.size.width < 1.0 || at.size.height < 1.0 || at.size.width + 1.0 < own.width {
+                problems.push(format!("{id} draws {own:?} in {:?}", at.size));
+            }
+            if at.origin.x < -1.0 || at.origin.x + at.size.width > room.size.width + 1.0 {
+                problems.push(format!("{id} leaves the card: {at:?} in {:?}", room.size));
+            }
+            for (other, there) in &parts[index + 1..] {
+                let apart = at.origin.x + at.size.width <= there.origin.x + 1.0
+                    || there.origin.x + there.size.width <= at.origin.x + 1.0
+                    || at.origin.y + at.size.height <= there.origin.y + 1.0
+                    || there.origin.y + there.size.height <= at.origin.y + 1.0;
+                if !apart {
+                    problems.push(format!("{id} covers {other}: {at:?}, {there:?}"));
+                }
+            }
+        }
+        problems
+    }
+
+    const CONFLICT: [&str; 2] = ["Keep this one", "Use the one from laptop"];
+    const SESSION: [&str; 3] = ["Open", "Rename", "Delete"];
+
+    /// Buttons on a line that wraps keep their size beside the words of a wide row and under
+    /// them in a narrow one: none is cut, covers another or leaves the card.
+    fn the_buttons_of_a_line_that_wraps_keep_their_size(mtm: MainThreadMarker) {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let german_conflict = ["Diesen Wert behalten", "Wert von laptop verwenden"];
+        let german_session = ["Öffnen", "Umbenennen", "Löschen"];
+        let mut problems = Vec::new();
+        for (width, compact) in [(704.0, false), (402.0, true)] {
+            for (session, conflict) in [(SESSION, CONFLICT), (german_session, german_conflict)] {
+                let page = card_of_lines(&session, &conflict, true);
+                let (window, realizer, tree) = laid_out(mtm, page, width, compact, &localizer);
+                problems.extend(
+                    misplaced(&realizer, &tree)
+                        .iter()
+                        .map(|problem| format!("{width}: {problem}")),
+                );
+                let root = realizer.factory().view_of(&content()).expect("the root");
+                assert_eq!(root.frame().size.width, width, "the line widens nothing");
+                window.close();
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
+    /// A line that wraps takes the room of the buttons it has now: a new, a longer or a removed
+    /// button leaves every part where a page built with those buttons puts it.
+    fn a_line_that_wraps_follows_its_buttons(mtm: MainThreadMarker) {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let asks: &[&str] = &["Open", "Rename", "Delete", "Delete the session work"];
+        let (window, mut realizer, _) = laid_out(
+            mtm,
+            card_of_lines(&SESSION, &CONFLICT, false),
+            704.0,
+            false,
+            &localizer,
+        );
+        for (session, conflict, recorder) in [
+            (asks, &CONFLICT, true),
+            (&["Open", "Rename this session", "Delete"], &CONFLICT, true),
+            (&["Open"], &["Keep", "Use"], false),
+        ] {
+            let page = card_of_lines(session, conflict, recorder);
+            let (fresh_window, fresh, tree) = laid_out(mtm, page, 704.0, false, &localizer);
+            let expected = places(&fresh, &tree);
+            fresh_window.close();
+            realizer
+                .realize(
+                    &tree,
+                    &DrawnValues::DEFAULT,
+                    &localizer,
+                    Placement::Containers,
+                )
+                .expect("the containers of AppKit need no frame");
+            settle(&window);
+            assert_eq!(places(&realizer, &tree), expected, "{session:?}");
+        }
+        window.close();
+    }
+
+    /// The words of a rule fill the line they wrap on: in a narrow window they stay inside the
+    /// row, as far in as the controls under them.
+    fn the_words_of_a_rule_stay_inside_the_row(mtm: MainThreadMarker) {
+        let localizer = Rc::new(Localizer::with_locale("de"));
+        let mut model = crate::common::mac_model(&localizer);
+        tessera_ui::preferences::capture::reference(&mut model);
+        let state = RulesState::new(
+            model.clone(),
+            Rc::clone(&localizer),
+            Rc::new(|| OpenWindows::Unsupported),
+            None,
+        );
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let page = RulesPageState::new(window, state, Box::new(move || model.clone()));
+        let root = page.tree().root().clone();
+        let (window, realizer, tree) = laid_out(mtm, root, 430.0, true, &localizer);
+        let left = |id: &NodeId| {
+            let view = realizer.factory().view_of(id).expect("a view");
+            view.convertRect_toView(view.bounds(), None).origin.x
+        };
+        let mut rows = 0;
+        for row in tree.nodes().filter(|node| node.id.key("row").is_some()) {
+            let (copy, controls) = (row.id.child("copy"), row.id.child("controls"));
+            if tree.get(&copy).is_some() && tree.get(&controls).is_some() {
+                rows += 1;
+                assert_eq!(left(&copy), left(&controls), "{}", row.id);
+            }
+        }
+        assert!(rows > 1, "the page lists its rules");
+        window.close();
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
@@ -210,6 +437,17 @@ mod native {
             }),
             run_case(mtm, "a_button_keeps_its_text", || {
                 a_button_keeps_its_text(mtm);
+            }),
+            run_case(
+                mtm,
+                "the_buttons_of_a_line_that_wraps_keep_their_size",
+                || the_buttons_of_a_line_that_wraps_keep_their_size(mtm),
+            ),
+            run_case(mtm, "the_words_of_a_rule_stay_inside_the_row", || {
+                the_words_of_a_rule_stay_inside_the_row(mtm);
+            }),
+            run_case(mtm, "a_line_that_wraps_follows_its_buttons", || {
+                a_line_that_wraps_follows_its_buttons(mtm);
             }),
         ];
         finish(&results);
