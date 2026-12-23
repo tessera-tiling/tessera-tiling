@@ -79,8 +79,9 @@ if [ "$bundle_id" != app.tesseratiling.Tessera ]; then
 fi
 
 if [ -n "$identity" ]; then
-    # Sign nested code first; --deep is deprecated for signing.
-    for exe in "${binaries[@]}"; do
+    # Sign nested code first; --deep is deprecated for signing. binaries[0] is the main program:
+    # inside the bundle its signature covers the whole bundle, so it comes last.
+    for exe in "${binaries[@]:1}" "$executable"; do
         codesign --force --options runtime $timestamp --sign "$identity" "$macos/$exe"
         bundle_verify "$macos/$exe"
     done
