@@ -279,12 +279,24 @@ fn assert_disjoint_tiles(fx: &mut Fixture, clock: &ManualClock, step: &Step) {
 }
 
 fn exercise(case: Case, sequence: &[Step], check: Check) {
+    let layouts = match check {
+        Check::NoOverlap => "layouts: [bsp, tall, wide, column]",
+        Check::Frames | Check::Monitors => {
+            "layouts: [tall, wide, bsp, column]\nfloat-small-windows: false"
+        }
+    };
     let config = format!(
-        "layouts: [tall, wide, bsp, column]\nfloat-small-windows: false\n\
-         per-workspace-layouts: {}\nindependent-layouts-per-output: {}\n",
+        "{layouts}\nper-workspace-layouts: {}\nindependent-layouts-per-output: {}\n",
         case.workspace, case.independent
     );
     let mut fx = fixture_with(&config, Some(inventory_with_window_four()));
+    if matches!(check, Check::NoOverlap) {
+        // Recovery needs a class to match a tile to its saved size.
+        for id in monitors(&fx).into_keys() {
+            let metadata = app_metadata("app", "App", "private");
+            fx.shared.metadata.lock().unwrap().insert(id, metadata);
+        }
+    }
     *fx.shared.apply_frames.lock().unwrap() = true;
     let clock = fx.manual_clock();
     start(&mut fx);
