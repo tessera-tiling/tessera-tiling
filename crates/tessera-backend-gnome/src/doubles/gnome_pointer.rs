@@ -5,7 +5,10 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
-/// One RemoteDesktop pointer session: each stdin line `x y` moves the pointer there, then prints `ok`.
+/// One RemoteDesktop pointer session. Each stdin line `x y` moves the pointer there; `x1 y1 x2 y2`
+/// presses at the first point, drags to the second and releases. The answer to each line is `ok`.
+/// Mutter ignores the drag of every second short-lived session, so a test that drags more than once
+/// keeps its session.
 const POINTER_PY: &str = r#"
 import sys, time, gi
 gi.require_version("Gio", "2.0")
@@ -20,17 +23,27 @@ call(s, S, "Start")
 def rel(dx, dy):
     call(s, S, "NotifyPointerMotionRelative", GLib.Variant("(dd)", (float(dx), float(dy))))
     time.sleep(0.02)
+def btn(down): call(s, S, "NotifyPointerButton", GLib.Variant("(ib)", (272, down)))
 x = y = 0
+def walk(tx, ty):
+    global x, y
+    while x != tx or y != ty:
+        dx = max(-50, min(50, tx - x)); dy = max(-50, min(50, ty - y))
+        rel(dx, dy); x += dx; y += dy
+    time.sleep(0.3)
 try:
-    # One axis at a time: a move that also pushes past the top edge does not reach the other output.
+    # To the origin, one axis at a time. Mutter keeps the pointer on its monitor when a move would
+    # end outside all of them, so a move up and left stays at the top left corner of a second monitor.
     for _ in range(20): rel(-300, 0)
     for _ in range(20): rel(0, -300)
     for line in sys.stdin:
-        tx, ty = map(int, line.split())
-        while x != tx or y != ty:
-            dx = max(-50, min(50, tx - x)); dy = max(-50, min(50, ty - y))
-            rel(dx, dy); x += dx; y += dy
-        time.sleep(0.3)
+        start, end = list(map(int, line.split()))[:2], list(map(int, line.split()))[2:]
+        walk(*start)
+        if end:
+            btn(True); time.sleep(0.25)
+            for _ in range(20): rel((end[0] - x) / 20, (end[1] - y) / 20)
+            x, y = end
+            time.sleep(0.3); btn(False)
         print("ok", flush=True)
 finally:
     call(s, S, "Stop")
@@ -65,8 +78,17 @@ impl Pointer {
     }
 
     pub fn move_to(&mut self, x: i32, y: i32) {
+        self.send(&format!("{x} {y}"));
+    }
+
+    /// Presses at `from`, drags to `to`, releases; returns when the release was delivered.
+    pub fn drag(&mut self, from: (i32, i32), to: (i32, i32)) {
+        self.send(&format!("{} {} {} {}", from.0, from.1, to.0, to.1));
+    }
+
+    fn send(&mut self, line: &str) {
         let input = self.input.as_mut().expect("the pointer session is open");
-        writeln!(input, "{x} {y}")
+        writeln!(input, "{line}")
             .and_then(|()| input.flush())
             .expect("the pointer script is running");
         let mut reply = String::new();
