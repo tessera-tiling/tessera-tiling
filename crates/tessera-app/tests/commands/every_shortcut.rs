@@ -399,6 +399,30 @@ fn every_action_from_menu_and_command(
     assert!(!menu.is_empty());
     for entry in menu {
         let key = routes::key(&entry);
+        // Some layouts (including BSP) have no dedicated chord. The
+        // announcement acknowledges selection. Verify the transition too.
+        if let TrayAction::SelectLayout(layout) = &entry {
+            let mut fx = routes::on(platform, key.unwrap_or_default(), enabled);
+            let selected =
+                |fx: &Fixture| tessera_app::wiring::preferences_model(&fx.session).selected_layout;
+            if selected(&fx) == *layout {
+                press(&mut fx, "cycle-layout-forward");
+            }
+            assert_ne!(selected(&fx), *layout);
+            let answer = fx
+                .session
+                .handle(Input::Tray(entry.clone()))
+                .result
+                .unwrap();
+            routes::settle_action(&mut fx);
+            assert_eq!(selected(&fx), *layout);
+            assert!(
+                matches!(answer, Reply::Announce(tessera_app::wiring::Announcement::Layout(value)) if value == *layout)
+            );
+            if key.is_none() {
+                continue;
+            }
+        }
         let (actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
         let reply = reply.unwrap_or_else(|e| panic!("tray {entry:?}: {e}"));
         if let Some(id) = key {
