@@ -163,6 +163,12 @@ pub fn assert_notice_press(mtm: MainThreadMarker, hud: &dyn tessera_ui::HudSurfa
         assert!(!panel.canBecomeKeyWindow());
         let button =
             titled(&panel.contentView().expect("card contents"), label).expect("native button");
+        assert!(!panel.ignoresMouseEvents());
+        // The panel is never key, so a click in it is always a first click.
+        assert!(
+            button.acceptsFirstMouse(None),
+            "AppKit gives the click on {label:?} to nobody"
+        );
         // SAFETY: only the test panel's own button is invoked on the main thread.
         unsafe { button.performClick(None) };
     };
