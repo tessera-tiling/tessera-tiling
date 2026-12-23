@@ -260,6 +260,12 @@ impl WindowController {
                 PageEffect::Submit(change) => {
                     self.dispatch(WindowInput::Submit(change), host);
                 }
+                PageEffect::TakenBack(taken) => {
+                    self.notices.borrow_mut().take_back(taken);
+                    if !std::mem::replace(&mut rendered, true) {
+                        host.apply(WindowCommand::Render);
+                    }
+                }
                 PageEffect::Copy(request) => self.copy(request, host),
                 PageEffect::Ask(request) => self.ask(request, self.focus.clone(), host),
             }

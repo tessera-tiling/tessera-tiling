@@ -46,12 +46,14 @@ impl<P: Profile> PreferencesPage for SettingsState<P> {
     }
 
     fn handle_escape(&mut self) -> Vec<PageEffect> {
-        match self.on_escape() {
+        let mut effects = match self.on_escape() {
             Ok(Escape::Refresh(id)) => vec![PageEffect::Realize, PageEffect::RefreshControl(id)],
             Ok(Escape::Closed) => vec![PageEffect::Realize, PageEffect::CloseDialog],
             Ok(Escape::Pass) => vec![PageEffect::PassEscape],
             Err(err) => vec![PageEffect::Realize, PageEffect::ShowError(err.to_string())],
-        }
+        };
+        effects.extend(self.taken_back());
+        effects
     }
 
     fn session_changed(&mut self) -> Vec<PageEffect> {
@@ -117,11 +119,13 @@ impl<P: Profile> PreferencesPage for LayoutsPageState<P> {
     }
 
     fn handle_escape(&mut self) -> Vec<PageEffect> {
-        match self.on_escape() {
+        let mut effects = match self.on_escape() {
             Escape::Refresh(id) => vec![PageEffect::Realize, PageEffect::RefreshControl(id)],
             Escape::Closed => vec![PageEffect::Realize, PageEffect::CloseDialog],
             Escape::Pass => vec![PageEffect::PassEscape],
-        }
+        };
+        effects.extend(self.taken_back());
+        effects
     }
 
     fn session_changed(&mut self) -> Vec<PageEffect> {

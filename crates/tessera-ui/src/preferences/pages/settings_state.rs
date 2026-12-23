@@ -228,6 +228,11 @@ impl<P: Profile> SettingsState<P> {
         self.row_input(node, input)
     }
 
+    /// What the user took back since the last call, for the band of the window.
+    pub(super) fn taken_back(&mut self) -> impl Iterator<Item = PageEffect> + use<P> {
+        self.unsaved.taken_back()
+    }
+
     /// Escape on the control `node`: its draft and the reason under its row are dropped, and
     /// nothing reaches the session. The answer is the node the library refreshes so the control
     /// shows the confirmed value again; `None` when the row held no draft.
@@ -235,7 +240,8 @@ impl<P: Profile> SettingsState<P> {
         let Some(id) = node.key("row") else {
             return Ok(None);
         };
-        let dropped = self.unsaved.remove(node) | self.refusals.remove(id).is_some();
+        let dropped = self.unsaved.take_back(node, &self.draft.model.preferences)
+            | self.refusals.remove(id).is_some();
         if !dropped {
             return Ok(None);
         }

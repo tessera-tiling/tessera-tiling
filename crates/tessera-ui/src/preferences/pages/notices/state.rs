@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 use super::{Failure, failure_band, layout_suggestion_band, toast};
 use crate::preferences::edit::Edit;
+use crate::preferences::pages::unsaved::TakenBack;
 use crate::preferences::window_controller::values::{asked_over, same_target};
 use crate::preferences::{
     ChangeFailure, PreferencesChange, PreferencesModel, SessionTerms, preference_control_id,
@@ -193,6 +194,21 @@ impl NoticesState {
         self.write_failures = failures
             .filter_map(|(change, message)| Some((asked_over(change, before, now)?, message)))
             .collect();
+    }
+
+    /// The user took back a value the session could not write: the band asks only for what is
+    /// left of it.
+    pub(crate) fn take_back(&mut self, taken: TakenBack) {
+        let TakenBack { change, left } = taken;
+        self.write_failures.retain_mut(|(failed, _)| {
+            if !same_target(failed, &change) {
+                return true;
+            }
+            left.clone().is_some_and(|left| {
+                *failed = left;
+                true
+            })
+        });
     }
 
     /// What a `change` the band asked to send again is by now: `None` once its setting was answered

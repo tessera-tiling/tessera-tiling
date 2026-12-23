@@ -140,6 +140,11 @@ impl<P: Profile> LayoutsPageState<P> {
         self.copy.as_ref()
     }
 
+    /// What the user took back since the last call, for the band of the window.
+    pub(super) fn taken_back(&mut self) -> impl Iterator<Item = PageEffect> + use<P> {
+        self.unsaved.taken_back().chain(self.rows.taken_back())
+    }
+
     /// Escape on the page: the latest control that holds a draft drops it, with the reason
     /// under its row for one of the generic rows, and the answer is the node the library
     /// refreshes. With no draft left the answer is [`Escape::Pass`], and the window closes.
@@ -150,7 +155,7 @@ impl<P: Profile> LayoutsPageState<P> {
         }) else {
             return Escape::Pass;
         };
-        if !self.unsaved.remove(&node) {
+        if !self.unsaved.take_back(&node, &self.draft.model.preferences) {
             self.rows
                 .escape(&layouts::setting_of(&page, &node))
                 .expect("the Layouts section has no control without a title, checked by new");

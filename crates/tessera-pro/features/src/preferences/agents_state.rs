@@ -366,7 +366,7 @@ impl AgentsPageState {
         };
         let dropped = self.typed.remove(id).is_some()
             | self.refusals.remove(id).is_some()
-            | self.unsaved.remove(node);
+            | self.unsaved.take_back(node, &self.saved);
         if !dropped {
             return Ok(None);
         }
@@ -442,7 +442,9 @@ impl PreferencesPage for AgentsPageState {
         while let Some(node) = self.drafts.latest() {
             match self.escape(&node) {
                 Ok(Some(node)) => {
-                    return vec![PageEffect::Realize, PageEffect::RefreshControl(node)];
+                    let mut effects = vec![PageEffect::Realize, PageEffect::RefreshControl(node)];
+                    effects.extend(self.unsaved.taken_back());
+                    return effects;
                 }
                 Ok(None) => {}
                 Err(err) => {
