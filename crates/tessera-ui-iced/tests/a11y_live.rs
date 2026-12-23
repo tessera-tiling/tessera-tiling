@@ -767,7 +767,7 @@ mod platform {
 
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
-    use objc2::{MainThreadMarker, msg_send};
+    use objc2::{MainThreadMarker, msg_send, sel};
     use objc2_app_kit::NSApplication;
     use objc2_foundation::{NSArray, NSString};
     use tessera_ui::Timers;
@@ -783,16 +783,26 @@ mod platform {
             .ok_or_else(|| "not on the main thread".to_owned())
     }
 
-    fn text(object: &AnyObject, selector: &str) -> String {
-        // SAFETY: every NSAccessibility element answers these getters with an NSString or nil.
-        let value: Option<Retained<NSString>> = unsafe {
-            match selector {
-                "role" => msg_send![object, accessibilityRole],
-                "subrole" => msg_send![object, accessibilitySubrole],
-                "title" => msg_send![object, accessibilityTitle],
-                _ => msg_send![object, accessibilityLabel],
+    // AppKit can put proxies with only part of NSAccessibility in the tree.
+    // Keep each capability probe and its message on the same selector.
+    macro_rules! read_attribute {
+        ($object:expr, $selector:ident, $ty:ty) => {{
+            let object: &AnyObject = $object;
+            // SAFETY: AppKit objects support NSObject introspection. Each getter below
+            // takes no arguments and returns the specified object type or nil.
+            unsafe {
+                let supported: bool = msg_send![object, respondsToSelector: sel!($selector)];
+                let value: Option<Retained<$ty>> = if supported {
+                    msg_send![object, $selector]
+                } else {
+                    None
+                };
+                value
             }
-        };
+        }};
+    }
+
+    fn text(value: Option<Retained<NSString>>) -> String {
         value.map(|value| value.to_string()).unwrap_or_default()
     }
 
@@ -804,19 +814,20 @@ mod platform {
             let mut stack = vec![app];
             let mut out = Vec::new();
             while let Some(object) = stack.pop() {
-                // SAFETY: `accessibilityChildren` answers an NSArray of elements or nil.
-                let children: Option<Retained<NSArray<AnyObject>>> =
-                    unsafe { msg_send![&*object, accessibilityChildren] };
+                let children = read_attribute!(&object, accessibilityChildren, NSArray<AnyObject>);
                 stack.extend(children.into_iter().flat_map(|children| children.to_vec()));
-                let title = text(&object, "title");
-                let subrole = text(&object, "subrole");
+                let title = text(read_attribute!(&object, accessibilityTitle, NSString));
+                let subrole = text(read_attribute!(&object, accessibilitySubrole, NSString));
                 out.push(Found {
                     name: if title.is_empty() {
-                        text(&object, "label")
+                        text(read_attribute!(&object, accessibilityLabel, NSString))
                     } else {
                         title
                     },
-                    role: match (text(&object, "role").as_str(), subrole.as_str()) {
+                    role: match (
+                        text(read_attribute!(&object, accessibilityRole, NSString)).as_str(),
+                        subrole.as_str(),
+                    ) {
                         (_, "AXDialog") => Role::Dialog,
                         (_, "AXApplicationStatus") => Role::Status,
                         _ => Role::Other,
@@ -829,7 +840,11 @@ mod platform {
 
         fn press(&self, object: &Retained<AnyObject>) -> bool {
             // SAFETY: `accessibilityPerformPress` takes no argument and answers a BOOL.
-            unsafe { msg_send![&**object, accessibilityPerformPress] }
+            unsafe {
+                let supported: bool =
+                    msg_send![&**object, respondsToSelector: sel!(accessibilityPerformPress)];
+                supported && msg_send![&**object, accessibilityPerformPress]
+            }
         }
     }
 
