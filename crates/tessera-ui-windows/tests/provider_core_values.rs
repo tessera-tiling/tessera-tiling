@@ -1512,27 +1512,52 @@ fn assert_shortcut_states() {
 
 #[test]
 #[ignore = "needs a Windows desktop session"]
-fn layouts_list_and_card_start_together() {
+fn layouts_list_and_card_start_together_in_german() {
+    assert_layout_tops("de");
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn layouts_list_and_card_start_together_in_english() {
+    assert_layout_tops("en");
+}
+
+fn assert_layout_tops(locale: &str) {
     use std::rc::Rc;
     use tessera_ui::preferences::pages::{layouts, layouts_state::LayoutsPageState};
     use tessera_ui::view_model::{PreferencesDraft, UiModel};
     use tessera_ui_windows::WinUiProfile;
     use windows::Win32::UI::Accessibility::UIA_AutomationIdPropertyId;
+    use windows::Win32::UI::WindowsAndMessaging::{SWP_NOMOVE, SWP_NOZORDER, SetWindowPos};
 
     let _window = common::uia::live_window();
     let content = tessera_ui::preferences::pages::dialogs::window_id().child("content");
     let page = layouts::page_id(&content);
-    let ui = UiModel::for_locale("de");
+    let ui = UiModel::for_locale(locale);
     let model = ui.preferences.clone();
     let draft = PreferencesDraft::from_model(ui);
     let state = LayoutsPageState::<WinUiProfile>::new(
         content,
-        Rc::new(Localizer::with_locale("de")),
+        Rc::new(Localizer::with_locale(locale)),
         Box::new(move || draft.clone()),
     )
     .expect("layouts");
     let _owner = platform::open_trees(&model, vec![state.tree().clone()]).expect("open layouts");
     let window = wait_until(APPEAR, process_window).expect("window");
+    // SAFETY: resize only the live window owned by this test.
+    unsafe {
+        SetWindowPos(
+            window,
+            None,
+            0,
+            0,
+            common::uia::px(window, 1120),
+            common::uia::px(window, 760),
+            SWP_NOMOVE | SWP_NOZORDER,
+        )
+        .expect("set the reference window size");
+    }
+    common::uia::pump_for(Duration::from_millis(250));
     let (list, card) = wait_until(APPEAR, || {
         with_uia(window, |automation, root| {
             // SAFETY: read the rectangles of two descendants on the UIA thread.
