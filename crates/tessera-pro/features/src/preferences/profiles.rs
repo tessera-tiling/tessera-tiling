@@ -96,6 +96,20 @@ pub fn row_id(page: &NodeId, name: &str) -> NodeId {
     list_id(page).child("card").keyed("profile", name)
 }
 
+/// The text column of the row under the profile at `index`: its verdict and its buttons.
+fn tools_id(page: &NodeId, index: usize) -> NodeId {
+    list_id(page)
+        .child("card")
+        .keyed("tools", index.to_string())
+        .child("copy")
+}
+
+/// The line of buttons of the profile at `index`.
+#[must_use]
+pub fn actions_id(page: &NodeId, index: usize) -> NodeId {
+    tools_id(page, index).keyed("actions", index.to_string())
+}
+
 /// The "Use now" button of the profile `name`.
 #[must_use]
 pub fn use_id(page: &NodeId, name: &str) -> NodeId {
@@ -239,18 +253,13 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
                     let verdict = profiles.verdicts.get(i).map(|v| {
                         let manual =
                             profiles.manual && profiles.active.as_ref() == Some(&profile.name);
-                        TreeNode::new(
-                            id.child("card").keyed("verdict", i.to_string()),
-                            NodeKind::Note,
-                        )
-                        .with_text(super::profile_editor::verdict(v, manual))
-                        .with_live(Live::Polite)
+                        TreeNode::new(tools_id(page, i).child("verdict"), NodeKind::Note)
+                            .with_text(super::profile_editor::verdict(v, manual))
+                            .with_live(Live::Polite)
                     });
                     let action = |key: &'static str, title, enabled| {
                         TreeNode::new(
-                            id.child("card")
-                                .keyed("actions", i.to_string())
-                                .keyed(key, i.to_string()),
+                            actions_id(page, i).keyed(key, i.to_string()),
                             NodeKind::Button,
                         )
                         .with_text(TextRef::new(title))
@@ -277,10 +286,7 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
                             profiles.rows.get(i + 1).is_some_and(|r| r.error.is_none()),
                         ));
                     }
-                    let buttons = super::controls_line(
-                        id.child("card").keyed("actions", i.to_string()),
-                        buttons,
-                    );
+                    let buttons = super::controls_line(actions_id(page, i), buttons);
                     // The card has no padding of its own: only a row keeps its content off the edge.
                     [
                         profile_row(page, profile, &key),

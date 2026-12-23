@@ -298,11 +298,9 @@ impl PreferencesPage for ProfilesPageState {
                     self.failure = None;
                     let page = profiles::page_id(&self.parent);
                     self.focus = Some(match edit {
-                        ProfileEdit::Move { to, .. } => page
-                            .child("list")
-                            .child("card")
-                            .keyed("actions", to.to_string())
-                            .keyed("edit", to.to_string()),
+                        ProfileEdit::Move { to, .. } => {
+                            profiles::actions_id(&page, *to).keyed("edit", to.to_string())
+                        }
                         ProfileEdit::Save { .. } => self
                             .opener
                             .take()
