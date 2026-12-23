@@ -787,6 +787,34 @@ fn an_output_on_every_workspace_keeps_what_the_first_one_held() {
     );
 }
 
+/// The workspace that is the first one now has nothing stored: it gets the layout it shows anyway,
+/// and only when the file holds something for B.
+#[test]
+fn an_output_on_every_workspace_keeps_its_layout_when_the_new_first_one_has_no_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let renumbered = |outputs: &str| {
+        let entry = format!("  \"0\": {{ layout: tall, outputs: {{ {outputs} }} }}\n");
+        let yaml = format!("layouts: [wide, tall]\ntessera-workspace-layouts:\n{entry}");
+        std::fs::write(&path, yaml).unwrap();
+        let (mut config, _) = load_config(&path).unwrap();
+        assert!(config.renumber_workspaces(&[(1, 0)].into(), 0, &["B"]));
+        config
+    };
+
+    let config = renumbered("A: grid, B: column");
+    assert_eq!(config.workspace_layouts(), [(0, LayoutId::Wide)].into());
+    assert_eq!(
+        config.workspace_output_layout_entries(0),
+        [(
+            "B".to_owned(),
+            WorkspaceLayoutEntry::plain(LayoutId::Column)
+        )]
+        .into()
+    );
+    assert!(renumbered("A: grid").workspace_layouts().is_empty());
+}
+
 #[test]
 fn the_oldest_absent_desktop_goes_over_the_limit_and_takes_its_layouts_along() {
     let mut config = AppConfig::default();

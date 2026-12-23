@@ -955,6 +955,17 @@ fn a_monitor_without_workspaces_keeps_the_shared_layout_when_the_first_one_goes(
     first_workspace_goes(fx);
 }
 
+/// The desktop with the workspaces `keys` while B is unplugged.
+fn plug_without_b(fx: &mut Fixture, active: u32, keys: &[&str]) {
+    let mut desk = docked(fx, active, keys);
+    desk.outputs.retain(|output| output.output != SCREEN_B);
+    for window in &mut desk.windows {
+        window.output = Some(SCREEN_A);
+    }
+    fx.shared.spanning.lock().unwrap().clear();
+    plug(fx, desk);
+}
+
 /// B is unplugged while the first workspace goes, and comes back without workspaces.
 #[rstest]
 fn an_unplugged_monitor_without_workspaces_keeps_its_layout_when_the_first_one_goes(
@@ -962,13 +973,7 @@ fn an_unplugged_monitor_without_workspaces_keeps_its_layout_when_the_first_one_g
 ) {
     let mut fx = own_layouts();
     for (active, keys) in [(1, &["a", "b", "c"][..]), (0, &["b", "c"])] {
-        let mut desk = docked(&fx, active, keys);
-        desk.outputs.retain(|output| output.output != SCREEN_B);
-        for window in &mut desk.windows {
-            window.output = Some(SCREEN_A);
-        }
-        fx.shared.spanning.lock().unwrap().clear();
-        plug(&mut fx, desk);
+        plug_without_b(&mut fx, active, keys);
     }
     if restarted {
         fx.write_scheduled_save();
@@ -991,6 +996,48 @@ fn the_file_keeps_the_layout_of_a_monitor_without_workspaces_when_the_first_one_
     fx.write_scheduled_save();
     fx.session = restart(&fx);
     other_arrangement(&mut fx.session);
+    assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
+}
+
+/// The file holds a layout for the first workspace alone, and the desktop removes that workspace
+/// in the same moment in which it shows the next one.
+#[rstest]
+#[case::one_layout_for_all_monitors(false)]
+#[case::a_layout_for_each_monitor_while_b_is_unplugged(true)]
+fn a_monitor_without_workspaces_keeps_its_layout_when_the_next_workspace_has_none_stored(
+    #[case] unplugged: bool,
+) {
+    let saved = "tessera-workspace-layouts:
+  \"0\": { layout: tall, outputs: { B: { layout: column, main-pane-ratio: 0.7 } } }\n";
+    let mut fx = started(&(base(true, unplugged) + saved), 0, true);
+    let desk = docked(&fx, 0, &["a", "b", "c"]);
+    plug(&mut fx, desk);
+    if unplugged {
+        plug_without_b(&mut fx, 0, &["b", "c"]);
+    } else {
+        let desk = docked(&fx, 0, &["b", "c"]);
+        plug(&mut fx, desk);
+    }
+    fx.write_scheduled_save();
+    fx.session = restart(&fx);
+    if unplugged {
+        let desk = docked(&fx, 0, &["b", "c"]);
+        plug(&mut fx, desk);
+    } else {
+        other_arrangement(&mut fx.session);
+    }
+    assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
+}
+
+#[test]
+fn an_unplugged_monitor_without_workspaces_keeps_its_layout_when_a_workspace_comes_first() {
+    let mut fx = own_layouts();
+    plug_without_b(&mut fx, 1, &["a", "b", "c"]);
+    plug_without_b(&mut fx, 1, &["new", "a", "b"]);
+    fx.write_scheduled_save();
+    fx.session = restart(&fx);
+    let desk = docked(&fx, 1, &["new", "a", "b"]);
+    plug(&mut fx, desk);
     assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
 }
 
