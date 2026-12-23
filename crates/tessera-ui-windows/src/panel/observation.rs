@@ -78,7 +78,7 @@ fn observe() -> Value {
     let mut frame = recv.recv_timeout(WAIT).expect("WinUI canvas paint");
     frame["title"] = json!(title);
     frame["role"] = json!(if role == UIA_WindowControlTypeId {
-        "dialog"
+        "window"
     } else {
         "other"
     });

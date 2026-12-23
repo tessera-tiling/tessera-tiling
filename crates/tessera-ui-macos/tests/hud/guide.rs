@@ -60,9 +60,8 @@ fn observe(w: &NSWindow) -> (Value, Retained<NSButton>) {
         cells.push(cell);
     }
     let role = w.accessibilityRole().unwrap().to_string();
-    let dialog = role == "AXWindow" && w.downcast_ref::<NSPanel>().is_some();
     (
-        json!({"role":if dialog{"dialog"}else{&role},"title":w.title().to_string(),
+        json!({"role":role,"title":w.title().to_string(),
         "width":size.width as i32,"height":size.height as i32,"cells":cells}),
         button.unwrap(),
     )

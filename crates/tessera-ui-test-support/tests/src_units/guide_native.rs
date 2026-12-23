@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Compare desktop inspector observations on the system whose key names they use.
-use tessera_i18n::Localizer;
-use tessera_ui::PreferencesModel;
-use tessera_ui::panel::Panel;
-use tessera_ui_test_support::conformance::check_guide_dump;
+use tessera_ui_test_support::conformance::guide::{replay, strong};
 
 fn check(provider: &str) {
     let root = std::path::PathBuf::from(
         std::env::var_os("TESSERA_NODE_DUMP_DIR").expect("native dump directory"),
     );
-    let path = root.join(provider).join("shortcuts-panel.json");
-    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    let observed: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(observed["provider"], provider);
-    let l = Localizer::with_locale("en");
-    let panel = Panel::build(&PreferencesModel::new(&l), &l, 3, 4, "tall", [10, 132, 255]);
-    assert_eq!(observed["role"], "dialog");
-    assert_eq!(observed["title"], panel.title);
-    check_guide_dump(&panel, &observed).unwrap_or_else(|e| panic!("{provider}: {e}"));
+    // Windows reads the live system palette in the probe. It cannot be
+    // reconstructed from another machine's environment.
+    for mode in ["light", "dark", "contrast"] {
+        if mode == "contrast" && matches!(provider, "winui" | "iced") {
+            continue;
+        }
+        let path = root
+            .join(provider)
+            .join(format!("shortcuts-panel.{mode}.observed.json"));
+        let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        replay(
+            provider,
+            mode,
+            (mode == "contrast").then(strong),
+            &serde_json::from_slice(&bytes).unwrap(),
+        );
+    }
 }
 
 macro_rules! native {

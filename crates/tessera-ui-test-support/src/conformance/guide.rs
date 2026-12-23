@@ -125,7 +125,44 @@ pub fn verify(
         PanelEvent::Held(keys) => panic!("unexpected panel input {keys:?}"),
     });
     let observed = json!({"idle":idle,"held":held,"released":released,"events":events});
-    let mut expected = reference(&panel, contrast).unwrap();
+    let expected = native_reference(provider, contrast);
+    if let Some(root) = std::env::var_os("TESSERA_NODE_DUMP_DIR") {
+        let dir = std::path::PathBuf::from(root).join(provider);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dump =
+            json!({"provider":provider, "mode":mode,"expected":expected,"observed":observed});
+        std::fs::write(
+            dir.join(format!("shortcuts-panel.{mode}.observed.json")),
+            serde_json::to_vec(&dump).unwrap(),
+        )
+        .unwrap();
+    }
+    compare(&expected, &observed).unwrap_or_else(|e| panic!("{provider} {mode}: {e}"));
+    // Negative control on every provider's own capture, including plain palettes.
+    let mut drift = observed;
+    drift["held"]["cells"][0]["line"] = json!([99, [1, 2, 3]]);
+    assert!(compare(&expected, &drift).is_err());
+}
+
+/// Replay a saved observation against the local platform's current reference.
+pub fn replay(provider: &str, mode: &str, contrast: Option<Contrast>, dump: &Value) {
+    assert_eq!(dump["provider"], provider);
+    assert_eq!(dump["mode"], mode);
+    let expected = native_reference(provider, contrast);
+    compare(&expected, &dump["expected"]).unwrap();
+    compare(&expected, &dump["observed"]).unwrap();
+}
+
+fn native_reference(provider: &str, contrast: Option<Contrast>) -> Value {
+    let mut expected = reference(&fixture(), contrast).unwrap();
+    for state in ["idle", "held", "released"] {
+        // Preserve platform roles. A window control alone cannot establish a dialog subtype.
+        expected[state]["role"] = json!(match provider {
+            "macos" => "AXWindow",
+            "winui" => "window",
+            _ => "dialog",
+        });
+    }
     // The native system button draws its own bezel and ink.
     if provider == "macos" {
         for state in ["idle", "held", "released"] {
@@ -138,16 +175,5 @@ pub fn verify(
             }
         }
     }
-    compare(&expected, &observed).unwrap_or_else(|e| panic!("{provider} {mode}: {e}"));
-    if let Some(root) = std::env::var_os("TESSERA_NODE_DUMP_DIR") {
-        let dir = std::path::PathBuf::from(root).join(provider);
-        std::fs::create_dir_all(&dir).unwrap();
-        let dump =
-            json!({"provider":provider, "mode":mode,"expected":expected,"observed":observed});
-        std::fs::write(
-            dir.join(format!("shortcuts-panel.{mode}.observed.json")),
-            serde_json::to_vec(&dump).unwrap(),
-        )
-        .unwrap();
-    }
+    expected
 }
