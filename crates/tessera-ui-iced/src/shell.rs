@@ -490,12 +490,13 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                 }
             }
             Queued::Action(window, request) if request.action == accesskit::Action::Focus => {
-                if state.guide.is_none()
+                if request.target_tree == accesskit::TreeId::ROOT
+                    && state.guide.is_none()
                     && state.panes.modal_over(window).is_none()
                     && let Some(scene) = state.panes.scene_of(window)
                     && let Some(id) = a11y::focus_target(&scene.items, request.target_node).cloned()
                 {
-                    tasks.push(scene.move_focus(window, id));
+                    tasks.push(window::gain_focus(window).chain(scene.move_focus(window, id)));
                 }
             }
             Queued::Action(window, request) => {
