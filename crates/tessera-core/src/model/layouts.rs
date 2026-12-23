@@ -270,9 +270,12 @@ impl Session {
         }
     }
 
-    /// The output the session considers focused: the active window's output
-    /// first, then `focus_choice` when there is no active window.
+    /// A screen selected without activating any of its minimized windows
+    /// takes precedence over the still-observed active window.
     pub fn focused_output(&self) -> Option<OutputId> {
+        if let Some(output) = self.selected_minimized_output() {
+            return Some(output);
+        }
         if let Some(output) = self
             .active_window
             .and_then(|id| self.window(id))

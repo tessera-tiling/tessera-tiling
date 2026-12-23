@@ -463,10 +463,9 @@ pub(super) fn focus_mru_back(state: &mut Session) -> Result<Vec<Effect>, CoreErr
     }
     let Some(target) = state.mru.iter().copied().find(|id| {
         Some(*id) != state.active_window
-            && state.windows.contains_key(id)
             && state
                 .window(*id)
-                .is_some_and(|w| state.scope_contains(w.output()))
+                .is_some_and(|w| state.scope_contains(w.output()) && state.is_focus_candidate(w))
     }) else {
         return Ok(Vec::new());
     };
@@ -495,7 +494,8 @@ pub(super) fn focus_next_same_app(
         .windows
         .values()
         .filter(|w| {
-            state.scope_contains(w.output())
+            (w.id() == current || state.is_focus_candidate(w))
+                && state.scope_contains(w.output())
                 && w.observed
                     .identity
                     .class
