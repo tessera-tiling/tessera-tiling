@@ -96,9 +96,7 @@ fn set_minimum_height(session: &mut App, val: u32) -> Result<Option<Announcement
 
 /// Saves changed margins or padding and projects them; the projection re-tiles.
 fn apply_margins(session: &mut App) -> Result<Option<Announcement>, AppError> {
-    session.save()?;
-    session.project(ProjectionCause::PreferenceChange)?;
-    Ok(None)
+    save_and_project(session)
 }
 
 /// Saves a changed minimum the layout can satisfy and projects it.
@@ -112,9 +110,7 @@ fn apply_minimum(session: &mut App) -> Result<Option<Announcement>, AppError> {
         .window_minimum_size;
     probe.update_policy(|policy| policy.window_minimum_size = minimum);
     refuse_unsatisfiable_layout(&probe)?;
-    session.save()?;
-    session.project(ProjectionCause::PreferenceChange)?;
-    Ok(None)
+    save_and_project(session)
 }
 
 /// Refuses a minimum the layout cannot satisfy before it is saved, so

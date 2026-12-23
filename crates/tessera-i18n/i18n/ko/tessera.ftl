@@ -117,6 +117,7 @@ error-app-config-migration = 구성을 새 폴더로 옮기지 못했습니다
 error-app-config-path-appdata = APPDATA를 사용할 수 없으며 기존 레거시 설정 파일도 찾지 못함
 error-app-config-load = 설정 파일을 불러올 수 없음
 error-app-config-save = 설정 파일을 저장할 수 없음
+error-app-config-save-open = 저장할 수 없습니다. 변경 사항은 지금 적용되며 Tessera가 다시 시도합니다. 그 전에 설정을 다시 불러오면 변경 사항이 사라집니다.
 log-info-app-config-defaults = 설정 파일을 찾지 못함. 내장 기본값을 사용합니다
 log-info-app-config-migrated = 구성을 { $from }에서 { $to }(으)로 옮겼습니다
 log-warning-app-config-duplicate = 구성이 { $legacy }와(과) { $native }에 모두 있습니다. { $native }의 구성을 유지합니다

@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! When the next write of the settings file is due: the save that waits for more changes, and the
+//! new try of a save that failed.
+
+use std::time::{Duration, Instant};
+
+use super::ConfigStore;
+use crate::AppError;
+
+/// How long a change whose save failed waits for the next try, when nothing else writes it before.
+const SAVE_RETRY_DELAY: Duration = Duration::from_secs(60);
+
+impl ConfigStore {
+    /// Schedules a save after `tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY`
+    /// from `now`, unless one is already scheduled: later changes join it.
+    pub(in crate::wiring) fn schedule_save(&mut self, now: Instant) {
+        if self.fault.is_some() {
+            return;
+        }
+        let due = now + tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY;
+        // A new change does not wait for the retry of an older one.
+        self.save_due = Some(self.save_due.map_or(due, |open| open.min(due)));
+    }
+
+    /// How many changes the session kept although their save failed ([`Self::retry_save`]).
+    pub(in crate::wiring) fn kept_changes(&self) -> u64 {
+        self.kept_changes
+    }
+
+    /// Notes that the session keeps a change whose save failed, and schedules that save again
+    /// while the session holds a change that the file lacks. While the file is broken or the session
+    /// is stopped no change applies and no tick tries again, so the change goes back.
+    pub(in crate::wiring) fn retry_save(&mut self, now: Instant) {
+        self.failed_change_stays = self.allow_arrangement().is_ok();
+        if !self.failed_change_stays {
+            return;
+        }
+        self.kept_changes = self.kept_changes.wrapping_add(1);
+        if self.config != self.layered(&self.base()) {
+            self.save_due.get_or_insert(now + SAVE_RETRY_DELAY);
+        }
+    }
+
+    /// Whether the change whose save failed last is in force now and its save is tried again.
+    pub(in crate::wiring) fn failed_change_is_open(&self) -> bool {
+        self.failed_change_stays && self.save_due.is_some()
+    }
+
+    /// The session reports a failed save without rolling back the visible layout.
+    pub(in crate::wiring) fn flush_scheduled_save(
+        &mut self,
+        now: Instant,
+        force: bool,
+    ) -> Result<(), AppError> {
+        if self.save_due.is_none_or(|due| !force && due > now) {
+            return Ok(());
+        }
+        self.save_due = None;
+        self.save()
+    }
+}
