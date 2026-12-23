@@ -339,7 +339,7 @@ fn a_contributed_tray_entry_sits_before_the_window_entries_only_while_granted() 
     let (mut session, _) = App::load_with_registry_and_env(
         config,
         "en",
-        &BackendRegistry::new().register(&ISOLATED_FACTORY),
+        &BackendRegistry::new().register(Factory::without_windows()),
         Box::new(SystemClock),
         StartupEnv {
             extensions,
