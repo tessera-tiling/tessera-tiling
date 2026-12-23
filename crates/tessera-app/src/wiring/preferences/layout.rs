@@ -37,15 +37,11 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetRestoreLayoutsOnLaunch(val) => {
-            session
-                .store
-                .update_prefs(|p| p.restore_layouts_on_launch = val)?;
+            session.update_prefs(|p| p.restore_layouts_on_launch = val)?;
             Ok(None)
         }
         PreferencesChange::SetPerWorkspaceLayouts(val) => {
-            session
-                .store
-                .update_prefs(|p| p.per_workspace_layouts = val)?;
+            session.update_prefs(|p| p.per_workspace_layouts = val)?;
             session.sync_layout_memory()?;
             // Turned off, the layout on screen is the one of every area from here on.
             session.persist_workspace_layouts();
@@ -58,23 +54,17 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetLayoutSuggestions(enabled) => {
-            session
-                .store
-                .update_prefs(|p| p.layout_suggestions = enabled)?;
+            session.update_prefs(|p| p.layout_suggestions = enabled)?;
             session.refresh_layout_suggestions();
             Ok(None)
         }
         PreferencesChange::SetCenteredMaxWidth(percent) => {
-            session
-                .store
-                .update_prefs(|p| p.centered_max_width_percent = percent)?;
+            session.update_prefs(|p| p.centered_max_width_percent = percent)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
         PreferencesChange::SetAdaptiveColumnMinWidth(mm) => {
-            session
-                .store
-                .update_prefs(|p| p.adaptive_column_min_width_mm = mm)?;
+            session.update_prefs(|p| p.adaptive_column_min_width_mm = mm)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
@@ -208,7 +198,7 @@ fn set_workspace_layout(
     // keeps: with the memory global it remembers nothing, so the key
     // is never written. A value the file cannot hold is not saved
     // and not reported as applied: the layout is in force for this run, but
-    // the user is told it will not survive. The same holds for a failed save.
+    // the user is told it will not survive.
     let mut unsaved = None;
     if let Some(saved) = session.state.workspace_layout(id) {
         match session
@@ -216,7 +206,7 @@ fn set_workspace_layout(
             .config
             .set_workspace_layout(workspace, saved.shared.layout)
         {
-            Ok(_) => unsaved = session.save().err(),
+            Ok(_) => session.save_or_keep()?,
             Err(malformed) => unsaved = Some(AppError::malformed_layout(&malformed)),
         }
     }
@@ -327,9 +317,7 @@ fn set_cycle(session: &mut App, cycle: Vec<LayoutId>) -> Result<Option<Announcem
 }
 
 fn set_resize_step(session: &mut App, percent: f64) -> Result<Option<Announcement>, AppError> {
-    session
-        .store
-        .update_prefs(|p| p.window_resize_step = percent)?;
+    session.update_prefs(|p| p.window_resize_step = percent)?;
     session.project(ProjectionCause::PreferenceChange)?;
     Ok(None)
 }
@@ -369,9 +357,7 @@ fn persist_layout_selection(session: &mut App, layout: LayoutId) -> Result<(), A
     } else {
         session.state.effective(None).layout()
     };
-    session
-        .store
-        .update_prefs(|prefs| prefs.active_layout = layout.key().to_owned())
+    session.update_prefs(|prefs| prefs.active_layout = layout.key().to_owned())
 }
 
 #[cfg(test)]

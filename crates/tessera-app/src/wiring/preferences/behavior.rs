@@ -56,52 +56,40 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetMouseFollowsFocus(val) => {
-            session
-                .store
-                .update_prefs(|p| p.mouse_follows_focus = val)?;
+            session.update_prefs(|p| p.mouse_follows_focus = val)?;
             Ok(None)
         }
         PreferencesChange::SetFocusFollowsMouse(val) => {
-            session
-                .store
-                .update_prefs(|p| p.focus_follows_mouse = val)?;
+            session.update_prefs(|p| p.focus_follows_mouse = val)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
         PreferencesChange::SetMouseSwapsWindows(val) => {
-            session
-                .store
-                .update_prefs(|p| p.mouse_swaps_windows = val)?;
+            session.update_prefs(|p| p.mouse_swaps_windows = val)?;
             Ok(None)
         }
         PreferencesChange::SetMouseResizesWindows(val) => {
-            session
-                .store
-                .update_prefs(|p| p.mouse_resizes_windows = val)?;
+            session.update_prefs(|p| p.mouse_resizes_windows = val)?;
             Ok(None)
         }
         PreferencesChange::SetWindowMaxCount(count) => {
             session.store.config.window_max_count = count;
-            save_and_project(session)
+            session.save_or_keep()?;
+            session.project(ProjectionCause::PreferenceChange)?;
+            Ok(None)
         }
         PreferencesChange::SetNewWindowsToMain(val) => {
-            session
-                .store
-                .update_prefs(|p| p.new_windows_to_main = val)?;
+            session.update_prefs(|p| p.new_windows_to_main = val)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
         PreferencesChange::SetFollowSpaceThrownWindows(val) => {
-            session
-                .store
-                .update_prefs(|p| p.follow_space_thrown_windows = val)?;
+            session.update_prefs(|p| p.follow_space_thrown_windows = val)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
         PreferencesChange::SetWorkspaceAutoBackAndForth(val) => {
-            session
-                .store
-                .update_prefs(|p| p.workspace_auto_back_and_forth = val)?;
+            session.update_prefs(|p| p.workspace_auto_back_and_forth = val)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
@@ -155,26 +143,22 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetOverflowPolicy(policy) => {
-            session.store.update_prefs(|p| p.overflow_policy = policy)?;
+            session.update_prefs(|p| p.overflow_policy = policy)?;
             // The policy changed, so the windows that were learned against the
             // old one are re-tiled under the new one.
             session.retile_all(RelayoutCause::Preferences)?;
             Ok(None)
         }
         PreferencesChange::SetOverflowHudWarning(enabled) => {
-            session
-                .store
-                .update_prefs(|p| p.overflow_hud_warning = enabled)?;
+            session.update_prefs(|p| p.overflow_hud_warning = enabled)?;
             Ok(None)
         }
         PreferencesChange::SetWindowSessionsLaunch(enabled) => {
-            session
-                .store
-                .update_prefs(|p| p.window_sessions_launch = enabled)?;
+            session.update_prefs(|p| p.window_sessions_launch = enabled)?;
             Ok(None)
         }
         PreferencesChange::SetMcpEnabled(val) => {
-            session.store.update_prefs(|p| p.mcp_enabled = val)?;
+            session.update_prefs(|p| p.mcp_enabled = val)?;
             // "On" may be what the file already says: after a failed start it asks for another.
             if val && session.mcp.listener == McpListenerState::Failed {
                 session.process_requests.insert(ProcessRequest::RetryMcp);
@@ -182,7 +166,7 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetMcpMode(mode) => {
-            session.store.update_prefs(|p| p.mcp_mode = mode)?;
+            session.update_prefs(|p| p.mcp_mode = mode)?;
             Ok(None)
         }
         PreferencesChange::SetMcpAllowedTools(tools) => {
@@ -195,9 +179,7 @@ pub(super) fn apply(
             }) {
                 return Err(unsupported("mcp-allowed-tools"));
             }
-            session
-                .store
-                .update_prefs(|p| p.mcp_allowed_tools = tools)?;
+            session.update_prefs(|p| p.mcp_allowed_tools = tools)?;
             Ok(None)
         }
         _ => Err(misrouted()),

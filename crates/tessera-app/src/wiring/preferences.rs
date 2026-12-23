@@ -3,8 +3,8 @@
 //!
 //! The session stays the source of truth: every change is applied through the
 //! same reducer the keyboard path uses. A change that cannot be persisted is
-//! reported: the session keeps it and tries the save again when it is saved with
-//! [`save_and_apply`], and puts the confirmed value back otherwise.
+//! reported. The session keeps it and tries the save again; only an edit of a list
+//! of rules goes back.
 
 use super::*;
 
@@ -24,7 +24,29 @@ pub(super) use layout::set_workspace_output_layout;
 /// Commands go through [`tessera_core::apply_command`]. Preferences that the
 /// configuration can represent are persisted; preferences it cannot represent
 /// yet are refused with a localized error instead of being dropped silently.
+///
+/// The one place that answers with a save that failed while the change stays in force.
 pub(super) fn apply_change(
+    session: &mut App,
+    change: PreferencesChange,
+) -> Result<Option<Announcement>, AppError> {
+    session.store.unsaved = None;
+    let answer = apply_or_roll_back(session, change);
+    match (answer, session.store.unsaved.take()) {
+        (Ok(_), Some(unsaved)) => Err(unsaved),
+        (Err(error), Some(unsaved)) => {
+            // The answer is another failure, so the notice tells this one.
+            if !error.is_config_save() {
+                session.report_write_failure(&unsaved);
+            }
+            Err(error)
+        }
+        (answer, None) => answer,
+    }
+}
+
+/// Applies the change, and puts the session back when it is refused.
+fn apply_or_roll_back(
     session: &mut App,
     change: PreferencesChange,
 ) -> Result<Option<Announcement>, AppError> {
@@ -36,12 +58,11 @@ pub(super) fn apply_change(
     let confirmed_state = session.state.clone();
     let confirmed_effects = session.effects.clone();
     let saves_before = session.store.successful_saves();
-    let kept_before = session.store.kept_changes();
     let effects_before = session.attempted_effects.get();
     match apply_change_inner(session, change) {
         Ok(announcement) => Ok(announcement),
         Err(error) => {
-            let kept = session.store.kept_changes() != kept_before;
+            let kept = session.store.unsaved.is_some();
             if kept && error.is_config_save() {
                 return Err(error);
             }
@@ -236,24 +257,6 @@ fn open_directory(directory: &std::path::Path, localizer: &Localizer) -> Result<
 /// Refuses a preference that has no destination yet.
 pub(super) fn unsupported(field: &str) -> AppError {
     AppError::with_detail(message_ids::PREFERENCES_CHANGE, field)
-}
-
-/// Saves the change in the configuration and runs `apply`, which gives it to the windows. It also
-/// runs after a failed save, which is the answer then: the session keeps the change.
-fn save_and_apply(
-    session: &mut App,
-    apply: impl FnOnce(&mut App) -> Result<(), AppError>,
-) -> Result<Option<Announcement>, AppError> {
-    let saved = session.save();
-    apply(session)?;
-    saved.map(|()| None)
-}
-
-/// [`save_and_apply`] for a change that the running policy takes from the configuration.
-fn save_and_project(session: &mut App) -> Result<Option<Announcement>, AppError> {
-    save_and_apply(session, |session| {
-        session.project(ProjectionCause::PreferenceChange).map(drop)
-    })
 }
 
 /// Applies `command` through the reducer and reports its effects.

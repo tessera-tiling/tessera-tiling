@@ -374,7 +374,9 @@ fn change_and_register(
     // other binding once it is back.
     if session.shortcuts.disconnected {
         change(session)?;
-        return session.store.save_or_restore(confirmed_config);
+        return session
+            .save_or_keep()
+            .inspect_err(|_| session.store.config = confirmed_config);
     }
     if session.backend.hotkey_register().is_err() {
         // No facet, no registration: one sentence, nothing to save or roll back.
@@ -385,22 +387,26 @@ fn change_and_register(
     }
     change(session)?;
     let saves_before = session.store.successful_saves();
-    let saved = session.store.save_or_restore(confirmed_config.clone());
-    // A failure that left the file as it was has nothing to register. A
-    // failure after the file was replaced leaves the new shortcut in the file,
-    // so it is registered and that failure is reported.
-    if saved.is_err() && session.store.successful_saves() == saves_before {
-        return saved;
+    if let Err(refused) = session.save_or_keep() {
+        session.store.config = confirmed_config;
+        return Err(refused);
     }
 
     match session.register_shortcuts() {
         Ok(collisions) => {
             report_shortcut_collisions(&session.localizer, &collisions);
-            saved
+            Ok(())
         }
         Err(registration_error) => {
             session.store.config = confirmed_config;
-            let config_rollback = session.save();
+            // A file that did not take the change has nothing to put back.
+            let config_rollback = if session.store.successful_saves() == saves_before {
+                Ok(())
+            } else {
+                session.save()
+            };
+            // The change is gone, so no answer may say that it applies.
+            session.store.unsaved = None;
             let shortcut_rollback = session.register_shortcuts();
             match (config_rollback, shortcut_rollback) {
                 (Ok(()), Ok(collisions)) => {

@@ -54,8 +54,8 @@ pub(super) struct ConfigStore {
     malformed_reported: bool,
     pub(super) last_write_failure: Option<String>,
     successful_saves: Cell<u64>,
-    /// Changes the session kept although their save failed.
-    kept_changes: u64,
+    /// Why the last change that the session keeps is not in the file, until a caller takes it.
+    pub(super) unsaved: Option<AppError>,
     /// A save wrote a file that was missing or empty, until the session takes it
     /// ([`Self::take_brought_back`]).
     brought_back: bool,
@@ -95,7 +95,7 @@ impl ConfigStore {
             malformed_reported: false,
             last_write_failure: None,
             successful_saves: Cell::new(0),
-            kept_changes: 0,
+            unsaved: None,
             brought_back: false,
             unsynced: None,
             flush_directory: crate::platform::flush_directory,
@@ -356,8 +356,9 @@ impl ConfigStore {
             .set(self.successful_saves.get().wrapping_add(1));
     }
 
-    /// Saves a change the caller already applied to the configuration in
-    /// memory. A failure before the file was replaced restores `previous`, so
+    /// Saves an edit of a list of rules, which the caller already applied to the configuration in
+    /// memory. Such an edit names a rule by its position, so the retry of the window would do it
+    /// twice if the session kept it. A failure before the file was replaced restores `previous`, so
     /// the session keeps what the file holds. A save whose directory flush
     /// after the replacement failed is a success with a warning: the file
     /// holds the change, so it stays.
@@ -414,15 +415,22 @@ impl ConfigStore {
         self.save_due = Some(self.save_due.map_or(due, |open| open.min(due)));
     }
 
-    /// How many changes the session kept although their save failed ([`Self::retry_save`]).
-    pub(super) fn kept_changes(&self) -> u64 {
-        self.kept_changes
+    /// [`Self::save`] for a change that the session keeps when the save fails: the error goes to
+    /// [`Self::unsaved`] too, and the save is tried again. A change that no file can hold is not
+    /// kept, because no later save would work.
+    pub(super) fn save_or_retry(&mut self, now: Instant) -> Result<(), AppError> {
+        let saved = self.save();
+        if let Err(error) = &saved
+            && self.config.stored_keys(&self.path).is_ok()
+        {
+            self.unsaved = Some(error.clone());
+            self.retry_save(now);
+        }
+        saved
     }
 
-    /// Notes that the session keeps a change whose save failed, and schedules that save again
-    /// while the session holds a change that the file lacks.
+    /// Schedules a failed save again while the session holds a change that the file lacks.
     pub(super) fn retry_save(&mut self, now: Instant) {
-        self.kept_changes = self.kept_changes.wrapping_add(1);
         if self.config != self.layered(&self.file_config) {
             self.save_due.get_or_insert(now + SAVE_RETRY_DELAY);
         }
@@ -466,7 +474,7 @@ impl ConfigStore {
 
     /// Mutates the preferences in effect and validates them, without saving.
     ///
-    /// The single path every preference change takes: [`Self::update_prefs`]
+    /// The single path every preference change takes: `App::update_prefs`
     /// and the effects that toggle a saved preference both go through it.
     pub(super) fn edit_prefs<F>(&mut self, mutate: F) -> Result<(), AppError>
     where
@@ -480,17 +488,6 @@ impl ConfigStore {
         self.config
             .set_preferences(&prefs)
             .map_err(|_| AppError::new(message_ids::PREFERENCES_CONFIG))
-    }
-
-    /// Mutates preferences, validates, and persists them, rolling back the
-    /// in-memory configuration if the write fails before the file is replaced.
-    pub(super) fn update_prefs<F>(&mut self, mutate: F) -> Result<(), AppError>
-    where
-        F: FnOnce(&mut tessera_settings::Preferences),
-    {
-        let original_config = self.config.clone();
-        self.edit_prefs(mutate)?;
-        self.save_or_restore(original_config)
     }
 }
 

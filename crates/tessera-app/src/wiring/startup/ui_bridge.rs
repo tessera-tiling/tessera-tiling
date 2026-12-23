@@ -134,7 +134,7 @@ pub fn preferences_on_change(
 ) -> impl Fn(PreferencesChange) -> Result<(), ChangeFailure> + 'static {
     move |change: PreferencesChange| {
         let localizer = Localizer::with_locale(active_locale.get());
-        // A language choice saves first and then switches the running
+        // A language choice is saved first and then switches the running
         // language, outside the session borrow taken below.
         if let PreferencesChange::SetLanguage(choice) = change {
             let Handled { result, feedback } = apply_language(&session, choice, &links);
@@ -147,10 +147,10 @@ pub fn preferences_on_change(
                     if !error.is_config_save() {
                         report(&localizer, &error);
                     }
-                    let failure = change_failure(&session, &localizer, &error, false);
+                    let failure = change_failure(&session, &switched, &error, false);
                     show_feedback(
                         &notifier.borrow(),
-                        &localizer,
+                        &switched,
                         std::mem::take(&mut session.borrow_mut().feedback),
                     );
                     Err(failure)
@@ -182,6 +182,8 @@ pub fn preferences_on_change(
                 let failure = change_failure(&session, &localizer, &error, shortcut);
                 let mut messages = feedback;
                 messages.append(&mut session.borrow_mut().feedback);
+                // A change whose save failed is in force too.
+                apply_live_settings(&session, &hud, &notifier);
                 show_feedback(&notifier.borrow(), &localizer, messages);
                 return Err(failure);
             }

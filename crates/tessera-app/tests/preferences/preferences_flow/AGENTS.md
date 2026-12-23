@@ -11,6 +11,7 @@ Preferences announcements, HUD flags and the model snapshot. Own target (`main.r
 |---|---|
 | `main.rs` | Target root. |
 | `changes.rs` | Preferences change dispatch tests. |
+| `unsaved.rs` | Each change of the window with a save that fails: a new `PreferencesChange` must join one of its lists. |
 
 ## For AI Agents
 
