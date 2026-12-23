@@ -133,6 +133,24 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
             super::behavior::paints(&selected, accent),
             "selected fill, dark={dark}"
         );
+        for level in super::descendants(&root(&open)) {
+            if !level.is_mapped() || !level.has_css_class("permission-level") {
+                continue;
+            }
+            let label = find_widget(&level, &|w| w.is::<gtk4::Label>())
+                .and_downcast::<gtk4::Label>()
+                .expect("the level has its name");
+            // The accent pair belongs to the desktop, whose stock blue holds 3.8:1.
+            let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
+            let least = if chosen { 3.0 } else { 4.5 };
+            let ratio =
+                super::badge_contrast::painted_badge_contrast(open.window.upcast_ref(), &label);
+            assert!(
+                ratio >= least,
+                "level {:?} reads {ratio:.2}:1, chosen={chosen}, dark={dark}",
+                label.text()
+            );
+        }
     }
     settings.set_gtk_application_prefer_dark_theme(original);
     for anchor in [FAKE_ANCHOR, FAKE_FOLDER_ANCHOR] {

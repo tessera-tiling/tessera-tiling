@@ -124,16 +124,15 @@ pub fn stylesheet(drawn: &DrawnValues) -> String {
         + &system_accent_rings()
 }
 
-/// The track, the chosen fill and its ink of the permission levels. They sit in a segmented
-/// container, so each stylesheet that styles its buttons adds these rules too. The class repeats
-/// to win over those rules.
+/// The chosen fill and its ink of the permission levels. They sit in a segmented container, so each
+/// stylesheet that styles its buttons adds this rule too. The class repeats to win over those rules.
+/// A level that is not chosen has no fill of its own: `card_bg_color` can be the light fallback
+/// under the light ink of a dark theme.
 pub fn level_rules(drawn: &DrawnValues) -> String {
-    let (track, chosen, ink) = drawn.levels();
+    let (_, chosen, ink) = drawn.levels();
     let level = format!("button{}", ".permission-level".repeat(8));
     format!(
-        "{level} {{ background-image: none; background-color: {}; }}\n\
-         {level}:checked {{ background-image: none; background-color: {}; color: {}; }}\n",
-        GnomeHig.color(track),
+        "{level}:checked {{ background-image: none; background-color: {}; color: {}; }}\n",
         GnomeHig.color(chosen),
         GnomeHig.color(ink)
     )
