@@ -7,16 +7,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Instant;
 
-use tessera_backend::BackendTick;
-use tessera_backend::DragStep;
-use tessera_backend::DragTracker;
-use tessera_backend::ObservationFailure;
-use tessera_backend::ObservationStage;
-use tessera_backend::PickerFacet;
-use tessera_backend::PointerPosition;
-use tessera_backend::TrustWatch;
-use tessera_backend::WarpOutcome;
-use tessera_backend::WindowType;
 use tessera_backend::capabilities::{BackendOperation, OperationSet};
 use tessera_backend::confirm::{FrameRequestLedger, Signal, settle_pending};
 use tessera_backend::facets::{
@@ -40,7 +30,11 @@ use tessera_backend::operation::{
 use tessera_backend::pipeline::EventPipeline;
 use tessera_backend::registry::{BackendError, BackendEvent, DropTarget, SessionDriver};
 use tessera_backend::timing::{BackendTimings, FRAME_SETTLE_TIMEOUT, PICK_TIMEOUT};
-use tessera_backend::{InspectionRequest, InspectionScope, TitleVisibility};
+use tessera_backend::{
+    BackendTick, DragStep, DragTracker, InspectionRequest, InspectionScope, ObservationFailure,
+    ObservationStage, PickerFacet, PointerPosition, TitleVisibility, TrustWatch, WarpOutcome,
+    WindowType,
+};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::{Point, Rect};
 use tessera_core::layout::WindowId;

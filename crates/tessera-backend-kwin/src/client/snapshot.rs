@@ -363,10 +363,7 @@ fn not_a_desktop(wire: u32) -> KWinIpcError {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn no_ports() -> &'static std::path::Path {
-        std::path::Path::new("/no/ports")
-    }
+    use std::path::Path;
 
     #[test]
     fn bounding_box_is_none_when_outputs_have_no_usable_frame() {
@@ -383,18 +380,10 @@ mod tests {
             connected: true,
             connector: None,
         };
-        assert_eq!(bounding_box(&[no_frame]), None);
+        assert_eq!(bounding_box(std::slice::from_ref(&no_frame)), None);
         let with_frame = OutputInfo {
-            identity: None,
-            output: OutputId::new(2),
-            name: "DP-1".to_owned(),
             frame: Rect::new(0, 0, 1920, 1080),
-            physical_size: tessera_core::PhysicalSize::Unknown(
-                tessera_core::PhysicalUnknown::Unsupported,
-            ),
-            primary: true,
-            connected: true,
-            connector: None,
+            ..no_frame
         };
         assert_eq!(bounding_box(&[with_frame]), Rect::new(0, 0, 1920, 1080));
     }
@@ -426,7 +415,7 @@ mod tests {
             page(0, &[window(1, r#"{"id":3}"#), window(2, r#"{"id":99}"#)]),
             page(1, &[window(3, r#""none""#)]),
         ];
-        let assembled = assemble(&pages, no_ports()).unwrap();
+        let assembled = assemble(&pages, Path::new("/no/ports")).unwrap();
         let parent = |id: u64| assembled.metadata[&WindowId::new(id)].parent;
         assert_eq!(
             [parent(1), parent(2), parent(3)],
@@ -441,7 +430,7 @@ mod tests {
     #[test]
     fn an_empty_snapshot_page_list_is_rejected() {
         assert!(matches!(
-            assemble(&[], no_ports()),
+            assemble(&[], Path::new("/no/ports")),
             Err(KWinIpcError::Fault(IpcFault::Serialization(message)))
                 if message == "KWin reported no snapshot pages"
         ));
@@ -488,7 +477,7 @@ mod tests {
             "active_workspace":1,"workspaces_count":1,"focused_window":1}}"#
         ))
         .unwrap();
-        let assembled = assemble(&[page], no_ports()).unwrap();
+        let assembled = assemble(&[page], Path::new("/no/ports")).unwrap();
         let ids = |windows: &mut dyn Iterator<Item = &WindowInfo>| {
             windows.map(|info| info.window).collect::<Vec<_>>()
         };
@@ -512,7 +501,7 @@ mod tests {
             ))
             .unwrap();
             assert_eq!(
-                assemble(&[page], no_ports())
+                assemble(&[page], Path::new("/no/ports"))
                     .unwrap()
                     .snapshot
                     .workspace_keys,

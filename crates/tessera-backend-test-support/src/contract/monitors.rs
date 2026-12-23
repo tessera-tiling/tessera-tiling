@@ -32,6 +32,27 @@ pub enum ExpectedKey {
     WithHandle(&'static str),
 }
 
+impl super::fakes::ReferenceInputs {
+    /// The reference platform reads the EDID of each monitor and keeps no other key.
+    pub fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let mut snapshot = super::fakes::snapshot();
+        let output = snapshot.outputs.remove(0);
+        snapshot.outputs = (1..)
+            .zip(connected)
+            .map(|(id, monitor)| OutputInfo {
+                output: tessera_backend::OutputId::new(id),
+                connector: Some(monitor.port.to_owned()),
+                identity: monitor
+                    .edid
+                    .as_deref()
+                    .and_then(tessera_backend::parse_edid),
+                ..output.clone()
+            })
+            .collect();
+        listed_monitors(&super::fakes::RemovableDriver::new(snapshot))
+    }
+}
+
 /// The first block of an EDID with these numbers, and no other data.
 pub fn edid(maker: &str, product: u16, serial: u32) -> Vec<u8> {
     let mut block = vec![0; 128];

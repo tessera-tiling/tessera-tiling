@@ -24,7 +24,6 @@ use tessera_core::WorkspaceId;
 use tessera_core::observed::WindowMembership;
 
 use super::NativeFacts;
-use super::monitors::{NativeMonitor, listed_monitors};
 pub use super::rect;
 
 mod populated;
@@ -561,28 +560,6 @@ impl ReferenceInputs {
             output: outputs[0].output,
             native_rotation: None,
         }
-    }
-
-    /// The reference platform reads the EDID of each monitor and keeps no other key.
-    pub fn listed_monitors(
-        &self,
-        connected: &[NativeMonitor],
-    ) -> Vec<(OutputInfo, tessera_backend::OutputHandle)> {
-        let mut snapshot = snapshot();
-        let output = snapshot.outputs.remove(0);
-        snapshot.outputs = (1..)
-            .zip(connected)
-            .map(|(id, monitor)| OutputInfo {
-                output: OutputId::new(id),
-                connector: Some(monitor.port.to_owned()),
-                identity: monitor
-                    .edid
-                    .as_deref()
-                    .and_then(tessera_backend::parse_edid),
-                ..output.clone()
-            })
-            .collect();
-        listed_monitors(&RemovableDriver::new(snapshot))
     }
 
     pub fn tombstone_session(&self) -> super::conformance::TombstoneSession<'_> {
