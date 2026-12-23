@@ -7,7 +7,6 @@ pub mod mac_preferences;
 pub mod platform_session;
 pub mod rules_session;
 pub mod session;
-pub mod tab_walk;
 
 /// Test-only environment guards shared by UI provider crates.
 pub mod test_env {
@@ -413,5 +412,25 @@ impl ToolkitFactory for RecordingFactory {
         search_popup => Search,
         text_field => Control,
         separator => Control,
+    }
+}
+
+/// Evidence for one direction of a keyboard walk: a return to navigation counts only after focus
+/// entered the open page.
+#[derive(Default)]
+pub struct PageVisit {
+    entered: bool,
+}
+
+impl PageVisit {
+    /// Record whether the newly focused element belongs to the page content.
+    pub fn observe(&mut self, in_page: bool) {
+        self.entered |= in_page;
+    }
+
+    /// Did this pass reach at least one page descendant?
+    #[must_use]
+    pub fn entered(&self) -> bool {
+        self.entered
     }
 }
