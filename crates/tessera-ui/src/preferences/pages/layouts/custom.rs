@@ -31,7 +31,7 @@ pub(in crate::preferences::pages) fn custom_layout_error_action(page: &NodeId) -
 }
 
 /// One line for each script that fails, with its name and the reason; `None` while every script
-/// is good or custom layouts are not available, when no script runs.
+/// is good. The page shows the lines only while it shows custom layouts.
 pub(super) fn failed_scripts(model: &PreferencesModel) -> Option<Vec<TextRef>> {
     let failures: Vec<_> = model
         .layouts
@@ -44,8 +44,7 @@ pub(super) fn failed_scripts(model: &PreferencesModel) -> Option<Vec<TextRef>> {
             Some(TextRef::verbatim(format!("{}: {reason}", script.name)))
         })
         .collect();
-    (model.custom_layouts == crate::extension::FeatureGate::Available && !failures.is_empty())
-        .then_some(failures)
+    (!failures.is_empty()).then_some(failures)
 }
 
 /// The copy button for the Custom JS Studio CLI helper.
