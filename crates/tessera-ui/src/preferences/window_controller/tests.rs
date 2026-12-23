@@ -1823,14 +1823,33 @@ mod with_pages {
                 location: String::new(),
             },
         };
-        window.ask(refused, None, &mut host);
-        assert!(window.question().is_none());
-        assert!(window.questions.is_empty());
-        assert!(!host.iter().any(|c| matches!(
-            c,
-            WindowCommand::OpenQuestion(_) | WindowCommand::RunIntegration(_)
-        )));
-        window.ask(DialogRequest::ResetLayouts, None, &mut host);
+        let duplicate_cards = DialogRequest::AddToCycle {
+            custom: false,
+            outside: vec![tessera_core::layout::LayoutId::Grid; 2],
+            drawn: Box::new(crate::toolkit::drawn::DrawnValues::DEFAULT),
+        };
+        for request in [refused, duplicate_cards] {
+            window.handle(
+                WindowInput::Ask {
+                    request,
+                    focus_return: None,
+                },
+                &mut host,
+            );
+            assert!(window.question().is_none());
+            assert!(window.questions.is_empty());
+            assert!(!host.iter().any(|c| matches!(
+                c,
+                WindowCommand::OpenQuestion(_) | WindowCommand::RunIntegration(_)
+            )));
+        }
+        window.handle(
+            WindowInput::Ask {
+                request: DialogRequest::ResetLayouts,
+                focus_return: None,
+            },
+            &mut host,
+        );
         assert!(window.question().is_some());
         assert!(host.contains(&WindowCommand::OpenQuestion(DialogRequest::ResetLayouts)));
     }
