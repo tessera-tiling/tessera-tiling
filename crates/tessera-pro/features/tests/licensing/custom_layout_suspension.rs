@@ -66,9 +66,7 @@ fn losing_pro_suspends_the_custom_layout_and_says_so_once() {
         app.stored_custom_key(app.state().command_output()),
         Some("spiral".to_owned())
     );
-    let suspended = app
-        .localizer()
-        .text(ids::UI_FEATURE_GATE_CUSTOM_LAYOUT_SUSPENDED);
+    let suspended = app.localizer().text(ids::UI_PRO_ENDED);
     assert_eq!(feedback(&mut app), vec![suspended]);
 
     // Another re-resolution without Pro is no new transition.
@@ -77,7 +75,7 @@ fn losing_pro_suspends_the_custom_layout_and_says_so_once() {
 }
 
 #[test]
-fn losing_pro_without_a_custom_layout_says_nothing() {
+fn losing_pro_without_a_custom_layout_also_says_it_ended() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = spiral_session(dir.path());
     app.handle(Input::Action("select-tall-layout".into()))
@@ -86,7 +84,8 @@ fn losing_pro_without_a_custom_layout_says_nothing() {
     app.drain_feedback();
 
     app.with_feature_access(crate::session::uniform(&free()));
-    assert_eq!(feedback(&mut app), Vec::<String>::new());
+    let notice = app.localizer().text(ids::UI_PRO_ENDED);
+    assert_eq!(feedback(&mut app), vec![notice]);
 }
 
 #[test]
