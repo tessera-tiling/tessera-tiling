@@ -330,6 +330,14 @@ fn free_build_offers_only_activation() {
         assert!(!b.has_tray_entries());
         let index = tessera_ui::build_search_index(&tessera_i18n::Localizer::with_locale("en"))
             .offered(&model);
+        let controls = |bench: &Bench| {
+            bench
+                .tree()
+                .nodes()
+                .map(|node| node.id.clone())
+                .collect::<Vec<_>>()
+        };
+        let activation = controls(b);
         let mut hidden = 0;
         for page in preferences::SECTIONS {
             if page.id == license::SECTION {
@@ -337,6 +345,8 @@ fn free_build_offers_only_activation() {
                 continue;
             }
             hidden += 1;
+            assert_eq!(b.open_page(page.id), license::SECTION, "{:?}", page.id);
+            assert_eq!(controls(b), activation, "{:?}", page.id);
             assert!(!page.id.offered(&model), "{:?}", page.id);
             assert!(index.entries_for(page.id).is_empty(), "{:?}", page.id);
         }

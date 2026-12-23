@@ -202,6 +202,14 @@ impl Bench {
         bench
     }
 
+    /// Follow a direct link and report the section the window actually opened.
+    pub fn open_page(&mut self, section: SectionId) -> SectionId {
+        self.input(WindowInput::Open {
+            page: Some(section.id().into()),
+        });
+        self.window.shown()
+    }
+
     /// Hands `input` to the window and answers every change it sends, as a provider does.
     pub(super) fn input(&mut self, input: WindowInput) {
         let mut inputs = vec![input];
