@@ -21,6 +21,7 @@ use tessera_pro::preferences::window_sessions_pane::WindowSessionChange;
 use tessera_pro::preferences::window_sessions_tray::WindowSessionsTray;
 use tessera_ui::PreferencesChange;
 use tessera_ui::extension::contributed_change;
+use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::tray::tray_menu;
 
