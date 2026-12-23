@@ -34,6 +34,7 @@ pub struct ProfilesPageState {
     file: bool,
     failure: Option<String>,
     focus: Option<NodeId>,
+    opener: Option<NodeId>,
     shown: ProfilesPaneModel,
 }
 
@@ -53,6 +54,7 @@ impl ProfilesPageState {
             file: false,
             failure: None,
             focus: None,
+            opener: None,
             shown,
         }
     }
@@ -115,11 +117,7 @@ impl ProfilesPageState {
             d.confirming = false;
             self.focus = Some(page.keyed("sheet", "edit").child("delete"));
         } else {
-            self.focus = Some(if self.file {
-                page.child("file")
-            } else {
-                page.child("list").child("new")
-            });
+            self.focus = self.opener.take();
             self.file = false;
             self.draft = None;
         }
@@ -178,6 +176,7 @@ impl PreferencesPage for ProfilesPageState {
             return Some(self.close());
         }
         if press && *node == page.child("file") {
+            self.opener = Some(node.clone());
             self.file = true;
             return Some(self.rebuild());
         }
@@ -221,6 +220,7 @@ impl PreferencesPage for ProfilesPageState {
             if *node == page.child("list").child("new") || edit.is_some() {
                 self.failure = None;
                 let index = edit.map(|i| self.shown.indices.get(i).copied().unwrap_or(i));
+                self.opener = Some(node.clone());
                 self.draft = Some(Draft::open(self.shown.clone(), index));
                 self.focus = Some(page.keyed("sheet", "edit").child("name"));
                 return Some(self.rebuild());
@@ -302,8 +302,13 @@ impl PreferencesPage for ProfilesPageState {
                             .child("card")
                             .keyed("actions", to.to_string())
                             .keyed("edit", to.to_string()),
-                        _ => page.child("list").child("new"),
+                        ProfileEdit::Save { .. } => self
+                            .opener
+                            .take()
+                            .unwrap_or_else(|| page.child("list").child("new")),
+                        ProfileEdit::Delete { .. } => page.child("list").child("new"),
                     });
+                    self.opener = None;
                     self.draft = None;
                 }
             }
