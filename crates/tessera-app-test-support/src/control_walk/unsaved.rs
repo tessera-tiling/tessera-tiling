@@ -38,6 +38,16 @@ pub(super) fn unsaved_faults(
         offered.retain(|id| id.key("row") != Some(ControlId::UiStyleRelaunch.id()));
     }
     let mut kept = controls(&bench);
+    // Compare settings at the same point in the edit. Only the blocked write
+    // offers diagnostic recovery, and the Rules undo expires independently.
+    for page in [&mut offered, &mut kept] {
+        page.retain(|id| {
+            !matches!(
+                (section, id.key("row"), id.key("toast")),
+                (SectionId::About, Some("save-failed"), _) | (SectionId::Rules, _, Some("removed"))
+            )
+        });
+    }
     if step.0.key("row") == Some(ControlId::NotifyNewVersion.id()) {
         // The switch starts a check, and its button waits for the answer of another thread.
         for page in [&mut offered, &mut kept] {
