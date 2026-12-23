@@ -1029,10 +1029,10 @@ fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
         .into_iter()
         .find_map(window_titled)
     };
-    tessera_ui_test_support::conformance::assert_notice_press(
+    tessera_ui_test_support::conformance::assert_notice_press_with_title(
         surface,
         || common::uia::pump_for(Duration::from_secs(1)),
-        |label| {
+        |label, button| {
             let window = card().expect("card");
             // SAFETY: only query the current foreground window.
             assert_ne!(unsafe { GetForegroundWindow() }, window);
@@ -1056,7 +1056,7 @@ fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
                     && bounds.bottom <= frame.bottom,
                 "{label}: {bounds:?} in {frame:?}"
             );
-            if label == "Done" {
+            if !button {
                 assert!(bounds.right > bounds.left && bounds.bottom > bounds.top);
                 assert!(!common::uia::invoke_named(window, label));
                 return;

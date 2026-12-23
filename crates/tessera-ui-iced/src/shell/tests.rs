@@ -242,12 +242,12 @@ fn check_notice_press(screen_reader: bool) {
     let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
     let state = std::cell::RefCell::new(State::default());
     let shared = &runtime.shared;
-    tessera_ui_test_support::conformance::assert_notice_press(
+    tessera_ui_test_support::conformance::assert_notice_press_with_title(
         &*hud,
         || {
             let _ = update(&mut state.borrow_mut(), Message::Tick, shared);
         },
-        |label| {
+        |label, button| {
             if screen_reader {
                 {
                     let state = state.borrow();
@@ -257,7 +257,7 @@ fn check_notice_press(screen_reader: bool) {
                         .nodes
                         .iter()
                         .find(|(_, node)| {
-                            let role = if label == "Done" {
+                            let role = if !button {
                                 accesskit::Role::Window
                             } else {
                                 accesskit::Role::Button
@@ -278,7 +278,7 @@ fn check_notice_press(screen_reader: bool) {
                 }
                 return;
             }
-            let messages = click_card(&state.borrow(), label);
+            let messages = click_card(&state.borrow(), label, button);
             for message in messages {
                 let _ = update(&mut state.borrow_mut(), message, shared);
             }
@@ -287,7 +287,7 @@ fn check_notice_press(screen_reader: bool) {
     );
 }
 
-fn click_card(state: &State, label: &str) -> Vec<Message> {
+fn click_card(state: &State, label: &str, button: bool) -> Vec<Message> {
     use iced::advanced::{
         Shell, clipboard,
         layout::{self, Layout},
@@ -315,7 +315,8 @@ fn click_card(state: &State, label: &str) -> Vec<Message> {
     let frame = layout.bounds();
     let lines = layout.child(0);
     assert_eq!(lines.children().len(), 1 + slot.view.labels.len());
-    let at = if label == slot.view.title {
+    let at = if !button {
+        assert_eq!(label, slot.view.title);
         lines.child(0).child(0).bounds().center()
     } else {
         let index = slot

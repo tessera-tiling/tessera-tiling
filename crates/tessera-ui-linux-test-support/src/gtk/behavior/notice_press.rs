@@ -30,7 +30,7 @@ pub fn assert_notice_press(
         }
         None
     }
-    let press = |label: &str| {
+    let press = |label: &str, button: bool| {
         let card = hud.card().expect("card");
         let target = find(&card, label).expect("named control");
         let bounds = target.compute_bounds(&card).expect("realized control");
@@ -39,7 +39,7 @@ pub fn assert_notice_press(
             frame.contains_rect(&bounds),
             "{label}: {bounds:?} in {frame:?}"
         );
-        if label == "Done" {
+        if !button {
             let point = gtk4::graphene::Point::new(
                 bounds.x() + bounds.width() / 2.0,
                 bounds.y() + bounds.height() / 2.0,
@@ -82,7 +82,7 @@ pub fn assert_notice_press(
             .expect("native button")
             .emit_clicked();
     };
-    tessera_ui_test_support::conformance::assert_notice_press(
+    tessera_ui_test_support::conformance::assert_notice_press_with_title(
         &hud.hud,
         settle_layout,
         press,

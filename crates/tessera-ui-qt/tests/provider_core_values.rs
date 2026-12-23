@@ -224,16 +224,16 @@ Window {
     fn the_hud_shows_and_speaks_what_the_core_built() {
         let mut hud = LiveHud::new();
         assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
-        tessera_ui_test_support::conformance::assert_notice_press(
+        tessera_ui_test_support::conformance::assert_notice_press_with_title(
             &hud.hud,
             support::settle,
-            |label| {
+            |label, button| {
                 let window = LiveHud::window();
                 for (property, expected) in [("pointerMode", "button"), ("acceptsPointer", "true"), ("rejectsKeyboard", "true")] {
                     assert_eq!(window.text_of("hud", property).as_deref(), Some(expected), "{property}");
                 }
                 use tessera_ui::toolkit::{layout::TranslationTable, names::Measure};
-                if label == "Done" {
+                if !button {
                     assert_eq!(window.text_of("message", "text").as_deref(), Some(label));
                     assert!(window.click_item("message"));
                     return;

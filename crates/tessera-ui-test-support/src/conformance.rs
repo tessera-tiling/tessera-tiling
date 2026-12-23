@@ -377,12 +377,39 @@ impl tessera_ui::panel::PanelSurface for GuidePeer {
 /// A press on a notice button runs its action once and takes the card away for good, and a
 /// target the provider installed for an earlier card runs nothing.
 ///
-/// `press` targets the named button or the title (“Done”). `frames` lets the interface draw
+/// `press` targets the named button. `frames` lets the interface draw
 /// for a while, shorter than the surface holds a card, and `shown` reads its window.
 pub fn assert_notice_press(
     surface: &dyn tessera_ui::HudSurface,
     frames: impl Fn(),
     press: impl Fn(&str),
+    shown: impl Fn() -> bool,
+) {
+    check_notice_press(surface, frames, &press, None, shown);
+}
+
+/// Exercise the same button checks with a press on the title before each notice action.
+/// The second argument to `press` is true for a button and false for the title.
+pub fn assert_notice_press_with_title(
+    surface: &dyn tessera_ui::HudSurface,
+    frames: impl Fn(),
+    press: impl Fn(&str, bool),
+    shown: impl Fn() -> bool,
+) {
+    check_notice_press(
+        surface,
+        frames,
+        &|label| press(label, true),
+        Some(&|title| press(title, false)),
+        shown,
+    );
+}
+
+fn check_notice_press(
+    surface: &dyn tessera_ui::HudSurface,
+    frames: impl Fn(),
+    press: &dyn Fn(&str),
+    press_title: Option<&dyn Fn(&str)>,
     shown: impl Fn() -> bool,
 ) {
     use tessera_ui::{
@@ -421,10 +448,8 @@ pub fn assert_notice_press(
         assert!(target.enabled());
         frames();
         assert!(shown(), "the card is on the screen");
-        // AppKit's main-thread probe accepts button titles only.
-        #[cfg(not(target_os = "macos"))]
-        {
-            press("Done");
+        if let Some(press_title) = press_title {
+            press_title(&plain.text);
             frames();
             assert!(shown(), "pressing the title dismissed the card");
             assert!(rx.try_recv().is_err(), "pressing the title ran an action");
