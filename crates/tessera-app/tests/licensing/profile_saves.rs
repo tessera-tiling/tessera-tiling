@@ -290,8 +290,8 @@ fn an_unsaved_side_and_the_side_of_a_profile_leave_each_other_alone() {
     give(&mut page, ControlId::PaddingLeft, 30);
     assert_eq!(
         session.borrow().config().screen_padding_left,
-        5,
-        "not saved"
+        30,
+        "in force before it is saved"
     );
     fs::remove_dir(&path).unwrap();
     fs::write(&path, file).unwrap();
@@ -314,5 +314,62 @@ fn an_unsaved_side_and_the_side_of_a_profile_leave_each_other_alone() {
             config.screen_padding_left
         ],
         [10, 7, 5, 30]
+    );
+}
+
+#[test]
+fn profile_page_facts_use_base_and_reject_stale_revision() {
+    use tessera_app::PageHost;
+    use tessera_config::ProfileEdit;
+    let (dir, mut app, _) = evening_session();
+    PageHost::use_profile(&mut app, Some("evening")).unwrap();
+    let facts = app.profile_facts();
+    assert_eq!(facts.gap, 4);
+    let edit = ProfileEdit::Save {
+        index: Some(0),
+        fields: serde_json::json!({"name":"desk"}),
+    };
+    app.save_profiles(&facts.revision, &edit).unwrap();
+    assert_eq!(active(&app).as_deref(), Some("desk"));
+    let delete = ProfileEdit::Delete { index: 0 };
+    let path = dir.path().join("tessera.yml");
+    let before = fs::read(&path).unwrap();
+    assert!(app.save_profiles(&facts.revision, &delete).is_err());
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let fresh = app.profile_facts();
+    app.save_profiles(&fresh.revision, &delete).unwrap();
+    assert!(app.manual_profile().is_none());
+    assert_eq!(active(&app), None);
+}
+
+/// The file took the edit; only the arrangement of the windows failed after it.
+#[test]
+fn a_saved_profile_edit_is_not_reported_as_unsaved() {
+    use tessera_app::PageHost;
+    use tessera_config::ProfileEdit;
+    let mut fx = tessera_app_test_support::harness::fixture(EVENING);
+    fx.session
+        .install_context_profiles(Box::new(FakeContextProfiles::new(Arc::new(
+            FakeWallClock::default(),
+        ))));
+    fx.session.with_feature_access(pro());
+    PageHost::use_profile(&mut fx.session, Some("evening")).unwrap();
+    // The windows are arranged, so the new padding moves them.
+    fx.session.handle(Input::Start).result.unwrap();
+    fx.session.handle(Input::Tick).result.unwrap();
+    let rev = fx.session.profile_facts().revision;
+    *fx.shared.faults.fail_geometry_connection.lock().unwrap() = true;
+    let answer = fx.session.save_profiles(
+        &rev,
+        &ProfileEdit::Save {
+            index: Some(0),
+            fields: serde_json::json!({"name":"desk","set":{"screen-padding-top":90}}),
+        },
+    );
+    let text = fs::read_to_string(&fx.config).unwrap();
+    assert!(text.contains("name: desk"), "{answer:?}\n{text}");
+    assert!(
+        answer.is_ok(),
+        "saved, but the page hears a failure: {answer:?}"
     );
 }

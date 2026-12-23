@@ -17,6 +17,11 @@ impl PreferencesDraft {
         localizer: &Localizer,
     ) -> Vec<SectionControlDescriptor> {
         let mouse = &self.model.preferences.mouse;
+        let reason = if self.model.preferences.debug.integration.is_some() {
+            tessera_i18n::ids::UI_CONTROL_UNAVAILABLE_INTEGRATION
+        } else {
+            UNREACHABLE_REASON_ID
+        };
         let reachable = self.model.preferences.debug.window_manager_reachable();
         // The descriptors of the shared Mouse list; a control the backend has not proven stays
         // listed, disabled, and says why next to it.
@@ -52,8 +57,8 @@ impl PreferencesDraft {
                         .with_diagram(control.diagram)
                         .in_group(&heading);
                         if !control.unavailable_reason.is_empty() {
-                            row.description = control.unavailable_reason;
-                            row.description_id = Some(UNREACHABLE_REASON_ID);
+                            row.description = reason.text(localizer);
+                            row.description_id = Some(reason);
                             row.disabled_reason = row.description_text().filter(|_| !row.enabled);
                         }
                         row

@@ -13,7 +13,7 @@ pub(super) fn apply(
         // Only the choice is saved here; `apply_language` switches the
         // running language once the save is known to have worked.
         PreferencesChange::SetLanguage(choice) => {
-            session.store.update_prefs(|p| {
+            session.update_prefs(|p| {
                 p.language = choice
                     .map_or_else(|| tessera_settings::LANGUAGE_AUTO.to_owned(), str::to_owned);
             })?;
@@ -22,9 +22,7 @@ pub(super) fn apply(
         // The policy follows at once: the flush hides or restores what the
         // new choice asks for.
         PreferencesChange::SetWindowDecorations(choice) => {
-            session
-                .store
-                .update_prefs(|p| p.window_decorations = choice)?;
+            session.update_prefs(|p| p.window_decorations = choice)?;
             session.flush_effects()?;
             Ok(None)
         }
@@ -33,55 +31,49 @@ pub(super) fn apply(
             super::margins::apply_sizes(session)
         }
         PreferencesChange::SetHideMenuBarIcon(val) => {
-            session.store.update_prefs(|p| p.hide_menu_bar_icon = val)?;
+            session.update_prefs(|p| p.hide_menu_bar_icon = val)?;
             Ok(None)
         }
         PreferencesChange::SetNotificationStyle(style) => {
-            session
-                .store
-                .update_prefs(|p| p.notification_style = style)?;
+            session.update_prefs(|p| p.notification_style = style)?;
             Ok(None)
         }
         // The look is read when the process starts: the choice is only saved.
         PreferencesChange::SetUiStyle(style) => {
-            session.store.update_prefs(|p| p.ui_style = style)?;
+            session.update_prefs(|p| p.ui_style = style)?;
             Ok(None)
         }
         // Only the choice is saved here. The preferences callback publishes the
         // resolved scheme once the save succeeds.
         PreferencesChange::SetTheme(theme) => {
-            session.store.update_prefs(|p| p.theme = theme)?;
+            session.update_prefs(|p| p.theme = theme)?;
             Ok(None)
         }
         PreferencesChange::SetAccentFollow(follow) => {
-            session.store.update_prefs(|p| p.accent_follow = follow)?;
+            session.update_prefs(|p| p.accent_follow = follow)?;
             Ok(None)
         }
         PreferencesChange::SetAccentColor(color) => {
-            session.store.update_prefs(|p| p.accent_color = color)?;
+            session.update_prefs(|p| p.accent_color = color)?;
             Ok(None)
         }
         PreferencesChange::SetEnablesLayoutHud(val) => {
-            session.store.update_prefs(|p| p.enables_layout_hud = val)?;
+            session.update_prefs(|p| p.enables_layout_hud = val)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
         PreferencesChange::SetEnablesLayoutHudOnSpaceChange(val) => {
-            session
-                .store
-                .update_prefs(|p| p.enables_layout_hud_on_space_change = val)?;
+            session.update_prefs(|p| p.enables_layout_hud_on_space_change = val)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
         PreferencesChange::SetEnablesWindowCountHud(val) => {
-            session
-                .store
-                .update_prefs(|p| p.enables_window_count_hud = val)?;
+            session.update_prefs(|p| p.enables_window_count_hud = val)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
         PreferencesChange::SetDebugLayoutInfo(val) => {
-            session.store.update_prefs(|p| p.debug_layout_info = val)?;
+            session.update_prefs(|p| p.debug_layout_info = val)?;
             Ok(None)
         }
         PreferencesChange::SetHudDuration(ms) => {
@@ -90,7 +82,7 @@ pub(super) fn apply(
             {
                 return Err(unsupported(tessera_settings::HUD_DURATION_KEY));
             }
-            session.store.update_prefs(|p| p.hud_duration_ms = ms)?;
+            session.update_prefs(|p| p.hud_duration_ms = ms)?;
             Ok(None)
         }
         // Not a preference: the announcement is the whole effect, shown through

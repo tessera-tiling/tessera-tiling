@@ -161,12 +161,18 @@ impl Prefs {
             && let Some(header) = header_switch(words, model.tiling_enabled, missing)
         {
             organization_switch(switch.view(), &header);
+            if !missing && let Some(message) = model.organization_warning() {
+                switch.view().setEnabled(false);
+                set_text(state, &words.text(message));
+                return;
+            }
             organization_state(
                 state,
                 words,
                 model.tiling_enabled,
                 missing,
                 model.window_lists_unreadable,
+                model.welcome.is_some(),
                 model.permission_pane,
             );
         }
@@ -497,5 +503,12 @@ impl App {
             );
         }
         prefs.sidebar.select_page(prefs.shown_index());
+    }
+}
+
+pub(crate) fn arrange_first() {
+    use tessera_ui::preferences::{PreferencesChange, WelcomePress};
+    if let Some(app) = APP.with_borrow(Clone::clone) {
+        let _ = (app.host.on_change)(PreferencesChange::PressWelcome(WelcomePress::Arrange));
     }
 }

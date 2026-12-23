@@ -183,6 +183,7 @@ pub enum Command {
     Relaunch,
     ReevaluateWindows,
     RestoreWindowPositions,
+    ShowShortcuts,
     DisplayLayoutHud,
     /// Forwards one of command1–command4 to the active layout owner.
     CustomLayoutCommand(CustomCommand),
@@ -404,6 +405,7 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::ToggleFocusFollowsMouse => toggle_focus_follows_mouse(state),
         Command::ToggleNewWindowsToMain => toggle_new_windows_to_main(state),
         Command::Relaunch => Ok(vec![Effect::Relaunch]),
+        Command::ShowShortcuts => Ok(vec![Effect::ShowShortcuts]),
         Command::ReevaluateWindows => Ok(vec![Effect::ReevaluateWindows]),
         Command::DisplayLayoutHud => Ok(hud_request(
             state.policy.layout_hud && !state.layout_hud_silenced(),

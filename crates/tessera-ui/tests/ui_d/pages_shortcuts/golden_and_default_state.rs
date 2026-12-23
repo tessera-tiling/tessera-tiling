@@ -703,3 +703,25 @@ fn the_open_base_combinations_rows_span_the_card_and_the_hint_keeps_its_inset() 
     );
     assert_eq!(hint.y - hint_row.y, 14, "pads above: {hint_row:?} {hint:?}");
 }
+
+/// "Register again" is there only while the system refuses a shortcut.
+#[test]
+fn the_page_offers_to_register_again_only_after_a_refusal() {
+    let offers = |model: &PreferencesModel| {
+        let page = page_of(model, &ShortcutsState::default());
+        let id = page.id.child("register-again");
+        page.children.iter().any(|node| node.id == id)
+    };
+    let mut registered = model();
+    registered.shortcuts.registration = ShortcutRegistration::Registered;
+    assert!(!offers(&registered));
+    assert!(!offers(&model()), "nothing was registered, nothing refused");
+    registered.shortcuts.collisions = vec![ShortcutCollisionRow {
+        command: tessera_ui::preferences::ShortcutAction::ALL[0]
+            .action_id()
+            .to_owned(),
+        accelerator: "<Alt>space".to_owned(),
+        owner: "Another program".to_owned(),
+    }];
+    assert!(offers(&registered));
+}

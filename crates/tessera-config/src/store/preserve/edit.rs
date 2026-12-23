@@ -3,13 +3,22 @@
 
 use std::str::FromStr;
 
-use yaml_edit::{Mapping, MappingEntry, YamlFile};
+use yaml_edit::{Mapping, MappingEntry, Sequence, YamlFile};
 
 use super::Entries;
 use super::find::{Found, Unaddressable, find_entry, key_text, remove_entry};
 use super::null_root::strip_null_root;
 use crate::error::serialization_error;
 use crate::{ConfigError, RawValue};
+
+/// How a changed list is written.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Lists {
+    /// Each changed entry in its place, which keeps the comments inside the list.
+    ByEntry,
+    /// The list as a whole, without its comments.
+    Whole,
+}
 
 /// Edits `existing` in place, so the comments, order and line endings of the
 /// file stay, and returns the text it now holds.
@@ -19,6 +28,7 @@ pub(super) fn edit(
     held: &Entries,
     wanted: &Entries,
     defaults: &Entries,
+    lists: Lists,
 ) -> Result<String, ConfigError> {
     let file = YamlFile::from_str(existing).map_err(serialization_error)?;
     let canonical = YamlFile::from_str(encoded).map_err(serialization_error)?;
@@ -34,7 +44,7 @@ pub(super) fn edit(
         // nothing it held.
         return write_into_empty(existing, &source, held, wanted, defaults);
     };
-    if !patch(&target, &source, held, wanted, defaults) {
+    if !patch(&target, &source, held, wanted, defaults, lists) {
         return Err(ConfigError::NotEditableInPlace);
     }
     Ok(file.to_string())
@@ -79,6 +89,7 @@ pub(super) fn patch(
     held: &Entries,
     wanted: &Entries,
     defaults: &Entries,
+    lists: Lists,
 ) -> bool {
     for key in held.keys().filter(|key| !wanted.contains_key(*key)) {
         if !remove_entry(target, key) {
@@ -100,9 +111,26 @@ pub(super) fn patch(
                 source.get_mapping(key.as_str()),
             )
         {
-            if !patch(&inner_target, &inner_source, have, want, &Entries::new()) {
+            if !patch(
+                &inner_target,
+                &inner_source,
+                have,
+                want,
+                &Entries::new(),
+                lists,
+            ) {
                 return false;
             }
+            continue;
+        }
+        if lists == Lists::ByEntry
+            && let (Some(RawValue::Sequence(have)), RawValue::Sequence(want)) = (have, value)
+            && let (Some(inner_target), Some(inner_source)) = (
+                target.get_sequence(key.as_str()),
+                source.get_sequence(key.as_str()),
+            )
+            && patch_list(&inner_target, &inner_source, have, want)
+        {
             continue;
         }
         if !write_value(target, source, key) {
@@ -110,6 +138,39 @@ pub(super) fn patch(
         }
     }
     true
+}
+
+/// Edits the entries of a list that has its entries in place already (`lists::align`). Returns
+/// whether it has.
+fn patch_list(
+    target: &Sequence,
+    source: &Sequence,
+    held: &[RawValue],
+    wanted: &[RawValue],
+) -> bool {
+    if target.is_flow_style()
+        || held.is_empty()
+        || held.len() != wanted.len()
+        || target.len() != held.len()
+        || source.len() != held.len()
+    {
+        return false;
+    }
+    (0..held.len()).all(|at| {
+        if held[at] == wanted[at] {
+            return true;
+        }
+        let (Some(old), Some(new)) = (target.get(at), source.get(at)) else {
+            return false;
+        };
+        if let (RawValue::Mapping(have), RawValue::Mapping(want)) = (&held[at], &wanted[at])
+            && let (Some(old), Some(new)) = (old.as_mapping(), new.as_mapping())
+            && patch(old, new, have, want, &Entries::new(), Lists::ByEntry)
+        {
+            return true;
+        }
+        target.set(at, &new)
+    })
 }
 
 /// Writes the value the configuration holds for `key` into `target`, taking

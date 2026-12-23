@@ -123,9 +123,14 @@ impl SessionDriver for Xfwm4Session {
         self.inner.borrow().builtin_output
     }
 
-    /// A fresh inventory: the root is read again, not taken from the tick.
+    /// A fresh inventory: the root and every client are read again, not taken from the tick.
+    /// The events that would forget a kept read may still be in the queue.
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
-        self.inner.borrow_mut().root_reads = RootReads::default();
+        {
+            let mut inner = self.inner.borrow_mut();
+            inner.root_reads = RootReads::default();
+            inner.read_cache.invalidate_all();
+        }
         let snapshot = self.read_snapshot();
         self.shortcut_worker.settle_after_read();
         snapshot

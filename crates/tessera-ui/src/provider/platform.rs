@@ -134,19 +134,16 @@ pub fn session_terms(platform: Option<Platform>) -> SessionTerms {
 pub const fn desktop_limits(platform: Option<Platform>) -> DesktopLimits {
     match platform {
         Some(Platform::MacOs) => DesktopLimits {
-            no_mcp: false,
             primary_is_command: true,
             padding_needs_builtin_output: true,
             workspaces: Some(WorkspaceLimit::NoPublicApi),
         },
         Some(Platform::Windows) => DesktopLimits {
-            no_mcp: true,
             primary_is_command: false,
             padding_needs_builtin_output: false,
             workspaces: Some(WorkspaceLimit::UnlistedDesktops),
         },
         Some(Platform::Linux) | None => DesktopLimits {
-            no_mcp: false,
             primary_is_command: false,
             padding_needs_builtin_output: false,
             workspaces: None,
@@ -265,7 +262,6 @@ mod tests {
     fn each_platform_maps_to_the_limits_its_desktop_has() {
         assert_eq!(desktop_limits(Some(Platform::Linux)), desktop_limits(None));
         assert_eq!(desktop_limits(None), DesktopLimits::default());
-        assert!(desktop_limits(Some(Platform::Windows)).no_mcp);
         assert!(desktop_limits(Some(Platform::MacOs)).padding_needs_builtin_output);
     }
 
@@ -359,7 +355,6 @@ mod tests {
         assert_eq!(session_terms(Some(Platform::Linux)), session_terms(None));
         assert_eq!(session_terms(None).modifier_names, ModifierNames::Super);
 
-        assert!(desktop_limits(Some(Platform::Windows)).no_mcp);
         assert!(desktop_limits(Some(Platform::MacOs)).padding_needs_builtin_output);
         assert_eq!(
             desktop_limits(Some(Platform::Linux)),

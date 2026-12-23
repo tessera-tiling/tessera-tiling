@@ -26,8 +26,8 @@ use tessera_ui::toolkit::profile::Profile;
 use tessera_ui::{ChangeFailure, PreferencesChange};
 
 use super::desk::Running;
-use super::inputs::{Step, shown};
-use crate::harness::{Factory, ManualClock, Silent, start_shortcuts};
+use super::inputs::shown;
+use crate::harness::{Factory, ManualClock, Recorder, start_shortcuts};
 
 /// The look of the walk: the core decides every page, so it needs no native role.
 struct Plain;
@@ -42,12 +42,15 @@ impl Profile for Plain {
 }
 
 /// A Preferences window over a session of the fake backend.
-pub(super) struct Bench {
+pub struct Bench {
     pub(super) app: Rc<RefCell<App>>,
-    clock: ManualClock,
+    pub(super) clock: ManualClock,
+    notices: Rc<Recorder>,
+    pub license_answer: Result<tessera_app::LicenseState, ChangeFailure>,
+    config: std::path::PathBuf,
     pub(super) window: WindowController,
     /// Every change the window sent and what the session answered.
-    pub(super) sent: Vec<(PreferencesChange, Result<(), ChangeFailure>)>,
+    pub sent: Vec<(PreferencesChange, Result<(), ChangeFailure>)>,
     /// What the window asked its provider for, drawing and focus apart.
     pub(super) asked: Vec<WindowCommand>,
     on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>,
@@ -58,9 +61,16 @@ pub(super) struct Bench {
 pub(super) fn leaves_the_process(change: &PreferencesChange) -> bool {
     matches!(
         change,
-        PreferencesChange::SetAutostart(_)
+        PreferencesChange::PressWelcome(_)
+            | PreferencesChange::SetAutostart(_)
             | PreferencesChange::OpenAutostartSettings
             | PreferencesChange::OpenConfigFolder
+            | PreferencesChange::OpenConfigFile
+            | PreferencesChange::OpenLogFolder
+            | PreferencesChange::SaveNow
+            | PreferencesChange::ReevaluateWindows
+            | PreferencesChange::ReloadConfiguration
+            | PreferencesChange::RegisterShortcuts
             | PreferencesChange::OpenCustomLayoutsFolder
             | PreferencesChange::OpenNotificationSettings
             | PreferencesChange::TestNotification
@@ -75,6 +85,28 @@ impl Bench {
         let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&running.shared))));
         let registry = BackendRegistry::new().register(factory);
         let clock = ManualClock::new();
+        let extensions = (running.desk.extensions)();
+        let sections = extensions.section_pages().to_vec();
+        let profiles = extensions
+            .context_profiles(Err(tessera_app::runtime::wakeup::WakeUnavailable::Missing));
+        let mut listener =
+            extensions.mcp_listener(Err(tessera_app::runtime::wakeup::WakeUnavailable::Missing));
+        let present = running.desk.present;
+        let mut env = StartupEnv::hermetic();
+        if !sections.is_empty() {
+            env.sync_state = Some(running.config.with_file_name("sync-state"));
+            env.sessions_dir = Some(running.config.with_file_name("sessions"));
+        }
+        if running.desk.approval_required {
+            env.autostart = AutostartState::Unavailable {
+                reason: AutostartError::ApprovalRequired,
+            };
+        }
+        env.host.autostart = Rc::new(|_| Ok(Box::new(Login(CellState::new(false)))));
+        env.host.open_notification_settings = || {
+            OPENED.set(Some("notifications"));
+            Ok(())
+        };
         let (mut app, _) = App::load_with_registry_and_env(
             running.config.clone(),
             "en",
@@ -82,15 +114,19 @@ impl Bench {
             Box::new(clock.clone()),
             StartupEnv {
                 platform: Some(running.desk.platform),
-                extensions: (running.desk.extensions)(),
-                ..StartupEnv::hermetic()
+                extensions,
+                ..env
             },
         )
         .expect("the configuration loads");
+        if !sections.is_empty() {
+            app.install_context_profiles(profiles);
+        }
         app.with_feature_access((running.desk.access)());
         let app = Rc::new(RefCell::new(app));
+        let notices = Rc::new(Recorder::default());
         let notifier =
-            Notifier::with_strategies(NotificationStyle::Hud, Rc::new(Silent), Rc::new(Silent));
+            Notifier::with_strategies(NotificationStyle::Hud, notices.clone(), notices.clone());
         let on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>> =
             Rc::new(preferences_on_change(
                 Rc::clone(&app),
@@ -100,15 +136,39 @@ impl Bench {
                 LocaleEnv::default(),
             ));
         let localizer = Rc::new(Localizer::with_locale("en"));
+        if !sections.is_empty() {
+            listener.follow(
+                &app,
+                &RefCell::new(tessera_app::control::PendingOps::default()),
+                &localizer,
+                &mut vec![],
+            );
+        }
         let root = NodeId::root(Surface::Preferences).child("window");
         let content = root.child("content");
         let read = Rc::clone(&app);
         let session = WindowSession::new(
             Rc::clone(&localizer),
             Rc::clone(&on_change),
-            Rc::new(move || preferences_model(&read.borrow())),
+            Rc::new(move || {
+                use tessera_ui::UiProviderId;
+                use tessera_ui::preferences::{DecorationsSupport, edit::ControlId};
+                let mut model = preferences_model(&read.borrow());
+                let general = &mut model.general;
+                general.decorations_support = DecorationsSupport::Supported { refusals: vec![] };
+                general.unavailable.remove(ControlId::IgnoreMenuBar.id());
+                general.unavailable.remove(ControlId::DisablePadding.id());
+                general.notification_access = tessera_ui::NotificationAccess::Denied;
+                general.ui_styles = tessera_ui::view_model::ui_style_choices_for(&[
+                    UiProviderId::GTK,
+                    UiProviderId::QT,
+                ]);
+                present(&mut model);
+                model
+            }),
             NoticesState::new(root.clone(), content.clone(), false, false),
         )
+        .with_sections(sections)
         .with_open_windows(Rc::new(|| {
             OpenWindows::Listed(vec![OpenWindowRow {
                 app: "org.example.Chat".to_owned(),
@@ -128,6 +188,9 @@ impl Bench {
         let mut bench = Self {
             app,
             clock,
+            notices,
+            config: running.config.clone(),
+            license_answer: Err(ChangeFailure::Rejected("refused".into())),
             window,
             sent: Vec::new(),
             asked: Vec::new(),
@@ -148,13 +211,72 @@ impl Bench {
             for command in commands {
                 match command {
                     WindowCommand::Submit(change) => {
-                        let answer = if leaves_the_process(&change) {
+                        use PreferencesChange as C;
+                        OPENED.set(None);
+                        self.notices.0.borrow_mut().clear();
+                        let answer = if matches!(
+                            change,
+                            C::ActivateLicense(_) | C::RemoveLicense | C::DeactivateSeat
+                        ) {
+                            self.license_answer
+                                .clone()
+                                .map(|access| self.app.borrow_mut().with_feature_access(access))
+                        } else if leaves_the_process(&change)
+                            && !matches!(
+                                change,
+                                C::SetAutostart(_)
+                                    | C::OpenAutostartSettings
+                                    | C::OpenNotificationSettings
+                                    | C::TestNotification
+                            )
+                        {
+                            // Only these four reach a fake; the others would open a program.
                             Ok(())
                         } else {
                             (self.on_change)(change.clone())
                         };
+                        if matches!(change, PreferencesChange::ShowShortcuts) {
+                            assert!(self.app.borrow().panel_requested());
+                        }
+                        if leaves_the_process(&change) {
+                            assert!(answer.is_ok(), "{change:?}: {answer:?}");
+                            match &change {
+                                C::SetAutostart(on) => assert_eq!(
+                                    matches!(
+                                        preferences_model(&self.app.borrow()).application.autostart,
+                                        AutostartState::Enabled
+                                    ),
+                                    *on,
+                                    "start at login"
+                                ),
+                                C::OpenNotificationSettings => {
+                                    assert_eq!(OPENED.get(), Some("notifications"))
+                                }
+                                C::OpenAutostartSettings => assert_eq!(OPENED.get(), Some("login")),
+                                C::TestNotification => assert!(
+                                    !self.notices.0.borrow().is_empty(),
+                                    "test notification"
+                                ),
+                                _ => {}
+                            }
+                        }
                         self.sent.push((change.clone(), answer.clone()));
                         inputs.push(WindowInput::ChangeAnswered(change, answer));
+                    }
+                    WindowCommand::Copy(text) => {
+                        assert!(!text.is_empty());
+                        self.asked.push(WindowCommand::Copy(text));
+                    }
+                    WindowCommand::ChooseFolder(id, _) => {
+                        let own = self.config.parent().unwrap();
+                        let folder = own.with_file_name("walk-sync");
+                        std::fs::create_dir_all(&folder).unwrap();
+                        inputs.push(WindowInput::FolderChosen(
+                            id,
+                            tessera_ui::preferences::window_controller::FolderChoice::Selected(
+                                folder,
+                            ),
+                        ));
                     }
                     WindowCommand::Render
                     | WindowCommand::Refresh(_)
@@ -169,6 +291,20 @@ impl Bench {
         }
     }
 
+    pub fn model(&self) -> tessera_ui::PreferencesModel {
+        preferences_model(&self.app.borrow())
+    }
+
+    pub fn saved(&self) -> Vec<u8> {
+        std::fs::read(&self.config).unwrap()
+    }
+
+    /// A change made outside of the window, which the window keeps no step of.
+    pub(super) fn pick_elsewhere(&mut self, change: PreferencesChange) {
+        (self.on_change)(change).expect("the session takes the change");
+        self.settle();
+    }
+
     fn tick(&mut self) {
         self.app
             .borrow_mut()
@@ -179,7 +315,7 @@ impl Bench {
 
     /// The tree the reader can reach: the question that is open, else the sheet over the page,
     /// else the page.
-    pub(super) fn tree(&self) -> Tree {
+    pub fn tree(&self) -> Tree {
         let page = self.window.page().expect("the section has a page");
         match self.window.question().or_else(|| page.dialog()) {
             Some(over) => over.clone(),
@@ -194,7 +330,7 @@ impl Bench {
         nodes.map(|node| node.id.clone()).collect()
     }
 
-    pub(super) fn edit(&mut self, (node, edit): &Step) {
+    pub fn edit(&mut self, (node, edit): &(NodeId, tessera_ui::preferences::edit::Edit)) {
         self.input(WindowInput::Edit(node.clone(), edit.clone()));
     }
 
@@ -208,5 +344,65 @@ impl Bench {
         self.clock
             .advance(REMEMBERED_LAYOUT_SAVE_DELAY + Duration::from_secs(1));
         self.tick();
+    }
+}
+
+use tessera_ui::autostart::{AutostartError, AutostartProvider, AutostartState};
+
+thread_local! {
+    static OPENED: Cell<Option<&'static str>> = const { Cell::new(None) };
+}
+
+struct Login(CellState);
+type CellState = std::sync::atomic::AtomicBool;
+impl AutostartProvider for Login {
+    fn state(&self) -> AutostartState {
+        if self.0.load(std::sync::atomic::Ordering::Relaxed) {
+            AutostartState::Enabled
+        } else {
+            AutostartState::Disabled
+        }
+    }
+    fn try_enable(&self) -> Result<AutostartState, AutostartError> {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+        Ok(self.state())
+    }
+    fn try_disable(&self) -> Result<AutostartState, AutostartError> {
+        self.0.store(false, std::sync::atomic::Ordering::Relaxed);
+        Ok(self.state())
+    }
+    fn open_settings(&self) -> Result<(), AutostartError> {
+        OPENED.set(Some("login"));
+        Ok(())
+    }
+}
+
+impl Bench {
+    /// Try disabled peers even though a provider normally filters their events.
+    pub fn check_locked(&mut self) {
+        let tree = self.tree();
+        let mut count = 0;
+        for node in tree.nodes().filter(|n| !n.enabled) {
+            for (edit, _) in super::inputs::inputs(node) {
+                count += 1;
+                assert!(
+                    node.disabled_reason.is_some()
+                        || tree
+                            .nodes()
+                            .any(|n| n.id.to_string().contains("locked") && n.text.is_some()),
+                    "{}: no explanation",
+                    node.id
+                );
+                let before = (self.saved(), self.model());
+                self.edit(&(node.id.clone(), edit));
+                assert_eq!(
+                    before,
+                    (self.saved(), self.model()),
+                    "{}: changed while locked",
+                    node.id
+                );
+            }
+        }
+        assert!(count > 0, "{:?}: no locked control", self.window.shown());
     }
 }

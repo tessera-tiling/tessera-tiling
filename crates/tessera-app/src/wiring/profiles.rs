@@ -10,6 +10,7 @@ use tessera_ui::hud::HudMessage;
 
 use super::*;
 use crate::extensions::{ContextProfilePort, ObservedContext};
+use crate::runtime::hud_controller::report;
 
 /// Why an explicit profile choice is refused.
 #[derive(Debug, thiserror::Error)]
@@ -68,7 +69,8 @@ impl App {
             .state
             .active_window()
             .and_then(|window| self.state.window(window))
-            .map(Window::application_identity);
+            .map(Window::application_identity)
+            .filter(external_application);
         ObservedContext {
             outputs,
             focused_app,
@@ -109,10 +111,20 @@ impl App {
     /// control port reports them.
     pub(crate) fn profiles_report(&self) -> serde_json::Value {
         let (profiles, _) = self.store.config.profiles();
+        let facts = self.profiles.facts(self.observed_context());
+        let rules: Vec<_> = profiles
+            .iter()
+            .map(|p| ProfileRule {
+                name: &p.name,
+                priority: p.priority,
+                when: &p.when,
+            })
+            .collect();
+        let states = tessera_core::profiles::verdicts(&rules, &facts, self.active_profile());
         let profiles: Vec<_> = profiles
             .iter()
-            .map(|profile| {
-                serde_json::json!({ "name": profile.name.as_str(), "priority": profile.priority })
+            .zip(states).map(|(profile,verdict)| {
+                serde_json::json!({ "name": profile.name.as_str(), "priority": profile.priority,"verdict":verdict })
             })
             .collect();
         let explanation = self.profiles.explanation();
@@ -124,7 +136,7 @@ impl App {
             })
             .collect();
         serde_json::json!({
-            "profiles": profiles,
+            "profiles": profiles, "facts": {"outputs":facts.outputs.is_known(),"focused-app":facts.focused_app.is_known(),"time":facts.local_time.is_known(),"network":facts.network.is_known()},
             "active": self.active_profile().map(ProfileName::as_str),
             "manual": self.profiles.manual().map(ProfileName::as_str),
             "reason": explanation.map(|explanation| format!("{:?}", explanation.reason)),
@@ -139,8 +151,9 @@ impl App {
 
     /// Sets the user's explicit choice, or clears it with `None`, and follows
     /// it at once. The choice wins until it is cleared. Refused without
-    /// access to context profiles.
+    /// access to context profiles, and while the file that names them is broken.
     pub(crate) fn use_profile(&mut self, name: Option<&str>) -> Result<(), ProfileChoiceError> {
+        self.store.refuse_while_broken()?;
         self.require(Feature::CONTEXT_PROFILES)?;
         let manual = name.map(ProfileName::parse).transpose()?;
         if let Some(name) = &manual {
@@ -188,5 +201,162 @@ impl App {
             &self.localizer,
         ));
         Ok(())
+    }
+}
+
+fn profile_focus(
+    applications: impl IntoIterator<Item = tessera_core::ApplicationIdentity>,
+) -> Option<tessera_core::ApplicationIdentity> {
+    applications.into_iter().find(external_application)
+}
+
+fn external_application(app: &tessera_core::ApplicationIdentity) -> bool {
+    !app.is_empty()
+        && !tessera_core::IdentityField::ALL
+            .iter()
+            .filter_map(|f| app.get_field(*f))
+            .any(|s| {
+                matches!(
+                    s.to_ascii_lowercase().as_str(),
+                    "tessera"
+                        | "tessera.exe"
+                        | "tessera-gui"
+                        | "tessera-gui.exe"
+                        | "app.tesseratiling.tessera"
+                        | "app.tesseratiling.smoke"
+                )
+            })
+}
+
+impl App {
+    pub(super) fn editor_facts(&self) -> crate::ProfileFacts {
+        let base = self.store.profile_base();
+        let mut observed = self.observed_context();
+        observed.focused_app = profile_focus(
+            observed.focused_app.into_iter().chain(
+                self.state
+                    .mru()
+                    .iter()
+                    .filter_map(|id| self.state.window(*id))
+                    .map(Window::application_identity),
+            ),
+        );
+        let mut applications = Vec::new();
+        for app in observed
+            .focused_app
+            .iter()
+            .cloned()
+            .chain(
+                self.state
+                    .windows
+                    .values()
+                    .map(Window::application_identity),
+            )
+            .filter(external_application)
+        {
+            if !applications.contains(&app) {
+                applications.push(app);
+            }
+        }
+        let base_outputs = base.output_layouts();
+        let layouts = self
+            .translator
+            .output_keys()
+            .iter()
+            .map(|(id, key)| {
+                let current = self.state.effective(Some(*id)).layout().key().to_owned();
+                let layout = if self.store.profile().is_some() {
+                    base_outputs
+                        .get(&key.key)
+                        .copied()
+                        .or_else(|| base.active_layout())
+                        .or_else(|| base.layouts.first().copied())
+                        .map_or(current, |l| l.key().to_owned())
+                } else {
+                    current
+                };
+                (key.key.clone(), layout)
+            })
+            .collect();
+        crate::ProfileFacts {
+            context: self.profiles.facts(observed),
+            applications,
+            layouts,
+            gap: base.window_margin_size,
+            padding: base.screen_padding_top,
+            revision: self.store.profile_revision(),
+        }
+    }
+
+    pub(super) fn edit_profiles(
+        &mut self,
+        revision: &str,
+        edit: &tessera_config::ProfileEdit,
+    ) -> Result<(), AppError> {
+        use tessera_config::ProfileEdit;
+        self.require(Feature::CONTEXT_PROFILES)?;
+        if self.store.profile_revision() != revision {
+            return Err(AppError::config_save(
+                &tessera_config::ConfigError::ChangedDuringSave {
+                    path: self.store.path().into(),
+                },
+            ));
+        }
+        let previous = self.store.config.clone();
+        let old = match edit {
+            ProfileEdit::Save { index: Some(i), .. } | ProfileEdit::Delete { index: i }
+                if previous.profile_order().contains(i) =>
+            {
+                previous.profile_entries()[*i]["name"]
+                    .as_str()
+                    .and_then(|s| ProfileName::parse(s).ok())
+            }
+            _ => None,
+        };
+        let saved = self.store.config.set_profiles(edit).map_err(|e| {
+            AppError::with_detail(crate::message_ids::PROFILE_INVALID, e.to_string())
+        })?;
+        self.store.save_or_restore(previous)?;
+        let mut active = self.store.profile().cloned();
+        if let Some(old) = old {
+            let new = saved.and_then(|i| {
+                self.store.config.profile_entries()[i]["name"]
+                    .as_str()
+                    .and_then(|s| ProfileName::parse(s).ok())
+            });
+            if new.as_ref() != Some(&old) {
+                self.profiles.replace_name(&old, new.as_ref());
+                if active.as_ref() == Some(&old) {
+                    active = new;
+                }
+            }
+        }
+        self.store.set_profile(active);
+        // The file holds the edit: a failure to arrange the windows now is no failure to save.
+        if let Err(error) = self
+            .project(ProjectionCause::ProfileSwitch)
+            .and_then(|_| self.follow_profiles())
+        {
+            report(&self.localizer, &error);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod profile_editor_tests {
+    use super::*;
+    use tessera_core::ApplicationIdentity;
+
+    #[test]
+    fn profiles_focus_skips_preferences_and_uses_the_most_recent_external_app() {
+        let own = ApplicationIdentity::new().with_bundle_id("app.tesseratiling.Tessera");
+        let browser = ApplicationIdentity::new().with_app_id("browser");
+        let terminal = ApplicationIdentity::new().with_app_id("terminal");
+        assert_eq!(
+            profile_focus([own.clone(), browser.clone(), terminal]),
+            Some(browser)
+        );
+        assert!(profile_focus([own]).is_none());
     }
 }

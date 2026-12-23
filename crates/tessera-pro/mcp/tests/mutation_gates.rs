@@ -66,6 +66,7 @@ async fn a_refused_connection_does_not_spend_the_listener_wide_ceiling() {
 
 #[tokio::test]
 async fn a_line_over_one_mebibyte_is_dropped_and_one_under_it_is_answered() {
+    assert_eq!(tessera_mcp::server::MAX_FRAME_BYTES, 1_048_576);
     let mut wire = start(TesseraServer::new(
         Arc::new(FakePort::default()),
         Policy::read_only(),

@@ -192,7 +192,7 @@ impl HudSurface for GtkHud {
         realize(
             &mut self.realizer.borrow_mut(),
             tree,
-            &self.drawn,
+            &self.drawn.for_notice(&GtkEnvironmentAppearance),
             &self.localizer,
         );
         let Some(work) = self.window.work.get() else {

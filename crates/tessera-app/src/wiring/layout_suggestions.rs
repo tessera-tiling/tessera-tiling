@@ -214,7 +214,7 @@ impl LayoutSuggestions {
         if !classes.contains(&name) {
             classes.push(name);
         }
-        ctx.store.save()?;
+        ctx.store.save_or_retry(ctx.clock.now())?;
         Ok(true)
     }
 }
@@ -310,6 +310,9 @@ impl App {
     }
 
     fn suggestions_enabled(&self) -> bool {
+        if self.store.fault.is_some() {
+            return false;
+        }
         self.store
             .config
             .preferences()

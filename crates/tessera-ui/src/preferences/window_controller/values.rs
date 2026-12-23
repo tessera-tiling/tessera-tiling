@@ -47,8 +47,6 @@ macro_rules! controls {
                 | K::PaddingBottom
                 | K::PaddingRight
                 | K::RuleSmallWindows
-                | K::SessionOutput
-                | K::RuleApplications
                 | K::UiStyleRelaunch
                 | K::TestNotification
                 | K::OpenNotificationSettings
@@ -114,6 +112,7 @@ macro_rules! controls {
                 C::CycleLayout { .. } => vec![Control(K::TilingLayout)],
                 $(C::$change(_) => vec![Control(K::$id)],)+
                 C::OpenPreferences
+                | C::SelectScope(_)
                 | C::FocusMain
                 | C::SwapFocused
                 | C::AddRule { .. }
@@ -128,8 +127,16 @@ macro_rules! controls {
                 | C::RestoreWorkspaceAssignment { .. }
                 | C::OpenCustomLayoutsFolder
                 | C::OpenConfigFolder
+                | C::OpenConfigFile
+                | C::RetryConfiguration
+                | C::OpenLogFolder
+                | C::SaveNow
+                | C::ReevaluateWindows
+                | C::ReloadConfiguration
+                | C::RegisterShortcuts
                 | C::TestNotification
                 | C::UndoLastAgentAction
+                | C::ShowShortcuts
                 | C::OpenNotificationSettings
                 | C::OpenAutostartSettings
                 | C::ResetLayouts
@@ -142,6 +149,9 @@ macro_rules! controls {
                 | C::ActivateLicense(_)
                 | C::RemoveLicense
                 | C::DeactivateSeat
+                | C::WelcomeShown
+                | C::SetWelcomeStartAtLogin(_)
+                | C::PressWelcome(_)
                 | C::Contributed { .. } => vec![],
             }
         }
@@ -150,7 +160,6 @@ macro_rules! controls {
 
 controls! {m;
  Language => SetLanguage(m.general.language),
- SessionScope => SelectScope(m.scope.clone()),
  Arrangement => SetArrangement(m.arrangement),
  MinWidth => SetWindowMinimumWidth(m.general.window_minimum_width),
  MinHeight => SetWindowMinimumHeight(m.general.window_minimum_height),
@@ -200,6 +209,13 @@ controls! {m;
 }
 
 impl Setting {
+    /// Whether the value belongs to the area in use, so another area has another one.
+    pub(super) fn is_of_the_area_in_use(&self) -> bool {
+        matches!(
+            self,
+            Self::Control(K::TilingLayout | K::MainPaneRatio | K::MainPaneCount) | Self::Output(..)
+        )
+    }
     pub(super) fn value_of(&self, m: &Model) -> Option<C> {
         let governed = match self {
             Self::Cycle | Self::Area(..) | Self::Output(..) => Some(K::TilingLayout.id()),

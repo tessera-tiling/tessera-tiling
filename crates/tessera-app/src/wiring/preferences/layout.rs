@@ -37,15 +37,11 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetRestoreLayoutsOnLaunch(val) => {
-            session
-                .store
-                .update_prefs(|p| p.restore_layouts_on_launch = val)?;
+            session.update_prefs(|p| p.restore_layouts_on_launch = val)?;
             Ok(None)
         }
         PreferencesChange::SetPerWorkspaceLayouts(val) => {
-            session
-                .store
-                .update_prefs(|p| p.per_workspace_layouts = val)?;
+            session.update_prefs(|p| p.per_workspace_layouts = val)?;
             session.sync_layout_memory()?;
             // Turned off, the layout on screen is the one of every area from here on.
             session.persist_workspace_layouts();
@@ -58,9 +54,7 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetLayoutSuggestions(enabled) => {
-            session
-                .store
-                .update_prefs(|p| p.layout_suggestions = enabled)?;
+            session.update_prefs(|p| p.layout_suggestions = enabled)?;
             session.refresh_layout_suggestions();
             Ok(None)
         }
@@ -233,7 +227,7 @@ fn set_workspace_layout(
             .config
             .set_workspace_layout(workspace, saved.shared.layout)
         {
-            Ok(_) => session.save()?,
+            Ok(_) => session.save_or_keep()?,
             Err(malformed) => unsaved = Some(AppError::malformed_layout(&malformed)),
         }
     }
@@ -341,7 +335,8 @@ pub(in crate::wiring) fn set_workspace_output_layout(
         session.store.config.set_output_layout(&key, layout, None)
     };
     saved.map_err(|malformed| AppError::malformed_layout(&malformed))?;
-    session.save()?;
+    // The session keeps the pick when this save fails, so the monitor follows it all the same.
+    let written = session.save();
     session.layout_suggestions.mark_explicit(&key);
     let follows = session.state.workspace == area || !session.per_workspace_layouts_enabled();
     if switching {
@@ -351,6 +346,7 @@ pub(in crate::wiring) fn set_workspace_output_layout(
     // The entry above names the layout only, and a pick of the layout in force changes no
     // slot, so the command saves nothing: the main pane goes back into the file here.
     session.persist_workspace_layout(area);
+    written?;
     if follows {
         return Ok(layout_announcement(session, layout));
     }
@@ -369,9 +365,7 @@ fn set_cycle(session: &mut App, cycle: Vec<LayoutId>) -> Result<Option<Announcem
 }
 
 fn set_resize_step(session: &mut App, percent: f64) -> Result<Option<Announcement>, AppError> {
-    session
-        .store
-        .update_prefs(|p| p.window_resize_step = percent)?;
+    session.update_prefs(|p| p.window_resize_step = percent)?;
     session.project(ProjectionCause::PreferenceChange)?;
     Ok(None)
 }
@@ -411,9 +405,7 @@ fn persist_layout_selection(session: &mut App, layout: LayoutId) -> Result<(), A
     } else {
         session.state.effective(None).layout()
     };
-    session
-        .store
-        .update_prefs(|prefs| prefs.active_layout = layout.key().to_owned())
+    session.update_prefs(|prefs| prefs.active_layout = layout.key().to_owned())
 }
 
 #[cfg(test)]

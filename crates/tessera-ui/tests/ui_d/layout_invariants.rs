@@ -409,3 +409,31 @@ fn a_row_shows_its_name_its_description_and_its_button_at_every_width(
 ) {
     assert_eq!(cut(), Vec::<String>::new());
 }
+
+fn welcome_violations(table: &impl TranslationTable, drawn: &DrawnValues) -> Vec<String> {
+    let mut problems = Vec::new();
+    for platform in [Platform::Linux, Platform::MacOs, Platform::Windows] {
+        for (tree, viewport, scheme) in
+            tessera_ui_test_support::conformance::welcome_sweep(platform)
+        {
+            problems.extend(judged(
+                &tree,
+                table,
+                viewport,
+                drawn,
+                &format!("{platform:?} {scheme:?} {}", viewport.size.width),
+            ));
+        }
+    }
+    problems
+}
+#[rstest]
+#[case::gnome_hig(|| welcome_violations(&GnomeHig, &DrawnValues::for_design(Design::Gnome)))]
+#[case::libadwaita(|| welcome_violations(&Libadwaita, &DrawnValues::for_design(Design::Gnome)))]
+#[case::xfce_greybird(|| welcome_violations(&XfceGreybird, &DrawnValues::for_design(Design::Xfce)))]
+#[case::appkit(|| welcome_violations(&AppKitTable, &DrawnValues::for_design(Design::MacOs)))]
+#[case::win32(|| welcome_violations(&Win32Translation, &DrawnValues::for_design(Design::Windows)))]
+#[case::iced(|| welcome_violations(&IcedTable, &DrawnValues::DEFAULT))]
+fn welcome_window_keeps_the_layout_invariants(#[case] swept: fn() -> Vec<String>) {
+    assert_eq!(swept(), Vec::<String>::new());
+}

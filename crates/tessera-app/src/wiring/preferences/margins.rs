@@ -29,7 +29,7 @@ pub(super) fn apply(
             apply_sizes(session)
         }
         PreferencesChange::SetIgnoreMenuBar(val) => {
-            session.store.update_prefs(|p| p.ignore_menu_bar = val)?;
+            session.update_prefs(|p| p.ignore_menu_bar = val)?;
             // The area each output tiles into follows the preference, either way: read it
             // again and re-tile the outputs whose area changed.
             let before = session.state.work_areas().clone();
@@ -104,7 +104,7 @@ pub(super) fn apply_sizes(session: &mut App) -> Result<Option<Announcement>, App
             AppError::command(&error)
         },
     )?;
-    session.save()?;
+    session.save_or_keep()?;
     if before.policy != session.state.policy {
         for output in outputs {
             session.push_retile(output, RelayoutCause::Preferences);

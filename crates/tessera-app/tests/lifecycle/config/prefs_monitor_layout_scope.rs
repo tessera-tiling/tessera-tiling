@@ -83,6 +83,22 @@ fn a_monitor_pick_in_shared_arrangement_changes_only_that_monitor() {
     assert_only_b_changed(&pick_for_b(SHARED, false));
 }
 
+/// The monitor follows the pick, and the next save writes it.
+#[test]
+fn a_monitor_pick_whose_save_failed_stays() {
+    let mut fx = fixture(SHARED);
+    block_saves(&fx.config);
+    let pick = PreferencesChange::SetWorkspaceOutputLayout {
+        workspace: 0,
+        output: "B".to_owned(),
+        layout: LayoutId::Column,
+    };
+    assert!(apply_change(&mut fx.session, pick).is_err());
+    std::fs::remove_dir(&fx.config).unwrap();
+    apply_change(&mut fx.session, PreferencesChange::SetPadding(5)).unwrap();
+    assert_only_b_changed(&fx);
+}
+
 #[test]
 fn a_monitor_pick_in_independent_arrangement_changes_only_that_monitor() {
     assert_only_b_changed(&pick_for_b(SHARED, true));
