@@ -229,7 +229,15 @@ pub fn effect(fx: &Fixture) -> String {
             model.general.window_max_count,
             fx.session.relaunch_requested(),
             desktop.active_window,
-            desktop.workspace,
+            (
+                desktop.workspace,
+                fx.session
+                    .state()
+                    .areas
+                    .iter()
+                    .map(|(key, area)| (key, &area.rank))
+                    .collect::<Vec<_>>()
+            ),
             desktop
                 .windows
                 .iter()
@@ -238,7 +246,7 @@ pub fn effect(fx: &Fixture) -> String {
                     &w.membership,
                     fx.session
                         .state()
-                        .window(w.id)
+                        .window(w.window)
                         .map(|window| window.is_floating())
                 ))
                 .collect::<Vec<_>>()

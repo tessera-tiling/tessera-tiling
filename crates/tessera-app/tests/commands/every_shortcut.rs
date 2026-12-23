@@ -286,7 +286,12 @@ fn every_action_from_menu_and_command(
         let (actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
         let reply = reply.unwrap_or_else(|e| panic!("tray {entry:?}: {e}"));
         if let Some(id) = key {
-            if actual != by_key(id) {
+            let mut expected = by_key(id);
+            if matches!(entry, TrayAction::ToggleTiling) {
+                // This tray item displays the state directly, as checked above.
+                expected.1.clear();
+            }
+            if actual != expected {
                 faults.record("tray", id);
             }
         } else {

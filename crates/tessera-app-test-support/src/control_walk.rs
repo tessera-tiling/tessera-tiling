@@ -183,6 +183,8 @@ fn walk_arranged(desk: Desk, section: SectionId) -> Walk {
         for node in at_place.tree().nodes() {
             let setting = node.id.key("row").and_then(ControlId::parse);
             found.settings.extend(setting.map(ControlId::id));
+            // A disabled peer cannot receive input. Leave it unvisited until
+            // a later state enables it. Replayed paths share the same node id.
             if !node.enabled || !walked.insert(node.id.clone()) {
                 continue;
             }

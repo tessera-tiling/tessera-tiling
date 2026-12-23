@@ -191,10 +191,17 @@ fn every_action_through_the_tool(
 ) {
     use tessera_app_test_support::control_walk::actions;
     let mut faults = actions::Faults::default();
-    assert!(!registry().is_empty());
+    let mut mutations = 0;
+    let mut without_key = 0;
     for spec in registry() {
         let name = spec.name;
         let (args, key) = action_sample(name, enabled);
+        if spec.class == ToolClass::Mutate {
+            mutations += 1;
+            if key.is_none() {
+                without_key += 1;
+            }
+        }
         let request = spec
             .build(&args)
             .unwrap_or_else(|e| panic!("{name}: {e:?}"));
@@ -282,5 +289,6 @@ fn every_action_through_the_tool(
             }
         }
     }
+    assert!(mutations > 0 && without_key > 0);
     faults.check(&["tool"], platform, enabled);
 }
