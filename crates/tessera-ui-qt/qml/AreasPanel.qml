@@ -499,48 +499,52 @@ QQC2.ScrollView {
             }
         }
 
-        // "When moving": the title with its rule, then the switches the tree declares in a Plasma form list.
-        ColumnLayout {
-            readonly property string nodeId: group?.id ?? ""
-            id: onMove
-            objectName: "areas-on-move"
-            readonly property var group: root.part(root.page, "on-move")
-            Layout.fillWidth: true
-            Layout.topMargin: Ui.lead(onMove.group, root.page ? root.page.gap : null)
-            spacing: Translation.spacingNone
-            visible: group !== null
-            GroupHeading {
-                objectName: "areas-on-move-heading"
+        // "When moving" and "Monitors": each title with its rule, then the switches the tree declares in a Plasma form list.
+        Repeater {
+            model: ["on-move", "monitor-return"]
+            ColumnLayout {
+                readonly property string nodeId: group?.id ?? ""
+                id: onMove
+                objectName: "areas-" + modelData
+                required property string modelData
+                readonly property var group: root.part(root.page, modelData)
                 Layout.fillWidth: true
-                title: Ui.text(onMove.group)
-            }
-            FormListCard {
-                readonly property string nodeId: root.part(onMove.group, "card")?.id ?? ""
-                Layout.fillWidth: true
-                Repeater {
-                    model: root.parts(root.part(onMove.group, "card"), "row")
-                    SwitchRow {
-                        readonly property string nodeId: modelData.id
-                        controlNodeId: control?.id ?? ""
-                        descriptionNodeId: root.part(modelData, "description")?.id ?? ""
-                        required property var modelData
-                        readonly property var control: root.part(modelData, "control")
-                        objectName: "areas-follow-" + modelData.key
-                        Layout.fillWidth: true
-                        // Plasma form row (`.row`): the label aligned right with its
-                        // colon, the switch, the help beside it; no card behind.
-                        formRow: true
-                        sideHelp: true
-                        // The form-card band the delegate paints is not this row's card.
-                        background: Rectangle { color: "transparent" }
-                        label: Ui.text(modelData)
-                        description: Ui.text(root.part(modelData, "description"))
-                        enabled: control.enabled
-                        Accessible.name: label
-                        onToggled: areas.toggle(control.id, checked)
-                        Binding on checked {
-                            value: control.checked === true
-                            restoreMode: Binding.RestoreNone
+                Layout.topMargin: Ui.lead(onMove.group, root.page ? root.page.gap : null)
+                spacing: Translation.spacingNone
+                visible: group !== null
+                GroupHeading {
+                    objectName: "areas-" + onMove.modelData + "-heading"
+                    Layout.fillWidth: true
+                    title: Ui.text(onMove.group)
+                }
+                FormListCard {
+                    readonly property string nodeId: root.part(onMove.group, "card")?.id ?? ""
+                    Layout.fillWidth: true
+                    Repeater {
+                        model: root.parts(root.part(onMove.group, "card"), "row")
+                        SwitchRow {
+                            readonly property string nodeId: modelData.id
+                            controlNodeId: control?.id ?? ""
+                            descriptionNodeId: root.part(modelData, "description")?.id ?? ""
+                            required property var modelData
+                            readonly property var control: root.part(modelData, "control")
+                            objectName: "areas-follow-" + modelData.key
+                            Layout.fillWidth: true
+                            // Plasma form row (`.row`): the label aligned right with its
+                            // colon, the switch, the help beside it; no card behind.
+                            formRow: true
+                            sideHelp: true
+                            // The form-card band the delegate paints is not this row's card.
+                            background: Rectangle { color: "transparent" }
+                            label: Ui.text(modelData)
+                            description: Ui.text(root.part(modelData, "description"))
+                            enabled: control.enabled
+                            Accessible.name: label
+                            onToggled: areas.toggle(control.id, checked)
+                            Binding on checked {
+                                value: control.checked === true
+                                restoreMode: Binding.RestoreNone
+                            }
                         }
                     }
                 }
