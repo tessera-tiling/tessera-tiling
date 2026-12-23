@@ -207,7 +207,7 @@ fn a_removed_rule_never_hands_the_focus_to_the_next_remove() {
     let mut model = PreferencesModel::new(&localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     model.workspace_assignment_rows = Vec::new();
-    model.floating.applications = ["alpha", "beta", "gamma"]
+    model.floating.applications = ["Alpha", "Beta", "Gamma"]
         .map(|app| FloatingBundle {
             bundle_id: app.to_owned(),
             window_titles: Vec::new(),
@@ -234,7 +234,7 @@ fn a_removed_rule_never_hands_the_focus_to_the_next_remove() {
     let timeout = Duration::from_secs(20);
     let window = wait_until(timeout, process_window).expect("the Rules window appears");
     // The first rule, the last one, then the only one that is left.
-    for app in ["alpha", "gamma", "beta"] {
+    for app in ["Alpha", "Gamma", "Beta"] {
         let button = remove(app);
         wait_until(timeout, || has_named_element(window, &button).then_some(()))
             .unwrap_or_else(|| panic!("no {button:?}"));
@@ -259,7 +259,7 @@ fn a_removed_rule_never_hands_the_focus_to_the_next_remove() {
         common::uia::pump_for(Duration::from_secs(1));
         let holder = focused();
         println!("after {button:?} the focus is on {holder:?}");
-        let removes = ["alpha", "beta", "gamma"].map(remove);
+        let removes = ["Alpha", "Beta", "Gamma"].map(remove);
         assert!(
             holder.as_ref().is_none_or(|name| !removes.contains(name)),
             "after {button:?} the focus is on {holder:?}"
