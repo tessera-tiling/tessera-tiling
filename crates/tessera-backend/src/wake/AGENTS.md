@@ -20,7 +20,7 @@ Wake channels that let a background thread interrupt the session loop.
 - Drain bounds (`MAX_DRAIN_READS`, `WAKE_DRAIN_BUFFER_BYTES`) are defined in `../limits.rs` and re-exported by `pipe.rs`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-backend --test wake_limits_contract`
+`cargo nextest run --locked -p tessera-backend --test contract`
 
 ### Common Patterns
 One owner for the non-blocking pipe and drain loop.
