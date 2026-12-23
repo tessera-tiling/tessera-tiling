@@ -43,6 +43,10 @@ fn toggles_dispatch_the_change_the_linux_window_sends() {
         Some(Ok(PreferencesChange::SetPerWorkspaceLayouts(true)))
     );
     assert_eq!(
+        change("session.return-monitor", Edit::Toggle(false)),
+        Some(Ok(PreferencesChange::SetReturnMonitor(false)))
+    );
+    assert_eq!(
         change("workspaces.auto-back-and-forth", Edit::Toggle(true)),
         Some(Ok(PreferencesChange::SetWorkspaceAutoBackAndForth(true)))
     );

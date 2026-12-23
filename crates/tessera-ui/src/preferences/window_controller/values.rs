@@ -196,6 +196,7 @@ controls! {m;
  ResizeInterval => SetWindowResizeStep(m.layouts.window_resize_step),
  PerWorkspaceLayouts => SetPerWorkspaceLayouts(m.per_workspace_layouts),
  FollowThrown => SetFollowSpaceThrownWindows(m.general.follow_space_thrown_windows),
+ ReturnMonitor => SetReturnMonitor(m.general.return_windows_with_monitor),
  WorkspaceAutoBackAndForth => SetWorkspaceAutoBackAndForth(m.general.workspace_auto_back_and_forth),
  RuleBlacklist => SetFloatingIsBlacklist(m.floating.is_blacklist),
  RuleSmallThreshold => SetRules(p::floating_rule_fields(&m.floating,(m.floating.float_small_windows,m.floating.small_window_threshold))),

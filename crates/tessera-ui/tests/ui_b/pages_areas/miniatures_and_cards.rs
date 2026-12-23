@@ -277,13 +277,13 @@ fn monitor_scope_selects_each_monitor_and_narrows_the_board_and_list() {
 /// `pageAreas`: with areas the page ends with "Ao mover" and its switches, first "Ir junto para a
 /// área de destino", then automatic back-and-forth between workspaces.
 #[test]
-fn the_follow_switch_closes_the_page_with_the_model_value() {
+fn the_follow_switch_precedes_monitor_return_with_the_model_value() {
     let mut areas = model();
     areas.general.follow_space_thrown_windows = true;
     let (group, last) = follow_group(&areas);
     let group = group.expect("the page declares the group of the move");
 
-    assert_eq!(group.id, last, "the switch sits below the rest of the page");
+    assert_ne!(group.id, last);
     assert_eq!(group.kind, NodeKind::Group);
     assert_eq!(
         text_of(group.text.as_ref().unwrap()),
@@ -786,4 +786,33 @@ fn a_full_screen_window_is_listed_with_its_tag_and_neither_counted_nor_drawn_as_
         miniature.tiled.is_empty(),
         "the full-screen window holds no tile"
     );
+}
+
+#[test]
+fn monitor_return_closes_the_page_even_without_workspaces() {
+    for (model, description) in [
+        (model(), "ui-return-monitor-workspace"),
+        (monitor_moves(false), "ui-return-monitor-place"),
+    ] {
+        let page = page(
+            &content(),
+            &AreasState::new(areas(), &rows(), 0),
+            &model,
+            None,
+            None,
+        );
+        let group = page.children.last().unwrap();
+        assert_eq!(
+            text_of(group.text.as_ref().unwrap()),
+            "ui-section-return-monitors"
+        );
+        let row = &group.children[0].children[0];
+        assert_eq!(text_of(row.children[0].text.as_ref().unwrap()), description);
+        let switch = row.children.last().unwrap();
+        assert_eq!(switch.anchor.as_deref(), Some("session.return-monitor"));
+        assert_eq!(
+            switch.state,
+            NodeState::Checked(model.general.return_windows_with_monitor)
+        );
+    }
 }

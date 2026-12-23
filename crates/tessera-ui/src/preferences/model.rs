@@ -466,6 +466,7 @@ impl PreferencesModel {
                 enabled: prefs.notify_new_version,
                 ..Default::default()
             },
+            return_windows_with_monitor: prefs.return_windows_with_monitor,
         };
 
         let layouts = LayoutsPaneModel {

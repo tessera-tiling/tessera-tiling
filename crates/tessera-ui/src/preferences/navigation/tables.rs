@@ -150,6 +150,12 @@ pub(super) const SESSION_ANCHORS: &[SearchAnchor] = &[
     .of(K::FollowThrown)
     .when_offered(),
     SearchAnchor::control(
+        "session.return-monitor",
+        tessera_i18n::ids::UI_LABEL_RETURN_MONITOR,
+        &[],
+    )
+    .of(K::ReturnMonitor),
+    SearchAnchor::control(
         "session.workspace-auto-back-and-forth",
         tessera_i18n::ids::UI_LABEL_WORKSPACE_AUTO_BACK_AND_FORTH,
         &[WORKSPACES],
