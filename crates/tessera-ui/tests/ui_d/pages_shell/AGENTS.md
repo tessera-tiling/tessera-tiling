@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/pages_shell
+# crates/tessera-ui/tests/ui_d/pages_shell
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The Preferences shell tree: stable ids, one navigation item per offered section in navigation order, frames at window size and in the compact form, and the shell state. The directory is one integration-test target named `pages_shell` (`main.rs` is the root).
+The Preferences shell tree: stable ids, one navigation item per offered section in navigation order, frames at window size and in the compact form, and the shell state. The directory is the module `pages_shell` of the test target `ui_d`.
 
 ## Key Files
 | File | Description |
@@ -30,7 +30,7 @@ Tests check Tessera's own behaviour through the public `tessera_ui` API; never r
 ## Dependencies
 
 ### Internal
-`tessera-ui::preferences::pages::{shell, shell_state, rows}`, shared `../common/`.
+`tessera-ui::preferences::pages::{shell, shell_state, rows}`, shared `../../common/`.
 
 ## Manual Notes
 

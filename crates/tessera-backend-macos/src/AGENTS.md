@@ -12,7 +12,7 @@ The macOS Accessibility and CoreGraphics adapter: factory with TCC revalidation,
 | `lib.rs` | Lints (`clippy::disallowed_methods`, `disallowed_macros` denied outside tests), module list; `unsafe` denied except in the client modules the charter names |
 | `adapter.rs` | `MacOsAxFactory`: capability construction and TCC revalidation |
 | `registry.rs` | Stable window ids (dead code allowed off macOS) |
-| `error.rs` | `AxError`, `AxFailure`, `DisplayReadError`, the mapping to `BackendError`, and the poison-tolerant `lock`/`recover` |
+| `error.rs` | `AxError`, `DisplayReadError`, the mapping to `BackendError`, and the poison-tolerant `lock`/`recover` |
 | `contracts.rs` | `MacOsKeymap` (`ProtocolKeymap`) and the geometry `Mechanism` |
 | `hotkeys.rs` | Pure chord-to-Carbon keycode translation, `HotkeyError`, client seam types |
 | `client.rs` | `AxClient` trait seam (values in `client/model.rs`) and its pure helper tests (usable area, scale, CG geometry) |

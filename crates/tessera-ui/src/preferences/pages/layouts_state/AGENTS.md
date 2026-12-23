@@ -14,7 +14,7 @@ Handlers of `LayoutsPageState` (`../layouts_state.rs`).
 
 ## For AI Agents
 - Pure data and rules; no toolkit widget, OS handle or platform `cfg`.
-- Tests: `cargo nextest run --locked -p tessera-ui --test pages_layouts_state`.
+- Tests: `cargo nextest run --locked -p tessera-ui -E 'binary(=ui_b) and test(/^pages_layouts_state::/)'`.
 
 ## Manual Notes
 

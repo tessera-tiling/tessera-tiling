@@ -11,7 +11,7 @@ Probe and conformance tests of the plain GTK provider.
 |---|---|
 | `provider_probe.rs` | The probe needs only a display, and neither it nor the runtime version initializes GTK. |
 | `provider_core_values.rs` | Live `GtkFactory` peers with the `GnomeHig` table show the values and behaviour the core decides. |
-| `window_contract.rs` | The plain-look Preferences window obeys the core `WindowController`; a window that restates a core value fails. |
+| `window_contract.rs` | The plain-look Preferences window obeys the window contract of the core; a window that restates a core value fails. |
 
 ## For AI Agents
 

@@ -17,7 +17,7 @@ Parts of the About page tree (`../about.rs`).
 
 ## For AI Agents
 - Pure data and rules; no toolkit widget, OS handle or platform `cfg`.
-- Tests: `cargo nextest run --locked -p tessera-ui --test pages_about`.
+- Tests: `cargo nextest run --locked -p tessera-ui -E 'binary(=ui_a) and test(/^pages_about::/)'`.
 
 ## Manual Notes
 

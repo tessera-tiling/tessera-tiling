@@ -17,7 +17,7 @@ Parts of the Areas and windows page tree (`../areas.rs`).
 
 ## For AI Agents
 - Pure data and rules; no toolkit widget, OS handle or platform `cfg`.
-- Tests: `cargo nextest run --locked -p tessera-ui --test pages_areas --test pages_areas_state`.
+- Tests: `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_b) and test(/^pages_areas::/)) or (binary(=ui_c) and test(/^pages_areas_state::/))'`.
 
 ## Manual Notes
 

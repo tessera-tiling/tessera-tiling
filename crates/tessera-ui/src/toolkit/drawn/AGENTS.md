@@ -22,7 +22,7 @@ The values of drawn content (`DrawnValues` in `../drawn.rs`), per design.
 
 ## For AI Agents
 - A new drawn value goes here once; providers do not define their own.
-- Tests: `cargo nextest run --locked -p tessera-ui --test drawn_tokens --test drawn_source`.
+- Tests: `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_b) and test(/^drawn_tokens::/)) or (binary(=ui_a) and test(/^drawn_source::/))'`.
 
 ## Manual Notes
 

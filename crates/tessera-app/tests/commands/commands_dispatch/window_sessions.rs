@@ -513,6 +513,7 @@ mod a_desktop_with_a_panel {
     /// floating and on every workspace, with a frame outside the work area.
     fn old_file(fx: &Fixture) -> SavedSession {
         let mut saved = saved(fx);
+        saved.version = 1;
         for (_, class, _) in [PANEL, PANEL, DESKTOP, DESKTOP, DOCK, DIALOG] {
             saved = with_missing(saved, class);
             let entry = saved.entries.last_mut().unwrap();
@@ -593,12 +594,51 @@ mod a_desktop_with_a_panel {
     fn a_restore_that_cannot_list_the_unmanaged_windows_starts_nothing() {
         let mut fx = desktop(true);
         let launcher = installed();
-        let file = old_file(&fx);
+        let file = with_missing(saved(&fx), "Plank");
 
         fx.session.start_restore(file, &launcher, true).unwrap();
 
         assert_eq!(launcher.launched(), Vec::<LaunchHandle>::new());
         assert!(matches!(outcomes(&fx)[1], RestoreOutcome::Failed { .. }));
+    }
+
+    /// The type of a program that does not run cannot be read. In an old file its entry can be a
+    /// closed dock; a new file holds no such entry, so there it is a window the user pinned.
+    #[rstest::rstest]
+    #[case::old_file(1, RestoreOutcome::NotRunning, vec![])]
+    #[case::new_file(2, RestoreOutcome::TimedOut, vec![gimp()])]
+    fn a_pinned_floating_entry_is_launched_only_from_a_new_file(
+        #[case] version: u32,
+        #[case] outcome: RestoreOutcome,
+        #[case] launched: Vec<LaunchHandle>,
+    ) {
+        let mut fx = desktop(false);
+        let clock = fx.manual_clock();
+        let launcher = installed().with_app(key("Gimp"), gimp());
+        let mut file = with_missing(saved(&fx), "Gimp");
+        file.version = version;
+        file.entries[1].state.sticky = true;
+
+        fx.session.start_restore(file, &launcher, true).unwrap();
+        clock.advance(APP_WINDOW_TIMEOUT);
+        fx.handle(Input::Tick).unwrap();
+
+        assert_eq!(launcher.launched(), launched);
+        assert_eq!(outcomes(&fx)[1], outcome);
+    }
+
+    #[test]
+    fn a_pinned_floating_window_of_an_old_file_is_placed_while_it_is_open() {
+        let mut fx = desktop(false);
+        let mut file = saved(&fx);
+        file.version = 1;
+        file.entries[0].state.sticky = true;
+        file.entries[0].slot = SlotPlacement::Floating { frame: None };
+
+        fx.session.start_restore(file, &installed(), true).unwrap();
+
+        let window = fx.session.state().window(WindowId::new(1)).unwrap();
+        assert!(window.is_floating());
     }
 
     #[test]

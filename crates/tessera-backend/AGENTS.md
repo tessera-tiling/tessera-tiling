@@ -57,7 +57,7 @@
   - `events::drop_hold`: `DropHold`, the drop held while the system's tiler places the window.
   - `inventory`, `snapshot_cache`: `SnapshotCache` and `inventory_events`; `Snapshot` itself is in `facets/inventory.rs`.
   - `inspection`: `EnvironmentDebugInfo`, `WindowDebugInfo`, `MonitorDebugInfo`, `AppDebugInfo`, `REDACTED_TITLE`, and `group_apps`.
-  - `wake_pipe`, `wake_descriptor`: `WakePipe` and `WakeSender` wakeup primitives.
+  - `wake::pipe`, `wake::descriptor`: `WakePipe` and `WakeSender` wakeup primitives.
 - **Invariants:**
   - Enforces `#![forbid(unsafe_code)]` and `#![cfg_attr(not(test), deny(clippy::disallowed_methods))]`.
   - The compiled-in backend set lives in `tessera-app` (`NativePlatform::compiled_backends`), never in `tessera-backend`. This crate knows no concrete adapter and identifies backends only by `BackendSlug`.
@@ -109,7 +109,6 @@
 
 ## 7. Known deviations
 
-- `inspection.rs` still uses the platform-specific field `wm_instance` and the flag `hides_other_stage_windows`.
 - Top-level window seed/tombstone tracking lives in `tessera-backend::TopLevelTracker` (`src/tracker.rs`) and only `tessera-backend-macos` uses it so far.
 
 ## Manual Notes

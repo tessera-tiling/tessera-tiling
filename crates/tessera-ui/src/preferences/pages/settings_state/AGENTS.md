@@ -14,7 +14,7 @@ Handlers of `SettingsState` (`../settings_state.rs`), the driver of the settings
 
 ## For AI Agents
 - Pure data and rules; no toolkit widget, OS handle or platform `cfg`.
-- Tests: `cargo nextest run --locked -p tessera-ui --test settings_requests --test settings_state_draft --test pages_settings`.
+- Tests: `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^settings_requests::/)) or (binary(=ui_a) and test(/^settings_state_draft::/)) or (binary(=ui_a) and test(/^pages_settings::/))'`.
 
 ## Manual Notes
 

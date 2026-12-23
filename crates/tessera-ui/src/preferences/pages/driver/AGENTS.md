@@ -14,7 +14,7 @@ Parts of the page driver (`../driver.rs`).
 
 ## For AI Agents
 - Pure data and rules; no toolkit widget, OS handle or platform `cfg`.
-- Tests: `cargo nextest run --locked -p tessera-ui --test page_driver_sync`.
+- Tests: `cargo nextest run --locked -p tessera-ui -E 'binary(=ui_a) and test(/^page_driver_sync::/)'`.
 
 ## Manual Notes
 

@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/pages_areas
+# crates/tessera-ui/tests/ui_b/pages_areas
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The Areas and windows page declared once from `AreasState`: board, filter, windows of the card shown, selection bar and last-move notice. The directory is one integration-test target named `pages_areas` (`main.rs` is the root).
+The Areas and windows page declared once from `AreasState`: board, filter, windows of the card shown, selection bar and last-move notice. The directory is the module `pages_areas` of the test target `ui_b`.
 
 ## Key Files
 | File | Description |

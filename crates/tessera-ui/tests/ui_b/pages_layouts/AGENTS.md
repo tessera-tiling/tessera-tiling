@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/pages_layouts
+# crates/tessera-ui/tests/ui_b/pages_layouts
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The Layouts page declared once: the cycle gallery, the add choice, cycle keys and the "Where to use" table. The directory is one integration-test target named `pages_layouts` (`main.rs` is the root).
+The Layouts page declared once: the cycle gallery, the add choice, cycle keys and the "Where to use" table. The directory is the module `pages_layouts` of the test target `ui_b`.
 
 ## Key Files
 | File | Description |

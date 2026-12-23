@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/pages_about
+# crates/tessera-ui/tests/ui_a/pages_about
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The About page declared once: identity card, Session card of the snapshot, session warnings and the action group, in every shipped locale. The directory is one integration-test target named `pages_about` (`main.rs` is the root).
+The About page declared once: identity card, Session card of the snapshot, session warnings and the action group, in every shipped locale. The directory is the module `pages_about` of the test target `ui_a`.
 
 ## Key Files
 | File | Description |

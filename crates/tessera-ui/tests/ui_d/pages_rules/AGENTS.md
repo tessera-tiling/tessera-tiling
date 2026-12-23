@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/pages_rules
+# crates/tessera-ui/tests/ui_d/pages_rules
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The Rules page and the rule editor declared as trees: stable ids, spacing names, one dialog size no form state can shrink, catalog ids read by every node. The directory is one integration-test target named `pages_rules` (`main.rs` is the root).
+The Rules page and the rule editor declared as trees: stable ids, spacing names, one dialog size no form state can shrink, catalog ids read by every node. The directory is the module `pages_rules` of the test target `ui_d`.
 
 ## Key Files
 | File | Description |

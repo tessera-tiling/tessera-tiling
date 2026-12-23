@@ -16,7 +16,7 @@ The Preferences window on the Rust side: state with no Qt type, the rich panels 
 | `widgets.rs` | The row model: `PageRow`, `RowData`, `rows_of_tree` and the row readers the `RowsModel` uses |
 | `shell.rs` | Sidebar, search, header and the board and grid column counts |
 | `toast.rs` | The toast node and style the core gives a change |
-| `window.rs` | Sections, page trees and search; `LicenseOpenError` |
+| `window.rs` | Sections, page trees and search |
 | `navigation.rs` | The rich panels (rules editor, layout gallery, diagnostics) and the section of each |
 
 ## Subdirectories

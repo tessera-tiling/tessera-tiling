@@ -14,7 +14,7 @@ Parts of the rule editor dialog (`../rule_editor.rs`).
 
 ## For AI Agents
 - Pure data and rules; no toolkit widget, OS handle or platform `cfg`.
-- Tests: `cargo nextest run --locked -p tessera-ui --test pages_rules`.
+- Tests: `cargo nextest run --locked -p tessera-ui -E 'binary(=ui_d) and test(/^pages_rules::/)'`.
 
 ## Manual Notes
 

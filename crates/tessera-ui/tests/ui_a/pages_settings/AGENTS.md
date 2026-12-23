@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/pages_settings
+# crates/tessera-ui/tests/ui_a/pages_settings
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The settings pages (Application, Appearance, Mouse), the permission consent and the integration group, pinned by id, order, kind and `LayoutSpec` with the frames they solve to, then every state transition their state object owns. The directory is one integration-test target named `pages_settings` (`main.rs` is the root).
+The settings pages (Application, Appearance, Mouse), the permission consent and the integration group, pinned by id, order, kind and `LayoutSpec` with the frames they solve to, then every state transition their state object owns. The directory is the module `pages_settings` of the test target `ui_a`.
 
 ## Key Files
 | File | Description |
@@ -29,7 +29,7 @@ Tests check Tessera's own behaviour through the public `tessera_ui` API; never r
 ## Dependencies
 
 ### Internal
-`tessera-settings`, `tessera-ui::integration`, shared `../common/`.
+`tessera-settings`, `tessera-ui::integration`, shared `../../common/`.
 
 ## Manual Notes
 
