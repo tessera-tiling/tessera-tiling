@@ -106,16 +106,17 @@ fn click(open: &OpenWindow, object: &str) -> bool {
     clicked
 }
 
-/// Shows each new page in turn, with what opens on it (the rules editor, the All filter,
-/// the log group of About), and calls `check` with what is on screen.
-fn each_new_page(open: &OpenWindow, check: impl Fn(&str)) {
-    for section in [
-        SectionId::Session,
-        SectionId::Rules,
-        SectionId::Layouts,
-        SectionId::Shortcuts,
-        SectionId::About,
-    ] {
+const NEW_PAGES: [SectionId; 5] = [
+    SectionId::Session,
+    SectionId::Rules,
+    SectionId::Layouts,
+    SectionId::Shortcuts,
+    SectionId::About,
+];
+
+/// Check each selected page and its expanded controls in the same window.
+fn check_pages(open: &OpenWindow, sections: &[SectionId], check: impl Fn(&str)) {
+    for &section in sections {
         let page = open
             .state
             .pages()
@@ -148,73 +149,37 @@ fn each_new_page(open: &OpenWindow, check: impl Fn(&str)) {
     }
 }
 
-crate::support::qt_tests! {
-    /// Areas and windows, Rules, Layouts, Shortcuts (All), About and diagnostics at
-    /// the window's fixed width, in German and Russian: no text is cut except an application
-    /// name whose label explicitly elides; no sideways scroll, and long text does not widen it.
-    fn the_new_pages_fit_the_fixed_width_in_the_longest_locale() {
-        for locale in ["de", "ru"] {
-            let open = window(locale);
-            let width = || open.root.text_of("preferences", "width");
-            let fixed = width().expect("the window has a width");
-            each_new_page(&open, |page| {
-                let cut = open.root.cut_items().expect("the root is a window");
-                // Application names may be arbitrary identifiers. Their labels explicitly
-                // elide those values to keep the row within the fixed width.
-                let unexpected: Vec<_> = cut
-                    .iter()
-                    .filter(|item| !item.contains("in areas-window-app-"))
-                    .collect();
-                assert!(
-                    unexpected.is_empty(),
-                    "{locale}, {page}, at {fixed} px:\n{}",
-                    unexpected.iter().map(|item| item.as_str()).collect::<Vec<_>>().join("\n")
-                );
-                assert_eq!(width().as_deref(), Some(fixed.as_str()), "{locale}, {page}");
-            });
-        }
+mod fit;
 
-        // The compact page uses distinct inline and top insets, and wraps long titles.
-        for locale in ["de", "ru"] {
-            let open = window(locale);
-            assert!(open.root.set_text("preferences", "compactWidth", "2000"));
-            support::settle();
-            let at = |property: &str| open.root.text_of("page-header", property);
-            let number = |property: &str| -> f64 { at(property).unwrap().parse().unwrap() };
-            let inset: f64 = open
-                .root
-                .text_of("preferences", "pageInset")
-                .unwrap()
-                .parse()
-                .unwrap();
-            // The compact relayout of a window under load can come after the fixed settle.
-            support::until(|| (number("x") - inset).abs() < 0.5);
-            let column: f64 = open
-                .root
-                .text_of("page-column", "width")
-                .unwrap()
-                .parse()
-                .unwrap();
-            // The prototype's compact page uses 16 px above the header and the compact inset at its sides.
-            let (left, right) = (number("x"), column - number("x") - number("width"));
-            assert!(
-                (left - inset).abs() < 0.5 && (right - inset).abs() < 0.5,
-                "{locale}: left margin {left}, right margin {right}, the tree gives {inset}"
-            );
-            assert!(
-                (number("y") - 16.0).abs() < 0.5,
-                "{locale}: top margin {}, expected 16 px",
-                number("y")
-            );
-            each_new_page(&open, |page| {
-                assert_eq!(
-                    open.root.text_of("page-title", "truncated").as_deref(),
-                    Some("false"),
-                    "{locale}, {page}: the compact title is cut"
-                );
-            });
+crate::support::qt_tests! {
+    fn the_fit_parts_cover_each_new_page_once() {
+        let parts = [fit::SESSION_LAYOUTS, fit::RULES, fit::SHORTCUTS, fit::ABOUT];
+        let pages = parts.concat();
+        assert_eq!(pages.len(), NEW_PAGES.len());
+        for section in NEW_PAGES {
+            assert_eq!(pages.iter().filter(|&&id| id == section).count(), 1, "{section:?}");
         }
     }
+
+    fn new_pages_fit_the_fixed_width_in_de_session_layouts() { fit::fixed_width("de", fit::SESSION_LAYOUTS); }
+    fn new_pages_fit_the_fixed_width_in_de_rules() { fit::fixed_width("de", fit::RULES); }
+    fn new_pages_fit_the_fixed_width_in_de_shortcuts() { fit::fixed_width("de", fit::SHORTCUTS); }
+    fn new_pages_fit_the_fixed_width_in_de_about() { fit::fixed_width("de", fit::ABOUT); }
+
+    fn new_pages_fit_the_fixed_width_in_ru_session_layouts() { fit::fixed_width("ru", fit::SESSION_LAYOUTS); }
+    fn new_pages_fit_the_fixed_width_in_ru_rules() { fit::fixed_width("ru", fit::RULES); }
+    fn new_pages_fit_the_fixed_width_in_ru_shortcuts() { fit::fixed_width("ru", fit::SHORTCUTS); }
+    fn new_pages_fit_the_fixed_width_in_ru_about() { fit::fixed_width("ru", fit::ABOUT); }
+
+    fn new_pages_fit_the_compact_header_in_de_session_layouts() { fit::compact_header("de", fit::SESSION_LAYOUTS); }
+    fn new_pages_fit_the_compact_header_in_de_rules() { fit::compact_header("de", fit::RULES); }
+    fn new_pages_fit_the_compact_header_in_de_shortcuts() { fit::compact_header("de", fit::SHORTCUTS); }
+    fn new_pages_fit_the_compact_header_in_de_about() { fit::compact_header("de", fit::ABOUT); }
+
+    fn new_pages_fit_the_compact_header_in_ru_session_layouts() { fit::compact_header("ru", fit::SESSION_LAYOUTS); }
+    fn new_pages_fit_the_compact_header_in_ru_rules() { fit::compact_header("ru", fit::RULES); }
+    fn new_pages_fit_the_compact_header_in_ru_shortcuts() { fit::compact_header("ru", fit::SHORTCUTS); }
+    fn new_pages_fit_the_compact_header_in_ru_about() { fit::compact_header("ru", fit::ABOUT); }
 
     /// At the fixed width the window is not compact and every panel keeps wide
     /// form: an area's window, its Move to and its rule button on one line, a rule's buttons
@@ -226,7 +191,7 @@ crate::support::qt_tests! {
             Some("false")
         );
         let seen = std::cell::RefCell::new(Vec::new());
-        each_new_page(&open, |page| {
+        check_pages(&open, &NEW_PAGES, |page| {
             let rules = ["exceptions", "areas"].iter().find_map(|group| {
                 (0..4).find_map(|position| {
                     open.root
@@ -328,7 +293,7 @@ crate::support::qt_tests! {
     /// boxes, the hidden controls of About) has a name a screen reader reads.
     fn every_new_control_has_a_name() {
         let open = window("en");
-        each_new_page(&open, |page| {
+        check_pages(&open, &NEW_PAGES, |page| {
             let unnamed = open.root.unnamed_controls().expect("the root is a window");
             assert!(
                 unnamed.is_empty(),
