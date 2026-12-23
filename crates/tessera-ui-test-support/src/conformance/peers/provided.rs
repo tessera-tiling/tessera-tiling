@@ -2,7 +2,7 @@
 //! Checks that a provider repeats no value the core already decides: the trees a provider
 //! builds for them and the comparison of what it reports against the tree.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 
 use tessera_i18n::Localizer;
@@ -194,21 +194,24 @@ pub(super) const RULE_FORM_TEXTS: [tessera_i18n::Message; 7] = [
 /// the label of a control id ([`ControlId::label_id`](crate::preferences::edit::ControlId)),
 /// the rule-editor words ([`RuleEditorTexts`](crate::preferences::rule_form::RuleEditorTexts))
 /// and the text of every `tessera-i18n` key. A value hard-coded in the provider that the core
-/// words differently fails here; a tree the provider left empty fails too.
+/// words differently fails here; a tree the provider left empty fails too. `without_peer` names
+/// the nodes for which the toolkit has no peer that the test can read; any other node that is
+/// realized and was not provided fails.
 pub fn assert_provider_repeats_no_core_value(
     trees: &[Tree],
     localizer: &Localizer,
     provided: &[ProvidedNode],
+    without_peer: &dyn Fn(&TreeNode) -> bool,
 ) {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
-    assert_provider_values_match(trees, localizer, provided);
+    assert_provider_values_match(trees, localizer, provided, without_peer);
 
     let mut corrupted = provided.to_vec();
     corrupted[0].kind = "Corrupted".to_owned();
     assert!(
         catch_unwind(AssertUnwindSafe(|| {
-            assert_provider_values_match(trees, localizer, &corrupted);
+            assert_provider_values_match(trees, localizer, &corrupted, without_peer);
         }))
         .is_err(),
         "the provider comparison accepted a corrupted core value"
@@ -221,7 +224,7 @@ pub fn assert_provider_repeats_no_core_value(
     chosen.selected = chosen.selected.map(|at| at + 1);
     assert!(
         catch_unwind(AssertUnwindSafe(|| {
-            assert_provider_values_match(trees, localizer, &corrupted);
+            assert_provider_values_match(trees, localizer, &corrupted, without_peer);
         }))
         .is_err(),
         "the provider comparison accepted a corrupted chosen option"
@@ -232,6 +235,7 @@ pub(super) fn assert_provider_values_match(
     trees: &[Tree],
     localizer: &Localizer,
     provided: &[ProvidedNode],
+    without_peer: &dyn Fn(&TreeNode) -> bool,
 ) {
     use crate::preferences::edit::{ControlId, row_body};
     use crate::preferences::pages::dialogs;
@@ -265,10 +269,17 @@ pub(super) fn assert_provider_values_match(
         }
     }
     let (mut checked, mut controls, mut rule_checked, mut texts) = (0, 0, 0, 0);
-    for node in trees.iter().flat_map(Tree::nodes) {
+    let expected = trees.iter().flat_map(|tree| {
+        let realized: HashSet<_> = tree.realized_nodes(false).map(|node| &node.id).collect();
+        tree.nodes()
+            .map(move |node| (node, realized.contains(&node.id)))
+    });
+    for (node, realized) in expected {
         let id = node.id.to_string();
         let Some(got) = by_id.get_mut(id.as_str()).and_then(|kept| kept.pop_front()) else {
-            panic!("{id}: no native peer");
+            // The body of a closed fold has no peer.
+            assert!(!realized || without_peer(node), "{id}: no native peer");
+            continue;
         };
         checked += 1;
         assert_eq!(got.kind, format!("{:?}", node.kind), "kind of {id}");
