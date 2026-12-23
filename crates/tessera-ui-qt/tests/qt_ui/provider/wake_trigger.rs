@@ -79,6 +79,13 @@ crate::support::qt_tests! {
         let runtime = Rc::new(runtime);
         let page = shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml")
             .expect("the first page loads");
+        // The close button is an answer to the page: the runtime reads it and puts the page away.
+        assert!(page.invoke("present"));
+        support::settle();
+        assert!(page.invoke("close"));
+        support::settle();
+        assert_eq!(page.text_of("welcome", "answer").as_deref(), Some("closed"));
+        assert_eq!(page.text_of("welcome", "visible").as_deref(), Some("true"));
         for step in ["present", "dismiss"] {
             assert!(page.invoke(step), "{step}");
             support::settle();
