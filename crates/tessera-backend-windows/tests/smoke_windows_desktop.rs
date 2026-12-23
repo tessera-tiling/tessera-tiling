@@ -29,6 +29,7 @@ use tessera_backend::facets::{
 use tessera_backend::operation::{Clock, SystemClock};
 use tessera_backend::timing::{PICK_TIMEOUT, TITLE_READ_TIMEOUT_MS};
 use tessera_backend::{BackendEvent, DiagnosticCode, OperationResult, SessionDriver};
+use tessera_backend_test_support::windows_live;
 use tessera_backend_windows::types::DesktopLayout;
 use tessera_backend_windows::{
     Hwnd, RawRect, SystemWin32Client, Win32Client, WindowsUser32Session,
@@ -1157,9 +1158,6 @@ fn a_live_display_change_reaches_the_output_frames() {
         "the output frame follows the display"
     );
 }
-
-#[path = "../../windows_live.rs"]
-mod windows_live;
 
 #[test]
 #[ignore = "requires an interactive Windows desktop with banners enabled"]

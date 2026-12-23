@@ -5,8 +5,7 @@
 #![cfg(windows)]
 #![allow(unsafe_code)]
 
-#[path = "../../../windows_live.rs"]
-mod windows_live;
+use tessera_backend_test_support::windows_live;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

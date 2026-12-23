@@ -16,6 +16,8 @@ pub mod pointer;
 pub mod query_hook;
 
 pub mod runner;
+#[cfg(windows)]
+pub mod windows_live;
 
 pub use clock::FakeClock;
 pub use query_hook::{QueryHook, RoundTripCounter};

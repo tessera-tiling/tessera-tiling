@@ -984,8 +984,7 @@ pub fn invoke_named(window: HWND, name: &str) -> bool {
     .unwrap_or(false)
 }
 
-#[path = "../../../windows_live.rs"]
-mod windows_live;
+use tessera_ui_test_support::windows_live;
 
 /// Holds the process's one preferences window for the length of a test: the WinUI run is
 /// process-wide, so tests that open it take turns instead of reconfiguring each other's page.
