@@ -50,6 +50,7 @@ use windows_reactor::{
 mod chrome;
 
 mod messages;
+mod search_box;
 mod shell_chord;
 
 /// Initial inputs passed to [`PreferencesWindow::create`] when first mounting the window.

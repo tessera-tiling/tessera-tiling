@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The model a preferences window renders, and the value types it carries.
 
+mod rows;
+
+pub use rows::{LayoutSuggestionRow, WorkspaceAssignmentRow, WorkspaceLayoutRow};
+
 use crate::preferences::{
     AboutPaneModel, ApplicationPaneModel, DebugPaneModel, DebugRuntimeFacts, DecorationsSupport,
     DiagnosticRow, FloatingPaneModel, GeneralPaneModel, HeldEntry, HudOptions, LAYOUT_ENTRIES,
@@ -181,37 +185,6 @@ pub struct PreferencesModel {
     /// Not on the wire: the design values follow the window's own design, never the controller's.
     #[serde(skip, default = "wire_drawn")]
     pub drawn: DrawnValues,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct WorkspaceLayoutRow {
-    pub workspace: u32,
-    pub name: String,
-    pub layout: LayoutId,
-}
-
-/// An output as the layout suggestions see it.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct LayoutSuggestionRow {
-    /// The output's storage key: what Apply and Dismiss act on.
-    pub output: String,
-    /// The output's display name: what the user reads.
-    pub name: String,
-    pub class: tessera_core::layout::OutputClass,
-    /// The width in millimetres: reported by the output when `measured`, else estimated.
-    pub width_mm: u32,
-    pub measured: bool,
-    /// The layout waiting for the user's answer; `None` when nothing is pending.
-    pub layout: Option<LayoutId>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct WorkspaceAssignmentRow {
-    pub id: String,
-    pub window_titles: Vec<String>,
-    pub workspace: u32,
-    /// Whether the assignment applies to new windows (absent in the file means enabled).
-    pub enabled: bool,
 }
 
 impl PreferencesModel {
@@ -610,18 +583,23 @@ fn wire_drawn() -> DrawnValues {
     DrawnValues::DEFAULT
 }
 
-#[test]
-fn placeholder_defaults_match_loaded_preferences() {
-    let localizer = Localizer::with_locale("en");
-    let placeholder = PreferencesModel::new(&localizer).general;
-    let loaded = PreferencesModel::from_config(Settings::default(), &localizer).general;
-    assert_eq!(
-        placeholder.follow_space_thrown_windows,
-        loaded.follow_space_thrown_windows
-    );
-    assert_eq!(placeholder.hud, loaded.hud);
-    assert_eq!(
-        tessera_core::model::Policy::default().follow_space_thrown_windows,
-        loaded.follow_space_thrown_windows
-    );
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placeholder_defaults_match_loaded_preferences() {
+        let localizer = Localizer::with_locale("en");
+        let placeholder = PreferencesModel::new(&localizer).general;
+        let loaded = PreferencesModel::from_config(Settings::default(), &localizer).general;
+        assert_eq!(
+            placeholder.follow_space_thrown_windows,
+            loaded.follow_space_thrown_windows
+        );
+        assert_eq!(placeholder.hud, loaded.hud);
+        assert_eq!(
+            tessera_core::model::Policy::default().follow_space_thrown_windows,
+            loaded.follow_space_thrown_windows
+        );
+    }
 }

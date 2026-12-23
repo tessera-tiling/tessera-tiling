@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iced::window;
-use iced::{Element, Subscription, Task, time};
+use iced::{Element, Task};
 
 use tessera_core::geometry::Rect;
 use tessera_ui::hud::HudCard;
@@ -122,8 +122,10 @@ enum Message {
 
 mod card_window;
 mod drag;
+mod events;
 mod shared;
 use card_window::place;
+use events::{subscription, undo_target};
 pub(crate) use shared::{Shared, register_wake};
 
 /// One HUD card on screen.
@@ -289,55 +291,6 @@ fn window_theme(state: &State, window: window::Id) -> Option<iced::Theme> {
     let key = state.panes.windows.get(&window)?;
     let scene = state.panes.scenes.get(key)?;
     Some(surface_draw::theme(scene.dark))
-}
-
-fn subscription(state: &State) -> Subscription<Message> {
-    let _ = state;
-    Subscription::batch([
-        time::every(TICK).map(|_| Message::Tick),
-        window::open_events().map(Message::Opened),
-        window::close_events().map(Message::Closed),
-        window::resize_events().map(|(id, size)| Message::Resized(id, size)),
-        window::events().filter_map(|(id, event)| match event {
-            window::Event::Moved(origin) => Some(Message::Moved(id, origin)),
-            _ => None,
-        }),
-        iced::system::theme_changes().filter_map(theme_change),
-        iced::event::listen_with(drag::pointer),
-        iced::keyboard::listen().filter_map(|event| match event {
-            iced::keyboard::Event::KeyPressed {
-                key: iced::keyboard::Key::Character(c),
-                modifiers,
-                ..
-            } if c.eq_ignore_ascii_case("z") && modifiers == iced::keyboard::Modifiers::COMMAND => {
-                Some(Message::CheckUndo)
-            }
-            iced::keyboard::Event::KeyPressed {
-                key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
-                ..
-            } => Some(Message::Escape),
-            _ => None,
-        }),
-    ])
-}
-
-/// The scheme a system theme change sets. A change without a preference sets none: an X11
-/// window reports one on opening, which would otherwise drop the dark the portal gave.
-fn theme_change(mode: iced::theme::Mode) -> Option<Message> {
-    match mode {
-        iced::theme::Mode::Dark => Some(Message::Dark(true)),
-        iced::theme::Mode::Light => Some(Message::Dark(false)),
-        iced::theme::Mode::None => None,
-    }
-}
-
-// Check every entry, including empty search fields that ignored the key.
-fn undo_target(focus: &[bool]) -> Message {
-    if focus.contains(&true) {
-        Message::Sink
-    } else {
-        Message::Undo
-    }
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {

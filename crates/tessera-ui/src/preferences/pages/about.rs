@@ -54,7 +54,7 @@ use identity::*;
 pub fn page(content: &NodeId, state: &AboutState, model: &PreferencesModel) -> TreeNode {
     build(content, state, model, &mut Commands::default())
 }
-type Commands = super::bindings::Bindings<Message>;
+type Commands = super::state::Bindings<Message>;
 pub(super) fn build(
     content: &NodeId,
     state: &AboutState,

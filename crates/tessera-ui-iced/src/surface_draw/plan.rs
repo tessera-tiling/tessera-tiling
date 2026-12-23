@@ -50,7 +50,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
     };
     let size = pill(node.look, &node.drawn).map(pill_text).or(size);
     Style {
-        scrolls: node.layout.scrolls,
+        scrolls: tessera_ui::toolkit::layout::child_form(&node.layout, node.compact).scrolls,
         ink: if node.dimmed {
             Some(Color::DisabledText)
         } else if matches!(backdrop(node), Some(Color::Selection)) {

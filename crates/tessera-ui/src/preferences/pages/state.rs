@@ -5,7 +5,7 @@
 //! the tree again; the library realizes that tree and never reads its control back.
 
 pub use crate::view_model::pages::Escape;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::marker::PhantomData;
 use std::rc::Rc;
 
@@ -43,6 +43,22 @@ impl From<RowsError> for EscapeError {
             escape: Escape::Closed,
             error,
         }
+    }
+}
+
+/// The message of each control of a page, recorded while the page is built.
+pub(super) struct Bindings<M>(pub(super) HashMap<NodeId, M>);
+
+impl<M> Default for Bindings<M> {
+    fn default() -> Self {
+        Self(HashMap::new())
+    }
+}
+
+impl<M> Bindings<M> {
+    pub(super) fn control(&mut self, id: NodeId, kind: NodeKind, message: M) -> TreeNode {
+        self.0.insert(id.clone(), message);
+        TreeNode::new(id, kind)
     }
 }
 
