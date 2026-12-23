@@ -425,6 +425,8 @@ impl App {
                     // A start with global memory left the saved workspace slots on disk.
                     self.seed_workspace_layouts()?;
                     self.resume_custom_layouts();
+                } else if changed_memory {
+                    self.seed_missing_global_layout();
                 }
                 if profile.workspace.is_none() {
                     profile.workspace = self.workspace_of_an_old_ratio(profile.main_pane_ratio);
