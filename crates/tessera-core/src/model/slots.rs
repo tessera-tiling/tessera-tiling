@@ -21,10 +21,13 @@ pub enum LayoutChoice {
 /// Under [`LayoutMemory::Global`], `workspace` is `None`.
 /// Under [`ArrangementMode::Shared`], `output` is `None`.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct LayoutSlot {
+#[non_exhaustive]
+pub struct LayoutAddress {
     pub workspace: Option<WorkspaceId>,
     pub output: Option<OutputId>,
 }
+
+pub(crate) type LayoutSlot = LayoutAddress;
 
 /// One layout's remembered knobs. `None` output denotes the shared arrangement.
 #[derive(Clone, Debug, PartialEq)]
@@ -56,29 +59,76 @@ pub enum LayoutMemory {
     PerWorkspace,
 }
 
-/// Layout selection, custom-layout choice, and options stored for one [`LayoutSlot`].
+/// What arranges a slot. A script always retains its built-in fallback.
+#[derive(Clone, Debug, PartialEq)]
+enum Selection {
+    BuiltIn(LayoutId),
+    Custom { key: String, fallback: LayoutId },
+}
+
+/// The selection and options stored for one [`LayoutSlot`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlotLayout {
-    pub layout: LayoutId,
-    pub choice: LayoutChoice,
+    selection: Selection,
     pub options: LayoutOptions,
 }
 
 impl SlotLayout {
-    /// Arranges the slot by the built-in `layout`: a custom layout over it ends.
-    pub(crate) fn pick(&mut self, layout: LayoutId) {
-        self.layout = layout;
-        self.choice = LayoutChoice::Native;
+    /// Restores a built-in layout or a script with that fallback.
+    pub fn new(layout: LayoutId, custom: Option<String>, options: LayoutOptions) -> Self {
+        let selection = match custom {
+            Some(key) => Selection::Custom {
+                key,
+                fallback: layout,
+            },
+            None => Selection::BuiltIn(layout),
+        };
+        Self { selection, options }
+    }
+
+    /// Built-in layout in force or held as the script's fallback.
+    pub fn layout(&self) -> LayoutId {
+        match self.selection {
+            Selection::BuiltIn(layout)
+            | Selection::Custom {
+                fallback: layout, ..
+            } => layout,
+        }
+    }
+
+    /// Name of the selected script, including when suspended.
+    pub fn custom_key(&self) -> Option<&str> {
+        match &self.selection {
+            Selection::BuiltIn(_) => None,
+            Selection::Custom { key, .. } => Some(key),
+        }
+    }
+
+    /// The choice without its built-in fallback.
+    pub fn choice(&self) -> LayoutChoice {
+        self.custom_key().map_or(LayoutChoice::Native, |key| {
+            LayoutChoice::Custom(key.to_owned())
+        })
+    }
+
+    /// Selects a script over the current built-in layout or returns to it.
+    pub(super) fn choose(&mut self, choice: LayoutChoice) {
+        let fallback = self.layout();
+        match choice {
+            LayoutChoice::Native => self.pick(fallback),
+            LayoutChoice::Custom(key) => self.selection = Selection::Custom { key, fallback },
+        }
+    }
+
+    /// A built-in pick ends any custom layout.
+    pub fn pick(&mut self, layout: LayoutId) {
+        self.selection = Selection::BuiltIn(layout);
     }
 }
 
 impl Default for SlotLayout {
     fn default() -> Self {
-        Self {
-            layout: LayoutId::DEFAULT,
-            choice: LayoutChoice::Native,
-            options: LayoutOptions::default(),
-        }
+        Self::new(LayoutId::DEFAULT, None, LayoutOptions::default())
     }
 }
 

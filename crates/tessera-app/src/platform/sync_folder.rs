@@ -47,3 +47,34 @@ pub fn validate_sync_folder(folder: &Path, own: &[&Path]) -> Result<PathBuf, Syn
     tempfile::tempfile_in(&canonical).map_err(io_error(&canonical))?;
     Ok(canonical)
 }
+
+pub(crate) fn sync_system() -> &'static str {
+    match std::env::consts::OS {
+        "macos" => "macOS",
+        "windows" => "Windows",
+        _ => "Linux",
+    }
+}
+
+#[cfg(windows)]
+pub(crate) fn computer_name() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_default()
+}
+
+#[cfg(unix)]
+#[allow(
+    unsafe_code,
+    reason = "gethostname only writes into the supplied buffer"
+)]
+pub(crate) fn computer_name() -> String {
+    let mut name = [0_u8; 256];
+    // SAFETY: the buffer is writable for exactly the supplied byte count.
+    if unsafe { libc::gethostname(name.as_mut_ptr().cast(), name.len()) } != 0 {
+        return String::new();
+    }
+    let end = name
+        .iter()
+        .position(|b| matches!(*b, 0 | b'.'))
+        .unwrap_or(name.len());
+    String::from_utf8_lossy(&name[..end]).into_owned()
+}

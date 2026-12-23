@@ -18,16 +18,17 @@ use tessera_config::sync::{
     apply_shared, decode_shared, encode_shared, is_synced_here, shared_keys,
 };
 use tessera_config::sync_state::{SyncSettings, SyncState};
-use tessera_config::{AppConfig, RawValue, check_session};
+use tessera_config::{AppConfig, ConfigError, RawValue, check_session};
 use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder, SyncFolderError};
-use tessera_core::sync::merge::{Clock, Conflict, Entries, include, includes, merge};
+use tessera_core::sync::merge::{Clock, Conflict, Entries, include, includes, merge_with_defaults};
 use tessera_core::sync::snapshot::{
     FORMAT, FileDigest, Manifest, SHARED_FILE, SnapshotError, cap_of, next_generation,
 };
 
 use super::App;
+use super::config_store::ConfigStore;
 use super::session_component::{SessionComponent, SessionContext};
-use crate::AppError;
+use crate::{AppError, SyncComputer};
 
 /// How long an export waits after a save, so a burst of saves is one snapshot.
 pub(super) const EXPORT_DEBOUNCE: Duration = Duration::from_secs(5);
@@ -40,66 +41,20 @@ const BASE_FILE: &str = "snapshot.json";
 const LAYOUTS: &str = "layouts/";
 const SESSIONS: &str = "sessions/";
 
+mod base;
 mod error;
+mod export;
+mod import;
+mod local;
 mod pane;
+use base::Base;
 pub use error::SyncError;
 use error::file_error;
+use local::LocalFiles;
 
 type Files = BTreeMap<String, String>;
 /// The edits the value of each Shared key and synced file includes.
 type Edits = BTreeMap<String, Clock>;
-
-/// What this machine recorded at its last export or import.
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
-struct Base {
-    /// The generation seen of each machine, this one included.
-    seen: Clock,
-    /// The generation of the last snapshot of each machine that this one imported itself.
-    /// `None` in a base written before this field.
-    #[serde(default)]
-    read: Option<Clock>,
-    files: Files,
-    /// Empty in a base written before this field.
-    #[serde(default)]
-    edits: Edits,
-    /// The edits of the last snapshot exported and of the last one imported.
-    #[serde(default)]
-    exported: Edits,
-    #[serde(default)]
-    imported: Edits,
-    /// The last generation this machine published before its version wrote edits: an entry
-    /// without edits may hold an edit up to it.
-    #[serde(default)]
-    updated: Option<u64>,
-}
-
-impl Base {
-    /// Records `files`: each entry that differs from the recorded one is an edit of
-    /// `machine`. Returns the edited entries with the edits they included before. A key
-    /// `config` pins is neither edited nor removed: it has no edits.
-    fn commit(
-        &mut self,
-        machine: &str,
-        files: Files,
-        path: &Path,
-        config: &AppConfig,
-    ) -> Result<Edits, SyncError> {
-        let generation = next_generation(self.seen.values().copied());
-        let (before, now) = (entries(&self.files, path)?, entries(&files, path)?);
-        let mut edited = Edits::new();
-        for key in before.keys().chain(now.keys()) {
-            if before.get(key) == now.get(key) || !is_followed(key, config) {
-                continue;
-            }
-            let edits = self.edits.entry(key.clone()).or_default();
-            edited.insert(key.clone(), edits.clone());
-            edits.insert(machine.to_owned(), generation);
-        }
-        self.edits.retain(|key, _| is_followed(key, config));
-        self.files = files;
-        Ok(edited)
-    }
-}
 
 /// Whether the entry `name` is a file of a synced folder, not a Shared key.
 fn is_synced_file(name: &str) -> bool {
@@ -158,6 +113,8 @@ pub(super) struct SyncFollower {
     next_poll: Option<Instant>,
     saves_seen: u64,
     incomplete: BTreeMap<String, u32>,
+    computers: BTreeMap<String, SyncComputer>,
+    unreachable: bool,
     /// The file that is not a session in the last snapshot imported of each machine.
     invalid: BTreeMap<String, String>,
     last_error: Option<String>,
@@ -171,6 +128,21 @@ pub(super) struct SyncFollower {
 impl SyncFollower {
     fn active(&self) -> bool {
         self.link.as_ref().is_some_and(|link| link.folder.is_some())
+    }
+
+    /// Records that the configuration file was missing, before a save makes a new one: the
+    /// next poll brings the settings back.
+    fn note_lost(&self, store: &ConfigStore) {
+        let Some(link) = self.link.as_ref().filter(|_| store.file_is_missing()) else {
+            return;
+        };
+        let mut base = link.recorded();
+        if !base.files.is_empty() {
+            base.lost = true;
+            if let Err(error) = link.save_base(&base) {
+                tracing::warn!(%error, "a missing configuration file was not recorded");
+            }
+        }
     }
 }
 
@@ -186,8 +158,9 @@ impl SessionComponent for SyncFollower {
     }
 
     /// The other machines may have published since the file was last read.
-    fn on_config_changed(&mut self, _ctx: &mut SessionContext<'_>) {
+    fn on_config_changed(&mut self, ctx: &mut SessionContext<'_>) {
         self.next_poll = None;
+        self.note_lost(ctx.store);
     }
 }
 
@@ -225,42 +198,6 @@ fn remove_file(file: &Path) -> Result<(), SyncError> {
     }
 }
 
-/// Gives the entries that differ their edits when the other machine wrote none, because
-/// its version is older. A machine that read the edits of this one's value, or its last
-/// snapshot when the value has none, changed the value after it; else nobody knows which
-/// value is newer, and that is a conflict.
-/// `clock` is what the snapshot includes: its base and its own generation.
-fn infer_edits(
-    local: &mut Entries<RawValue>,
-    remote: &mut Entries<RawValue>,
-    machine: &str,
-    seen: &Clock,
-    manifest: &Manifest,
-    clock: &Clock,
-) {
-    let current = clock.get(machine) >= seen.get(machine);
-    let keys: std::collections::BTreeSet<String> = local
-        .values
-        .keys()
-        .chain(remote.values.keys())
-        .cloned()
-        .collect();
-    for key in keys {
-        if local.values.get(&key) == remote.values.get(&key) {
-            continue;
-        }
-        let mine = local.edits.entry(key.clone()).or_default();
-        let mut theirs = Clock::from([(manifest.machine.clone(), manifest.generation)]);
-        if includes(clock, mine) && (current || !mine.is_empty()) {
-            include(&mut theirs, mine);
-        } else if local.values.contains_key(&key) || !mine.is_empty() {
-            mine.entry(machine.to_owned())
-                .or_insert_with(|| next_generation(seen.values().copied()));
-        }
-        remote.edits.insert(key, theirs);
-    }
-}
-
 fn to_json<T: Serialize>(value: &T) -> Option<serde_json::Value> {
     serde_json::to_value(value).ok()
 }
@@ -268,8 +205,14 @@ fn to_json<T: Serialize>(value: &T) -> Option<serde_json::Value> {
 impl SyncLink {
     fn open(dir: &Path, folders: crate::SyncFolderFactory) -> Result<Self, SyncError> {
         let state = SyncState::open(dir)?;
-        let settings = state.settings()?;
+        let mut settings = state.settings()?;
         let machine = state.machine_id(crate::platform::machine_id_bits)?;
+        if settings.machine_label.trim().is_empty() {
+            settings.machine_label = crate::platform::computer_name();
+            if settings.machine_label.is_empty() {
+                settings.machine_label = machine.chars().take(8).collect();
+            }
+        }
         let mut link = Self {
             state,
             settings,
@@ -295,7 +238,7 @@ impl SyncLink {
         let older = file.get("edits").is_none();
         let mut base: Base = serde_json::from_value(file).unwrap_or_default();
         if older {
-            base.updated = base.seen.get(&self.machine).copied();
+            base.before_update = base.seen.clone();
         }
         base
     }
@@ -309,13 +252,35 @@ impl SyncLink {
             .as_ref()
             .and_then(|folder| folder.read(&self.machine, MANIFEST_FILE).ok()?)
             .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok());
-        if let Some(own) = published {
+        if let Some(own) = published.filter(Manifest::generations_in_range) {
+            base.published = own.format == FORMAT;
             include(
                 &mut base.seen,
                 &Clock::from([(self.machine.clone(), own.generation)]),
             );
+            // An older version that ran here since then may have changed settings and published
+            // nothing.
+            let last = base.before_update.get(&self.machine);
+            if base.published && last == Some(&own.generation) {
+                let changed = Clock::from([(self.machine.clone(), own.generation + 1)]);
+                include(&mut base.before_update, &changed);
+                include(&mut base.seen, &changed);
+            }
         }
         base
+    }
+
+    /// Whether the chosen folder is absent or cannot be listed.
+    fn is_out_of_reach(&self) -> bool {
+        !self
+            .settings
+            .folder
+            .as_ref()
+            .is_some_and(|dir| dir.is_dir())
+            || self
+                .folder
+                .as_ref()
+                .is_some_and(|dir| dir.machines().is_err())
     }
 
     fn save_base(&self, base: &Base) -> Result<(), SyncError> {
@@ -346,13 +311,6 @@ impl SyncLink {
     }
 }
 
-/// The complete snapshot to import: the newest unseen one, by generation then
-/// machine id.
-struct Candidate {
-    manifest: Manifest,
-    files: Files,
-}
-
 impl App {
     /// Opens the sync state in `dir`; `None`, or a state that cannot be read,
     /// leaves sync off. A folder that is on is polled at the next tick.
@@ -363,7 +321,27 @@ impl App {
         };
         let Some(dir) = dir else { return };
         match SyncLink::open(&dir, self.extensions.sync_folder.clone()) {
-            Ok(link) => self.sync.link = Some(link),
+            Ok(link) => {
+                if self
+                    .require(crate::extensions::Feature::CONFIG_SYNC)
+                    .is_ok()
+                {
+                    for key in [
+                        "screen-padding-left",
+                        "screen-padding-right",
+                        "screen-padding-top",
+                        "screen-padding-bottom",
+                        "ui-style",
+                        "tiling-enabled",
+                    ] {
+                        if let Err(error) = remove_file(&link.conflict_file(key)) {
+                            tracing::warn!(%error,"could not retire a local conflict");
+                        }
+                    }
+                }
+                self.sync.link = Some(link);
+                self.sync.note_lost(&self.store);
+            }
             Err(error) => tracing::warn!(%error, "folder sync state not opened"),
         }
     }
@@ -409,347 +387,28 @@ impl App {
         }
         if self.sync.export_due.is_some_and(|due| due <= now) {
             self.sync.export_due = None;
-            let result = self.sync_export().map(drop);
-            self.sync_outcome(&result);
+            // What the last poll told stays until the next one.
+            if let Err(error) = self.sync_export() {
+                self.sync_outcome(&Err(error));
+            }
         }
         Ok(())
     }
 
     fn sync_outcome(&mut self, result: &Result<(), SyncError>) {
         let error = result.as_ref().err();
+        self.sync.unreachable =
+            matches!(error, Some(SyncError::Folder(SyncFolderError::Io { .. })))
+                && self
+                    .sync
+                    .link
+                    .as_ref()
+                    .is_some_and(SyncLink::is_out_of_reach);
         self.sync.last_error_shown = error.map(|error| (error.message_id(), error.refused_file()));
         self.sync.last_error = error.map(|error| {
             tracing::warn!(%error, "folder sync step failed");
             error.to_string()
         });
-    }
-
-    /// Each folder whose files are synced: its prefix in a snapshot, and where it is on
-    /// this machine when it has one.
-    fn synced_folders(&self) -> [(&'static str, Option<PathBuf>); 2] {
-        [
-            (LAYOUTS, self.custom_layouts_directory()),
-            (SESSIONS, self.sessions_dir().ok().map(Path::to_path_buf)),
-        ]
-    }
-
-    /// Writes the synced file `name`, or removes it without a `text`. A machine without
-    /// its folder keeps neither.
-    fn put_synced_file(&self, name: &str, text: Option<&str>) -> Result<(), SyncError> {
-        for (prefix, dir) in self.synced_folders() {
-            if let (Some(stem), Some(dir)) = (name.strip_prefix(prefix), dir) {
-                let file = dir.join(stem);
-                return match text {
-                    Some(text) => write_atomic(&file, text.as_bytes()),
-                    None => remove_file(&file),
-                };
-            }
-        }
-        Ok(())
-    }
-
-    /// The Shared keys and synced files of this machine, as snapshot files.
-    fn local_sync_files(&self) -> Result<Files, SyncError> {
-        let keys = shared_keys(self.store.path(), &self.store.config)?;
-        let mut files = BTreeMap::from([(SHARED_FILE.to_owned(), encode_shared(&keys)?)]);
-        for (prefix, dir) in self.synced_folders() {
-            let Some(Ok(entries)) = dir.map(std::fs::read_dir) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
-                let Some(cap) = cap_of(&name) else { continue };
-                // A file over its cap or not UTF-8 stays on this machine.
-                if let Ok(text) = std::fs::read_to_string(entry.path())
-                    && text.len() as u64 <= cap
-                {
-                    files.insert(name, text);
-                }
-            }
-        }
-        Ok(files)
-    }
-
-    /// Publishes this machine's files unless its last export or import holds the same
-    /// edits. Returns whether a snapshot was written.
-    fn sync_export(&mut self) -> Result<bool, SyncError> {
-        let files = self.local_sync_files()?;
-        let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        let folder = link.folder.as_ref().ok_or(SyncError::Off)?;
-        let mut base = link.base();
-        base.commit(
-            &link.machine,
-            files.clone(),
-            self.store.path(),
-            &self.store.config,
-        )?;
-        if !base.seen.is_empty() && [&base.exported, &base.imported].contains(&&base.edits) {
-            return Ok(false);
-        }
-        let generation = next_generation(base.seen.values().copied());
-        let mut merged_from = base.seen.clone();
-        merged_from.remove(&link.machine);
-        let manifest = Manifest {
-            format: FORMAT,
-            machine: link.machine.clone(),
-            label: link.settings.machine_label.clone(),
-            generation,
-            base: merged_from,
-            written_at_unix: unix_now(),
-            files: files
-                .iter()
-                .map(|(path, text)| (path.clone(), FileDigest::of(text.as_bytes())))
-                .collect(),
-            edits: Some(base.edits.clone()),
-        };
-        let bytes = files
-            .iter()
-            .map(|(path, text)| (path.clone(), text.clone().into_bytes()))
-            .collect();
-        let manifest = serde_json::to_vec_pretty(&manifest).unwrap_or_default();
-        folder.publish(&bytes, &manifest)?;
-        base.seen.insert(link.machine.clone(), generation);
-        base.exported = base.edits.clone();
-        link.save_base(&base)?;
-        self.sync.last_export = Some(unix_now());
-        Ok(true)
-    }
-
-    /// The newest complete snapshot this machine did not import, and a file over its limit when
-    /// one was refused; counts the incomplete snapshots.
-    fn sync_candidate(
-        &mut self,
-        base: &Base,
-    ) -> Result<(Option<Candidate>, Option<SyncFolderError>), SyncError> {
-        let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        let folder = link.folder.as_ref().ok_or(SyncError::Off)?;
-        let mut best: Option<Candidate> = None;
-        let refused = Cell::new(None);
-        for machine in folder.machines()? {
-            if machine == link.machine {
-                continue;
-            }
-            let read = |path: &str| match folder.read(&machine, path) {
-                Err(error @ SyncFolderError::TooLarge { .. }) => {
-                    refused.set(Some(error));
-                    Ok(None)
-                }
-                answer => answer,
-            };
-            let manifest = read(MANIFEST_FILE)?
-                .and_then(|bytes| serde_json::from_slice::<Manifest>(&bytes).ok())
-                .filter(|manifest| manifest.machine == machine);
-            // A snapshot without edits, read after a newer edit of a third machine, would be
-            // a false conflict: what another machine read of it counts as read.
-            let read_before = |manifest: &Manifest| match (&manifest.edits, &base.read) {
-                (Some(_), Some(imported)) => imported.get(&machine) >= Some(&manifest.generation),
-                _ => base.seen.get(&machine) >= Some(&manifest.generation),
-            };
-            if manifest.as_ref().is_some_and(read_before) {
-                self.sync.incomplete.remove(&machine);
-                continue;
-            }
-            let mut files = BTreeMap::new();
-            let complete = manifest.filter(|manifest| {
-                let verdict = manifest.verify(|path| {
-                    let bytes = read(path).ok().flatten()?;
-                    files.insert(path.to_owned(), String::from_utf8(bytes.clone()).ok()?);
-                    Some(bytes)
-                });
-                if let Err(SnapshotError::TooLarge { path, cap, .. }) = &verdict {
-                    refused.set(Some(SyncFolderError::TooLarge {
-                        machine: machine.clone(),
-                        path: path.clone(),
-                        cap: *cap,
-                    }));
-                }
-                verdict.is_ok()
-            });
-            let Some(manifest) = complete else {
-                *self.sync.incomplete.entry(machine).or_default() += 1;
-                continue;
-            };
-            self.sync.incomplete.remove(&machine);
-            let newer = best.as_ref().is_none_or(|best| {
-                (manifest.generation, &manifest.machine)
-                    > (best.manifest.generation, &best.manifest.machine)
-            });
-            if newer {
-                best = Some(Candidate { manifest, files });
-            }
-        }
-        Ok((best, refused.into_inner()))
-    }
-
-    /// Imports the newest complete snapshot, merges, applies, reloads once,
-    /// then exports when the merge left state the others do not have. A refused file
-    /// stops only the snapshot that holds it.
-    fn sync_poll(&mut self) -> Result<(), SyncError> {
-        let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.base();
-        let (candidate, refused) = self.sync_candidate(&base)?;
-        if let Some(candidate) = candidate {
-            self.sync_import(base, candidate)?;
-        }
-        self.sync_export()?;
-        if let Some(error) = refused {
-            return Err(error.into());
-        }
-        match self.sync.invalid.first_key_value() {
-            Some((machine, path)) => Err(SyncError::InvalidSession {
-                machine: machine.clone(),
-                path: path.clone(),
-            }),
-            None => Ok(()),
-        }
-    }
-
-    fn sync_import(&mut self, mut base: Base, candidate: Candidate) -> Result<(), SyncError> {
-        let path = self.store.path().to_path_buf();
-        let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        let manifest = &candidate.manifest;
-        let mut clock = manifest.base.clone();
-        clock.insert(manifest.machine.clone(), manifest.generation);
-        let edited = base.commit(
-            &link.machine,
-            self.local_sync_files()?,
-            &path,
-            &self.store.config,
-        )?;
-        let mut local = Entries {
-            values: entries(&base.files, &path)?,
-            edits: std::mem::take(&mut base.edits),
-        };
-        let mut remote = Entries {
-            values: entries(&candidate.files, &path)?,
-            edits: manifest.edits.clone().unwrap_or_default(),
-        };
-        remote
-            .values
-            .retain(|name, _| is_followed(name, &self.store.config));
-        remote
-            .edits
-            .retain(|name, _| is_followed(name, &self.store.config));
-        let invalid: Vec<&String> = candidate
-            .files
-            .iter()
-            .filter(|(name, text)| {
-                name.starts_with(SESSIONS) && check_session(Path::new(name), text).is_err()
-            })
-            .map(|(name, _)| name)
-            .collect();
-        // Nothing to merge: a file that is no session, and every session when the other
-        // machine has a version that does not sync them.
-        let older = manifest.edits.is_none();
-        let unsaid: Vec<String> = local
-            .values
-            .keys()
-            .filter(|name| older && name.starts_with(SESSIONS))
-            .chain(invalid.iter().copied())
-            .cloned()
-            .collect();
-        for name in unsaid {
-            match local.values.get(&name) {
-                Some(value) => remote.values.insert(name.clone(), value.clone()),
-                None => remote.values.remove(&name),
-            };
-            match local.edits.get(&name) {
-                Some(edits) => remote.edits.insert(name, edits.clone()),
-                None => remote.edits.remove(&name),
-            };
-        }
-        match invalid.first() {
-            Some(name) => self
-                .sync
-                .invalid
-                .insert(manifest.machine.clone(), (*name).clone()),
-            None => self.sync.invalid.remove(&manifest.machine),
-        };
-        if older {
-            infer_edits(
-                &mut local,
-                &mut remote,
-                &link.machine,
-                &base.seen,
-                manifest,
-                &clock,
-            );
-        } else if let Some(updated) = base.updated
-            && clock.get(&link.machine) < Some(&updated)
-        {
-            // The other machine did not read what this one published before its update, so
-            // nobody knows which value is newer.
-            for (key, value) in &local.values {
-                if remote.values.get(key) != Some(value) {
-                    local
-                        .edits
-                        .entry(key.clone())
-                        .or_insert_with(|| Clock::from([(link.machine.clone(), updated)]));
-                }
-            }
-        }
-        // An edit to the newer value the other machine already has is no edit.
-        for (key, before) in edited {
-            let theirs = remote.edits.entry(key.clone()).or_default();
-            if local.values.get(&key) == remote.values.get(&key) && includes(theirs, &before) {
-                local.edits.insert(key, before);
-            }
-        }
-        let merged = merge(&local, &remote);
-        let changed = !merged.apply.is_empty();
-        let (files, keys): (BTreeMap<_, _>, BTreeMap<_, _>) = merged
-            .apply
-            .into_iter()
-            .partition(|(name, _)| is_synced_file(name));
-        if !keys.is_empty() {
-            let previous = self.store.config.clone();
-            self.store.config = apply_shared(&path, &previous, &keys)?;
-            self.store.save_or_restore(previous)?;
-        }
-        for (name, text) in &files {
-            let text = match text {
-                Some(RawValue::String(text)) => Some(text.as_str()),
-                _ => None,
-            };
-            self.put_synced_file(name, text)?;
-        }
-        let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        for Conflict {
-            key,
-            local,
-            remote: theirs,
-        } in merged.conflicts
-        {
-            let edits = Some(remote.edits.get(&key).cloned().unwrap_or_default());
-            link.record(&ConflictRecord {
-                key,
-                local: local.as_ref().and_then(to_json::<RawValue>),
-                remote: theirs.as_ref().and_then(to_json::<RawValue>),
-                machine: manifest.machine.clone(),
-                label: manifest.label.clone(),
-                generation: manifest.generation,
-                edits,
-            })?;
-        }
-        for key in &merged.settled {
-            remove_file(&link.conflict_file(key))?;
-        }
-        base.read
-            .get_or_insert_with(|| base.seen.clone())
-            .insert(manifest.machine.clone(), manifest.generation);
-        include(&mut base.seen, &clock);
-        // As this machine writes them, so its form of a value is not an edit.
-        base.files = self.local_sync_files()?;
-        base.edits = merged.edits;
-        base.imported = remote.edits;
-        for edits in [&mut base.edits, &mut base.imported] {
-            edits.retain(|_, edits| !edits.is_empty());
-        }
-        link.save_base(&base)?;
-        self.sync.last_import = Some(unix_now());
-        if changed {
-            self.reload_config()?;
-        }
-        Ok(())
     }
 
     /// Syncs through `folder` from now on: checked, saved, then synced at once. The answer
@@ -769,6 +428,7 @@ impl App {
         link.settings.enabled = true;
         link.state.save_settings(&link.settings)?;
         link.connect();
+        self.sync.computers.clear();
         self.sync.incomplete.clear();
         self.sync.invalid.clear();
         match self.sync_now() {
@@ -784,6 +444,7 @@ impl App {
         link.state.save_settings(&link.settings)?;
         link.connect();
         self.sync.export_due = None;
+        self.sync.computers.clear();
         self.sync.incomplete.clear();
         self.sync.invalid.clear();
         Ok(())
@@ -813,13 +474,17 @@ impl App {
         let file = link.conflict_file(key);
         let record: ConflictRecord =
             read_json(&file).ok_or_else(|| SyncError::NoConflict(key.to_owned()))?;
+        self.restore_lost()?;
+        if let Some(path) = self.local_sync_files()?.unread(key) {
+            return Err(SyncError::Unread(path.to_path_buf()));
+        }
         if take_remote {
             self.take_remote(&record)?;
         }
-        let files = self.local_sync_files()?;
+        let here = self.local_sync_files()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();
-        base.commit(&link.machine, files, self.store.path(), &self.store.config)?;
+        base.commit(&link.machine, &here, self.store.path(), self.store.saved())?;
         // The answer is an edit that includes the two values listed, so a machine that holds
         // another one keeps it and lists a conflict.
         let mut answer = record.edits.unwrap_or_else(|| base.seen.clone());
@@ -849,13 +514,12 @@ impl App {
                 .clone()
                 .and_then(|value| serde_json::from_value::<RawValue>(value).ok());
             let path = self.store.path().to_path_buf();
-            let previous = self.store.config.clone();
-            self.store.config = apply_shared(
-                &path,
-                &previous,
-                &BTreeMap::from([(record.key.clone(), value)]),
-            )?;
-            self.store.save_or_restore(previous)?;
+            if self.take_outside_edit()? {
+                // The value in the file now was not listed when the user answered.
+                return Err(ConfigError::ChangedDuringSave { path }.into());
+            }
+            self.store
+                .import_shared(&BTreeMap::from([(record.key.clone(), value)]))?;
         }
         self.reload_config()?;
         Ok(())
@@ -874,12 +538,14 @@ impl App {
         serde_json::json!({
             "enabled": self.sync.active(),
             "folder": link.and_then(|link| link.settings.folder.as_ref()),
+            "system":crate::platform::sync_system(),
+            "machines": self.sync.computers.values().collect::<Vec<_>>(),
             "label": link.map(|link| link.settings.machine_label.as_str()),
             "machine": link.map(|link| link.machine.as_str()),
             "seen": link.map(|link| link.recorded().seen),
             "incomplete": self.sync.incomplete,
             "waiting": waiting,
-            "conflicts": link.map(SyncLink::conflicts).unwrap_or_default().iter().filter_map(to_json).collect::<Vec<_>>(),
+            "conflicts": self.sync_conflicts().iter().filter_map(to_json).collect::<Vec<_>>(),
             "last_error": self.sync.last_error,
             "last_export": self.sync.last_export,
             "last_import": self.sync.last_import,

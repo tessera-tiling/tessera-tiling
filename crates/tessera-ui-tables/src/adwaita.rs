@@ -48,6 +48,9 @@ impl TranslationTable for Libadwaita {
             Measure::HeaderGap => 0,
             Measure::SliderNarrowWidth => 96,
             Measure::SwatchWidth => GnomeHig.metric(Measure::SwatchWidth),
+            Measure::EntryMinWidth => GnomeHig.metric(Measure::EntryMinWidth),
+            // The width of the spin button in an AdwSpinRow.
+            Measure::NumberBoxWidth => 76,
             Measure::GroupTitleBand => 22,
             Measure::NavRowHeight => 34,
             Measure::NavIconSize => 16,
@@ -104,7 +107,7 @@ impl Libadwaita {
         // CSS min-height is the content box, so the vertical padding comes off it.
         let button_height =
             self.control_size(ControlSize::Regular) - 2 * drawn.button_padding_block;
-        let entry_width = self.metric(Measure::EntryMinWidth);
+        let number_width = self.metric(Measure::NumberBoxWidth);
         let slider_width = self.metric(Measure::SliderWidth);
         // Sizes and weight are the core's: caption share, body share, the weight of a row title.
         let caption_size = f64::from(Text::Caption.em_permille()) / 10.0;
@@ -133,7 +136,7 @@ window.tessera-adw .dim-label,
 window.tessera-adw .caption {{ color: {secondary}; opacity: 1; }}
 window.tessera-adw .tessera-verdict label.caption:not(.error) {{ color: inherit; }}
 window.tessera-adw button:not(.circular):not(.up):not(.down):not(.flat) {{ min-height: {button_height}px; padding: {button_padding_block}px {button_padding_inline}px; border-radius: {button_radius}px; font-size: {button_font_size}px; }}
-window.tessera-adw spinbutton {{ min-width: {entry_width}px; min-height: {spin_min_height}px; border-radius: {control_radius}px; }}
+window.tessera-adw spinbutton {{ min-width: {number_width}px; min-height: {spin_min_height}px; border-radius: {control_radius}px; }}
 window.tessera-adw scale {{ min-width: {slider_width}px; min-height: {scale_min_height}px; }}
 window.tessera-adw label.tessera-secondary {{ color: {secondary}; opacity: 1; }}
 window.tessera-adw label.error {{ color: @error_color; }}
@@ -269,7 +272,7 @@ impl Libadwaita {
             .replace("%HAIRLINE%", &px(Measure::Hairline))
             .replace("%NAV_ROW%", &px(Measure::NavRowHeight))
             .replace("%SIDEBAR_INSET%", &px(Measure::SidebarInset))
-            .replace("%ENTRY_WIDTH%", &px(Measure::EntryMinWidth))
+            .replace("%NUMBER_WIDTH%", &px(Measure::NumberBoxWidth))
             .replace("%SLIDER_WIDTH%", &px(Measure::SliderWidth))
             .replace("%BANNER_BAR%", &px(Measure::BannerBar));
         for (name, value) in NATIVE_LENGTHS {
@@ -388,6 +391,18 @@ mod tests {
         assert_ne!(
             Libadwaita.color(Color::Outline),
             Libadwaita.color(Color::Separator)
+        );
+    }
+
+    /// The boxes of the prototype: a number with its arrows, and a field for a name.
+    #[test]
+    fn a_number_and_a_text_field_have_their_own_least_widths() {
+        assert_eq!(Libadwaita.metric(Measure::NumberBoxWidth), 76);
+        assert_eq!(Libadwaita.metric(Measure::EntryMinWidth), 160);
+        assert!(
+            Libadwaita
+                .stylesheet()
+                .contains("spinbutton { min-width: 76px;")
         );
     }
 

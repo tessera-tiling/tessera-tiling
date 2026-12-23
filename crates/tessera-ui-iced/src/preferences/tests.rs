@@ -709,6 +709,22 @@ fn a_captioned_checkbox_is_measured_with_its_caption() {
     assert!(narrow.height > wide.height, "the caption wraps: {narrow:?}");
 }
 
+/// A radio button and a pop-up have the room of their text and of the parts iced draws with it.
+#[test]
+fn a_radio_and_a_pop_up_are_measured_with_their_own_parts() {
+    let localizer = Localizer::with_locale("en");
+    let text = "All windows from this application";
+    let width = |kind| {
+        let node =
+            TreeNode::new(window_id().child("control"), kind).with_text(TextRef::verbatim(text));
+        measure(&node, 1000, &localizer).width
+    };
+    let bare = super::measure::shaped(text, 1000.0, surface_draw::BODY, false).width;
+    // The circle and its gap; the two paddings, the arrow and the gap before it.
+    assert_eq!(width(NodeKind::Radio), bare.ceil() as u32 + 24);
+    assert_eq!(width(NodeKind::Choice), bare.ceil() as u32 + 46);
+}
+
 /// Each section draws its own page: the ids of a page hang under the content column of the shell.
 #[test]
 fn every_section_draws_its_page() {
@@ -773,8 +789,7 @@ impl FailureBand {
                 },
             },
         );
-        host.controller
-            .set_permission_listed(true, &mut Vec::<WindowCommand>::new());
+        host.controller.set_permission_listed(true);
         host.handle_input(WindowInput::Open { page: None });
         host.open(SectionId::Spacing);
         host.handle_input(WindowInput::Submit(Self::CHANGE));

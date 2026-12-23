@@ -20,6 +20,13 @@ pub(super) const BINDINGS: &[ConfigKey] = &[
         doc: "Map of global workspace indices to their selected layout keys.",
     },
     ConfigKey {
+        key: "tessera-desktops",
+        kind: KeyKind::Layout,
+        value: ValueType::Map,
+        default: None,
+        doc: "Map of desktop identifiers to workspace numbers, written by Tessera on Windows. It belongs to this computer and is never synced.",
+    },
+    ConfigKey {
         key: "tessera-layout-suggestions",
         kind: KeyKind::Layout,
         value: ValueType::Map,

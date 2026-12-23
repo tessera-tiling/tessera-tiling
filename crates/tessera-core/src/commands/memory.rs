@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Layout memory and presets: what a workspace remembers and the named presets.
 
-use super::transfer::{check_workspace, workspace_count};
+use super::transfer::check_workspace;
 use super::*;
 
 /// Chooses whether a workspace switch swaps the layouts.
@@ -68,12 +68,8 @@ fn ensure_output_slots(state: &mut Session, workspace: Option<WorkspaceId>) {
         output: None,
     };
     let base = state.layouts.get(&shared).cloned().unwrap_or_else(|| {
-        let shown = state.shared_layout();
-        crate::model::SlotLayout {
-            layout: shown.layout,
-            choice: crate::model::LayoutChoice::Native,
-            options: shown.options,
-        }
+        let shown = state.effective(None);
+        crate::model::SlotLayout::new(shown.layout(), None, shown.options)
     });
     let outputs: Vec<OutputId> = state.work_areas().keys().copied().collect();
     for output in outputs {
@@ -93,7 +89,7 @@ pub(super) fn set_workspace_layout(
     workspace: WorkspaceId,
     layout: LayoutId,
 ) -> Result<Vec<Effect>, CoreError> {
-    check_workspace(workspace_count(state)?, workspace.raw())?;
+    check_workspace(state, workspace)?;
     // Under `Global` no workspace has a layout of its own: the choice
     // for the current one sets the one layout on screen, and a choice
     // for another one has nothing to set.
@@ -110,7 +106,7 @@ pub(super) fn set_workspace_layout(
     }
     if workspace == state.workspace {
         let scope = state.slot_scope(None);
-        state.ensure_slot(&scope).pick(layout);
+        state.slot_mut(scope.slot.output).pick(layout);
         Ok(state
             .tiled_outputs()
             .into_iter()
@@ -122,13 +118,27 @@ pub(super) fn set_workspace_layout(
                 workspace: Some(workspace),
                 output: None,
             },
-            reach: crate::model::ScopeReach::ThisSlot,
         };
-        state.ensure_slot(&scope).pick(layout);
+        let entry = state.layouts.entry(scope.slot).or_default();
+        entry.pick(layout);
         Ok(Vec::new())
     } else {
         Ok(Vec::new())
     }
+}
+
+/// A connected monitor in a shared arrangement has no independent layout to edit.
+fn check_monitor_slot(state: &Session, output: Option<OutputId>) -> Result<(), CoreError> {
+    if let Some(output) = output
+        && state.policy.arrangement == ArrangementMode::Shared
+    {
+        return Err(if state.output(output).is_some() {
+            CoreError::Unhandled
+        } else {
+            CoreError::UnknownOutput(output)
+        });
+    }
+    Ok(())
 }
 
 /// Sets the layout one monitor shows for a workspace.
@@ -138,14 +148,12 @@ pub(super) fn set_workspace_output_layout(
     output: OutputId,
     layout: LayoutId,
 ) -> Result<Vec<Effect>, CoreError> {
-    check_workspace(workspace_count(state)?, workspace.raw())?;
-    let remembered = state.policy.layout_memory == LayoutMemory::PerWorkspace;
-    if workspace == state.workspace || !remembered {
-        select_arrangement(state, ArrangementMode::IndependentPerOutput)?;
-        state.set_output_layout(output, layout);
+    check_workspace(state, workspace)?;
+    check_monitor_slot(state, Some(output))?;
+    if workspace == state.workspace || state.policy.layout_memory == LayoutMemory::Global {
+        state.slot_mut(Some(output)).pick(layout);
         return Ok(vec![Effect::Retile { output }]);
     }
-    let effects = select_arrangement(state, ArrangementMode::IndependentPerOutput)?;
     ensure_output_slots(state, Some(workspace));
     let slot = crate::model::LayoutSlot {
         workspace: Some(workspace),
@@ -154,7 +162,7 @@ pub(super) fn set_workspace_output_layout(
     if let Some(entry) = state.layouts.get_mut(&slot) {
         entry.pick(layout);
     }
-    Ok(effects)
+    Ok(Vec::new())
 }
 
 /// Puts back the options of one slot, keeping its layout and choice. The caller
@@ -164,6 +172,7 @@ pub(super) fn restore_slot_options(
     slot: crate::model::LayoutSlot,
     options: LayoutOptions,
 ) -> Result<Vec<Effect>, CoreError> {
+    check_monitor_slot(state, slot.output)?;
     state.layouts.entry(slot).or_default().options = options;
     Ok(Vec::new())
 }
@@ -174,6 +183,7 @@ pub(super) fn restore_slot(
     slot: crate::model::LayoutSlot,
     entry: crate::model::SlotLayout,
 ) -> Result<Vec<Effect>, CoreError> {
+    check_monitor_slot(state, slot.output)?;
     if state.layouts.get(&slot) == Some(&entry) {
         return Ok(Vec::new());
     }
@@ -200,21 +210,18 @@ impl Session {
     /// The active layout, its options, BSP splits and weights, as a preset to save.
     #[must_use]
     pub fn layout_preset(&self) -> crate::model::LayoutPreset {
-        let scope = self.resolve_scope(None).ok();
-        let output = scope
-            .and_then(|scope| scope.slot.output)
-            .or_else(|| self.focused_output());
-        let slot_layout = self.command_layout();
+        let output = self.command_output();
+        let slot_layout = self.effective(output);
         let area = output.and_then(|out| self.areas.get(&(self.workspace, out)));
         let bsp_splits = area
             .and_then(|a| a.bsp.as_ref())
             .map(crate::layout::bsp::BspTree::split_ratios)
             .unwrap_or_default();
         let weights = area
-            .and_then(|a| a.weights.get(&slot_layout.layout).cloned())
+            .and_then(|a| a.weights.get(&slot_layout.layout()).cloned())
             .unwrap_or_default();
         crate::model::LayoutPreset {
-            layout: slot_layout.layout,
+            layout: slot_layout.layout(),
             main_pane_ratio: slot_layout.options.main_pane_ratio,
             main_pane_count: slot_layout.options.main_pane_count,
             bsp_splits,
@@ -228,18 +235,18 @@ pub(super) fn apply_preset(
     state: &mut Session,
     preset: &crate::model::LayoutPreset,
 ) -> Result<Vec<Effect>, CoreError> {
-    if let Some(output) = excluded_focus(state)? {
-        return Ok(vec![Effect::LeaveUntouched { output }]);
+    let monitor = CommandTarget::resolve(state, None)?;
+    if let Some(effects) = monitor.excluded(state) {
+        return Ok(effects);
     }
-    let target = switch_layout(state, preset.layout, None)?;
+    let target = switch_layout(state, preset.layout, monitor.output)?;
     let outputs = match &target {
-        Target::OutOfScope(output) => return Ok(vec![Effect::LeaveUntouched { output: *output }]),
         Target::Unchanged => Vec::new(),
         Target::InScope(outputs) => outputs.clone(),
     };
     let ratio = clamp_main_ratio(preset.main_pane_ratio);
     let count = preset.main_pane_count.max(1);
-    let _ = mutate_options(state, None, |options| {
+    let _ = mutate_options(state, monitor.output, |options| {
         options.main_pane_ratio = ratio;
         options.main_pane_count = count;
         Ok(())

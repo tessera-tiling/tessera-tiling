@@ -33,6 +33,7 @@ use objc2_app_kit::{
     NSTextField, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_foundation::{NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer};
+use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::hud::{Hud, HudNotice};
@@ -124,9 +125,26 @@ fn evidence() -> Option<PathBuf> {
 
 /// Writes whether AppKit shows the state of the checklist cell `<page>-<theme>@<state>`.
 fn report(page: &str, theme: &str, state: &str, present: bool) {
+    write_state(page, theme, state, &format!("{{\"present\":{present}}}\n"));
+}
+
+/// As [`report`], with the titles of the items of the open `menus`.
+fn report_items(page: &str, theme: &str, state: &str, present: bool, menus: &[&NSMenu]) {
+    // A title holds no control character, so the quotes Rust escapes are the ones JSON does.
+    let titles: Vec<String> = menus
+        .iter()
+        .flat_map(|menu| menu.itemArray())
+        .filter(|item| !item.isSeparatorItem() && !item.isHidden())
+        .map(|item| item.title().to_string())
+        .collect();
+    let shown = format!("{{\"present\":{present},\"items\":{titles:?}}}\n");
+    write_state(page, theme, state, &shown);
+}
+
+fn write_state(page: &str, theme: &str, state: &str, shown: &str) {
     let dir = evidence().unwrap_or_else(|| fail("TESSERA_PREVIEW_EVIDENCE is not set"));
     let path = dir.join(format!("{page}-{theme}@{state}.state.json"));
-    std::fs::write(&path, format!("{{\"present\":{present}}}\n"))
+    std::fs::write(&path, shown)
         .unwrap_or_else(|error| fail(&format!("cannot write {}: {error}", path.display())));
 }
 
@@ -169,25 +187,52 @@ fn report_menu(
         worded && windows == 2 && submenu.is_some() && submenu == chosen.as_ref()
     };
     let alone = worded && windows == 1;
+    let opened = |submenu: Option<&Retained<NSMenuItem>>| submenu.and_then(|item| item.submenu());
     match (state, moment) {
         ("normal", "status-menu") => {
-            report("areas", theme, "11-bandeja-menu", alone);
+            report_items("areas", theme, "11-bandeja-menu", alone, &[menu]);
             report("bandeja", theme, "13-bandeja-normal", alone);
         }
         ("normal", "status-menu-layouts") => {
             let present = open(submenus.first());
-            report("areas", theme, "11-bandeja-menu-layout-aberto", present);
+            if let Some(layouts) = opened(submenus.first()) {
+                let cell = "11-bandeja-menu-layout-aberto";
+                report_items("areas", theme, cell, present, &[menu, &layouts]);
+            }
             report("bandeja", theme, "13-bandeja-submenu-layouts", present);
         }
         ("normal", "status-menu-help") => {
             let present = open(submenus.last());
-            report("areas", theme, "11-bandeja-menu-ajuda-aberta", present);
+            if let Some(help) = opened(submenus.last()) {
+                let cell = "11-bandeja-menu-ajuda-aberta";
+                report_items("areas", theme, cell, present, &[menu, &help]);
+            }
             report("bandeja", theme, "13-bandeja-submenu-ajuda", present);
         }
         ("off", _) => report("bandeja", theme, "13-bandeja-organizacao-desativada", alone),
         ("pending", _) => report("bandeja", theme, "13-bandeja-permissao-pendente", alone),
         _ => {}
     }
+}
+
+/// The work area of the main screen as the core hands it to the notice: whole points from the top
+/// left of the primary screen, where AppKit counts from its bottom left.
+fn work_area(mtm: MainThreadMarker) -> Rect {
+    let visible = NSScreen::mainScreen(mtm)
+        .unwrap_or_else(|| fail("no screen"))
+        .visibleFrame();
+    let primary = NSScreen::screens(mtm)
+        .firstObject()
+        .unwrap_or_else(|| fail("no screen"))
+        .frame();
+    let top = primary.size.height - visible.origin.y - visible.size.height;
+    Rect::new(
+        visible.origin.x as i32,
+        top as i32,
+        visible.size.width as u32,
+        visible.size.height as u32,
+    )
+    .unwrap_or_else(|| fail("the main screen has no work area"))
 }
 
 /// Shows the notice of a layout change, without and with its count of windows, and reports
@@ -213,12 +258,14 @@ fn report_notices(mtm: MainThreadMarker, theme: &str, locale: &str) {
             Arc::new(Localizer::with_locale(locale)),
             DrawnValues::for_design(Design::MacOs),
         );
+        // The notice draws nothing until it is told where, as the root does before every show.
+        hud.place_within(work_area(mtm));
         hud.show(&Hud::tree(&notice));
         wait(0.3);
         let present = NSApplication::sharedApplication(mtm)
             .windows()
             .iter()
-            .filter(|window| window.isVisible())
+            .filter(|window| window.isVisible() && window.screen().is_some())
             .filter_map(|window| window.contentView())
             .any(|content| {
                 let mut found = Vec::new();
@@ -314,7 +361,7 @@ fn state() -> String {
 }
 
 /// The model the status menu test builds: every row shows, in `state`.
-fn model(state: &str) -> TrayMenuModel {
+fn model(state: &str, locale: &str) -> TrayMenuModel {
     let model = TrayMenuModel::new(
         state != "off",
         LayoutId::Tall,
@@ -327,7 +374,12 @@ fn model(state: &str) -> TrayMenuModel {
     )
     .with_toggle_shortcut(TrayShortcut::parse("<Control><Alt><Shift>t"))
     .with_layout_place(Some(TrayLayoutPlace::Monitor(
-        "Principal (DP-2)".to_owned(),
+        if locale.starts_with("en") {
+            "Primary (DP-2)"
+        } else {
+            "Principal (DP-2)"
+        }
+        .to_owned(),
     )));
     model.with_permission_missing(state == "pending")
 }
@@ -511,7 +563,7 @@ fn run(mtm: MainThreadMarker, out: &Path) {
         };
         app.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
         for state in &states {
-            let model = model(state);
+            let model = model(state, &locale);
             let tree = tray_menu(&model);
             backend
                 .publish(model.icon(), &tree, &localizer)

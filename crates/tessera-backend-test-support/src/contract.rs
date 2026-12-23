@@ -35,7 +35,7 @@
 //!
 //! # fn run(session: &tessera_backend::BackendSession, fixture: &ContractFixture) {
 //! let subject = ContractSubject::from_driver(session.driver());
-//! let found = violations(&subject, session.capabilities(), fixture);
+//! let found = violations(&subject, &session.capabilities(), fixture);
 //! assert!(found.is_empty(), "adapter violates the semantic contract: {found:#?}");
 //! # }
 //! ```

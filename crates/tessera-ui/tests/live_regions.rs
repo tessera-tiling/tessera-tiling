@@ -248,6 +248,9 @@ fn the_realizer_tells_each_change_of_a_live_text_once() {
     };
     assert!(draw(&page).is_empty(), "the first draw tells nothing");
     let status = |state: PermissionState| {
+        if state == PermissionState::Granted {
+            return localizer.text("ui-permission-granted");
+        }
         let mut args = tessera_i18n::FluentArgs::new();
         args.set("state", state.message_id().text(&localizer));
         localizer.text_with("ui-permission-status", &args)

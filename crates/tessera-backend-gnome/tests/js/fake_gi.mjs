@@ -2,7 +2,7 @@
 // stream and connection doubles, GObject-style signals, the Shell they run in, the extension loader and
 // the wire version.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -248,6 +248,7 @@ export function installShell() {
         GLib: {
             get_user_runtime_dir: () => '/run/user/fake',
             get_home_dir: () => '/home/fake',
+            uuid_string_random: () => randomUUID(),
             getenv: () => '/tmp/evil', // a trap: the extension must not take any decision from the environment
             file_read_link: path => {
                 const exe = exes.get(Number(path.match(/^\/proc\/(\d+)\/exe$/)?.[1]));
@@ -265,6 +266,7 @@ export function installShell() {
             source_remove: id => { timers.delete(id); timerDue.delete(id); },
         },
         Meta: {
+            WindowClientType: { X11: 'x11', WAYLAND: 'wayland' },
             WindowType: { NORMAL: 0, DIALOG: 1, DESKTOP: 2, DOCK: 3, MODAL_DIALOG: 9 },
             GrabOp: { NONE: 0, MOVING: 1, KEYBOARD_MOVING: 257, MOVING_UNCONSTRAINED: 1025, RESIZING_E: 8193, KEYBOARD_RESIZING_E: 8449, KEYBOARD_RESIZING_UNKNOWN: 769 },
             MAJOR_VERSION: SHELL_MAJOR,
@@ -300,6 +302,7 @@ export function installShell() {
         Object.assign(w, {
             get_id: () => id,
             get_frame_rect: () => ({ x: 0, y: 0, width: 10, height: 10 }),
+            get_client_type: () => w.clientType ?? 'wayland',
             get_client_content_rect: () => w.clientRect,
             is_override_redirect: () => false,
             get_workspace: () => workspaces[w.ws],

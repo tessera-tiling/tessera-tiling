@@ -249,8 +249,14 @@ pub(super) fn build(
     // A failed save shows as a band under the description of the page shown and as a floating
     // notice; the window has no footer.
     let toast = Toast::new(mtm, &root, ctx);
-    let (strip, header_kept) =
-        organization_header(ctx, localizer, model, compact, &mut anchors, mtm);
+    let (strip, header_kept) = organization_header(
+        ctx,
+        localizer,
+        model,
+        (compact, permission.borrow().listed()),
+        &mut anchors,
+        mtm,
+    );
     let section_picker = compact_picker(mtm, compact);
     let margin = if compact {
         f64::from(AppKitTable.metric(tessera_ui::toolkit::names::Measure::CompactInset))

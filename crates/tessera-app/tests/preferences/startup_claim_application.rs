@@ -81,41 +81,6 @@ fn the_controller_mode_swallows_only_the_first_activation() {
 }
 
 #[test]
-fn a_start_without_the_backend_permission_opens_no_window() {
-    let (handle, seen) = own(false);
-    let mode = StartupMode::Preferences.on_start(true);
-    assert!(!claim_application(&handle, mode).expect("claim"));
-
-    activate(&seen);
-    assert!(
-        seen.actions.borrow().is_empty(),
-        "the launch activation shows no window while the permission is missing"
-    );
-    activate(&seen);
-    assert_eq!(
-        *seen.actions.borrow(),
-        [PREFERENCES_ACTION],
-        "a later activation still presents Preferences"
-    );
-}
-
-#[test]
-fn a_start_with_the_backend_permission_keeps_its_mode() {
-    for mode in [
-        StartupMode::Preferences,
-        StartupMode::Controller,
-        StartupMode::PreferencesWindow(None),
-    ] {
-        assert_eq!(mode.on_start(false), mode);
-    }
-    assert_eq!(
-        StartupMode::PreferencesWindow(None).on_start(true),
-        StartupMode::PreferencesWindow(None),
-        "the window a running controller asked for still opens"
-    );
-}
-
-#[test]
 fn a_remote_instance_forwards_an_activation_only_when_it_presents_preferences() {
     let (handle, seen) = own(true);
     assert!(claim_application(&handle, StartupMode::Preferences).expect("claim"));

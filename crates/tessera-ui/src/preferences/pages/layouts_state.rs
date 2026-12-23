@@ -16,6 +16,7 @@ use std::rc::Rc;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 
+use self::answers::refused;
 use super::awaiting::Awaiting;
 use super::cards;
 use super::dialogs::DialogRequest;
@@ -41,6 +42,7 @@ use crate::toolkit::profile::Profile;
 use crate::view_model::PreferencesDraft;
 use crate::view_model::pages::layouts::use_place;
 
+mod answers;
 mod moves;
 
 /// The session's confirmed model, shared by the page and its generic rows.
@@ -214,36 +216,6 @@ impl<P: Profile> LayoutsPageState<P> {
         effects
     }
 
-    /// The session answered a change: one this page asked for, or the retry of one it could not
-    /// write. The page shows what it came to.
-    pub fn change_answered(
-        &mut self,
-        change: &PreferencesChange,
-        outcome: &Result<(), ChangeFailure>,
-    ) -> Vec<PageEffect> {
-        if let Some(then) = self.awaiting.answered(change) {
-            return then(self, outcome.clone());
-        }
-        if let Some(node) = self.unsaved.retried(change) {
-            return self.settle(change, &node, outcome.clone());
-        }
-        let from_rows = self.rows.change_answered(change, outcome);
-        if from_rows.is_empty() {
-            return from_rows;
-        }
-        let page = page_id(&self.content);
-        self.session_changed();
-        let mut effects = vec![PageEffect::Realize];
-        effects.extend(from_rows.into_iter().filter_map(|effect| match effect {
-            PageEffect::RefreshControl(control) => {
-                Some(PageEffect::RefreshControl(layouts::placed(&page, &control)))
-            }
-            PageEffect::Realize => None,
-            other => Some(other),
-        }));
-        effects
-    }
-
     /// What a page shows when it heard the answer of the session: the model read again and the
     /// tree built again.
     fn finished(&mut self) -> Vec<PageEffect> {
@@ -358,22 +330,6 @@ impl<P: Profile> LayoutsPageState<P> {
                 other => other,
             })
             .collect()
-    }
-
-    /// `change` for the monitor whose layout the page shows, when it changes that layout.
-    fn on_shown_monitor(&self, change: PreferencesChange) -> PreferencesChange {
-        match (self.model().layout_output, change) {
-            (
-                Some(output),
-                change @ (PreferencesChange::SelectLayout(_)
-                | PreferencesChange::SetMainPaneCount(_)
-                | PreferencesChange::SetMainPaneRatio(_)),
-            ) => PreferencesChange::OnOutput {
-                output,
-                change: Box::new(change),
-            },
-            (_, change) => change,
-        }
     }
 
     /// The button that opens the folder of the reader's own layouts: the line under it says why
@@ -565,47 +521,6 @@ impl<P: Profile> LayoutsPageState<P> {
         self.focus_return = edit.select.and_then(|at| self.card_at(at));
     }
 
-    /// Asks the session for the `change` of the control `node`.
-    fn send(&mut self, change: PreferencesChange, node: &NodeId) -> Vec<PageEffect> {
-        self.drafts.track(node, true);
-        let change = self.on_shown_monitor(change);
-        let (asked, node) = (change.clone(), node.clone());
-        vec![self.awaiting.ask(change, move |state, outcome| {
-            state.settle(&asked, &node, outcome)
-        })]
-    }
-
-    /// What an answer of the session does to the control that asked: the line under the gallery
-    /// or the table says why a rejection did not apply; a value the session could not write
-    /// stays in the control, and is the window's to say.
-    fn settle(
-        &mut self,
-        change: &PreferencesChange,
-        node: &NodeId,
-        outcome: Result<(), ChangeFailure>,
-    ) -> Vec<PageEffect> {
-        match outcome {
-            Err(failure) if failure.is_not_saved() => self.unsaved.failed(node, change),
-            answer => {
-                self.unsaved.remove(node);
-                if let Err(failure) = answer {
-                    let gallery = node.is_under(&detail_id(&page_id(&self.content)));
-                    self.refuse(gallery, Some(refused(&failure)));
-                }
-            }
-        }
-        self.finished()
-    }
-
-    /// Sets or clears the line under the gallery (`gallery`) or the table.
-    fn refuse(&mut self, gallery: bool, reason: Option<TextRef>) {
-        if gallery {
-            self.refusals.gallery = reason;
-        } else {
-            self.refusals.table = reason;
-        }
-    }
-
     fn rebuild(&mut self) {
         self.tree = build(
             &self.content,
@@ -635,12 +550,6 @@ fn rows_state<P: Profile>(
         Rc::clone(localizer),
         Box::new(move || snapshot()),
     )
-}
-
-/// What a refused change says under its part of the page.
-fn refused(failure: &ChangeFailure) -> TextRef {
-    TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CHANGE_REFUSED)
-        .arg("reason", TextArg::Data(failure.message().to_owned()))
 }
 
 fn build<P: Profile>(

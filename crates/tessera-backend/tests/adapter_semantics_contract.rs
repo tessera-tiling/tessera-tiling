@@ -47,6 +47,7 @@ fn snapshot(windows: Vec<WindowInfo>) -> Snapshot {
         workspace: WorkspaceId::new(0),
         workspaces: vec![WorkspaceId::new(0)],
         workspace_names: vec![String::new()],
+        workspace_keys: Vec::new(),
         outputs: Vec::new(),
     }
 }

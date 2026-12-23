@@ -35,3 +35,4 @@ unicode-segmentation = "1.13.3"
 [dev-dependencies]
 serde_json.workspace = true
 proptest = "1.9"
+tempfile.workspace = true

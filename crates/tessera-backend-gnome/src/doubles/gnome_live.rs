@@ -72,6 +72,26 @@ plain.present()
 GLib.MainLoop().run()
 "#;
 
+/// `session` with the X11 display and authority of the Shell's own Xwayland where neither it nor this
+/// process names them: its command line names the display and the authority file it was started with.
+fn with_x11_display<'a>(session: &[(&'a str, String)]) -> Vec<(&'a str, String)> {
+    let mut session = session.to_vec();
+    let named = |session: &[(&str, String)], key: &str| {
+        session.iter().any(|(name, _)| *name == key) || std::env::var_os(key).is_some()
+    };
+    if !named(&session, "DISPLAY") || !named(&session, "XAUTHORITY") {
+        let (display, auth) = session_xwayland()
+            .expect("no Xwayland of this user's session is running, so the X11 display is unknown");
+        if !named(&session, "DISPLAY") {
+            session.push(("DISPLAY", display));
+        }
+        if !named(&session, "XAUTHORITY") {
+            session.push(("XAUTHORITY", auth));
+        }
+    }
+    session
+}
+
 /// A client process, killed and reaped on drop.
 pub struct Client(Child);
 
@@ -93,31 +113,26 @@ impl Client {
     /// it names no `DISPLAY` or `XAUTHORITY` (a real session, the GNOME VM) they come from the
     /// running Xwayland of this user.
     pub fn spawn_x11(session: &[(&str, String)], dir: &Path, title: &str) -> Self {
-        let mut session = session.to_vec();
-        let named = |session: &[(&str, String)], key: &str| {
-            session.iter().any(|(name, _)| *name == key) || std::env::var_os(key).is_some()
-        };
-        if !named(&session, "DISPLAY") || !named(&session, "XAUTHORITY") {
-            // A real session hands tests neither: ask the Shell's own Xwayland (its command line
-            // names the display and the authority file it was started with).
-            let (display, auth) = session_xwayland().expect(
-                "no Xwayland of this user's session is running, so the X11 display is unknown",
-            );
-            if !named(&session, "DISPLAY") {
-                session.push(("DISPLAY", display));
-            }
-            if !named(&session, "XAUTHORITY") {
-                session.push(("XAUTHORITY", auth));
-            }
-        }
         Self::run(
-            &session,
+            &with_x11_display(session),
             dir,
             "window.py",
             &window_script(),
             "x11",
             &[title],
         )
+    }
+
+    /// An installed program, with the Shell's XWayland server in reach.
+    pub fn spawn_program(program: &str, args: &[&str]) -> Self {
+        let child = Command::new(program)
+            .args(args)
+            .envs(with_x11_display(&[]))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap_or_else(|error| panic!("{program} does not start: {error}"));
+        Self(child)
     }
 
     /// A GTK4 Wayland main window, a modal dialog transient for it, and a non-modal transient window.

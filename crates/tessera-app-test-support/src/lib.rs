@@ -16,7 +16,7 @@ pub mod test_env;
 pub mod wall_clock;
 
 pub use context_profiles::FakeContextProfiles;
-pub use custom_layouts::FakeCustomLayouts;
+pub use custom_layouts::{FakeCustomLayouts, LayoutAnswers};
 pub use mcp_listener::FakeMcpListener;
 pub use network_source::FakeNetworkSource;
 pub use pretty_assertions::{assert_eq, assert_ne};

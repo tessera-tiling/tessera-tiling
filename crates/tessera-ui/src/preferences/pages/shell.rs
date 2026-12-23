@@ -171,6 +171,10 @@ pub struct ShellOptions<'a> {
     /// The session could not read the windows of any other app: the organization line becomes
     /// a warning and its hint follows it.
     pub unreadable: bool,
+    /// The permission Tessera needs is missing: the header says that organization is paused and
+    /// its switch is off, with the reason. The page can stay listed after the grant, so
+    /// [`permission`](Self::permission) does not say this.
+    pub permission_missing: bool,
     /// The Settings pane the unreadable-windows hint names.
     pub permission_pane: super::permission::PermissionPane,
     /// Optional per-section badges rendered as [`Look::NavBadge`] on sidebar [`NodeKind::NavItem`]s.
@@ -190,6 +194,7 @@ impl Default for ShellOptions<'_> {
             permission: None,
             search: None,
             unreadable: false,
+            permission_missing: false,
             permission_pane: super::permission::PermissionPane::Accessibility,
             badges: BTreeMap::new(),
             permission_badge: None,
@@ -305,6 +310,12 @@ pub fn shell_with(
     } else {
         shown.message_id()
     };
+    // Without the permission nothing else in the header is true: no session reads a window.
+    let missing = options.permission_missing;
+    let unreadable = options.unreadable && !missing;
+    let reason = missing
+        .then(|| TextRef::new(tessera_i18n::ids::UI_HEADER_TILING_SWITCH_PERMISSION))
+        .or_else(|| options.integration_reason.map(TextRef::new));
     let header_node = node(&header, NodeKind::Header, title_id)
         .with_layout(LayoutSpec {
             text_align: options.title_align,
@@ -316,6 +327,12 @@ pub fn shell_with(
         .with_children(
             tiling
                 .map(|tiling| {
+                    let mut switch = node(
+                        &header.keyed("row", ControlId::Tiling.id()),
+                        NodeKind::Switch,
+                        tessera_i18n::ids::UI_HEADER_TILING_SWITCH,
+                    );
+                    switch.accessible_name = reason.clone();
                     [
                         if options.integration_reason.is_some() {
                             node(
@@ -324,30 +341,24 @@ pub fn shell_with(
                                 tessera_i18n::ids::UI_INTEGRATION_PAUSED,
                             )
                         } else {
-                            organization_line(&header, tiling, options.unreadable)
+                            organization_line(&header, tiling, unreadable, missing)
                         },
-                        node(
-                            &header.keyed("row", ControlId::Tiling.id()),
-                            NodeKind::Switch,
-                            tessera_i18n::ids::UI_HEADER_TILING_SWITCH,
-                        )
-                        .with_enabled(options.integration_reason.is_none())
-                        .with_disabled_reason(options.integration_reason.map(TextRef::new))
-                        .with_state(NodeState::Checked(
-                            tiling && options.integration_reason.is_none(),
-                        ))
-                        .with_anchor(ControlId::Tiling.id())
-                        .with_layout(LayoutSpec {
-                            text_align: options.switch_align,
-                            text_align_compact: options.switch_align,
-                            ..LayoutSpec::of(NodeKind::Switch)
-                        }),
+                        switch
+                            .with_state(NodeState::Checked(tiling && reason.is_none()))
+                            .with_enabled(reason.is_none())
+                            .with_disabled_reason(reason)
+                            .with_anchor(ControlId::Tiling.id())
+                            .with_layout(LayoutSpec {
+                                text_align: options.switch_align,
+                                text_align_compact: options.switch_align,
+                                ..LayoutSpec::of(NodeKind::Switch)
+                            }),
                     ]
                 })
                 .into_iter()
                 .flatten(),
         )
-        .with_children((tiling.is_some() && options.unreadable).then(|| {
+        .with_children((tiling.is_some() && unreadable).then(|| {
             node(
                 &header.child("organization-hint"),
                 NodeKind::Note,
@@ -469,8 +480,8 @@ pub fn shell_with(
         });
 
     let content = window.child("content");
-    let paused_banner =
-        (tiling == Some(false) && options.integration_reason.is_none()).then(|| {
+    let paused_banner = (tiling == Some(false) && !missing && options.integration_reason.is_none())
+        .then(|| {
             let mut banner = super::notices::banner(
                 &content,
                 "paused",
@@ -567,9 +578,9 @@ pub fn shell_with(
     Tree::new(root).expect("the shell ids are unique and nested")
 }
 
-/// The line beside the organization switch: on or off, or the warning while the windows of
-/// other apps cannot be read.
-fn organization_line(header: &NodeId, tiling: bool, unreadable: bool) -> TreeNode {
+/// The line beside the organization switch: on or off, paused while the permission is `missing`,
+/// or the warning while the windows of other apps cannot be read.
+fn organization_line(header: &NodeId, tiling: bool, unreadable: bool, missing: bool) -> TreeNode {
     let id = header.child("organization");
     // The compact bar keeps the switch alone.
     let hidden = LayoutSpec {
@@ -588,7 +599,9 @@ fn organization_line(header: &NodeId, tiling: bool, unreadable: bool) -> TreeNod
     node(
         &id,
         NodeKind::Info,
-        if tiling {
+        if missing {
+            tessera_i18n::ids::UI_HEADER_TILING_PAUSED
+        } else if tiling {
             tessera_i18n::ids::UI_HEADER_TILING_ON
         } else {
             tessera_i18n::ids::UI_HEADER_TILING_OFF

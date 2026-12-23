@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What this machine recorded at its last export or import, and the edits made since.
+use super::*;
+
+/// What this machine recorded at its last export or import.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub(super) struct Base {
+    /// The generation seen of each machine, this one included.
+    pub(super) seen: Clock,
+    /// The generation of the last snapshot of each machine that this one imported itself.
+    /// `None` in a base written before this field.
+    #[serde(default)]
+    pub(super) read: Option<Clock>,
+    pub(super) files: Files,
+    /// Empty in a base written before this field.
+    #[serde(default)]
+    pub(super) edits: Edits,
+    /// The edits of the last snapshot exported and of the last one imported.
+    #[serde(default)]
+    pub(super) exported: Edits,
+    #[serde(default)]
+    pub(super) imported: Edits,
+    /// What was published before a version that writes edits, here or on a machine imported
+    /// since: an entry without edits may hold an edit up to it.
+    #[serde(default)]
+    pub(super) before_update: Clock,
+    #[serde(default)]
+    pub(super) computers: BTreeMap<String, SyncComputer>,
+    /// The configuration file was missing: its settings were not removed by the user, and
+    /// come back from `files`.
+    #[serde(default)]
+    pub(super) lost: bool,
+    #[serde(skip)]
+    pub(super) published: bool,
+}
+
+impl Base {
+    /// Records `local`: each entry that differs from the recorded one is an edit of
+    /// `machine`. Returns the edited entries with the edits they included before. A file that
+    /// could not be read keeps its recorded text and edits. A key `config` pins is neither
+    /// edited nor removed: it has no edits.
+    pub(super) fn commit(
+        &mut self,
+        machine: &str,
+        local: &LocalFiles,
+        path: &Path,
+        config: &AppConfig,
+    ) -> Result<Edits, SyncError> {
+        let generation = next_generation(self.seen.values().copied());
+        let files = local.known(&self.files);
+        let now = entries(&files, path)?;
+        let before = if self.files.is_empty() {
+            let mut defaults = shared_keys(path, &AppConfig::default())?;
+            defaults.retain(|name, _| now.contains_key(name));
+            defaults
+        } else {
+            entries(&self.files, path)?
+        };
+        let mut edited = Edits::new();
+        for key in before
+            .keys()
+            .chain(now.keys().filter(|key| !before.contains_key(*key)))
+        {
+            if before.get(key) == now.get(key) || !is_followed(key, config) {
+                continue;
+            }
+            let edits = self.edits.entry(key.clone()).or_default();
+            edited.insert(key.clone(), edits.clone());
+            edits.insert(machine.to_owned(), generation);
+        }
+        self.edits.retain(|key, _| is_followed(key, config));
+        self.files = files;
+        Ok(edited)
+    }
+}

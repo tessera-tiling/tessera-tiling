@@ -29,6 +29,8 @@ mod gnome_preferences_degraded_live;
 mod gnome_shell_death_live;
 #[path = "smoke_gnome/gnome_signal_trace_live.rs"]
 mod gnome_signal_trace_live;
+#[path = "smoke_gnome/gnome_size_steps_live.rs"]
+mod gnome_size_steps_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_gnome/gnome_surfaces_live.rs"]
 mod gnome_surfaces_live;

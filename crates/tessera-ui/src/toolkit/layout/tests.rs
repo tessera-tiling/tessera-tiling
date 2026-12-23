@@ -2042,6 +2042,8 @@ fn the_solver_reads_the_hints_and_keeps_every_reference_frame() {
                         bar: layout.bar,
                         keeps_widest: layout.keeps_widest,
                         header: layout.header,
+                        one_line: layout.lines == Some(NonZeroU8::MIN),
+                        shared_extent: layout.shared_extent,
                     },
                     "{}",
                     node.id

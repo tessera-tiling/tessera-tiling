@@ -16,8 +16,10 @@ fn every_icon_of_a_bundle_is_written_under_its_name() {
 }
 
 #[test]
-fn the_registered_icons_get_a_directory_only_once_registered() {
+fn the_registered_icons_get_a_directory_while_the_process_runs() {
     tessera_ui::extension::register_icons(FAKE_ICONS).expect("the icons register once");
     let dir = registered_icon_dir().expect("a directory for the registered icons");
     assert!(dir.join(APPS).join(format!("{FAKE_ICON}.svg")).is_file());
+    tessera_core::process_folders::remove_own();
+    assert!(!dir.exists(), "the directory goes as the process ends");
 }

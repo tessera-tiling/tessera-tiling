@@ -87,12 +87,12 @@ fn secondary_windows_stack_inside_extreme_narrow_column_without_underflow() {
 fn explicit_ratio_and_resize_commands_clamp_at_extremes() {
     let mut state = state_with_windows(2);
     apply_command(&mut state, Command::SetMainPaneRatio(0.0)).expect("set ratio");
-    assert_eq!(state.shared_layout().options.main_pane_ratio, MIN_RATIO);
+    assert_eq!(state.effective(None).options.main_pane_ratio, MIN_RATIO);
     apply_command(&mut state, Command::ShrinkMain).expect("shrink at lower bound");
-    assert_eq!(state.shared_layout().options.main_pane_ratio, MIN_RATIO);
+    assert_eq!(state.effective(None).options.main_pane_ratio, MIN_RATIO);
 
     apply_command(&mut state, Command::SetMainPaneRatio(1.0)).expect("set ratio");
-    assert_eq!(state.shared_layout().options.main_pane_ratio, MAX_RATIO);
+    assert_eq!(state.effective(None).options.main_pane_ratio, MAX_RATIO);
     apply_command(&mut state, Command::ExpandMain).expect("expand at upper bound");
-    assert_eq!(state.shared_layout().options.main_pane_ratio, MAX_RATIO);
+    assert_eq!(state.effective(None).options.main_pane_ratio, MAX_RATIO);
 }

@@ -201,32 +201,34 @@ fn a_tray_page_reaches_the_window_that_is_open() {
     assert_eq!(ran.take(), [page_action]);
 
     let runtime = dir.path().to_path_buf();
-    let (subscribed, ready) = std::sync::mpsc::channel();
+    let (tell, told) = std::sync::mpsc::channel();
+    let (shown, asked) = std::sync::mpsc::channel();
     let window = std::thread::spawn(move || {
         let mut session = connect_preferences_session(&runtime).expect("connects");
         session.subscribe().expect("subscribes");
-        subscribed.send(()).expect("the test listens");
-        for _ in 0..500 {
-            let heard = session.poll().expect("the link holds");
-            if !heard.is_empty() {
-                return heard;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        Vec::new()
+        tell.send(Vec::new()).expect("the test listens");
+        asked.recv().expect("the page was asked");
+        // The answer to a request comes after everything that was pushed before it.
+        session.subscribe().expect("subscribes again");
+        tell.send(session.poll().expect("the link holds"))
+            .expect("the test listens");
     });
-    while ready.try_recv().is_err() {
-        assert!(
-            !window.is_finished(),
-            "the window ended before it subscribed"
-        );
+    let next_from_the_window = || loop {
         port.run_preferences(&service);
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
-    show_page(&port, &application, SectionId::Shortcuts);
+        match told.recv_timeout(std::time::Duration::from_millis(2)) {
+            Ok(heard) => break heard,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(error) => panic!("the window ended: {error}"),
+        }
+    };
+    assert!(next_from_the_window().is_empty(), "it subscribed");
+    show_page(&port, &application, SectionId::Layouts);
+    shown.send(()).expect("the window listens");
     assert_eq!(
-        window.join().expect("the window thread"),
-        [Push::Activate(Some(SectionId::Shortcuts))]
+        next_from_the_window(),
+        [SectionId::Shortcuts, SectionId::Layouts].map(|page| Push::Activate(Some(page))),
+        "the page asked while it started, then the one asked now"
     );
+    window.join().expect("the window thread");
     assert!(ran.take().is_empty(), "the daemon opens nothing itself");
 }

@@ -1743,6 +1743,14 @@
       },
       "type": "array"
     },
+    "tessera-desktops": {
+      "additionalProperties": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "description": "Map of desktop identifiers to workspace numbers, written by Tessera on Windows. It belongs to this computer and is never synced.",
+      "type": "object"
+    },
     "tessera-layout-suggestions": {
       "additionalProperties": {
         "description": "Output classes whose layout suggestion was dismissed for this output",
@@ -1771,6 +1779,16 @@
           {
             "additionalProperties": true,
             "properties": {
+              "bsp-flipped": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "type": "array"
+                },
+                "description": "In the entry `*`: which BSP splits are flipped, keyed like `bsp-splits`",
+                "type": "object"
+              },
               "bsp-splits": {
                 "additionalProperties": {
                   "items": {
@@ -1819,6 +1837,16 @@
           {
             "additionalProperties": true,
             "properties": {
+              "bsp-flipped": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "type": "array"
+                },
+                "description": "Which BSP splits are flipped, per output connector name, one flag for each split in the order of `bsp-splits`",
+                "type": "object"
+              },
               "bsp-splits": {
                 "additionalProperties": {
                   "items": {
