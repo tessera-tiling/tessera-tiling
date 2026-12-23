@@ -88,7 +88,8 @@ pub(super) struct Check {
     reader: Option<ReleaseReader>,
     pending: Option<mpsc::Receiver<Reply>>,
     manual: bool,
-    next: Option<Instant>,
+    day_end: Option<Instant>,
+    retry: Option<Instant>,
     answer: Option<(bool, Instant)>,
 }
 
@@ -121,7 +122,8 @@ impl Check {
             reader,
             pending: None,
             manual: false,
-            next: None,
+            day_end: None,
+            retry: None,
             answer: None,
         }
     }
@@ -134,12 +136,18 @@ impl Check {
         }
     }
     fn due(&self, wall: u64, now: Instant) -> bool {
-        if let Some(next) = self.next {
-            return now >= next;
+        if self.retry.is_some_and(|retry| now < retry) {
+            return false;
         }
-        self.memory
-            .checked_at
-            .is_none_or(|last| last > wall || wall - last >= DAY.as_secs())
+        // Wall time includes sleep. The session deadline bounds a backward jump.
+        self.day_end.is_some_and(|end| now >= end)
+            || self.memory.checked_at.is_none_or(|last| {
+                if last > wall {
+                    self.day_end.is_none()
+                } else {
+                    wall - last >= DAY.as_secs()
+                }
+            })
     }
     fn start_read(&mut self, enabled: bool, manual: bool, now: Instant, wall: u64) -> bool {
         if self.pending.is_some() {
@@ -179,7 +187,8 @@ impl Check {
         let mut success = false;
         if let Some((status, body)) = reply {
             self.memory.checked_at = Some(wall);
-            self.next = Some(now + DAY);
+            self.day_end = Some(now + DAY);
+            self.retry = None;
             if status == 200
                 && let Some(version) = parse(crate::VERSION).and_then(|v| select(&v, &body))
             {
@@ -191,7 +200,7 @@ impl Check {
             }
             self.persist();
         } else {
-            self.next = Some(self.next.unwrap_or(now).max(now + HOUR));
+            self.retry = Some(now + HOUR);
         }
         if manual {
             self.answer = Some((success, now + HOUR));

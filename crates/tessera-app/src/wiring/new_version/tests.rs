@@ -156,3 +156,22 @@ fn notice_opens_only_the_checked_release() {
     assert!(open_notes("1..2", &Browser).is_err());
     open_notes("2.0.0-alpha.10", &Browser).unwrap();
 }
+
+#[test]
+fn daily_answer_counts_sleep_and_bounds_clock_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("check.json");
+    let mut state = Check::new(None, Some(file.clone()));
+    let now = Instant::now();
+    let wall = DAY.as_secs();
+    state.complete(Some((403, vec![])), false, now, wall);
+    assert!(!state.due(wall - 1, now + HOUR));
+    assert!(state.due(wall - 1, now + DAY));
+    assert!(!state.due(wall + DAY.as_secs() - 1, now + HOUR * 8));
+    assert!(state.due(wall + 25 * HOUR.as_secs(), now + HOUR * 8));
+    assert!(state.due(u64::MAX, now));
+    let restarted = Check::new(None, Some(file));
+    assert!(!restarted.due(wall + 1, now));
+    assert!(restarted.due(wall + DAY.as_secs(), now));
+    assert!(restarted.due(wall - 1, now));
+}
