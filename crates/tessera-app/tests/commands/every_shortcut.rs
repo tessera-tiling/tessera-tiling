@@ -435,7 +435,14 @@ fn every_action_from_menu_and_command(
                 continue;
             }
         }
-        let (actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
+        let (mut actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
+        if let TrayAction::SelectLayout(layout) = &entry {
+            // The menu picks as the page does: the file also names the layout of new workspaces.
+            let line = format!("active-layout: {}\n", layout.key());
+            let saved = String::from_utf8(actual.3).unwrap();
+            assert!(saved.contains(&line), "tray {entry:?}: {saved}");
+            actual.3 = saved.replace(&line, "").into_bytes();
+        }
         let reply = reply.unwrap_or_else(|e| panic!("tray {entry:?}: {e}"));
         if let Some(id) = key {
             if !same(id, actual, by_key(id)) {
