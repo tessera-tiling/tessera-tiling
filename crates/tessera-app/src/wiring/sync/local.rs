@@ -12,7 +12,7 @@ pub(super) struct LocalFiles {
     texts: Files,
     /// Where each file or folder (`layouts/`) is that is there and could not be read.
     unread: BTreeMap<String, PathBuf>,
-    /// The folders that were lost, by prefix.
+    /// The folders that were lost with files in them, by prefix.
     missing: Vec<(&'static str, PathBuf)>,
     /// Where each file would be whose name another file has.
     displaced: BTreeMap<String, PathBuf>,
@@ -142,6 +142,7 @@ impl App {
             ..LocalFiles::default()
         };
         for (prefix, dir) in self.synced_folders() {
+            let recorded = || base.files.keys().filter(|name| name.starts_with(prefix));
             let Some(dir) = dir else {
                 files.unread.insert(prefix.to_owned(), prefix.into());
                 continue;
@@ -150,7 +151,9 @@ impl App {
             let entries = match listed {
                 Ok(entries) => entries,
                 Err(error) if is_gone(&dir, &error) => {
-                    files.missing.push((prefix, dir));
+                    if base.restoring.contains(prefix) || recorded().next().is_some() {
+                        files.missing.push((prefix, dir));
+                    }
                     continue;
                 }
                 Err(_) => {
@@ -171,10 +174,8 @@ impl App {
             // A file whose name got other letter case is still there under the recorded name,
             // unless the new name is synced too: then it was renamed.
             let listed: Vec<String> = files.texts.keys().map(|name| name.to_lowercase()).collect();
-            for name in base.files.keys() {
-                let Some(path) = name.strip_prefix(prefix).map(|stem| dir.join(stem)) else {
-                    continue;
-                };
+            for name in recorded() {
+                let path = dir.join(&name[prefix.len()..]);
                 if !base.displaced.contains(name)
                     && !listed.contains(&name.to_lowercase())
                     && files.unread(name).is_none()
@@ -184,14 +185,12 @@ impl App {
                     files.texts.insert(name.clone(), text);
                 }
             }
-            let recorded: Vec<&str> = base
-                .files
-                .keys()
+            let placed: Vec<_> = recorded()
                 .filter(|name| !base.displaced.contains(*name))
-                .filter_map(|name| name.strip_prefix(prefix))
+                .map(|name| dir.join(&name[prefix.len()..]))
                 .collect();
             if base.restoring.contains(prefix)
-                || recorded.len() > 1 && !recorded.iter().any(|stem| is_there(&dir.join(stem)))
+                || placed.len() > 1 && !placed.iter().any(|path| is_there(path))
             {
                 files.missing.push((prefix, dir));
             }
