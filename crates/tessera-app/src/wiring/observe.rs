@@ -408,6 +408,7 @@ impl App {
                 &new_topology_key,
                 active_profile,
             );
+            let visible = self.state.effective(None);
             if let Some(profile) = &mut restored {
                 let changed_memory = self.state.policy.layout_memory != profile.layout_memory;
                 let per_workspace =
@@ -459,7 +460,14 @@ impl App {
                     if entry.is_none() && slot != active {
                         continue;
                     }
-                    let mut options = entry.map(|entry| entry.user().options).unwrap_or_default();
+                    let mut options = if let Some(entry) = entry {
+                        entry.user().options
+                    } else {
+                        // Changing memory can leave this workspace without a saved layout.
+                        self.state
+                            .store_layout(workspace, slot.output, visible.clone());
+                        visible.user().options
+                    };
                     options.main_pane_ratio = tessera_core::commands::clamp_main_ratio(ratio);
                     self.apply(Command::RestoreSlotOptions {
                         workspace,
