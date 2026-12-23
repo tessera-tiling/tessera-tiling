@@ -350,6 +350,23 @@ fn every_action_by_key(
     faults.check(&["key"], platform, enabled);
 }
 
+type Observed = (String, Vec<String>, Vec<String>, Vec<u8>);
+
+/// The actions whose card repeats a state that the other routes answer or show themselves. The
+/// menu announces a picked layout in its reply.
+const CARD_ONLY_BY_KEY: &[&str] = &[
+    "assign-scratchpad",
+    "decrease-window-max-count",
+    "disable-tiling",
+    "enable-tiling",
+    "increase-window-max-count",
+    "select-tall-layout",
+    "select-wide-layout",
+    "toggle-new-windows-to-main",
+    "toggle-presentation-mode",
+    "toggle-tiling",
+];
+
 #[rstest]
 fn every_action_from_menu_and_command(
     #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
@@ -369,6 +386,16 @@ fn every_action_from_menu_and_command(
         let notices = press(&mut fx, id);
         routes::observed(&mut fx, notices)
     };
+    // The card with the new state is for a key: a command answers, and the menu shows the state.
+    let same = |id: &str, actual: Observed, mut expected: Observed| {
+        if actual.1.is_empty() && CARD_ONLY_BY_KEY.contains(&id) {
+            expected.1.clear();
+        }
+        if actual != expected {
+            eprintln!("{id}:\n  found {actual:?}\n  by key {expected:?}");
+        }
+        actual == expected
+    };
     let ids = tessera_core::actions::action_ids();
     assert!(!ids.is_empty());
     for id in ids {
@@ -379,7 +406,7 @@ fn every_action_from_menu_and_command(
             // The command line gets its result without the shortcut card.
             expected.1.clear();
         }
-        if actual != expected || (answer.is_err() && !has_no_target(&id)) {
+        if !same(&id, actual, expected) || (answer.is_err() && !has_no_target(&id)) {
             faults.record("do", &id);
         }
     }
@@ -429,15 +456,17 @@ fn every_action_from_menu_and_command(
                 continue;
             }
         }
-        let (actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
+        let (mut actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
+        if let TrayAction::SelectLayout(layout) = &entry {
+            // The menu picks as the page does: the file also names the layout of new workspaces.
+            let line = format!("active-layout: {}\n", layout.key());
+            let saved = String::from_utf8(actual.3).unwrap();
+            assert!(saved.contains(&line), "tray {entry:?}: {saved}");
+            actual.3 = saved.replace(&line, "").into_bytes();
+        }
         let reply = reply.unwrap_or_else(|e| panic!("tray {entry:?}: {e}"));
         if let Some(id) = key {
-            let mut expected = by_key(id);
-            if matches!(entry, TrayAction::ToggleTiling) {
-                // This tray item displays the state directly, as checked above.
-                expected.1.clear();
-            }
-            if actual != expected {
+            if !same(id, actual, by_key(id)) {
                 faults.record("tray", id);
             }
         } else {
@@ -448,6 +477,8 @@ fn every_action_from_menu_and_command(
                 | (TrayAction::ResetLayouts, Reply::ConfirmResetLayouts) => true,
                 (TrayAction::CopyReport, Reply::CopyReport(text)) => !text.is_empty(),
                 (TrayAction::OpenPage(a), Reply::OpenPage(b)) => a == b,
+                // The desk has no profile, so the automatic choice is already in force.
+                (TrayAction::UseProfile(None), Reply::Applied) => true,
                 _ => false,
             };
             assert!(correct, "tray {entry:?}: {reply:?}");
