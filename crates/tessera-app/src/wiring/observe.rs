@@ -359,11 +359,41 @@ impl App {
         self.frames
             .drop_unconnected_outputs(&self.state.ordered_outputs());
         self.state.sync_bsp_trees();
+        if !self.observed_once {
+            self.adopt_topology_profile(&new_topology_key);
+            if let Some(profile) = self.topology_profiles.get(&new_topology_key) {
+                let scope = self.monitor_scope(profile);
+                self.state.update_policy(|policy| policy.scope = scope);
+            }
+        }
         self.observe_monitors(&snapshot, new_topology_key)?;
         self.refresh_layout_suggestions();
         self.observed_once = true;
 
         Ok(())
+    }
+
+    fn monitor_scope(
+        &self,
+        profile: &tessera_core::model::TopologyProfile,
+    ) -> tessera_core::TilingScope {
+        use tessera_core::TilingScope;
+        let Some(key) = &profile.scoped_output else {
+            return TilingScope::AllOutputs;
+        };
+        let name = key.as_str();
+        if let Some(output) = self.output_of_key(name) {
+            return TilingScope::Output(output);
+        }
+        let mut matches = self
+            .translator
+            .output_keys()
+            .iter()
+            .filter(|(_, key)| key.names.iter().any(|alias| alias == name));
+        match (matches.next(), matches.next()) {
+            (Some((&output, _)), None) => TilingScope::Output(output),
+            _ => TilingScope::AllOutputs,
+        }
     }
 
     pub(super) fn apply_topology(
@@ -375,10 +405,13 @@ impl App {
             && prev_key != new_topology_key
         {
             // The values of the user: a context profile sets its own again on every set of monitors.
-            let active_profile = tessera_core::model::TopologyProfile::capture(
+            let mut active_profile = tessera_core::model::TopologyProfile::capture(
                 &self.state,
                 self.store.profile_base().window_margin_size,
             );
+            if let tessera_core::TilingScope::Output(id) = self.state.policy.scope {
+                active_profile.scoped_output = self.translator.previous_output_key(&prev_key, id);
+            }
             self.adopt_topology_profile(&new_topology_key);
             let mut restored = self.topology_profiles.on_outputs_changed(
                 &prev_key,
@@ -393,9 +426,10 @@ impl App {
                     self.store
                         .edit_prefs(|prefs| prefs.per_workspace_layouts = per_workspace)?;
                 }
+                let scope = self.monitor_scope(profile);
                 self.state.update_policy(|policy| {
                     policy.layout_memory = profile.layout_memory;
-                    policy.scope = profile.scope;
+                    policy.scope = scope;
                 });
                 if changed_memory && per_workspace {
                     // A start with global memory left the saved workspace slots on disk.
@@ -477,9 +511,10 @@ impl App {
                 tessera_core::LayoutMemory::Global => "global",
                 tessera_core::LayoutMemory::PerWorkspace => "per-workspace",
             };
-            let scope = match profile.scope {
-                tessera_core::TilingScope::AllOutputs => "all-outputs",
-                tessera_core::TilingScope::Output(_) => "output",
+            let scope = if profile.scoped_output.is_some() {
+                "output"
+            } else {
+                "all-outputs"
             };
             let mut fields = std::collections::BTreeMap::from([
                 (
@@ -495,6 +530,12 @@ impl App {
                     tessera_config::RawValue::String(scope.to_owned()),
                 ),
             ]);
+            if let Some(output) = &profile.scoped_output {
+                fields.insert(
+                    "scope-output".to_owned(),
+                    tessera_config::RawValue::String(output.as_str().to_owned()),
+                );
+            }
             if let Some(ratio) = profile.main_pane_ratio {
                 let ratio = tessera_config::RawValue::Float(ratio);
                 fields.insert("main-pane-ratio".to_owned(), ratio);

@@ -44,7 +44,8 @@ pub struct TopologyProfile {
     /// Shared layout slots of the other workspaces, keyed by their current numbers.
     pub workspace_ratios: BTreeMap<WorkspaceId, f64>,
     pub gap: u32,
-    pub scope: TilingScope,
+    /// Storage key of the only tiled output, or all outputs when absent.
+    pub scoped_output: Option<OutputKey>,
 }
 
 impl TopologyProfile {
@@ -70,7 +71,10 @@ impl TopologyProfile {
             main_pane_ratio: Some(session.effective(None).user().options.main_pane_ratio),
             workspace_ratios,
             gap,
-            scope: session.policy.scope,
+            scoped_output: match session.policy.scope {
+                TilingScope::AllOutputs => None,
+                TilingScope::Output(id) => session.output(id).map(|output| output.key.clone()),
+            },
         }
     }
 }
@@ -219,7 +223,7 @@ mod tests {
             workspace_ratios: BTreeMap::new(),
             main_pane_ratio: Some(0.5),
             gap,
-            scope: TilingScope::AllOutputs,
+            scoped_output: None,
         };
         let set =
             |keys: &[&str]| TopologyKey::from_outputs(keys.iter().copied().map(OutputKey::new));
@@ -270,7 +274,7 @@ mod tests {
             workspace_ratios: BTreeMap::new(),
             main_pane_ratio: Some(0.55),
             gap: 8,
-            scope: TilingScope::AllOutputs,
+            scoped_output: None,
         };
         let docked_profile = TopologyProfile {
             layout_memory: LayoutMemory::Global,
@@ -278,7 +282,7 @@ mod tests {
             workspace_ratios: BTreeMap::new(),
             main_pane_ratio: Some(0.65),
             gap: 16,
-            scope: TilingScope::AllOutputs,
+            scoped_output: None,
         };
 
         store.save(docked.clone(), docked_profile.clone());
@@ -296,7 +300,7 @@ mod tests {
             workspace_ratios: BTreeMap::new(),
             main_pane_ratio: Some(0.7),
             gap: 8,
-            scope: TilingScope::AllOutputs,
+            scoped_output: None,
         };
         // Workspace 0 was removed: 1 and 2 are 0 and 1 now.
         let moved =

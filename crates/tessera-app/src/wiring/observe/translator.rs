@@ -145,6 +145,18 @@ impl ObservationTranslator {
         Some((self.renamed_set.as_ref()?, &self.set.as_ref()?.1))
     }
 
+    /// A scoped output can already be disconnected when the earlier set is saved.
+    pub(in crate::wiring) fn previous_output_key(
+        &self,
+        set: &TopologyKey,
+        output: OutputId,
+    ) -> Option<OutputKey> {
+        set.0
+            .iter()
+            .find(|key| self.seats.get(key.as_str()) == Some(&output))
+            .cloned()
+    }
+
     /// What names the monitor on `output` on every system and port, as far as that is known:
     /// equal monitors have the same name here.
     pub(in crate::wiring) fn monitor_identity(&self, output: OutputId) -> Option<String> {
