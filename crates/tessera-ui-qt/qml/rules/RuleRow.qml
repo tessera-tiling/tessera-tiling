@@ -86,7 +86,7 @@ Item {
             if (!dragged || dragged === line || dragged.group !== line.group
                 || !dragged.earlier || !dragged.later)
                 return;
-            line.controller.moveOrderTo(dragged.index, line.index);
+            line.controller.dropOnto(dragged.nodeId, line.nodeId);
         }
     }
 

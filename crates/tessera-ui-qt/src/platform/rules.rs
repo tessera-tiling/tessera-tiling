@@ -76,10 +76,6 @@ mod qobject {
         #[qinvokable]
         #[cxx_name = "moveOrderDown"]
         fn move_order_down(self: Pin<&mut RulesController>, earlier: &QString, later: &QString);
-        /// The reader dropped an area rule at `from` onto the place `to`.
-        #[qinvokable]
-        #[cxx_name = "moveOrderTo"]
-        fn move_order_to(self: Pin<&mut RulesController>, from: i32, to: i32);
         /// The row `id` of an area rule was dragged and dropped on the row `onto`: its rule takes
         /// the place of the other.
         #[qinvokable]
@@ -188,15 +184,6 @@ impl qobject::RulesController {
 
     fn move_order_down(self: Pin<&mut Self>, earlier: &QString, later: &QString) {
         self.move_order(earlier, later, OrderArrow::Down);
-    }
-
-    fn move_order_to(self: Pin<&mut Self>, from: i32, to: i32) {
-        let (Ok(from), Ok(to)) = (usize::try_from(from), usize::try_from(to)) else {
-            return;
-        };
-        let Some(app) = bridge::app() else { return };
-        app.post(WindowInput::MoveItem { from, to });
-        self.render();
     }
 
     fn drop_onto(self: Pin<&mut Self>, id: &QString, onto: &QString) {

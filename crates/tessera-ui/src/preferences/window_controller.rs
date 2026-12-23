@@ -90,21 +90,15 @@ pub enum WindowInput {
     Open {
         page: Option<String>,
     },
-    /// The reader dropped the item at place `from` of the shown page's reorderable list onto
-    /// place `to`.
-    MoveItem {
-        from: usize,
-        to: usize,
-    },
     /// The reader pressed Alt and `arrow` on the node `node` of the Layouts page: a cycle row
-    /// or the card of the layout shown. The controller turns it into a [`Self::MoveItem`].
+    /// or the card of the layout shown.
     Reorder {
         node: NodeId,
         arrow: OrderArrow,
     },
-    /// The reader dropped the cycle row `node` onto the row `onto` of the Layouts page: the
-    /// dragged layout takes the place of the other. The controller turns it into a
-    /// [`Self::MoveItem`].
+    /// The reader dropped the row `node` of a reorderable list onto its row `onto`: what the
+    /// dragged row shows takes the place of the other. Rows are named and never counted, because
+    /// one rule can have several rows.
     Drop {
         node: NodeId,
         onto: NodeId,
