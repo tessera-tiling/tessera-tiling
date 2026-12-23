@@ -80,6 +80,13 @@ impl App {
         // The policy must precede the selection: its `SelectLayout(first)`
         // writes the per-layout options memory, which `LayoutMemory` selects.
         self.sync_layout_memory()?;
+        // The first observation can leave the initial workspace before apply_config
+        // selects the layout. Give that workspace the saved fallback, too.
+        if self.state.policy.layout_memory == LayoutMemory::PerWorkspace
+            && let Some(layout) = self.store.config.active_layout()
+        {
+            self.state.slot_mut(None).pick(layout);
+        }
         self.observe_backend()?;
         let can_tile = self.missing_tiling_operations().is_empty();
         apply_config(&mut self.state, &self.store.config, can_tile)?;

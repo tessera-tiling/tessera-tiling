@@ -43,12 +43,21 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetPerWorkspaceLayouts(val) => {
-            session
-                .store
-                .update_prefs(|p| p.per_workspace_layouts = val)?;
+            // Capture the shared choice before the reducer switches to workspace slots.
+            let shared = (val
+                && session.state.policy.layout_memory == tessera_core::LayoutMemory::Global)
+                .then(|| session.state.effective(None).layout());
+            session.store.update_prefs(|prefs| {
+                prefs.per_workspace_layouts = val;
+                if let Some(layout) = shared {
+                    layout.key().clone_into(&mut prefs.active_layout);
+                }
+            })?;
             session.sync_layout_memory()?;
-            // Turned off, the layout on screen is the one of every area from here on.
-            session.persist_workspace_layouts();
+            // Enabling already saves the live workspace in sync_layout_memory.
+            if !val {
+                session.persist_workspace_layouts();
+            }
             Ok(None)
         }
         // A one-shot recovery, the window's equivalent of the tray's "Restore layouts from
