@@ -186,6 +186,72 @@ fn escape_closes_the_editor_and_it_opens_again() {
     });
 }
 
+/// "New rule" pressed right after Cancel opens a new form: the closing of the old editor is not
+/// told to the page afterwards, where it would close the new one.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_press_of_new_rule_right_after_cancel_opens_a_new_form() {
+    crate::support::synced(|| {
+        for (style, look) in looks() {
+            let (open, _page) = open(style, look, false, None);
+            let (new, form) = open_editor(&open.window);
+            application_field(&form).set_text("Thunderbird");
+
+            button_of(&form, &en("ui-rule-editor-cancel")).emit_clicked();
+            new.emit_clicked();
+            settle();
+
+            assert_new_form(&open.window, style);
+        }
+    });
+}
+
+/// The same after the close button of the dialog: what the reader does next reaches the page after
+/// the close, however long the main loop has no idle time.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_press_of_new_rule_right_after_the_dialogs_own_close_opens_a_new_form() {
+    if !crate::support::test_env::require_profile(
+        "a_press_of_new_rule_right_after_the_dialogs_own_close_opens_a_new_form",
+        crate::support::test_env::WM_PROFILES,
+    ) {
+        return;
+    }
+    crate::support::synced(|| {
+        for (style, look) in looks() {
+            let (open, _page) = open(style, look, false, None);
+            let (new, form) = open_editor(&open.window);
+            application_field(&form).set_text("Thunderbird");
+
+            if style == "adwaita" {
+                button_of(&form, &en("ui-button-close")).emit_clicked();
+            } else {
+                holder(&form).close();
+            }
+            // GTK hands out the input of the reader at this priority.
+            gtk4::glib::source::idle_add_local_full(gtk4::glib::Priority::DEFAULT, move || {
+                new.emit_clicked();
+                gtk4::glib::ControlFlow::Break
+            });
+            settle();
+
+            assert_new_form(&open.window, style);
+        }
+    });
+}
+
+/// The editor is open and empty, and stays so once the main loop has nothing left to do.
+fn assert_new_form(window: &gtk4::ApplicationWindow, style: &str) {
+    support::settle_for(25, std::time::Duration::from_millis(20));
+    let form = editor_anywhere(window)
+        .unwrap_or_else(|| panic!("{style}: the press of New rule opens the editor"));
+    assert_eq!(
+        application_field(&form).text(),
+        "",
+        "{style}: the editor is a new form"
+    );
+}
+
 /// A rule is saved once it names an application; Save sends one change and the editor goes. A
 /// save the session refuses keeps the editor open with what the reader typed and says why in the
 /// feedback band.
