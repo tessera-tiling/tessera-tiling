@@ -95,7 +95,6 @@ Item {
             }
             Flow {
                 Layout.fillWidth: true
-                implicitHeight: childrenRect.height
                 Repeater {
                     model: Ui.part(cell.node, "level").children
                     QQC2.Button {
