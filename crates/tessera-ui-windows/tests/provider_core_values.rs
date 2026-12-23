@@ -1460,7 +1460,7 @@ fn assert_shortcut_states() {
 
     let _window = common::uia::live_window();
     let open = open_live(tessera_ui::SectionId::Shortcuts);
-    let page = page_id(&NodeId::root(Surface::Preferences).child("content"));
+    let page = page_id(&tessera_ui::preferences::pages::dialogs::window_id().child("content"));
     let ids = [
         chip_id(&page, "primary"),
         chip_id(&page, "all"),

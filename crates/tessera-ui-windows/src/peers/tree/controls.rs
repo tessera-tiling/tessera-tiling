@@ -272,7 +272,15 @@ impl Painter<'_, '_> {
         if let Some(active) =
             super::super::toggle_state(node.kind, self.segmented.get(), &node.state)
         {
-            let button = self.toggle_button(node, active, node.id.clone());
+            let button = self.toggle_button(
+                node,
+                active,
+                if self.expose_ids {
+                    node.id.child("toggle")
+                } else {
+                    node.id.clone()
+                },
+            );
             return match icon {
                 Some(glyph) => button
                     .content(FontIcon::new().glyph(glyph).foreground(accent_ink()))
