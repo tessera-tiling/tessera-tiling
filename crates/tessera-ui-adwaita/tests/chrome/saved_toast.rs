@@ -49,11 +49,18 @@ fn check_contrast(window: &gtk4::ApplicationWindow, text: &str) {
     .expect("visible notice")
     .downcast::<gtk4::Label>()
     .unwrap();
-    let ratio = tessera_ui_linux_test_support::gtk::badge_contrast::painted_badge_contrast(
-        window.upcast_ref(),
-        &label,
+    use tessera_ui_gtk_toolkit::preferences::style::set_provider_high_contrast;
+    use tessera_ui_linux_test_support::gtk::badge_contrast::painted_badge_contrast;
+
+    let ratio = painted_badge_contrast(window.upcast_ref(), &label);
+    set_provider_high_contrast(true);
+    crate::support::settle_layout();
+    let strong = painted_badge_contrast(window.upcast_ref(), &label);
+    set_provider_high_contrast(false);
+    assert!(
+        ratio >= 4.5 && strong >= 4.5,
+        "{text}: {ratio:.2}:1, high contrast {strong:.2}:1 on the painted pill"
     );
-    assert!(ratio >= 4.5, "{text}: {ratio:.2}:1 on the painted pill");
 }
 
 #[test]
