@@ -150,6 +150,7 @@ ui-sync-last-exchange = { $export } · { $import }
 ui-sync-machines = 확인된 컴퓨터: { $machines }
 ui-sync-take-local = 이 값 유지
 ui-sync-take-remote = { $label }의 값 사용
+ui-sync-restored = 다음 파일이나 폴더가 없어져서 Tessera가 마지막으로 동기화한 내용을 되돌렸습니다.
 ui-sync-conflict-notice = 선택할 때까지 각 컴퓨터의 값을 유지합니다. 나머지 변경 사항은 이미 적용되었습니다.
 ui-sync-privacy-note = 폴더에는 설정이 암호화되지 않은 텍스트 파일로 저장됩니다. 저장된 세션에는 사용하는 애플리케이션 이름이 들어 있습니다.
 ui-pro-feature-config-sync = 컴퓨터 간 동기화에는 Tessera Pro가 필요합니다.

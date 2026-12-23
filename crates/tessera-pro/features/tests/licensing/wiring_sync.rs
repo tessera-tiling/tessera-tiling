@@ -20,7 +20,10 @@ use crate::session::licensed_session_with_config;
 
 mod format_1;
 mod losses;
+mod lost_files;
 mod mixed_versions;
+mod older_folder;
+mod own_snapshot;
 
 struct Machine {
     _config: tempfile::TempDir,
@@ -93,6 +96,11 @@ impl Machine {
         state(&preferences_model(&self.app)).last_error
     }
 
+    /// What the page says came back.
+    fn restored(&self) -> Vec<String> {
+        state(&preferences_model(&self.app)).restored
+    }
+
     fn config_text(&self) -> String {
         std::fs::read_to_string(&self.config_file).unwrap()
     }
@@ -105,6 +113,22 @@ impl Machine {
 
 fn sync_dir(state: &Path) -> PathBuf {
     state.join("sync")
+}
+
+/// Two computers that met.
+fn pair(folder: &Path) -> (Machine, Machine) {
+    let mut desk = Machine::new(folder, "desk", "");
+    let mut laptop = Machine::new(folder, "laptop", "");
+    desk.tick();
+    laptop.tick();
+    (desk, laptop)
+}
+
+/// Starts the session of `machine` again on the files it has.
+fn restart(machine: &mut Machine) {
+    let dir = sync_dir(machine.state.path());
+    machine.app.handle(Input::Reload).result.unwrap();
+    machine.app.open_sync(Some(dir));
 }
 
 /// The generation of every manifest published under `folder`, by label.
@@ -216,6 +240,10 @@ fn an_incomplete_snapshot_is_skipped_and_waits_for_the_sync_client_after_three_p
         format: FORMAT,
         system: None,
         before_update: std::collections::BTreeMap::new(),
+        open: Vec::new(),
+        unsure: Vec::new(),
+        history: std::collections::BTreeMap::new(),
+        included: std::collections::BTreeMap::new(),
         machine: other.to_owned(),
         label: "phone".to_owned(),
         generation: 9,
@@ -630,6 +658,10 @@ fn a_file_over_its_limit_is_named_and_stops_only_its_own_snapshot(
             format: FORMAT,
             system: None,
             before_update: std::collections::BTreeMap::new(),
+            open: Vec::new(),
+            unsure: Vec::new(),
+            history: std::collections::BTreeMap::new(),
+            included: std::collections::BTreeMap::new(),
             machine: phone.to_owned(),
             label: "phone".to_owned(),
             generation: 9,
@@ -722,6 +754,13 @@ fn a_file_of_each_synced_folder_follows_its_edits(
     let mut laptop = Machine::new(folder.path(), "laptop", "");
     let mut desk = Machine::new(folder.path(), "desk", "");
     desk.write(name, &first);
+    // The removal of the only file of a folder is asked about.
+    let other = if name.starts_with("sessions/") {
+        "sessions/other.json"
+    } else {
+        "layouts/other.js"
+    };
+    desk.write(other, &session("other", 1));
     desk.tick();
     laptop.tick();
     assert_eq!(laptop.text(name), Some(first));
@@ -1094,9 +1133,17 @@ fn a_lost_base_write_after_a_publish_does_not_hide_the_next_edit() {
     let mut desk = Machine::new(folder.path(), "desk", "");
     laptop.tick();
     desk.tick();
-    let before = std::fs::read(base_file(&laptop)).unwrap();
+    let record = |machine: &Machine| -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(base_file(machine)).unwrap()).unwrap()
+    };
+    let before = record(&laptop);
     laptop.edit("hud-duration-ms: 1500\n");
-    std::fs::write(base_file(&laptop), before).unwrap();
+    // The record names the snapshot before the publish; what was published is written after it.
+    let mut crashed = record(&laptop);
+    for field in ["seen", "exported"] {
+        crashed[field] = before[field].clone();
+    }
+    std::fs::write(base_file(&laptop), crashed.to_string()).unwrap();
     desk.after(60);
     assert!(desk.config_text().contains("hud-duration-ms: 1500"));
     laptop.edit("hud-duration-ms: 2500\n");

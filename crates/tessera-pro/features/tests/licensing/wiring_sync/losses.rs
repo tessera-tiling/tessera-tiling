@@ -28,7 +28,7 @@ pub(super) fn monday_noon(machine: &mut Machine) {
     monday_at(machine, 12);
 }
 
-fn resolve(machine: &mut Machine, key: &str, take_remote: bool) {
+pub(super) fn resolve(machine: &mut Machine, key: &str, take_remote: bool) {
     machine
         .app
         .handle(Input::Preferences(contributed_change(
@@ -468,12 +468,26 @@ fn a_lost_settings_folder_comes_back_with_its_last_edit(#[case] saved_first: boo
             .unwrap();
     }
     laptop.tick();
-    let told = laptop.page_error().unwrap();
-    assert!(
-        told.contains("tessera.yml") || told.contains("layouts"),
-        "{told}"
-    );
+    let told = laptop.restored();
+    let named = ["layouts", "sessions", "tessera.yml"].map(|name| laptop.file(name));
+    assert_eq!(told, named.map(|path| path.display().to_string()));
     rounds(&mut [&mut laptop, &mut desk]);
+    restart(&mut laptop);
+    assert_eq!(
+        laptop.restored(),
+        told,
+        "the notice stays until it is closed"
+    );
+    assert_eq!(
+        laptop.app.sync_report()["restored"],
+        serde_json::json!(told)
+    );
+    let close = contributed_change(SECTION, &SyncChange::CloseRestored, false);
+    laptop.app.handle(Input::Preferences(close)).result.unwrap();
+    laptop.after(60);
+    for machine in [&desk, &laptop] {
+        assert!(machine.restored().is_empty());
+    }
     for machine in [&desk, &laptop] {
         let text = machine.config_text();
         assert!(text.contains("theme: dark"), "{text}");
@@ -685,4 +699,231 @@ fn an_update_brings_the_sessions_already_shared(#[case] own: Option<u64>) {
         let listed = machine.conflicts().to_string().contains(name);
         assert_eq!(listed, own.is_some());
     }
+}
+
+/// The laptop starts sync with the released version while it holds another value, saved or built
+/// in: that version lists a conflict and keeps the value. Both update before anybody answers.
+/// Then the answer of either computer reaches the other one.
+#[rstest::rstest]
+fn an_update_does_not_answer_an_open_conflict(
+    #[values(false, true)] desk_first: bool,
+    #[values(None, Some(5))] own: Option<u32>,
+    #[values(false, true)] desk_answers: bool,
+    #[values(false, true)] take_remote: bool,
+) {
+    use super::format_1::Former;
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let own = own.map_or_else(String::new, |own| format!("window-margin-size: {own}\n"));
+    let mut desk = Machine::new(f, "desk", "window-margin-size: 13\n");
+    let mut laptop = Machine::new(f, "laptop", &own);
+    Former::new(&desk, f).poll();
+    Former::new(&laptop, f).poll();
+    assert_eq!(laptop.conflicts()[0]["remote"], 13);
+    restart(&mut desk);
+    restart(&mut laptop);
+    if desk_first {
+        rounds(&mut [&mut desk, &mut laptop]);
+    } else {
+        rounds(&mut [&mut laptop, &mut desk]);
+    }
+    assert!(gap(&desk) == Some(13) && gap(&laptop) != Some(13));
+    for machine in [&desk, &laptop] {
+        assert_eq!(machine.conflicts()[0]["key"], "window-margin-size");
+    }
+
+    let (answers, other) = match desk_answers {
+        true => (&mut desk, &laptop),
+        false => (&mut laptop, &desk),
+    };
+    let want = gap(if take_remote { other } else { answers });
+    resolve(answers, "window-margin-size", take_remote);
+    rounds(&mut [&mut desk, &mut laptop]);
+    for machine in [&desk, &laptop] {
+        assert_eq!(gap(machine), want);
+        assert_eq!(machine.conflicts(), serde_json::json!([]));
+    }
+}
+
+/// A pipe has no end: neither the shared folder nor a folder of this computer holds the session.
+#[cfg(unix)]
+#[rstest::rstest]
+#[case::in_the_shared_folder(None)]
+#[case::in_the_scripts_folder(Some("layouts/a.js"))]
+fn a_pipe_does_not_hold_the_session(#[case] own: Option<&'static str>) {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path().to_path_buf();
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut desk = Machine::new(&f, "desk", "");
+        let phone = f.join("Tessera/machines/0123456789abcdef0123456789abcdef");
+        let pipe = own.map_or_else(|| phone.join("manifest.json"), |name| desk.file(name));
+        std::fs::create_dir_all(pipe.parent().unwrap()).unwrap();
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.unwrap().success());
+        desk.edit("window-margin-size: 13\n");
+        let own = std::fs::read_to_string(snapshot(&f, &desk).with_file_name("shared.yml"));
+        done.send((desk.page_error(), own.unwrap())).unwrap();
+    });
+    let (told, own_snapshot) = wait.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert!(told.unwrap().contains(own.unwrap_or("manifest.json")));
+    assert!(own_snapshot.contains("window-margin-size: 13"));
+}
+
+/// A script that is a link to a file elsewhere is synced like any other script.
+#[cfg(unix)]
+#[test]
+fn a_linked_script_is_synced() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    let elsewhere = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(elsewhere.path(), "export default 'linked';").unwrap();
+    std::fs::create_dir_all(desk.file("layouts")).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path(), desk.file("layouts/a.js")).unwrap();
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert_eq!(
+        laptop.text("layouts/a.js").as_deref(),
+        Some("export default 'linked';")
+    );
+}
+
+/// The page listed the script; an editor saved, removed or did not touch it before the answer.
+/// The second answer is for the text that is listed then.
+#[rstest::rstest]
+#[case::saved(Some("export default 'second';"))]
+#[case::removed(None)]
+fn an_answer_does_not_replace_a_script_saved_after_the_list(#[case] later: Option<&str>) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    let name = "layouts/grid.js";
+    desk.write(name, "export default 'desk';");
+    laptop.write(name, "export default 'first';");
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert_eq!(laptop.conflicts()[0]["local"], "export default 'first';");
+    match later {
+        Some(text) => laptop.write(name, text),
+        None => std::fs::remove_file(laptop.file(name)).unwrap(),
+    }
+    let answer = SyncChange::Resolve {
+        key: name.to_owned(),
+        take_remote: true,
+    };
+    let change = contributed_change(SECTION, &answer, false);
+    let result = laptop.app.handle(Input::Preferences(change)).result;
+    assert!(result.is_err());
+    assert_eq!(laptop.text(name).as_deref(), later);
+    assert_eq!(laptop.conflicts()[0]["local"].as_str(), later);
+    resolve(&mut laptop, name, true);
+    assert_eq!(laptop.text(name).as_deref(), Some("export default 'desk';"));
+}
+
+thread_local! {
+    /// What an editor does to the script `layouts/a.js` while an import runs: saves or removes it.
+    static EDITOR: std::cell::Cell<Option<Option<&'static str>>> = const { std::cell::Cell::new(None) };
+}
+
+/// An import writes the settings first, so the flush of that folder is a moment in its middle.
+fn an_editor_saves_meanwhile(folder: &Path) -> std::io::Result<()> {
+    let script = folder.join("layouts/a.js");
+    match EDITOR.take() {
+        Some(Some(text)) => {
+            std::fs::create_dir_all(folder.join("layouts"))?;
+            std::fs::write(script, text)
+        }
+        Some(None) => std::fs::remove_file(script),
+        None => Ok(()),
+    }
+}
+
+/// The desk changes or removes a script, or makes a new one. The laptop saves it in an editor while
+/// it imports that: each computer keeps its own, and both ask.
+#[rstest::rstest]
+#[case::both_change(Some("v1"), Some("desk"), Some("laptop"))]
+#[case::removed_by_the_desk(Some("v1"), None, Some("laptop"))]
+#[case::removed_by_the_laptop(Some("v1"), Some("desk"), None)]
+#[case::new_on_both(None, Some("desk"), Some("laptop"))]
+fn a_script_saved_during_an_import_is_not_replaced(
+    #[case] before: Option<&str>,
+    #[case] desk_text: Option<&str>,
+    #[case] laptop_text: Option<&'static str>,
+) {
+    let name = "layouts/a.js";
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    desk.write("layouts/other.js", "other");
+    if let Some(text) = before {
+        desk.write(name, text);
+    }
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert_eq!(laptop.text(name).as_deref(), before);
+    match desk_text {
+        Some(text) => desk.write(name, text),
+        None => std::fs::remove_file(desk.file(name)).unwrap(),
+    }
+    desk.edit("window-margin-size: 13\n");
+
+    laptop.app.set_directory_flush(an_editor_saves_meanwhile);
+    EDITOR.set(Some(laptop_text));
+    laptop.after(60);
+    assert_eq!(EDITOR.take(), None, "the import wrote the settings");
+    assert_eq!(laptop.text(name).as_deref(), laptop_text);
+    rounds(&mut [&mut laptop, &mut desk]);
+    assert_eq!(laptop.text(name).as_deref(), laptop_text);
+    assert_eq!(desk.text(name).as_deref(), desk_text);
+    for (machine, other) in [(&laptop, desk_text), (&desk, laptop_text)] {
+        assert_eq!(machine.conflicts()[0]["key"], name);
+        assert_eq!(machine.conflicts()[0]["remote"].as_str(), other);
+        assert!(machine.config_text().contains("window-margin-size: 13"));
+    }
+
+    resolve(&mut laptop, name, true);
+    rounds(&mut [&mut laptop, &mut desk]);
+    for machine in [&laptop, &desk] {
+        assert_eq!(machine.text(name).as_deref(), desk_text);
+        assert_eq!(machine.conflicts(), serde_json::json!([]));
+    }
+}
+
+/// The desk changes the setting again instead of answering: the laptop still asks its user, and
+/// the value that nobody chose to drop stays there.
+#[rstest::rstest]
+fn a_later_edit_does_not_answer_an_open_conflict(#[values(None, Some(5))] own: Option<u32>) {
+    use super::format_1::Former;
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let saved = own.map_or_else(String::new, |own| {
+        format!(
+            "window-margin-size: {own}
+"
+        )
+    });
+    let mut desk = Machine::new(
+        f,
+        "desk",
+        "window-margin-size: 13
+",
+    );
+    let mut laptop = Machine::new(f, "laptop", &saved);
+    Former::new(&desk, f).poll();
+    Former::new(&laptop, f).poll();
+    Former::new(&desk, f).poll();
+    restart(&mut desk);
+    desk.edit(
+        "window-margin-size: 17
+",
+    );
+    restart(&mut laptop);
+    rounds(&mut [&mut laptop, &mut desk]);
+    assert_eq!(gap(&laptop), own);
+    assert_eq!(laptop.conflicts()[0]["remote"], 17);
+}
+
+/// The saved gap; an explicit 0 is the built-in value, like an absent key.
+fn gap(machine: &Machine) -> Option<u32> {
+    let text = machine.config_text();
+    let line = text
+        .lines()
+        .find_map(|line| line.strip_prefix("window-margin-size: "));
+    line.map(|value| value.parse().unwrap())
+        .filter(|value| *value != 0)
 }

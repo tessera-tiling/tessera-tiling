@@ -153,6 +153,7 @@ ui-sync-last-exchange = { $export } · { $import }
 ui-sync-machines = Máquinas vistas: { $machines }
 ui-sync-take-local = Manter o daqui
 ui-sync-take-remote = Usar o de { $label }
+ui-sync-restored = Estes arquivos ou pastas não existiam mais, por isso o Tessera trouxe de volta o que sincronizou por último.
 ui-sync-conflict-notice = Até você escolher, cada computador fica com o seu valor. As outras mudanças dos dois já entraram.
 ui-sync-privacy-note = A pasta guarda suas configurações em arquivos de texto, sem criptografia. Sessões salvas citam os aplicativos que você usa.
 ui-pro-feature-config-sync = Sincronizar entre máquinas requer o Tessera Pro.
