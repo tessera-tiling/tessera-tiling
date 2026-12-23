@@ -487,6 +487,7 @@ impl PreferencesPage for AgentsPageState {
     /// The session changed on its own: the tree follows its confirmed model. The change
     /// running behind the integration strip is kept as it is.
     fn session_changed(&mut self) -> Vec<PageEffect> {
+        self.sheet.focus = None;
         self.read_session();
         realized(self.rebuild())
     }

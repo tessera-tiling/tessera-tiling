@@ -298,6 +298,7 @@ impl App {
                 general.mcp_listener,
                 general.mcp_switch_on(),
                 general.mcp_mode,
+                general.agent_revision,
             ));
         }
         self.follow_model(&ui);
@@ -329,9 +330,12 @@ impl App {
                     general.mcp_listener,
                     general.mcp_switch_on(),
                     general.mcp_mode,
+                    general.agent_revision,
                 );
-                if self.listener.replace(now) != now {
-                    if let Some(id) = now.0.status_message_id()
+                let previous = self.listener.replace(now);
+                if previous != now {
+                    if previous.0 != now.0
+                        && let Some(id) = now.0.status_message_id()
                         && let Some(window) = ui.window()
                     {
                         crate::platform::announce(&window, &id.text(&self.session.spoken()));

@@ -78,6 +78,7 @@ struct McpFacts {
     /// Why the listener failed to start, worded; `None` unless it failed.
     failure: Option<String>,
     /// How many agent changes the agents page can undo; the MCP control ops keep the count.
+    revision: u64,
     activity: tessera_core::mcp::activity::AgentActivity,
     undo_count: usize,
 }
@@ -236,11 +237,13 @@ impl App {
 
     pub fn set_agent_activity(
         &mut self,
+        revision: u64,
         activity: tessera_core::mcp::activity::AgentActivity,
     ) -> bool {
         if self.mcp.activity == activity {
             return false;
         }
+        self.mcp.revision = self.mcp.revision.wrapping_add(1);
         self.mcp.activity = activity;
         self.record_preferences_change(SessionChange::Values);
         true

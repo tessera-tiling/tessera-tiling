@@ -283,11 +283,17 @@ fn connection_sheet() {
             .clone();
         state.handle_event(&id, Edit::Press).unwrap();
         let tree = state.dialog().unwrap();
-        assert!(!tree.nodes().any(|n| n.id.name() == Some("wait")));
+        let wait = tree.nodes().find(|n| n.id.name() == Some("wait")).unwrap();
+        let text = wait
+            .text
+            .as_ref()
+            .unwrap()
+            .resolve(&Localizer::with_locale("en"));
         assert_eq!(
-            tree.nodes().any(|n| n.id.name() == Some("check")),
+            text.contains("mcp list"),
             matches!(key, "claude-code" | "codex")
         );
+        assert!(!tree.nodes().any(|n| n.id.name() == Some("check")));
         let copy = tree
             .nodes()
             .find(|n| n.id.name() == Some("copy"))
@@ -372,6 +378,37 @@ fn the_revert_row_keeps_its_button_beside_its_copy() {
 }
 
 #[test]
+fn agents_connected_and_away() {
+    for connected in [true, false] {
+        let mut m = model("en", McpMode::ReadOnly, &[]);
+        m.general
+            .agent_activity
+            .agents
+            .push(tessera_core::mcp::activity::Agent {
+                name: "<Agent>".into(),
+                seen: std::time::Instant::now(),
+                connected,
+            });
+        let state = state_of(m);
+        let row = state
+            .tree()
+            .nodes()
+            .find(|n| {
+                n.id.key("row") == Some("connect")
+                    && n.id.name() == Some(if connected { "title" } else { "description" })
+            })
+            .unwrap();
+        assert!(
+            row.text
+                .as_ref()
+                .unwrap()
+                .resolve(&tessera_i18n::Localizer::with_locale("en"))
+                .contains("<Agent>")
+        );
+    }
+}
+
+#[test]
 fn agents_show_only_known_state() {
     let tree = tree_in(McpMode::ReadOnly, &[]);
     assert_eq!(
@@ -383,11 +420,7 @@ fn agents_show_only_known_state() {
     assert!(
         !tree
             .nodes()
-            .any(|n| n.id.key("group") == Some("ui-mcp-activity-title")
-                || matches!(
-                    n.id.name(),
-                    Some("wait" | "agents" | "activity" | "snapshots")
-                ))
+            .any(|n| n.id.key("group") == Some("ui-mcp-activity-title"))
     );
 }
 

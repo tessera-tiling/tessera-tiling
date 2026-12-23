@@ -13,7 +13,30 @@ pub(crate) fn button(parent: &NodeId) -> NodeId {
         .keyed("row", "connect")
         .child("connect")
 }
-pub(super) fn append(page: &NodeId, nodes: &mut [TreeNode]) {
+pub(super) fn append(page: &NodeId, nodes: &mut [TreeNode], model: &PreferencesModel) {
+    let loc = model.localizer();
+    let agents = &model.general.agent_activity.agents;
+    let here = agents
+        .iter()
+        .filter(|a| a.connected)
+        .map(|a| name(&loc, &a.name))
+        .collect::<Vec<_>>();
+    let title = if here.is_empty() {
+        loc.text("ui-mcp-none-connected")
+    } else {
+        loc.text_with(
+            "ui-mcp-connected",
+            &tessera_i18n::fluent_args!["names"=>here.join(", ")],
+        )
+    };
+    let detail = if agents.is_empty() {
+        loc.text("ui-mcp-choose")
+    } else {
+        let mut lines=agents.iter().filter(|a|!a.connected).map(|a|loc.text_with("ui-mcp-away",&tessera_i18n::fluent_args!["name"=>name(&loc,&a.name),"time"=>ago(&loc,a.seen)])).collect::<Vec<_>>();
+        lines.push(loc.text("ui-mcp-reported"));
+        lines.join(" ")
+    };
+
     let id = page.keyed("group", "ui-mcp-permission-title").child("card");
     if let Some(card) = find_mut(nodes, &id) {
         let row = id.keyed("row", "connect");
@@ -23,21 +46,44 @@ pub(super) fn append(page: &NodeId, nodes: &mut [TreeNode]) {
                 .with_anchor("agents.connect")
                 .with_child(subjects::copy(
                     &row,
-                    TextRef::new(pro_ids::UI_MCP_CONNECT_TITLE),
-                    subjects::label("ui-mcp-choose"),
+                    TextRef::verbatim(title),
+                    TextRef::verbatim(detail),
                     false,
                 ))
                 .with_child(
                     TreeNode::new(row.child("connect"), NodeKind::Button)
                         .with_prominent()
-                        .with_text(subjects::label("ui-mcp-connect-button")),
+                        .with_text(subjects::label(if agents.is_empty() {
+                            "ui-mcp-connect-button"
+                        } else {
+                            "ui-mcp-another"
+                        })),
                 ),
         );
     }
 }
 
+pub(super) fn name(loc: &Localizer, value: &str) -> String {
+    if value.is_empty() {
+        loc.text("ui-mcp-unnamed")
+    } else {
+        value.to_owned()
+    }
+}
+pub(super) fn ago(loc: &Localizer, at: std::time::Instant) -> String {
+    let minutes = at.elapsed().as_secs() / 60;
+    if minutes == 0 {
+        loc.text("ui-mcp-now")
+    } else {
+        loc.text_with(
+            "ui-mcp-minutes",
+            &tessera_i18n::fluent_args!["count"=>minutes],
+        )
+    }
+}
 #[derive(Default)]
 pub(crate) struct Sheet {
+    opened: u64,
     client: Client,
     json: bool,
     pub tree: Option<Tree>,
@@ -142,12 +188,23 @@ impl Sheet {
             children.push(line("keep", loc.text("ui-mcp-keep-others")));
         }
         children.push(line("next", format!("2. {}", loc.text(guide.next))));
-        if let Some(check) = guide.check {
-            children.push(line(
-                "check",
-                format!("{} {check}", loc.text("ui-mcp-check")),
-            ));
+        let log = &model.general.agent_activity;
+        if self.tree.is_none() {
+            self.opened = log.joins;
         }
+        let wait = if log.joins != self.opened {
+            loc.text_with(
+                "ui-mcp-arrived",
+                &tessera_i18n::fluent_args!["name"=>name(&loc,&log.latest)],
+            )
+        } else {
+            let mut line = loc.text("ui-mcp-wait");
+            if let Some(check) = guide.check {
+                line.push_str(&format!(" {} {check}", loc.text("ui-mcp-check")));
+            }
+            line
+        };
+        children.push(line("wait", wait).with_live(Live::Polite));
         children.push(
             TreeNode::new(root.child("done"), NodeKind::Button)
                 .with_text(TextRef::new(ids::UI_BUTTON_CLOSE)),

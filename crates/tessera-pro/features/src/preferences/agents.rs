@@ -251,7 +251,7 @@ pub(super) fn page(
             );
         }
         if model.general.mcp_listener == McpListenerState::Running {
-            connect::append(&id, &mut nodes);
+            connect::append(&id, &mut nodes, model);
         }
         nodes.extend(subjects::rows(&id, model, folds, refused));
     }
