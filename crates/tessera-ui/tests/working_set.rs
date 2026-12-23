@@ -79,3 +79,26 @@ fn working_set_partial_card_has_named_retry_and_close_buttons() {
         .is_none()
     );
 }
+
+#[test]
+fn working_set_speaks_only_the_first_and_last_presentation() {
+    let mut card = Card {
+        title: "Desk".into(),
+        placed: 0,
+        total: 3,
+        lines: vec![],
+        action: Some("Cancel".into()),
+        close: None,
+        speak: true,
+    };
+    assert!(card.presentation(None).root().live.is_some());
+    for placed in 1..=2 {
+        let previous = card.clone();
+        card.placed = placed;
+        assert!(card.presentation(Some(&previous)).root().live.is_none());
+    }
+    let previous = card.clone();
+    card.close = Some("Close".into());
+    assert!(card.presentation(Some(&previous)).root().live.is_some());
+    assert!(previous.presentation(Some(&card)).root().live.is_some());
+}
