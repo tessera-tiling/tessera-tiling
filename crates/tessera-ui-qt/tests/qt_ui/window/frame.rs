@@ -317,6 +317,7 @@ crate::support::qt_tests! {
         assert!(open.root.set_text("preferences", "height", "420"));
         for (query, anchor, control, view) in [
             ("margin", "tiling.outer-margins", "settings-row-tiling.outer-margins", "settings-scroller"),
+            ("gap size", "tiling.gap", "settings-row-tiling.gap-field", "settings-scroller"),
             ("float small windows", "window-rules.small-windows", "rules-small-windows-switch", "rules-view"),
         ] {
             assert!(open.root.emit("search", "forceActiveFocus"));
