@@ -82,8 +82,11 @@ fn paint_layer(layer: &objc2_quartz_core::CALayer, c: &tessera_ui::panel::Cell, 
     if let Some((width, line)) = c.line {
         layer.setBorderWidth(width.into());
         layer.setBorderColor(Some(&color(line).CGColor()));
+    } else {
+        layer.setBorderWidth(0.0);
     }
 }
+
 fn panel_scene(panel: &Panel, appearance: &dyn tessera_ui::EnvironmentAppearance) -> Scene {
     panel.scene_in(&[], Contrast::asked_by(appearance))
 }
