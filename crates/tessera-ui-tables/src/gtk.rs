@@ -207,7 +207,7 @@ impl TranslationTable for GnomeHig {
             // no figure for it.
             Measure::ParagraphMaxWidth => u32::MAX,
             // Fixed pixels; the tab title holds 60 characters.
-            Measure::BannerBar => 4,
+            Measure::HealthBar => 4,
             Measure::DropLine => 2,
             Measure::IconSide => 16,
             // The side of the tray icon: the smallest StatusNotifierItem pixmap

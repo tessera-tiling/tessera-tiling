@@ -91,7 +91,7 @@ impl TranslationTable for IcedTable {
             | Measure::MinTarget
             | Measure::Hairline
             | Measure::ParagraphMaxWidth
-            | Measure::BannerBar
+            | Measure::HealthBar
             | Measure::DropLine
             | Measure::IconSide
             | Measure::StatusItemSide

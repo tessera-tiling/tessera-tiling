@@ -140,7 +140,7 @@ impl DesignValues {
             Measure::MinTarget => 24,
             Measure::PageColumnMaxWidth => 704,
             Measure::ParagraphMaxWidth => u32::MAX,
-            Measure::BannerBar => 4,
+            Measure::HealthBar => 4,
             Measure::DropLine => 2,
             Measure::IconSide | Measure::StatusItemSide => 16,
             Measure::ToastMaxWidth => 560,

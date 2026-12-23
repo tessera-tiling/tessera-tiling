@@ -224,7 +224,7 @@ QQC2.ApplicationWindow {
             "measureSliderNarrowWidth", "measureCardMinWidth", "measureGalleryCardMinWidth",
             "measureFormDialogWidth", "measureFormDialogMinHeight", "measureWideDialogWidth",
             "measureMonitorNameMinWidth", "measureMinTarget", "measurePageColumnMaxWidth",
-            "measureHairline", "measureParagraphMaxWidth", "measureBannerBar", "measureDropLine",
+            "measureHairline", "measureParagraphMaxWidth", "measureHealthBar", "measureDropLine",
             "measureIconSide", "measureStatusItemSide", "measureControlHeight",
             "measureSidebarMaxPercent", "measureFormLabelPercent",
             "measureHeadingTitleMaxPercent", "measureMarkRadiusPercent",

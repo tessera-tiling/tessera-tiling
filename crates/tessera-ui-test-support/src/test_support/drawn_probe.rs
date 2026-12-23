@@ -157,7 +157,7 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     banner: probe_card(180, 110),
     banner_icon_size: 902,
     banner_icon_gap: 903,
-    banner_bar_width: 904,
+    notice_fill_percent: 23,
     page_padding: 905,
     page_padding_compact: 910,
     page_padding_block: 911,
@@ -165,7 +165,7 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     page_gap: 907,
     group_heading_gap: 912,
     chip_padding: 909,
-    banner_status_border_alpha_percent: 37,
+    notice_outline_percent: 37,
     pill: probe_small(185),
     chip: probe_small(190),
     keycap: KeycapValues {

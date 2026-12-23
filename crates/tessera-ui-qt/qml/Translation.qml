@@ -296,7 +296,7 @@ QtObject {
     readonly property real measureHairline: 1
     // No cap: a paragraph of a card wraps at the width of its card; Kirigami gives no figure.
     readonly property real measureParagraphMaxWidth: Infinity
-    readonly property real measureBannerBar: 4
+    readonly property real measureHealthBar: 4
     // The insertion line a drag draws between two rows.
     readonly property real measureDropLine: 2
     readonly property real measureIconSide: Kirigami.Units.iconSizes.small

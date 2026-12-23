@@ -444,7 +444,7 @@ impl TranslationTable for Win32Translation {
             // paragraph of a card wraps at this width.
             Measure::ParagraphMaxWidth => 240,
             // The bar of the failure band (`inset 4px 0`) and the 16 px icon of the tree.
-            Measure::BannerBar => 4,
+            Measure::HealthBar => 4,
             Measure::DropLine => 2,
             Measure::IconSide => 16,
             // The side of the tray icon: the small icon size of the shell (`SM_CXSMICON`,

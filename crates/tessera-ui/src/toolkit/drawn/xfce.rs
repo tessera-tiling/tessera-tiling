@@ -21,6 +21,8 @@ impl DrawnValues {
         };
         Self {
             card,
+            notice_fill_percent: 18,
+            notice_outline_percent: 0,
             banner: CardValues {
                 padding_block: base.banner.padding_block,
                 padding_inline: base.banner.padding_inline,

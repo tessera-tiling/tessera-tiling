@@ -177,7 +177,7 @@ QtObject {
         case "pagecolumnmaxwidth": return Translation.measurePageColumnMaxWidth;
         case "hairline": return Translation.measureHairline;
         case "paragraphmaxwidth": return Translation.measureParagraphMaxWidth;
-        case "bannerbar": return Translation.measureBannerBar;
+        case "healthbar": return Translation.measureHealthBar;
         case "dropline": return Translation.measureDropLine;
         case "iconside": return Translation.measureIconSide;
         case "statusitemside": return Translation.measureStatusItemSide;

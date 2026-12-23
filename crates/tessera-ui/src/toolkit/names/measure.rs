@@ -120,8 +120,8 @@ pub enum Measure {
     /// The widest a paragraph of a card (a note, an information line, a feedback line) grows: a
     /// longer text wraps, so the cards of a row of the gallery stay on one line.
     ParagraphMaxWidth,
-    /// The width of the bar at the edge of a banner.
-    BannerBar,
+    /// The width of the bar at the edge of a health card.
+    HealthBar,
     /// The width of the line that marks where a dragged row lands in a list.
     DropLine,
     /// The side of the square icon that stands beside a line of text (a banner, a tree row).
@@ -234,7 +234,7 @@ impl Measure {
             | Self::CharPx
             | Self::MinTarget
             | Self::Hairline
-            | Self::BannerBar
+            | Self::HealthBar
             | Self::DropLine
             | Self::IconSide
             | Self::StatusItemSide
@@ -315,7 +315,7 @@ impl Measure {
         Self::PageColumnMaxWidth,
         Self::Hairline,
         Self::ParagraphMaxWidth,
-        Self::BannerBar,
+        Self::HealthBar,
         Self::IconSide,
         Self::StatusItemSide,
         Self::ToastMaxWidth,

@@ -297,7 +297,7 @@ impl TranslationTable for AppKitTable {
             Measure::ParagraphMaxWidth => u32::MAX,
             // Pixels (`.toast`, `.bulk`, `.page-head p` 62ch, `.banner` bar 4 px); the rest is
             // what the macOS peers keep today.
-            Measure::BannerBar => 4,
+            Measure::HealthBar => 4,
             Measure::DropLine => 2,
             Measure::IconSide => 16,
             // The side of the menu-bar mark (the PNG side of `status_icon`): 18 pt of the 22 pt
