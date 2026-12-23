@@ -14,7 +14,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 use tessera_backend::facets::WindowInfo;
 use tessera_backend::operation::OperationResult;
 
+pub use super::gnome_pointer::ShellState;
 use super::shell_process::session_xwayland;
 
 pub use tessera_core::timing::LIVE_SESSION_DEADLINE as DEADLINE;
@@ -526,7 +527,7 @@ impl RawPeer {
 }
 
 /// `gdbus call` on the session bus, with the Shell as the destination.
-fn gdbus(object: &str, method: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
+pub(super) fn gdbus(object: &str, method: &str, args: &[&str]) -> std::io::Result<Output> {
     Command::new("gdbus")
         .args([
             "call",
@@ -539,43 +540,6 @@ fn gdbus(object: &str, method: &str, args: &[&str]) -> std::io::Result<std::proc
         .args(["--method", method])
         .args(args)
         .output()
-}
-
-/// Capture the input grab before a test acts and again if it unwinds. Eval is available
-/// on the headless test Shell only. A refused probe must preserve the original failure.
-pub struct ShellState;
-
-impl ShellState {
-    #[must_use]
-    pub fn observe() -> Self {
-        Self::record("before input");
-        Self
-    }
-
-    pub fn record(phase: &str) {
-        let query = r"(() => {
-            const [x, y] = global.get_pointer();
-            const monitor = Main.layoutManager.monitors.findIndex(m =>
-                x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
-            return {actionMode: Main.actionMode, modalCount: Main.modalCount, monitor, x, y};
-        })()";
-        match gdbus("/org/gnome/Shell", "org.gnome.Shell.Eval", &[query]) {
-            Ok(out) => eprintln!(
-                "Shell {phase}: {}{}",
-                String::from_utf8_lossy(&out.stdout).trim(),
-                String::from_utf8_lossy(&out.stderr).trim()
-            ),
-            Err(error) => eprintln!("Shell {phase}: {error}"),
-        }
-    }
-}
-
-impl Drop for ShellState {
-    fn drop(&mut self) {
-        if thread::panicking() {
-            Self::record("on failure");
-        }
-    }
 }
 
 /// Whether the Shell answers a Ping on the session bus.

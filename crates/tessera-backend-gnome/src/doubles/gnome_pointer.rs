@@ -121,9 +121,46 @@ impl Pointer {
 impl Drop for Pointer {
     fn drop(&mut self) {
         if std::thread::panicking() {
-            super::gnome_live::ShellState::record("before pointer cleanup");
+            ShellState::record("before pointer cleanup");
         }
         drop(self.input.take());
         let _ = self.child.wait();
+    }
+}
+
+/// Capture the input grab before a test acts and again if it unwinds. Eval is available
+/// on the headless test Shell only. A refused probe must preserve the original failure.
+pub struct ShellState;
+
+impl ShellState {
+    #[must_use]
+    pub fn observe() -> Self {
+        Self::record("before input");
+        Self
+    }
+
+    pub fn record(phase: &str) {
+        let query = r"(() => {
+            const [x, y] = global.get_pointer();
+            const monitor = Main.layoutManager.monitors.findIndex(m =>
+                x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height);
+            return {actionMode: Main.actionMode, modalCount: Main.modalCount, monitor, x, y};
+        })()";
+        match super::gnome_live::gdbus("/org/gnome/Shell", "org.gnome.Shell.Eval", &[query]) {
+            Ok(out) => eprintln!(
+                "Shell {phase}: {}{}",
+                String::from_utf8_lossy(&out.stdout).trim(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+            Err(error) => eprintln!("Shell {phase}: {error}"),
+        }
+    }
+}
+
+impl Drop for ShellState {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            Self::record("on failure");
+        }
     }
 }
