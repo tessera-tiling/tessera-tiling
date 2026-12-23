@@ -177,10 +177,10 @@ fn try_control(
             .any(|(c, _)| matches!(c, PreferencesChange::SetRules(_)));
     let redrawn = bench.tree() != before.0;
     // The other arrangement has a walk of its own.
-    let rearranged = matches!(
-        bench.sent[..],
-        [(PreferencesChange::SetArrangement(_), _), ..]
-    );
+    let rearranged = bench
+        .sent
+        .iter()
+        .any(|(change, _)| matches!(change, PreferencesChange::SetArrangement(_)));
     let led_on =
         !rearranged && bench.window.shown() == section && !bench.enabled().is_subset(&before.1);
     let told = redrawn || !bench.asked.is_empty() || bench.window.notices().band().is_some();
