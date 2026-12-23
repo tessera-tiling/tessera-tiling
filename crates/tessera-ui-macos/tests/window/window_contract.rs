@@ -207,17 +207,38 @@ pub fn a_question_stays_open_when_the_form_changes() {
 }
 
 /// The hits are a panel that can take the keyboard: they go before the window closes, so the
-/// keyboard never goes to a list without its window.
+/// keyboard never goes to a list without its window, also not when the window opens again.
 pub fn a_closed_window_takes_its_search_hits_along() {
     use tessera_ui::preferences::window_controller::WindowInput;
+    let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
+    let shown = || app.windows().iter().filter(|it| it.isVisible()).count();
+    let title = SectionId::Mouse.title(&tessera_i18n::Localizer::with_locale("en"));
     let harness = harness();
+    let before = shown();
     harness.post(WindowInput::Width(1200));
     harness.post(WindowInput::Open { page: None });
     common::spin();
-    harness.search_for(&SectionId::Mouse.title(&tessera_i18n::Localizer::with_locale("en")));
+    harness.search_for(&title);
     assert!(harness.has_search_hit());
     harness.window().expect("open window").close();
-    assert!(!harness.has_search_hit(), "the hits stay after the window");
+    // At once: the program drops a closed window a moment later, and its list with it.
+    let closed = (shown().saturating_sub(before), app.keyWindow());
+    harness.post(WindowInput::Open { page: None });
+    common::spin();
+    let window = harness.window().expect("window opened again");
+    let opened = (harness.has_search_hit(), app.keyWindow());
+    // All of it, before the first check stops the case: a red run says what a person meets.
+    eprintln!("windows left and key window after closing: {closed:?}");
+    eprintln!("hits shown and key window after opening again: {opened:?}, window: {window:?}");
+    assert_eq!(closed, (0, None), "the list stays after its window");
+    assert!(!opened.0, "the old hits are back");
+    assert!(
+        opened.1.is_none_or(|key| key == window),
+        "the list keeps the keyboard"
+    );
+    harness.search_for(&title);
+    assert!(harness.has_search_hit(), "the search works again");
+    window.close();
     common::spin();
 }
 
