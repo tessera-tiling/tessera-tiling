@@ -106,6 +106,22 @@ fn sync_dir(state: &Path) -> PathBuf {
     state.join("sync")
 }
 
+/// Two computers that met.
+fn pair(folder: &Path) -> (Machine, Machine) {
+    let mut desk = Machine::new(folder, "desk", "");
+    let mut laptop = Machine::new(folder, "laptop", "");
+    desk.tick();
+    laptop.tick();
+    (desk, laptop)
+}
+
+/// Starts the session of `machine` again on the files it has.
+fn restart(machine: &mut Machine) {
+    let dir = sync_dir(machine.state.path());
+    machine.app.handle(Input::Reload).result.unwrap();
+    machine.app.open_sync(Some(dir));
+}
+
 /// The generation of every manifest published under `folder`, by label.
 fn published(folder: &Path) -> Vec<(String, u64)> {
     let Ok(entries) = std::fs::read_dir(folder.join("Tessera").join("machines")) else {
@@ -215,6 +231,7 @@ fn an_incomplete_snapshot_is_skipped_and_waits_for_the_sync_client_after_three_p
         format: FORMAT,
         system: None,
         before_update: std::collections::BTreeMap::new(),
+        open: Vec::new(),
         machine: other.to_owned(),
         label: "phone".to_owned(),
         generation: 9,
@@ -629,6 +646,7 @@ fn a_file_over_its_limit_is_named_and_stops_only_its_own_snapshot(
             format: FORMAT,
             system: None,
             before_update: std::collections::BTreeMap::new(),
+            open: Vec::new(),
             machine: phone.to_owned(),
             label: "phone".to_owned(),
             generation: 9,
