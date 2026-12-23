@@ -363,16 +363,6 @@ impl App {
             self.adopt_topology_profile(&new_topology_key);
             if let Some(profile) = self.topology_profiles.get(&new_topology_key) {
                 let scope = self.monitor_scope(profile);
-                // Updating policy creates live slots. Start from the global layout
-                // before that happens. A saved workspace layout still wins below.
-                let active = Some(self.state.workspace);
-                if changed_memory
-                    && per_workspace
-                    && self.state.stored_layout(active, None).is_none()
-                {
-                    self.state
-                        .store_layout(active, None, self.state.effective(None));
-                }
                 self.state.update_policy(|policy| policy.scope = scope);
             }
         }
