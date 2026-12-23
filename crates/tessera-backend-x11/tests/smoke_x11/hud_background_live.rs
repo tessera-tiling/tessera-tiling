@@ -118,7 +118,8 @@ fn the_first_frame_the_manager_shows_has_the_requested_background() {
             b"tessera-hud-background-live",
         )
         .expect("set WM_NAME");
-    connection.flush().expect("flush");
+    // The backend has a connection of its own: the server must know the window before it asks.
+    connection.sync().expect("sync");
 
     let outcome = background
         .set_opaque_background(WindowId::new(u64::from(window)), OPAQUE_BACKGROUND)
