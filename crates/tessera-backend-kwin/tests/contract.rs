@@ -103,13 +103,13 @@ fn private_bus_refuses_occupied_names() {
     };
     if let Ok(peer) = env::var("TESSERA_TEST_COLLISION") {
         if peer == "script" {
-            let _second = Script::connect();
+            let _second = crate::fake_script::connect_script();
         } else {
             let _second = claim();
         }
         panic!("a second {peer} claimed the same name");
     }
-    let _script = Script::connect();
+    let _script = crate::fake_script::connect_script();
     let _daemon = claim();
     for (peer, name) in [("script", KWIN_NAME), ("daemon", BUS_NAME)] {
         let output = Command::new(env::current_exe().expect("contract binary"))

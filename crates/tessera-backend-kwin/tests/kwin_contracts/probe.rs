@@ -77,7 +77,7 @@ fn the_announced_operations_are_exactly_the_exposed_facets() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let adapter = KWinWaylandAdapter::with_client(Arc::clone(&daemon.client));
     // Each command alone, then the shipped script's full announcement.
     for kind in CommandKind::ALL {
@@ -113,7 +113,7 @@ fn a_drifted_installed_script_degrades_the_probe_without_touching_it() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     script.open();
 
     let probe = adapter.probe();
@@ -137,7 +137,7 @@ fn kwin_probe_honors_the_announced_operations() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     script.hello_announcing(&["no_such_command"]);
     let probe = adapter.probe();
     assert!(probe.is_available());
@@ -165,7 +165,7 @@ fn kwin_unannounced_move_is_unsupported_and_never_sent() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.hello_announcing(&["focus_window"]);
     let result = submit_geometry(
         &mut transport(&daemon.client),
@@ -225,7 +225,7 @@ fn kwin_omitting_any_single_operation_makes_its_dispatch_unsupported() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let (w, ws) = (WindowId::new(7), WorkspaceId::new(2));
     for omitted in Op::ALL {
         // Inspection is derived from inventory, so omit the snapshot command for both.
@@ -336,7 +336,7 @@ fn kwin_probe_reports_the_tiling_set_for_the_real_script_operations() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     script.hello_announcing(&["request_snapshot_page", "move_resize_window"]);
     assert_eq!(
         adapter.probe().operations(),
@@ -359,7 +359,7 @@ fn kwin_session_driver_facet_getters_are_conditioned_on_announced_operations() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let driver = KWinSessionDriver::new(Arc::clone(&daemon.client));
 
     // Initially, before Hello, no operations are announced.

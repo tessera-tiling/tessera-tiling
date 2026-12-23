@@ -21,7 +21,7 @@ fn kwin_output_geometry_facet_and_window_associations() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
 
@@ -106,7 +106,7 @@ fn kwin_snapshot_never_invents_geometry() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
 
@@ -204,7 +204,7 @@ fn kwin_window_with_invalid_frame_is_logged_at_debug() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
     let mut bad = window(30);
@@ -251,7 +251,7 @@ fn kwin_output_geometry_fractional_scale_contract() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
 
@@ -345,7 +345,7 @@ fn kwin_output_geometry_invalid_scale_rejects_with_malformed() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
 
@@ -384,7 +384,7 @@ fn kwin_output_geometry_absent_rotation_is_not_invented() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
 
@@ -431,7 +431,7 @@ fn snapshot_with_outputs(
 ) -> Option<tessera_backend::facets::Snapshot> {
     let adapter = admitting_adapter();
     let _bus = serve_on_bus(|builder| adapter.serve(builder))?;
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("inspection driver");
     let mut on_first = window(10);

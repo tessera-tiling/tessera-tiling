@@ -34,7 +34,7 @@ fn unmanaged_window_events_are_filtered_and_focus_is_cleared() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = KWinSessionDriver::new(Arc::clone(&daemon.client));
     let mut seq = 0;
@@ -102,7 +102,7 @@ fn events_arrive_in_order_and_a_sequence_gap_gates_mutations_until_a_resnapshot(
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let disappeared = KWinEvent::WindowDisappeared {
         seq: 2,
@@ -165,7 +165,7 @@ fn a_replayed_sequence_never_rewinds_the_expected_one() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     for seq in 1..=3 {
         assert_eq!(
@@ -218,7 +218,7 @@ fn reconnecting_binds_a_new_epoch_and_refuses_everything_stamped_with_the_old_on
     }) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let old = script.open();
     assert_eq!(old, 1);
 
@@ -275,7 +275,7 @@ fn a_command_that_gets_no_answer_drops_the_session_and_is_not_replayed_into_the_
     }) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let old = script.open();
     resync(&daemon.client, &script, old);
 
@@ -319,7 +319,7 @@ fn a_state_operation_that_gets_no_answer_times_out_and_drops_the_session() {
     }) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.hello_announcing(&["focus_window"]);
     resync(&daemon.client, &script, epoch);
     assert_eq!(
@@ -345,7 +345,7 @@ fn kwin_unannounced_state_operation_is_unsupported_and_never_sent() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.hello_announcing(&["focus_window"]);
     let result = submit_activate_workspace(
         &mut transport(&daemon.client),
@@ -376,7 +376,7 @@ fn a_silent_script_is_dropped_after_the_liveness_timeout_and_mutations_stop() {
     ) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     assert!(daemon.client.is_connected());
 
@@ -423,7 +423,7 @@ fn a_lost_script_suspends_the_session_and_its_return_resumes_it() {
     ) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let driver = KWinSessionDriver::new(Arc::clone(&daemon.client));
     let epoch = script.open();
     let reading = answer(&script, epoch, 1, move |_| {
@@ -499,7 +499,7 @@ fn a_lost_script_releases_the_window_a_drag_was_holding() {
     ) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let driver = KWinSessionDriver::new(Arc::clone(&daemon.client));
     let epoch = script.open();
     let started = KWinEvent::WindowDragStarted {
@@ -529,7 +529,7 @@ fn the_adapter_is_available_only_while_the_script_is_connected() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     assert_eq!(
         adapter.probe().reason(),
         Some(&UnavailableReason::IntegrationAbsent {
@@ -586,7 +586,7 @@ fn kwin_event_backlog_is_bounded_and_an_overflow_demands_a_resnapshot() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let total = EVENT_QUEUE_LIMIT as u64 + 10;
     for seq in 1..=total {
@@ -632,7 +632,7 @@ fn kwin_event_overflow_invalidates_session_with_event_loss_until_resnapshot() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let driver = KWinSessionDriver::new(Arc::clone(&daemon.client));
     let epoch = script.open();
     let total = EVENT_QUEUE_LIMIT as u64 + 10;
@@ -681,7 +681,7 @@ fn a_pushed_event_makes_the_wake_fd_readable_and_draining_clears_it() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("the inspection session");
 

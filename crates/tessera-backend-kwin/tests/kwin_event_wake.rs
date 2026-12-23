@@ -35,7 +35,7 @@ fn an_event_the_script_pushes_wakes_the_loop() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = KWinSessionDriver::new(Arc::clone(&daemon.client));
     assert!(driver.wake_fd().is_some());
