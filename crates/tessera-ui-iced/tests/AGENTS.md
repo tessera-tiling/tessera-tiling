@@ -20,7 +20,7 @@ Integration tests and live session checks of the iced provider.
 | `smoke_tray_live.rs` | Live tray and notifier, read back from the platform registry. |
 
 ## For AI Agents
-- The live files are `harness = false`, `test = false` custom harnesses; run each with `cargo test --locked -p tessera-ui-iced --test <name>` in a session. UNRUN is never a pass.
+- The live files are `harness = false`, `test = false` custom harnesses; run each with `cargo test --locked -p tessera-ui-iced --test <name>` in a session. UNRUN is never a pass. On macOS each one takes the focus, so it runs only with `TESSERA_DISPOSABLE_DESKTOP=1`, on a desktop where nobody works.
 - All other targets run with `cargo nextest run --locked -p tessera-ui-iced`.
 
 ## Manual Notes

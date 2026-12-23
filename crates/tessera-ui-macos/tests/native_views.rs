@@ -454,7 +454,7 @@ fn main() -> std::process::ExitCode {
     tessera_ui_macos::set_shown_window_policy(
         objc2_app_kit::NSApplicationActivationPolicy::Accessory,
     );
-    tessera_backend_test_support::runner::run_cases(
+    common::run_cases(
         "native_views",
         &[
             ("accent_well_click", accent_well_click::run),

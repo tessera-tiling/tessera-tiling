@@ -264,6 +264,7 @@ fn report(checks: &[Check]) -> i32 {
 fn main() -> ExitCode {
     use std::rc::Rc;
 
+    tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("smoke_tray_live");
     let runtime = Rc::new(runtime());
     let held = Rc::clone(&runtime);
     // The status item is AppKit's: it is created and read on the main thread, inside the daemon.

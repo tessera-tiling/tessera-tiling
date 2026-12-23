@@ -23,6 +23,8 @@ use tessera_ui_iced::runtime::IcedRenderer;
 const SETTLE: Duration = Duration::from_secs(5);
 
 fn main() -> ExitCode {
+    #[cfg(target_os = "macos")]
+    tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("smoke_hud_live");
     #[cfg(target_os = "linux")]
     if wayland::session() {
         return wayland::main();
