@@ -4,7 +4,8 @@
 
 use std::time::{Duration, Instant};
 
-use super::ConfigStore;
+use super::super::startup::first_start;
+use super::{ConfigStore, fault};
 use crate::AppError;
 
 /// How long a change whose save failed waits for the next try, when nothing else writes it before.
@@ -55,6 +56,21 @@ impl ConfigStore {
     /// Whether the change whose save failed last is in force now and its save is tried again.
     pub(in crate::wiring) fn failed_change_is_open(&self) -> bool {
         self.failed_change_stays && self.save_due.is_some()
+    }
+
+    /// Gives up the kept answer to the first question when the person wrote the setting into the
+    /// file after it. The retry of the failed save would put the older answer over that text.
+    pub(in crate::wiring) fn yield_to_newer_choice(&mut self) {
+        if self.tiling_override().is_some() || first_start::remembered(&self.path).is_none() {
+            return;
+        }
+        let Ok((file, _, text)) = fault::read(&self.path, &self.overrides, false, &self.pause)
+        else {
+            return;
+        };
+        if first_start::fallback(&self.path, text.as_deref()).is_none() {
+            self.config.tiling_enabled = file.tiling_enabled;
+        }
     }
 
     /// The session reports a failed save without rolling back the visible layout.
