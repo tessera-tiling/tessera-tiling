@@ -321,6 +321,10 @@ impl App {
         };
         let mut changed = false;
         for workspace in workspaces {
+            // The number from before the first inventory, which no named desktop ever has.
+            if self.translator.numbers_from_file && workspace == CoreWorkspaceId::SINGLE {
+                continue;
+            }
             let Some(saved) = self.state.workspace_layout(workspace) else {
                 continue;
             };
