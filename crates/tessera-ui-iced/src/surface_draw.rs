@@ -475,6 +475,25 @@ pub(crate) fn content_height<'a>(items: impl IntoIterator<Item = &'a Item>) -> u
         .unwrap_or(0)
 }
 
+pub(crate) const WELCOME_SCROLL: &str = "welcome-scroll";
+
+fn footer_id(items: &[Item]) -> Option<&NodeId> {
+    items
+        .iter()
+        .find(|item| item.id.name() == Some(FOOTER_KEY))
+        .map(|item| &item.id)
+}
+
+pub(crate) fn focus_offset(items: &[Item], focus: &NodeId) -> Option<u32> {
+    if footer_id(items).is_some_and(|footer| focus.is_under(footer)) {
+        return None;
+    }
+    items
+        .iter()
+        .find(|item| item.id == *focus)
+        .map(|item| item.frame.1)
+}
+
 /// The surface as one stack, each item pinned at its frame, scrolling when the page is taller
 /// than the window. A cycle row reports the pointer's drag steps, and `drag` draws its line.
 pub(crate) fn element<'a>(
@@ -484,10 +503,7 @@ pub(crate) fn element<'a>(
     focus: Option<&NodeId>,
 ) -> Element<'a, Report> {
     // The footer of a dialog keeps its place at the bottom of the window while the form scrolls.
-    let footer = items
-        .iter()
-        .find(|item| item.id.name() == Some(FOOTER_KEY))
-        .map(|item| &item.id);
+    let footer = footer_id(items);
     let (pinned, scrolled): (Vec<&Item>, Vec<&Item>) = items
         .iter()
         .partition(|item| footer.is_some_and(|id| item.id == *id || item.id.is_under(id)));
@@ -521,18 +537,23 @@ pub(crate) fn element<'a>(
         } else {
             drawn
         };
-        let mut cell = container(drawn).width(width as f32).height(height as f32);
+        let cell = container(drawn).width(width as f32).height(height as f32);
+        let mut layers = stack![cell];
         if Some(&item.id) == focus {
-            cell = cell.style(move |_| container::Style {
-                border: iced::Border {
-                    width: 2.,
-                    color: role(Color::Focus, dark),
+            let ring = container(iced::widget::space())
+                .width(width as f32)
+                .height(height as f32)
+                .style(move |_| container::Style {
+                    border: iced::Border {
+                        width: 2.,
+                        color: role(Color::Focus, dark),
+                        ..Default::default()
+                    },
                     ..Default::default()
-                },
-                ..Default::default()
-            });
+                });
+            layers = layers.push(ring);
         }
-        pin(cell).x(x as f32).y(y as f32).into()
+        pin(layers).x(x as f32).y(y as f32).into()
     };
     let placed = scrolled.into_iter().map(|item| place(item, 0));
     let accent = role(Color::Accent, dark);
@@ -550,8 +571,11 @@ pub(crate) fn element<'a>(
             .y(y as f32)
             .into()
         });
-    let form =
+    let mut form =
         iced::widget::scrollable(stack(placed.chain(line)).width(Length::Fill).height(height));
+    if focus.is_some() {
+        form = form.id(WELCOME_SCROLL);
+    }
     if pinned.is_empty() {
         return form.into();
     }

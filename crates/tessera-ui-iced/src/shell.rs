@@ -349,9 +349,19 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         if state.guide.is_none()
             && state.panes.modal_over(window).is_none()
             && let Some(scene) = state.panes.scene_of(window)
-            && let Some(msg) = welcome::key(scene, reverse, tab)
         {
-            return Task::done(Message::Control(window, msg));
+            if let Some(msg) = welcome::key(scene, reverse, tab) {
+                return Task::done(Message::Control(window, msg));
+            }
+            if tab
+                && let Some(id) = &scene.focus
+                && let Some(y) = surface_draw::focus_offset(&scene.items, id)
+            {
+                return iced::widget::operation::scroll_to(
+                    surface_draw::WELCOME_SCROLL,
+                    iced::widget::scrollable::AbsoluteOffset { x: 0., y: y as f32 },
+                );
+            }
         }
         return Task::none();
     }
