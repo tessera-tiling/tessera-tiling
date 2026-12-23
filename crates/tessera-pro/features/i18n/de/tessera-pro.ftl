@@ -360,6 +360,7 @@ ui-mcp-open-desktop = Claude vollständig beenden und erneut öffnen.
 ui-mcp-server = In die MCP-Servereinstellungen des Agenten einfügen.
 ui-mcp-restart = Agenten neu starten.
 ui-mcp-keep-others = Bei vorhandenem mcpServers nur „tessera“ ergänzen und alle anderen Einträge behalten.
+ui-mcp-path-refused = Tessera liegt in einem Ordner, dessen Pfad eines dieser Zeichen enthält: $ ` % “ ” „. Die Windows-Terminals verändern sie, deshalb gibt es keinen Befehl zum Kopieren. Verschieben Sie Tessera in einen Ordner ohne diese Zeichen.
 ui-mcp-check = Verbindung prüfen mit
 ui-mcp-active = Aktiv
 

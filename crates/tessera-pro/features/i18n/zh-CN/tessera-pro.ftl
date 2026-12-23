@@ -357,6 +357,7 @@ ui-mcp-open-desktop = 完全退出 Claude 后重新打开。
 ui-mcp-server = 粘贴到代理的 MCP 服务器设置中。
 ui-mcp-restart = 重启代理。
 ui-mcp-keep-others = 如果已有 mcpServers，只添加“tessera”部分，保留其他项。
+ui-mcp-path-refused = Tessera 所在文件夹的路径包含以下符号之一：$ ` % “ ” „。Windows 终端会改变这些符号，因此没有可复制的命令。请将 Tessera 移到不含这些符号的文件夹。
 ui-mcp-check = 检查连接请运行
 ui-mcp-active = 已启用
 
