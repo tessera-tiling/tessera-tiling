@@ -86,6 +86,8 @@ pub(crate) struct PollContext {
     pub(crate) terminal_backend_error: Rc<RefCell<Option<AppError>>>,
     /// The language in force for rendered messages.
     pub(crate) active_locale: Rc<Cell<&'static str>>,
+    /// Read the current environment whenever the loop resolves a language.
+    pub(crate) locale_env: fn() -> tessera_i18n::LocaleEnv,
     /// Daemon signals, already installed by the caller.
     pub(crate) signals: SignalSource,
     /// Systemd-style lifecycle notifications.
@@ -271,6 +273,7 @@ pub(crate) fn install(context: PollContext) {
         relaunch_flag,
         terminal_backend_error,
         active_locale,
+        locale_env,
         signals,
         notifier,
         readiness,
@@ -330,7 +333,7 @@ pub(crate) fn install(context: PollContext) {
             Rc::clone(&hud),
             Rc::clone(&app_notifier),
             Rc::clone(&active_locale),
-            crate::platform::locale_env(),
+            locale_env(),
         )),
     );
     let mcp = session
@@ -346,6 +349,7 @@ pub(crate) fn install(context: PollContext) {
         relaunch_flag,
         terminal_backend_error,
         active_locale,
+        locale_env,
         signals,
         notifier,
         readiness,

@@ -46,6 +46,7 @@ pub(super) struct TickState {
     pub(super) relaunch_flag: Rc<Cell<bool>>,
     pub(super) terminal_backend_error: Rc<RefCell<Option<AppError>>>,
     pub(super) active_locale: Rc<Cell<&'static str>>,
+    pub(super) locale_env: fn() -> tessera_i18n::LocaleEnv,
     pub(super) signals: SignalSource,
     pub(super) notifier: DaemonNotifier,
     pub(super) readiness: Rc<ReadinessGate>,
@@ -117,7 +118,7 @@ impl TickState {
                 &self.notifier,
                 &self.readiness,
                 &self.localizer,
-                &crate::platform::locale_env(),
+                &(self.locale_env)(),
             ));
         }
         self.reconcile(&mut feedback)?;
@@ -149,7 +150,7 @@ impl TickState {
         let relaunch = self.session.borrow().relaunch_requested();
         let quit = tray.quit_requested || self.session.borrow().quit_requested();
         if self.session.borrow_mut().take_language_request() {
-            let links = crate::platform::locale_env();
+            let links = (self.locale_env)();
             feedback.extend(follow_configured_language(&self.session, &links));
             // The rest of the tick speaks the new language.
             follow_active_locale(
@@ -224,7 +225,7 @@ impl TickState {
                         &self.notifier,
                         &self.readiness,
                         &self.localizer,
-                        &crate::platform::locale_env(),
+                        &(self.locale_env)(),
                     ));
                     // A reload may switch the language: the rest of the tick
                     // speaks the new one.
