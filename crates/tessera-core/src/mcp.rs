@@ -3,6 +3,8 @@
 //! how fast, who gets a connection slot, and how a request ended. The
 //! extension that serves MCP only speaks the protocol on top of these.
 
+pub mod activity;
+
 use std::collections::BTreeSet;
 use std::time::Duration;
 

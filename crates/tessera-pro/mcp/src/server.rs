@@ -50,6 +50,7 @@ pub enum ServerError {
 }
 
 pub struct TesseraServer {
+    connection: crate::agent_log::Connection,
     port: Arc<dyn ControlPort>,
     policy: SharedPolicy,
     /// The listener-wide ceiling shared by every connection.
@@ -82,6 +83,7 @@ impl TesseraServer {
             policy: SharedPolicy::new(policy),
             limiter: SharedLimiter::new(TokenBucket::global(RateLimits::STANDARD, now)),
             local: std::sync::Mutex::new(TokenBucket::new(RateLimits::STANDARD, now)),
+            connection: crate::agent_log::AgentLog::default().connection(),
             activity: Activity::new(),
             peer_pid: None,
             catalog: Catalog::shared_bundled(),
@@ -94,6 +96,10 @@ impl TesseraServer {
         }
     }
 
+    pub fn with_log(mut self, log: &crate::agent_log::AgentLog) -> Self {
+        self.connection = log.connection();
+        self
+    }
     /// The connecting process, for the audit log only.
     pub fn with_peer_pid(mut self, pid: Option<u32>) -> Self {
         self.peer_pid = pid;
@@ -175,6 +181,7 @@ impl TesseraServer {
         let granted = self.take(class);
         if granted {
             self.activity.touch();
+            self.connection.touch();
         }
         granted
     }
@@ -189,6 +196,7 @@ impl TesseraServer {
             return Err(Self::rejected(RejectCode::RateLimited));
         }
         self.activity.touch();
+        self.connection.touch();
         answer(self.catalog)
             .map_err(|error| McpError::invalid_params(error.to_string(), None))
             .and_then(|value| {
@@ -276,6 +284,11 @@ impl ServerHandler for TesseraServer {
     /// The session of an agent that opened it with `initialize` starts: from here it is told
     /// when the tools it may see change.
     async fn on_initialized(&self, context: NotificationContext<RoleServer>) {
+        if let Some(info) = context.peer.peer_info() {
+            let client = &info.client_info;
+            self.connection
+                .join(client.title.as_deref().unwrap_or_default(), &client.name);
+        }
         let mut offered = self.policy.offered_tools();
         let mut shutdown = self.shutdown_tx.subscribe();
         tokio::spawn(async move {
@@ -315,6 +328,11 @@ impl ServerHandler for TesseraServer {
     async fn listen(&self, subscription: SubscriptionContext) -> Result<(), McpError> {
         if !self.admitted(ToolClass::Read) {
             return Err(Self::rejected(RejectCode::RateLimited));
+        }
+        if let Some(info) = context.peer.peer_info() {
+            let client = &info.client_info;
+            self.connection
+                .join(client.title.as_deref().unwrap_or_default(), &client.name);
         }
         let mut offered = self.policy.offered_tools();
         let tools = subscription.accepted().tools_list_changed == Some(true);
@@ -418,6 +436,7 @@ impl ServerHandler for TesseraServer {
         match request.method.as_str() {
             "skills/list" | "skills/get" | "resources/directory/read" => {
                 self.activity.touch();
+                self.connection.touch();
                 Err(McpError::invalid_params(
                     format!("malformed `{}` params", request.method),
                     None,
