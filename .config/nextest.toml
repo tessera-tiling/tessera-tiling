@@ -38,6 +38,12 @@ inherits = "default"
 [profile.tier3]
 inherits = "default"
 
+# A live window test that never ends is stopped after three minutes and named as a timeout. Without
+# a limit it holds the CI job until the job itself is stopped, and no test after it runs.
+[[profile.tier3.overrides]]
+filter = 'package(tessera-ui-windows) and kind(test)'
+slow-timeout = { period = "60s", terminate-after = 3 }
+
 # Tier 4: live and native smoke tests. Retries exist only here. A test that passes on a
 # retry is reported as flaky in the run and carries `<flakyFailure>` in the JUnit report,
 # so it never reads as a clean pass.
