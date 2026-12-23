@@ -234,7 +234,11 @@ fn a_removed_rule_never_hands_the_focus_to_the_next_remove() {
     let timeout = Duration::from_secs(20);
     let window = wait_until(timeout, process_window).expect("the Rules window appears");
     // The first rule, the last one, then the only one that is left.
-    for app in ["Alpha", "Gamma", "Beta"] {
+    for (app, next) in [
+        ("Alpha", Some("Beta")),
+        ("Gamma", Some("Beta")),
+        ("Beta", None),
+    ] {
         let button = remove(app);
         wait_until(timeout, || has_named_element(window, &button).then_some(()))
             .unwrap_or_else(|| panic!("no {button:?}"));
