@@ -1798,6 +1798,7 @@ error-sync-session-invalid = 同期フォルダーのセッションファイル
 error-sync-snapshot-invalid = 同期フォルダーにあるコンピューターの設定を読み取れないため、そのコンピューターは同期されません
 error-sync-file-unread = このファイルまたはフォルダーは読み取れないか、大きすぎるか、テキストではないため同期されません。ほかのコンピューターは自分の版を保ちます
 error-sync-file-name-taken = 大文字と小文字だけが異なる同じ名前のファイルがここにあるため、このファイルはほかのコンピューターにだけあります
+error-sync-file-name-refused = Windows ではこのファイル名を使えないため、ほかのコンピューターで別の名前にするまで、このファイルはほかのコンピューターにだけあります
 error-sync-conflict-not-found = そのキーには競合が記録されていません
 
 ui-folder-chooser-title = フォルダーを選択…

@@ -1839,6 +1839,7 @@ error-sync-session-invalid = un archivo de sesión de la carpeta de sincronizaci
 error-sync-snapshot-invalid = un equipo de la carpeta de sincronización tiene ajustes que no se pueden leer, así que no se sincroniza
 error-sync-file-unread = este archivo o esta carpeta no se puede leer, es demasiado grande o no es texto, así que no se sincroniza y los otros equipos conservan su versión
 error-sync-file-name-taken = otro archivo de aquí tiene este nombre con mayúsculas o minúsculas distintas, así que este solo está en los otros equipos
+error-sync-file-name-refused = Windows no permite este nombre de archivo, así que el archivo solo está en los otros equipos hasta que reciba allí otro nombre
 error-sync-conflict-not-found = no hay ningún conflicto registrado para esa clave
 
 ui-folder-chooser-title = Elegir carpeta…
