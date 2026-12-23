@@ -1,7 +1,7 @@
 # .github/workflows/packages/macos
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 macOS packaging: assembles and signs `Tessera.app`, writes the release `.zip` and `.dmg`, and verifies them. The `*.lproj` folders (`de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `pt-BR`, `ru`, `zh-Hans`) each hold an `InfoPlist.strings` and are skipped as locale data.
@@ -19,6 +19,14 @@ macOS packaging: assembles and signs `Tessera.app`, writes the release `.zip` an
 | `generate-icns.sh` | Regenerates `AppIcon.icns` and `AppIcon.icns.sha256` from the SVGs; run on a Mac, commit both outputs |
 | `Info.plist` | Release bundle plist; `CFBundleIdentifier` is `app.tesseratiling.Tessera` |
 | `AppIcon.icns`, `AppIcon.icns.sha256` | Committed icon and its checksum |
+| `archive-dsym.sh` | Zips the dSYM folders of both targets into `dist/` |
+| `assemble-and-sign.sh` | Release step: `package.sh --bundle-only`, then checks the binary version |
+| `import-certificate.sh` | Imports the Developer ID certificate into a temporary keychain |
+| `notarize-app.sh` | Notarizes and staples `Tessera.app` |
+| `notarize-dmg.sh` | Notarizes and staples the `.dmg` |
+| `reconcile-probe.sh` | Runs the live reconcile latency probe once; without `--agreed` it only says what a run does |
+| `smoke-test-runner.sh` | Cargo target runner that runs a test binary as the signed `app.tesseratiling.Smoke` bundle |
+| `write-build-record.sh` | Writes the macOS build record with the signing and notarization state |
 
 ## Subdirectories
 | Directory | Purpose |

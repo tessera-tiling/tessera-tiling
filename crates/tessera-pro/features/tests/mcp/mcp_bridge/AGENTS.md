@@ -1,15 +1,15 @@
 # crates/tessera-pro/features/tests/mcp/mcp_bridge
 
-**Parent context:** `../../../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The daemon side of the MCP control port: jobs run on the session, and a mutation is confirmed only from an observed backend snapshot. Own target (`main.rs`).
+The daemon side of the MCP control port: jobs run on the session, and a mutation is confirmed only from an observed backend snapshot. Part of the `mcp` target (`../main.rs`).
 
 ## Key Files
 | File | Description |
 |---|---|
-| `main.rs` | Target root. |
+| `../mcp_bridge.rs` | Parent module of these files. |
 | `confirm.rs, effects.rs, jobs.rs, preflight.rs, reads.rs` | Bridge behavior groups. |
 
 ## For AI Agents

@@ -1,7 +1,7 @@
 # crates/tessera-backend-kwin/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Tests of the KWin adapter: private D-Bus contract tests, Node tests of the shipped script against a fake KWin, and live tests inside the `kwin-wayland` container profile.
@@ -12,7 +12,7 @@ Tests of the KWin adapter: private D-Bus contract tests, Node tests of the shipp
 | `contract.rs` | One `contract` target: `kwin_contracts/` |
 | `conformance_contract.rs` | `backend_conformance.rs` and `backend_id.rs`, in their own process: the conformance run holds the bus name and hangs any later suite of the same process |
 | `kwin_behavior.rs` | One `kwin_behavior` target: `state_ops_refusal.rs`, `inspection_contract.rs`, `workspace_enumeration.rs`, `pointer_position.rs`, `kwin_event_wake.rs`, `window_pick.rs` (facet answers over a fake script on a private bus) and `script_contract.rs`, `script_settle.rs` (Rust drivers of the Node harnesses in `js/`, need `node`) |
-| `smoke_kwin.rs` (`smoke_kwin/wayland_live.rs`, `smoke_kwin/window_pick_live.rs`), `smoke_kwin_restart.rs` | Tier 4 live tests against `kwin_wayland --virtual`; the restart test replaces the compositor and stays its own binary |
+| `smoke_kwin.rs`, `smoke_kwin_restart.rs` | Tier 4 live tests against `kwin_wayland --virtual`; the restart test replaces the compositor and stays its own binary |
 | `js/` | Node harnesses (see `js/AGENTS.md`) |
 | `support/` | Shared fixtures (see `support/AGENTS.md`) |
 
@@ -21,7 +21,8 @@ Tests of the KWin adapter: private D-Bus contract tests, Node tests of the shipp
 |---|---|
 | `kwin_contracts/` | Contract tests of the script IPC over a real D-Bus (see `kwin_contracts/AGENTS.md`) |
 | `js/` | Node scripts running `main.js` against a fake KWin (see `js/AGENTS.md`) |
-| `support/` | Bus harness, origin fixture, node runner, live helpers (see `support/AGENTS.md`) |
+| `smoke_kwin/` | Modules and helpers of the live targets (see `smoke_kwin/AGENTS.md`) |
+| `support/` | Bus harness, origin fixture, node runner, live-session guard (see `support/AGENTS.md`) |
 
 ## For AI Agents
 

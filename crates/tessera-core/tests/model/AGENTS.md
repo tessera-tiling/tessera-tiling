@@ -1,7 +1,7 @@
 # crates/tessera-core/tests/model
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Session model and runtime semantics: window lifecycle, focus, stacking, minimization, floating exceptions, limits, intent confirmation and layout memory.
@@ -14,6 +14,7 @@ Session model and runtime semantics: window lifecycle, focus, stacking, minimiza
 | `limits.rs`, `window_limit_step.rs` | Window limit and overflow. |
 | `layout_memory.rs`, `scope_state.rs`, `workspace.rs`, `workspace_return.rs`, `rules.rs` | Layout memory, scopes, workspaces and workspace rules. |
 | `commands_runtime.rs`, `window_set_commands.rs`, `builtin_display_padding.rs` | Commands at runtime and per-window `set` commands. |
+| `monitor_frames.rs`, `resolve_scope.rs` | Monitors are shown at their whole frame; slot, reach and target output of layout commands. |
 
 ## For AI Agents
 

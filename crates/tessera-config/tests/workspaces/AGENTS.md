@@ -1,7 +1,7 @@
 # crates/tessera-config/tests/workspaces
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Test target `workspaces`: per-workspace and per-output layout storage and window-to-workspace assignments.
@@ -18,7 +18,7 @@ Test target `workspaces`: per-workspace and per-output layout storage and window
 ## For AI Agents
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-config --test workspaces`
+`cargo nextest run --locked -p tessera-config --test config_behavior workspaces::`
 
 ## Manual Notes
 

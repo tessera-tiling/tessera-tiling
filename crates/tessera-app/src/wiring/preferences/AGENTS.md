@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/preferences
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Handlers for each change the preferences window sends, plus the model snapshot it renders. The session stays the source of truth: a change is applied, saved and rolled back on failure.
@@ -17,7 +17,6 @@ Handlers for each change the preferences window sends, plus the model snapshot i
 | `margins.rs` | Margin, padding and minimum size. |
 | `shortcuts.rs` | Shortcut changes; each has its own rollback (file and registration). |
 | `support.rs` | Support opt-out, pasted supporter key, notice-shown mark. |
-| `profiles.rs` | The profile chosen by hand or Automatic, and the folder of the configuration file. |
 | `model.rs` | `preferences_model`: the snapshot the window renders, Debug tab rows included. |
 
 ## Subdirectories

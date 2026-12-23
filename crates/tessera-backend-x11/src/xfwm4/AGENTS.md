@@ -1,7 +1,7 @@
 # crates/tessera-backend-x11/src/xfwm4
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The X11 and xfwm4 protocol of the adapter: EWMH and ICCCM properties, RandR outputs, the XKB keyboard, decorations, the debug inspection reads and the drag filter. The adapter roles (`adapter.rs`, `session/`, `contracts/`, `client/`, `hotkeys/`) use these modules; policy stays in `tessera-backend` and `tessera-core`.
@@ -20,6 +20,7 @@ The X11 and xfwm4 protocol of the adapter: EWMH and ICCCM properties, RandR outp
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
+| `decorations/` | Parts of `decorations.rs` (see `decorations/AGENTS.md`) |
 | `ewmh/` | EWMH/ICCCM atoms, decoders, struts, frame extents, client messages (see `ewmh/AGENTS.md`) |
 
 ## For AI Agents

@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/workspace
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The workspace side of the session.
@@ -9,7 +9,7 @@ The workspace side of the session.
 ## Key Files
 | File | Description |
 |---|---|
-| `assignments.rs` | Assignment rules: the workspace a new window belongs to. |
+| `assignments.rs` | Assignment rules: the workspace a new window belongs to. Unit tests in `assignments/tests/rule.rs`. |
 
 ## For AI Agents
 

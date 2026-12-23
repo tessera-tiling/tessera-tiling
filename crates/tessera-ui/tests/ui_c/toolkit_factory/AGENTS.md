@@ -1,16 +1,16 @@
-# crates/tessera-ui/tests/toolkit_factory
+# crates/tessera-ui/tests/ui_c/toolkit_factory
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-The abstract factory and the realizer: a tree becomes one peer per node, and a changed tree changes the existing peers instead of rebuilding the surface. The directory is one integration-test target named `toolkit_factory` (`main.rs` is the root).
+The abstract factory and the realizer: a tree becomes one peer per node, and a changed tree changes the existing peers instead of rebuilding the surface. The directory is the module `toolkit_factory` of the test target `ui_c`.
 
 ## Key Files
 | File | Description |
 |---|---|
 | `described_by.rs` | A row's help note describes its control through `described_by` |
-| `described_by.rs`, `realization.rs`, `refusal_and_accessible_names.rs`, `support.rs` | Domain-named test modules, `mod`-declared from `main.rs` |
+| `described_by.rs`, `realization.rs`, `refusal_and_accessible_names.rs`, `support.rs` | Domain-named test modules, `mod`-declared from `mod.rs` |
 | `support.rs` | Fixtures and helpers shared by the parts |
 
 ## For AI Agents

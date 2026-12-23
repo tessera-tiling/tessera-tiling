@@ -1,7 +1,7 @@
 # .github/workflows/containers
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Recipes for the CI images: three digest-pinned distribution base images (Containerfiles) and four session images that run a private desktop or compositor so backend tests never touch a host display, bus or session.
@@ -22,6 +22,7 @@ Recipes for the CI images: three digest-pinned distribution base images (Contain
 | `kwin-session/` | Headless `kwin_wayland` session (see `kwin-session/AGENTS.md`) |
 | `weston-session/` | Headless weston session (see `weston-session/AGENTS.md`) |
 | `xfce-session/` | Xorg dummy plus `xfce4-session` (see `xfce-session/AGENTS.md`) |
+| `test-debian-trixie/` | `Containerfile` of the local Debian test image that the mise tasks build and run (no AGENTS.md) |
 
 ## For AI Agents
 

@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring/frame_conciliation
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The session's bookkeeping around the conciliator: the frame plan, the latest observation and the answers still unobserved. Each file adds an `impl FrameConciliation` block.
@@ -14,6 +14,7 @@ The session's bookkeeping around the conciliator: the frame plan, the latest obs
 | `reconcile.rs` | Reconciles the conciliator's current orders with the latest observation (`Decision`, give-up handling). |
 | `owed.rs` | The relayout the reconciler owes: who arms it and when it is paid. |
 | `trace.rs` | Diagnostic events per window (what the conciliator saw, sent and gave up on); enabled with `RUST_LOG=tessera_app=debug`. |
+| `feedback.rs` | Debug evidence of suspected feedback loops between Tessera's writes and what it observes; ids only, never a window title. Unit tests in `feedback/tests.rs`. |
 
 ## For AI Agents
 

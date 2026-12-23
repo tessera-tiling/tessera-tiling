@@ -1,7 +1,7 @@
 # crates/tessera-ui-qt/tests/qt_ui
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The `qt_ui` binary: every Qt test that runs on the offscreen platform, in one process. `main.rs` lists the modules and documents what the binary does not prove (Plasma styling, layer-shell on a live compositor, GNOME Shell extension, live Plasma fonts, Orca output).
@@ -11,6 +11,8 @@ The `qt_ui` binary: every Qt test that runs on the offscreen platform, in one pr
 |---|---|
 | `main.rs` | Binary entry, module list, `UNRUN` exit handling |
 | `escape.rs, hud.rs, locale.rs, question_dialog.rs, save_toast.rs, shim_load.rs, installed_probe.rs` | Single-topic modules: Escape handling, HUD, locale, question dialog, toast/failure band, shim loading, live-item probe of real pages |
+| `icon_probe.rs` | The Qt dump reports only the image load states QML exposes |
+| `window_contract.rs` | The Qt window host obeys the `WindowController` contract |
 
 ## Subdirectories
 | Directory | Purpose |

@@ -313,7 +313,6 @@ impl LayoutSpec {
                 compact: Compact::Stack,
                 text: Some(Text::Body),
                 weight: Weight::Medium,
-                lines: Some(NonZeroU8::MIN),
                 trail: true,
                 ..base
             },

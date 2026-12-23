@@ -1,10 +1,10 @@
 # crates/tessera-ui-gtk-toolkit/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-Integration tests of the GTK toolkit shared by the plain GTK and libadwaita providers. Each provider's own conformance targets (`provider_core_values`, `window_contract`) live in its provider crate (`tessera-ui-gtk`, `tessera-ui-adwaita`), which includes `support/` through `#[path]`. Each subdirectory with a `main.rs` is one test target (one binary, one `mod` per area); single files at this level are their own targets. Tests open real GTK windows and need a display.
+Integration tests of the GTK toolkit shared by the plain GTK and libadwaita providers. Each provider's own conformance targets (`provider_core_values`, `window_contract`) live in its provider crate (`tessera-ui-gtk`, `tessera-ui-adwaita`) and use the `tessera-ui-linux-test-support` crate. Each subdirectory with a `main.rs` is one test target (one binary, one `mod` per area); single files at this level are their own targets. Tests open real GTK windows and need a display.
 
 ## Key Files
 | File | Description |
@@ -18,7 +18,9 @@ Integration tests of the GTK toolkit shared by the plain GTK and libadwaita prov
 | `a11y/` | Accessibility behaviour (see `a11y/AGENTS.md`) |
 | `hud/` | HUD window (see `hud/AGENTS.md`) |
 | `parity/` | Parity inventory across looks and locales (see `parity/AGENTS.md`) |
-| `src_units/` | Preferences picture, palette, scheme, and style tests; display-dependent cases remain ignored. |
+| `src_units/` | Preferences picture, palette, scheme, and style tests; display-dependent cases remain ignored (see `src_units/AGENTS.md`). |
+| `preferences_contributed/` | Single `main.rs` target: a page that an extension contributes, in the plain GTK window |
+| `preferences_spacing/` | Single `main.rs` target: the Spacing page at each swept width |
 | `peer_factory/` | Factory peers per node kind (see `peer_factory/AGENTS.md`) |
 | `periodic_scheduling/` | Single-test binary (see `periodic_scheduling/AGENTS.md`) |
 | `preferences_areas/` | Areas and windows page (see `preferences_areas/AGENTS.md`) |
@@ -57,7 +59,7 @@ Integration tests of the GTK toolkit shared by the plain GTK and libadwaita prov
 ## Dependencies
 
 ### Internal
-- `tessera-ui-gtk-toolkit`, `tessera-ui` (`test-support` feature), `tessera-ui-test-support`.
+- `tessera-ui-gtk-toolkit`, `tessera-ui`, `tessera-ui-test-support`, `tessera-ui-linux-test-support`.
 
 ### External
 - `tempfile`, `x11rb`, `zbus`, `thiserror`.

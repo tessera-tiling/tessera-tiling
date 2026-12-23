@@ -1,7 +1,7 @@
 # crates/tessera-ui-windows/src/preferences
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The parts of the WinUI Preferences window. The host-neutral helpers extract the page shell and navigation from the core's tables, lay out three page parts the core declares, and paint the core's pictures as SVG. The painter calls these functions and tests call the same ones, so layout is checked without WinUI. The parent module `../preferences.rs` is `#[doc(hidden)] pub`.
@@ -14,6 +14,11 @@ The parts of the WinUI Preferences window. The host-neutral helpers extract the 
 | `../preferences.rs` | `WinUiThemePalette`: semantic colour palette for WinUI 3 / Win32 surfaces (tests in `tests.rs`). |
 | `window.rs`, `window/` | `WinUiApp`, the controller-driven coordinator, with `owner.rs`, `change_port.rs`, `host.rs`, `reads.rs` (host-neutral); Windows only: `component.rs` (`PreferencesWindow`, `Message`; `component/chrome.rs`, `component/messages.rs`), `confirm.rs` (`ConfirmDialog`), `remote.rs` (live bridge and asks). |
 | `svg.rs` | `plan_svg`, `preview_svg`, `diagram_svg`, `badge_label`, `BadgeLabel`: a `PicturePlan` or `DiagramPlan` painted through the shared `VectorPainter`; keeps no colour of its own. |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `window/` | The window coordinator and its Windows-only parts (see `window/AGENTS.md`) |
 
 ## For AI Agents
 

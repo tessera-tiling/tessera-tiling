@@ -101,6 +101,10 @@ impl AppKitFactory {
             let stepper = NSStepper::new(self.mtm);
             stepper.setTranslatesAutoresizingMaskIntoConstraints(false);
             stepper.setContinuous(false);
+            stepper.setContentCompressionResistancePriority_forOrientation(
+                NSLayoutPriorityRequired,
+                NSLayoutConstraintOrientation::Horizontal,
+            );
             stepper
         });
         let field = NSTextField::textFieldWithString(&NSString::new(), self.mtm);
@@ -143,7 +147,8 @@ impl AppKitFactory {
             }
             caption
         });
-        // A title keeps its words on one line: the knob, which asks less, gives way to it.
+        // A title keeps its words on one line: the knob, which asks less, gives way to it. Beside
+        // a stepper, which never does, it wraps.
         let hold = give_way(GiveWay::Late);
         if let Some(caption) = &caption {
             caption.setContentCompressionResistancePriority_forOrientation(

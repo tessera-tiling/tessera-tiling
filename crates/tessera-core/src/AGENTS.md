@@ -1,7 +1,7 @@
 # crates/tessera-core/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Source of `tessera-core`, the protocol-neutral tiling domain. `lib.rs` lists the modules and re-exports; the crate charter in `../AGENTS.md` lists the owned types, the `Must not` rules and the session-half invariants.
@@ -27,6 +27,11 @@ Source of `tessera-core`, the protocol-neutral tiling domain. `lib.rs` lists the
 | `shell.rs` | The desktop shell: the panel-plugin window check and the controller install locations. |
 | `inspection.rs` | Window grouping by application for `debug apps`. |
 | `saved_session.rs` | Saved window sessions: `SavedSession` and its entries, `SessionName`, capture from the session, the window matcher in `saved_session/matcher.rs`, the restore planner in `saved_session/planner.rs`, the `Launcher` port in `saved_session/launcher.rs`, `RestoreOutcome`/`RestoreReport`. |
+| `footprint.rs` | `footprint`: whether a command drops the custom layout and why the layout is recomputed, in one `match` with no wildcard arm. |
+| `gate.rs` | `CommandGate`, the port that decides before any effect whether a command may run; `AllowAll` is the default. |
+| `own_processes.rs` | The pids of helper processes that Tessera starts, and the check for a process that runs its own executable; their windows are not tiled. |
+| `process_folders.rs` | Temporary folders that a process keeps while it runs, each with a lock file that shows it is in use. |
+| `profiles.rs` | Context profiles: `ProfileName` and the `Condition` grammar; submodules in `profiles/`. |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -36,9 +41,12 @@ Source of `tessera-core`, the protocol-neutral tiling domain. `lib.rs` lists the
 | `conciliation/` | Conciliator, ledger, gate, verdicts (see `conciliation/AGENTS.md`) |
 | `layout/` | One file per tiling layout plus shared splitting (see `layout/AGENTS.md`) |
 | `model/` | Identity, placement, resize and topology model pieces (see `model/AGENTS.md`) |
-| `geometry/` | Scale, coordinate space, edges, fractional frames, monitors |
-| `observed/` | Intents and observation |
-| `rules/` | Window evaluator (placement verdict, eligibility), float decision, window kinds, patterns, workspace rules |
+| `geometry/` | Scale, coordinate space, edges, fractional frames, monitors (see `geometry/AGENTS.md`) |
+| `observed/` | Intents and observation (see `observed/AGENTS.md`) |
+| `rules/` | Window evaluator (placement verdict, eligibility), float decision, window kinds, patterns, workspace rules (see `rules/AGENTS.md`) |
+| `profiles/` | Profile selection and the wall-clock port (see `profiles/AGENTS.md`) |
+| `saved_session/` | Matcher, planner, launcher port and restore run (see `saved_session/AGENTS.md`) |
+| `sync/` | Sync folder port, snapshot manifest and merge (see `sync/AGENTS.md`) |
 
 ## For AI Agents
 
@@ -49,7 +57,7 @@ Source of `tessera-core`, the protocol-neutral tiling domain. `lib.rs` lists the
 - Placement of new code by kind: see the table "Where new code goes" in `../AGENTS.md`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-core` (targets `core_behavior` and `core_geometry`, see `../tests/AGENTS.md`). Several modules also carry inline `#[cfg(test)]` tests.
+`cargo nextest run --locked -p tessera-core` (targets `core_behavior`, `core_geometry` and `profiles`, see `../tests/AGENTS.md`). Several modules also carry inline `#[cfg(test)]` tests.
 
 ## Dependencies
 

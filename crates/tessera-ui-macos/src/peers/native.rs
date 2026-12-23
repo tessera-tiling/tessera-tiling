@@ -150,6 +150,8 @@ pub(super) struct Scene {
     pub(super) chip_columns: HashMap<NodeId, Retained<NSStackView>>,
     /// A note that joins the column of the chip that names it, instead of sitting beside it.
     pub(super) chip_notes: HashMap<NodeId, NodeId>,
+    /// The parts that share a height, as the last tree declared them (`LayoutSpec::shared_extent`).
+    pub(super) shared: Vec<Retained<NSLayoutConstraint>>,
 }
 
 /// How a peer floats over the window that holds it, as the anchor of its node says.

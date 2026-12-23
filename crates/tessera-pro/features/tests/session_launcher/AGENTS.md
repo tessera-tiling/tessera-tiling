@@ -1,0 +1,22 @@
+# crates/tessera-pro/features/tests/session_launcher
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+
+## Purpose
+The `session_launcher` target: the launchers that start missing applications in a window-session restore.
+
+## Key Files
+| File | Description |
+|---|---|
+| `main.rs` | Target root with platform gates |
+| `linux.rs` | Desktop-entry launcher over temporary XDG data folders |
+| `macos.rs` | Bundle launcher through an injected process runner |
+| `window_sessions_live.rs` | Ignored live restore; `../smoke_macos_live_restore.rs` uses the same scenario on macOS |
+
+## For AI Agents
+- `cargo nextest run --locked -p tessera-pro --test session_launcher`.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.
