@@ -18,7 +18,7 @@ Pieces of the debug report: untranslated codes and the Markdown sections.
 The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, no toolkit widget or OS handle, no platform `cfg`, no environment reads, no hardcoded user-facing strings (text is a `tessera-i18n` message id). Free text is redacted before it is encoded.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test debug_report_redaction --test diagnostics`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_a) and test(/^debug_report_redaction::/)) or (binary(=ui_b) and test(/^diagnostics::/))'`.
 
 ## Dependencies
 

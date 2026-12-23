@@ -1,7 +1,7 @@
 # crates/tessera-ui-qt/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Test targets of the Qt provider. Tests that start Qt are plain-`main` binaries (`harness = false`) because Qt needs the process's main thread and one application per process; there is one binary per kind of environment. The two libtest targets start no Qt application.
@@ -20,6 +20,7 @@ Test targets of the Qt provider. Tests that start Qt are plain-`main` binaries (
 | `qml/` | QML fixtures the tests load (see `qml/AGENTS.md`) |
 | `qt_ui/` | Offscreen binary `qt_ui` (see `qt_ui/AGENTS.md`) |
 | `runtime/` | Binary `runtime`: tests through `QtRuntime` (see `runtime/AGENTS.md`) |
+| `src_units/` | Public-API tests of the colour palette, without Qt running (see `src_units/AGENTS.md`) |
 | `support/` | Shared scaffolding of the Qt binaries (see `support/AGENTS.md`) |
 | `x11/` | Binary `x11` on the xcb platform (see `x11/AGENTS.md`) |
 

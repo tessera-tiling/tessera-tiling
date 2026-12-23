@@ -53,7 +53,11 @@ impl<P: Profile> SettingsState<P> {
             &self.unsaved.over(&self.draft).model.preferences,
             &self.localizer,
         )?;
-        // A refused text stays to be corrected; any other refused input goes back.
+        // A refused text stays to be corrected, in place of a value that waits for its retry; any
+        // other refused input goes back.
+        if answer.is_err() && matches!(input, Edit::Text(_)) {
+            self.unsaved.take_back(node, &self.draft.model.preferences);
+        }
         if answer.is_ok() || matches!(input, Edit::Text(_)) {
             self.unsaved.keep(target, input);
         }
@@ -61,7 +65,7 @@ impl<P: Profile> SettingsState<P> {
             Ok(change) => change,
             Err(error) => {
                 self.refusals.insert(id, TextRef::new(error.message));
-                return Some(Vec::new());
+                return Some(self.unsaved.taken_back().collect());
             }
         };
         self.refusals.remove(&id);

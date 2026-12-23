@@ -25,7 +25,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - Report text is plain Markdown with untranslated codes; every path goes through `crate::redact`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test debug_report_backend --test debug_report_redaction --test debug_runtime_facts_injected --test diagnostics`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^debug_report_backend::/)) or (binary(=ui_a) and test(/^debug_report_redaction::/)) or (binary(=ui_a) and test(/^debug_runtime_facts_injected::/)) or (binary(=ui_b) and test(/^diagnostics::/))'`.
 
 ## Dependencies
 

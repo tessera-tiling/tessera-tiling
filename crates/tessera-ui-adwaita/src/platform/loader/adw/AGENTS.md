@@ -9,7 +9,7 @@ Typed wrappers over resolved libadwaita C functions, grouped by area as `impl Ad
 ## Key Files
 | File | Description |
 |---|---|
-| `dialogs.rs` | `AdwDialog` presentation and `AdwAlertDialog` responses; `ResponseAppearance` mirrors `AdwResponseAppearance`. |
+| `dialogs.rs` | `AdwDialog` presentation. |
 | `style.rs` | `AdwStyleManager` of the default display. |
 | `toasts.rs` | `AdwToastOverlay` toast display. |
 

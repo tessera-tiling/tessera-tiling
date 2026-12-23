@@ -1,13 +1,13 @@
 # tessera-backend-gnome
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
 `tessera-backend-gnome` is the opt-in GNOME Shell Wayland mechanism adapter and IPC client (`#![cfg(target_os = "linux")]`, `#![forbid(unsafe_code)]`). It implements `request(op)` and `observe()` over a local Unix domain socket to the user-installed GNOME Shell extension (`tessera-integration@tesseratiling.app`).
 
-Integration is strictly opt-in. The user explicitly installs and enables the extension, or approves the consent flow in `tessera-app`. While the extension is absent, disabled, drifted, or disconnected, this crate fails closed: every mutating operation returns `OperationResult::Unsupported` with `DiagnosticCode::CapabilityUnavailable` and never claims `OperationResult::Applied`.
+Integration is strictly opt-in. The user explicitly installs and enables the extension, or approves the consent flow in `tessera-app`. An installed extension that differs from the shipped one keeps its operations while it speaks one of `ACCEPTED_PROTOCOL_VERSIONS`, reported as degraded. While the extension is absent, disabled, disconnected, or of another protocol, this crate fails closed: every mutating operation returns `OperationResult::Unsupported` with `DiagnosticCode::CapabilityUnavailable` and never claims `OperationResult::Applied`.
 
 ## Main files
 
@@ -32,6 +32,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the ext
 |`tests/gnome/`|Contract tests of handshake, snapshot, events, state operations, integrity.|
 |`tests/js/`, `tests/js_*.rs`, `tests/ops.mjs`|Node tests of the extension against a fake GI.|
 |`tests/smoke_gnome.rs`, `tests/smoke_gnome/`|Live tests on a GNOME Shell session.|
+|`Cargo.toml`|Package manifest; `test-doubles` is not a default feature.|
 
 ## Subdirectories
 
@@ -94,7 +95,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the ext
 
 - `tessera-app/src/cli/gnome_extension.rs` still keeps a second drift check and root-level GNOME installer helpers. Delete the duplicate drift check in `tessera-app` and call `ExtensionIntegrity` from this crate.
 - The policy block in `extension/policy.js` is generated from `protocol::extension_policy()`. The `js_ops` test `the_extension_enforces_the_policy_rust_owns` keeps the two equal. Do not edit the block by hand.
-- `src/client.rs` keeps local deadlines (`COMMAND_DEADLINE`) and `InterleavedEventLimit` instead of using the `tessera-backend` driver. Reconnecting is not local policy any more: the connector dials once per call and reports the result, and the retry lives in `GnomeSessionDriver::tick` over `tessera_core::backoff::Backoff`.
+- `src/client.rs` uses its deadline (`IPC_COMMAND_DEADLINE`) and `InterleavedEventLimit` instead of using the `tessera-backend` driver. Reconnecting is not local policy any more: the connector dials once per call and reports the result, and the retry lives in `GnomeSessionDriver::tick` over `tessera_core::backoff::Backoff`.
 - The adapter emits no `BackendEvent::PointerEntered`: the extension observes no pointer entry into a window (it only answers `request_pointer` reads), so focus-follows-mouse stays undeclared on GNOME.
 
 ## Manual Notes

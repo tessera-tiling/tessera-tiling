@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The small-windows and other-windows sections of the Rules page.
 
-use super::super::rows::LINE_ROW;
+use super::super::rows::{LINE_ROW, row_help};
 use super::*;
 
 /// The small-window rule: a row that says what it does, with the size, its unit and the switch
 /// that floats the windows below that size at its end. The size only counts while the switch
-/// is on. `draft` is the text typed into the size that the page did not take.
+/// is on: while it is off the help of the switch stays and a line under it says why the size is
+/// off. `draft` is the text typed into the size that the page did not take.
 pub(super) fn small_windows(
     bindings: &mut Commands,
     model: &PreferencesModel,
@@ -16,6 +17,8 @@ pub(super) fn small_windows(
     let floating = &model.floating;
     let (low, high) = NumericField::SmallWindowThreshold.bounds();
     let help = id.child("description");
+    let reason = (!floating.float_small_windows)
+        .then(|| TextRef::new(tessera_i18n::ids::UI_DISABLED_SMALL_WINDOW_THRESHOLD));
     TreeNode::new(id.clone(), NodeKind::ListRow)
         .with_layout(LINE_ROW)
         .with_text(TextRef::new(
@@ -26,6 +29,11 @@ pub(super) fn small_windows(
             NodeKind::Note,
             tessera_i18n::ids::UI_TOOLTIP_FLOAT_SMALL_WINDOWS,
         ))
+        .with_children(
+            reason
+                .clone()
+                .map(|reason| row_help(id.child("reason"), reason)),
+        )
         .with_child(
             command(
                 bindings,
@@ -37,10 +45,7 @@ pub(super) fn small_windows(
             .with_anchor(ControlId::RuleSmallThreshold.id())
             .with_box_only(true)
             .with_enabled(floating.float_small_windows)
-            .with_disabled_reason(
-                (!floating.float_small_windows)
-                    .then(|| TextRef::new(tessera_i18n::ids::UI_DISABLED_SMALL_WINDOW_THRESHOLD)),
-            )
+            .with_disabled_reason(reason)
             .with_state(NodeState::Number(NumberState {
                 value: floating.small_window_threshold,
                 low,

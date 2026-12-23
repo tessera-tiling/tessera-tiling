@@ -246,12 +246,8 @@ fn open_live_sending(
     (adapter, window)
 }
 
-/// Closes the live window as its close box does and waits until it is gone from the desktop:
-/// the WinUI run is process-wide, so the next test opens the window again.
-fn destroy_live(open: Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>) {
-    let Some((adapter, window)) = open else {
-        return;
-    };
+/// Closes `window` as its close box does and waits until it is gone from the desktop.
+fn close(window: HWND) {
     // SAFETY: asks this process's own window to close, as its close box does.
     unsafe {
         let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
@@ -262,6 +258,15 @@ fn destroy_live(open: Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>) {
         );
     }
     wait_until(APPEAR, || process_window().is_none().then_some(()));
+}
+
+/// Closes the live window as its close box does and waits until it is gone from the desktop:
+/// the WinUI run is process-wide, so the next test opens the window again.
+fn destroy_live(open: Option<(tessera_ui_windows::Win32RuntimeAdapter, HWND)>) {
+    let Some((adapter, window)) = open else {
+        return;
+    };
+    close(window);
     drop(adapter);
 }
 
@@ -981,6 +986,37 @@ impl tessera_ui_test_support::conformance::RealizedHud for LiveHud {
     }
 }
 
+/// The shared check of the press on a notice card, with a real click. The window in use stays the
+/// foreground window.
+fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowRect};
+    // The text of the notice of the check, which titles the window.
+    let card = || window_titled("Done");
+    tessera_ui_test_support::conformance::assert_notice_press(
+        surface,
+        || common::uia::pump_for(Duration::from_secs(1)),
+        || {
+            let window = card().expect("the card is on the screen");
+            let mut frame = RECT::default();
+            // SAFETY: plain queries of a window of this process.
+            let before = unsafe {
+                GetWindowRect(window, &raw mut frame).expect("the card has a frame");
+                GetForegroundWindow()
+            };
+            assert!(common::uia::click_at(
+                (frame.left + frame.right) / 2,
+                (frame.top + frame.bottom) / 2,
+            ));
+            common::uia::pump_for(Duration::from_millis(300));
+            // SAFETY: a plain query.
+            let after = unsafe { GetForegroundWindow() };
+            assert_eq!(after, before, "the press took the focus");
+        },
+        || card().is_some(),
+    );
+}
+
 #[test]
 #[ignore = "needs a Windows desktop session: run with --ignored"]
 fn the_live_hud_shows_the_core_card() {
@@ -992,6 +1028,7 @@ fn the_live_hud_shows_the_core_card() {
         window: None,
     };
     tessera_ui_test_support::conformance::assert_hud_conforms(&mut hud, &localizer);
+    assert_notice_press(&hud.surface);
     tessera_ui::HudSurface::destroy(&hud.surface);
 }
 
@@ -1295,5 +1332,79 @@ fn the_reorder_hint_draws_the_core_keycaps() {
 #[test]
 fn undo_notice_keyboard_and_long_question() {
     tessera_ui_test_support::conformance::assert_undo_conforms::<tessera_ui_windows::WinUiProfile>(
+    );
+}
+#[test]
+#[ignore = "needs a Windows desktop session: run with --ignored"]
+fn a_control_that_is_off_says_why() {
+    use tessera_ui_test_support::conformance::{ShownReason, assert_disabled_reason_conforms};
+
+    let _window = common::uia::live_window();
+    let localizer = Localizer::with_locale("en");
+    assert_disabled_reason_conforms::<tessera_ui_windows::WinUiProfile>(
+        tessera_ui::Platform::Windows,
+        |step| {
+            let mut model = step.model.clone();
+            model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+            let _owner = platform::open_trees(&model, vec![step.tree.clone()])
+                .expect("the WinUI preferences window opens");
+            let window =
+                wait_until(APPEAR, process_window).expect("the preferences window appears");
+            // A control at the end of a row has no id of its own: its name finds it.
+            let names: Vec<String> = step
+                .rows
+                .iter()
+                .map(|row| {
+                    let control = step.tree.get(&row.control).expect("the control stays");
+                    control
+                        .accessible_name
+                        .as_ref()
+                        .or(control.text.as_ref())
+                        .expect("the control has a name")
+                        .resolve(&localizer)
+                })
+                .collect();
+            let shown = wait_until(APPEAR, || {
+                let said: Vec<[String; 3]> = with_uia(window, |automation, root| {
+                    // SAFETY: plain queries over the live UI Automation tree.
+                    unsafe {
+                        let all = root
+                            .FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                        (0..all.Length()?)
+                            .map(|index| {
+                                let element = all.GetElement(index)?;
+                                Ok([
+                                    element.CurrentAutomationId()?.display().to_string(),
+                                    element.CurrentName()?.display().to_string(),
+                                    element.CurrentHelpText()?.display().to_string(),
+                                ])
+                            })
+                            .collect()
+                    }
+                })?;
+                step.rows
+                    .iter()
+                    .zip(&names)
+                    .map(|(row, name)| {
+                        let mut named = said.iter().filter(|[_, said, _]| said == name).peekable();
+                        named.peek()?;
+                        let line = row.line.to_string();
+                        Some(ShownReason {
+                            line: said
+                                .iter()
+                                .find(|[id, ..]| *id == line)
+                                .map(|[_, text, _]| text.clone()),
+                            description: named
+                                .map(|[.., help]| help.clone())
+                                .find(|help| !help.is_empty())
+                                .unwrap_or_default(),
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()
+            })
+            .expect("the window shows the controls");
+            close(window);
+            shown
+        },
     );
 }

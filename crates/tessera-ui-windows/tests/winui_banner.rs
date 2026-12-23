@@ -180,7 +180,7 @@ fn a_banner_button_is_accent_filled_and_ends_the_bar_unstretched() {
 }
 
 /// What the live window shows of one banner.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Seen {
     bar: RECT,
     button: RECT,

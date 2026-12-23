@@ -14,6 +14,9 @@ mod inputs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use tessera_app::wiring::preferences_model;
+use tessera_core::WorkspaceId;
+use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::window_controller::WindowInput;
@@ -174,10 +177,10 @@ fn try_control(
             .any(|(c, _)| matches!(c, PreferencesChange::SetRules(_)));
     let redrawn = bench.tree() != before.0;
     // The other arrangement has a walk of its own.
-    let rearranged = matches!(
-        bench.sent[..],
-        [(PreferencesChange::SetArrangement(_), _), ..]
-    );
+    let rearranged = bench
+        .sent
+        .iter()
+        .any(|(change, _)| matches!(change, PreferencesChange::SetArrangement(_)));
     let led_on =
         !rearranged && bench.window.shown() == section && !bench.enabled().is_subset(&before.1);
     let told = redrawn || !bench.asked.is_empty() || bench.window.notices().band().is_some();
@@ -352,28 +355,98 @@ pub fn undo_every_control(desk: Desk) -> BTreeSet<String> {
     checked
 }
 
+/// Presses the restore button of the page and confirms; `false` when the page has nothing to restore.
+fn press_restore(b: &mut Bench) -> bool {
+    let named = |b: &Bench, end: &str| {
+        b.tree()
+            .nodes()
+            .find(|n| n.enabled && n.id.to_string().ends_with(end))
+            .map(|n| n.id.clone())
+    };
+    let Some(button) = named(b, "/restore-page") else {
+        return false;
+    };
+    b.edit(&(button, Edit::Press));
+    let confirm = named(b, "restore-page/confirm").expect("the window asks before it restores");
+    b.edit(&(confirm, Edit::Press));
+    true
+}
+
+/// The arrangement, and the layout the page shows for each workspace on each monitor.
+type Layouts = (ArrangementChoice, BTreeMap<(u32, &'static str), LayoutId>);
+
+fn layouts(b: &Bench) -> Layouts {
+    let model = preferences_model(&b.app.borrow());
+    let mut shown = BTreeMap::new();
+    for row in &model.workspace_layout_rows {
+        for monitor in ["A", "B"] {
+            let own = model
+                .workspace_output_layouts
+                .iter()
+                .find(|(workspace, name, _)| *workspace == row.workspace && name == monitor);
+            let layout = own.map_or(row.layout, |(_, _, layout)| *layout);
+            shown.insert((row.workspace, monitor), layout);
+        }
+    }
+    (model.arrangement, shown)
+}
+
+/// Restores the page of the layouts, then takes the restore back: the layouts before, after the
+/// restore and after the undo.
+pub fn restore_layouts_and_undo(desk: Desk) -> [Layouts; 3] {
+    let running = desk.set_up();
+    let mut b = Bench::open(&running, SectionId::Layouts);
+    let before = layouts(&b);
+    assert!(press_restore(&mut b), "the page has something to restore");
+    b.settle();
+    let restored = layouts(&b);
+    assert!(!press_restore(&mut b), "the page is restored: {:?}", b.sent);
+    b.input(WindowInput::Undo);
+    b.settle();
+    [before, restored, layouts(&b)]
+}
+
+/// Restores the page of the layouts, turns one layout per monitor on again and goes to
+/// `workspace`: the layouts the page shows before and after the monitors show that workspace.
+pub fn layouts_per_monitor_after_a_restore(desk: Desk, workspace: u32) -> [Layouts; 2] {
+    let running = desk.set_up();
+    let mut b = Bench::open(&running, SectionId::Layouts);
+    assert!(press_restore(&mut b), "the page has something to restore");
+    b.settle();
+    let per_monitor = PreferencesChange::SetArrangement(ArrangementChoice::IndependentPerOutput);
+    b.input(WindowInput::Submit(per_monitor));
+    b.settle();
+    let shown = layouts(&b);
+    let mut inventory = running.shared.inventory.lock().unwrap();
+    inventory.as_mut().expect("the desk has windows").workspace = WorkspaceId::new(workspace);
+    drop(inventory);
+    b.settle();
+    let model = preferences_model(&b.app.borrow());
+    assert_eq!(model.active_workspace, workspace);
+    [shown, layouts(&b)]
+}
+
+/// Picks a layout, then takes it back: the layouts before, after the pick and after the undo.
+pub fn undo_a_layout(desk: Desk, pick: PreferencesChange) -> [Layouts; 3] {
+    let running = desk.set_up();
+    let mut b = Bench::open(&running, SectionId::Layouts);
+    let before = layouts(&b);
+    b.input(WindowInput::Submit(pick));
+    b.settle();
+    let picked = layouts(&b);
+    b.input(WindowInput::Undo);
+    b.settle();
+    [before, picked, layouts(&b)]
+}
+
 /// A restored desktop must survive a session restart.
 pub fn restore_desk(desk: Desk) {
     for &section in SectionId::all() {
         let running = desk.set_up();
         let mut b = Bench::open(&running, section);
-        let Some(button) = b
-            .tree()
-            .nodes()
-            .find(|n| n.enabled && n.id.to_string().ends_with("/restore-page"))
-            .map(|n| n.id.clone())
-        else {
+        if !press_restore(&mut b) {
             continue;
-        };
-        b.edit(&(button, Edit::Press));
-        let confirm = b
-            .tree()
-            .nodes()
-            .find(|n| n.id.to_string().ends_with("restore-page/confirm"))
-            .unwrap()
-            .id
-            .clone();
-        b.edit(&(confirm, Edit::Press));
+        }
         b.settle();
         let engine = running.engine();
         let policy = Arc::clone(&b.app.borrow().state().policy);

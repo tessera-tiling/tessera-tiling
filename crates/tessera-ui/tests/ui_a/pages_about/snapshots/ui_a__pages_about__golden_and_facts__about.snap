@@ -1,0 +1,243 @@
+---
+source: crates/tessera-ui/tests/ui_a/pages_about/golden_and_facts.rs
+expression: golden
+---
+# nothing reported
+preferences/window/content/page:about Group Group Info
+  preferences/window/content/page:about/page-head Group Group Info
+    preferences/window/content/page:about/page-head/title Info Label Info ui-tab-about-diagnostics
+    preferences/window/content/page:about/page-head/line Group Group Info
+      preferences/window/content/page:about/page-head/line/description Note Label Info ui-header-desc-about
+  preferences/window/content/page:about/card:identity Card Group Info ui-nav-brand
+    preferences/window/content/page:about/card:identity/head Group Group Info
+      preferences/window/content/page:about/card:identity/head/mark Diagram Image Info
+      preferences/window/content/page:about/card:identity/head/text Group Group Info
+        preferences/window/content/page:about/card:identity/head/text/title Info Label Info ui-nav-brand
+        preferences/window/content/page:about/card:identity/head/text/line:0 Note Label Info ui-about-version-line(label=ui-label-about-version, version="[version]", license=ui-label-about-license-named(license="GPL-3.0-or-later"))
+        preferences/window/content/page:about/card:identity/head/text/chips Group Group Info
+          preferences/window/content/page:about/card:identity/head/text/chips/chip:interface Info Label Info ui-about-unknown
+          preferences/window/content/page:about/card:identity/head/text/chips/chip:session Info Label Info ui-about-unknown
+          preferences/window/content/page:about/card:identity/head/text/chips/chip:window-manager Info Label Info ui-about-unknown
+          preferences/window/content/page:about/card:identity/head/text/chips/chip:language Info Label Info ui-about-unknown
+    preferences/window/content/page:about/card:identity/actions Group Group Info
+      preferences/window/content/page:about/card:identity/actions/copy Button Button Info ui-button-about-copy
+  preferences/window/content/page:about/health Group Group Info ui-about-health-title
+    preferences/window/content/page:about/health/card:compositor Card Group Success
+      preferences/window/content/page:about/health/card:compositor/title Info Label Info ui-about-health-compositor
+      preferences/window/content/page:about/health/card:compositor/status Note Label Success ui-about-health-ok
+    preferences/window/content/page:about/health/card:shortcuts Card Group Failure
+      preferences/window/content/page:about/health/card:shortcuts/title Info Label Info ui-about-health-shortcuts
+      preferences/window/content/page:about/health/card:shortcuts/status Note Label Failure ui-about-health-shortcuts-unregistered
+    preferences/window/content/page:about/health/card:reconciliation Card Group Warning
+      preferences/window/content/page:about/health/card:reconciliation/title Info Label Info ui-about-health-reconciliation
+      preferences/window/content/page:about/health/card:reconciliation/status Note Label Warning ui-about-health-reconciliation-unknown
+    preferences/window/content/page:about/health/card:autostart Card Group Success
+      preferences/window/content/page:about/health/card:autostart/title Info Label Info ui-about-health-autostart
+      preferences/window/content/page:about/health/card:autostart/status Note Label Success ui-about-health-autostart-on
+  preferences/window/content/page:about/group:session Group Group Info
+    preferences/window/content/page:about/group:session/heading Info Label Info ui-section-debug-summary
+    preferences/window/content/page:about/group:session/actions Group Group Info
+      preferences/window/content/page:about/group:session/actions/refresh Button Button Info ui-debug-refresh
+    preferences/window/content/page:about/group:session/card Card Group Info
+      preferences/window/content/page:about/group:session/card/row:layout ListRow ListItem Info ui-debug-session-row-layout
+        preferences/window/content/page:about/group:session/card/row:layout/value Info Label Info ui-about-unknown
+      preferences/window/content/page:about/group:session/card/row:monitors ListRow ListItem Info ui-section-general-monitors
+        preferences/window/content/page:about/group:session/card/row:monitors/value Info Label Info ui-about-unknown
+      preferences/window/content/page:about/group:session/card/row:windows ListRow ListItem Info ui-debug-session-row-windows
+        preferences/window/content/page:about/group:session/card/row:windows/value Info Label Info ui-about-unknown
+    preferences/window/content/page:about/group:session/snapshot Note Label Info ui-debug-snapshot-missing
+  preferences/window/content/page:about/group:hidden Group Group Info
+    preferences/window/content/page:about/group:hidden/heading Info Label Info ui-about-hidden-title
+    preferences/window/content/page:about/group:hidden/hint Note Label Info ui-about-hidden-hint(command="tessera --debug-info")
+    preferences/window/content/page:about/group:hidden/card Card Group Info
+      preferences/window/content/page:about/group:hidden/card/none ListRow ListItem Info
+        preferences/window/content/page:about/group:hidden/card/none/title Info Label Info ui-about-hidden-none
+  preferences/window/content/page:about/help Group Group Info ui-section-about-help
+    preferences/window/content/page:about/help/card Card Group Info
+      preferences/window/content/page:about/help/card/report Fold Group Info ui-section-debug-details | ui-about-fold-report-note = Checked(false)
+        preferences/window/content/page:about/help/card/report/body Group Group Info
+          preferences/window/content/page:about/help/card/report/body/text Info Label Info = Text("# Tessera preferences\n\n- version: [version]\n- locale: en\n\n## Layouts\n- Default layout: Main on left\n- Layouts: tall, wide, maximized, column\n- Windows in main pane: 1\n- Main pane size: 50\n\n## Organization scope\n- Scope: All outputs\n- Arrangement: Shared layout across outputs\n- Output: No output detected\n\n## Settings\n- [ ] Use gaps between windows: 0\n- screen-padding (top/right/bottom/left): 0/0/0/0\n- Maximum windows: 0\n\n## Rules\n- Application class patterns: -\n- [x] Width and height smaller than: 500\n\n## Mouse\n- [ ] Move pointer to focused window\n- [ ] Focus window under pointer\n- [x] Swap positions when dragging a window\n- [x] Resize split when dragging an edge\n\n## About and diagnostics\nNo diagnostic snapshot has been provided by this session.")
+          preferences/window/content/page:about/help/card/report/body/actions Group Group Info
+            preferences/window/content/page:about/help/card/report/body/actions/copy-report Button Button Info ui-button-copy-debug-info
+      preferences/window/content/page:about/help/card/recovery Fold Group Info ui-section-debug-recovery | ui-about-fold-recovery-note = Checked(false)
+        preferences/window/content/page:about/help/card/recovery/body Group Group Info
+          preferences/window/content/page:about/help/card/recovery/body/hint Note Label Info ui-debug-recovery-hint
+          preferences/window/content/page:about/help/card/recovery/body/buttons Group Group Info
+            preferences/window/content/page:about/help/card/recovery/body/buttons/reset-layouts Button Button Info ui-button-reset-layouts
+            preferences/window/content/page:about/help/card/recovery/body/buttons/relaunch Button Button Info ui-tray-relaunch
+            preferences/window/content/page:about/help/card/recovery/body/buttons/quit Button Button Info ui-tray-quit
+      preferences/window/content/page:about/help/card/advanced Fold Group Info ui-section-debug-advanced | ui-about-fold-log-note = Checked(false)
+        preferences/window/content/page:about/help/card/advanced/body Group Group Info
+          preferences/window/content/page:about/help/card/advanced/body/row:debug.show-info ListRow ListItem Info ui-label-show-debug-info
+            preferences/window/content/page:about/help/card/advanced/body/row:debug.show-info/description Note Label Info ui-tooltip-show-debug-info
+            preferences/window/content/page:about/help/card/advanced/body/row:debug.show-info/control:debug.show-info Switch Switch Info ui-label-show-debug-info = Checked(false)
+      preferences/window/content/page:about/help/card/license Fold Group Info ui-label-about-license | ui-about-fold-license-note(license="GPL-3.0-or-later", copyright="© 2026 Fábio Luciano Nogueira de Góis") = Checked(false)
+        preferences/window/content/page:about/help/card/license/body Group Group Info
+          preferences/window/content/page:about/help/card/license/body/text Note Label Info ui-about-license-summary
+          preferences/window/content/page:about/help/card/license/body/actions Group Group Info
+            preferences/window/content/page:about/help/card/license/body/actions/view-license Button Button Info ui-button-about-view-license
+            preferences/window/content/page:about/help/card/license/body/actions/third-party-licenses Button Button Info ui-button-about-third-party-licenses
+# a quiet session
+preferences/window/content/page:about Group Group Info
+  preferences/window/content/page:about/page-head Group Group Info
+    preferences/window/content/page:about/page-head/title Info Label Info ui-tab-about-diagnostics
+    preferences/window/content/page:about/page-head/line Group Group Info
+      preferences/window/content/page:about/page-head/line/description Note Label Info ui-header-desc-about
+  preferences/window/content/page:about/card:identity Card Group Info ui-nav-brand
+    preferences/window/content/page:about/card:identity/head Group Group Info
+      preferences/window/content/page:about/card:identity/head/mark Diagram Image Info
+      preferences/window/content/page:about/card:identity/head/text Group Group Info
+        preferences/window/content/page:about/card:identity/head/text/title Info Label Info ui-nav-brand
+        preferences/window/content/page:about/card:identity/head/text/line:0 Note Label Info ui-about-version-line(label=ui-label-about-version, version="[version]", license=ui-label-about-license-named(license="GPL-3.0-or-later"))
+        preferences/window/content/page:about/card:identity/head/text/chips Group Group Info
+          preferences/window/content/page:about/card:identity/head/text/chips/chip:interface Info Label Info ui-label-about-interface = Text("gtk")
+          preferences/window/content/page:about/card:identity/head/text/chips/chip:session Info Label Info ui-label-about-session = Text("Wayland")
+          preferences/window/content/page:about/card:identity/head/text/chips/chip:window-manager Info Label Info ui-label-about-window-manager = Text("KWin (Tessera script)")
+          preferences/window/content/page:about/card:identity/head/text/chips/chip:language Info Label Info ui-label-about-language = Text("English")
+    preferences/window/content/page:about/card:identity/actions Group Group Info
+      preferences/window/content/page:about/card:identity/actions/copy Button Button Info ui-button-about-copy
+  preferences/window/content/page:about/health Group Group Info ui-about-health-title
+    preferences/window/content/page:about/health/card:compositor Card Group Success
+      preferences/window/content/page:about/health/card:compositor/title Info Label Info ui-about-health-compositor
+      preferences/window/content/page:about/health/card:compositor/status Note Label Success ui-about-health-ok
+    preferences/window/content/page:about/health/card:shortcuts Card Group Failure
+      preferences/window/content/page:about/health/card:shortcuts/title Info Label Info ui-about-health-shortcuts
+      preferences/window/content/page:about/health/card:shortcuts/status Note Label Failure ui-about-health-shortcuts-unregistered
+    preferences/window/content/page:about/health/card:reconciliation Card Group Success
+      preferences/window/content/page:about/health/card:reconciliation/title Info Label Info ui-about-health-reconciliation
+      preferences/window/content/page:about/health/card:reconciliation/status Note Label Success ui-about-health-ok
+    preferences/window/content/page:about/health/card:autostart Card Group Success
+      preferences/window/content/page:about/health/card:autostart/title Info Label Info ui-about-health-autostart
+      preferences/window/content/page:about/health/card:autostart/status Note Label Success ui-about-health-autostart-on
+  preferences/window/content/page:about/group:session Group Group Info
+    preferences/window/content/page:about/group:session/heading Info Label Info ui-section-debug-summary
+    preferences/window/content/page:about/group:session/actions Group Group Info
+      preferences/window/content/page:about/group:session/actions/refresh Button Button Info ui-debug-refresh
+    preferences/window/content/page:about/group:session/card Card Group Info
+      preferences/window/content/page:about/group:session/card/row:layout ListRow ListItem Info ui-debug-session-row-layout
+        preferences/window/content/page:about/group:session/card/row:layout/value Info Label Info ui-layout-wide
+      preferences/window/content/page:about/group:session/card/row:monitors ListRow ListItem Info ui-section-general-monitors
+        preferences/window/content/page:about/group:session/card/row:monitors/value Info Label Info ui-section-general-monitors = Text("DP-1, HDMI-1")
+      preferences/window/content/page:about/group:session/card/row:windows ListRow ListItem Info ui-debug-session-row-windows
+        preferences/window/content/page:about/group:session/card/row:windows/value Info Label Info ui-debug-session-windows(count=4) = Text("4")
+    preferences/window/content/page:about/group:session/snapshot Note Label Info ui-debug-snapshot-collected
+  preferences/window/content/page:about/group:hidden Group Group Info
+    preferences/window/content/page:about/group:hidden/heading Info Label Info ui-about-hidden-title
+    preferences/window/content/page:about/group:hidden/hint Note Label Info ui-about-hidden-hint(command="tessera --debug-info")
+    preferences/window/content/page:about/group:hidden/card Card Group Info
+      preferences/window/content/page:about/group:hidden/card/none ListRow ListItem Info
+        preferences/window/content/page:about/group:hidden/card/none/title Info Label Info ui-about-hidden-none
+  preferences/window/content/page:about/group:warnings Group Group Info
+    preferences/window/content/page:about/group:warnings/heading Info Label Info ui-section-debug-problems
+    preferences/window/content/page:about/group:warnings/card Card Group Info
+      preferences/window/content/page:about/group:warnings/card/row:none ListRow ListItem Info ui-debug-no-warnings
+  preferences/window/content/page:about/help Group Group Info ui-section-about-help
+    preferences/window/content/page:about/help/card Card Group Info
+      preferences/window/content/page:about/help/card/report Fold Group Info ui-section-debug-details | ui-about-fold-report-note = Checked(false)
+        preferences/window/content/page:about/help/card/report/body Group Group Info
+          preferences/window/content/page:about/help/card/report/body/text Info Label Info = Text("# Tessera preferences\n\n- version: [version]\n- locale: en\n\n## Layouts\n- Default layout: Main on left\n- Layouts: tall, wide, maximized, column\n- Windows in main pane: 1\n- Main pane size: 50\n\n## Organization scope\n- Scope: All outputs\n- Arrangement: Shared layout across outputs\n- Output: No output detected\n\n## Settings\n- [ ] Use gaps between windows: 0\n- screen-padding (top/right/bottom/left): 0/0/0/0\n- Maximum windows: 0\n\n## Rules\n- Application class patterns: -\n- [x] Width and height smaller than: 500\n\n## Mouse\n- [ ] Move pointer to focused window\n- [ ] Focus window under pointer\n- [x] Swap positions when dragging a window\n- [x] Resize split when dragging an edge\n\n## About and diagnostics\nlayout=wide; scope=all-outputs; arrangement=shared; main-pane-count=1; main-pane-ratio=0.500; outputs=DP-1,HDMI-1; windows=1; tiling-enabled=true; divergences=-; geometry-outcomes=-; missing-operations=-; observation-failures=-; workspace-layout-warnings=-; workspace-assignment-diagnostics=-; config-warnings=-")
+          preferences/window/content/page:about/help/card/report/body/actions Group Group Info
+            preferences/window/content/page:about/help/card/report/body/actions/copy-report Button Button Info ui-button-copy-debug-info
+      preferences/window/content/page:about/help/card/recovery Fold Group Info ui-section-debug-recovery | ui-about-fold-recovery-note = Checked(false)
+        preferences/window/content/page:about/help/card/recovery/body Group Group Info
+          preferences/window/content/page:about/help/card/recovery/body/hint Note Label Info ui-debug-recovery-hint
+          preferences/window/content/page:about/help/card/recovery/body/buttons Group Group Info
+            preferences/window/content/page:about/help/card/recovery/body/buttons/reset-layouts Button Button Info ui-button-reset-layouts
+            preferences/window/content/page:about/help/card/recovery/body/buttons/relaunch Button Button Info ui-tray-relaunch
+            preferences/window/content/page:about/help/card/recovery/body/buttons/quit Button Button Info ui-tray-quit
+      preferences/window/content/page:about/help/card/advanced Fold Group Info ui-section-debug-advanced | ui-about-fold-log-note = Checked(false)
+        preferences/window/content/page:about/help/card/advanced/body Group Group Info
+          preferences/window/content/page:about/help/card/advanced/body/row:debug.show-info ListRow ListItem Info ui-label-show-debug-info
+            preferences/window/content/page:about/help/card/advanced/body/row:debug.show-info/description Note Label Info ui-tooltip-show-debug-info
+            preferences/window/content/page:about/help/card/advanced/body/row:debug.show-info/control:debug.show-info Switch Switch Info ui-label-show-debug-info = Checked(false)
+      preferences/window/content/page:about/help/card/license Fold Group Info ui-label-about-license | ui-about-fold-license-note(license="GPL-3.0-or-later", copyright="© 2026 Fábio Luciano Nogueira de Góis") = Checked(false)
+        preferences/window/content/page:about/help/card/license/body Group Group Info
+          preferences/window/content/page:about/help/card/license/body/text Note Label Info ui-about-license-summary
+          preferences/window/content/page:about/help/card/license/body/actions Group Group Info
+            preferences/window/content/page:about/help/card/license/body/actions/view-license Button Button Info ui-button-about-view-license
+            preferences/window/content/page:about/help/card/license/body/actions/third-party-licenses Button Button Info ui-button-about-third-party-licenses
+# a troubled session
+preferences/window/content/page:about Group Group Info
+  preferences/window/content/page:about/page-head Group Group Info
+    preferences/window/content/page:about/page-head/title Info Label Info ui-tab-about-diagnostics
+    preferences/window/content/page:about/page-head/line Group Group Info
+      preferences/window/content/page:about/page-head/line/description Note Label Info ui-header-desc-about
+  preferences/window/content/page:about/card:identity Card Group Info ui-nav-brand
+    preferences/window/content/page:about/card:identity/head Group Group Info
+      preferences/window/content/page:about/card:identity/head/mark Diagram Image Info
+      preferences/window/content/page:about/card:identity/head/text Group Group Info
+        preferences/window/content/page:about/card:identity/head/text/title Info Label Info ui-nav-brand
+        preferences/window/content/page:about/card:identity/head/text/line:0 Note Label Info ui-about-version-line(label=ui-label-about-version, version="[version]", license=ui-label-about-license-named(license="GPL-3.0-or-later"))
+        preferences/window/content/page:about/card:identity/head/text/chips Group Group Info
+          preferences/window/content/page:about/card:identity/head/text/chips/chip:interface Info Label Info ui-label-about-interface = Text("gtk")
+          preferences/window/content/page:about/card:identity/head/text/chips/chip:session Info Label Info ui-label-about-session = Text("Wayland")
+          preferences/window/content/page:about/card:identity/head/text/chips/chip:window-manager Info Label Info ui-label-about-window-manager = Text("KWin (Tessera script)")
+          preferences/window/content/page:about/card:identity/head/text/chips/chip:language Info Label Info ui-label-about-language = Text("English")
+    preferences/window/content/page:about/card:identity/actions Group Group Info
+      preferences/window/content/page:about/card:identity/actions/copy Button Button Info ui-button-about-copy
+  preferences/window/content/page:about/health Group Group Info ui-about-health-title
+    preferences/window/content/page:about/health/card:compositor Card Group Success
+      preferences/window/content/page:about/health/card:compositor/title Info Label Info ui-about-health-compositor
+      preferences/window/content/page:about/health/card:compositor/status Note Label Success ui-about-health-ok
+    preferences/window/content/page:about/health/card:shortcuts Card Group Failure
+      preferences/window/content/page:about/health/card:shortcuts/title Info Label Info ui-about-health-shortcuts
+      preferences/window/content/page:about/health/card:shortcuts/status Note Label Failure ui-about-health-shortcuts-unregistered
+    preferences/window/content/page:about/health/card:reconciliation Card Group Warning
+      preferences/window/content/page:about/health/card:reconciliation/title Info Label Info ui-about-health-reconciliation
+      preferences/window/content/page:about/health/card:reconciliation/status Note Label Warning ui-about-health-reconciliation-warn
+    preferences/window/content/page:about/health/card:autostart Card Group Success
+      preferences/window/content/page:about/health/card:autostart/title Info Label Info ui-about-health-autostart
+      preferences/window/content/page:about/health/card:autostart/status Note Label Success ui-about-health-autostart-on
+  preferences/window/content/page:about/group:session Group Group Info
+    preferences/window/content/page:about/group:session/heading Info Label Info ui-section-debug-summary
+    preferences/window/content/page:about/group:session/actions Group Group Info
+      preferences/window/content/page:about/group:session/actions/refresh Button Button Info ui-debug-refresh
+    preferences/window/content/page:about/group:session/card Card Group Info
+      preferences/window/content/page:about/group:session/card/row:layout ListRow ListItem Info ui-debug-session-row-layout
+        preferences/window/content/page:about/group:session/card/row:layout/value Info Label Info ui-layout-wide
+      preferences/window/content/page:about/group:session/card/row:monitors ListRow ListItem Info ui-section-general-monitors
+        preferences/window/content/page:about/group:session/card/row:monitors/value Info Label Info ui-section-general-monitors = Text("DP-1, HDMI-1")
+      preferences/window/content/page:about/group:session/card/row:windows ListRow ListItem Info ui-debug-session-row-windows
+        preferences/window/content/page:about/group:session/card/row:windows/value Info Label Info ui-debug-session-windows(count=4) = Text("4")
+    preferences/window/content/page:about/group:session/snapshot Note Label Info ui-debug-snapshot-collected
+  preferences/window/content/page:about/group:hidden Group Group Info
+    preferences/window/content/page:about/group:hidden/heading Info Label Info ui-about-hidden-title
+    preferences/window/content/page:about/group:hidden/hint Note Label Info ui-about-hidden-hint(command="tessera --debug-info")
+    preferences/window/content/page:about/group:hidden/card Card Group Info
+      preferences/window/content/page:about/group:hidden/card/none ListRow ListItem Info
+        preferences/window/content/page:about/group:hidden/card/none/title Info Label Info ui-about-hidden-none
+  preferences/window/content/page:about/group:warnings Group Group Info
+    preferences/window/content/page:about/group:warnings/heading Info Label Info ui-section-debug-problems
+    preferences/window/content/page:about/group:warnings/card Card Group Info
+      preferences/window/content/page:about/group:warnings/card/row:problem-0 ListRow ListItem Info ui-debug-divergence-wrong-workspace(window="0x00000042", named="true", app="Firefox", attempts=3, exhausted="true", expected=ui-workspace-name(number=1), observed=ui-workspace-name(number=3))
+      preferences/window/content/page:about/group:warnings/card/row:problem-1 ListRow ListItem Info ui-debug-workspace-index-out-of-range(index="7")
+      preferences/window/content/page:about/group:warnings/card/row:conflicts ListRow ListItem Info ui-debug-conflicts-count(count=1)
+        preferences/window/content/page:about/group:warnings/card/row:conflicts/description Note Label Info ui-shortcuts-conflict-system-uses
+        preferences/window/content/page:about/group:warnings/card/row:conflicts/open-shortcuts Button Button Info ui-button-debug-open-shortcuts
+      preferences/window/content/page:about/group:warnings/card/row:save-failed ListRow ListItem Info ui-about-warning-save-failed-title
+        preferences/window/content/page:about/group:warnings/card/row:save-failed/description Note Label Info = Text("read-only file system")
+  preferences/window/content/page:about/help Group Group Info ui-section-about-help
+    preferences/window/content/page:about/help/card Card Group Info
+      preferences/window/content/page:about/help/card/report Fold Group Info ui-section-debug-details | ui-about-fold-report-note = Checked(false)
+        preferences/window/content/page:about/help/card/report/body Group Group Info
+          preferences/window/content/page:about/help/card/report/body/text Info Label Info = Text("# Tessera preferences\n\n- version: [version]\n- locale: en\n\n## Layouts\n- Default layout: Main on left\n- Layouts: tall, wide, maximized, column\n- Windows in main pane: 1\n- Main pane size: 50\n\n## Organization scope\n- Scope: All outputs\n- Arrangement: Shared layout across outputs\n- Output: No output detected\n\n## Settings\n- [ ] Use gaps between windows: 0\n- screen-padding (top/right/bottom/left): 0/0/0/0\n- Maximum windows: 0\n\n## Rules\n- Application class patterns: -\n- [x] Width and height smaller than: 500\n\n## Mouse\n- [ ] Move pointer to focused window\n- [ ] Focus window under pointer\n- [x] Swap positions when dragging a window\n- [x] Resize split when dragging an edge\n\n## About and diagnostics\nlayout=wide; scope=all-outputs; arrangement=shared; main-pane-count=1; main-pane-ratio=0.500; outputs=DP-1,HDMI-1; windows=1; tiling-enabled=true; divergences=wrong-workspace:window=0x00000042:app=Firefox:expected=0:observed=2:attempts=3:exhausted=true; geometry-outcomes=-; missing-operations=-; observation-failures=-; workspace-layout-warnings=-; workspace-assignment-diagnostics=-; config-warnings=workspace-index-out-of-range:index=7\n- write_failure: read-only%20file%20system")
+          preferences/window/content/page:about/help/card/report/body/actions Group Group Info
+            preferences/window/content/page:about/help/card/report/body/actions/copy-report Button Button Info ui-button-copy-debug-info
+      preferences/window/content/page:about/help/card/recovery Fold Group Info ui-section-debug-recovery | ui-about-fold-recovery-note = Checked(false)
+        preferences/window/content/page:about/help/card/recovery/body Group Group Info
+          preferences/window/content/page:about/help/card/recovery/body/hint Note Label Info ui-debug-recovery-hint
+          preferences/window/content/page:about/help/card/recovery/body/buttons Group Group Info
+            preferences/window/content/page:about/help/card/recovery/body/buttons/reset-layouts Button Button Info ui-button-reset-layouts
+            preferences/window/content/page:about/help/card/recovery/body/buttons/relaunch Button Button Info ui-tray-relaunch
+            preferences/window/content/page:about/help/card/recovery/body/buttons/quit Button Button Info ui-tray-quit
+      preferences/window/content/page:about/help/card/advanced Fold Group Info ui-section-debug-advanced | ui-about-fold-log-note = Checked(false)
+        preferences/window/content/page:about/help/card/advanced/body Group Group Info
+          preferences/window/content/page:about/help/card/advanced/body/row:debug.show-info ListRow ListItem Info ui-label-show-debug-info
+            preferences/window/content/page:about/help/card/advanced/body/row:debug.show-info/description Note Label Info ui-tooltip-show-debug-info
+            preferences/window/content/page:about/help/card/advanced/body/row:debug.show-info/control:debug.show-info Switch Switch Info ui-label-show-debug-info = Checked(false)
+      preferences/window/content/page:about/help/card/license Fold Group Info ui-label-about-license | ui-about-fold-license-note(license="GPL-3.0-or-later", copyright="© 2026 Fábio Luciano Nogueira de Góis") = Checked(false)
+        preferences/window/content/page:about/help/card/license/body Group Group Info
+          preferences/window/content/page:about/help/card/license/body/text Note Label Info ui-about-license-summary
+          preferences/window/content/page:about/help/card/license/body/actions Group Group Info
+            preferences/window/content/page:about/help/card/license/body/actions/view-license Button Button Info ui-button-about-view-license
+            preferences/window/content/page:about/help/card/license/body/actions/third-party-licenses Button Button Info ui-button-about-third-party-licenses

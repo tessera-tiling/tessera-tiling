@@ -40,6 +40,7 @@ fn snapshot() -> Snapshot {
         }],
         workspace: WorkspaceId::new(0),
         workspaces: vec![WorkspaceId::new(0)],
+        elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
         workspace_names: vec!["Workspace 1".to_owned()],
         workspace_keys: Vec::new(),
         outputs: Vec::new(),

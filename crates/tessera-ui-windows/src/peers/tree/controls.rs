@@ -39,6 +39,7 @@ impl Painter<'_, '_> {
                 };
                 // The name the core gives the switch, so assistive technology finds it by
                 // its own label rather than by the row that holds it.
+                let toggle = toggle.automation_help_text(self.help(node));
                 let name = self.spoken(node);
                 if name.is_empty() {
                     toggle.into()
@@ -67,6 +68,7 @@ impl Painter<'_, '_> {
                     .items_source(self.options(node))
                     .placeholder_text(self.text(node))
                     .automation_name(self.spoken(node))
+                    .automation_help_text(self.help(node))
                     .selected_index(node.selected)
                     .is_enabled(node.enabled)
                     .on_selection_changed(self.context.callback(move |index: Option<usize>| {
@@ -96,6 +98,7 @@ impl Painter<'_, '_> {
                     .is_alpha_enabled(false)
                     .is_enabled(node.enabled)
                     .automation_name(self.spoken(node))
+                    .automation_help_text(self.help(node))
                     .on_color_changed(self.context.callback(move |color: Color| {
                         Message::Control(
                             id.clone(),
@@ -105,6 +108,7 @@ impl Painter<'_, '_> {
                 Button::new()
                     .is_enabled(node.enabled)
                     .automation_name(self.spoken(node))
+                    .automation_help_text(self.help(node))
                     .content(swatch)
                     .flyout_with(Flyout::rich(picker).placement(FlyoutPlacement::Bottom))
             }
@@ -120,6 +124,7 @@ impl Painter<'_, '_> {
                         .value(f64::from(number.value))
                         .is_enabled(node.enabled)
                         .automation_name(self.spoken(node))
+                        .automation_help_text(self.help(node))
                         .on_value_changed(self.context.callback(move |value: f64| {
                             Message::Control(id.clone(), Edit::Number(value.round() as u32))
                         }))
@@ -130,6 +135,7 @@ impl Painter<'_, '_> {
                     .value(f64::from(number.value))
                     .is_enabled(node.enabled)
                     .automation_name(self.spoken(node))
+                    .automation_help_text(self.help(node))
                     .on_value_changed({
                         let id = id.clone();
                         self.context.callback(move |value: Option<f64>| {
@@ -139,12 +145,6 @@ impl Painter<'_, '_> {
                             )
                         })
                     });
-                // The description the core gives the box (a box alone keeps its unit this way) is
-                // its UIA help text, read after the name.
-                let number_box = match &node.description {
-                    Some(text) => number_box.automation_help_text(text.resolve(self.localizer)),
-                    None => number_box,
-                };
                 // `.stepper`: the buttons that take one off and add one stand beside the value.
                 let number_box = if node.stepper {
                     number_box
@@ -209,6 +209,7 @@ impl Painter<'_, '_> {
                     .resource_overrides(focus_underline())
                     .text(text)
                     .automation_name(self.spoken(node))
+                    .automation_help_text(self.help(node))
                     .is_enabled(node.enabled)
                     .on_text_changed(self.context.callback(move |text: Rc<str>| {
                         Message::Control(id.clone(), Edit::Text(text.to_string()))
@@ -249,12 +250,20 @@ impl Painter<'_, '_> {
             .style(button_style(node.prominent, icon.is_some()))
             .is_enabled(node.enabled)
             .on_click(self.unit(&node.id, Edit::Press))
-            .automation_name(self.spoken(node));
+            .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node));
         // The ink below is chosen against the accent in force, so the fill paints that accent.
         let button = if node.prominent && icon.is_none() {
             button
                 .background(brand_color(tessera_ui_platform_windows::system_accent()))
                 .resource_overrides(accent_fill())
+        } else if node.kind == NodeKind::Chip && !self.segmented.get() {
+            // `.chip-btn`: a pill, its radius at most half the height of the button.
+            let half = f64::from(self.table.control_size(ControlSize::Regular)) / 2.0;
+            let radius = f64::from(DrawnValues::for_design(Design::Windows).chip.radius).min(half);
+            button.resource_overrides(
+                ResourceOverrides::new().set("ControlCornerRadius", CornerRadius::from(radius)),
+            )
         } else {
             button
         };
@@ -336,6 +345,7 @@ impl Painter<'_, '_> {
             ))
             .is_enabled(node.enabled)
             .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node))
             .content(TextBlock::new().text(text))
             .menu(Menu::new(items, picked))
     }
@@ -348,7 +358,8 @@ impl Painter<'_, '_> {
             // The core starts recording from `Toggle(true)` on the recorder (the focus gesture of
             // other toolkits) or from its Change button; a press carries neither.
             .on_click(self.unit(&node.id, Edit::Toggle(true)))
-            .automation_name(self.spoken(node));
+            .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node));
         let button = match &self.focus_button {
             Some((target, reference)) if *target == node.id => button.element_ref(*reference),
             _ => button,

@@ -6,6 +6,7 @@ mod support;
 
 #[path = "bindings/main.rs"]
 mod bindings;
+mod first_frames;
 #[path = "persistence/main.rs"]
 mod persistence;
 #[path = "preferences/main.rs"]

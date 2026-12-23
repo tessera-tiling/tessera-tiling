@@ -1,7 +1,7 @@
 # crates/tessera-ui-qt/tests/qt_ui/pages
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Pages of the Preferences window that own their own bridge: areas, layouts, shortcuts, save toast.
@@ -15,6 +15,8 @@ Pages of the Preferences window that own their own bridge: areas, layouts, short
 | `declared_nodes.rs` | Every text the core declares on a page is drawn, at both widths |
 | `prototype_lists.rs` | The rows and separators of the Areas, Layouts and Rules lists lie in cards |
 | `sample_rows.rs` | The reference sample rows of the Layouts page show their texts |
+| `contributed_panel.rs` | Layout of a contributed page in the generic tree host, wide and compact |
+| `fake_section.rs` | Entry, buttons, inline refusal and listener line of a contributed page |
 
 ## For AI Agents
 

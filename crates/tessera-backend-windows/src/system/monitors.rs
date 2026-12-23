@@ -70,7 +70,16 @@ pub(super) fn monitor_record(monitor: HMONITOR) -> Result<MonitorInfoRecord, Win
         .position(|&c| c == 0)
         .unwrap_or(info.szDevice.len());
     let target = display_target(&info.szDevice[..name_len]);
+    let display = target.as_ref().and_then(open_display);
     Ok(MonitorInfoRecord {
+        identity: display
+            .as_ref()
+            .and_then(|m| {
+                m.GetDescriptor(windows::Devices::Display::DisplayMonitorDescriptorKind::Edid)
+                    .ok()
+            })
+            .and_then(|bytes| tessera_backend::parse_edid(&bytes))
+            .map(Into::into),
         monitor_id: monitor.0 as usize as u64,
         name: String::from_utf16_lossy(&info.szDevice[..name_len]),
         friendly_name: target.as_ref().and_then(friendly_name),
@@ -79,7 +88,7 @@ pub(super) fn monitor_record(monitor: HMONITOR) -> Result<MonitorInfoRecord, Win
         is_primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
         dpi_x,
         dpi_y,
-        size_mm: target.as_ref().and_then(physical_size_mm),
+        size_mm: display.as_ref().and_then(physical_size_mm),
     })
 }
 
@@ -95,15 +104,17 @@ fn friendly_name(target: &DISPLAYCONFIG_TARGET_DEVICE_NAME) -> Option<String> {
 ///
 /// The target's device interface path opens the monitor; any failure on the way, or a
 /// monitor with no reported size, is `None`.
-fn physical_size_mm(target: &DISPLAYCONFIG_TARGET_DEVICE_NAME) -> Option<(u32, u32)> {
+fn open_display(target: &DISPLAYCONFIG_TARGET_DEVICE_NAME) -> Option<DisplayMonitor> {
     let path = until_nul(&target.monitorDevicePath);
     if path.is_empty() {
         return None;
     }
-    let monitor = DisplayMonitor::FromInterfaceIdAsync(&HSTRING::from_wide(path))
+    DisplayMonitor::FromInterfaceIdAsync(&HSTRING::from_wide(path))
         .ok()?
         .join()
-        .ok()?;
+        .ok()
+}
+fn physical_size_mm(monitor: &DisplayMonitor) -> Option<(u32, u32)> {
     let inches = monitor.PhysicalSizeInInches().ok()?.Value().ok()?;
     let mm = |v: f32| (f64::from(v) * 25.4).round();
     let (w, h) = (mm(inches.Width), mm(inches.Height));

@@ -1,7 +1,7 @@
 # tessera-control
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-17 · **Updated:** 2026-12-17
+**Generated:** 2026-12-17 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -13,11 +13,20 @@ Paths are relative to `crates/tessera-control/`.
 
 | File | Responsibility |
 |---|---|
-| `src/lib.rs` | `Request`, `Response`, `ArrangementSnapshot`, the reconciliation answer, `CONFIRM_DEADLINE`, `MAX_MUTATE_BATCH`, `reject_text`, `SessionFacts` and `read_response`. |
+| `src/lib.rs` | `Request`, `Response`, the reconciliation answer, `CONFIRM_DEADLINE`, `MAX_MUTATE_BATCH`, `reject_text`, `SessionFacts` and `read_response`. |
+| `Cargo.toml` | Manifest; `rustix` is a Unix-only dependency, `libc` only off Linux and Android. |
+| `src/arrangement.rs` | `ArrangementSnapshot`: what one agent action changed in the arrangement, and its undo. |
 | `src/confirm.rs` | `EffectNeed`, `required_operation` (the backend operation a mutation needs) and `Expectation` (the observation that confirms it). |
 | `src/view.rs` | `StateView`, `WindowView` (no title field), `PresetView`, `Frame`, `RulesView`, `FloatingRuleView` and `TitlePatterns`, which serializes only as `REDACTED`. |
 | `src/peer.rs` | `verify_peer`, `verify_peer_as` and `PeerError` (Unix only). |
 | `tests/` | `port_contract` (wire shapes of the views) and `peer` (same-uid acceptance, foreign-uid refusal). |
+
+## Subdirectories
+
+| Directory | Purpose |
+|---|---|
+| `src/` | The contract (see `src/AGENTS.md`) |
+| `tests/` | View wire shapes and the peer check (see `tests/AGENTS.md`) |
 
 ## Owns
 

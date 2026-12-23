@@ -303,3 +303,11 @@ fn a_focused_window_is_never_reported_as_missing(#[case] id: &str, #[case] expec
     let mut fx = scene("");
     assert_eq!(cards(&mut fx, id), expected);
 }
+
+#[test]
+fn put_windows_back_has_one_shortcut_notice_unless_presenting() {
+    let mut fx = scene("restore-window-positions");
+    assert_eq!(press(&mut fx, "restore-window-positions").len(), 1);
+    press(&mut fx, "toggle-presentation-mode");
+    assert!(press(&mut fx, "restore-window-positions").is_empty());
+}

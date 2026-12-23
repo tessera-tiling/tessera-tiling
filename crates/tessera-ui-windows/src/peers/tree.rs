@@ -24,25 +24,26 @@ use tessera_ui::toolkit::component::{
 };
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::{DrawnValues, KeycapValues, NavBadgeValues, TagValues};
+use tessera_ui::toolkit::factory::described_in;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
     Align, Axis, ChildHint, Compact, ContainerHint, LayoutSpec, SizeRule, Span, TranslationTable,
     Weight, WindowSpec, child_hints, container_hints, describes_row, flow_lines, shown,
 };
-use tessera_ui::toolkit::names::{Color as Role, ColorScheme, Measure, Spacing};
+use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ControlSize, Measure, Spacing};
 use tessera_ui_platform_windows::WindowsEnvironmentAppearance;
 use tessera_ui_platform_windows::render::text;
 use tessera_ui_tables::windows::Win32Translation;
 use windows_reactor::{
     AutomationHeadingLevel, AutomationLiveSetting, Border, Button, ButtonStyle, CheckBox, Color,
-    ColorPicker, ComboBox, DataItem, DragDropAction, DragDropOperation, DragDropPolicy,
-    DropDownButton, DroppedData, ElementRef, EncodedImage, Flyout, FlyoutExt, FlyoutPlacement,
-    FontIcon, FontWeight, Grid, GridLength, HorizontalAlignment, HyperlinkButton, Image, InfoBar,
-    InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView, ListViewSelectionMode,
-    Menu, MenuExt, MenuItem, NumberBox, NumberBoxSpinButtonPlacementMode, Orientation,
-    PointerEventInfo, RadioButton, ResourceOverrides, RoutedCallback, ScrollViewer, Slider,
-    StackPanel, Stretch, TextAlignment, TextBlock, TextBox, TextTrimming, TextWrapping, ThemeBrush,
-    Thickness, ToggleSwitch, VerticalAlignment, View, ViewContext,
+    ColorPicker, ComboBox, CornerRadius, DataItem, DragDropAction, DragDropOperation,
+    DragDropPolicy, DropDownButton, DroppedData, ElementRef, EncodedImage, Flyout, FlyoutExt,
+    FlyoutPlacement, FontIcon, FontWeight, Grid, GridLength, HorizontalAlignment, HyperlinkButton,
+    Image, InfoBar, InfoBarSeverity, InputModifiers, Key, KeyEventInfo, KeyedView, ListView,
+    ListViewSelectionMode, Menu, MenuExt, MenuItem, NumberBox, NumberBoxSpinButtonPlacementMode,
+    Orientation, PointerEventInfo, RadioButton, ResourceOverrides, RoutedCallback, ScrollViewer,
+    Slider, StackPanel, Stretch, TextAlignment, TextBlock, TextBox, TextTrimming, TextWrapping,
+    ThemeBrush, Thickness, ToggleSwitch, VerticalAlignment, View, ViewContext,
 };
 
 mod bar;
@@ -114,10 +115,13 @@ pub(crate) fn render_inspectable(
         table: WinUiTranslation::default(),
         in_card: Cell::new(false),
         in_area_card: Cell::new(false),
+        on_card: Cell::new(false),
+        segmented: Cell::new(false),
         focus: None,
         focus_button: None,
         room: Cell::new(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth)),
         expose_ids: true,
+        root: node,
     }
     .node(node)
 }
@@ -139,10 +143,13 @@ pub(crate) fn render_with_focus(
         table: WinUiTranslation::default(),
         in_card: Cell::new(false),
         in_area_card: Cell::new(false),
+        on_card: Cell::new(false),
+        segmented: Cell::new(false),
         focus,
         focus_button,
         room: Cell::new(room),
         expose_ids: false,
+        root: node,
     }
     .node(node)
 }
@@ -196,6 +203,10 @@ struct Painter<'a, 'ctx> {
     in_card: Cell<bool>,
     /// Set while an area card ([`Look::AreaCard`]) draws its parts.
     in_area_card: Cell<bool>,
+    /// Whether a card is being drawn around the content: a card on it paints no second face.
+    on_card: Cell<bool>,
+    /// Whether the content is a [`Look::Segmented`] group: its chips keep the control radius.
+    segmented: Cell<bool>,
     /// The text field a dialog focuses when it opens, and the reference that reaches it.
     focus: Option<(NodeId, &'a ElementRef<TextBox>)>,
     /// The opener button that regains focus when an in-window dialog or sheet closes.
@@ -204,6 +215,8 @@ struct Painter<'a, 'ctx> {
     room: Cell<u32>,
     /// When set, every rendered node wrapper exposes its core `NodeId` and spoken name to UIA.
     expose_ids: bool,
+    /// The node the drawing starts at: the notes that describe a control are under it.
+    root: &'a TreeNode,
 }
 
 impl Painter<'_, '_> {
@@ -388,6 +401,14 @@ impl Painter<'_, '_> {
                     None => row,
                 }
             }
+            NodeKind::Group if node.look == Look::Segmented => {
+                let outer = self.segmented.replace(true);
+                let view = self.group(node);
+                self.segmented.set(outer);
+                view
+            }
+            // The row is a card already: a group of options in it brings no second frame.
+            NodeKind::ListRow => self.in_card_group(node),
             NodeKind::Diagram if matches!(node.symbol, Some(Symbol::Application(_))) => {
                 self.application_tile(node)
             }

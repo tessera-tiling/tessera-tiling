@@ -108,6 +108,7 @@ impl SessionDriver for RigDriver {
         Ok(BackendTick {
             events: self.inner.events()?,
             snapshot: None,
+            no_inventory: false,
             failures: Vec::new(),
         })
     }

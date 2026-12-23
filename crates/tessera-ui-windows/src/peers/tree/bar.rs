@@ -38,6 +38,7 @@ impl Painter<'_, '_> {
                         .is_enabled(child.enabled)
                         .on_click(self.unit(&child.id, Edit::Press))
                         .automation_name(self.spoken(child))
+                        .automation_help_text(self.help(child))
                         .min_height(f64::from(values.action_min_height))
                         .resource_overrides(ResourceOverrides::new().set(
                             "ButtonPadding",

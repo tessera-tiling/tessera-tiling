@@ -60,6 +60,7 @@ pub fn snapshot_with(
         active_window,
         windows,
         workspace,
+        elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
         workspace_names: (1..=workspaces.len())
             .map(|name| name.to_string())
             .collect(),
@@ -78,6 +79,7 @@ pub fn single_output_snapshot(screen: Rect, windows: Vec<WindowInfo>, workspaces
         windows,
         (0..workspaces).map(WorkspaceId::new).collect(),
         vec![OutputInfo {
+            identity: None,
             physical_size: tessera_core::PhysicalSize::Unknown(
                 tessera_core::PhysicalUnknown::Unsupported,
             ),
@@ -103,6 +105,7 @@ pub fn snapshot() -> Snapshot {
         (0..3).map(WorkspaceId::new).collect(),
         vec![
             OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),
@@ -114,6 +117,7 @@ pub fn snapshot() -> Snapshot {
                 connected: true,
             },
             OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),

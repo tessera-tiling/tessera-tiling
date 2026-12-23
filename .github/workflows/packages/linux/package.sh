@@ -58,9 +58,9 @@ native=${version//-/$tilde}
 pkgver=${version//-/_}
 # The recipe's own version must be the Cargo.toml one, or the artifact is mislabeled.
 case $format in
-deb) grep -q "^tessera (${native}-" "$root/packages/debian/changelog" ;;
-rpm) grep -qx "Version: *${native}" "$root/packages/rpm/tessera-source.spec" ;;
-pacman) grep -qx "pkgver=${pkgver}" "$root/packages/arch/PKGBUILD.worktree" ;;
+deb) grep -q "^tessera (${native}-" "$root/.github/workflows/packages/debian/changelog" ;;
+rpm) grep -qx "Version: *${native}" "$root/.github/workflows/packages/rpm/tessera-source.spec" ;;
+pacman) grep -qx "pkgver=${pkgver}" "$root/.github/workflows/packages/arch/PKGBUILD.worktree" ;;
 *)
     echo "unknown TESSERA_PACKAGE_FORMAT: $format" >&2
     exit 3
@@ -125,7 +125,7 @@ case $format in
 deb)
     stage_tree
     rm -rf "$work/src/debian"
-    cp -a "$root/packages/debian" "$work/src/debian"
+    cp -a "$root/.github/workflows/packages/debian" "$work/src/debian"
     # Tests run in the CI gate, not in the package build.
     (cd "$work/src" && DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -b -us -uc -d)
     rm -rf "$out_dir"
@@ -146,7 +146,7 @@ rpm)
     # must always be passed.
     worker_flag=(--without worker)
     if [ -f crates/tessera-pro/packaging.env ]; then worker_flag=(--with worker); fi
-    rpmbuild -bb --nodeps "${worker_flag[@]}" --undefine=_debugsource_packages --define "_topdir $work/rpmbuild" "$root/packages/rpm/tessera-source.spec"
+    rpmbuild -bb --nodeps "${worker_flag[@]}" --undefine=_debugsource_packages --define "_topdir $work/rpmbuild" "$root/.github/workflows/packages/rpm/tessera-source.spec"
     rm -rf "$out_dir"
     mkdir -p "$out_dir"
     find "$work/rpmbuild/RPMS" -name '*.rpm' -exec cp {} "$out_dir" \;
@@ -162,7 +162,7 @@ pacman)
     fi
     stage_tree
     mkdir -p "$work/arch/out"
-    cp "$root/packages/arch/PKGBUILD.worktree" "$work/arch/PKGBUILD"
+    cp "$root/.github/workflows/packages/arch/PKGBUILD.worktree" "$work/arch/PKGBUILD"
     [ "${#as_builder[@]}" -eq 0 ] || chown -R tessera-builder "$work/arch" "$work/src"
     (
         cd "$work/arch"

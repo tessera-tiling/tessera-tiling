@@ -5932,6 +5932,7 @@ name = "tessera-backend-test-support"
 version = "0.1.0-alpha.4"
 dependencies = [
  "pretty_assertions",
+ "serde_json",
  "strum",
  "tessera-backend",
  "tessera-core",
@@ -6344,6 +6345,7 @@ dependencies = [
 name = "tessera-ui-platform-freedesktop"
 version = "0.1.0-alpha.4"
 dependencies = [
+ "dbus",
  "freedesktop-desktop-entry",
  "futures-lite",
  "ksni",

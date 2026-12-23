@@ -10,6 +10,11 @@ use x11rb::connection::Connection;
 use crate::common;
 /// The VM's installed KWin script predates this build; installs the shipped one and reloads it.
 pub(crate) fn reload_kwin_script() {
+    load_kwin_script(None);
+}
+
+/// Installs the shipped script, with the code of another release when `code` holds one, and loads it.
+pub(crate) fn load_kwin_script(code: Option<&[u8]>) {
     use tessera_backend::package::CompositorPackage;
     let home = std::env::var("HOME").unwrap();
     let data = std::path::PathBuf::from(
@@ -41,6 +46,9 @@ pub(crate) fn reload_kwin_script() {
         &["tessera-kwin-wayland"],
     );
     let main = data.join("kwin/scripts/tessera-kwin-wayland/contents/code/main.js");
+    if let Some(code) = code {
+        std::fs::write(&main, code).unwrap();
+    }
     gdbus(
         "/Scripting",
         "org.kde.kwin.Scripting.loadScript",

@@ -60,6 +60,7 @@ pub enum ConfigKey {
     NewWindowsToMain,
     FollowSpaceThrownWindows,
     FollowMonitorThrownWindows,
+    ReturnWindowsWithMonitor,
     DisablePaddingOnBuiltinDisplay,
     HideMenuBarIcon,
     IgnoreMenuBar,
@@ -83,12 +84,12 @@ pub enum ConfigKey {
     TesseraWorkspaceLayouts,
     WorkspaceAssignments,
     Presets,
-    Profiles,
     /// The machine's list of Shared keys pinned as Local.
     SyncLocalKeys,
     /// Any shortcut binding or modifier-group key.
     #[strum(disabled)]
     Binding,
+    Profiles,
     LayoutSuggestions,
     CenteredMaxWidthPercent,
     AdaptiveColumnMinWidthMm,
@@ -133,6 +134,7 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::FollowSpaceThrownWindows
         | K::FollowMonitorThrownWindows
         | K::Language
+        | K::ReturnWindowsWithMonitor
         | K::Theme
         | K::AccentFollow
         | K::AccentColor

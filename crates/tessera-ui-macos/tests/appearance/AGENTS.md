@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/tests/appearance
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Colour and spacing checks on live views.
@@ -15,6 +15,8 @@ Colour and spacing checks on live views.
 | `spacing_rects.rs` | Spacing picture windows follow the shared model. |
 | `spacing_units_fit.rs` | Spacing page at minimum content size. |
 | `units_column.rs` | Typed numbers and units line up in one column. |
+| `chip_fill_appearance.rs` | An off chip has round ends and takes the inset colour of the window appearance, also after a theme change. |
+| `chip_radius_and_tag_ink.rs` | Corner radius of a map monitor, ink of muted and plain tags, and the key-cap veil in each appearance. |
 
 ## For AI Agents
 

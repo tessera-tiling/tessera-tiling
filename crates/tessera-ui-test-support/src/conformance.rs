@@ -14,6 +14,7 @@ mod accent;
 mod announcements;
 mod chord;
 mod cycle_rows;
+mod disabled_reason;
 mod hud;
 mod invariants;
 mod keyboard;
@@ -28,6 +29,7 @@ pub use accent::{RealizedAccent, assert_accent_ceiling, assert_accent_refresh_co
 pub use announcements::RecordedAnnouncements;
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
+pub use disabled_reason::{ReasonRow, ReasonStep, ShownReason, assert_disabled_reason_conforms};
 pub use hud::{ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline};
 pub use invariants::{
     LayoutInvariant, LayoutViolation, assert_layout_invariants, layout_violations,
@@ -335,7 +337,58 @@ impl TrayHost for NoopRuntime {
         crate::tray::UnsupportedTrayProvider::new("noop")
             .spawn(icon, tree, &_drawn, localizer, on_action)
     }
-    fn create_notifier(&self, _drawn: DrawnValues) -> Rc<dyn NotificationStrategy> {
+    fn create_notifier(
+        &self,
+        _drawn: DrawnValues,
+        _callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy> {
         Rc::new(crate::NativeNotificationProvider::default())
     }
+}
+
+/// A press on the card of a notice runs its action once and takes the card away for good, and a
+/// target the provider installed for an earlier card runs nothing.
+///
+/// `press` sends the interface's own press to the card on screen, `frames` lets the interface draw
+/// for a while, shorter than the surface holds a card, and `shown` reads its window.
+pub fn assert_notice_press(
+    surface: &dyn tessera_ui::HudSurface,
+    frames: impl Fn(),
+    press: impl Fn(),
+    shown: impl Fn() -> bool,
+) {
+    use tessera_ui::{
+        hud::{Hud, HudNotice, NoticeAction},
+        toolkit::component::TextRef,
+        tray::TrayAction,
+    };
+    let input = surface.input().expect("the card accepts actions");
+    let (tx, rx) = std::sync::mpsc::channel();
+    input.bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
+    let plain = HudNotice::from("Done".to_owned());
+    let action = plain.clone().with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("Open"),
+            action: TrayAction::OpenPreferences,
+        },
+        None,
+        &tessera_i18n::Localizer::with_locale("en"),
+    );
+    surface.show(&Hud::tree(&action));
+    let target = input.current();
+    assert!(target.enabled());
+    frames();
+    assert!(shown(), "the card is on the screen");
+    press();
+    frames();
+    assert_eq!(rx.try_recv(), Ok(TrayAction::OpenPreferences));
+    assert!(!shown(), "the pressed card stays away");
+    assert!(!target.activate());
+    surface.show(&Hud::tree(&action));
+    let stale = input.current();
+    surface.show(&Hud::tree(&plain));
+    assert!(!stale.activate());
+    assert!(!input.current().enabled());
+    assert!(!input.current().activate());
+    assert!(rx.try_recv().is_err());
 }

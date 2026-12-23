@@ -9,7 +9,7 @@ use tessera_ui::preferences::pages::shell::{section_badges, shell};
 use tessera_ui::preferences::sections::page_description_id;
 use tessera_ui::toolkit::component::{HeadingLevel, Level, NodeKind, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::layout::container_hints;
+use tessera_ui::toolkit::layout::{LayoutSpec, container_hints};
 use tessera_ui::{SectionId, build_search_index};
 
 /// The panel viewport surrounds the finished page. Its Flickable scrolls
@@ -29,7 +29,10 @@ pub fn panel_tree(page: Tree, drawn: &DrawnValues, whole: impl Fn(&str) -> bool)
         }
         if whole(&node.id.to_string()) {
             node.children.clear();
-            node.layout.min_height = None;
+            node.layout = LayoutSpec {
+                min_height: None,
+                ..node.layout
+            };
         }
         for child in &mut node.children {
             as_drawn(child, drawn, whole);
@@ -50,10 +53,13 @@ pub fn panel_tree(page: Tree, drawn: &DrawnValues, whole: impl Fn(&str) -> bool)
         }
     }
     as_drawn(&mut root, drawn, &whole);
-    let mut panel = TreeNode::new(content, NodeKind::Page).with_child(root);
     // The outer ScrollView contains the whole page, including its padding.
-    panel.layout.scrolls = true;
-    Tree::new(panel).ok()
+    let viewport = LayoutSpec {
+        scrolls: true,
+        ..LayoutSpec::of(NodeKind::Page)
+    };
+    let panel = TreeNode::new(content, NodeKind::Page).with_layout(viewport);
+    Tree::new(panel.with_child(root)).ok()
 }
 
 /// One row of the sidebar.
@@ -215,6 +221,7 @@ pub(crate) fn split_cells_json(stacked: bool) -> String {
         "maxWidth": cells.max_width,
         "title": cell(cells.title),
         "gallery": cell(cells.gallery),
+        "hint": cell(cells.hint),
         "detail": cell(cells.detail),
     })
     .to_string()

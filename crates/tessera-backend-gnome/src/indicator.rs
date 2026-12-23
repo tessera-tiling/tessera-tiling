@@ -44,7 +44,6 @@ pub const INDICATOR_KINDS: [&str; 6] =
 
 /// What the extension answered to a publication.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct IndicatorPublished {
     pub epoch: u64,
     pub operation_id: u64,
@@ -53,7 +52,6 @@ pub struct IndicatorPublished {
 
 /// What the extension answered to a removal.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct IndicatorRemoved {
     pub epoch: u64,
     pub operation_id: u64,

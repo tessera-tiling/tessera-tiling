@@ -12,6 +12,11 @@ use tessera_ui_gtk_toolkit::preferences::GtkLook;
 use tessera_ui_tables::gtk::DARK_CLASS;
 use tessera_ui_test_support::conformance::{RealizedAccent, RealizedCycleRow};
 
+mod notice_press;
+mod shown_reason;
+pub use notice_press::assert_notice_press;
+pub use shown_reason::shown_reason;
+
 use super::{OpenPreferences, descendants, pump_frames, settle_layout, wait_until_within};
 
 /// What `widget` paints, as the bytes of its texture (B, G, R, A per pixel, premultiplied).

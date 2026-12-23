@@ -51,8 +51,6 @@ pub const HUD_LAYER_URL: &str = "qrc:/qt/qml/app/tesseratiling/tessera/qml/HudLa
 const OBJECT_NAME: &str = "hud";
 /// The card inside the window, which holds the card's style properties.
 const CARD_OBJECT_NAME: &str = "card";
-/// The properties of the card the window itself holds, not the card.
-const WINDOW_PROPERTIES: [&str; 2] = ["fadeInMs", "fadeInScale"];
 
 struct QtTimers;
 
@@ -75,6 +73,7 @@ impl Timers for QtTimers {
 
 /// The Qt HUD surface.
 pub struct QtHud {
+    input: tessera_ui::hud::HudInput,
     root: Cell<Option<Root>>,
     /// The window failed to load once; the HUD stays silent after that, as the failure
     /// was recorded.
@@ -101,6 +100,7 @@ impl QtHud {
         drawn: DrawnValues,
     ) -> Self {
         Self {
+            input: Default::default(),
             root: Cell::new(None),
             broken: Cell::new(false),
             timeout: RefCell::new(timeout),
@@ -169,21 +169,30 @@ impl HudSurface for QtHud {
     /// the peers, each line goes to the text its drawn style names, the root's text is what a
     /// screen reader hears, and the thumbnail draws the miniature the core declared. Its text is
     /// resolved here, so a language switch hands over no new tree.
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.input)
+    }
     fn show(&self, tree: &Tree) {
+        let press = self.input.arm(tree);
         let Some(root) = self.window() else {
             return;
         };
         let Some(content) = self.content(tree) else {
             return;
         };
+        root.set_text(
+            "hud",
+            "pointerMode",
+            if press.enabled() { "button" } else { "" },
+        );
+        TARGET.with(|target| target.replace(press));
         let milliseconds = i32::try_from(self.timeout.borrow().as_millis()).unwrap_or(i32::MAX);
         show_card(root, &content, &self.drawn, self.area.get(), milliseconds);
         if let Some(bounds) = self.area.get() {
-            self.driver.trigger(
-                bounds,
-                &QtTimers,
-                &crate::platform::QtEnvironmentAppearance::default(),
-            );
+            let less_motion = root.text_of(OBJECT_NAME, "lessMotion").as_deref() == Some("true");
+            let appearance =
+                crate::platform::QtEnvironmentAppearance::new(None, None, less_motion, false);
+            self.driver.trigger(bounds, &QtTimers, &appearance);
         } else {
             self.driver.hide();
         }
@@ -196,6 +205,7 @@ impl HudSurface for QtHud {
     }
 
     fn destroy(&self) {
+        self.input.current().cancel();
         self.driver.destroy();
         if let Some(root) = self.root.get() {
             root.invoke("dismiss");
@@ -239,3 +249,13 @@ impl HudSurface for QtHud {
 
 #[cfg(test)]
 mod tests;
+
+thread_local! {
+    static TARGET: RefCell<tessera_ui::hud::HudPress>=RefCell::default();
+}
+
+pub(crate) fn activate_notice() {
+    TARGET.with(|press| {
+        press.borrow().activate();
+    });
+}

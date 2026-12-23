@@ -74,13 +74,15 @@ QQC2.ScrollView {
     readonly property var cycle: Ui.part(split, "cycle")
     readonly property var headRow: Ui.part(cycle, "head")
     readonly property var cycleHeading: Ui.part(headRow, "heading")
-    readonly property var hintNode: Ui.part(headRow, "reorder-hint")
+    // The column of the card: the hint, then the card of the layout shown.
+    readonly property var shown: Ui.part(split, "shown")
+    readonly property var hintNode: Ui.part(shown, "reorder-hint")
     readonly property var gallery: Ui.part(cycle, "gallery")
     // One row per layout of the cycle, in cycle order, then the row that adds one.
     readonly property var cards: Ui.parts(gallery, "card")
     readonly property var add: Ui.part(gallery, "add")
     // The card of the layout the rows show as chosen.
-    readonly property var detail: Ui.part(split, "detail")
+    readonly property var detail: Ui.part(shown, "detail")
     // Why the last cycle edit was refused; it exists only while the refusal stands.
     readonly property var galleryError: Ui.part(page, "error")
     readonly property var where: Ui.part(page, "where")
@@ -189,6 +191,17 @@ QQC2.ScrollView {
         case "remove": return "user-trash-symbolic";
         default: return "";
         }
+    }
+
+    // The line under a stepper at the end of its range: the stepper says it to a reader.
+    component LimitLine: QQC2.Label {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        visible: text !== ""
+        wrapMode: Text.Wrap
+        font: Kirigami.Theme.smallFont
+        color: Ui.mutedText
+        Accessible.ignored: true
     }
 
     // "- N +" box over the native spin box: it keeps the value, the range and the keys.
@@ -520,54 +533,6 @@ QQC2.ScrollView {
                         wrapMode: Text.Wrap
                         text: Ui.text(root.cycleHeading)
                     }
-
-                    Flow {
-                        readonly property string nodeId: root.hintNode?.id ?? ""
-                        id: hint
-                        objectName: "layouts-reorder-hint"
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.preferredWidth: implicitWidth
-                        Layout.alignment: Qt.AlignVCenter
-                        visible: root.hintNode !== null
-                        spacing: Ui.space(root.hintNode ? root.hintNode.gap : null)
-                        Accessible.role: Accessible.StaticText
-                        Accessible.name: root.hintNode ? (root.hintNode.accessibleName ?? "") : ""
-
-                        Repeater {
-                            model: root.hintNode ? root.hintNode.children : []
-                            Loader {
-                                readonly property string nodeId: modelData?.id ?? ""
-                                readonly property int wrapMode: item?.wrapMode ?? Text.NoWrap
-                                id: part
-                                required property var modelData
-                                sourceComponent: modelData.keycap ? hintKeycap : hintText
-
-                                Component {
-                                    id: hintKeycap
-                                    Keycap {
-                                        objectName: part.modelData.id
-                                        cap: root.drawn.keycap
-                                        text: Ui.text(part.modelData)
-                                        Accessible.ignored: hint.Accessible.name !== ""
-                                    }
-                                }
-
-                                Component {
-                                    id: hintText
-                                    QQC2.Label {
-                                        width: Math.min(implicitWidth, hint.width)
-                                        text: Ui.text(part.modelData)
-                                        textFormat: Text.PlainText
-                                        wrapMode: Text.Wrap
-                                        font: Kirigami.Theme.smallFont
-                                        color: Ui.mutedText
-                                        Accessible.ignored: hint.Accessible.name !== ""
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
 
                 // One row per layout of the cycle: its number, its picture, its name and where
@@ -890,6 +855,59 @@ QQC2.ScrollView {
 
             }
 
+            Item {
+                readonly property string nodeId: root.shown?.id ?? ""
+                objectName: "layouts-shown"
+
+                // The hint stands over the card; stacked, under the list.
+                Flow {
+                    readonly property string nodeId: root.hintNode?.id ?? ""
+                    id: hint
+                    objectName: "layouts-reorder-hint"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: implicitWidth
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: root.hintNode !== null
+                    spacing: Ui.space(root.hintNode ? root.hintNode.gap : null)
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: root.hintNode ? (root.hintNode.accessibleName ?? "") : ""
+
+                    Repeater {
+                        model: root.hintNode ? root.hintNode.children : []
+                        Loader {
+                            readonly property string nodeId: modelData?.id ?? ""
+                            readonly property int wrapMode: item?.wrapMode ?? Text.NoWrap
+                            id: part
+                            required property var modelData
+                            sourceComponent: modelData.keycap ? hintKeycap : hintText
+
+                            Component {
+                                id: hintKeycap
+                                Keycap {
+                                    objectName: part.modelData.id
+                                    cap: root.drawn.keycap
+                                    text: Ui.text(part.modelData)
+                                    Accessible.ignored: hint.Accessible.name !== ""
+                                }
+                            }
+
+                            Component {
+                                id: hintText
+                                QQC2.Label {
+                                    width: Math.min(implicitWidth, hint.width)
+                                    text: Ui.text(part.modelData)
+                                    textFormat: Text.PlainText
+                                    wrapMode: Text.Wrap
+                                    font: Kirigami.Theme.smallFont
+                                    color: Ui.mutedText
+                                    Accessible.ignored: hint.Accessible.name !== ""
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // The card of the layout shown: its picture with the stepper of the sample
                 // windows, its name with the tag of where it is in use, what it does, the button
                 // that puts it in use, the main pane, and the buttons that move it or take it out.
@@ -967,6 +985,7 @@ QQC2.ScrollView {
                                     to: detail.sample && detail.sample.number ? detail.sample.number.high : 0
                                     stepSize: detail.sample && detail.sample.number ? detail.sample.number.step : 1
                                     Accessible.name: detail.sample ? detail.sample.text : ""
+                                    Accessible.description: Ui.spoken(detail.sample)
                                     onValueModified: root.number(detail.sample.id, value)
                                     Binding on value {
                                         value: detail.sample && detail.sample.number ? detail.sample.number.value : 0
@@ -975,6 +994,12 @@ QQC2.ScrollView {
                                     }
                                 }
                             }
+                        }
+
+                        // Why a button of the stepper is off.
+                        LimitLine {
+                            objectName: "layout-sample-value-limit"
+                            text: Ui.text(Ui.part(root.detail, "sample-windows-limit"))
                         }
 
                         // The name of the layout with the tag of where it is in use, what it
@@ -1115,6 +1140,7 @@ QQC2.ScrollView {
                                         to: modelData.number ? modelData.number.high : 0
                                         stepSize: modelData.number ? modelData.number.step : 1
                                         Accessible.name: modelData.text
+                                        Accessible.description: Ui.spoken(modelData)
                                         onValueModified: root.number(modelData.id, value)
                                         Binding on value {
                                             value: modelData.number ? modelData.number.value : 0
@@ -1123,6 +1149,11 @@ QQC2.ScrollView {
                                         }
                                     }
                                 }
+                            }
+
+                            LimitLine {
+                                objectName: "layout-knob-session.main-pane-count-limit"
+                                text: Ui.text(Ui.part(detail.knobs, "main-pane-count-limit"))
                             }
 
                             Repeater {
@@ -1369,6 +1400,7 @@ QQC2.ScrollView {
                         }
                     }
                 }
+            }
         }
 
         // Why a change of the cycle or of the main pane was refused.

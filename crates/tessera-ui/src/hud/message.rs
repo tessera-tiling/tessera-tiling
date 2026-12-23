@@ -11,10 +11,16 @@ pub enum HudMessage<'a> {
     LayoutChanged(LayoutId),
     /// [`LayoutChanged`](Self::LayoutChanged) with the second line of its
     /// card: the whole announcement on one line ([`HudNotice::layout_card`]).
-    LayoutChangedIn { layout: LayoutId, detail: &'a str },
+    LayoutChangedIn {
+        layout: LayoutId,
+        detail: &'a str,
+    },
     /// The second line of a layout card that holds both parts: where the
     /// layout applies and its window count, already rendered.
-    CardDetail { place: &'a str, windows: &'a str },
+    CardDetail {
+        place: &'a str,
+        windows: &'a str,
+    },
     /// The second line of a layout card that names neither a place nor a count: the word
     /// "layout".
     CardLayout,
@@ -28,13 +34,17 @@ pub enum HudMessage<'a> {
         effective: &'a str,
     },
     /// Xfwm4 refused a geometry request outright.
-    GeometryRejected { layout: LayoutId },
+    GeometryRejected {
+        layout: LayoutId,
+    },
     /// The number of managed windows on the active workspace.
     WindowCount(usize),
     /// Tessera gave up on an order for a window: the retry budget is spent
     /// and the window stays where the window manager left it. `app` names
     /// the window (its class, or its id when it publishes none).
-    WindowNotPlaced { app: &'a str },
+    WindowNotPlaced {
+        app: &'a str,
+    },
     /// The number of AI agents connected to the MCP listener changed.
     McpAgentsChanged(usize),
     /// The overflow policy took effect on a window when the window limit was
@@ -46,23 +56,43 @@ pub enum HudMessage<'a> {
     },
     /// A window's size limits cannot fit the area, so it left the tiling and floats;
     /// `window` is already localized (its title, or its id when it has none).
-    SizeLimitFloated { window: &'a str },
+    SizeLimitFloated {
+        window: &'a str,
+    },
     /// The windows of the monitor `output` do not fit, and none of them can leave the layout.
-    WindowsDoNotFit { output: &'a str },
+    WindowsDoNotFit {
+        output: &'a str,
+    },
     /// The minimum window size of the preferences does not fit the monitor `output`.
-    MinimumSizeDoesNotFit { output: &'a str },
+    MinimumSizeDoesNotFit {
+        output: &'a str,
+    },
     /// A mouse resize ran into the size limit of `window` (already localized) and stopped there.
-    ResizeClamped { window: &'a str },
+    ResizeClamped {
+        window: &'a str,
+    },
     /// "Reorganize windows now" arranged this many windows.
     Reorganized(usize),
     /// "Reorganize windows now" found every window on its tile.
     ReorganizedNothing,
+    ArrangeTray,
+    WindowsUnavailable,
+    WindowsEmpty,
+    WindowsAlready,
+    WindowsRestored,
     /// The windows it brought back from a float for lack of space (localized, listed).
-    ReorganizedReturned { windows: &'a str },
+    ReorganizedReturned {
+        windows: &'a str,
+    },
     /// The windows that still float because no layout has room for them (localized, listed).
-    ReorganizedWaiting { windows: &'a str },
+    ReorganizedWaiting {
+        windows: &'a str,
+    },
     /// The monitor `output` whose layout cannot run, and the localized reason.
-    ReorganizedBlocked { output: &'a str, reason: &'a str },
+    ReorganizedBlocked {
+        output: &'a str,
+        reason: &'a str,
+    },
     /// The Accessibility permission was withdrawn; tiling stops until it returns.
     PermissionRevoked,
     /// The Accessibility permission was granted again; tiling resumes.
@@ -70,7 +100,9 @@ pub enum HudMessage<'a> {
     /// A shortcut was pressed while a denied permission withholds window
     /// mutations: names "Tessera needs Accessibility" and the path to System
     /// Settings. `path` is the settings URI, or the localized fallback label.
-    ShortcutNeedsAccessibility { path: &'a str },
+    ShortcutNeedsAccessibility {
+        path: &'a str,
+    },
     /// The shortcut toggled "activate the window under the pointer"; `true` is the new state.
     FocusFollowsMouseChanged(bool),
     /// A shortcut switched tiling; `true` is the new state.
@@ -80,7 +112,9 @@ pub enum HudMessage<'a> {
     /// The shortcut toggled presentation mode; `true` is the new state.
     PresentationModeChanged(bool),
     /// The shortcut saved a rule for the focused window; `app` names its application.
-    RuleSaved { app: &'a str },
+    RuleSaved {
+        app: &'a str,
+    },
     /// The focused window publishes no application name, so no rule can match it.
     RuleNotSaved,
     /// The shortcut changed nothing: its monitor is outside the tiling scope.
@@ -90,11 +124,16 @@ pub enum HudMessage<'a> {
     /// A shortcut changed the maximum number of arranged windows; zero is no limit.
     WindowMaximumChanged(usize),
     /// The shortcut assigned a window to the scratchpad; `app` names its application.
-    ScratchpadAssigned { app: &'a str },
+    ScratchpadAssigned {
+        app: &'a str,
+    },
     /// The shortcut toggled temporary focus zoom; `true` when zoomed.
     ZoomToggled(bool),
     /// A layout suits `output` (its name) and waits for an answer in Preferences; told once.
-    LayoutSuggestion { output: &'a str, layout: LayoutId },
+    LayoutSuggestion {
+        output: &'a str,
+        layout: LayoutId,
+    },
     /// A context profile became active (its name), or none did and the base
     /// configuration applies again (`None`).
     ProfileSwitched(Option<&'a str>),
@@ -121,6 +160,11 @@ impl HudMessage<'_> {
             Self::MinimumSizeDoesNotFit { .. } => tessera_i18n::ids::HUD_MINIMUM_SIZE_DOES_NOT_FIT,
             Self::ResizeClamped { .. } => tessera_i18n::ids::HUD_RESIZE_CLAMPED,
             Self::Reorganized(_) => tessera_i18n::ids::HUD_REORGANIZED,
+            Self::WindowsRestored => tessera_i18n::ids::HUD_WINDOWS_RESTORED,
+            Self::WindowsAlready => tessera_i18n::ids::HUD_WINDOWS_ALREADY,
+            Self::WindowsEmpty => tessera_i18n::ids::HUD_WINDOWS_EMPTY,
+            Self::WindowsUnavailable => tessera_i18n::ids::HUD_WINDOWS_UNAVAILABLE,
+            Self::ArrangeTray => tessera_i18n::ids::HUD_ARRANGE_TRAY,
             Self::ReorganizedNothing => tessera_i18n::ids::HUD_REORGANIZED_NOTHING,
             Self::ReorganizedReturned { .. } => tessera_i18n::ids::HUD_REORGANIZED_RETURNED,
             Self::ReorganizedWaiting { .. } => tessera_i18n::ids::HUD_REORGANIZED_WAITING,
@@ -174,6 +218,11 @@ impl HudMessage<'_> {
             | Self::ResizeClamped { .. }
             | Self::Reorganized(_)
             | Self::ReorganizedNothing
+            | Self::ArrangeTray
+            | Self::WindowsUnavailable
+            | Self::WindowsEmpty
+            | Self::WindowsAlready
+            | Self::WindowsRestored
             | Self::ReorganizedReturned { .. }
             | Self::ReorganizedWaiting { .. }
             | Self::ReorganizedBlocked { .. }

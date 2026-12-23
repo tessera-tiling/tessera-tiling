@@ -204,7 +204,8 @@ fn an_icon_bundle_answers_its_own_names_only() {
     let icon = FAKE_ICONS
         .icon("fake-extension-symbolic")
         .expect("the bundle ships the icon");
-    assert_eq!(icon.sf_symbol, "puzzlepiece");
+    assert_eq!(icon.sf_symbol, None);
+    assert_eq!(FAKE_DESCRIPTOR.glyph, None);
     assert!(FAKE_ICONS.icon("view-grid-symbolic").is_none());
 }
 

@@ -260,6 +260,7 @@ fn outcome_id(outcome: &str) -> tessera_i18n::Message {
         "launched_and_placed" => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_LAUNCHED,
         "not_running" => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_NOT_RUNNING,
         "not_launchable" => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_NOT_LAUNCHABLE,
+        "unmanaged" => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_UNMANAGED,
         "timed_out" => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_TIMED_OUT,
         "output_missing" => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_OUTPUT_MISSING,
         "workspace_unsupported" => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_WORKSPACE_UNSUPPORTED,

@@ -5,7 +5,7 @@
 //! the tree again; the library realizes that tree and never reads its control back.
 
 pub use crate::view_model::pages::Escape;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::marker::PhantomData;
 use std::rc::Rc;
 
@@ -43,6 +43,22 @@ impl From<RowsError> for EscapeError {
             escape: Escape::Closed,
             error,
         }
+    }
+}
+
+/// The message of each control of a page, recorded while the page is built.
+pub(super) struct Bindings<M>(pub(super) HashMap<NodeId, M>);
+
+impl<M> Default for Bindings<M> {
+    fn default() -> Self {
+        Self(HashMap::new())
+    }
+}
+
+impl<M> Bindings<M> {
+    pub(super) fn control(&mut self, id: NodeId, kind: NodeKind, message: M) -> TreeNode {
+        self.0.insert(id.clone(), message);
+        TreeNode::new(id, kind)
     }
 }
 
@@ -145,7 +161,11 @@ impl<P: Profile> RowsState<P> {
         ) else {
             return Ok(Vec::new());
         };
-        // A refused text stays to be corrected; any other refused input goes back.
+        // A refused text stays to be corrected, in place of a value that waits for its retry; any
+        // other refused input goes back.
+        if answer.is_err() && matches!(input, Edit::Text(_)) {
+            self.unsaved.take_back(node, &self.draft.model.preferences);
+        }
         if answer.is_ok() || matches!(input, Edit::Text(_)) {
             self.unsaved.keep(target, input);
         }
@@ -154,7 +174,9 @@ impl<P: Profile> RowsState<P> {
             Err(error) => {
                 self.refusals.insert(id, error.message);
                 self.settled(node)?;
-                return Ok(vec![PageEffect::Realize]);
+                let mut effects = vec![PageEffect::Realize];
+                effects.extend(self.taken_back());
+                return Ok(effects);
             }
         };
         self.refusals.remove(&id);

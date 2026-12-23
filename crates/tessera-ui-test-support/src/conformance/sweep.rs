@@ -33,6 +33,7 @@ use crate::toolkit::profile::Profile;
 use crate::view_model::{PreferencesDraft, UiModel};
 
 use super::PeerInventory;
+use super::disabled_reason::controls;
 
 mod dump;
 mod transitions;
@@ -68,12 +69,16 @@ pub enum SessionState {
     RuleEditor,
     /// A shortcut held by another application.
     ShortcutCollision,
+    /// A session whose controls are off for a reason: no gaps, small windows not floated and
+    /// two area rules.
+    ControlsOff,
 }
 
 impl SessionState {
     /// The states `section` is swept in: every section fresh; the sections whose tree depends
-    /// on the session's content populated as well, the Areas page in each of its boards, and the
-    /// Shortcuts page with its base combinations open.
+    /// on the session's content populated as well, the Areas page in each of its boards, the
+    /// Shortcuts page with its base combinations open, and the Spacing and Rules pages with
+    /// their controls off.
     pub fn of(section: SectionId) -> &'static [SessionState] {
         match section {
             SectionId::Session => &[
@@ -82,7 +87,13 @@ impl SessionState {
                 Self::PopulatedEmptyArea,
                 Self::PopulatedMonitors,
             ],
-            SectionId::Rules => &[Self::Fresh, Self::Populated, Self::RuleEditor],
+            SectionId::Rules => &[
+                Self::Fresh,
+                Self::Populated,
+                Self::RuleEditor,
+                Self::ControlsOff,
+            ],
+            SectionId::Spacing => &[Self::Fresh, Self::ControlsOff],
             SectionId::Layouts => &[Self::Fresh, Self::Populated, Self::LayoutSuggestion],
             SectionId::Shortcuts => &[
                 Self::Fresh,
@@ -138,7 +149,7 @@ fn viewport(width: u32) -> Viewport {
     }
 }
 
-fn session(platform: Platform) -> PreferencesModel {
+pub(super) fn session(platform: Platform) -> PreferencesModel {
     let mut model = UiModel::for_locale("en").preferences;
     crate::test_support::platform_session::apply_platform_session(
         &mut model,
@@ -247,7 +258,8 @@ fn populated_session(
         | SessionState::ShortcutsBasesOpen
         | SessionState::LayoutSuggestion
         | SessionState::RuleEditor
-        | SessionState::ShortcutCollision => {}
+        | SessionState::ShortcutCollision
+        | SessionState::ControlsOff => {}
     }
     model.outputs = vec!["DP-1".to_owned(), "DP-2".to_owned()];
     model.arrangement = ArrangementChoice::IndependentPerOutput;
@@ -313,6 +325,7 @@ fn session_in(state: SessionState, platform: Platform) -> (PreferencesModel, Vec
         | SessionState::LayoutSuggestion
         | SessionState::RuleEditor
         | SessionState::ShortcutsBasesOpen => (session(platform), Vec::new()),
+        SessionState::ControlsOff => (controls(platform, true), Vec::new()),
         populated => populated_session(populated, platform),
     }
 }
@@ -398,7 +411,7 @@ fn page_tree<P: Profile>(
 }
 
 /// The production shell showing `section` in `state`, its page grafted into the content column.
-fn window_tree<P: Profile>(
+pub(super) fn window_tree<P: Profile>(
     section: SectionId,
     state: SessionState,
     session: (PreferencesModel, Vec<OpenWindowRow>),

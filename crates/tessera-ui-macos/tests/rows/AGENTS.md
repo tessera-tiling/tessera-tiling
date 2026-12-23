@@ -9,6 +9,7 @@ Row behavior.
 ## Key Files
 | File | Description |
 |---|---|
+| `row_text_gives_way.rs` | The title of a row too short for its words wraps; its controls stay whole. |
 | `row_update.rs` | A new value changes only its own row. |
 | `rows_conform.rs` | AppKit rows against the shared rows-actions table. Own target `rows_conform`. |
 
@@ -18,7 +19,7 @@ Row behavior.
 Each file is a case module with `pub fn run`, pulled in by a top-level test target through `#[path]`; Cargo does not discover it on its own. A new case is added to the target's list. Tests check Tessera behavior only (not CI, scripts, docs text or host hardware). A test that builds an `AppKitRuntimeAdapter` calls `common::grant(&adapter)` before `configure_preferences`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui-macos --test rows_conform`; `row_update.rs` is a case of `native_views` (`tests/native_views.rs`, `harness = false`, `test = false`).
+`cargo nextest run --locked -p tessera-ui-macos --test rows_conform`; `row_update.rs` and `row_text_gives_way.rs` are cases of `native_views` (`tests/native_views.rs`, `harness = false`, `test = false`).
 
 ## Dependencies
 

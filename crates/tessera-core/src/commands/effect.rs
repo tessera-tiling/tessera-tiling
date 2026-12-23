@@ -33,6 +33,11 @@ pub enum Effect {
     LeaveUntouched {
         output: OutputId,
     },
+    /// The change is stored, and the windows of the output keep their frames because they have no
+    /// room at any size: nothing moves until they fit.
+    KeepCrowded {
+        output: OutputId,
+    },
     /// Minimize a window that exceeds `window-max-count`.
     ///
     /// Emitted before the output's `ApplyFrames`, in the order
@@ -90,6 +95,7 @@ pub enum Effect {
     },
     Relaunch,
     ReevaluateWindows,
+    RestoreWindowPositions,
     /// Forward `command` to the active custom layout's `commands` table.
     ///
     /// Emitted for `command1`–`command4` and for the native main-pane commands
@@ -123,9 +129,11 @@ impl Effect {
             | Self::ActivateWorkspace { .. }
             | Self::ActivateWorkspaceAfter { .. }
             | Self::ReevaluateWindows
+            | Self::RestoreWindowPositions
             | Self::ForwardToCustomLayout { .. }
             | Self::SaveFocusedWindowRule { .. } => true,
             Self::LeaveUntouched { .. }
+            | Self::KeepCrowded { .. }
             | Self::ShowLayoutHud
             | Self::SetFocusFollowsMouse { .. }
             | Self::SetTilingEnabled { .. }

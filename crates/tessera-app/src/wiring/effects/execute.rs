@@ -34,13 +34,19 @@ impl App {
     fn flush_effects_classified_at(&mut self, now: Instant) -> Result<(), EffectFailure> {
         if self.state.validity.resync_required() {
             // The frames wait for a validated snapshot; what needs no window still runs.
+            let restoring = self
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::RestoreWindowPositions));
             let queued = self.effects.len();
             self.effects.retain(|effect| !effect.needs_windows());
             let dropped = self.effects.len() < queued;
             let ran = self.drain_effects_at(now);
             // A command the user gave must say so, or nothing would tell why no window moved.
             // It comes last: a card of the command itself must not cover it.
-            if dropped {
+            if restoring {
+                self.restore_notice(None);
+            } else if dropped {
                 let notice = self
                     .localizer
                     .text(crate::error::message_ids::EFFECTS_DROPPED_SESSION_RESYNC);
@@ -101,6 +107,18 @@ impl App {
     }
 
     fn execute_effect(&mut self, effect: Effect, now: Instant) -> Result<(), EffectFailure> {
+        if self.monitors.held()
+            && matches!(
+                effect,
+                Effect::Retile { .. }
+                    | Effect::ApplyFrames { .. }
+                    | Effect::MinimizeWindow { .. }
+                    | Effect::MoveWindowToOutput { .. }
+            )
+        {
+            self.frames.owe(RelayoutCause::OutputGeometry);
+            return Ok(());
+        }
         match effect {
             Effect::ApplyFrames { output, placements } => {
                 let scratchpad = placements.len() == 1
@@ -110,6 +128,7 @@ impl App {
                 self.record_membership();
                 if scratchpad {
                     let placement = placements[0];
+                    self.record_move(placement.window);
                     self.frames
                         .conciliator
                         .withdraw(placement.window, tessera_core::conciliation::Order::Iconify);
@@ -202,6 +221,17 @@ impl App {
                 self.flush_scheduled_save(true);
                 self.process_requests.insert(ProcessRequest::Relaunch);
             }
+            Effect::RestoreWindowPositions => {
+                let before = self.feedback.len();
+                let outcome = self
+                    .restore_initial_geometry(false)
+                    .map_err(EffectFailure::Fatal)?;
+                let mut notice = HudNotice::restored(outcome, &self.localizer);
+                for refusal in self.feedback.drain(before..) {
+                    notice = notice.with_line(&refusal.text);
+                }
+                self.push_feedback(notice);
+            }
             Effect::ReevaluateWindows if !self.state.policy.tiling_enabled => {
                 self.push_feedback(
                     self.localizer
@@ -233,7 +263,7 @@ impl App {
             Effect::SaveFocusedWindowRule { window } => {
                 self.save_rule_for_window(window);
             }
-            Effect::LeaveUntouched { .. } => {}
+            Effect::LeaveUntouched { .. } | Effect::KeepCrowded { .. } => {}
         }
 
         Ok(())
@@ -502,6 +532,7 @@ impl App {
         else {
             return Ok(());
         };
+        self.record_move(window);
         let sources = self
             .state
             .work_areas()

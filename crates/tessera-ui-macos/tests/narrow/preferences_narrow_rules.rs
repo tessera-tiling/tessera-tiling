@@ -67,32 +67,45 @@ mod native {
                 }
             }
         }
-        // The ListRow of a rule is a stack in the compact form (`ListRow` hints `Stack`): its
-        // text on top and the switch of the rule on a line under it, at the leading edge.
-        let mut under = 0;
-        for switch in found(&window, "NSSwitch") {
-            let Some(column) = superview(&switch) else {
-                continue;
-            };
-            let stacked = column.downcast_ref::<NSStackView>().is_some_and(|column| {
-                column.orientation() == NSUserInterfaceLayoutOrientation::Vertical
-                    && column.arrangedSubviews().count() >= 2
-            });
-            if !stacked {
-                continue;
-            }
-            let first = column.subviews().iter().next().expect("the text line");
-            if rect(&switch).max_y() > rect(&first).origin.y + 0.5 {
-                broken.push("a rule's switch is not under its text".to_owned());
-            } else {
-                under += 1;
-            }
-        }
-        if under == 0 {
-            broken.push("no rule broke in two lines".to_owned());
-        }
         close(&window);
+        // The row of a rule stacks in the compact form (`Compact::Stack`): its text on top, its
+        // controls on a line under it. In the wide form a rule whose text has room keeps one line.
+        let declared = declared_rule_switches().len();
+        let narrow = rules_in_two_lines(adapter, COMPACT);
+        let wide = rules_in_two_lines(adapter, WindowSpec::PREFERENCES.width());
+        if declared == 0 || narrow != declared || wide >= declared {
+            broken.push(format!(
+                "of {declared} rules {narrow} break in two lines when narrow and {wide} when wide"
+            ));
+        }
         broken
+    }
+
+    /// How many rules of a window `width` wide have the line of their switch under their text.
+    fn rules_in_two_lines(adapter: &AppKitRuntimeAdapter, width: u32) -> usize {
+        let declared = declared_rule_switches();
+        let window = open(adapter, width, SectionId::Rules);
+        let under = found(&window, "NSSwitch")
+            .iter()
+            .filter(|switch| {
+                switch
+                    .accessibilityIdentifier()
+                    .is_some_and(|id| declared.contains(&id.to_string()))
+            })
+            .filter(|switch| {
+                // The row is the nearest turning stack above the switch.
+                let mut row = superview(switch);
+                while row.as_ref().is_some_and(|view| {
+                    view.class().name().to_string_lossy() != "TesseraTurningStack"
+                }) {
+                    row = row.and_then(|view| superview(&view));
+                }
+                row.and_then(|row| row.subviews().iter().find(|part| !part.isHidden()))
+                    .is_some_and(|text| rect(switch).max_y() <= rect(&text).origin.y + 0.5)
+            })
+            .count();
+        close(&window);
+        under
     }
 
     /// The control ids of the rule switches the core declares on the Rules page of [`model`]:

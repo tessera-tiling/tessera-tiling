@@ -106,7 +106,8 @@ pub trait WindowStacking {
     /// [`StackingOutcome::Unsupported`].
     fn supports_above(&self) -> bool;
 
-    /// Asks that `window` stay above the others and reports what the session showed.
+    /// Asks that `window` stay above the others and reports what the session showed. The window
+    /// takes no focus from then on, not even on a press.
     ///
     /// `window` is the session's identifier, or `None` for a surface it cannot name.
     /// The mechanism only: callers use [`apply`](Self::apply).

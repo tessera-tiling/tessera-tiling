@@ -39,6 +39,7 @@ impl Painter<'_, '_> {
                             .is_checked(matches!(child.state, NodeState::Checked(true)))
                             .is_enabled(child.enabled)
                             .automation_name(self.spoken(child))
+                            .automation_help_text(self.help(child))
                             .on_is_checked_changed({
                                 let id = child.id.clone();
                                 self.context.callback(move |on: Option<bool>| {
@@ -111,7 +112,8 @@ impl Painter<'_, '_> {
             .on_is_checked_changed(self.context.callback(move |on: Option<bool>| {
                 Message::Control(id.clone(), Edit::Toggle(on.unwrap_or_default()))
             }))
-            .automation_name(name);
+            .automation_name(name)
+            .automation_help_text(self.help(node));
         if matches!(node.look, Look::CaptionedCheckbox) {
             boxed.content(TextBlock::new().text(self.text(node))).into()
         } else {
@@ -131,6 +133,7 @@ impl Painter<'_, '_> {
                 .is_checked(matches!(node.state, NodeState::Checked(true)))
                 .is_enabled(node.enabled)
                 .automation_name(self.spoken(node))
+                .automation_help_text(self.help(node))
                 .content(TextBlock::new().text(self.text(node)))
                 .on_checked(self.context.callback(move |_: Option<bool>| {
                     Message::Control(id.clone(), Edit::Toggle(true))
@@ -172,6 +175,7 @@ impl Painter<'_, '_> {
             .is_enabled(node.enabled)
             .min_width(self.min_width(node).max(at_least))
             .automation_name(name)
+            .automation_help_text(self.help(node))
             .on_text_changed(self.context.callback(move |text: Rc<str>| {
                 Message::Control(id.clone(), Edit::Text(text.to_string()))
             }));
@@ -229,6 +233,7 @@ impl Painter<'_, '_> {
                 KeyedView::new(
                     "label",
                     Border::new()
+                        .vertical_alignment(VerticalAlignment::Center)
                         .grid_column(0)
                         .content(self.label_column(node)),
                 ),
@@ -323,21 +328,38 @@ impl Painter<'_, '_> {
                 ])
                 .into();
         }
+        // `LayoutSpec::before_title`: the picture of the row leads it.
+        let (before, after): (Vec<&TreeNode>, Vec<&TreeNode>) = parts
+            .into_iter()
+            .partition(|part| self.child_hint(part).before_title);
+        let side = |parts: &[&TreeNode]| {
+            Border::new()
+                .horizontal_alignment(HorizontalAlignment::Right)
+                // Without this a number box or a tag grows to the height of the row.
+                .vertical_alignment(cross_vertical(hints.align, Span::Content))
+                .content(self.row_end(parts))
+        };
+        let mut columns = Vec::new();
+        let mut cells = Vec::new();
+        if !before.is_empty() {
+            columns.push(GridLength::Auto);
+            cells.push(KeyedView::new("lead", side(&before)));
+        }
+        // Stretched to the height of the control, a text of one line would stand at the top.
+        let label = Border::new()
+            .vertical_alignment(cross_vertical(hints.align, Span::Content))
+            .grid_column(columns.len() as i32);
+        columns.push(GridLength::Star(1.0));
+        cells.push(KeyedView::new("label", label.content(texts)));
+        if !after.is_empty() {
+            let control = side(&after).grid_column(columns.len() as i32);
+            columns.push(GridLength::Auto);
+            cells.push(KeyedView::new("control", control));
+        }
         Grid::new()
-            .columns([GridLength::Star(1.0), GridLength::Auto])
+            .columns(columns)
             .column_spacing(self.gap(node))
-            .keyed_children([
-                KeyedView::new("label", Border::new().grid_column(0).content(texts)),
-                KeyedView::new(
-                    "control",
-                    Border::new()
-                        .horizontal_alignment(HorizontalAlignment::Right)
-                        // Without this a number box or a tag grows to the height of the row.
-                        .vertical_alignment(cross_vertical(hints.align, Span::Content))
-                        .grid_column(1)
-                        .content(self.row_end(&parts)),
-                ),
-            ])
+            .keyed_children(cells)
             .into()
     }
 
@@ -430,6 +452,12 @@ impl Painter<'_, '_> {
             .unwrap_or_default()
     }
 
+    /// What a reader hears after the name of a control: its unit, the notes that explain it and
+    /// why it is off. Empty takes away what an earlier paint said.
+    pub(super) fn help(&self, node: &TreeNode) -> String {
+        described_in(self.root, node, self.localizer).unwrap_or_default()
+    }
+
     /// A row of the cycle: number, picture and name on one line over a divider, the layout
     /// shown filled with a tint of the text colour; a press picks it.
     pub(super) fn cycle_row(&self, node: &TreeNode) -> View {
@@ -488,6 +516,7 @@ impl Painter<'_, '_> {
             .is_enabled(node.enabled)
             .on_click(self.unit(&node.id, Edit::Press))
             .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node))
             .resource_overrides(ResourceOverrides::new().set(
                 "ButtonPadding",
                 Thickness::new(

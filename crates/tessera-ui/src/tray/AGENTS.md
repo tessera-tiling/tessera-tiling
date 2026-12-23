@@ -32,7 +32,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - Tray image bytes come from `../../assets/tray-rgba/` through `include_bytes!` in `../tray.rs`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --lib tray`; `cargo nextest run --locked -p tessera-ui --test tray_menu --test tray_from_tree --test tray_node_action --test tray_menu_localization`.
+`cargo nextest run --locked -p tessera-ui --lib tray`; `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^tray_menu::/)) or (binary(=ui_a) and test(/^tray_from_tree::/)) or (binary(=ui_b) and test(/^tray_node_action::/)) or (binary(=ui_d) and test(/^tray_menu_localization::/))'`.
 
 ## Dependencies
 

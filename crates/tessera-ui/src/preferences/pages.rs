@@ -30,5 +30,4 @@ pub mod shortcuts;
 pub mod spacing;
 pub mod state;
 
-mod bindings;
 pub mod unsaved;

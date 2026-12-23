@@ -323,7 +323,8 @@ int tessera_qt_type_of(void *root, const char *object_name, char *out, int capac
     return copy_out(name, out, capacity);
 }
 
-int tessera_qt_accessible_name(void *root, const char *object_name, char *out, int capacity) {
+static int accessible_text(void *root, const char *object_name, QAccessible::Text text, char *out,
+                           int capacity) {
     auto *object = find(root, object_name);
     if (!object) {
         return -1;
@@ -332,7 +333,15 @@ int tessera_qt_accessible_name(void *root, const char *object_name, char *out, i
     if (!interface) {
         return -1;
     }
-    return copy_out(interface->text(QAccessible::Name).toUtf8(), out, capacity);
+    return copy_out(interface->text(text).toUtf8(), out, capacity);
+}
+
+int tessera_qt_accessible_name(void *root, const char *object_name, char *out, int capacity) {
+    return accessible_text(root, object_name, QAccessible::Name, out, capacity);
+}
+
+int tessera_qt_accessible_description(void *root, const char *object_name, char *out, int capacity) {
+    return accessible_text(root, object_name, QAccessible::Description, out, capacity);
 }
 
 int tessera_qt_count_buttons(void *root, const char *object_name, const char *text) {

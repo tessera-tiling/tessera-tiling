@@ -20,7 +20,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - Adapters read and write the files and run units; this directory only decides and returns a `Plan`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test autostart_plan`; also `cargo nextest run --locked -p tessera-ui --all-features`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_b) and test(/^autostart_plan::/))'`; also `cargo nextest run --locked -p tessera-ui --all-features`.
 
 ## Dependencies
 

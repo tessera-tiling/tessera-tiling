@@ -4,9 +4,16 @@
 //! `harness = false`: AppKit display reads answer only on the process main thread.
 //! Needs `TESSERA_VDISPLAY_BIN=<helper>` (scripts: `preferences_preview/vdisplay.m`), a logged-in
 //! session and Accessibility trust for this process; otherwise it exits 3.
+//! With the argument `windows_return` it runs the return of a window with its display instead.
 
 #[cfg(target_os = "macos")]
 fn main() {
+    #[path = "smoke_shared/macos_windows_return.rs"]
+    mod windows_return;
+    if std::env::args().any(|argument| argument == "windows_return") {
+        return windows_return::run();
+    }
+
     use std::sync::Arc;
     use std::time::Duration;
 

@@ -18,6 +18,8 @@ use tessera_ui::toolkit::component::{
     Level, NodeKind, NodeState, Symbol, TextArg, TextRef, Tree, TreeNode,
 };
 use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::layout::SizeRule;
+use tessera_ui::toolkit::names::Measure;
 
 fn content() -> NodeId {
     NodeId::root(Surface::Preferences)
@@ -591,4 +593,17 @@ fn the_status_tag_hugs_its_text(#[case] width: u32, #[case] compact: bool) {
         );
         assert_eq!(status.x, column.x);
     }
+}
+
+/// `.pro-feature-icon { flex: 0 0 32px }`: the glyph of a feature stands in a square as wide as
+/// the one of an application, so the texts of the card start past it.
+#[test]
+fn the_glyph_of_a_feature_takes_the_square_of_an_application_icon() {
+    let tree = tree_of(&free());
+    let glyphs: Vec<_> = tree
+        .nodes()
+        .filter(|node| node.id.name() == Some("glyph"))
+        .map(|node| node.layout.size)
+        .collect();
+    assert_eq!(glyphs, [SizeRule::Metric(Measure::AppTileSize); 4]);
 }

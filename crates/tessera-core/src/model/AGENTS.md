@@ -1,7 +1,7 @@
 # crates/tessera-core/src/model
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Submodules of `model.rs` (`Session`, `Policy`, layout slots): application identity and rule selectors, placement inputs, pointer resizes and the monitor-topology profile store.
@@ -21,6 +21,8 @@ Submodules of `model.rs` (`Session`, `Policy`, layout slots): application identi
 | `placement.rs` | Tiled frames of an output and the layout inputs. |
 | `resize.rs` | Pointer resizes: the BSP split, line weight or main-pane ratio that matches a drag; `resize/search.rs` holds the searches. |
 | `topology.rs` | `TopologyKey`, `TopologyProfile`, `TopologyProfileStore`: layout profile keyed by connected monitor topology; built-in connector names (`is_builtin_name`). |
+| `renumber.rs` | `Session::renumber_workspaces`: what the session remembers follows a workspace whose number changes. |
+| `scope.rs` | `ResolvedScope`, `TargetOutputPolicy` and `Session::resolve_scope`: which slot a layout command writes and how far the write reaches. |
 
 ## For AI Agents
 

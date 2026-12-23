@@ -215,39 +215,6 @@ impl<T> OperationResult<T> {
         }
     }
 
-    /// Judges one reply from a peer. `unchanged` says the requested state already
-    /// held before the request: the reply is `RequestStatus::NoOp` and nothing
-    /// was written; otherwise it is `RequestStatus::Executed`. Only an
-    /// observation proves the change: a reply without one is
-    /// [`unconfirmed`](Self::unconfirmed).
-    ///
-    /// Two invariants every reply upholds, which the wire mapping enforces: a
-    /// state confirmation is never dated (only a frame reply carries a signal
-    /// offset), and a frame reply never sets `unchanged` (only a state reply
-    /// reports that the state already held).
-    #[must_use]
-    pub fn judge_reply(
-        observed: Option<T>,
-        unchanged: bool,
-        clock: &dyn Clock,
-    ) -> (Self, crate::facets::RequestStatus) {
-        let status = if unchanged {
-            crate::facets::RequestStatus::NoOp
-        } else {
-            crate::facets::RequestStatus::Executed
-        };
-        match observed {
-            Some(observed) => (
-                Self::Applied {
-                    observed,
-                    at: clock.now(),
-                },
-                status,
-            ),
-            None => (Self::unconfirmed(), status),
-        }
-    }
-
     /// The change may have landed, but no observation confirms the request.
     #[must_use]
     pub const fn unconfirmed() -> Self {

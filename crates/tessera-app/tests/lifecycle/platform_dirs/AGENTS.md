@@ -1,15 +1,14 @@
-# crates/tessera-app/tests/platform_dirs
+# crates/tessera-app/tests/lifecycle/platform_dirs
 
-**Parent context:** `../../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The per-user directories: the native folder of each platform, decided from a value, and the one-time move of the macOS configuration. Own target (`main.rs`).
+The per-user directories: the native folder of each platform, decided from a value, and the one-time move of the macOS configuration. Included by `tests/lifecycle/platform_dirs.rs` (target `lifecycle`).
 
 ## Key Files
 | File | Description |
 |---|---|
-| `main.rs` | Target root. |
 | `dirs.rs, migration.rs` | Directory decisions and configuration migration. |
 
 ## For AI Agents

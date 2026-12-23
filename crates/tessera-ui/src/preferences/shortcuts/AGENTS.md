@@ -19,7 +19,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - The editable rows are in `../shortcuts.rs`; the page tree in `../pages/shortcuts.rs`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test shortcuts_chord --test core_recorder_escape`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_a) and test(/^shortcuts_chord::/)) or (binary(=ui_b) and test(/^core_recorder_escape::/))'`.
 
 ## Dependencies
 

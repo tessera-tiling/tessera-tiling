@@ -112,6 +112,8 @@ impl GtkFactory {
             guard: self.guard(node),
             placeholder: built.placeholder,
             table: self.table.clone(),
+            described: Cell::new(false),
+            control: built.control,
         }
     }
 

@@ -215,6 +215,9 @@ impl WindowAbove for Xfwm4Session {
     /// a caller may be a GUI main loop. `Partial` (or `WindowGone` for a window the manager does
     /// not list yet) means "ask again later"; the request is idempotent, and the repeat finds
     /// the state and reports `Applied`.
+    ///
+    /// The window is marked first as one that takes no focus, which needs no manager. A toolkit
+    /// may write its own properties each time it shows the window, so every call marks it.
     fn keep_window_above(
         &self,
         window: WindowId,
@@ -222,6 +225,7 @@ impl WindowAbove for Xfwm4Session {
         self.drive_reread(|| {
             let mut op = TracedOp::begin(self);
             let raw = raw_window(window)?;
+            ewmh::refuse_focus(&self.connection, raw, &self.atoms)?;
             crate::client::ensure_client(&self.connection, self.root, &self.atoms, window)?;
             if ewmh::window_is_above(&self.connection, raw, &self.atoms)? {
                 return Ok(OperationResult::Applied {

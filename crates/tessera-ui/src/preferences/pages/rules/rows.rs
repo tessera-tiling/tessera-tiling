@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The rows of the Rules page: window labels, flows and the controls of a rule.
 
+use super::super::rows::row_help;
 use super::*;
 
 /// How a list names an open window: its application and title, or that it has no title.
@@ -58,12 +59,14 @@ pub(super) fn row_key(rows: &[RuleRow], place: usize) -> String {
 }
 
 /// What a rule says: the application, the windows it reaches, a pill when the condition was
-/// written by hand, an arrow and what the rule does (`.copy`). A rule that is off is faded.
+/// written by hand, an arrow and what the rule does (`.copy`), then `unmoved`, the lines that say
+/// why it does not move. A rule that is off is faded.
 pub(super) fn copy(
     state: &RulesState,
     id: &NodeId,
     row: &RuleRow,
     order: Option<usize>,
+    unmoved: Vec<TreeNode>,
 ) -> TreeNode {
     let parts = state.row_parts(row);
     let mut short_row = row.clone();
@@ -186,8 +189,31 @@ pub(super) fn copy(
                 .with_child(
                     verbatim(words.child("effect"), NodeKind::Info, parts.effect)
                         .with_look(Look::Effect),
-                ),
+                )
+                .with_children(unmoved),
         )
+}
+
+/// The line of the area rule `row` that says why it does not move that way: it is the only one,
+/// the same line both ways, or already the first, or the last. `None` while it moves.
+fn unmoved(state: &RulesState, id: &NodeId, row: &RuleRow, earlier: bool) -> Option<TreeNode> {
+    let moves = |earlier| {
+        state
+            .area_index(row)
+            .is_some_and(|index| state.can_move_area_rule(index, earlier))
+    };
+    if moves(earlier) {
+        return None;
+    }
+    let (key, message) = if !moves(!earlier) {
+        ("only", tessera_i18n::ids::UI_RULES_ONLY_RULE)
+    } else if earlier {
+        ("first", tessera_i18n::ids::UI_RULES_ALREADY_FIRST)
+    } else {
+        ("last", tessera_i18n::ids::UI_RULES_ALREADY_LAST)
+    };
+    let words = id.child("copy").child("words");
+    Some(row_help(words.child(key), TextRef::new(message)))
 }
 
 /// The controls at the end of a row: the two moves of an area rule, the switch that turns the
@@ -245,14 +271,14 @@ pub(super) fn controls(
                 false,
             ),
         ] {
-            let can_move = state
-                .area_index(row)
-                .is_some_and(|index| state.can_move_area_rule(index, earlier));
             let sentence =
                 TextRef::new(sentence).arg("rule", TextArg::Data(state.row_sentence(row)));
+            let unmoved = unmoved(state, id, row, earlier);
             group = group.with_child(
                 button(bindings, RuleAction::Move(earlier), key, symbol, sentence)
-                    .with_enabled(can_move),
+                    .with_enabled(unmoved.is_none())
+                    .with_disabled_reason(unmoved.as_ref().and_then(|line| line.text.clone()))
+                    .with_described_by(unmoved.map(|line| line.id)),
             );
         }
     }
@@ -308,6 +334,12 @@ pub(super) fn rule_row(
                 .with_level(Level::Warning)
                 .with_text(TextRef::new(tessera_i18n::ids::UI_RULES_SHADOWED_WARNING))
         });
+    let mut unmoved: Vec<_> = [true, false]
+        .into_iter()
+        .filter(|_| orderable)
+        .filter_map(|earlier| unmoved(state, &id, row, earlier))
+        .collect();
+    unmoved.dedup_by(|later, earlier| later.id == earlier.id);
     TreeNode::new(id.clone(), NodeKind::ListRow)
         .with_look(Look::RuleRow)
         .with_accessible_name(TextRef::verbatim(state.row_label(row)))
@@ -323,7 +355,7 @@ pub(super) fn rule_row(
             divider: true,
             ..LayoutSpec::of(NodeKind::ListRow)
         })
-        .with_child(copy(state, &id, row, order))
+        .with_child(copy(state, &id, row, order, unmoved))
         .with_children(shadowed)
         .with_child(controls(bindings, index, state, &id, row, orderable))
 }

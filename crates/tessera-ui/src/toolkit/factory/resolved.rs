@@ -425,24 +425,50 @@ pub(super) fn automation_id_of(node: &TreeNode) -> Option<String> {
 
 /// The node's own description followed by the text of the notes `node` is described by,
 /// joined: a note is found by its id in `tree` wherever it stands, so a help line after its
-/// control is read as well as one before it. `None` when `node` has neither.
+/// control is read as well as one before it, then [`unwritten_reason`]. `None` when `node` has
+/// none of them.
 pub fn described_text(tree: &Tree, node: &TreeNode, localizer: &Localizer) -> Option<String> {
-    joined(node.description.iter().chain(notes(tree, node)), localizer)
+    described_in(tree.root(), node, localizer)
+}
+
+/// [`described_text`] for a provider that draws the part of a tree under `root`.
+pub fn described_in(root: &TreeNode, node: &TreeNode, localizer: &Localizer) -> Option<String> {
+    joined(
+        node.description
+            .iter()
+            .chain(notes(root, node))
+            .chain(unwritten_reason(root, node)),
+        localizer,
+    )
+}
+
+/// The reason `node` is off that none of its own texts says, so a reader hears it once, also
+/// where the page draws no line for it. A group says nothing: each control in it does.
+pub(crate) fn unwritten_reason<'a>(
+    root: &'a TreeNode,
+    node: &'a TreeNode,
+) -> Option<&'a crate::toolkit::component::TextRef> {
+    let reason = node.disabled_reason.as_ref()?;
+    let written = node.description.iter().chain(notes(root, node));
+    (!node.enabled
+        && node.kind != NodeKind::Group
+        && !written.into_iter().any(|text| text == reason))
+    .then_some(reason)
 }
 
 /// The text of the notes `node` is described by, joined, without the node's own description:
 /// what a provider draws as the help line under the control. `None` when there is no note.
 pub fn note_text(tree: &Tree, node: &TreeNode, localizer: &Localizer) -> Option<String> {
-    joined(notes(tree, node), localizer)
+    joined(notes(tree.root(), node), localizer)
 }
 
 fn notes<'a>(
-    tree: &'a Tree,
+    root: &'a TreeNode,
     node: &'a TreeNode,
 ) -> impl Iterator<Item = &'a crate::toolkit::component::TextRef> {
     node.described_by
         .iter()
-        .filter_map(|id| tree.get(id)?.text.as_ref())
+        .filter_map(|id| root.nodes().find(|note| note.id == *id)?.text.as_ref())
 }
 
 fn joined<'a>(

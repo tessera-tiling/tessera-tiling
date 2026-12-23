@@ -50,6 +50,7 @@ impl FakeDaemon {
             total_pages: 1,
             windows: vec![window(7), window(9)],
             outputs: vec![KWinOutputDto {
+                identity: None,
                 id: 1,
                 name: "DP-1".to_owned(),
                 geometry: Some(WireRect::new(0, 0, 1920, 1080)),

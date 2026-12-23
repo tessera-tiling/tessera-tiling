@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/tests/areas
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The Areas and windows page.
@@ -10,6 +10,10 @@ The Areas and windows page.
 | File | Description |
 |---|---|
 | `areas_live_refresh.rs` | An open page follows the session. |
+| `areas_card_alignment.rs` | Name, caption and pop-up sit at one height on every monitor card. |
+| `areas_floating_tag.rs` | The floating-window tag is a pill one text line tall with the line centred. |
+| `areas_portrait_picture.rs` | A portrait monitor picture is centred and follows the card width. |
+| `areas_resolution_refresh.rs` | An open page shows the new size of a monitor that changed it. |
 
 ## For AI Agents
 

@@ -1,7 +1,7 @@
 # tessera-app-test-support
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-16
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -15,6 +15,7 @@
 | `src/launcher.rs` | `FakeLauncher` and `assert_launcher_contract` for the `tessera_core::saved_session::Launcher` port |
 | `src/lib.rs` | Re-exports `pretty_assertions::{assert_eq, assert_ne}` |
 | `src/sync_folder.rs` | `FakeSyncFolder`: the in-memory `SyncFolder` fake |
+| `Cargo.toml` | Package manifest; `publish = false` |
 
 ## Subdirectories
 

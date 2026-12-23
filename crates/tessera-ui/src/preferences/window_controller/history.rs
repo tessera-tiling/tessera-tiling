@@ -3,7 +3,7 @@
 //! one write at a time so a refusal cannot consume the remaining inverses.
 use super::values::{Delta, Setting, same_target, settings_of};
 use super::*;
-use crate::preferences::{PreferencesChange as C, PreferencesModel as Model};
+use crate::preferences::{ArrangementChoice, PreferencesChange as C, PreferencesModel as Model};
 use crate::toolkit::component::NodeKind;
 use tessera_i18n::ids::*;
 
@@ -36,6 +36,16 @@ pub(super) struct History {
     retry: Vec<C>,
     pub(super) preview: Vec<Delta>,
     button: Option<NodeId>,
+}
+
+/// When a change of a batch is sent. The size of the margins also writes their switch, and the
+/// layout of one monitor also selects the arrangement per monitor.
+fn turn(d: &Delta) -> u8 {
+    match d.before {
+        C::SetArrangement(ArrangementChoice::IndependentPerOutput) => 0,
+        C::SetWindowMargins(_) | C::SetArrangement(_) => 2,
+        _ => 1,
+    }
 }
 
 impl WindowController {
@@ -100,6 +110,12 @@ impl WindowController {
             })
             .collect();
         if let Some(batch) = self.history.batch.as_mut() {
+            // The layout of a workspace also writes the ones of its monitors, which wait their turn.
+            for edit in &edits {
+                if let Some(waiting) = batch.queue.iter_mut().find(|d| d.key == edit.key) {
+                    waiting.after.clone_from(&edit.after);
+                }
+            }
             if let Some(delta) = batch.current.take() {
                 if !ok {
                     batch.failed.push(delta);
@@ -301,9 +317,7 @@ impl WindowController {
             let mut step = step;
             if !queue.is_empty() {
                 step.edits = queue.iter().cloned().collect();
-                queue
-                    .make_contiguous()
-                    .sort_by_key(|d| matches!(d.before, C::SetWindowMargins(_)));
+                queue.make_contiguous().sort_by_key(turn);
             }
             if queue.is_empty() {
                 if step.edits.iter().all(|d| {
@@ -340,7 +354,7 @@ impl WindowController {
             restored: true,
         };
         let mut preview = std::mem::take(&mut self.history.preview);
-        preview.sort_by_key(|d| matches!(d.before, C::SetWindowMargins(_)));
+        preview.sort_by_key(turn);
         let queue = preview.into();
         self.history.batch = Some(Batch {
             undo: false,

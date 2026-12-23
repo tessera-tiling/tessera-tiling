@@ -555,7 +555,7 @@ void tessera_qt_flush_deferred_deletes(void) {
 }
 
 // Puts the platform palette back. The accent in force stays, so a published accent still applies.
-void tessera_qt_restore_native_palette(void) {
+static void restore_native_palette() {
     Painting painting;
     QPalette palette = *g_native_palette;
     palette.setColor(QPalette::Highlight, QGuiApplication::palette().color(QPalette::Highlight));
@@ -754,7 +754,7 @@ void tessera_qt_apply_scheme(int code) {
         Painting painting;
         *g_native_palette = theme;
     }
-    tessera_qt_restore_native_palette();
+    restore_native_palette();
     publish_window_roles(*g_native_palette);
 }
 

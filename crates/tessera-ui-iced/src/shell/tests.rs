@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use super::events::theme_change;
 use super::*;
 
 fn pane_window() -> window::Id {
@@ -123,6 +124,7 @@ fn an_action_on_a_parent_under_a_dialog_focuses_the_dialog() {
         semantics: Semantics {
             role: Some(Role::Button),
             name: "Reset".into(),
+            description: None,
             live: None,
         },
     };
@@ -168,7 +170,7 @@ fn an_action_on_a_parent_under_a_dialog_focuses_the_dialog() {
 fn hud_window_is_frameless_on_top_and_see_through() {
     let origin = iced::Point::new(10.0, 20.0);
     let size = iced::Size::new(300.0, 120.0);
-    let settings = hud_window_settings(origin, size);
+    let settings = card_window::hud_window_settings(origin, size);
     assert!(!settings.decorations, "the HUD draws its own card");
     assert!(settings.transparent, "only the card's pixels show");
     assert!(
@@ -188,4 +190,72 @@ fn undo_is_local_to_any_focused_entry_even_when_empty() {
     assert!(matches!(undo_target(&[true, false]), Message::Sink));
     assert!(matches!(undo_target(&[false, false]), Message::Undo));
     assert!(matches!(undo_target(&[]), Message::Undo));
+}
+
+/// The HUD surface of a runtime, and the shell state its commands reach.
+fn hud_of_the_shell(timeout: Duration) -> (crate::IcedRuntime, Box<dyn tessera_ui::HudSurface>) {
+    use tessera_ui::HudHost;
+    let runtime = crate::IcedRuntime::new(
+        crate::runtime::IcedRenderer::Software,
+        tessera_ui::hud::HudPlacement::Unsupported,
+    );
+    let hud = runtime.create_hud(
+        timeout,
+        Arc::new(tessera_i18n::Localizer::with_locale("en")),
+        tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+    );
+    hud.place_within(Rect::new(0, 0, 1024, 768).expect("a work area"));
+    (runtime, hud)
+}
+
+/// The shared check of the press on a notice card, with the message its window sends.
+#[test]
+fn notice_press() {
+    let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
+    let state = std::cell::RefCell::new(State::default());
+    let shared = &runtime.shared;
+    tessera_ui_test_support::conformance::assert_notice_press(
+        &*hud,
+        || {
+            let _ = update(&mut state.borrow_mut(), Message::Tick, shared);
+        },
+        || {
+            let (window, press) = {
+                let state = state.borrow();
+                let slot = state.slots.values().next().expect("the card has a slot");
+                (slot.window.expect("a window"), slot.view.press.clone())
+            };
+            let _ = update(
+                &mut state.borrow_mut(),
+                Message::Press(window, press),
+                shared,
+            );
+        },
+        || !state.borrow().windows.is_empty(),
+    );
+}
+
+/// The root places the card and gives its time before it shows it, so both reach a card whose
+/// window is not open yet.
+#[test]
+fn the_first_card_opens_in_the_place_and_for_the_time_given_before_it() {
+    use tessera_ui::hud::{Hud, HudNotice};
+
+    let (runtime, hud) = hud_of_the_shell(Duration::from_secs(1));
+    hud.set_timeout(Duration::from_secs(8));
+    hud.show(&Hud::tree(&HudNotice::from("Problem".to_owned())));
+
+    let mut state = State::default();
+    let before = Instant::now();
+    for queued in runtime.shared.take_queue() {
+        if let Queued::Cmd(command) = queued {
+            let _ = apply(&mut state, command);
+        }
+    }
+    let slot = state.slots.values().next().expect("one card");
+    assert!(
+        slot.deadline.expect("the card goes away") >= before + Duration::from_secs(8),
+        "the card stays for its own time"
+    );
+    assert!(slot.window.is_some(), "the card opens a window");
 }

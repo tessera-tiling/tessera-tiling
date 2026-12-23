@@ -9,8 +9,10 @@ use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::extension::{ContributedIcon, IconBundle, SectionContribution};
 use tessera_ui::preferences::navigation::{NavGroup, SectionDescriptor};
 use tessera_ui::preferences::pages::rows::group_card;
-use tessera_ui::toolkit::component::{Look, TextRef, TreeNode};
+use tessera_ui::toolkit::component::{Look, NodeKind, TextRef, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::layout::{Align, Axis, LayoutSpec};
+use tessera_ui::toolkit::names::Spacing;
 
 pub mod agents;
 pub mod agents_pane;
@@ -41,6 +43,20 @@ pub mod window_sessions_pane;
 pub mod window_sessions_state;
 pub mod window_sessions_tray;
 
+/// The controls of a row that can stand under its text (`.ctl`): one line that wraps, not a
+/// line for each control.
+fn controls_line(id: NodeId, controls: impl IntoIterator<Item = TreeNode>) -> TreeNode {
+    TreeNode::new(id, NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            gap: Some(Spacing::OptionColumn),
+            wrap: true,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children(controls)
+}
+
 /// The navigation group of the Pro sections, titled Pro.
 pub const GROUP: NavGroup = NavGroup::Contributed(crate::i18n::ids::UI_NAV_LABEL_PRO);
 
@@ -59,19 +75,19 @@ pub const ICONS: IconBundle = IconBundle {
         ContributedIcon {
             name: "app.tesseratiling.Tessera-pro-symbolic",
             svg: include_bytes!("../assets/icons/app.tesseratiling.Tessera-pro-symbolic.svg"),
-            sf_symbol: "key",
+            sf_symbol: Some("key"),
             glyph: "\u{E8D7}",
         },
         ContributedIcon {
             name: "app.tesseratiling.Tessera-sync-symbolic",
             svg: include_bytes!("../assets/icons/app.tesseratiling.Tessera-sync-symbolic.svg"),
-            sf_symbol: "arrow.triangle.2.circlepath",
+            sf_symbol: Some("arrow.triangle.2.circlepath"),
             glyph: "\u{E895}",
         },
         ContributedIcon {
             name: "app.tesseratiling.Tessera-agents-symbolic",
             svg: include_bytes!("../assets/icons/app.tesseratiling.Tessera-agents-symbolic.svg"),
-            sf_symbol: "sparkles",
+            sf_symbol: None,
             glyph: "\u{E99A}",
         },
         ContributedIcon {
@@ -79,13 +95,13 @@ pub const ICONS: IconBundle = IconBundle {
             svg: include_bytes!(
                 "../assets/icons/app.tesseratiling.Tessera-window-sessions-symbolic.svg"
             ),
-            sf_symbol: "rectangle.on.rectangle",
+            sf_symbol: Some("rectangle.on.rectangle"),
             glyph: "\u{E7C4}",
         },
         ContributedIcon {
             name: "app.tesseratiling.Tessera-profiles-symbolic",
             svg: include_bytes!("../assets/icons/app.tesseratiling.Tessera-profiles-symbolic.svg"),
-            sf_symbol: "arrow.triangle.swap",
+            sf_symbol: Some("arrow.triangle.swap"),
             glyph: "\u{E8AB}",
         },
     ],

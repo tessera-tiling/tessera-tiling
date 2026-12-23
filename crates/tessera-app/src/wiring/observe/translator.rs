@@ -412,7 +412,9 @@ impl ObservationTranslator {
             fullscreen: info.state.fullscreen,
             maximized: info.state.maximized,
             // Without metadata the parent was not read: unknown, never "none".
-            parent: metadata.map_or(ParentRelation::Unknown, |meta| meta.parent),
+            parent: metadata.map_or(ParentRelation::Unknown, |meta| {
+                tessera_core::rules::declared_parent(&meta.window_types, meta.parent)
+            }),
             modal: info.state.modal,
             fixed_size: info.state.fixed_size,
             minimum_size,

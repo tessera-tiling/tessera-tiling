@@ -1,7 +1,7 @@
 # crates/tessera-config/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Integration tests of `tessera-config`. Each topic directory has a `main.rs` and is one module of the `config_behavior` target.
@@ -9,6 +9,7 @@ Integration tests of `tessera-config`. Each topic directory has a `main.rs` and 
 ## Key Files
 | File | Description |
 |---|---|
+| `config_behavior.rs` | Root of the only test target: includes `support` and each topic `main.rs` as a module. |
 | `sync_projection/main.rs` | Folder-sync projection, `shared.yml` codec and import apply. Module `sync_projection` of `config_behavior`. |
 
 ## Subdirectories
@@ -32,7 +33,7 @@ Integration tests of `tessera-config`. Each topic directory has a `main.rs` and 
 - Test Tessera behaviour only, not source text or documentation.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-config`; one target: `cargo nextest run --locked -p tessera-config --test <bindings|persistence|preferences|projection|schema|windows_rules|workspaces>`.
+`cargo nextest run --locked -p tessera-config`; one topic: `cargo nextest run --locked -p tessera-config --test config_behavior <topic>::`.
 
 ## Dependencies
 

@@ -139,19 +139,19 @@ fn the_menu_maps_every_entry_faithfully() {
     assert!(group.options.iter().all(|option| option.enabled));
     assert_eq!(group.selected, 0);
 
-    for index in [3, 5, 8] {
+    for index in [3, 4, 6, 9] {
         assert!(
             matches!(&menu[index], MenuItem::Standard(entry) if entry.label == items[index].label)
         );
     }
-    for index in [4, 7] {
+    for index in [5, 8] {
         assert!(matches!(menu[index], MenuItem::Separator));
     }
-    let MenuItem::SubMenu(help) = &menu[6] else {
+    let MenuItem::SubMenu(help) = &menu[7] else {
         panic!("help must be a submenu");
     };
-    assert_eq!(help.label, items[6].label);
-    assert_eq!(help.submenu.len(), items[6].submenu.len());
+    assert_eq!(help.label, items[7].label);
+    assert_eq!(help.submenu.len(), items[7].submenu.len());
 }
 
 #[test]
@@ -163,7 +163,7 @@ fn the_organize_entry_publishes_the_configured_shortcut_as_the_dbusmenu_property
     };
     assert_eq!(organize.shortcut, vec![["Control", "Alt", "Shift", "T"]]);
     // No other standard entry carries a hint.
-    for index in [3, 5] {
+    for index in [3, 6] {
         assert!(matches!(&menu[index], MenuItem::Standard(i) if i.shortcut.is_empty()));
     }
 
@@ -208,17 +208,18 @@ fn every_entry_reports_its_action_to_the_app_callback() {
     (group.select)(&mut item, 1);
     // An index outside the group is ignored, never a panic.
     (group.select)(&mut item, 99);
-    let MenuItem::SubMenu(help) = &menu[6] else {
+    let MenuItem::SubMenu(help) = &menu[7] else {
         panic!("help must be a submenu");
     };
     let entries = [
         &menu[3],
-        &menu[5],
+        &menu[4],
+        &menu[6],
         &help.submenu[0],
         &help.submenu[1],
         &help.submenu[2],
         &help.submenu[3],
-        &menu[8],
+        &menu[9],
     ];
     for entry in entries {
         let MenuItem::Standard(entry) = entry else {
@@ -233,6 +234,7 @@ fn every_entry_reports_its_action_to_the_app_callback() {
             TrayAction::ToggleTiling,
             TrayAction::SelectLayout(LayoutId::Wide),
             TrayAction::Reevaluate,
+            TrayAction::RestoreWindowPositions,
             TrayAction::OpenPreferences,
             TrayAction::OpenPage(SectionId::About),
             TrayAction::CopyReport,

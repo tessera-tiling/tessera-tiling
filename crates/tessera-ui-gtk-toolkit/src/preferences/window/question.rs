@@ -20,6 +20,7 @@ use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::toolkit::component::{NodeKind, Tree};
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::layout::child_form;
 use tessera_ui::toolkit::realize::Placement;
 
 use super::super::chrome::{DialogHost, GtkLook, TreeRealizer};
@@ -141,15 +142,16 @@ impl Question {
         let scroller = root_node
             .children
             .iter()
-            .find(|n| n.layout.scrolls)
-            .and_then(|n| {
+            .map(|n| (n, child_form(&n.layout, false)))
+            .find(|(_, hint)| hint.scrolls)
+            .and_then(|(n, hint)| {
                 let body = self.realizer.borrow().native(&n.id)?;
                 let column = body.parent()?.downcast::<gtk4::Box>().ok()?;
                 let previous = body.prev_sibling();
                 let scroll = gtk4::ScrolledWindow::new();
                 scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
                 scroll.set_propagate_natural_height(true);
-                if let Some(height) = n.layout.max_height {
+                if let Some(height) = hint.max_height {
                     scroll.set_max_content_height(height as i32);
                 }
                 column.remove(&body);

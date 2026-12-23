@@ -25,7 +25,7 @@ use tessera_core::conciliation::{
     Correction, Order, Reconciliation, SettleOutcome, SettleStatus, StateOrder,
 };
 use tessera_core::geometry::Rect;
-use tessera_core::layout::{LayoutId, Placement, WindowId};
+use tessera_core::layout::{LayoutId, WindowId};
 use tessera_core::observed::Window;
 use tessera_core::rules::should_float_with_title_and_size;
 use tessera_core::{
@@ -89,6 +89,12 @@ struct PreferencesSeen {
     config: AppConfig,
 }
 
+/// The computer outside the windows: the start-at-login state it verified, and what acts on it.
+struct Host {
+    autostart: tessera_ui::autostart::AutostartState,
+    services: HostServices,
+}
+
 /// The controller session: configuration, core state, backend and UI bindings, owned by the main loop.
 pub struct App {
     /// The finished startup language, kept with the session so UI helpers and
@@ -112,6 +118,8 @@ pub struct App {
     clock: Box<dyn Clock>,
     /// The frame plan, the observation and the conciliator they feed.
     frames: FrameConciliation,
+    recovery: recovery::Recovery,
+    monitors: monitor_return::MonitorReturn,
     /// The backend was re-opened and the loop has not yet asked for the new
     /// session's readiness descriptor ([`App::take_backend_reopened`]).
     backend_reopened: bool,
@@ -152,7 +160,7 @@ pub struct App {
     process_requests: BTreeSet<ProcessRequest>,
     /// What the platform last verified about start-at-login, kept so the poll does
     /// not call systemctl again; `Unavailable` when it could not be read.
-    autostart: tessera_ui::autostart::AutostartState,
+    host: Host,
     /// The last tray registration result, independent of the icon visibility preference.
     tray_availability: tessera_ui::tray::TrayAvailability,
     /// The workspace the user is scheduled to be brought back to, when a throw
@@ -445,7 +453,9 @@ mod stacking;
 pub use stacking::SessionStacking;
 
 mod lifecycle;
-pub use lifecycle::{OperationTraceSpec, StartupEnv};
+mod monitor_return;
+mod recovery;
+pub use lifecycle::{AutostartSource, HostServices, OperationTraceSpec, StartupEnv};
 
 mod license;
 

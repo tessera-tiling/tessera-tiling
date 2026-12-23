@@ -221,6 +221,7 @@ impl CompositorBridgeClient for FakeClient {
                 windows,
                 workspace: WORKSPACE,
                 workspaces: vec![WORKSPACE],
+                elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
                 workspace_names: vec![String::new()],
                 workspace_keys: Vec::new(),
                 outputs: populated.outputs,

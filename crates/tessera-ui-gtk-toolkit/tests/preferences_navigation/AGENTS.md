@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/tests/preferences_navigation
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Section navigation and accessibility of the Preferences window.
@@ -13,6 +13,7 @@ Section navigation and accessibility of the Preferences window.
 | ``a11y_headings_and_labelled_by.rs`, `a11y_keyboard_navigation_sections.rs`, `a11y_nav_label_truncation.rs`, `a11y_nav_rows_single_focus_stop.rs`` | Navigation accessibility. |
 | ``nav_badge.rs`, `nav_group_header_shows_without_critical.rs`` | Badge and group header. |
 | ``nav_search_parity.rs`` | Search parity. |
+| ``page_switch_scroll.rs`` | A page switch starts at the top and takes the height of the shown page. |
 | ``preferences_hidpi_navigation.rs`, `preferences_sidebar_width.rs`, `responsive_widths_hierarchy.rs`` | Sizes and responsiveness. |
 | ``preferences_nav_hint.rs`, `preferences_navigation_release.rs`, `preferences_navigation_settings.rs`` | Hint, release and settings behaviour. |
 

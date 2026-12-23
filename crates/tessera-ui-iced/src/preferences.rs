@@ -241,6 +241,7 @@ impl Host {
                         .as_ref()
                         .unwrap_or(text)
                         .resolve(&localizer),
+                    description: None,
                     live: toast.live,
                 },
                 widget: Widget::Label(text.resolve(&localizer)),
@@ -262,6 +263,7 @@ impl Host {
                     semantics: surface_draw::Semantics {
                         role: Some(action.role),
                         name: label.clone(),
+                        description: None,
                         live: action.live,
                     },
                     widget: Widget::Button(label),

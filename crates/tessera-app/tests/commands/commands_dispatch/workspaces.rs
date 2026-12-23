@@ -331,11 +331,10 @@ fn restore_initial_geometry_puts_windows_back_at_their_original_frames() {
     assert!(original_third);
 }
 
-/// A window that appears after startup keeps the frame it had on its first
-/// observation, even though it moves afterwards.
+/// A late window keeps the frame it had before its first tile.
 #[test]
 fn restore_initial_geometry_includes_windows_that_appeared_later() {
-    let mut fx = fixture(CONFIG);
+    let mut fx = fixture(&format!("{CONFIG}float-small-windows: false\n"));
     let mut inventory = snapshot();
     inventory
         .windows

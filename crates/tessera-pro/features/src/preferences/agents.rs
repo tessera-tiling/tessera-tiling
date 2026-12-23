@@ -51,7 +51,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     title_id: pro_ids::UI_TAB_AGENTS,
     header_description_id: pro_ids::UI_HEADER_DESC_AGENTS,
     icon_name: "app.tesseratiling.Tessera-agents-symbolic",
-    glyph: "✦",
+    glyph: None,
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
     offered,
@@ -350,6 +350,11 @@ pub fn undo_id(content: &NodeId) -> NodeId {
         .child("undo-last-agent-action")
 }
 
+/// Why "Undo last agent action" is off, or `None` while there is an action to undo.
+fn undo_reason(model: &PreferencesModel) -> Option<TextRef> {
+    (model.general.mcp_undo_count == 0).then(|| TextRef::new(pro_ids::UI_MCP_UNDO_NOTHING))
+}
+
 /// The Activity & Undo card containing the reversible snapshot count and undo button.
 fn activity_card(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let page = page_id(content);
@@ -358,10 +363,18 @@ fn activity_card(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let row = card.keyed("row", "undo");
     let copy = row.child("copy");
     let snapshots = TextArg::Count(i64::try_from(model.general.mcp_undo_count).unwrap_or(i64::MAX));
+    let reason = undo_reason(model);
+    let line = reason.clone().map(|reason| {
+        TreeNode::new(copy.child("reason"), NodeKind::Note)
+            .with_text(reason)
+            .with_look(Look::Help)
+    });
     let undo = TreeNode::new(undo_id(content), NodeKind::Button)
         .with_text(TextRef::new(ids::UI_PREFERENCES_MCP_UNDO_LAST_ACTION))
         // The press is the user's, so what agents may do now does not matter.
-        .with_enabled(model.general.mcp_undo_count > 0);
+        .with_enabled(reason.is_none())
+        .with_disabled_reason(reason)
+        .with_described_by(line.iter().map(|line| line.id.clone()));
     // A button stays at the end of its row in the narrow window, as the core keeps
     // `ControlKind::Action` rows (`Compact::Keep`): the prototype keeps this row
     // horizontal (`.row`, not `.row.stack`).
@@ -389,7 +402,8 @@ fn activity_card(content: &NodeId, model: &PreferencesModel) -> TreeNode {
                             TextRef::new(pro_ids::UI_MCP_UNDO_SNAPSHOTS).arg("count", snapshots),
                         )
                         .with_look(Look::Help),
-                ),
+                )
+                .with_children(line),
         )
         .with_child(undo);
     TreeNode::new(group, NodeKind::Group)

@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iced::window;
-use iced::{Element, Subscription, Task, time};
+use iced::{Element, Task};
 
 use tessera_core::geometry::Rect;
 use tessera_ui::hud::HudCard;
@@ -33,6 +33,7 @@ pub(crate) const TICK: Duration = Duration::from_millis(30);
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
 pub(crate) struct HudView {
+    pub(crate) press: tessera_ui::hud::HudPress,
     pub(crate) title: String,
     pub(crate) detail: Option<String>,
     pub(crate) thumbnail: Option<Miniature>,
@@ -99,6 +100,7 @@ pub(crate) enum Queued {
 
 #[derive(Clone, Debug)]
 enum Message {
+    Press(window::Id, tessera_ui::hud::HudPress),
     Tick,
     Opened(window::Id),
     Sink,
@@ -118,8 +120,12 @@ enum Message {
     Resized(window::Id, iced::Size),
 }
 
+mod card_window;
 mod drag;
+mod events;
 mod shared;
+use card_window::place;
+use events::{subscription, undo_target};
 pub(crate) use shared::{Shared, register_wake};
 
 /// One HUD card on screen.
@@ -287,56 +293,15 @@ fn window_theme(state: &State, window: window::Id) -> Option<iced::Theme> {
     Some(surface_draw::theme(scene.dark))
 }
 
-fn subscription(state: &State) -> Subscription<Message> {
-    let _ = state;
-    Subscription::batch([
-        time::every(TICK).map(|_| Message::Tick),
-        window::open_events().map(Message::Opened),
-        window::close_events().map(Message::Closed),
-        window::resize_events().map(|(id, size)| Message::Resized(id, size)),
-        window::events().filter_map(|(id, event)| match event {
-            window::Event::Moved(origin) => Some(Message::Moved(id, origin)),
-            _ => None,
-        }),
-        iced::system::theme_changes().filter_map(theme_change),
-        iced::event::listen_with(drag::pointer),
-        iced::keyboard::listen().filter_map(|event| match event {
-            iced::keyboard::Event::KeyPressed {
-                key: iced::keyboard::Key::Character(c),
-                modifiers,
-                ..
-            } if c.eq_ignore_ascii_case("z") && modifiers == iced::keyboard::Modifiers::COMMAND => {
-                Some(Message::CheckUndo)
-            }
-            iced::keyboard::Event::KeyPressed {
-                key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
-                ..
-            } => Some(Message::Escape),
-            _ => None,
-        }),
-    ])
-}
-
-/// The scheme a system theme change sets. A change without a preference sets none: an X11
-/// window reports one on opening, which would otherwise drop the dark the portal gave.
-fn theme_change(mode: iced::theme::Mode) -> Option<Message> {
-    match mode {
-        iced::theme::Mode::Dark => Some(Message::Dark(true)),
-        iced::theme::Mode::Light => Some(Message::Dark(false)),
-        iced::theme::Mode::None => None,
-    }
-}
-
-// Check every entry, including empty search fields that ignored the key.
-fn undo_target(focus: &[bool]) -> Message {
-    if focus.contains(&true) {
-        Message::Sink
-    } else {
-        Message::Undo
-    }
-}
-
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if let Message::Press(window, press) = message {
+        if let Some(id) = state.windows.get(&window).copied()
+            && press.activate()
+        {
+            return apply(state, HudCommand::Destroy(id)).unwrap_or_else(Task::none);
+        }
+        return Task::none();
+    }
     if matches!(message, Message::CheckUndo) {
         let mut checks = state
             .panes
@@ -373,7 +338,9 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             state.panes.resized(window, size);
         } else {
             // A resize can drop what the dress set, so it is applied again.
-            state.dressed = platform::dress_hud_window(None);
+            state.dressed = platform::dress_hud_window(
+                state.slots.values().any(|slot| slot.view.press.enabled()),
+            );
         }
         return Task::none();
     }
@@ -406,12 +373,15 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         // Only the HUD is dressed see-through and click-through; a painted window keeps its
         // frame and its focus.
         if !state.panes.windows.contains_key(&window) {
-            state.dressed = platform::dress_hud_window(None);
+            state.dressed = platform::dress_hud_window(
+                state.slots.values().any(|slot| slot.view.press.enabled()),
+            );
         }
         return Task::none();
     }
     if !state.dressed && !state.windows.is_empty() {
-        state.dressed = platform::dress_hud_window(None);
+        state.dressed =
+            platform::dress_hud_window(state.slots.values().any(|slot| slot.view.press.enabled()));
     }
     let mut tasks = Vec::new();
     let mut batch = shared.take_queue();
@@ -457,6 +427,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
 fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
     match command {
         HudCommand::Show(id, view) => {
+            state.dressed = false;
             let now = Instant::now();
             let area = state.slots.get(&id).and_then(|slot| slot.area);
             let slot = state.slots.entry(id).or_insert(Slot {
@@ -544,55 +515,6 @@ fn close(window: window::Id) -> Task<Message> {
     window::close(window)
 }
 
-/// Opens or moves the card's window to the rectangle the card fits in.
-fn place(state: &mut State, id: u64) -> Task<Message> {
-    let Some(slot) = state.slots.get(&id) else {
-        return Task::none();
-    };
-    let Some(area) = slot.area else {
-        return Task::none();
-    };
-    let Some(rect) = hud_draw::card_geometry(&slot.view, area) else {
-        return Task::none();
-    };
-    let size = iced::Size::new(rect.width() as f32, rect.height() as f32);
-    let origin = iced::Point::new(rect.x() as f32, rect.y() as f32);
-    match slot.window {
-        Some(window) => Task::batch([
-            window::resize(window, size),
-            window::move_to(window, origin),
-        ]),
-        None => {
-            let settings = hud_window_settings(origin, size);
-            let (window, task) = window::open(settings);
-            if let Some(slot) = state.slots.get_mut(&id) {
-                slot.window = Some(window);
-                state.windows.insert(window, id);
-            }
-            task.map(|_| Message::Sink)
-        }
-    }
-}
-
-/// The window a HUD card opens: frameless, see-through and above everything,
-/// so only the card's own pixels touch the desktop.
-fn hud_window_settings(origin: iced::Point, size: iced::Size) -> window::Settings {
-    window::Settings {
-        decorations: false,
-        transparent: true,
-        level: window::Level::AlwaysOnTop,
-        position: window::Position::Specific(origin),
-        size,
-        #[cfg(target_os = "linux")]
-        platform_specific: window::settings::PlatformSpecific {
-            // Set at creation: the X11 window manager neither frames, focuses nor stacks it.
-            override_redirect: true,
-            ..window::settings::PlatformSpecific::default()
-        },
-        ..window::Settings::default()
-    }
-}
-
 fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     if let Some(scene) = state
         .panes
@@ -619,7 +541,14 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     else {
         return iced::widget::text("").into();
     };
-    hud_draw::card_element(&slot.view, slot.shown.elapsed())
+    let card = hud_draw::card_element(&slot.view, slot.shown.elapsed());
+    if slot.view.press.enabled() {
+        iced::widget::mouse_area(card)
+            .on_press(Message::Press(window, slot.view.press.clone()))
+            .into()
+    } else {
+        card
+    }
 }
 
 #[cfg(test)]

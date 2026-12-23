@@ -29,7 +29,9 @@ use crate::toolkit::component::{
     Symbol, TagTone, TextArg, TextRef, TreeNode,
 };
 use crate::toolkit::id::NodeId;
-use crate::toolkit::layout::{Align, Axis, Columns, Compact, LayoutSpec, SizeRule, Span, Weight};
+use crate::toolkit::layout::{
+    Align, Axis, Columns, Compact, LayoutSpec, SharedExtent, SizeRule, Span, Weight,
+};
 use crate::toolkit::names::{Measure, Spacing, Text};
 use crate::view_model::LAYOUTS_WHERE_TITLE;
 
@@ -135,7 +137,7 @@ pub(super) enum Message {
     Control,
 }
 
-pub(super) type Bindings = super::bindings::Bindings<Message>;
+pub(super) type Bindings = super::state::Bindings<Message>;
 
 pub(super) fn bound_page(
     content: &NodeId,

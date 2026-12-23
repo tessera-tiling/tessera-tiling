@@ -61,6 +61,8 @@ int tessera_qt_type_of(void *root, const char *object_name, char *out, int capac
 // The accessible name (`Accessible.name`) of the child `object_name` of `root` as UTF-8 text;
 // -1 when there is none.
 int tessera_qt_accessible_name(void *root, const char *object_name, char *out, int capacity);
+// As `tessera_qt_accessible_name` for the accessible description (`Accessible.description`).
+int tessera_qt_accessible_description(void *root, const char *object_name, char *out, int capacity);
 // How many buttons below the child `object_name` of `root` (`root` itself for an empty name;
 // children and visual children, recursively) carry exactly `text` as their label.
 int tessera_qt_count_buttons(void *root, const char *object_name, const char *text);

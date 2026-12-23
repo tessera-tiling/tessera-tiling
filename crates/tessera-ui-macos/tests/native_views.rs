@@ -373,6 +373,10 @@ mod probe;
 mod radio_group_ax;
 
 #[cfg(target_os = "macos")]
+#[path = "rows/row_text_gives_way.rs"]
+mod row_text_gives_way;
+
+#[cfg(target_os = "macos")]
 #[path = "rows/row_update.rs"]
 mod row_update;
 
@@ -471,6 +475,7 @@ fn main() -> std::process::ExitCode {
             ("hud_card_native", hud_card_native::run),
             ("hud_icon_unbundled", hud_icon_unbundled::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
+            ("hud_notice_press", hud_notice_lifecycle::run_press),
             ("layouts_cycle_drag", layouts_cycle_drag::run),
             ("layouts_cycle_row_cjk", layouts_cycle_row_cjk::run),
             ("layouts_cycle_row_columns", layouts_cycle_row_columns::run),
@@ -585,6 +590,7 @@ fn main() -> std::process::ExitCode {
             ("preview_plan", preview_plan::run),
             ("probe", probe::run),
             ("radio_group_ax", radio_group_ax::run),
+            ("row_text_gives_way", row_text_gives_way::run),
             ("row_update", row_update::run),
             ("rules_looks", rules_looks::run),
             ("rules_verdict_fits", rules_verdict_fits::run),

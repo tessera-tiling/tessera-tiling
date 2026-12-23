@@ -31,13 +31,7 @@ impl From<Rect> for MonitorGeometry {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct EdidIdentity {
-    pub manufacturer: String,
-    pub product: u16,
-    pub serial: Option<u32>,
-}
-
+pub use tessera_backend::{EdidIdentity, parse_edid};
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum OutputIdentity {
     Edid {
@@ -369,29 +363,6 @@ pub fn monitor_for_output(
     })
 }
 
-pub fn parse_edid(bytes: &[u8]) -> Option<EdidIdentity> {
-    const HEADER: [u8; 8] = [0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00];
-    if bytes.len() < 128 || bytes[..8] != HEADER {
-        return None;
-    }
-    let manufacturer_bits = u16::from_be_bytes([bytes[8], bytes[9]]);
-    let mut manufacturer = String::with_capacity(3);
-    for shift in [10, 5, 0] {
-        let letter = ((manufacturer_bits >> shift) & 0x1f) as u8;
-        if !(1..=26).contains(&letter) {
-            return None;
-        }
-        manufacturer.push(char::from(b'A' + letter - 1));
-    }
-    let product = u16::from_le_bytes([bytes[10], bytes[11]]);
-    let serial = u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]);
-    Some(EdidIdentity {
-        manufacturer,
-        product,
-        serial: (serial != 0).then_some(serial),
-    })
-}
-
 pub fn identity_for_output(
     monitor_name: &str,
     connector: &str,
@@ -441,16 +412,6 @@ mod tests {
         result[10..12].copy_from_slice(&product.to_le_bytes());
         result[12..16].copy_from_slice(&serial.to_le_bytes());
         result
-    }
-
-    #[test]
-    fn edid_identity_validates_header_and_decodes_fields() {
-        let identity = parse_edid(&edid("DEL", 0x1234, 0x87654321)).unwrap();
-        assert_eq!(identity.manufacturer, "DEL");
-        assert_eq!(identity.product, 0x1234);
-        assert_eq!(identity.serial, Some(0x87654321));
-        assert!(parse_edid(&[]).is_none());
-        assert!(parse_edid(&[0; 128]).is_none());
     }
 
     #[test]

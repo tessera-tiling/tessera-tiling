@@ -126,6 +126,7 @@ fn every_other_command_owes_nothing() {
         Command::ToggleNewWindowsToMain,
         Command::Relaunch,
         Command::ReevaluateWindows,
+        Command::RestoreWindowPositions,
         Command::DisplayLayoutHud,
         Command::CustomLayoutCommand(tessera_core::actions::CustomCommand::Command1),
         Command::SwapWindows {
