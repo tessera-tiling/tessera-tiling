@@ -412,6 +412,7 @@ impl App {
                 let changed_memory = self.state.policy.layout_memory != profile.layout_memory;
                 let per_workspace =
                     profile.layout_memory == tessera_core::LayoutMemory::PerWorkspace;
+                self.keep_monitor_settings_local(per_workspace, profile.gap)?;
                 if changed_memory {
                     self.store
                         .edit_prefs(|prefs| prefs.per_workspace_layouts = per_workspace)?;
