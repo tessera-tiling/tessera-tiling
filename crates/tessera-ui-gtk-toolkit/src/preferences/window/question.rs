@@ -176,6 +176,9 @@ impl Question {
             if let Some(default) = &default {
                 native.set_default_widget(default);
             }
+            if let Some(message) = self.realizer.borrow().native(&root.child("body")) {
+                native.describe_by(&message);
+            }
             present_dialog(|| native.present(&parent_widget), mounted, focus.as_ref());
             return;
         }

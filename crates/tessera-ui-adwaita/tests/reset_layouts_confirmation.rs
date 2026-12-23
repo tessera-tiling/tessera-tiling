@@ -166,6 +166,39 @@ fn the_tray_action_asks_over_the_about_page_and_resets_only_on_confirm() {
     });
 }
 
+/// The plain look is not described: a screen reader reads the texts of its window by itself.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_message_describes_the_confirmation_each_time_it_opens() {
+    each_look(|style, look| {
+        let session = open(style, look, "described");
+        for _ in 0..2 {
+            session.app.activate_action(RESET_LAYOUTS_ACTION, None);
+            settle();
+            let dialog = dialog(&session).expect("the confirmation is open");
+            let described = tessera_ui_linux_test_support::gtk::accessible_relation_targets(
+                &dialog,
+                gtk4::AccessibleRelation::DescribedBy,
+            )
+            .unwrap_or_default();
+            let texts: Vec<String> = widgets_under(&dialog)
+                .into_iter()
+                .filter(|widget| described.contains(&(widget.as_ptr() as usize)))
+                .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
+                .map(|label| label.text().to_string())
+                .collect();
+            let expected = if session.plain {
+                Vec::new()
+            } else {
+                vec![en("ui-reset-layouts-confirm-body")]
+            };
+            assert_eq!(texts, expected, "{style}");
+            answer(&session, &en("ui-reset-layouts-cancel"));
+        }
+        close_all(&session);
+    });
+}
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_about_button_asks_first() {
