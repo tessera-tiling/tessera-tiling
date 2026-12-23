@@ -1220,7 +1220,7 @@ fn a_monitor_that_returns_on_another_workspace_keeps_the_main_area_of_each(
 fn the_main_area_in_an_old_file_goes_to_one_workspace(
     #[case] saved: f64,
     #[case] expected: [f64; 2],
-    #[case] owner: u64,
+    #[case] owner: i64,
 ) {
     let config = format!(
         "{}tessera-workspace-layouts:\n  \"0\": {{ layout: column, main-pane-ratio: 0.7 }}\n  \"1\": {{ layout: wide, main-pane-ratio: 0.62 }}\n\
@@ -1269,7 +1269,7 @@ topology-profiles:\n  A+B: {{ gap: 12, layout-memory: per-workspace, main-pane-r
     let Some(RawValue::Mapping(profile)) = profiles.get("A+B") else {
         panic!("{profiles:?}");
     };
-    assert_eq!(profile.get("workspace"), Some(&RawValue::Unsigned(owner)));
+    assert_eq!(profile.get("workspace"), Some(&RawValue::Integer(owner)));
     assert_eq!(
         profile.get("main-pane-ratio"),
         Some(&RawValue::Float(saved))
