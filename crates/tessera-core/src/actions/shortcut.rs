@@ -61,6 +61,7 @@ pub enum ShortcutAction {
     DisableTiling,
     /// `reevaluate-windows`.
     ReevaluateWindows,
+    OpenSession(u8),
     RestoreWindowPositions,
     /// `toggle-focus-follows-mouse`.
     ToggleFocusFollowsMouse,
@@ -125,6 +126,9 @@ impl ShortcutAction {
     /// selection family from the layout selection table, and the numbered
     /// families from the canonical parser, so no id is spelled here.
     pub fn from_key(key: &str) -> Option<Self> {
+        if let Some(slot) = key.strip_prefix("open-session-") {
+            return slot.parse().ok().map(Self::OpenSession);
+        }
         if let Some(definition) = action_definition(key) {
             return Some(definition.action);
         }
@@ -155,6 +159,7 @@ impl ShortcutAction {
     /// numbered action it is the id of its family with the index appended.
     pub fn as_str(self) -> String {
         match self {
+            Self::OpenSession(index) => format!("open-session-{index}"),
             Self::FocusOutput(index) => format!("focus-screen-{index}"),
             Self::SwapOutput(index) => format!("swap-screen-{index}"),
             Self::ThrowToWorkspace(index) => format!("throw-space-{index}"),

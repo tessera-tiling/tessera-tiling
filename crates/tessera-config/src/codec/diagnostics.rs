@@ -108,6 +108,7 @@ pub(super) fn entry_diagnostics(
         && key != crate::LAYOUT_SUGGESTIONS_KEY
         && key != crate::WINDOW_WORKSPACES_KEY
         && key != crate::PRESETS_KEY
+        && key != "session-shortcuts"
         && key != crate::sync::SYNC_LOCAL_KEYS
         && key != crate::PROFILES_KEY
     {

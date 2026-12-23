@@ -15,11 +15,112 @@ use super::{
     Bindings, ShortcutError, Slot, command_from_raw, command_to_raw, is_binding_key, is_command_key,
 };
 
+const SESSIONS: &str = "session-shortcuts";
+
+fn session_chord(value: &str, primary: PrimaryModifier) -> Result<super::Chord, ShortcutError> {
+    let (key, names) = parse_shortcut_accelerator(value, primary)
+        .map_err(|_| ShortcutError::InvalidAccelerator)?;
+    let groups: std::collections::BTreeSet<_> = names
+        .iter()
+        .filter_map(|name| name.parse::<ModifierGroup>().ok())
+        .collect();
+    if !groups.iter().any(|group| *group != ModifierGroup::Shift) {
+        return Err(ShortcutError::InvalidAccelerator);
+    }
+    Ok((groups, neutral_key(&key)))
+}
+
 impl AppConfig {
+    pub fn session_shortcuts(&self) -> BTreeMap<String, String> {
+        let Some(RawValue::Mapping(values)) = self.extra.get(SESSIONS) else {
+            return BTreeMap::new();
+        };
+        values
+            .iter()
+            .filter_map(|(name, value)| match value {
+                RawValue::String(s)
+                    if tessera_core::saved_session::SessionName::new(name.as_str()).is_ok() =>
+                {
+                    Some((name.clone(), s.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn check_session_owner(
+        &self,
+        except: Option<&str>,
+        chord: &super::Chord,
+        primary: PrimaryModifier,
+    ) -> Result<(), ShortcutError> {
+        if let Some((name, _)) = self.session_shortcuts().into_iter().find(|(name, s)| {
+            Some(name.as_str()) != except && session_chord(s, primary).ok().as_ref() == Some(chord)
+        }) {
+            return Err(ShortcutError::DuplicateChord {
+                command: format!("session:{name}"),
+            });
+        }
+        Ok(())
+    }
+
+    /// # Errors
+    /// An invalid combination or a chord already held by a session or command.
+    pub fn set_session_shortcut(
+        &mut self,
+        name: &str,
+        value: &str,
+        primary: PrimaryModifier,
+    ) -> Result<(), ShortcutError> {
+        let mut slots = self.session_shortcuts();
+        if value.is_empty() {
+            slots.remove(name);
+        } else {
+            let chord = session_chord(value, primary)?;
+            let bindings = self.bindings().map_err(ShortcutError::Config)?;
+            if let Some(command) = bindings.commands_holding(&chord).next() {
+                return Err(ShortcutError::DuplicateChord {
+                    command: command.clone(),
+                });
+            }
+            self.check_session_owner(Some(name), &chord, primary)?;
+            let value = value.replace("<Primary>", &format!("<{}>", primary.name()));
+            slots.insert(name.into(), value);
+        }
+        self.extra.insert(
+            SESSIONS.into(),
+            RawValue::Mapping(
+                slots
+                    .into_iter()
+                    .map(|(k, v)| (k, RawValue::String(v)))
+                    .collect(),
+            ),
+        );
+        Ok(())
+    }
+
     /// Effective bindings. A command override replaces the entire default;
     /// missing fields are not filled from the default command.
     pub fn bindings(&self) -> Result<Bindings, ConfigError> {
-        Bindings::from_raw(&self.extra)
+        let mut bindings = Bindings::from_raw(&self.extra)?;
+        // A shortcut saved before an upgrade owns its chord ahead of a new default.
+        let held = self
+            .session_shortcuts()
+            .into_values()
+            .filter_map(|value| session_chord(&value, PrimaryModifier::Control).ok())
+            .collect::<Vec<_>>();
+        for chord in held {
+            let defaults = bindings
+                .commands_holding(&chord)
+                .filter(|id| !self.extra.contains_key(*id))
+                .cloned()
+                .collect::<Vec<_>>();
+            for id in defaults {
+                bindings.yielded.insert(id.clone());
+                bindings.commands.insert(id, CommandBinding::Disabled);
+            }
+        }
+        Ok(bindings)
     }
 
     /// Transactional binding update that preserves unrelated extensions.
@@ -47,6 +148,9 @@ impl AppConfig {
         for (command, binding) in &bindings.commands {
             if !is_command_key(command) {
                 return Err(InvalidReason::UnknownCommand.at(command));
+            }
+            if bindings.yielded.contains(command) && *binding == CommandBinding::Disabled {
+                continue;
             }
             values.insert(
                 command.clone(),
@@ -113,6 +217,7 @@ impl AppConfig {
                 .filter_map(|name| name.parse::<ModifierGroup>().ok())
                 .collect();
             let chord = (requested_modifiers, neutral_key(&key));
+            self.check_session_owner(None, &chord, primary)?;
             if let Some(holder) = bindings
                 .commands_holding(&chord)
                 .find(|holder| *holder != command)
@@ -138,6 +243,7 @@ impl AppConfig {
                 key,
             })
         };
+        bindings.yielded.remove(command);
         bindings.commands.insert(command.to_owned(), replacement);
         self.set_bindings(&bindings).map_err(ShortcutError::Config)
     }

@@ -80,6 +80,7 @@ pub enum ConfigKey {
     SmartGaps,
     WorkspaceAutoBackAndForth,
     WindowSessionsLaunch,
+    SessionShortcuts,
     TesseraOutputLayouts,
     TesseraWorkspaceLayouts,
     WorkspaceAssignments,
@@ -159,6 +160,7 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::McpMode
         | K::McpAllowedTools
         | K::TesseraOutputLayouts
+        | K::SessionShortcuts
         | K::WindowSessionsLaunch
         | K::TesseraWorkspaceLayouts
         | K::WorkspaceAssignments
