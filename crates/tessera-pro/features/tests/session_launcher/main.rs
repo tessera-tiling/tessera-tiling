@@ -9,3 +9,9 @@ mod macos;
 // libtest never runs a test on: macOS runs it as `smoke_macos_live_restore`.
 #[cfg(target_os = "linux")]
 mod window_sessions_live;
+
+#[cfg(windows)]
+mod windows;
+
+#[cfg(any(windows, target_os = "linux"))]
+mod working_set;

@@ -8,7 +8,16 @@
 mod window_sessions_live;
 
 #[cfg(target_os = "macos")]
+#[path = "session_launcher/working_set.rs"]
+mod working_set;
+
+#[cfg(target_os = "macos")]
 fn main() {
+    if std::env::var_os("TESSERA_WORKING_FIRST").is_some() {
+        working_set::run();
+        println!("test working_set_live ... ok");
+        return;
+    }
     window_sessions_live::restore_launches_the_saved_application_and_places_its_window();
     println!(
         "test window_sessions_live_launches_the_saved_application_and_places_its_window ... ok"
