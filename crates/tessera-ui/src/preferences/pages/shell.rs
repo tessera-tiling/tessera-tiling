@@ -60,14 +60,6 @@ pub fn page_head_line(page: &NodeId) -> NodeId {
 /// compact form puts the action under it. The rest of the page stands a page-head gap under
 /// the head.
 pub fn headed(
-    page: TreeNode,
-    section: SectionId,
-    model: &PreferencesModel,
-    action: Option<TreeNode>,
-) -> TreeNode {
-    headed_with(page, section, model, action)
-}
-pub(super) fn headed_with(
     mut page: TreeNode,
     section: SectionId,
     model: &PreferencesModel,
