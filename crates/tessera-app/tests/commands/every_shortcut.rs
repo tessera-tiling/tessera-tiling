@@ -373,7 +373,13 @@ fn every_action_from_menu_and_command(
     assert!(!ids.is_empty());
     for id in ids {
         let (actual, answer) = drive(&id, Input::Action(routes::cli(&id)));
-        if actual != by_key(&id) || (answer.is_err() && !has_no_target(&id)) {
+        let mut expected = by_key(&id);
+        if !enabled && REARRANGEMENTS.contains(&id.as_str()) {
+            assert_eq!(expected.1, ["Tiling paused"], "{id}");
+            // The command line gets its result without the shortcut card.
+            expected.1.clear();
+        }
+        if actual != expected || (answer.is_err() && !has_no_target(&id)) {
             faults.record("do", &id);
         }
     }
@@ -540,4 +546,38 @@ fn resuming_uses_the_order_and_splits_chosen_while_paused() {
             "{id}"
         );
     }
+}
+
+#[rstest]
+fn paused_rearrangements_explain_the_delay_once(
+    #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
+) {
+    for &id in REARRANGEMENTS {
+        let mut fx = routes::on(platform, id, false);
+        assert_eq!(press(&mut fx, id), ["Tiling paused"], "{id}");
+        assert!(requested_frames(&fx.shared.take()).is_empty(), "{id}");
+    }
+}
+
+#[test]
+fn paused_shortcuts_with_a_visible_result_keep_their_own_feedback() {
+    let mut fx = routes::on(Platform::Linux, "", false);
+    assert_eq!(cards(&mut fx, "focus-cw"), "");
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(2)));
+    assert_eq!(
+        cards(&mut fx, "increase-window-max-count"),
+        "Maximum windows: 1"
+    );
+}
+
+#[test]
+fn a_paused_command_reorders_without_shortcut_feedback() {
+    let mut fx = routes::on(Platform::Linux, "", false);
+    let command =
+        tessera_core::actions::action_command_for("swap-cw", fx.session.state().focused_output())
+            .unwrap();
+    let handled = fx.session.handle(Input::Command(command));
+    handled.result.unwrap();
+    assert!(handled.feedback.is_empty());
+    assert!(routes::settle_action(&mut fx).is_empty());
 }
