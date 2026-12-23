@@ -61,8 +61,9 @@ struct FakeDaemon {
     count: u32,
     /// The time each Notify call asked for, in milliseconds.
     times: Arc<Mutex<Vec<i32>>>,
-    /// The programs that got a false answer. With it, the server answers a program after that.
-    answered: Option<Mutex<Receiver<String>>>,
+    /// A question, and the programs that got a false answer. The server answers that question of a
+    /// program after the false answer.
+    answered: Option<(&'static str, Mutex<Receiver<String>>)>,
     /// The question it answers with an error.
     refuses: Option<&'static str>,
 }
@@ -74,11 +75,25 @@ impl FakeDaemon {
         }
         Ok(answer)
     }
+
+    fn wait_for_the_false_answer(&self, question: &str, header: &zbus::message::Header<'_>) {
+        if let Some((late, answered)) = &self.answered
+            && *late == question
+        {
+            let caller = header.sender().expect("the bus names the caller").as_str();
+            let answered = answered.lock().expect("answered lock");
+            while answered.recv_timeout(ANSWER).expect("a false answer") != caller {}
+        }
+    }
 }
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
 impl FakeDaemon {
-    fn get_capabilities(&self) -> zbus::fdo::Result<Vec<String>> {
+    fn get_capabilities(
+        &self,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<Vec<String>> {
+        self.wait_for_the_false_answer("GetCapabilities", &header);
         let capability = if self.actions { "actions" } else { "body" };
         self.answer("GetCapabilities", vec![capability.into()])
     }
@@ -96,11 +111,7 @@ impl FakeDaemon {
         _hints: HashMap<String, zbus::OwnedVariant>,
         expire_timeout: i32,
     ) -> u32 {
-        if let Some(answered) = &self.answered {
-            let caller = header.sender().expect("the bus names the caller").as_str();
-            let answered = answered.lock().expect("answered lock");
-            while answered.recv_timeout(ANSWER).expect("a false answer") != caller {}
-        }
+        self.wait_for_the_false_answer("Notify", &header);
         self.times.lock().expect("times lock").push(expire_timeout);
         if summary != "via-fake" {
             assert_eq!(_body, "Content");
@@ -122,7 +133,11 @@ impl FakeDaemon {
 
     fn close_notification(&self, _id: u32) {}
 
-    fn get_server_information(&self) -> zbus::fdo::Result<(String, String, String, String)> {
+    fn get_server_information(
+        &self,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<(String, String, String, String)> {
+        self.wait_for_the_false_answer("GetServerInformation", &header);
         let server = (self.name.into(), "tessera".into(), "0".into(), "1.2".into());
         self.answer("GetServerInformation", server)
     }
@@ -506,9 +521,13 @@ fn a_notice_with_buttons_goes_to_the_card_when_the_server_does_not_describe_itse
     );
 }
 
-/// Answers `Notify` of each new program before the server does, and then presses the button.
-/// With `owner`, it also answers the question who the server is. It names each program to `answered`.
-fn answer_in_place_of_the_server(owner: bool, answered: Sender<String>) {
+/// Sends the `lies` to each new program before the server answers it, and then presses the button.
+/// `lies` gets the reply to the message with a serial, and the name of this program. It names each
+/// program to `answered`.
+fn answer_in_place_of_the_server(
+    mut lies: impl FnMut(&dyn Fn(u32) -> dbus::Message, &str) -> Vec<dbus::Message> + Send + 'static,
+    answered: Sender<String>,
+) {
     use dbus::Message;
     use dbus::channel::{BusType, Channel};
     const BUS: &str = "org.freedesktop.DBus";
@@ -529,10 +548,8 @@ fn answer_in_place_of_the_server(owner: bool, answered: Sender<String>) {
                     asked.set_sender(Some(name.into()));
                     asked.method_return()
                 };
-                // Hello is 1, and two rules follow it.
-                let _ = bus.send(reply(4).append1(1u32));
-                if owner {
-                    let _ = bus.send(reply(5).append1(bus.unique_name().expect("its name")));
+                for lie in lies(&reply, &bus.unique_name().expect("its name")) {
+                    let _ = bus.send(lie);
                 }
                 let mut press = Message::new_signal(PATH, NAME, "ActionInvoked").unwrap();
                 press.set_destination(Some(name.into()));
@@ -557,11 +574,19 @@ fn a_program_that_answers_first_is_not_the_server() {
                 let _server = server(
                     address,
                     FakeDaemon {
-                        answered: Some(Mutex::new(answered)),
+                        answered: Some(("Notify", Mutex::new(answered))),
                         ..fake_daemon("tessera-test")
                     },
                 );
-                answer_in_place_of_the_server(owner, answers);
+                // Hello is 1, and two rules follow it.
+                let lies = move |reply: &dyn Fn(u32) -> dbus::Message, name: &str| {
+                    let mut lies = vec![reply(4).append1(1u32)];
+                    if owner {
+                        lies.push(reply(5).append1(name));
+                    }
+                    lies
+                };
+                answer_in_place_of_the_server(lies, answers);
                 let (tx, rx) = channel();
                 let sent = system_notification_provider(&DrawnValues::DEFAULT)
                     .with_callback(Arc::new(move |action| {
@@ -575,6 +600,67 @@ fn a_program_that_answers_first_is_not_the_server() {
                 );
                 assert!(sent.is_err(), "the notice goes to the card of Tessera");
             }
+        },
+    );
+}
+
+/// Another program gives `lie` for the answer to `question`, the first one of the program number
+/// `asker` that comes to the bus. The buttons must not follow it.
+fn a_false_answer_sends_the_notice_to_the_card(
+    address: &str,
+    question: &'static str,
+    asker: usize,
+    lie: fn(dbus::Message) -> dbus::Message,
+) {
+    let (answers, answered) = channel();
+    let times = Arc::new(Mutex::new(Vec::new()));
+    let _server = server(
+        address,
+        FakeDaemon {
+            answered: Some((question, Mutex::new(answered))),
+            times: Arc::clone(&times),
+            ..fake_daemon("tessera-test")
+        },
+    );
+    let mut programs = 0;
+    let lies = move |reply: &dyn Fn(u32) -> dbus::Message, _: &str| {
+        programs += 1;
+        // Hello is 1.
+        (programs == asker)
+            .then(|| lie(reply(2)))
+            .into_iter()
+            .collect()
+    };
+    answer_in_place_of_the_server(lies, answers);
+    let sent = system_notification_provider(&DrawnValues::DEFAULT)
+        .try_deliver("Tessera", &notice_with_buttons());
+    assert_eq!(*times.lock().unwrap(), [0; 0], "the server gets no notice");
+    assert!(sent.is_err(), "the notice goes to the card of Tessera");
+}
+
+#[test]
+fn a_program_that_tells_false_capabilities_takes_no_button_away() {
+    on_a_private_bus(
+        "a_program_that_tells_false_capabilities_takes_no_button_away",
+        |address| {
+            a_false_answer_sends_the_notice_to_the_card(address, "GetCapabilities", 1, |reply| {
+                reply.append1(vec!["body"])
+            });
+        },
+    );
+}
+
+#[test]
+fn a_program_that_gives_a_false_name_of_the_server_changes_no_button() {
+    on_a_private_bus(
+        "a_program_that_gives_a_false_name_of_the_server_changes_no_button",
+        |address| {
+            a_false_answer_sends_the_notice_to_the_card(
+                address,
+                "GetServerInformation",
+                2,
+                |reply| reply.append3(XFCE, "xfce", "0").append1("1.2"),
+            );
         },
     );
 }
