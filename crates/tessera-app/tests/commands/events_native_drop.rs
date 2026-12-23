@@ -225,6 +225,7 @@ fn a_window_that_opens_during_a_drag_is_arranged_when_the_drop_settles() {
     rig.inventory_in_ticks.store(true, Ordering::SeqCst);
     let push = |event| rig.script.events.lock().unwrap().push(event);
     let orders = || std::mem::take(&mut *rig.requests.lock().unwrap());
+    orders(); // The session start placed A and B.
 
     rig.held.lock().unwrap().push(A);
     push(BackendEvent::WindowDragged {
