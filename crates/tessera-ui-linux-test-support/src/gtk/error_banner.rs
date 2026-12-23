@@ -359,8 +359,9 @@ fn check_strip(window: &gtk4::ApplicationWindow, strip: &gtk4::Widget, what: &st
     let top = bounds.y().ceil() as usize;
     let right = (bounds.x() + bounds.width()) as usize;
     let bottom = (bounds.y() + bounds.height()) as usize;
-    // The gap between glyph and text has the same fill as the glyph.
-    let ground = pixel(right + 1, (top + bottom) / 2);
+    // The gap between glyph and text has the same fill as the glyph. Its first pixels can hold the
+    // soft edge of the glyph.
+    let ground = pixel(right + 3, (top + bottom) / 2);
     let mut best = 1.0_f64;
     for y in top..bottom {
         for x in left..right {
