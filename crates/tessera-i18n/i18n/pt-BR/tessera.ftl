@@ -112,6 +112,7 @@ error-app-config-migration = Não foi possível mover a configuração para a no
 error-app-config-path-appdata = APPDATA não está disponível e nenhum arquivo de configuração legado foi encontrado
 error-app-config-load = não foi possível carregar o arquivo de configuração
 error-app-config-save = não foi possível salvar o arquivo de configuração
+error-app-config-save-open = Não foi possível salvar. A alteração vale agora, e o Tessera tenta de novo. Recarregar a configuração antes disso descarta a alteração.
 log-info-app-config-defaults = nenhum arquivo de configuração foi encontrado. Usando os padrões internos
 log-info-app-config-migrated = configuração movida de { $from } para { $to }
 log-warning-app-config-duplicate = configuração encontrada em { $legacy } e em { $native }: mantida a de { $native }

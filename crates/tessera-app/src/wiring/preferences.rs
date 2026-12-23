@@ -2,8 +2,9 @@
 //! Preferences changes: the dispatch table and the session rollback.
 //!
 //! The session stays the source of truth: every change is applied through the
-//! same reducer the keyboard path uses, and a change that cannot be persisted
-//! is refused instead of being dropped silently.
+//! same reducer the keyboard path uses. A change that cannot be persisted is
+//! reported: the session keeps it and tries the save again when it is saved with
+//! [`save_and_apply`], and puts the confirmed value back otherwise.
 
 use super::*;
 
@@ -36,13 +37,18 @@ pub(super) fn apply_change(
     let confirmed_state = session.state.clone();
     let confirmed_effects = session.effects.clone();
     let saves_before = session.store.successful_saves();
+    let kept_before = session.store.kept_changes();
     let effects_before = session.attempted_effects.get();
     match apply_change_inner(session, change) {
         Ok(announcement) => Ok(announcement),
         Err(error) => {
+            let kept = session.store.kept_changes() != kept_before;
+            if kept && error.is_config_save() {
+                return Err(error);
+            }
             let saved = session.store.successful_saves() != saves_before;
             let effects_attempted = session.attempted_effects.get() != effects_before;
-            if saved {
+            if saved || kept {
                 return Err(AppError::with_cause(
                     message_ids::PREFERENCES_PARTIAL,
                     error,
@@ -250,6 +256,24 @@ fn open_directory(session: &App, directory: &std::path::Path) -> Result<(), AppE
 /// Refuses a preference that has no destination yet.
 pub(super) fn unsupported(field: &str) -> AppError {
     AppError::with_detail(message_ids::PREFERENCES_CHANGE, field)
+}
+
+/// Saves the change in the configuration and runs `apply`, which gives it to the windows. It also
+/// runs after a failed save, which is the answer then: the session keeps the change.
+fn save_and_apply(
+    session: &mut App,
+    apply: impl FnOnce(&mut App) -> Result<(), AppError>,
+) -> Result<Option<Announcement>, AppError> {
+    let saved = session.save();
+    apply(session)?;
+    saved.map(|()| None)
+}
+
+/// [`save_and_apply`] for a change that the running policy takes from the configuration.
+fn save_and_project(session: &mut App) -> Result<Option<Announcement>, AppError> {
+    save_and_apply(session, |session| {
+        session.project(ProjectionCause::PreferenceChange).map(drop)
+    })
 }
 
 /// Applies `command` through the reducer and reports its effects.

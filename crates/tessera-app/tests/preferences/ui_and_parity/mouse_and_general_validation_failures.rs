@@ -88,7 +88,7 @@ fn a_failed_tiling_save_is_reported_localized_and_keeps_the_toggle() {
             !open.session.state().policy.tiling_enabled,
             "the toggle is kept"
         );
-        let prefix = Localizer::with_locale(locale).text(message_ids::CONFIG_SAVE);
+        let prefix = Localizer::with_locale(locale).text(message_ids::CONFIG_SAVE_OPEN);
         assert!(
             handled
                 .feedback

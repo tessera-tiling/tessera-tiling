@@ -117,6 +117,7 @@ error-app-config-migration = Impossibile spostare la configurazione nella nuova 
 error-app-config-path-appdata = APPDATA non è disponibile e non è stato trovato alcun file di configurazione legacy esistente
 error-app-config-load = impossibile caricare il file di configurazione
 error-app-config-save = impossibile salvare il file di configurazione
+error-app-config-save-open = Impossibile salvare. La modifica vale ora e Tessera riprova. Se ricarichi la configurazione prima, la modifica va persa.
 log-info-app-config-defaults = nessun file di configurazione trovato. Vengono usati i valori predefiniti integrati
 log-info-app-config-migrated = configurazione spostata da { $from } a { $to }
 log-warning-app-config-duplicate = configurazione trovata in { $legacy } e in { $native }: si usa quella in { $native }
