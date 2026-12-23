@@ -224,7 +224,7 @@ fn a_profile_is_applied_only_by_the_follower_behind_its_gate() {
 fn an_application_is_launched_only_by_a_restore_behind_the_session_gate() {
     assert_eq!(
         sites(".launch("),
-        set(&["wiring/window_sessions.rs::start_restore"])
+        set(&["wiring/window_sessions.rs::advance_restore"])
     );
     // `restore_window_session` asks `require(WindowSessions)` before reading the file.
     assert_eq!(

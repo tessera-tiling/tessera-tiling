@@ -38,6 +38,7 @@ fn saved(fx: &Fixture) -> SavedSession {
         SessionName::new("desk").unwrap(),
         0,
         false,
+        None,
     )
 }
 
@@ -76,7 +77,7 @@ fn a_session_whose_windows_are_in_place_is_reported_at_once() {
     assert_eq!(saved.entries.len(), 3);
 
     fx.session
-        .start_restore(saved, &FakeLauncher::default(), true)
+        .start_restore(saved, std::rc::Rc::new(FakeLauncher::default()), true)
         .unwrap();
 
     assert!(!fx.session.restore_in_progress());
@@ -91,10 +92,10 @@ fn a_session_whose_windows_are_in_place_is_reported_at_once() {
 #[test]
 fn a_missing_application_is_not_launched_when_launching_is_off() {
     let mut fx = named();
-    let launcher = FakeLauncher::default().with_app(key("Gimp"), gimp());
+    let launcher = std::rc::Rc::new(FakeLauncher::default().with_app(key("Gimp"), gimp()));
 
     fx.session
-        .start_restore(with_missing(saved(&fx), "Gimp"), &launcher, false)
+        .start_restore(with_missing(saved(&fx), "Gimp"), launcher.clone(), false)
         .unwrap();
 
     assert!(launcher.launched().is_empty());
@@ -113,12 +114,14 @@ fn a_launch_that_fails_is_reported_for_what_it_is(
     #[case] outcome: RestoreOutcome,
 ) {
     let mut fx = named();
-    let launcher = FakeLauncher::default()
-        .with_app(key("Gimp"), gimp())
-        .failing_with(error);
+    let launcher = std::rc::Rc::new(
+        FakeLauncher::default()
+            .with_app(key("Gimp"), gimp())
+            .failing_with(error),
+    );
 
     fx.session
-        .start_restore(with_missing(saved(&fx), "Gimp"), &launcher, true)
+        .start_restore(with_missing(saved(&fx), "Gimp"), launcher.clone(), true)
         .unwrap();
 
     assert_eq!(outcomes(&fx)[3], outcome);
@@ -131,7 +134,7 @@ fn an_application_that_is_not_installed_is_not_launchable() {
     fx.session
         .start_restore(
             with_missing(saved(&fx), "Gimp"),
-            &FakeLauncher::default(),
+            std::rc::Rc::new(FakeLauncher::default()),
             true,
         )
         .unwrap();
@@ -143,9 +146,9 @@ fn an_application_that_is_not_installed_is_not_launchable() {
 fn a_launched_application_whose_window_appears_is_launched_and_placed() {
     let mut fx = named();
     fx.manual_clock();
-    let launcher = FakeLauncher::default().with_app(key("Gimp"), gimp());
+    let launcher = std::rc::Rc::new(FakeLauncher::default().with_app(key("Gimp"), gimp()));
     fx.session
-        .start_restore(with_missing(saved(&fx), "Gimp"), &launcher, true)
+        .start_restore(with_missing(saved(&fx), "Gimp"), launcher.clone(), true)
         .unwrap();
     assert_eq!(launcher.launched(), vec![gimp()]);
     assert!(fx.session.restore_in_progress());
@@ -182,9 +185,9 @@ fn a_launched_application_whose_window_appears_is_launched_and_placed() {
 fn a_launched_application_without_a_window_times_out_on_the_session_clock() {
     let mut fx = named();
     let clock = fx.manual_clock();
-    let launcher = FakeLauncher::default().with_app(key("Gimp"), gimp());
+    let launcher = std::rc::Rc::new(FakeLauncher::default().with_app(key("Gimp"), gimp()));
     fx.session
-        .start_restore(with_missing(saved(&fx), "Gimp"), &launcher, true)
+        .start_restore(with_missing(saved(&fx), "Gimp"), launcher.clone(), true)
         .unwrap();
     let deadline = fx.session.next_deadline().expect("the restore waits");
     assert!(deadline <= clock.now() + APP_WINDOW_TIMEOUT);
@@ -212,14 +215,14 @@ fn a_launched_application_without_a_window_times_out_on_the_session_clock() {
 fn a_second_restore_is_refused_while_one_runs() {
     let mut fx = named();
     fx.manual_clock();
-    let launcher = FakeLauncher::default().with_app(key("Gimp"), gimp());
+    let launcher = std::rc::Rc::new(FakeLauncher::default().with_app(key("Gimp"), gimp()));
     fx.session
-        .start_restore(with_missing(saved(&fx), "Gimp"), &launcher, true)
+        .start_restore(with_missing(saved(&fx), "Gimp"), launcher.clone(), true)
         .unwrap();
 
     let refused = fx
         .session
-        .start_restore(saved(&fx), &launcher, true)
+        .start_restore(saved(&fx), launcher.clone(), true)
         .expect_err("one restore at a time");
 
     assert_eq!(refused.message_id(), message_ids::ERROR_SESSION_BUSY);
@@ -260,13 +263,18 @@ fn a_saved_session_is_restored_renamed_and_deleted_by_name() {
         refused(fx.session.restore_window_session(
             dir.path(),
             &name("desk"),
-            &FakeLauncher::default(),
+            std::rc::Rc::new(FakeLauncher::default()),
             true
         )),
         message_ids::ERROR_SESSION_NOT_FOUND
     );
     fx.session
-        .restore_window_session(dir.path(), &name("work"), &FakeLauncher::default(), true)
+        .restore_window_session(
+            dir.path(),
+            &name("work"),
+            std::rc::Rc::new(FakeLauncher::default()),
+            true,
+        )
         .unwrap();
     assert_eq!(outcomes(&fx), vec![RestoreOutcome::AlreadyPlaced; 3]);
 
@@ -311,7 +319,7 @@ fn save_restore_and_rename_need_pro_and_delete_is_free(
         refused(fx.session.restore_window_session(
             dir.path(),
             &name("desk"),
-            &FakeLauncher::default(),
+            std::rc::Rc::new(FakeLauncher::default()),
             true
         )),
         error
@@ -333,9 +341,9 @@ fn save_restore_and_rename_need_pro_and_delete_is_free(
 fn losing_pro_during_a_restore_fails_what_is_still_pending() {
     let mut fx = named();
     fx.session.with_feature_access(pro());
-    let launcher = FakeLauncher::default().with_app(key("Gimp"), gimp());
+    let launcher = std::rc::Rc::new(FakeLauncher::default().with_app(key("Gimp"), gimp()));
     fx.session
-        .start_restore(with_missing(saved(&fx), "Gimp"), &launcher, true)
+        .start_restore(with_missing(saved(&fx), "Gimp"), launcher.clone(), true)
         .unwrap();
     assert!(fx.session.restore_in_progress());
 
@@ -366,10 +374,10 @@ fn a_restore_launches_what_the_setting_and_the_request_allow(
     fx.session.with_feature_access(pro());
     let dir = tempfile::tempdir().unwrap();
     tessera_config::write_session(dir.path(), &with_only("Gimp")).unwrap();
-    let launcher = FakeLauncher::default().with_app(key("Gimp"), gimp());
+    let launcher = std::rc::Rc::new(FakeLauncher::default().with_app(key("Gimp"), gimp()));
 
     fx.session
-        .restore_window_session(dir.path(), &name("desk"), &launcher, launch)
+        .restore_window_session(dir.path(), &name("desk"), launcher.clone(), launch)
         .unwrap();
 
     assert_eq!(launcher.launched().len(), launches);
@@ -651,4 +659,38 @@ mod a_desktop_with_a_panel {
 
         assert_eq!(launcher.launched(), vec![gimp()]);
     }
+}
+
+#[test]
+fn working_set_cancel_stops_pending_launch_and_preserves_confirmations() {
+    let mut fx = named();
+    let clock = fx.manual_clock();
+    let launcher = std::rc::Rc::new(FakeLauncher::default().with_app(key("Gimp"), gimp()));
+    let mut desk = with_missing(saved(&fx), "Gimp");
+    desk.entries[0].slot = SlotPlacement::Floating { frame: None };
+    fx.session
+        .start_restore(desk, launcher.clone(), true)
+        .unwrap();
+    assert!(launcher.launched().is_empty());
+    fx.session.cancel_opening();
+    clock.advance(Duration::from_secs(2));
+    fx.handle(Input::Tick).unwrap();
+    assert!(launcher.launched().is_empty());
+    assert_eq!(outcomes(&fx)[3], RestoreOutcome::Canceled);
+    assert_eq!(outcomes(&fx)[2], RestoreOutcome::AlreadyPlaced);
+}
+
+#[test]
+fn working_set_aliases_of_one_installed_app_start_only_once() {
+    let mut fx = named();
+    let launcher = std::rc::Rc::new(
+        FakeLauncher::default()
+            .with_app(key("Gimp"), gimp())
+            .with_app(key("org.gimp.GIMP"), gimp()),
+    );
+    let desk = with_missing(with_missing(saved(&fx), "Gimp"), "org.gimp.GIMP");
+    fx.session
+        .start_restore(desk, launcher.clone(), true)
+        .unwrap();
+    assert_eq!(launcher.launched(), [gimp()]);
 }
