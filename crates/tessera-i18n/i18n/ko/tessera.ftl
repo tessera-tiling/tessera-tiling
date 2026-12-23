@@ -1849,6 +1849,21 @@ hud-windows-unavailable = Tessera가 창을 읽을 수 없어 되돌리지 못�
 ui-arrange-again = 다시 정렬
 hud-arrange-tray = 트레이에서 ‘{ $entry }’을 선택하세요.
 
+ui-section-application-updates = 업데이트
+ui-label-notify-new-version = 새 버전 알림 받기
+ui-help-notify-new-version = Tessera는 매일 한 번 공개 버전 목록을 읽습니다. 식별자는 보내지 않습니다. 다른 웹사이트처럼 서버에 인터넷 주소가 표시됩니다.
+ui-label-running-version = 버전 { $version }
+ui-button-check-new-version = 지금 확인
+ui-new-version-never = 아직 확인하지 않았습니다.
+ui-new-version-reading = 확인 중…
+ui-new-version-none = 최신 버전을 사용하고 있습니다.
+ui-new-version-failed = 버전 목록을 읽지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.
+ui-new-version-available = Tessera { $version } 버전을 사용할 수 있습니다
+ui-new-version-card = 현재 버전은 { $version }입니다. 브라우저에서 변경 사항 페이지가 열립니다.
+ui-button-new-version-notes = 변경 사항 보기
+hud-new-version = 현재 버전은 { $version }입니다. Tessera는 아무것도 다운로드하거나 설치하지 않습니다. 정보 및 진단을 참조하세요.
+ui-unavailable-new-version-flatpak = Tessera Flatpak은 네트워크에 접근할 수 없어 새 버전을 확인하지 않습니다.
+
 error-config-paused = 설정을 변경하려면 파일을 수정하세요
 error-window-stopped = Tessera가 배치를 중지했습니다: 창 시스템과의 연결이 끊겼습니다
 ui-config-back = 설정을 읽고 배치를 다시 시작했습니다. Tessera가 다시 시작하지 않고 수정된 파일을 읽었습니다.

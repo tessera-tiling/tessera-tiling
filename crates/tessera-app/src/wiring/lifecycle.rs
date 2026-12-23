@@ -57,6 +57,8 @@ impl HostServices {
 ///
 /// Pattern: none; a plain value.
 pub struct StartupEnv {
+    pub releases: Option<super::ReleaseReader>,
+    pub update_state: Option<PathBuf>,
     pub first_question: bool,
     /// The login autostart state; `Unavailable` when the platform cannot say.
     pub autostart: AutostartState,
@@ -93,6 +95,8 @@ impl StartupEnv {
             operation_trace: None,
             ui: UiBinding::new(tessera_ui::Design::Gnome),
             platform: tessera_ui::Platform::from_os(std::env::consts::OS),
+            releases: None,
+            update_state: None,
             sync_state: None,
             first_frames: None,
             monitor_arrangements: None,
@@ -221,6 +225,7 @@ impl App {
         }
 
         let mut session = Self {
+            updates: super::new_version::Check::new(env.releases, env.update_state),
             localizer: Localizer::with_locale(locale),
             live_settings: super::live_settings::LiveSettings::of(&store.config),
             store,

@@ -1849,6 +1849,21 @@ hud-windows-unavailable = Tessera はウィンドウを読み取れず、元の�
 ui-arrange-again = もう一度整列
 hud-arrange-tray = トレイで「{ $entry }」を選択してください。
 
+ui-section-application-updates = 更新
+ui-label-notify-new-version = 新しいバージョンを通知する
+ui-help-notify-new-version = Tessera は毎日一度、公開バージョン一覧を読み取ります。識別子は送信しません。通常のウェブサイトと同様に、サーバーにはインターネットアドレスが伝わります。
+ui-label-running-version = バージョン { $version }
+ui-button-check-new-version = 今すぐ確認
+ui-new-version-never = まだ確認していません。
+ui-new-version-reading = 確認中…
+ui-new-version-none = 最新バージョンを使用しています。
+ui-new-version-failed = バージョン一覧を読み取れませんでした。インターネット接続を確認してもう一度お試しください。
+ui-new-version-available = Tessera { $version } が利用可能です
+ui-new-version-card = 現在のバージョンは { $version } です。変更内容のページをブラウザーで開きます。
+ui-button-new-version-notes = 変更内容を見る
+hud-new-version = 現在のバージョンは { $version } です。Tessera はダウンロードもインストールも行いません。「情報と診断」をご覧ください。
+ui-unavailable-new-version-flatpak = Flatpak 版の Tessera はネットワークにアクセスできないため、新しいバージョンを確認しません。
+
 error-config-paused = 設定を変更するにはファイルを修正してください
 error-window-stopped = Tessera は配置を停止しました: ウィンドウシステムとの接続が切れました
 ui-config-back = 設定を読み込み、配置を再開しました。Tessera は再起動せずに修正後のファイルを読み込みました。

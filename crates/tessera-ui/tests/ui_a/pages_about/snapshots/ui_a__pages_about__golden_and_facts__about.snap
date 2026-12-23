@@ -162,6 +162,11 @@ preferences/window/content/page:about Group Group Info
     preferences/window/content/page:about/page-head/title Info Label Info ui-tab-about-diagnostics
     preferences/window/content/page:about/page-head/line Group Group Info
       preferences/window/content/page:about/page-head/line/description Note Label Info ui-header-desc-about
+  preferences/window/content/page:about/banner:new-version Banner Status Success
+    preferences/window/content/page:about/banner:new-version/text Group Group Info
+      preferences/window/content/page:about/banner:new-version/text/line:0 Note Label Info ui-new-version-available(version="9.0.0")
+      preferences/window/content/page:about/banner:new-version/text/line:1 Note Label Info ui-new-version-card(version="[version]")
+    preferences/window/content/page:about/banner:new-version/action Button Button Info ui-button-new-version-notes
   preferences/window/content/page:about/card:identity Card Group Info ui-nav-brand
     preferences/window/content/page:about/card:identity/head Group Group Info
       preferences/window/content/page:about/card:identity/head/mark Diagram Image Info

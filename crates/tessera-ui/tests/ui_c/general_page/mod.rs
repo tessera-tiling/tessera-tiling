@@ -79,7 +79,7 @@ const LAYOUTS: [(&str, &[&str]); 4] = [
 /// The groups of the Application page and the control ids each holds, in the
 /// order they are shown in: the look of the interface, how Tessera starts
 /// and shows its icon, and the notices.
-const APPLICATION: [(&str, &[&str]); 3] = [
+const APPLICATION: [(&str, &[&str]); 4] = [
     (
         "ui-section-application-language-look",
         &[
@@ -93,6 +93,13 @@ const APPLICATION: [(&str, &[&str]); 3] = [
     (
         "ui-section-application-startup-tray",
         &["application.autostart", "application.show-tray-icon"],
+    ),
+    (
+        "ui-section-application-updates",
+        &[
+            "application.notify-new-version",
+            "application.check-new-version",
+        ],
     ),
     (
         "ui-section-application-notifications",

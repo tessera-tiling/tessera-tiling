@@ -85,6 +85,16 @@ pub(super) fn apply(
             session.update_prefs(|p| p.hud_duration_ms = ms)?;
             Ok(None)
         }
+        PreferencesChange::SetNotifyNewVersion(on) => {
+            let old = session.config().preferences().unwrap_or_default();
+            session.store.update_prefs(|p| p.notify_new_version = on)?;
+            session.consent_changed(old.notify_new_version, on, old.notification_style);
+            Ok(None)
+        }
+        PreferencesChange::CheckNewVersion => {
+            session.check_versions(true);
+            Ok(None)
+        }
         // Not a preference: the announcement is the whole effect, shown through
         // the notification channel the reader chose, whatever the overlay switches say.
         PreferencesChange::TestNotification => Ok(Some(Announcement::TestNotice)),

@@ -94,6 +94,7 @@ pub enum ConfigKey {
     CenteredMaxWidthPercent,
     AdaptiveColumnMinWidthMm,
     IndependentLayoutsPerOutput,
+    NotifyNewVersion,
 }
 
 impl ConfigKey {
@@ -155,6 +156,7 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::DisablePaddingOnBuiltinDisplay
         | K::HideMenuBarIcon
         | K::IgnoreMenuBar
+        | K::NotifyNewVersion
         | K::McpEnabled
         | K::McpMode
         | K::McpAllowedTools

@@ -1849,6 +1849,21 @@ hud-windows-unavailable = Tessera 暂时无法读取窗口，未将窗口放回�
 ui-arrange-again = 重新排列
 hud-arrange-tray = 在托盘中选择“{ $entry }”。
 
+ui-section-application-updates = 更新
+ui-label-notify-new-version = 有新版本时通知我
+ui-help-notify-new-version = Tessera 每天读取一次公开的版本列表，不发送任何标识符。与访问其他网站一样，服务器能看到您的互联网地址。
+ui-label-running-version = 版本 { $version }
+ui-button-check-new-version = 立即检查
+ui-new-version-never = 尚未检查。
+ui-new-version-reading = 正在检查…
+ui-new-version-none = 您使用的是最新版本。
+ui-new-version-failed = 无法读取版本列表。请检查网络连接后重试。
+ui-new-version-available = Tessera { $version } 已发布
+ui-new-version-card = 您使用的是 { $version }。更新内容页面将在浏览器中打开。
+ui-button-new-version-notes = 查看更新内容
+hud-new-version = 您使用的是 { $version }。Tessera 不会下载或安装任何内容。请查看“关于和诊断”。
+ui-unavailable-new-version-flatpak = Tessera 的 Flatpak 版本无法访问网络，因此不会检查新版本。
+
 error-config-paused = 修复文件后才能更改设置
 error-window-stopped = Tessera 已停止排列窗口：与窗口系统失去了联系
 ui-config-back = 已读取配置：平铺已恢复。Tessera 读取了修正后的文件，无需重新启动。

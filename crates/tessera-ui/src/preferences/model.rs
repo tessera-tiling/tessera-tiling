@@ -392,7 +392,6 @@ impl PreferencesModel {
             window_max_count: config.window_max_count,
             new_windows_to_main: prefs.new_windows_to_main,
             follow_space_thrown_windows: prefs.follow_space_thrown_windows,
-            return_windows_with_monitor: prefs.return_windows_with_monitor,
             workspace_auto_back_and_forth: prefs.workspace_auto_back_and_forth,
             disable_padding_on_builtin_display: prefs.disable_padding_on_builtin_display,
             restore_layouts_on_launch: prefs.restore_layouts_on_launch,
@@ -428,6 +427,11 @@ impl PreferencesModel {
             centered_max_width_percent: prefs.centered_max_width_percent,
             adaptive_column_min_width_mm: prefs.adaptive_column_min_width_mm,
             hud: HudOptions::from(prefs),
+            updates: super::Updates {
+                enabled: prefs.notify_new_version,
+                ..Default::default()
+            },
+            return_windows_with_monitor: prefs.return_windows_with_monitor,
         };
 
         let layouts = LayoutsPaneModel {

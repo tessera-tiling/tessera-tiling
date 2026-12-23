@@ -228,7 +228,10 @@ pub(crate) fn built(model: &PreferencesModel) -> TreeNode {
 }
 
 pub(crate) fn every_scene() -> Vec<TreeNode> {
-    vec![built(&model()), built(&reported()), built(&troubled())]
+    let mut session = troubled();
+    session.general.updates.checked = true;
+    session.general.updates.available = Some("9.0.0".into());
+    vec![built(&model()), built(&reported()), built(&session)]
 }
 
 /// Every message the node and its descendants name, with the arguments each one is given.
