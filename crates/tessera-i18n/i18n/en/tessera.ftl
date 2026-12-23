@@ -1865,6 +1865,7 @@ error-session-corrupt = the session file { $path } cannot be read, so it was lef
 error-session-version = the session file { $path } was saved by a newer version of Tessera
 error-session-too-large = the session file { $path } is too large to read
 error-session-busy = another session is being restored; wait for it to finish
+error-session-selection = Choose at least one window.
 error-session-name = a session name uses lowercase letters, digits and hyphens, up to 64 characters
 error-session-write = the session file { $path } could not be saved; the previous file was kept
 error-session-partial = the session { $name } was restored only in part

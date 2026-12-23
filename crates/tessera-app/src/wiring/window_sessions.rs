@@ -99,7 +99,7 @@ impl App {
             |window| self.session_app_id(window),
         );
         if chosen.is_some() && saved.entries.is_empty() {
-            return Err(AppError::new(tessera_i18n::ids::ERROR_SESSION_NAME));
+            return Err(AppError::new(tessera_i18n::ids::ERROR_SESSION_SELECTION));
         }
         session_files::write_session(dir, &saved).map_err(|error| session_error(error, &saved.name))
     }

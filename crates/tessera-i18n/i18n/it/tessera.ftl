@@ -1855,6 +1855,7 @@ error-session-corrupt = il file di sessione { $path } non è leggibile, quindi n
 error-session-version = il file di sessione { $path } è stato salvato da una versione più recente di Tessera
 error-session-too-large = il file di sessione { $path } è troppo grande per essere letto
 error-session-busy = è in corso il ripristino di un’altra sessione; attendi che finisca
+error-session-selection = Seleziona almeno una finestra.
 error-session-name = il nome di una sessione usa lettere minuscole, cifre e trattini, fino a 64 caratteri
 error-session-write = impossibile salvare il file di sessione { $path }; il file precedente è stato mantenuto
 error-session-partial = la sessione { $name } è stata ripristinata solo in parte

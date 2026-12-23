@@ -1814,6 +1814,7 @@ error-session-corrupt = 세션 파일 { $path }을(를) 읽을 수 없어 그대
 error-session-version = 세션 파일 { $path }은(는) 더 새로운 버전의 Tessera로 저장되었습니다
 error-session-too-large = 세션 파일 { $path }이(가) 너무 커서 읽을 수 없습니다
 error-session-busy = 다른 세션을 복원하는 중입니다. 끝날 때까지 기다리세요
+error-session-selection = 창을 하나 이상 선택하세요.
 error-session-name = 세션 이름에는 소문자, 숫자, 하이픈을 최대 64자까지 쓸 수 있습니다
 error-session-write = 세션 파일 { $path }을(를) 저장하지 못했습니다. 이전 파일은 유지되었습니다
 error-session-partial = 세션 { $name }이(가) 일부만 복원되었습니다

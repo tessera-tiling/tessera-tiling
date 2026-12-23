@@ -1814,6 +1814,7 @@ error-session-corrupt = 无法读取会话文件 { $path }，因此未作更改
 error-session-version = 会话文件 { $path } 由更新版本的 Tessera 保存
 error-session-too-large = 会话文件 { $path } 过大，无法读取
 error-session-busy = 另一个会话正在恢复；请等待其完成
+error-session-selection = 请至少选择一个窗口。
 error-session-name = 会话名称只能使用小写字母、数字和连字符，最多 64 个字符
 error-session-write = 无法保存会话文件 { $path }；已保留之前的文件
 error-session-partial = 会话 { $name } 仅部分恢复

@@ -1814,6 +1814,7 @@ error-session-corrupt = セッションファイル { $path } を読み取れな
 error-session-version = セッションファイル { $path } は新しいバージョンの Tessera で保存されています
 error-session-too-large = セッションファイル { $path } は大きすぎて読み取れません
 error-session-busy = 別のセッションを復元中です。終わるまでお待ちください
+error-session-selection = ウィンドウを少なくとも1つ選択してください。
 error-session-name = セッション名には小文字、数字、ハイフンを 64 文字まで使えます
 error-session-write = セッションファイル { $path } を保存できませんでした。以前のファイルは残しています
 error-session-partial = セッション { $name } は一部だけ復元されました

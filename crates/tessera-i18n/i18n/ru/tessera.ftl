@@ -1924,6 +1924,7 @@ error-session-corrupt = файл сеанса { $path } не читается, �
 error-session-version = файл сеанса { $path } сохранён более новой версией Tessera
 error-session-too-large = файл сеанса { $path } слишком велик для чтения
 error-session-busy = сейчас восстанавливается другой сеанс; дождитесь его завершения
+error-session-selection = Выберите хотя бы одно окно.
 error-session-name = имя сеанса состоит из строчных латинских букв, цифр и дефисов, не длиннее 64 символов
 error-session-write = не удалось сохранить файл сеанса { $path }; предыдущий файл сохранён
 error-session-partial = сеанс { $name } восстановлен лишь частично
