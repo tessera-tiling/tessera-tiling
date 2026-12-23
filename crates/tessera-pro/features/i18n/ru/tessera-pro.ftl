@@ -279,6 +279,7 @@ ui-sync-gap = Расстояние между окнами
 ui-sync-layouts = Раскладки и их порядок
 ui-sync-here = Здесь: { $value }
 ui-sync-there = { $label }: { $value }
+ui-sync-removed = Символы, которые нельзя показать, здесь пропущены. В сохранённом значении они остаются.
 ui-sync-shared = На всех компьютерах
 ui-sync-rules = Правила окон
 ui-sync-shortcuts = Сочетания клавиш

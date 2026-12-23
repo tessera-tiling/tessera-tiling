@@ -277,6 +277,7 @@ ui-sync-gap = Spazio tra le finestre
 ui-sync-layouts = Disposizioni e ciclo
 ui-sync-here = Qui: { $value }
 ui-sync-there = { $label }: { $value }
+ui-sync-removed = Qui sono stati omessi caratteri che non si possono mostrare. Il valore salvato li conserva.
 ui-sync-shared = Su tutti i computer
 ui-sync-rules = Regole delle finestre
 ui-sync-shortcuts = Scorciatoie

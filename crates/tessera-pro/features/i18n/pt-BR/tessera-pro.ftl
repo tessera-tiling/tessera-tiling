@@ -278,6 +278,7 @@ ui-sync-gap = Espaço entre janelas
 ui-sync-layouts = Layouts e ciclo
 ui-sync-here = Aqui: { $value }
 ui-sync-there = { $label }: { $value }
+ui-sync-removed = Caracteres que não podem ser mostrados foram omitidos aqui. O valor salvo continua com eles.
 ui-sync-shared = Vai para todos os computadores
 ui-sync-rules = Regras de janelas
 ui-sync-shortcuts = Atalhos

@@ -274,6 +274,7 @@ ui-sync-gap = 창 사이 간격
 ui-sync-layouts = 레이아웃 및 순서
 ui-sync-here = 여기: { $value }
 ui-sync-there = { $label }: { $value }
+ui-sync-removed = 표시할 수 없는 문자는 여기에서 생략되었습니다. 저장되는 값에는 그대로 남습니다.
 ui-sync-shared = 모든 컴퓨터에 동기화
 ui-sync-rules = 창 규칙
 ui-sync-shortcuts = 단축키

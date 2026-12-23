@@ -277,6 +277,7 @@ ui-sync-gap = Fensterabstand
 ui-sync-layouts = Layouts und Reihenfolge
 ui-sync-here = Hier: { $value }
 ui-sync-there = { $label }: { $value }
+ui-sync-removed = Zeichen, die nicht angezeigt werden können, wurden hier weggelassen. Der gespeicherte Wert behält sie.
 ui-sync-shared = Auf allen Computern
 ui-sync-rules = Fensterregeln
 ui-sync-shortcuts = Tastenkürzel
