@@ -186,6 +186,37 @@ mod native {
             "the folder button mounts"
         );
         assert!(label(&content, REFUSED).is_none(), "nothing refused yet");
+        use tessera_ui_test_support::test_support::extension::{CONNECT, check_connection_sheet};
+        check_connection_sheet(
+            |text| {
+                let owner = if text == CONNECT {
+                    window.clone()
+                } else {
+                    window.attachedSheet().unwrap()
+                };
+                click(&button(&self::content(&owner), text).unwrap());
+                assert!(until(
+                    || window.attachedSheet().is_some() == (text == CONNECT)
+                ));
+            },
+            |text| {
+                window.attachedSheet().is_some_and(|sheet| {
+                    let body = self::content(&sheet);
+                    button(&body, text).is_some() || label(&body, text).is_some()
+                })
+            },
+        );
+        assert!(until(|| {
+            let opener = button(&self::content(&window), CONNECT).unwrap();
+            window
+                .firstResponder()
+                .and_then(|v| v.downcast::<NSView>().ok())
+                .is_some_and(|v| v.isDescendantOf(&opener))
+        }));
+        assert_eq!(
+            entry(&self::content(&window)).stringValue().to_string(),
+            tessera_ui_test_support::test_support::extension::CARDS[0]
+        );
         window.close();
     }
 

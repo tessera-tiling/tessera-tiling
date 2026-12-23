@@ -173,6 +173,27 @@ fn a_refused_contributed_text_returns_focus_to_its_field_and_announces_politely(
     })
     .expect("the text field is on the page");
 
+    use tessera_ui_test_support::test_support::extension::{CONNECT, DONE};
+    assert!(invoke_button(window, CONNECT));
+    wait_until(timeout, || has_named_element(window, DONE).then_some(())).expect("sheet visible");
+    assert!(invoke_button(window, DONE));
+    wait_until(timeout, || {
+        if has_named_element(window, DONE) {
+            return None;
+        }
+        with_uia(window, |automation, _| {
+            // SAFETY: with_uia initializes COM for this read-only query.
+            unsafe {
+                Ok(
+                    String::from_utf16_lossy(&automation.GetFocusedElement()?.CurrentName()?)
+                        == CONNECT,
+                )
+            }
+        })
+        .unwrap_or(false)
+        .then_some(())
+    })
+    .expect("sheet closed and opener focused");
     assert!(set_field_text(window, FAKE_SUBMIT, TYPED), "type a text");
     assert!(
         invoke_button(window, FAKE_SUBMIT),

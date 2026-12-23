@@ -165,6 +165,11 @@ pub fn fake_page(
     let id = fake_page_id(content);
     let panel = TreeNode::new(fake_panel_id(&id), NodeKind::Group)
         .with_child(
+            TreeNode::new(id.child("connect"), NodeKind::Button)
+                .with_text(TextRef::verbatim(CONNECT))
+                .with_anchor("fake.connect"),
+        )
+        .with_child(
             TreeNode::new(fake_entry_id(&id), NodeKind::TextField)
                 .with_accessible_name(TextRef::verbatim(FAKE_SUBMIT))
                 .with_state(NodeState::Text(text.to_owned())),
@@ -225,6 +230,8 @@ impl PreviewExtension {
 
 /// The fake page of one window: the typed text and the last refusal.
 pub struct FakePage {
+    sheet: Option<Tree>,
+    back: bool,
     content: NodeId,
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
     text: String,
@@ -242,6 +249,8 @@ impl FakePage {
             content,
             snapshot,
             text: String::new(),
+            sheet: None,
+            back: false,
             refusal: None,
             tree,
         }
@@ -259,7 +268,24 @@ impl FakePage {
     }
 }
 
+pub const CONNECT: &str = "Connect an agent…";
+pub const DONE: &str = "Save selection";
+pub const CARDS: [&str; 4] = ["First", "Second", "Third", "<b>x</b>"];
+
+/// Shared native exercise for each contributed page host.
+pub fn check_connection_sheet(mut press: impl FnMut(&str), mut visible: impl FnMut(&str) -> bool) {
+    press(CONNECT);
+    for card in CARDS {
+        assert!(visible(card), "{card}");
+    }
+    press(DONE);
+    assert!(!visible(DONE));
+}
+
 impl PreferencesPage for FakePage {
+    fn dialog(&self) -> Option<&Tree> {
+        self.sheet.as_ref()
+    }
     fn section(&self) -> SectionId {
         FAKE_SECTION
     }
@@ -268,7 +294,44 @@ impl PreferencesPage for FakePage {
     }
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         let page = fake_page_id(&self.content);
+        self.back = false;
         Some(match input {
+            Edit::Press if *node == page.child("connect") => {
+                use tessera_ui::preferences::pages::dialogs::{sheet, sheet_id, window_id};
+                let id = sheet_id(&window_id(), "guide");
+                let mut cards = CARDS
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, text)| {
+                        TreeNode::new(id.keyed("card", i.to_string()), NodeKind::Radio)
+                            .with_state(NodeState::Checked(i == 0))
+                            .with_text(TextRef::verbatim(text))
+                    })
+                    .collect::<Vec<_>>();
+                cards.push(
+                    TreeNode::new(id.child("done"), NodeKind::Button)
+                        .with_text(TextRef::verbatim(DONE)),
+                );
+                self.sheet = Some(
+                    Tree::new(sheet(
+                        &window_id(),
+                        "guide",
+                        TextRef::verbatim(CONNECT),
+                        cards,
+                    ))
+                    .unwrap(),
+                );
+                vec![PageEffect::Realize]
+            }
+            Edit::Press if self.sheet.is_some() && node.name() == Some("done") => {
+                self.text = CARDS[0].into();
+                self.sheet = None;
+                self.back = true;
+                let mut effects = self.rebuild();
+                effects.push(PageEffect::CloseDialog);
+                effects
+            }
+            Edit::Press if self.sheet.is_some() => self.handle_escape(),
             Edit::Text(text) if *node == fake_entry_id(&page) => {
                 // The field keeps its own caret and text; the page keeps a copy to send.
                 self.text = text;
@@ -288,6 +351,10 @@ impl PreferencesPage for FakePage {
         })
     }
     fn handle_escape(&mut self) -> Vec<PageEffect> {
+        if self.sheet.take().is_some() {
+            self.back = true;
+            return vec![PageEffect::Realize];
+        }
         vec![PageEffect::PassEscape]
     }
     fn session_changed(&mut self) -> Vec<PageEffect> {
@@ -311,6 +378,9 @@ impl PreferencesPage for FakePage {
         self.rebuild()
     }
     fn focus_return(&self) -> Option<NodeId> {
+        if self.back {
+            return Some(fake_page_id(&self.content).child("connect"));
+        }
         self.refusal
             .is_some()
             .then(|| fake_entry_id(&fake_page_id(&self.content)))

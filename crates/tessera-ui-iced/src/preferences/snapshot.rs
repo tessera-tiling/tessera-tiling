@@ -489,3 +489,34 @@ fn contributed_page_sheet() {
         Some(sheet.clone())
     });
 }
+
+#[test]
+fn contributed_page_sheet_paints_save_and_returns_focus() {
+    use tessera_ui::preferences::{edit::Edit, pages::driver::PreferencesPage};
+    use tessera_ui_test_support::test_support::extension::{
+        CARDS, FakePage, fake_entry_id, fake_page_id,
+    };
+    let content = tessera_ui::preferences::pages::dialogs::window_id().child("content");
+    let id = fake_page_id(&content);
+    let opener = id.child("connect");
+    let mut page = FakePage::new(
+        content,
+        std::rc::Rc::new(|| {
+            tessera_ui::preferences::PreferencesModel::new(&tessera_i18n::Localizer::with_locale(
+                "en",
+            ))
+        }),
+    );
+    page.handle_event(&opener, Edit::Press).unwrap();
+    let sheet = super::active_sheet(None, Some(&page)).unwrap().root();
+    let save = sheet.id.child("done");
+    let (mut items, _) = dialog(sheet.clone());
+    let image = render(&items, (900, 2000), false);
+    items.retain(|i| i.id != save);
+    assert!(image != render(&items, (900, 2000), false));
+    page.handle_event(&save, Edit::Press).unwrap();
+    assert!(super::active_sheet(None, Some(&page)).is_none());
+    assert_eq!(page.focus_return(), Some(opener));
+    assert!(page.tree().nodes().any(|n| n.id == fake_entry_id(&id)
+        && n.state == tessera_ui::toolkit::component::NodeState::Text(CARDS[0].into())));
+}

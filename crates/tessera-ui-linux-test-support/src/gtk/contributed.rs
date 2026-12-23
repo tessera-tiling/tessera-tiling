@@ -119,6 +119,41 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
     for anchor in [FAKE_ANCHOR, FAKE_FOLDER_ANCHOR] {
         assert!(button(&open, anchor).is_mapped(), "{anchor} is on screen");
     }
+    use tessera_ui_test_support::test_support::extension::{CONNECT, DONE, check_connection_sheet};
+    let find = |text: &str| {
+        gtk4::Window::list_toplevels().into_iter().find_map(|w| {
+            find_widget(&w, &|widget| {
+                widget.is_mapped()
+                    && widget
+                        .downcast_ref::<gtk4::Label>()
+                        .is_some_and(|l| l.text() == text)
+            })
+        })
+    };
+    check_connection_sheet(
+        |text| {
+            if text == CONNECT {
+                button(&open, "fake.connect").emit_clicked();
+            } else {
+                let label = find(DONE).expect("close label");
+                label
+                    .ancestor(gtk4::Button::static_type())
+                    .and_downcast::<gtk4::Button>()
+                    .unwrap()
+                    .emit_clicked();
+            }
+            pump_for(Duration::from_millis(500));
+        },
+        |text| find(text).is_some(),
+    );
+    assert_eq!(
+        entry(&open).text().as_str(),
+        tessera_ui_test_support::test_support::extension::CARDS[0]
+    );
+    assert!(wait_until(|| focus_is_inside(
+        &open.window,
+        &button(&open, "fake.connect")
+    )));
 }
 
 /// A refused text says why inline, the entry keeps the text and takes the focus back.
