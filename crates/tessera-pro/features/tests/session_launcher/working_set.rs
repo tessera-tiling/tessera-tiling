@@ -11,7 +11,8 @@ use std::{
     rc::Rc,
     time::{Duration, Instant},
 };
-use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
+use tessera_app::wiring::{App, Input, Reply, StartupEnv, SystemClock};
+use tessera_backend::ShortcutAction;
 use tessera_backend_test_support::live_session;
 use tessera_core::{
     model::{IdentityField, OutputKey},
@@ -76,12 +77,14 @@ impl Launcher for Probe {
     }
 }
 
-fn until(app: &mut App, ready: impl Fn(&App) -> bool) {
+fn until(app: &mut App, what: &str, ready: impl Fn(&App) -> bool) {
     let end = Instant::now() + Duration::from_secs(60);
     while !ready(app) {
         assert!(
             Instant::now() < end,
-            "desktop driver or application did not respond"
+            "{what}: not within 60 s; restoring: {}, last report: {:?}",
+            app.restore_in_progress(),
+            app.last_restore_report()
         );
         let now = Instant::now();
         let wait = app
@@ -94,7 +97,11 @@ fn until(app: &mut App, ready: impl Fn(&App) -> bool) {
         super::window_sessions_live::wait_for_session(app, wait);
         #[cfg(windows)]
         std::thread::park_timeout(wait.min(Duration::from_millis(20)));
-        app.handle(Input::Tick).result.expect("tick");
+        let tick = app.handle(Input::Tick);
+        if !tick.feedback.is_empty() {
+            println!("{what}: {:?}", tick.feedback);
+        }
+        tick.result.expect("tick");
     }
 }
 
@@ -118,7 +125,7 @@ fn press(app: &mut App, key: u8) -> Result<(), String> {
     #[cfg(not(target_os = "macos"))]
     {
         let input = std::thread::spawn(move || desktop::press(key));
-        until(app, |_| input.is_finished());
+        until(app, "the keys are sent", |_| input.is_finished());
         input.join().expect("keyboard worker")
     }
 }
@@ -257,7 +264,17 @@ fn scenario() -> Result<(), String> {
     app.with_feature_access(tessera_app::uniform_state(
         tessera_app::FeatureGate::Available,
     ));
-    app.handle(Input::Start).result.unwrap();
+    let Ok(Reply::Started {
+        shortcuts: Ok(collisions),
+    }) = app.handle(Input::Start).result
+    else {
+        panic!("the session starts and registers its shortcuts");
+    };
+    let taken: Vec<_> = collisions
+        .iter()
+        .filter(|c| matches!(c.binding.action, ShortcutAction::OpenSession(_)))
+        .collect();
+    assert!(taken.is_empty(), "another program holds {taken:?}");
     let seen = home.path().join("seen");
     let others = open_apps(&app, &seen);
     if !others.is_empty() {
@@ -269,9 +286,13 @@ fn scenario() -> Result<(), String> {
     launcher
         .launch(&handle)
         .map_err(|e| format!("cannot start {}: {e:?}", existing.app.value))?;
-    until(&mut app, |a| !open_apps(a, &seen).is_empty());
+    until(&mut app, "the first window opens", |a| {
+        !open_apps(a, &seen).is_empty()
+    });
     press(&mut app, SHORTCUTS[0].1)?;
-    until(&mut app, |a| a.last_restore_report().is_some());
+    until(&mut app, "both windows come back", |a| {
+        a.last_restore_report().is_some()
+    });
     let result = &app.last_restore_report().unwrap().outcomes;
     assert_eq!(result.len(), 2);
     assert!(matches!(
@@ -282,7 +303,7 @@ fn scenario() -> Result<(), String> {
     // The right two came back, not only two.
     assert_eq!(open_apps(&app, &seen), expected);
     press(&mut app, SHORTCUTS[1].1)?;
-    until(&mut app, |a| {
+    until(&mut app, "the absent application is reported", |a| {
         a.last_restore_report()
             .is_some_and(|r| r.outcomes == [RestoreOutcome::NotLaunchable])
     });
@@ -294,11 +315,11 @@ fn scenario() -> Result<(), String> {
         .active_window
         .expect("one of the restored windows has the keyboard focus");
     press(&mut app, SHORTCUTS[2].1)?;
-    until(&mut app, |a| {
+    until(&mut app, "the pending launch starts", |a| {
         a.restore_in_progress() && launcher.pending.get()
     });
     press(&mut app, SHORTCUTS[2].1)?;
-    until(&mut app, |a| {
+    until(&mut app, "the pending launch is canceled", |a| {
         a.last_restore_report()
             .is_some_and(|r| r.outcomes == [RestoreOutcome::Canceled])
     });
