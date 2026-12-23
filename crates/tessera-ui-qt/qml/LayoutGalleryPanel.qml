@@ -395,6 +395,7 @@ QQC2.ScrollView {
                                         readonly property string nodeId: card.picture?.id ?? ""
                                         source: card.picture ? root.previewSource(card.picture.key, root.model, root.dark) : ""
                                         fillMode: Image.PreserveAspectFit
+                                        retainWhileLoading: true
                                         // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
                                         sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                                         Layout.fillWidth: true
@@ -478,6 +479,7 @@ QQC2.ScrollView {
                 objectName: bandItem.objectName + "-preview"
                 source: bandPicture.picture ? root.previewSource(bandPicture.picture.key, root.model, root.dark) : ""
                 fillMode: Image.PreserveAspectFit
+                retainWhileLoading: true
                 sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                 Accessible.ignored: true
             }
@@ -788,6 +790,7 @@ QQC2.ScrollView {
                                             readonly property real ratio: width / reserve
                                             readonly property real unit: plan ? plan.fit.scale * ratio : 0
                                             fillMode: Image.PreserveAspectFit
+                                            retainWhileLoading: true
                                             // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
                                             sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                                             source: row.picture ? root.previewSource(row.picture.key, root.model, root.dark) : ""
@@ -991,6 +994,7 @@ QQC2.ScrollView {
                                 anchors.fill: parent
                                 objectName: "layout-detail-preview"
                                 fillMode: Image.PreserveAspectFit
+                                retainWhileLoading: true
                                 // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
                                 sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                                 source: detail.picture ? root.detailPreviewSource(detail.picture.key, root.model, root.dark) : ""

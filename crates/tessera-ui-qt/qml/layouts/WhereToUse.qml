@@ -178,6 +178,7 @@ Item {
                             Layout.maximumWidth: picture?.preview?.capWidth || cell.width
                             Layout.preferredHeight: width * (picture?.preview?.aspect ?? 0)
                             fillMode: Image.PreserveAspectFit
+                            retainWhileLoading: true
                             source: picture && selected ? group.controller.preview(selected.key, group.dark) : ""
                         }
 
