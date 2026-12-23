@@ -888,7 +888,7 @@ fn working_set_rename_that_fails_twice_keeps_the_shortcut_on_the_old_name() {
     assert_eq!(fx.session.config().session_shortcuts(), original);
 }
 
-#[rstest]
+#[rstest::rstest]
 #[case::confirmed(None)]
 #[case::failed(Some(true))]
 #[case::quiet(Some(false))]
