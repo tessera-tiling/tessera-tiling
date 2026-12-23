@@ -18,8 +18,9 @@ use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DispatchMessageW, FindWindowW, GWL_EXSTYLE, GetForegroundWindow,
     GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible,
-    MSG, PM_REMOVE, PeekMessageW, SM_CXSCREEN, SM_CYSCREEN, SetForegroundWindow, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, WS_VISIBLE, WindowFromPoint,
+    LSFW_LOCK, LockSetForegroundWindow, MSG, PM_REMOVE, PeekMessageW, SM_CXSCREEN, SM_CYSCREEN,
+    SetForegroundWindow, WINDOW_STYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, WS_POPUP, WS_VISIBLE, WindowFromPoint,
 };
 use windows::core::w;
 
@@ -33,6 +34,9 @@ pub(super) fn requested() -> Option<ExitCode> {
     (args == ["--ignored", "card_order"]).then(foreground)
 }
 
+/// `SS_NOTIFY`: without it a static window answers `HTTRANSPARENT` and `WindowFromPoint` skips it.
+const SS_NOTIFY: WINDOW_STYLE = WINDOW_STYLE(0x100);
+
 fn foreground() -> ExitCode {
     // SAFETY: built-in class, static UTF-16 strings, no borrowed window data.
     let cover = unsafe {
@@ -40,7 +44,7 @@ fn foreground() -> ExitCode {
             Default::default(),
             w!("STATIC"),
             w!("Card foreground"),
-            WS_POPUP | WS_VISIBLE,
+            WS_POPUP | WS_VISIBLE | SS_NOTIFY,
             0,
             0,
             GetSystemMetrics(SM_CXSCREEN),
@@ -65,6 +69,8 @@ fn foreground() -> ExitCode {
             cover,
             "UNRUN: work area obscured"
         );
+        // The foreground process started the child, so without the lock the child may take the front.
+        LockSetForegroundWindow(LSFW_LOCK).expect("UNRUN: cannot lock the foreground");
     }
     let mut child = Command::new(std::env::current_exe().expect("test executable"))
         .arg("--card-child")
