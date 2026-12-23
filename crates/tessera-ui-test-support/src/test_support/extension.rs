@@ -308,8 +308,8 @@ impl PreferencesPage for FakePage {
         self.back = false;
         Some(match input {
             Edit::Press if *node == page.child("connect") => {
-                use tessera_ui::preferences::pages::dialogs::{sheet, sheet_id, window_id};
-                let id = sheet_id(&window_id(), "guide");
+                use tessera_ui::preferences::pages::dialogs::{sheet, sheet_id};
+                let id = sheet_id(&page, "guide");
                 let mut cards = CARDS
                     .into_iter()
                     .enumerate()
@@ -324,13 +324,7 @@ impl PreferencesPage for FakePage {
                         .with_text(TextRef::verbatim(DONE)),
                 );
                 self.sheet = Some(
-                    Tree::new(sheet(
-                        &window_id(),
-                        "guide",
-                        TextRef::verbatim(CONNECT),
-                        cards,
-                    ))
-                    .unwrap(),
+                    Tree::new(sheet(&page, "guide", TextRef::verbatim(CONNECT), cards)).unwrap(),
                 );
                 vec![PageEffect::Realize]
             }

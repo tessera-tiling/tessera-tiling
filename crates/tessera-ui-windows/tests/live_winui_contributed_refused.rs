@@ -32,7 +32,7 @@ const REASON: &str = "The text was refused.";
 const TYPED: &str = "bogus";
 
 /// Types `text` into the edit field named `name`, through the UIA value pattern.
-fn set_field_text(window: HWND, name: &str, text: &str) -> bool {
+fn replace_saved_selection(window: HWND, name: &str, text: &str) -> bool {
     with_uia(window, |automation, root| {
         // SAFETY: with_uia initializes COM for this single-threaded UIA walk.
         unsafe {
@@ -48,10 +48,15 @@ fn set_field_text(window: HWND, name: &str, text: &str) -> bool {
                 if String::from_utf16_lossy(&current) != name {
                     continue;
                 }
-                element
+                let value = element
                     .GetCurrentPattern(UIA_ValuePatternId)?
-                    .cast::<IUIAutomationValuePattern>()?
-                    .SetValue(&windows::core::BSTR::from(text))?;
+                    .cast::<IUIAutomationValuePattern>()?;
+                if String::from_utf16_lossy(&value.CurrentValue()?)
+                    != tessera_ui_test_support::test_support::extension::CARDS[0]
+                {
+                    return Ok(false);
+                }
+                value.SetValue(&windows::core::BSTR::from(text))?;
                 return Ok(true);
             }
             Ok(false)
@@ -195,7 +200,10 @@ fn a_refused_contributed_text_returns_focus_to_its_field_and_announces_politely(
         .then_some(())
     })
     .expect("sheet closed and opener focused");
-    assert!(set_field_text(window, FAKE_SUBMIT, TYPED), "type a text");
+    assert!(
+        replace_saved_selection(window, FAKE_SUBMIT, TYPED),
+        "saved selection appears before typing"
+    );
     assert!(
         invoke_button(window, FAKE_SUBMIT),
         "the Apply button invokes"
