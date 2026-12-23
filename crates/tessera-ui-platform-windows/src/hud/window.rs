@@ -272,6 +272,35 @@ fn hud_color(spec: ColorSpec) -> HudColor {
     }
 }
 
+/// `bgr` as Windows writes a colour (`0x00BBGGRR`), at `alpha_percent`.
+#[cfg(test)]
+const fn of_bgr(bgr: u32, alpha_percent: u8) -> HudColor {
+    HudColor {
+        red: (bgr & 0xff) as u8,
+        green: (bgr >> 8 & 0xff) as u8,
+        blue: (bgr >> 16 & 0xff) as u8,
+        alpha_percent,
+    }
+}
+
+#[cfg(test)]
+type Contrast = Option<tessera_ui_tables::windows::ContrastTheme>;
+
+#[cfg(test)]
+fn picture_scheme(_contrast: Contrast) -> ColorScheme {
+    ColorScheme::Dark
+}
+
+#[cfg(test)]
+fn ink(spec: ColorSpec, _contrast: Contrast) -> HudColor {
+    hud_color(spec)
+}
+
+#[cfg(test)]
+fn ground(spec: ColorSpec, _contrast: Contrast) -> HudColor {
+    hud_color(spec)
+}
+
 fn brush(color: HudColor) -> Color {
     let alpha = (u32::from(color.alpha_percent.min(100)) * 255 + 50) / 100;
     Color::argb(alpha as u8, color.red, color.green, color.blue)
@@ -459,6 +488,36 @@ mod tests {
         WS_OVERLAPPED,
     };
     use windows::core::w;
+
+    /// A theme with a white window: its colours stand in no table of Tessera.
+    #[test]
+    fn a_contrast_theme_gives_the_card_its_colours() {
+        use super::{ColorScheme, ground, hud_color, ink, of_bgr, picture_scheme};
+        let theme = tessera_ui_tables::windows::ContrastTheme {
+            window: 0x00FA_FFFF,
+            window_text: 0x0003_0201,
+            highlight: 0x0075_2D10,
+            highlight_text: 0x00FF_FFFE,
+            gray_text: 0x0000_7F00,
+        };
+        let normal = tessera_ui::hud::HUD_CARD;
+        let card = normal.with_more_contrast();
+        assert_eq!(
+            ground(card.background, Some(theme)),
+            of_bgr(theme.window, 100)
+        );
+        for spec in [card.text, card.detail] {
+            assert_eq!(ink(spec, Some(theme)), of_bgr(theme.window_text, 100));
+        }
+        assert_eq!(picture_scheme(Some(theme)), ColorScheme::Light);
+
+        assert_eq!(
+            ground(normal.background, None),
+            hud_color(normal.background)
+        );
+        assert_eq!(ink(normal.detail, None), hud_color(normal.detail));
+        assert_eq!(picture_scheme(None), ColorScheme::Dark);
+    }
 
     #[test]
     fn finding_the_card_waits_on_no_thread_of_this_process() {

@@ -5,7 +5,7 @@
 //! checked by `hud_x11` on a private X server.
 
 use crate::support;
-use crate::support::fixtures::Probe;
+use crate::support::fixtures::{PinnedScheme, Probe};
 use std::rc::Rc;
 use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
@@ -357,6 +357,47 @@ crate::support::qt_tests! {
             (0.0, f64::from(drawn.hud.fade_in_scale_percent) / 100.0)
         );
         assert_eq!(first_frame(true), (1.0, 1.0));
+        hud.destroy();
+    }
+
+    /// A high-contrast colour scheme, or the contrast hint of Qt, gives the next card a solid
+    /// ground and an outline; the card after it is the one of before.
+    fn a_card_opens_with_the_contrast_that_is_asked_for() {
+        let pinned = PinnedScheme::new(true);
+        let hud = QtHud::detached(
+            std::time::Duration::from_secs(5),
+            std::sync::Arc::new(Localizer::with_locale("en")),
+            DrawnValues::DEFAULT,
+        );
+        hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
+        let show = || hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
+        show();
+        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        let card = || {
+            show();
+            (
+                root.text("card", "color"),
+                root.number("card", "border.width"),
+                root.text("card", "border.color"),
+                root.number("card", "width"),
+            )
+        };
+        let normal = card();
+        assert_eq!(normal.1, 0.0, "no request, no outline");
+
+        assert!(root.set_text("hud", "moreContrast", "true"));
+        let strong = card();
+        assert_eq!(strong, ("#1c1c1f".to_owned(), 1.0, "#ffffff".to_owned(), normal.3));
+        assert!(root.set_text("hud", "moreContrast", "false"));
+        assert_eq!(card(), normal, "the hint ended");
+
+        shim::set_window_background((0, 0, 0));
+        shim::set_window_text((255, 255, 255));
+        support::settle();
+        assert_eq!(card(), strong, "a scheme of white on black asks for it too");
+        drop(pinned);
+        support::settle();
+        assert_eq!(card(), normal, "the scheme of before");
         hud.destroy();
     }
 

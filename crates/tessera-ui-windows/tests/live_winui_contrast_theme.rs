@@ -8,22 +8,27 @@ mod common;
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use common::uia::{bring_to_foreground, largest_live_named, process_window, wait_until, with_uia};
+use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
+use tessera_ui::hud::{Hud, HudNotice, HudSurface, spoken_text};
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::{ActionBus, PreferencesHost};
-use tessera_ui_platform_windows::contrast_theme;
+use tessera_ui_platform_windows::{ErrorLog, Win32HudSurface, contrast_theme};
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW, HIGHCONTRASTW_FLAGS};
 use windows::Win32::UI::WindowsAndMessaging::{
-    SPI_GETHIGHCONTRAST, SPI_SETHIGHCONTRAST, SPIF_SENDCHANGE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-    SystemParametersInfoW,
+    FindWindowW, GetWindowRect, SPI_GETHIGHCONTRAST, SPI_SETHIGHCONTRAST, SPIF_SENDCHANGE,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
+use windows::core::PCWSTR;
 
 /// Windows draws the whole desktop again for a contrast theme.
 const APPEAR: Duration = Duration::from_secs(60);
@@ -69,10 +74,35 @@ impl Drop for ContrastOff {
 
 /// How often each colour stands in the title of the page, as the screen shows it.
 fn title_colors(window: HWND, title: &str) -> Option<HashMap<u32, usize>> {
-    let area = with_uia(window, |automation, root| {
+    with_uia(window, |automation, root| {
         // SAFETY: plain query over the live UI Automation tree.
         unsafe { largest_live_named(automation, root, title)?.CurrentBoundingRectangle() }
-    })?;
+    })
+    .map(colors_in)
+}
+
+/// The colours of a notice card, and those of the left end of its middle row, where only its
+/// outline and its ground stand.
+fn card_colors(name: &str) -> Option<(HashMap<u32, usize>, HashMap<u32, usize>)> {
+    let title: Vec<u16> = name.encode_utf16().chain([0]).collect();
+    let mut area = RECT::default();
+    // SAFETY: the title is a live string that ends in zero and `area` a live out-pointer.
+    unsafe {
+        let window = FindWindowW(None, PCWSTR(title.as_ptr())).ok()?;
+        GetWindowRect(window, &raw mut area).ok()?;
+    }
+    let middle = i32::midpoint(area.top, area.bottom);
+    let edge = RECT {
+        top: middle,
+        bottom: middle + 1,
+        right: area.left + 6,
+        ..area
+    };
+    Some((colors_in(area), colors_in(edge)))
+}
+
+/// How often each colour stands in `area` of the screen, in its first 200 columns.
+fn colors_in(area: RECT) -> HashMap<u32, usize> {
     let mut colors = HashMap::new();
     // SAFETY: reads pixels of the screen; the device context is released below.
     unsafe {
@@ -84,7 +114,7 @@ fn title_colors(window: HWND, title: &str) -> Option<HashMap<u32, usize>> {
         }
         ReleaseDC(None, screen);
     }
-    Some(colors)
+    colors
 }
 
 fn ground(colors: &HashMap<u32, usize>) -> Option<u32> {
@@ -132,6 +162,35 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
     assert!(
         followed.is_some(),
         "the title has the text colour on the window colour of {theme:x?}: {seen:x?}"
+    );
+
+    // A notice that opens now has the colours of the theme, and an outline in its text colour.
+    let hud = Win32HudSurface::with_errors(
+        APPEAR * 2,
+        ErrorLog::default(),
+        Arc::new(Localizer::with_locale("en")),
+        DrawnValues::DEFAULT,
+    );
+    hud.place_within(common::work_area::primary_work_area());
+    let notice = Hud::tree(&HudNotice::layout_card(
+        LayoutId::Tall,
+        Some("Work"),
+        None,
+        &localizer,
+    ));
+    hud.show(&notice);
+    let name = spoken_text(&notice, &localizer);
+    let mut seen = None;
+    let drawn = wait_until(APPEAR, || {
+        let (card, edge) = card_colors(&name)?;
+        let done = ground(&card) == Some(theme.window) && edge.contains_key(&theme.window_text);
+        seen = Some((card, edge));
+        done.then_some(())
+    });
+    hud.destroy();
+    assert!(
+        drawn.is_some(),
+        "the card has the window colour and a line in the text colour of {theme:x?}: {seen:x?}"
     );
 
     set_contrast(false);

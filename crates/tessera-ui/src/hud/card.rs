@@ -113,6 +113,12 @@ pub struct HudCard {
 impl Eq for HudCard {}
 
 impl HudCard {
+    /// The card while the system asks for more contrast.
+    #[must_use]
+    pub const fn with_more_contrast(self) -> Self {
+        self
+    }
+
     /// Height of the thumbnail in logical pixels: the 16:10 canvas of the
     /// layout preview, rounded to the nearest pixel.
     pub const fn thumbnail_height(&self) -> u32 {

@@ -220,6 +220,12 @@ impl DrawnValues {
         self
     }
 
+    /// The values a notice that opens now is drawn with, on a system that looks like `appearance`.
+    #[must_use]
+    pub fn for_notice(self, _appearance: &dyn super::appearance::EnvironmentAppearance) -> Self {
+        self
+    }
+
     /// Selector field of a menu button. A library paints this, not a pill.
     pub const SELECTOR: SelectorValues = SelectorValues {
         radius: CONTROL_RADIUS,
