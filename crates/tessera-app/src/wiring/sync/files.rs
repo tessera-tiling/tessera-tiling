@@ -3,9 +3,16 @@
 //! system would look for outside the folder is refused right before the write or the removal.
 use super::*;
 
-/// The name of the file with the conflict of `key`.
+/// The longest file name. A path of Windows has 260 characters, with the state folder in it.
+const LONGEST_NAME: usize = if cfg!(windows) { 150 } else { 255 };
+
+/// The name of the file with the conflict of `key`: one that is too long gives its digest.
 pub(super) fn conflict_name(key: &str) -> String {
-    format!("{}.json", escape(key, cfg!(windows)))
+    let name = format!("{}.json", escape(key, cfg!(windows)));
+    if name.len() > LONGEST_NAME {
+        return format!("{}.json", FileDigest::of(key.as_bytes()).sha256);
+    }
+    name
 }
 
 /// `key` as part of a file name, with the characters that Windows gives a meaning only there: a
@@ -62,6 +69,30 @@ mod tests {
     fn a_key_is_one_file_name(#[case] key: &str, #[case] other: &str, #[case] windows: &str) {
         assert_eq!(escape(key, false), other);
         assert_eq!(escape(key, true), windows);
+    }
+
+    #[test]
+    fn the_conflict_of_any_key_is_one_file_of_its_folder() {
+        let long = format!("select-{}-layout", "?".repeat(300));
+        let dir = tempfile::tempdir().unwrap();
+        let keys = [
+            r"select-x\..\..\victim-layout",
+            "select-x/../../victim-layout",
+            "select-a?b-layout",
+            "select-a:b-layout",
+            "select-a\tb-layout",
+            "..",
+            &long,
+        ];
+        for (at, key) in keys.iter().enumerate() {
+            let name = conflict_name(key);
+            remove_in(dir.path(), &name).unwrap();
+            write_in(dir.path(), &name, b"{}").unwrap();
+            let names = std::fs::read_dir(dir.path()).unwrap();
+            let names: Vec<_> = names.map(|entry| entry.unwrap().file_name()).collect();
+            assert_eq!(names.len(), at + 1, "{key}");
+            assert!(names.contains(&name.into()), "{key}");
+        }
     }
 
     #[test]

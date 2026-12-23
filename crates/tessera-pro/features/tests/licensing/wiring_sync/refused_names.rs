@@ -161,15 +161,19 @@ fn plant(folder: &Path, shared: &str, more: impl FnOnce(&mut serde_json::Value))
 
 const THEIRS: &str = "export default 'theirs';";
 
-/// A shortcut key is free text. The conflict on it is one file of the conflicts folder, on every
-/// system, and the answer removes only that file.
+/// A shortcut key names a layout in free text. The conflict on it is one file of the conflicts folder,
+/// on every system, and the answer removes only that file. A key with a path in it is not taken and
+/// not passed on.
 #[rstest::rstest]
-#[case::parent(r"select-x\..\..\victim-layout")]
-#[case::slashes("select-x/../../victim-layout")]
-#[case::stream("select-x:victim-layout")]
-fn a_key_with_a_path_in_it_is_one_file_of_the_conflicts_folder(
+#[case::parent(r"select-x\..\..\victim-layout", false)]
+#[case::slashes("select-x/../../victim-layout", false)]
+#[case::stream("select-x:victim-layout", true)]
+#[case::question("select-a?b-layout", true)]
+#[case::long(&format!("select-{}-layout", "a".repeat(240)), true)]
+fn a_shortcut_key_is_at_most_one_file_of_the_conflicts_folder(
     #[case] key: &str,
-    #[values(false, true)] conflict: bool,
+    #[case] taken: bool,
+    #[values(false, true)] listed: bool,
 ) {
     let dir = tempfile::tempdir().unwrap();
     let mut laptop = Machine::new(dir.path(), "laptop", "");
@@ -178,16 +182,12 @@ fn a_key_with_a_path_in_it_is_one_file_of_the_conflicts_folder(
     let victim = sync.join("victim-layout.json");
     std::fs::write(&victim, "mine").unwrap();
     let shared = format!("'{key}': {{ mod: mod1, key: u }}\n");
-    plant(
-        dir.path(),
-        if conflict { &shared } else { "" },
-        |manifest| {
-            manifest["edits"][key] = serde_json::json!({ OTHER: 50 });
-            if conflict {
-                manifest["open"] = serde_json::json!([key]);
-            }
-        },
-    );
+    plant(dir.path(), if listed { &shared } else { "" }, |manifest| {
+        manifest["edits"][key] = serde_json::json!({ OTHER: 50 });
+        if listed {
+            manifest["open"] = serde_json::json!([key]);
+        }
+    });
 
     rounds(&mut [&mut laptop]);
 
@@ -195,12 +195,30 @@ fn a_key_with_a_path_in_it_is_one_file_of_the_conflicts_folder(
     assert_eq!(laptop.page_error(), None);
     assert!(laptop.config_text().contains("window-margin-size: 13"));
     assert_eq!(std::fs::read_to_string(&victim).unwrap(), "mine");
+    let conflict = listed && taken;
     assert_eq!(conflicts(), usize::from(conflict));
     if conflict {
         assert_eq!(laptop.conflicts()[0]["key"], key);
-        super::losses::resolve(&mut laptop, key, false);
+        super::losses::resolve(&mut laptop, key, true);
         assert_eq!(conflicts(), 0);
         assert_eq!(std::fs::read_to_string(&victim).unwrap(), "mine");
+    }
+    // A change here publishes what the import took.
+    focus_on(&mut laptop);
+    let own = snapshot(dir.path(), &laptop);
+    assert!(
+        std::fs::read_to_string(own.with_file_name("shared.yml"))
+            .unwrap()
+            .contains("focus-follows-mouse: true")
+    );
+    let texts = [
+        own.clone(),
+        own.with_file_name("shared.yml"),
+        laptop.config_file.clone(),
+    ];
+    for file in texts {
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(taken || !text.contains("victim"), "{file:?}: {text}");
     }
     let mut left: Vec<_> = std::fs::read_dir(&sync)
         .unwrap()
