@@ -106,6 +106,10 @@ pub trait WindowStacking {
     /// [`StackingOutcome::Unsupported`].
     fn supports_above(&self) -> bool;
 
+    /// Sets any focus hints the manager needs before mapping a feedback window.
+    /// Sessions that need no preparation leave this empty. Only `apply` requests a layer.
+    fn prepare_no_focus(&self, _window: WindowId) {}
+
     /// Asks that `window` stay above the others and reports what the session showed. The window
     /// takes no focus from then on, not even on a press.
     ///
