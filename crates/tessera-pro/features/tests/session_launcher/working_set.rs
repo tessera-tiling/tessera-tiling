@@ -82,9 +82,12 @@ fn until(app: &mut App, what: &str, ready: impl Fn(&App) -> bool) {
     while !ready(app) {
         assert!(
             Instant::now() < end,
-            "{what}: not within 60 s; restoring: {}, last report: {:?}",
+            "{what}: not within 60 s; restoring: {}, last report: {:?}, shortcuts: {:?}",
             app.restore_in_progress(),
-            app.last_restore_report()
+            app.last_restore_report(),
+            tessera_app::wiring::preferences_model(app)
+                .shortcuts
+                .registration
         );
         let now = Instant::now();
         let wait = app
@@ -137,6 +140,7 @@ pub fn run() {
             std::process::exit(live_session::EXIT_UNRUN);
         }
         live_session::needs_disposable_desktop(TEST);
+        let _ = tessera_app::init_logging(true);
     }
     // exit_unrun terminates without unwinding, so release fixtures first.
     if let Err(reason) = scenario() {
@@ -249,7 +253,7 @@ fn scenario() -> Result<(), String> {
         real,
         pending: std::cell::Cell::new(false),
     });
-    let (mut app, _) = App::load_with_registry_and_env(
+    let (mut app, diagnostics) = App::load_with_registry_and_env(
         config,
         "en",
         &registry,
@@ -261,6 +265,7 @@ fn scenario() -> Result<(), String> {
         },
     )
     .unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
     app.with_feature_access(tessera_app::uniform_state(
         tessera_app::FeatureGate::Available,
     ));
