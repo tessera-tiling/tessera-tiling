@@ -51,6 +51,7 @@ macro_rules! controls {
                 | K::RuleApplications
                 | K::UiStyleRelaunch
                 | K::TestNotification
+                | K::CheckNewVersion
                 | K::OpenNotificationSettings
                 | K::OpenAutostartSettings => return None,
                 K::Autostart => C::SetAutostart($m.application.autostart.is_enabled()),
@@ -129,6 +130,7 @@ macro_rules! controls {
                 | C::OpenCustomLayoutsFolder
                 | C::OpenConfigFolder
                 | C::TestNotification
+                | C::CheckNewVersion
                 | C::UndoLastAgentAction
                 | C::OpenNotificationSettings
                 | C::OpenAutostartSettings
@@ -168,6 +170,7 @@ controls! {m;
  HudDuration => SetHudDuration(m.general.hud.duration_ms),
  Look => SetWindowDecorations(m.general.window_decorations),
  UiStyle => SetUiStyle(m.general.ui_style.clone()),
+ NotifyNewVersion => SetNotifyNewVersion(m.general.updates.enabled),
  NotificationStyle => SetNotificationStyle(m.general.notification_style),
  LayoutHud => SetEnablesLayoutHud(m.general.hud.enables_layout_hud),
  WindowCountHud => SetEnablesWindowCountHud(m.general.hud.enables_window_count_hud),
