@@ -15,12 +15,13 @@ use common::uia::{bring_to_foreground, largest_live_named, process_window, wait_
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::hud::{Hud, HudNotice, HudSurface, spoken_text};
+use tessera_ui::panel::Panel;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::{ActionBus, PreferencesHost};
+use tessera_ui::{ActionBus, HudHost, PreferencesHost};
 use tessera_ui_platform_windows::{ErrorLog, Win32HudSurface, contrast_theme};
-use tessera_ui_windows::{Win32RuntimeAdapter, platform};
+use tessera_ui_windows::{Win32RuntimeAdapter, WinUiRuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW, HIGHCONTRASTW_FLAGS};
@@ -132,6 +133,7 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
     let mut model = PreferencesModel::new(&localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     let snapshot = model.clone();
+    let panel_model = model.clone();
     let adapter = Win32RuntimeAdapter::new();
     adapter.configure_preferences(
         model,
@@ -191,6 +193,28 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
     assert!(
         drawn.is_some(),
         "the card has the window colour and a line in the text colour of {theme:x?}: {seen:x?}"
+    );
+
+    // So does the shortcuts panel.
+    let panel = Panel::build(&panel_model, &localizer, 2, 3, "tall", [10, 132, 255]);
+    let mut guide = WinUiRuntimeAdapter::new()
+        .create_panel()
+        .expect("Windows has the panel");
+    guide.place_within(common::work_area::primary_work_area());
+    guide.show(&panel);
+    let mut seen = None;
+    let drawn = wait_until(APPEAR, || {
+        let (colors, _) = card_colors(&panel.title)?;
+        let done = ground(&colors) == Some(theme.window)
+            && colors.contains_key(&theme.window_text)
+            && colors.contains_key(&theme.highlight);
+        seen = Some(colors);
+        done.then_some(())
+    });
+    guide.close();
+    assert!(
+        drawn.is_some(),
+        "the panel has the colours of {theme:x?}: {seen:x?}"
     );
 
     set_contrast(false);
