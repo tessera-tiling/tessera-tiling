@@ -172,7 +172,13 @@ fn working_set_reads_each_windows_identity_once_per_restore() {
             Ok(())
         }
     }
-    let (dir, mut app) = session_with_config("");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tiling-enabled: false\n").unwrap();
+    let factory = Box::leak(Box::new(tessera_app_test_support::harness::Factory(
+        Default::default(),
+    )));
+    let mut app = crate::wiring::session_helpers::scripted_session(path, factory);
     let counter = Rc::new(Counter::default());
     app.platform = Some(tessera_ui::Platform::Windows);
     app.window_sessions = WindowSessions::new(Some(dir.path().into()), counter.clone());
