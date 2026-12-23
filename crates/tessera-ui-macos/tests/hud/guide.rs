@@ -3,27 +3,20 @@
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
-    NSButton, NSColor, NSEvent, NSEventModifierFlags as Flags, NSEventType, NSPanel, NSScrollView,
-    NSTextField, NSWindow, NSWorkspace,
+    NSButton, NSColor, NSEvent, NSEventModifierFlags as Flags, NSEventType, NSScrollView,
+    NSTextField, NSWindow,
 };
 use objc2_foundation::{NSPoint, NSString};
-use tessera_ui::HudHost;
-use tessera_ui_macos::AppKitRuntimeAdapter;
+use tessera_ui::panel::PanelSurface;
+use tessera_ui_macos::panel_for_test;
 use tessera_ui_test_support::conformance::guide::{Value, fixture, json, strong, verify};
 
 fn rgb(c: &NSColor) -> [u8; 3] {
     [c.redComponent(), c.greenComponent(), c.blueComponent()].map(|v| (v * 255.).round() as u8)
 }
 
-fn window(app: &NSApplication) -> Retained<NSWindow> {
-    crate::common::spin();
-    app.windows()
-        .iter()
-        .find(|w| w.isVisible() && w.downcast_ref::<NSPanel>().is_some())
-        .unwrap()
-}
-
 fn observe(w: &NSWindow) -> (Value, Retained<NSButton>) {
+    assert!(!w.isVisible() && !w.isKeyWindow());
     let scroll = w.contentView().unwrap().downcast::<NSScrollView>().unwrap();
     let doc = scroll.documentView().unwrap();
     let size = doc.frame().size;
@@ -75,28 +68,16 @@ fn modifiers(w: &NSWindow, flags: Flags) {
 }
 
 pub fn run() {
-    // The panel takes keys and shows on the desktop, so a gate never opens it on its own.
-    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
-        tessera_backend_test_support::live_session::skip(
-            "shortcuts_panel",
-            "opens a window on the desktop of the logged-in person: TESSERA_DISPOSABLE_DESKTOP=1",
-        );
-        return;
-    }
     let app = NSApplication::sharedApplication(MainThreadMarker::new().unwrap());
-    let high = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
+    let original = app.appearance();
     // SAFETY: immutable AppKit appearance names.
     let (light, dark) = unsafe { (NSAppearanceNameAqua, NSAppearanceNameDarkAqua) };
     for (mode, name) in [("light", light), ("dark", dark), ("contrast", dark)] {
-        if (mode == "contrast") != high {
-            continue;
-        }
+        let contrast = (mode == "contrast").then(strong);
         app.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
-        let runtime = AppKitRuntimeAdapter::new();
-        let mut guide = runtime.create_panel().unwrap();
+        let (mut guide, w) = panel_for_test(contrast);
         let mut panel = fixture();
         guide.show(&panel);
-        let w = window(&app);
         let (idle, _) = observe(&w);
         let k = panel.bands[0].chord;
         let mut flags = Flags::empty();
@@ -115,12 +96,12 @@ pub fn run() {
         guide.show(&panel);
         let (plain, button) = observe(&w);
         // SAFETY: the panel retains the button and its target is still alive.
-        unsafe { button.performClick(None) };
+        unsafe { assert!(button.sendAction_to(button.action(), button.target().as_deref())) };
         let change = guide.event().unwrap();
         guide.close();
-        let mut second = runtime.create_panel().unwrap();
+        let (mut second, other) = panel_for_test(contrast);
         second.show(&panel);
-        let other = window(&app);
+        assert!(!other.isVisible() && !other.isKeyWindow());
         // SAFETY: the guide subclass implements cancelOperation: with a nullable sender.
         unsafe {
             let _: () =
@@ -131,9 +112,10 @@ pub fn run() {
         verify(
             "macos",
             mode,
-            high.then(strong),
+            contrast,
             [idle, lit, plain],
             [held, released, change, closed],
         );
     }
+    app.setAppearance(original.as_deref());
 }
