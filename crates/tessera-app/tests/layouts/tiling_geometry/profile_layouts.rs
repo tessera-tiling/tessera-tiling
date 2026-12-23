@@ -414,7 +414,10 @@ fn the_reset_reaches_the_user_beneath_a_profile() {
 
 #[test]
 fn the_main_pane_of_a_set_of_monitors_goes_to_the_user() {
-    let mut evening = Evening::new("layouts: [tall, wide]\n", "{ layouts: [wide] }");
+    let mut evening = Evening::new(
+        "layouts: [tall, wide]\nper-workspace-layouts: false\n",
+        "{ layouts: [wide] }",
+    );
     let mut alone = snapshot();
     alone.outputs.retain(|output| output.output != SCREEN_B);
     for window in &mut alone.windows {
