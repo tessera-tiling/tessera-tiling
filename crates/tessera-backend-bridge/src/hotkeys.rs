@@ -2,10 +2,11 @@
 //! Generation-scoped hotkey booking for compositor-extension bridges.
 
 use std::collections::HashMap;
-use std::collections::hash_map::RandomState;
-use std::hash::BuildHasher;
 
 use tessera_backend::facets::{KeyBinding, ShortcutAction};
+
+/// The last generation: with it the largest id, `generation << 16` and its 16 bits, is `i32::MAX`.
+const LAST_GENERATION: u16 = i16::MAX as u16;
 
 /// Tracks registered global hotkeys by generation-scoped numeric identifier.
 #[derive(Debug)]
@@ -18,15 +19,18 @@ impl Default for BridgeHotkeyBook {
     /// Starts at a generation of its own: a compositor script can still send an id that it got
     /// from an earlier process, and that id must name nothing here.
     fn default() -> Self {
-        let [low, high, ..] = RandomState::new().hash_one(0_u8).to_ne_bytes();
-        Self::starting_at(u16::from_ne_bytes([low, high]))
+        let mut seed = [0; 2];
+        if getrandom::fill(&mut seed).is_err() {
+            seed = (std::process::id() as u16).to_ne_bytes();
+        }
+        Self::starting_at(u16::from_ne_bytes(seed))
     }
 }
 
 impl BridgeHotkeyBook {
-    fn starting_at(generation: u16) -> Self {
+    fn starting_at(seed: u16) -> Self {
         Self {
-            generation,
+            generation: seed % LAST_GENERATION,
             grabbed: HashMap::new(),
         }
     }
@@ -38,9 +42,10 @@ impl BridgeHotkeyBook {
     }
 
     /// Advances the generation counter and returns the base id (`generation << 16`)
-    /// for the next registration batch.
+    /// for the next registration batch. Generations run from 1 to `LAST_GENERATION` and start
+    /// over, so no id is 0 and each one fits a signed 32-bit value.
     pub fn next_generation_base(&mut self) -> u32 {
-        self.generation = self.generation.wrapping_add(1);
+        self.generation = self.generation % LAST_GENERATION + 1;
         u32::from(self.generation) << 16
     }
 
@@ -150,5 +155,17 @@ mod tests {
             .map(|_| BridgeHotkeyBook::new().next_generation_base())
             .collect();
         assert!(bases.len() > 1, "{bases:?}");
+    }
+
+    #[test]
+    fn every_id_is_above_zero_and_fits_a_signed_32_bit_value() {
+        for seed in [0, 1, LAST_GENERATION - 1, LAST_GENERATION, u16::MAX] {
+            let mut book = BridgeHotkeyBook::starting_at(seed);
+            for _ in 0..=2 * u32::from(LAST_GENERATION) {
+                let base = book.next_generation_base();
+                assert!(base > 0, "seed {seed}");
+                assert!(i32::try_from(base + 0xFFFF).is_ok(), "seed {seed}: {base}");
+            }
+        }
     }
 }
