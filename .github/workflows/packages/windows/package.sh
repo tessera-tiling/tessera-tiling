@@ -26,8 +26,8 @@
 #   RUNTIME_CACHE=<dir>    where the downloaded nupkg is kept (default: <repo>/target/runtime-cache)
 #   WIN_ARCH=x86_64|aarch64  target architecture (default: x86_64); aarch64 builds
 #                          aarch64-pc-windows-msvc and passes `-arch arm64` to WiX
-#   TESSERA_LICENSE_FILE=<file> ship this licence instead of the one pro/packaging.env names
-# With pro/packaging.env (release/prepare-official-tree.sh) this packages the official build:
+#   TESSERA_LICENSE_FILE=<file> ship this licence instead of the one crates/tessera-pro/packaging.env names
+# With crates/tessera-pro/packaging.env (release/prepare-official-tree.sh) this packages the official build:
 # its packages, licence, third-party notices and the layout worker. Without it, the core build:
 # the tessera-app binaries, the GPL LICENSE and THIRD_PARTY_LICENSES.txt, no worker.
 set -euo pipefail
@@ -35,14 +35,14 @@ set -euo pipefail
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$script_dir/../../../.." && pwd)
 exes=(tessera.exe tessera-gui.exe)
-if [ -f "$root/pro/packaging.env" ]; then
+if [ -f "$root/crates/tessera-pro/packaging.env" ]; then
     # shellcheck source=/dev/null
-    . "$root/pro/packaging.env"
-    package=$TESSERA_OFFICIAL_PACKAGE manifest=pro/Cargo.toml licence=$TESSERA_OFFICIAL_LICENSE
-    notices=${TESSERA_OFFICIAL_THIRD_PARTY:-THIRD_PARTY_LICENSES.txt}
+    . "$root/crates/tessera-pro/packaging.env"
+    package=$TESSERA_OFFICIAL_PACKAGE edition=official licence=$TESSERA_OFFICIAL_LICENSE
+    notices=THIRD_PARTY_LICENSES.txt
     exes+=(tessera-layout-worker.exe)
 else
-    package=tessera-app manifest=Cargo.toml licence=LICENSE notices=THIRD_PARTY_LICENSES.txt
+    package=tessera-app edition=core licence=LICENSE notices=THIRD_PARTY_LICENSES.txt
 fi
 licence=${TESSERA_LICENSE_FILE:-$root/$licence}
 notices=$root/$notices
@@ -199,15 +199,23 @@ else
     # The release job exports RUSTFLAGS, which replaces the target rustflags of .cargo/config.toml,
     # so the static CRT is repeated here.
     export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static"
-    cargo build $flag --locked --manifest-path "$manifest" -p "$package" \
+    cargo build $flag --locked -p "$package" \
         --target-dir "${CARGO_TARGET_DIR:-$root/target}" --target "$triple"
-    if [ "$manifest" = pro/Cargo.toml ]; then
-        cargo build $flag --locked --manifest-path pro/Cargo.toml -p "$TESSERA_WORKER_PACKAGE" --features sidecar \
+    if [ "$edition" = official ]; then
+        cargo build $flag --locked -p "$TESSERA_WORKER_PACKAGE" --features sidecar \
             --target-dir "${CARGO_TARGET_DIR:-$root/target}" --target "$triple"
+    fi
+    if [ -n "${TESSERA_OFFICIAL_BIN:-}" ]; then
+        mkdir -p "$stage_root/programs"
+        cp "$bin_dir/$TESSERA_OFFICIAL_BIN.exe" "$stage_root/programs/tessera.exe"
+        cp "$bin_dir/$TESSERA_OFFICIAL_GUI.exe" "$stage_root/programs/tessera-gui.exe"
+        cp "$bin_dir/tessera-layout-worker.exe" "$stage_root/programs/"
+        bin_dir=$stage_root/programs
     fi
     # Only a Windows host can run the exe: the binary must report the packaged version. Only
     # tessera.exe can: tessera-gui.exe has no console to print to.
     case ${OSTYPE:-} in msys* | cygwin*)
+        bash "$script_dir/../check-edition.sh" "$edition" "$bin_dir/tessera.exe"
         reported=$("$bin_dir/tessera.exe" --version | awk '{print $NF}' | tr -d '\r')
         [ "$reported" = "$version" ] || {
             echo "tessera.exe reports $reported, not $version" >&2
@@ -260,7 +268,7 @@ mv "$stage_root/$stem.zip" "$out_dir/$stem.zip"
 if [ "${WITH_MSI:-1}" = 1 ]; then
     # An MSI ProductVersion is numeric (major.minor.build): 0.1.0-alpha.1 installs as 0.1.0.
     worker=()
-    [ "$manifest" = pro/Cargo.toml ] && worker=(-d Worker=1)
+    [ "$edition" = official ] && worker=(-d Worker=1)
     wix build -arch "$wix_arch" -d "Version=${version%%-*}" -d "BinDir=$bin_dir" -d "RuntimeDir=$runtime_dir" -d "LicenseFile=$licence" -d "ThirdPartyFile=$notices" ${worker[@]+"${worker[@]}"} -ext WixToolset.UI.wixext \
         -pdbtype none -o "$out_dir/$stem.msi" "$script_dir/tessera.wxs"
 fi

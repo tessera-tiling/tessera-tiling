@@ -1,9 +1,7 @@
 # Source-tarball recipe for Fedora/RPM: compiles the workspace from a tarball of a checkout.
 # Used by the CI `rpmbuild` job and by `semantic-release`. tessera-prebuilt.spec is the
 # sibling that repackages an already built payload; this one exists because a distro build
-# must compile from source instead. No remote source exists yet: the tarball must also hold the
-# pro/ checkout and its core submodule (release/prepare-official-tree.sh), which `git archive`
-# of this repository omits, so build it with:
+# must compile from source instead. Build it with:
 #   TESSERA_PACKAGE_FORMAT=rpm .github/workflows/packages/linux/package.sh
 # The build is offline and locked: provision a rust >= 1.100 toolchain and the
 # Cargo cache beforehand (e.g. rustup) when the distro does not carry it.
@@ -12,12 +10,15 @@
 %global use_source_date_epoch_as_buildtime 1
 %global build_mtime_policy clamp_to_source_date_epoch
 # The build host name is stamped in the header (the container id on CI): fix it.
-# The layout worker ships only in the official build (pro/packaging.env staged).
+# The layout worker ships only in the official build (crates/tessera-pro/packaging.env staged).
 # An empty -f list fails the build, so the worker file list lives behind the
 # `worker` bcond, which package.sh sets from the staged tree. The flag selects
 # the branch: rpm 6 (Fedora 43) leaves the bcond default out of the `with`
 # macro, so the core branch only holds when package.sh passes --without worker.
 %bcond_without worker
+# Cargo strips release binaries, leaving no files for the automatic debug package.
+%global debug_package %{nil}
+
 Name:           tessera
 Version:        0.1.0~alpha.4
 Release:        1%{?dist}
@@ -107,12 +108,12 @@ export CXXFLAGS="%{build_cxxflags} -ffile-prefix-map=$CARGO_TARGET_DIR=/build/te
 # libraries the tessera-ui-gtk and tessera-ui-qt packages ship.
 # The worker is built on its own: its `sidecar` default feature is what builds the
 # tessera-layout-worker binary, and `--no-default-features` would drop it.
-# pro/packaging.env names the packages of the official build; without it this builds the core
+# crates/tessera-pro/packaging.env names the packages of the official build; without it this builds the core
 # (tessera-app, no layout worker).
-if [ -f pro/packaging.env ]; then
-. ./pro/packaging.env
-cargo build --release --locked --offline --manifest-path pro/Cargo.toml -p "$TESSERA_WORKER_PACKAGE"
-cargo build --release --locked --offline --manifest-path pro/Cargo.toml -p "$TESSERA_OFFICIAL_PACKAGE" \
+if [ -f crates/tessera-pro/packaging.env ]; then
+. ./crates/tessera-pro/packaging.env
+cargo build --release --locked --offline -p "$TESSERA_WORKER_PACKAGE"
+cargo build --release --locked --offline -p "$TESSERA_OFFICIAL_PACKAGE" \
     --no-default-features \
     --features ui-plugins
 else
@@ -124,16 +125,27 @@ cargo build --release --locked --offline -p tessera-ui-plugin-gtk -p tessera-ui-
 export CARGO_TARGET_DIR=%{_builddir}/%{name}-%{version}/target
 # Headless: the tessera-ui-gtk-toolkit unit tests need a display (several call gtk4::init() and abort or
 # SIGSEGV without one), so they run in the XFCE smoke procedure instead.
-cargo test --locked --offline --workspace --exclude tessera-ui-gtk --exclude tessera-ui-gtk-toolkit --lib --bins
+cargo nextest run --locked --offline --workspace --exclude tessera-ui-gtk --exclude tessera-ui-gtk-toolkit --lib --bins
 desktop-file-validate crates/tessera-app/data/app.tesseratiling.Tessera.desktop
-appstream-util validate-relax --nonet crates/tessera-app/data/app.tesseratiling.Tessera.metainfo.xml
+metainfo=crates/tessera-app/data/app.tesseratiling.Tessera.metainfo.xml
+if command -v appstream-util >/dev/null; then
+    appstream-util validate-relax --nonet "$metainfo"
+else
+    appstreamcli validate --no-net --strict "$metainfo"
+fi
 
 %install
-install -Dm755 target/release/tessera %{buildroot}%{_bindir}/tessera
+%if %{with worker}
+. crates/tessera-pro/packaging.env
+%endif
+install -Dm755 "target/release/${TESSERA_OFFICIAL_BIN:-tessera}" %{buildroot}%{_bindir}/tessera
 %if %{with worker}
 # Only the official build has the layout worker; %files reads the list written here.
 install -Dm755 target/release/tessera-layout-worker %{buildroot}%{_bindir}/tessera-layout-worker
 echo %{_bindir}/tessera-layout-worker >worker.files
+bash .github/workflows/packages/check-edition.sh official %{buildroot}%{_bindir}/tessera
+%else
+bash .github/workflows/packages/check-edition.sh core %{buildroot}%{_bindir}/tessera
 %endif
 install -Dm644 crates/tessera-app/data/app.tesseratiling.Tessera.desktop \
     %{buildroot}%{_datadir}/applications/app.tesseratiling.Tessera.desktop
@@ -157,12 +169,11 @@ install -Dm644 crates/tessera-app/data/completions/tessera.fish \
     %{buildroot}%{_datadir}/fish/vendor_completions.d/tessera.fish
 # The About page opens %{_datadir}/licenses/tessera/THIRD_PARTY_LICENSES.txt: install it at that fixed
 # path (%%license alone follows the distribution's _docdir_fmt, e.g. tessera-0.1.0 on some builders).
-# pro/packaging.env names the licence and notices of the official build; the core ships its own.
+# crates/tessera-pro/packaging.env names the licence and notices of the official build; the core ships its own.
 TESSERA_OFFICIAL_LICENSE=LICENSE
-TESSERA_OFFICIAL_THIRD_PARTY=THIRD_PARTY_LICENSES.txt
-if [ -f pro/packaging.env ]; then . ./pro/packaging.env; fi
+if [ -f crates/tessera-pro/packaging.env ]; then . ./crates/tessera-pro/packaging.env; fi
 install -Dm644 "${TESSERA_LICENSE_FILE:-$TESSERA_OFFICIAL_LICENSE}" %{buildroot}%{_datadir}/licenses/tessera/LICENSE
-install -Dm644 "${TESSERA_OFFICIAL_THIRD_PARTY:-THIRD_PARTY_LICENSES.txt}" %{buildroot}%{_datadir}/licenses/tessera/THIRD_PARTY_LICENSES.txt
+install -Dm644 "THIRD_PARTY_LICENSES.txt" %{buildroot}%{_datadir}/licenses/tessera/THIRD_PARTY_LICENSES.txt
 install -Dm755 target/release/libtessera_ui_plugin_gtk.so %{buildroot}/usr/lib/tessera/libtessera_ui_plugin_gtk.so
 install -Dm755 target/release/libtessera_ui_plugin_qt.so %{buildroot}/usr/lib/tessera/libtessera_ui_plugin_qt.so
 # Deliberately no %%pre/%%post/%%preun/%%postun scriptlets: the user service is

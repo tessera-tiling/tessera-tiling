@@ -107,6 +107,8 @@ run = [
   "mise run typos",
   "mise run actionlint",
   "python3 .github/workflows/packages/windows/test_package.py",
+  "bash .github/workflows/packages/test-edition.sh",
+  "python3 .github/workflows/packages/release/test-one-tree.py",
 ]
 
 [tasks.arch-lint]

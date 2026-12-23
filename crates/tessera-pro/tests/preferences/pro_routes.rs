@@ -1,0 +1,243 @@
+//! What each kind of access to Pro leaves on the core pages, the navigation and the search
+//! once Pro contributes its page.
+
+use std::rc::Rc;
+
+use tessera_i18n::Localizer;
+use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
+use tessera_pro::preferences::pro::SECTION;
+use tessera_ui::preferences::navigation::{SectionId, build_search_index};
+use tessera_ui::preferences::pages::notices::state::NoticesState;
+use tessera_ui::preferences::pages::page_set::PageSet;
+use tessera_ui::preferences::{PreferencesModel, WindowSession};
+use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::profile::Profile;
+use tessera_ui::view_model::PreferencesDraft;
+
+use crate::registered;
+
+struct UnitProfile;
+impl Profile for UnitProfile {
+    fn accent_uptake(_: tessera_ui::accent::AccentPart) -> tessera_ui::accent::AccentUptake {
+        tessera_ui::accent::AccentUptake::SystemAccent
+    }
+    type Role = ();
+    fn role(_kind: tessera_ui::toolkit::component::NodeKind) -> Self::Role {}
+    fn sidebar_role() -> Self::Role {}
+}
+
+fn model(access: FeatureAccess) -> PreferencesModel {
+    registered();
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    tessera_pro::preferences::set_access(&mut model, &access);
+    model
+}
+
+fn page(model: &PreferencesModel, section: SectionId) -> Tree {
+    let localizer = Rc::new(Localizer::with_locale("en"));
+    let window = NodeId::root(Surface::Preferences).child("window");
+    let content = window.child("content");
+    let snapshot = model.clone();
+    let session = WindowSession::new(
+        localizer,
+        Rc::new(|_| Ok(())),
+        Rc::new(move || snapshot.clone()),
+        NoticesState::new(window.clone(), content.clone(), false, false),
+    );
+    let pages: PageSet<UnitProfile> = PageSet::new(session, window, content);
+    pages
+        .open(section)
+        .expect("the section has a page")
+        .tree()
+        .clone()
+}
+
+fn routes_to_pro(tree: &Tree) -> bool {
+    tree.nodes().any(|node| node.opens == Some(SECTION))
+}
+
+fn offered_sections(model: &PreferencesModel) -> Vec<SectionId> {
+    let mut draft = PreferencesDraft::for_locale("en");
+    draft.model.preferences = model.clone();
+    let localizer = draft.model.localizer();
+    draft
+        .pages(&localizer)
+        .iter()
+        .map(|page| page.section)
+        .collect()
+}
+
+/// On an unknown platform nothing names Pro: no Pro page, no search entry of it, and no route
+/// to Pro from the Layouts page.
+#[rstest::rstest]
+#[case::unknown_platform(FeatureAccess::unknown_platform())]
+fn no_unsupported_feature_is_offered(#[case] access: FeatureAccess) {
+    let model = model(access);
+    let sections = offered_sections(&model);
+    assert!(!sections.contains(&SECTION));
+    let index = build_search_index(&Localizer::with_locale("en")).offered(&model);
+    assert!(index.entries().iter().all(|entry| entry.section != SECTION));
+    assert!(!routes_to_pro(&page(&model, SectionId::Layouts)));
+}
+
+/// A locked feature stays listed and routes to the Pro page: the custom layouts on Layouts,
+/// under a Pro page the navigation offers.
+#[test]
+fn locked_features_route_to_the_pro_page() {
+    let model = model(FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)));
+    let sections = offered_sections(&model);
+    assert!(sections.contains(&SECTION));
+    assert!(routes_to_pro(&page(&model, SectionId::Layouts)));
+}
+
+/// On Windows the official build lists the Pro page, Sync, Window sessions and Context profiles;
+/// AI agents stays out, as Windows has no MCP listener.
+#[test]
+fn windows_offers_every_pro_section_but_ai_agents() {
+    use tessera_pro::preferences::{agents, profiles, sync, sync_pane, window_sessions};
+    let mut model = model(FeatureAccess::offered_without_mcp(ProStatus::Free(
+        FreeReason::Absent,
+    )));
+    let sync_pane = sync_pane::SyncPaneModel {
+        access: sync_pane::SyncAccess::Locked,
+        ..Default::default()
+    };
+    tessera_ui::extension::set_page_state(&mut model, sync::SECTION, &sync_pane);
+    tessera_ui::extension::set_page_state(
+        &mut model,
+        window_sessions::SECTION,
+        &tessera_pro::preferences::window_sessions_pane::WindowSessionsPaneModel::default(),
+    );
+    let sections = offered_sections(&model);
+    for section in [
+        SECTION,
+        sync::SECTION,
+        window_sessions::SECTION,
+        profiles::SECTION,
+    ] {
+        assert!(sections.contains(&section), "{section:?} in {sections:?}");
+    }
+    assert!(!sections.contains(&agents::SECTION), "{sections:?}");
+}
+
+/// A licence opens everything: no route to Pro is left on the pages it unlocks.
+#[test]
+fn licensed_features_do_not_route_to_the_pro_page() {
+    let model = model(FeatureAccess::offered(ProStatus::Licensed { holder: None }));
+    assert!(!routes_to_pro(&page(&model, SectionId::Layouts)));
+}
+
+/// The page of the contributed `section`, opened the way the window opens it.
+fn contributed(model: &PreferencesModel, section: SectionId) -> Tree {
+    let content = NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content");
+    let snapshot = model.clone();
+    tessera_pro::preferences::pages()
+        .into_iter()
+        .find(|page| page.section() == section)
+        .expect("Pro contributes the section")
+        .open(content, Rc::new(move || snapshot.clone()))
+        .expect("the section has a page")
+        .tree()
+        .clone()
+}
+
+/// The ids of the nodes that stand in a row of a card (`.list > .row`), at any depth under it.
+fn carded(tree: &Tree) -> Vec<NodeId> {
+    let mut found = Vec::new();
+    let mut pending: Vec<&TreeNode> = tree
+        .nodes()
+        .filter(|node| node.kind == NodeKind::Card)
+        .flat_map(|card| &card.children)
+        .filter(|row| row.kind == NodeKind::ListRow)
+        .collect();
+    while let Some(node) = pending.pop() {
+        found.push(node.id.clone());
+        pending.extend(&node.children);
+    }
+    found
+}
+
+/// The gate of a locked page (`banner('off', …)`): one banner whose last node is the button
+/// that opens the Pro page, at the end of the row; no loose link stands beside it.
+fn gated(tree: &Tree) -> bool {
+    let gate = tree.nodes().any(|node| {
+        node.kind == NodeKind::Banner
+            && node.children.last().is_some_and(|action| {
+                action.kind == NodeKind::Button && action.opens == Some(SECTION)
+            })
+    });
+    let loose = tree
+        .nodes()
+        .any(|node| node.kind == NodeKind::Link && node.opens == Some(SECTION));
+    gate && !loose
+}
+
+/// Each locked Pro page leads with the one Pro gate of the prototype, and its controls stand
+/// in the rows of cards as the prototype groups them (`group(title, rows)`).
+#[test]
+fn the_pro_pages_follow_the_prototype() {
+    use tessera_pro::preferences::{agents, pro, profiles, sync, window_sessions};
+    let mut model = model(FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)));
+    let sync_pane = tessera_pro::preferences::sync_pane::SyncPaneModel {
+        access: tessera_pro::preferences::sync_pane::SyncAccess::Locked,
+        ..Default::default()
+    };
+    tessera_ui::extension::set_page_state(&mut model, sync::SECTION, &sync_pane);
+    tessera_ui::extension::set_page_state(
+        &mut model,
+        window_sessions::SECTION,
+        &tessera_pro::preferences::window_sessions_pane::WindowSessionsPaneModel::default(),
+    );
+    let content = NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content");
+    for section in [
+        sync::SECTION,
+        window_sessions::SECTION,
+        profiles::SECTION,
+        agents::SECTION,
+    ] {
+        assert!(
+            gated(&contributed(&model, section)),
+            "{section:?} has no Pro gate"
+        );
+    }
+    let sync = sync::page_id(&content);
+    let tree = contributed(&model, sync::SECTION);
+    let rows = carded(&tree);
+    for id in [sync::choose_id(&sync), sync::now_id(&sync)] {
+        assert!(rows.contains(&id), "{id:?} is not in a card row");
+    }
+    let sessions = window_sessions::page_id(&content);
+    let rows = carded(&contributed(&model, window_sessions::SECTION));
+    for id in [
+        window_sessions::name_field_id(&sessions),
+        window_sessions::save_id(&sessions),
+        window_sessions::launch_id(&sessions),
+    ] {
+        assert!(rows.contains(&id), "{id:?} is not in a card row");
+    }
+    let profiles = profiles::page_id(&content);
+    let rows = carded(&contributed(&model, profiles::SECTION));
+    assert!(rows.contains(&profiles::active_id(&profiles)));
+    let pro = pro::page_id(&content);
+    let tree = contributed(&model, SECTION);
+    let rows = carded(&tree);
+    assert!(rows.contains(&pro::key_field_id(&pro)));
+    let glyphs: Vec<&TreeNode> = tree
+        .nodes()
+        .filter(|node| node.id.is_under(&pro) && node.kind == NodeKind::Diagram)
+        .filter(|node| node.symbol.is_some())
+        .collect();
+    assert!(
+        glyphs
+            .iter()
+            .filter(|glyph| rows.contains(&glyph.id))
+            .count()
+            >= 4,
+        "the features of Pro are not rows of a card"
+    );
+}

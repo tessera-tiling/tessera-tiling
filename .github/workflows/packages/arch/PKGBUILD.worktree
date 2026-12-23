@@ -38,14 +38,14 @@ build() {
     export CARGO_TARGET_DIR="$srcdir/target"
     # The base binary carries no UI toolkit: the providers arrive as the plugin
     # libraries the tessera-tiling-ui-gtk and tessera-tiling-ui-qt packages ship.
-    if [[ -f "$root/pro/packaging.env" ]]; then
+    if [[ -f "$root/crates/tessera-pro/packaging.env" ]]; then
         # TESSERA_OFFICIAL_PACKAGE and TESSERA_WORKER_PACKAGE: the packages of the official build.
         # shellcheck source=/dev/null
-        . "$root/pro/packaging.env"
+        . "$root/crates/tessera-pro/packaging.env"
         # The worker is built on its own: its `sidecar` default feature is what builds the
         # tessera-layout-worker binary, and `--no-default-features` would drop it.
-        cargo build --release --offline --locked --manifest-path pro/Cargo.toml -p "$TESSERA_WORKER_PACKAGE"
-        cargo build --release --offline --locked --manifest-path pro/Cargo.toml -p "$TESSERA_OFFICIAL_PACKAGE" \
+        cargo build --release --offline --locked -p "$TESSERA_WORKER_PACKAGE"
+        cargo build --release --offline --locked -p "$TESSERA_OFFICIAL_PACKAGE" \
             --no-default-features \
             --features ui-plugins
     else
@@ -58,14 +58,15 @@ build() {
 _package_base() {
     local root="${TESSERA_SOURCE_DIR:?Set TESSERA_SOURCE_DIR to the local checkout}"
     # makepkg owns pkgdir; stage separately because the shared installer refuses overlays.
-    local temporary payload build=tessera-app
-    [[ -f "$root/pro/packaging.env" ]] && build=official
+    local temporary payload build=tessera-app edition=core
+    [[ -f "$root/crates/tessera-pro/packaging.env" ]] && { build=official; edition=official; }
     temporary=$(mktemp -d "$srcdir/tessera-stage.XXXXXXXX") || return
     payload="$temporary/payload"
     # A trap would leak into makepkg's shell; remove the staging directory on every path instead.
     python3 "$root/.github/workflows/packages/package.py" -p "$build" stage --binaries "$srcdir/target/release" \
         --destination "$payload" &&
-        cp -a "$payload/usr" "$pkgdir/"
+        bash "$root/.github/workflows/packages/check-edition.sh" "$edition" "$payload/usr/bin/tessera" &&
+        cp -a --no-preserve=ownership "$payload/usr" "$pkgdir/"
     local status=$?
     rm -rf "$temporary"
     return "$status"
