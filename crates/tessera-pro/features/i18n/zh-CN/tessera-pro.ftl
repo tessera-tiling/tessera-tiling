@@ -151,6 +151,7 @@ ui-sync-last-exchange = { $export } · { $import }
 ui-sync-machines = 已见过的电脑：{ $machines }
 ui-sync-take-local = 保留此值
 ui-sync-take-remote = 使用 { $label } 的值
+ui-sync-restored = 这些文件或文件夹已丢失，因此 Tessera 恢复了上次同步的内容。
 ui-sync-conflict-notice = 在您选择前，每台电脑都保留自己的值。其他更改已应用。
 ui-sync-privacy-note = 该文件夹以未加密的纯文本文件保存您的设置。已保存的会话会列出您使用的应用程序。
 ui-pro-feature-config-sync = 在电脑之间同步需要 Tessera Pro。

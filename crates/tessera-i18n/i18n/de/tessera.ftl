@@ -1830,7 +1830,7 @@ error-sync-file-too-large = eine Datei im Sync-Ordner ist zu groß zum Lesen, da
 error-sync-session-invalid = eine Sitzungsdatei im Sync-Ordner ist keine gültige gespeicherte Sitzung und wurde daher nicht übernommen
 error-sync-snapshot-invalid = ein Computer im Sync-Ordner hat Einstellungen, die nicht gelesen werden können, daher wird er nicht synchronisiert
 error-sync-file-unread = diese Datei oder dieser Ordner ist nicht lesbar, zu groß oder kein Text, daher wird nicht synchronisiert und die anderen Computer behalten ihre Version
-error-sync-file-restored = diese Datei oder dieser Ordner fehlte, daher hat Tessera den zuletzt synchronisierten Stand zurückgeholt
+error-sync-file-name-taken = eine andere Datei hat hier diesen Namen mit anderer Groß- und Kleinschreibung, daher gibt es diese nur auf den anderen Computern
 error-sync-conflict-not-found = für diesen Schlüssel ist kein Konflikt verzeichnet
 
 ui-folder-chooser-title = Ordner auswählen…

@@ -51,6 +51,7 @@ pub(super) fn pro_with_conflict() -> SyncPaneModel {
             local: Some(8.into()),
             remote: Some(12.into()),
         }],
+        restored: Vec::new(),
         last_error: None,
     }
 }
@@ -505,6 +506,76 @@ fn the_page_distinguishes_missing_folders_and_both_update_directions() {
         assert!(text.contains("abcd1234"));
         assert_eq!(text.contains("Delete the folder"), format == 1);
         assert_eq!(text.contains("1970-01-02"), format == 1);
+    }
+}
+
+/// The name of a script and its text come from the folder: the page shows neither a line that the
+/// name forges nor a mark that turns it around, and the answer still names the real one.
+#[test]
+fn the_page_shows_no_control_character_of_a_script() {
+    tessera_pro::i18n::register();
+    let key = "layouts/a\u{1b}]0;title\u{202e}\n.js";
+    let mut sync = pro_with_conflict();
+    sync.conflicts[0].key = key.into();
+    sync.conflicts[0].remote = Some("one\n\u{202e}two".into());
+    sync.last_error = Some(format!("unread: {key}"));
+    let mut page = state(sync);
+    let tree = page.tree().clone();
+    let localizer = Localizer::with_locale("en");
+    let mut texts = Vec::new();
+    let mut open = vec![tree.root()];
+    while let Some(node) = open.pop() {
+        texts.extend(node.text.as_ref().map(|text| text.resolve(&localizer)));
+        open.extend(&node.children);
+    }
+    let all = texts.join("|");
+    assert!(all.contains("layouts/a]0;title.js"), "{all:?}");
+    assert!(all.contains("unread: layouts/a]0;title.js"), "{all:?}");
+    assert!(all.contains("one\ntwo"), "{all:?}");
+    let id = sync::page_id(&content());
+    assert_eq!(
+        page.handle_event(&sync::take_id(&id, key, true), Edit::Press),
+        vec![SyncEffect::Change(change(SyncChange::Resolve {
+            key: key.into(),
+            take_remote: true,
+        }))]
+    );
+}
+
+#[test]
+fn the_notice_of_what_came_back_names_it_until_it_is_closed() {
+    tessera_pro::i18n::register();
+    let id = sync::page_id(&content());
+    let close = sync::close_restored_id(&id);
+    let with = |access, restored: &[&str]| {
+        state(SyncPaneModel {
+            access,
+            restored: restored.iter().map(|path| (*path).to_owned()).collect(),
+            ..pro_with_conflict()
+        })
+    };
+    let mut page = with(
+        SyncAccess::Available,
+        &["/home/ana/a.yml", "/home/ana/layouts"],
+    );
+    let notice = page.tree().get(&id.keyed("banner", "restored")).unwrap();
+    assert_eq!(notice.level, Level::Warning);
+    let spoken = notice.accessible_name.as_ref().unwrap();
+    let spoken = spoken.resolve(&Localizer::with_locale("en"));
+    assert!(spoken.contains("were missing"), "{spoken}");
+    assert!(
+        spoken.contains("a.yml") && spoken.contains("layouts"),
+        "{spoken}"
+    );
+    assert_eq!(
+        page.handle_event(&close, Edit::Press),
+        vec![SyncEffect::Change(change(SyncChange::CloseRestored))]
+    );
+    for (access, restored) in [
+        (SyncAccess::Available, [].as_slice()),
+        (SyncAccess::Locked, ["/home/ana/a.yml"].as_slice()),
+    ] {
+        assert!(with(access, restored).tree().get(&close).is_none());
     }
 }
 

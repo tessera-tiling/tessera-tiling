@@ -78,6 +78,10 @@ impl PageHost for App {
         Ok(App::resolve_sync_conflict(self, key, take_remote)?)
     }
 
+    fn close_restored_notice(&mut self) -> Result<(), AppError> {
+        Ok(App::close_restored_notice(self)?)
+    }
+
     fn window_sessions(&self) -> Option<WindowSessionFacts> {
         self.window_session_facts()
     }

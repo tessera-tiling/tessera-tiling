@@ -154,6 +154,7 @@ ui-sync-last-exchange = { $export } · { $import }
 ui-sync-machines = Machines seen: { $machines }
 ui-sync-take-local = Keep this one
 ui-sync-take-remote = Use the one from { $label }
+ui-sync-restored = These files or folders were missing, so Tessera brought back what it last synced.
 ui-sync-conflict-notice = Until you choose, each computer keeps its own value. Other changes have already been applied.
 ui-sync-privacy-note = The folder holds your settings as plain, unencrypted files. Saved sessions name the applications you use.
 ui-pro-feature-config-sync = Sync between machines needs Tessera Pro.

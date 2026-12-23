@@ -59,6 +59,9 @@ pub(super) struct ConfigStore {
     pub(super) file_warnings: Vec<ConfigDiagnostic>,
     pub(super) save_told: bool,
     successful_saves: Cell<u64>,
+    /// A save wrote a file that was missing or empty, until the session takes it
+    /// ([`Self::take_brought_back`]).
+    brought_back: bool,
     /// What the last save reported about its durability, until the session
     /// takes it ([`Self::take_unsynced`]): the file was replaced but the
     /// directory flush that follows failed.
@@ -135,6 +138,7 @@ impl ConfigStore {
                 vec![]
             },
             successful_saves: Cell::new(0),
+            brought_back: false,
             unsynced: None,
             flush_directory: crate::platform::flush_directory,
             pause: Box::new(std::thread::sleep),
@@ -268,6 +272,7 @@ impl ConfigStore {
         changes: &BTreeMap<String, Option<RawValue>>,
     ) -> Result<(), ConfigError> {
         let document = apply_shared(&self.path, &self.file_config, changes)?;
+        let lost = self.is_lost_now();
         let request = SaveRequest::new(self.file_text.as_deref(), &self.flush_directory);
         let (text, unsynced) = match save_with(&self.path, &document, &request) {
             Ok(text) => (text, None),
@@ -282,6 +287,7 @@ impl ConfigStore {
             text,
             unsynced,
         });
+        self.brought_back |= lost;
         self.config = self.layered(&self.file_config);
         Ok(())
     }
@@ -370,6 +376,7 @@ impl ConfigStore {
         let _ = self.present_text();
         // The profile's values stay out of the file like the overrides do.
         let config = self.profile_base();
+        let lost = self.is_lost_now();
         let saved = SessionSave {
             path: &self.path,
             config: &config,
@@ -382,7 +389,21 @@ impl ConfigStore {
         .save_observing(before_write)
         .map_err(|error| AppError::config_save(&error))?;
         self.adopt_saved(saved);
+        self.brought_back |= lost;
         Ok(())
+    }
+
+    /// Whether the file is missing or empty now.
+    fn is_lost_now(&self) -> bool {
+        match std::fs::read_to_string(&self.path) {
+            Ok(text) => is_lost(Some(&text)),
+            Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+
+    /// Whether a save wrote a file that was missing or empty, once.
+    pub(super) fn take_brought_back(&mut self) -> bool {
+        std::mem::take(&mut self.brought_back)
     }
 
     /// Records that the file now holds the text `saved` wrote.

@@ -37,7 +37,7 @@ pub(crate) use control::ControlPort;
 pub(crate) use control::request_open_preferences;
 pub use control::{ControlReply, send_control_request, send_control_request_in};
 pub use desktop::{autostart_provider, tray_backend};
-pub use files::{flush_directory, open_regular_file};
+pub use files::{directory_identity, flush_directory, is_listed, open_regular_file};
 pub use relaunch::{relaunch, relaunch_marked, relaunch_target, restarted_after_loss};
 pub use service_manager::{notify_service_manager, service_watchdog_interval, supervised};
 pub use signals::SignalSource;

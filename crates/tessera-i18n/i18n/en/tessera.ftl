@@ -1846,7 +1846,7 @@ error-sync-file-too-large = a file in the sync folder is too large to read, so t
 error-sync-session-invalid = a session file in the sync folder does not read as a saved session, so it was not taken
 error-sync-snapshot-invalid = a computer in the sync folder has settings that cannot be read, so it is not synced
 error-sync-file-unread = this file or folder cannot be read, is too large or is not text, so it is not synced and the other computers keep their version
-error-sync-file-restored = this file or folder was missing, so Tessera brought back what it last synced
+error-sync-file-name-taken = another file here has this name with other upper or lower case, so this one is only on the other computers
 error-sync-conflict-not-found = no conflict is recorded for that key
 
 ui-folder-chooser-title = Choose folder…

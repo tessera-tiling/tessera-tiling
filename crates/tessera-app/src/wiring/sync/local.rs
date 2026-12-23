@@ -4,6 +4,8 @@
 //! the recorded ones. A file or a folder that is gone as a whole was lost, not removed, and
 //! comes back from the record.
 use super::*;
+use crate::platform::{directory_identity, is_listed, open_regular_file};
+use tessera_config::{Bindings, PRESETS_KEY, PROFILES_KEY};
 
 /// The synced files of this computer, as one read found them.
 #[derive(Debug, Default)]
@@ -11,8 +13,12 @@ pub(super) struct LocalFiles {
     texts: Files,
     /// Where each file or folder (`layouts/`) is that is there and could not be read.
     unread: BTreeMap<String, PathBuf>,
-    /// The folders that do not exist, by prefix.
+    /// The folders that were lost with files in them, by prefix.
     missing: Vec<(&'static str, PathBuf)>,
+    /// Where each file would be whose name another file has.
+    displaced: BTreeMap<String, PathBuf>,
+    /// The identity of each folder that is there, by prefix.
+    folders: BTreeMap<String, String>,
 }
 
 impl LocalFiles {
@@ -26,9 +32,38 @@ impl LocalFiles {
             .map(|(_, path)| path.as_path())
     }
 
-    /// The first file or folder that could not be read.
-    pub(super) fn first_unread(&self) -> Option<PathBuf> {
-        self.unread.values().next().cloned()
+    /// Why this machine cannot show or replace the file `name`.
+    pub(super) fn refusal(&self, name: &str) -> Option<SyncError> {
+        let displaced = self.displaced.get(name).cloned().map(SyncError::NameTaken);
+        displaced.or_else(|| Some(SyncError::Unread(self.unread(name)?.to_path_buf())))
+    }
+
+    /// Why the first file that is not synced here is not.
+    pub(super) fn first_refusal(&self) -> Option<SyncError> {
+        let mut names = self.unread.keys().chain(self.displaced.keys());
+        names.find_map(|name| self.refusal(name))
+    }
+
+    /// The text of the file `name`, when it is here.
+    pub(super) fn text(&self, name: &str) -> Option<&str> {
+        self.texts.get(name).map(String::as_str)
+    }
+
+    /// Whether another folder is in the place of the one in `recorded`.
+    pub(super) fn is_replaced(&self, prefix: &str, recorded: &Base) -> bool {
+        let (now, before) = (self.folders.get(prefix), recorded.folders.get(prefix));
+        now.zip(before).is_some_and(|(now, before)| now != before)
+    }
+
+    /// The identity of each folder that lost nothing.
+    pub(super) fn whole_folders(&self) -> impl Iterator<Item = (&String, &String)> {
+        let lost = |folder: &str| self.missing.iter().any(|(prefix, _)| *prefix == folder);
+        self.folders.iter().filter(move |(prefix, _)| !lost(prefix))
+    }
+
+    /// Whether the file `name` is here with its text.
+    pub(super) fn holds(&self, name: &str) -> bool {
+        self.texts.contains_key(name)
     }
 
     /// The text of each file: the recorded one for a file that could not be read.
@@ -39,7 +74,10 @@ impl LocalFiles {
                 .missing
                 .iter()
                 .any(|(prefix, _)| name.starts_with(prefix));
-            if missing || self.unread(name).is_some() {
+            if (missing && !self.holds(name))
+                || self.unread(name).is_some()
+                || self.displaced.contains_key(name)
+            {
                 files.insert(name.clone(), text.clone());
             }
         }
@@ -57,18 +95,61 @@ impl App {
         ]
     }
 
+    /// Where the synced file `name` is on this machine, when it has the folder.
+    pub(super) fn synced_path(&self, name: &str) -> Option<PathBuf> {
+        self.synced_folders()
+            .into_iter()
+            .find_map(|(prefix, dir)| Some(dir?.join(name.strip_prefix(prefix)?)))
+    }
+
     /// Writes the synced file `name`, or removes it without a `text`. A machine without
-    /// its folder keeps neither.
-    pub(super) fn put_synced_file(&self, name: &str, text: Option<&str>) -> Result<(), SyncError> {
-        for (prefix, dir) in self.synced_folders() {
-            if let (Some(stem), Some(dir)) = (name.strip_prefix(prefix), dir) {
-                let file = dir.join(stem);
-                return match text {
-                    Some(text) => write_atomic(&file, text.as_bytes()),
-                    None => remove_file(&file),
-                };
-            }
+    /// its folder keeps neither. A file whose name differs only in upper and lower case is
+    /// another one and stays: then nothing is written, and the path is returned.
+    pub(super) fn put_synced_file(
+        &self,
+        name: &str,
+        text: Option<&str>,
+    ) -> Result<Option<PathBuf>, SyncError> {
+        let Some(file) = self.synced_path(name) else {
+            return Ok(None);
+        };
+        if is_there(&file) && !is_listed(&file).map_err(file_error(&file))? {
+            return Ok(text.map(|_| file));
         }
+        match text {
+            Some(text) => write_atomic(&file, text.as_bytes())?,
+            None => remove_file(&file)?,
+        }
+        Ok(None)
+    }
+
+    /// Whether the synced file `name` still is what `here` read: nobody saved it since then.
+    pub(super) fn is_as_read(&self, name: &str, here: &LocalFiles) -> bool {
+        let Some(file) = self.synced_path(name) else {
+            return true;
+        };
+        match here.text(name) {
+            Some(text) => read_text(&file, FILE_CAP).is_ok_and(|now| now == text),
+            None => !is_there(&file) || is_listed(&file).is_ok_and(|listed| !listed),
+        }
+    }
+
+    /// Writes the synced file `name` and records it in `base`, also when it has no place here.
+    pub(super) fn keep_file(
+        &self,
+        base: &mut Base,
+        name: String,
+        text: String,
+    ) -> Result<(), SyncError> {
+        if self.put_synced_file(&name, Some(&text))?.is_some() {
+            base.displaced.insert(name.clone());
+        } else {
+            base.displaced.remove(&name);
+        }
+        if base.files.get(&name) != Some(&text) {
+            base.remember_text(&name);
+        }
+        base.files.insert(name, text);
         Ok(())
     }
 
@@ -78,13 +159,20 @@ impl App {
         Ok(encode_shared(&keys)?)
     }
 
-    /// The Shared keys and synced files of this machine, as snapshot files.
-    pub(super) fn local_sync_files(&self) -> Result<LocalFiles, SyncError> {
+    /// The Shared keys and synced files of this machine, as snapshot files. `base` is what it
+    /// recorded: the settings of a lost file are the recorded ones until they come back, and a
+    /// folder that holds none of its files, of two or more, was lost, also when only one of them
+    /// has a place here. So was one that another folder without some of its files replaced. It
+    /// stays lost until all of them are back.
+    pub(super) fn local_sync_files(&self, base: &Base) -> Result<LocalFiles, SyncError> {
+        let recorded = base.files.get(SHARED_FILE).filter(|_| base.lost);
+        let shared = recorded.map_or_else(|| self.shared_text(), |text| Ok(text.clone()))?;
         let mut files = LocalFiles {
-            texts: BTreeMap::from([(SHARED_FILE.to_owned(), self.shared_text()?)]),
+            texts: BTreeMap::from([(SHARED_FILE.to_owned(), shared)]),
             ..LocalFiles::default()
         };
         for (prefix, dir) in self.synced_folders() {
+            let recorded = || base.files.keys().filter(|name| name.starts_with(prefix));
             let Some(dir) = dir else {
                 files.unread.insert(prefix.to_owned(), prefix.into());
                 continue;
@@ -93,7 +181,9 @@ impl App {
             let entries = match listed {
                 Ok(entries) => entries,
                 Err(error) if is_gone(&dir, &error) => {
-                    files.missing.push((prefix, dir));
+                    if base.restoring.contains(prefix) || recorded().next().is_some() {
+                        files.missing.push((prefix, dir));
+                    }
                     continue;
                 }
                 Err(_) => {
@@ -101,6 +191,9 @@ impl App {
                     continue;
                 }
             };
+            if let Some(identity) = directory_identity(&dir) {
+                files.folders.insert(prefix.to_owned(), identity);
+            }
             for entry in entries {
                 let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
                 let Some(cap) = cap_of(&name) else { continue };
@@ -111,30 +204,125 @@ impl App {
                     Err(_) => drop(files.unread.insert(name, entry.path())),
                 }
             }
+            // A file whose name got other letter case is still there under the recorded name,
+            // unless the new name is synced too: then it was renamed.
+            let listed: Vec<String> = files.texts.keys().map(|name| name.to_lowercase()).collect();
+            for name in recorded() {
+                let path = dir.join(&name[prefix.len()..]);
+                if !base.displaced.contains(name)
+                    && !listed.contains(&name.to_lowercase())
+                    && files.unread(name).is_none()
+                    && let Some(cap) = cap_of(name)
+                    && let Ok(text) = read_text(&path, cap)
+                {
+                    files.texts.insert(name.clone(), text);
+                }
+            }
+            let placed: Vec<_> = recorded()
+                .filter(|name| !base.displaced.contains(*name))
+                .map(|name| dir.join(&name[prefix.len()..]))
+                .collect();
+            if base.restoring.contains(prefix)
+                || files.is_replaced(prefix, base) && !placed.iter().all(|path| is_there(path))
+                || recorded().count() > 1
+                    && !placed.is_empty()
+                    && !placed.iter().any(|path| is_there(path))
+            {
+                files.missing.push((prefix, dir));
+            }
+        }
+        for name in &base.displaced {
+            let Some(path) = self.synced_path(name) else {
+                continue;
+            };
+            // Another file took the name with its own text: the user never saw this one.
+            if files.holds(name) && files.texts.get(name) != base.files.get(name) {
+                files.texts.remove(name);
+                files.unread.insert(name.clone(), path.clone());
+            }
+            if !files.holds(name) {
+                files.displaced.insert(name.clone(), path);
+            }
         }
         Ok(files)
     }
 
+    /// Records the files that the user removed or renamed in Tessera, so that a folder without
+    /// them is not a lost one.
+    pub(in crate::wiring) fn record_removed_files(&self) {
+        let Some(link) = &self.sync.link else { return };
+        let mut base = link.base();
+        // The next poll records them under the new id.
+        if base.files.is_empty() || link.shares_its_id(&base) {
+            return;
+        }
+        let recorded = self.local_sync_files(&base).and_then(|local| {
+            let unsure = base.unsure.clone();
+            base.commit(&link.machine, &local, self.store.path(), self.store.saved())?;
+            // Tessera itself removed this session.
+            base.unsure
+                .retain(|name| unsure.contains(name) || !name.starts_with(SESSIONS));
+            link.save_base(&base)
+        });
+        if let Err(error) = recorded {
+            tracing::warn!(%error, "a removed file was not recorded for sync");
+        }
+    }
+
     /// Brings back from the record what was lost as a whole: the settings of a configuration
-    /// file that was missing, and the files of a synced folder that does not exist. A setting
-    /// changed since then stays. Returns the first thing brought back.
-    pub(super) fn restore_lost(&mut self) -> Result<Option<PathBuf>, SyncError> {
+    /// file that was missing, and the files of a synced folder. A setting changed since then
+    /// stays. A file whose name is free again gets its place. The record keeps what came back,
+    /// for the notice.
+    pub(super) fn restore_lost(&mut self) -> Result<(), SyncError> {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.recorded();
-        let mut restored = None;
-        for (prefix, dir) in self.local_sync_files()?.missing {
-            for (name, text) in base
-                .files
-                .iter()
-                .filter(|(name, _)| name.starts_with(prefix))
+        let mut restored = BTreeSet::new();
+        let local = self.local_sync_files(&base)?;
+        let missing = &local.missing;
+        if !missing.is_empty() {
+            // Recorded first: a restore that stops halfway leaves a folder with some of its files,
+            // which looks as if the user removed the others.
+            base.restoring
+                .extend(missing.iter().map(|(prefix, _)| (*prefix).to_owned()));
+            link.save_base(&base)?;
+        }
+        let before = base.displaced.clone();
+        for (name, text) in base.files.clone() {
+            let lost = missing.iter().find(|(prefix, _)| name.starts_with(prefix));
+            if let Some((_, dir)) = lost {
+                if local.holds(&name)
+                    || local.unread(&name).is_some()
+                    || !self.is_as_read(&name, &local)
+                {
+                    continue;
+                }
+                self.keep_file(&mut base, name, text)?;
+                restored.insert(dir.display().to_string());
+            } else if before.contains(&name)
+                && let Some(path) = self.synced_path(&name).filter(|path| !is_there(path))
             {
-                self.put_synced_file(name, Some(text))?;
-                restored = Some(dir.clone());
+                self.keep_file(&mut base, name, text)?;
+                restored.insert(path.display().to_string());
             }
         }
+        if base.displaced != before || !missing.is_empty() {
+            base.restoring
+                .retain(|folder| !missing.iter().any(|(prefix, _)| prefix == folder));
+            self.sync
+                .link
+                .as_ref()
+                .ok_or(SyncError::Off)?
+                .save_base(&base)?;
+        }
         if base.lost {
+            self.flush_scheduled_save(true);
             let path = self.store.path().to_path_buf();
             let defaults = shared_keys(&path, &AppConfig::default())?;
+            // A shortcut or modifier group that the user chose since the loss wrote all the others
+            // into the file, with their built-in keys. Those are no choice.
+            let mut with_shortcuts = AppConfig::default();
+            with_shortcuts.set_bindings(&Bindings::default())?;
+            let with_shortcuts = shared_keys(&path, &with_shortcuts)?;
             let now = shared_keys(&path, self.store.saved())?;
             let mut known = base
                 .files
@@ -142,14 +330,22 @@ impl App {
                 .map_or_else(|| Ok(BTreeMap::new()), |text| decode_shared(text, &path))?;
             let back: BTreeMap<_, _> = known
                 .iter()
-                .filter(|(key, value)| {
-                    now.get(*key) == defaults.get(*key) && now.get(*key) != Some(value)
+                .filter_map(|(key, value)| {
+                    let now = now.get(key);
+                    let built_in = now == defaults.get(key) || now == with_shortcuts.get(key);
+                    let value = if built_in {
+                        value.clone()
+                    } else {
+                        with_recorded(key, now?, value)?
+                    };
+                    (now != Some(&value)).then(|| (key.clone(), Some(value)))
                 })
-                .map(|(key, value)| (key.clone(), Some(value.clone())))
                 .collect();
             if !back.is_empty() {
                 self.store.import_shared(&back)?;
-                restored = Some(path);
+            }
+            if !self.store.file_is_missing() {
+                restored.insert(path.display().to_string());
             }
             // A key without a record was pinned in the lost file: its built-in value is no edit.
             for (key, value) in defaults {
@@ -161,27 +357,128 @@ impl App {
             let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
             link.save_base(&base)?;
         }
-        if restored.is_some() {
+        // A first start writes the file too, but then nothing was synced before.
+        if self.store.take_brought_back() && base.files.contains_key(SHARED_FILE) {
+            restored.insert(self.store.path().display().to_string());
+        }
+        if !restored.is_empty() {
+            base.restored.extend(restored);
+            let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
+            link.save_base(&base)?;
             self.reload_config()?;
         }
-        Ok(restored)
+        Ok(())
     }
 }
 
-/// Whether `error` says that nothing is at `path`. A link to a disk that is not there is there.
+/// The entries of `now` and the recorded ones that it lacks, for a setting that is a collection:
+/// nobody removed those. Any other map or list, such as the keys of a shortcut, is one value that
+/// the user chose as a whole.
+fn with_recorded(key: &str, now: &RawValue, recorded: &RawValue) -> Option<RawValue> {
+    match (key, now, recorded) {
+        (PRESETS_KEY, RawValue::Mapping(now), RawValue::Mapping(recorded)) => {
+            let mut all = recorded.clone();
+            all.extend(now.clone());
+            Some(RawValue::Mapping(all))
+        }
+        ("floating" | PROFILES_KEY, RawValue::Sequence(now), RawValue::Sequence(recorded)) => {
+            let is_here = |old: &RawValue| {
+                now.iter().any(|new| {
+                    new == old || entry_name(new).is_some() && entry_name(new) == entry_name(old)
+                })
+            };
+            let older = recorded.iter().filter(|old| !is_here(old));
+            Some(RawValue::Sequence(
+                now.iter().chain(older).cloned().collect(),
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// The name of a profile; a floating rule has none.
+fn entry_name(entry: &RawValue) -> Option<&RawValue> {
+    match entry {
+        RawValue::Mapping(fields) => fields.get("name"),
+        _ => None,
+    }
+}
+
+/// Whether something is at `path`. A link to a disk that is not there is there.
+fn is_there(path: &Path) -> bool {
+    let found = path.symlink_metadata();
+    !found.is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// Whether `error` says that nothing is at `path`.
 fn is_gone(path: &Path, error: &std::io::Error) -> bool {
-    error.kind() == std::io::ErrorKind::NotFound && path.symlink_metadata().is_err()
+    error.kind() == std::io::ErrorKind::NotFound && !is_there(path)
 }
 
 /// The text of `file`; one over `cap` bytes or that is not UTF-8 is an error.
 fn read_text(file: &Path, cap: u64) -> std::io::Result<String> {
     use std::io::Read;
     let mut text = String::new();
-    let read = std::fs::File::open(file)?
+    // A link in the user's own folder is followed; a pipe has no end.
+    let read = open_regular_file(&file.canonicalize()?)?
         .take(cap + 1)
         .read_to_string(&mut text)?;
     if read as u64 > cap {
         return Err(std::io::ErrorKind::FileTooLarge.into());
     }
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use tessera_app_test_support::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn recorded_entries_stay_beside_the_ones_added_since_the_loss() {
+        let list = |entries: &[&str]| {
+            RawValue::Sequence(
+                entries
+                    .iter()
+                    .map(|e| RawValue::String((*e).into()))
+                    .collect(),
+            )
+        };
+        let map = |entries: &[(&str, &str)]| {
+            let entries = entries.iter();
+            let entries = entries.map(|(k, v)| ((*k).to_owned(), RawValue::String((*v).into())));
+            RawValue::Mapping(entries.collect())
+        };
+        assert_eq!(
+            with_recorded("floating", &list(&["new", "both"]), &list(&["old", "both"])),
+            Some(list(&["new", "both", "old"]))
+        );
+        assert_eq!(
+            with_recorded(
+                PRESETS_KEY,
+                &map(&[("new", "1"), ("both", "now")]),
+                &map(&[("old", "2"), ("both", "then")])
+            ),
+            Some(map(&[("new", "1"), ("old", "2"), ("both", "now")]))
+        );
+        let evening = |gap| map(&[("name", "evening"), ("gap", gap)]);
+        let work = map(&[("name", "work")]);
+        assert_eq!(
+            with_recorded(
+                PROFILES_KEY,
+                &RawValue::Sequence(vec![evening("22")]),
+                &RawValue::Sequence(vec![evening("15"), work.clone()])
+            ),
+            Some(RawValue::Sequence(vec![evening("22"), work]))
+        );
+        for one_value in ["mod1", "mod3", "layouts"] {
+            assert_eq!(with_recorded(one_value, &list(&["a"]), &list(&["b"])), None);
+        }
+        let shortcut = map(&[("mod", "mod1"), ("key", "y")]);
+        assert_eq!(
+            with_recorded("focus-ccw", &map(&[("key", "u")]), &shortcut),
+            None
+        );
+    }
 }
