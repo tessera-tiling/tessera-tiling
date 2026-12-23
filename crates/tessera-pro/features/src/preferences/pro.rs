@@ -357,7 +357,7 @@ fn features(page: &NodeId, access: &FeatureAccess) -> TreeNode {
                 [],
             )
             .with_described_by([detail_id]);
-            node.layout.gap = Some(Spacing::Related);
+            node.layout.gap = Some(Spacing::IconTileGap);
             // The glyph leads the row (`.row.pro-feature`), before its copy.
             node.children.insert(
                 0,

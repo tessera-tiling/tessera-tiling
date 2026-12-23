@@ -56,7 +56,7 @@ impl DesignValues {
             Spacing::Head => 18,
             Spacing::Row => 16,
             Spacing::ControlPadV | Spacing::PanelInset | Spacing::RowCompact => 10,
-            Spacing::ControlPadH => 12,
+            Spacing::ControlPadH | Spacing::IconTileGap => 12,
             Spacing::TextInset => 9,
             Spacing::Float | Spacing::BelowPagePicture | Spacing::FilterRow => 14,
             Spacing::NavBand => 4,
