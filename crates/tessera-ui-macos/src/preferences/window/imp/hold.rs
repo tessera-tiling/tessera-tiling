@@ -6,6 +6,7 @@ thread_local! {
     static HELD: RefCell<Option<NodeId>> = const { RefCell::new(None) };
 }
 
+/// Does nothing while the window changes its content, which can move the focus too.
 pub(crate) fn follow_undo(window: &NSWindow) {
     let Some(app) = APP.with_borrow(|app| app.clone()) else {
         return;
@@ -30,12 +31,13 @@ pub(crate) fn follow_undo(window: &NSWindow) {
         HELD.with_borrow_mut(|id| *id = None);
         return;
     };
-    let Some(view) = PREFS.with_borrow(|prefs| {
+    let Some(view) = PREFS.with(|prefs| {
+        let prefs = prefs.try_borrow().ok()?;
         let prefs = prefs.as_ref()?;
-        prefs
-            .toast
-            .action(&node.id)
-            .or_else(|| prefs.mounted.borrow().as_ref()?.view.view(&node.id))
+        prefs.toast.action(&node.id).or_else(|| {
+            let mounted = prefs.mounted.try_borrow().ok()?;
+            mounted.as_ref()?.view.view(&node.id)
+        })
     }) else {
         return;
     };
