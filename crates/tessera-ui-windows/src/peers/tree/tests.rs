@@ -452,3 +452,17 @@ fn a_key_cap_takes_the_drawn_key_cap_padding_radius_and_bottom_border() {
         )
     );
 }
+
+#[test]
+fn sheet_focus_is_scoped_to_the_open_tree() {
+    let root = NodeId::root(Surface::Preferences);
+    let card = root.child("clients").keyed("client", "selected");
+    let close = root.child("close");
+    let sheet = TreeNode::new(root.clone(), NodeKind::Group)
+        .with_child(TreeNode::new(card.clone(), NodeKind::Radio))
+        .with_child(TreeNode::new(close.clone(), NodeKind::Button));
+    for target in [card, close] {
+        assert_eq!(focus_in_tree(&sheet, Some(&target)), Some(target.clone()));
+    }
+    assert_eq!(focus_in_tree(&sheet, Some(&root.child("undo"))), None);
+}
