@@ -56,6 +56,7 @@ Rectangle {
                 model: message.band?.lines ?? []
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     required property var modelData
                     required property int index
                     readonly property string nodeId: modelData[0]

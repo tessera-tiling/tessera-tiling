@@ -148,7 +148,10 @@ impl PendingOps {
                     let _ = reply.send(Response::Json(json));
                 }
                 tessera_control::LocalRequest::RunAction(action_id) => {
-                    let json = match session.execute_action(&action_id) {
+                    let json = match session
+                        .execute_action(&action_id)
+                        .inspect_err(|error| session.notify_room_error(error))
+                    {
                         Ok(()) => serde_json::json!({
                             "ok": true,
                             "action": action_id,
@@ -204,7 +207,10 @@ impl PendingOps {
                     let _ = reply.send(Response::Json(json));
                 }
                 tessera_control::LocalRequest::ApplyLayoutSuggestion(output) => {
-                    let json = match session.accept_layout_suggestion(&output) {
+                    let json = match session
+                        .accept_layout_suggestion(&output)
+                        .inspect_err(|error| session.notify_room_error(error))
+                    {
                         Ok(true) => serde_json::json!({ "ok": true }),
                         Ok(false) => serde_json::json!({
                             "ok": false,
@@ -248,7 +254,7 @@ impl PendingOps {
                     let done = session_name(&name).and_then(|name| {
                         let dir = session.sessions_dir()?.to_path_buf();
                         let launcher = session.session_launcher();
-                        session.restore_window_session(&dir, &name, launcher.as_ref(), launch)
+                        session.restore_window_session(&dir, &name, launcher, launch)
                     });
                     let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
                 }
@@ -257,7 +263,8 @@ impl PendingOps {
                 }
                 tessera_control::LocalRequest::DeleteSession { name, force } => {
                     let done = session_name(&name).and_then(|name| {
-                        session.delete_window_session(session.sessions_dir()?, &name, force)
+                        let dir = session.sessions_dir()?.to_path_buf();
+                        session.delete_window_session(&dir, &name, force)
                     });
                     let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
                 }
@@ -265,7 +272,8 @@ impl PendingOps {
                     let done = session_name(&from)
                         .and_then(|from| Ok((from, session_name(&to)?)))
                         .and_then(|(from, to)| {
-                            session.rename_window_session(session.sessions_dir()?, &from, &to)
+                            let dir = session.sessions_dir()?.to_path_buf();
+                            session.rename_window_session(&dir, &from, &to)
                         });
                     let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
                 }

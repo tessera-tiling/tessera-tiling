@@ -62,6 +62,13 @@ pub(super) const BINDINGS: &[ConfigKey] = &[
         doc: "Named workspace layout presets storing layout, ratio, main pane count, splits, and weights.",
     },
     ConfigKey {
+        key: "session-shortcuts",
+        kind: KeyKind::Layout,
+        value: ValueType::Map,
+        default: None,
+        doc: "Local shortcuts keyed by saved window session name.",
+    },
+    ConfigKey {
         key: "sync-local-keys",
         kind: KeyKind::Layout,
         value: ValueType::List,

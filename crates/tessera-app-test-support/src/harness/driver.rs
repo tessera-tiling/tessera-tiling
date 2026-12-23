@@ -42,6 +42,10 @@ impl Driver {
 }
 
 impl SessionDriver for Driver {
+    fn reports_mouse_resize(&self) -> bool {
+        true
+    }
+
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
         if *self.0.faults.no_inventory.lock().unwrap() {
             return Err(BackendError::NoInventory);

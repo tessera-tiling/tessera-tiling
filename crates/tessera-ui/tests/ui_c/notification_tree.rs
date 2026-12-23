@@ -45,7 +45,7 @@ fn a_tree_that_is_no_notification_has_no_text_to_post() {
 #[test]
 fn notice_buttons_are_ordered_and_only_the_first_is_on_the_card() {
     use tessera_ui::{
-        hud::{Hud, HudNotice, NoticeAction, texts},
+        hud::{Hud, HudNotice, NoticeAction},
         toolkit::{
             component::TextRef,
             tray::{notification_actions, notification_of},
@@ -81,10 +81,11 @@ fn notice_buttons_are_ordered_and_only_the_first_is_on_the_card() {
             ][..count]
         );
         let card = Hud::tree(&notice);
-        assert_eq!(card.root().action, (count > 0).then_some(OpenPreferences));
         assert_eq!(
-            texts(&card, &en).last().unwrap().1,
-            if count == 0 { "Done" } else { "Open" }
+            card.nodes()
+                .filter_map(|node| node.action.clone())
+                .collect::<Vec<_>>(),
+            [OpenPreferences, CopyReport][..count]
         );
         if count == 0 {
             assert_eq!(tree.root().children.len(), 1);

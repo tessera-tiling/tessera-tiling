@@ -103,7 +103,7 @@ mod capture {
 
     #[test]
     fn capture_keeps_tiled_windows_in_output_and_layout_order_then_untiled_ones_with_their_state() {
-        let saved = SavedSession::capture(&desktop(), name("work"), 1_700_000_000, true);
+        let saved = SavedSession::capture(&desktop(), name("work"), 1_700_000_000, true, None);
         let unknown_frame = SlotPlacement::Floating { frame: None };
         let mut sticky = entry("Clock", "output-1", None, unknown_frame);
         sticky.state.sticky = true;
@@ -155,7 +155,7 @@ mod capture {
         let window = session.windows.get_mut(&WindowId::new(8)).unwrap();
         window.observed.maximized = Observed::Unknown(Unobserved::Unread);
         window.observed.fullscreen = Observed::Unknown(Unobserved::Unsupported);
-        let saved = SavedSession::capture(&session, name("work"), 0, false);
+        let saved = SavedSession::capture(&session, name("work"), 0, false, None);
         let thunar = saved
             .entries
             .iter()
@@ -173,8 +173,21 @@ mod capture {
     }
 
     #[test]
+    fn working_set_capture_uses_only_the_choice() {
+        let saved = SavedSession::capture(
+            &desktop(),
+            name("desk"),
+            0,
+            false,
+            Some(&[WindowId::new(2), WindowId::new(3)]),
+        );
+        assert_eq!(saved.entries.len(), 1);
+        assert_eq!(saved.entries[0].app.value, "firefox");
+    }
+
+    #[test]
     fn capture_without_workspace_moves_stores_no_workspace() {
-        let saved = SavedSession::capture(&desktop(), name("work"), 0, false);
+        let saved = SavedSession::capture(&desktop(), name("work"), 0, false, None);
         assert_eq!(saved.entries.len(), 5);
         assert!(saved.entries.iter().all(|entry| entry.workspace.is_none()));
     }
@@ -183,7 +196,7 @@ mod capture {
     fn capture_records_the_field_the_backend_fills() {
         let mut session = desktop();
         session.class_field = IdentityField::BundleId;
-        let saved = SavedSession::capture(&session, name("work"), 0, false);
+        let saved = SavedSession::capture(&session, name("work"), 0, false, None);
         assert!(
             saved
                 .entries
@@ -194,7 +207,7 @@ mod capture {
 
     #[test]
     fn the_saved_file_carries_no_title_pid_or_command_and_reads_back() {
-        let saved = SavedSession::capture(&desktop(), name("work"), 7, true);
+        let saved = SavedSession::capture(&desktop(), name("work"), 7, true, None);
         let json = serde_json::to_string(&saved).unwrap();
         for forbidden in ["title", "pid", "command", "exec", "path"] {
             assert!(!json.contains(forbidden), "{forbidden} in {json}");
@@ -656,6 +669,27 @@ mod run {
 
     fn secs(seconds: u64) -> Duration {
         Duration::from_secs(seconds)
+    }
+
+    #[test]
+    fn working_set_cancel_keeps_results_and_counts_only_placements() {
+        let mut run = RestoreRun::new(vec![entry("A"), entry("B"), entry("C")]);
+        run.claim(&[open(1, "A"), open(2, "B")]);
+        assert_eq!(run.progress(), (0, 3, Some((0, true))));
+        run.confirm(0, RestoreOutcome::AlreadyPlaced);
+        run.confirm(1, RestoreOutcome::OutputMissing { fallback: None });
+        assert_eq!(run.progress(), (1, 3, Some((2, false))));
+        run.cancel(RestoreOutcome::Canceled);
+        assert_eq!(
+            run.report().unwrap().outcomes,
+            [
+                RestoreOutcome::AlreadyPlaced,
+                RestoreOutcome::OutputMissing { fallback: None },
+                RestoreOutcome::Canceled
+            ]
+        );
+        assert!(run.claim(&[open(3, "C")]).is_empty());
+        assert!(run.placing().is_empty());
     }
 
     #[test]

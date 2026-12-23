@@ -230,6 +230,15 @@ fn hud_of_the_shell(timeout: Duration) -> (crate::IcedRuntime, Box<dyn tessera_u
 /// The shared check of the press on a notice card, with the message its window sends.
 #[test]
 fn notice_press() {
+    check_notice_press(false);
+}
+
+#[test]
+fn screen_reader_press_closes_the_card() {
+    check_notice_press(true);
+}
+
+fn check_notice_press(screen_reader: bool) {
     let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
     let state = std::cell::RefCell::new(State::default());
     let shared = &runtime.shared;
@@ -238,20 +247,70 @@ fn notice_press() {
         || {
             let _ = update(&mut state.borrow_mut(), Message::Tick, shared);
         },
-        || {
-            let (window, press) = {
+        |label| {
+            if screen_reader {
+                {
+                    let state = state.borrow();
+                    let slot = state.slots.values().next().expect("card");
+                    let tree = slot.view.accessibility();
+                    let target = tree
+                        .nodes
+                        .iter()
+                        .find(|(_, node)| {
+                            node.role() == accesskit::Role::Button && node.label() == Some(label)
+                        })
+                        .expect("named button")
+                        .0;
+                    shared.send_action(
+                        slot.window.unwrap(),
+                        accesskit::ActionRequest {
+                            action: accesskit::Action::Click,
+                            target_tree: accesskit::TreeId::ROOT,
+                            target_node: target,
+                            data: None,
+                        },
+                    );
+                }
+                return;
+            }
+            let (window, press, index) = {
                 let state = state.borrow();
                 let slot = state.slots.values().next().expect("the card has a slot");
-                (slot.window.expect("a window"), slot.view.press.clone())
+                (
+                    slot.window.expect("a window"),
+                    slot.view.press.clone(),
+                    slot.view
+                        .labels
+                        .iter()
+                        .position(|text| text == label)
+                        .expect("button"),
+                )
             };
             let _ = update(
                 &mut state.borrow_mut(),
-                Message::Press(window, press),
+                Message::Press(window, press, index),
                 shared,
             );
         },
         || !state.borrow().windows.is_empty(),
     );
+}
+
+#[test]
+fn a_persistent_card_clears_the_previous_deadline() {
+    use tessera_ui::hud::{Hud, HudNotice};
+    let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
+    hud.show(&Hud::tree(&HudNotice::from("Work".to_owned())));
+    let mut state = State::default();
+    for queued in runtime.shared.take_queue() {
+        if let Queued::Cmd(command) = queued {
+            let _ = apply(&mut state, command);
+        }
+    }
+    let (&id, slot) = state.slots.iter().next().unwrap();
+    assert!(slot.deadline.is_some());
+    let _ = apply(&mut state, HudCommand::SetTimeout(id, Duration::MAX));
+    assert!(state.slots[&id].deadline.is_none());
 }
 
 /// The root places the card and gives its time before it shows it, so both reach a card whose

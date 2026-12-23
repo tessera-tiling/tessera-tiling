@@ -151,6 +151,13 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
     let secondary = GnomeHig.color(Color::SecondaryText);
     let text = GnomeHig.color(Color::Text);
     let mut css = String::new();
+    let tile = drawn.icon_tile();
+    css += &format!(
+        ".tessera-icon-tile {{ border-radius: {}px; background-color: {}; color: {}; }}\n",
+        tile.radius,
+        GnomeHig::spec_theme_css(tile.fill),
+        GnomeHig::spec_theme_css(tile.ink)
+    );
     css += &shape("tessera-pill-muted", &drawn.areas.tag, false);
     css += &shape("tessera-pill-brand", &drawn.areas.tag, false);
     css += &shape("tessera-pill-here", &drawn.areas.here, false);
@@ -209,13 +216,7 @@ impl Style {
         let provider = gtk4::CssProvider::new();
         let display = gtk4::gdk::Display::default();
         if let Some(display) = &display {
-            let fallback = gtk4::CssProvider::new();
-            fallback.load_from_string(&crate::preferences::style::fallback_theme_colors());
-            gtk4::style_context_add_provider_for_display(
-                display,
-                &fallback,
-                gtk4::STYLE_PROVIDER_PRIORITY_FALLBACK,
-            );
+            crate::preferences::style::install_fallback(display);
             gtk4::style_context_add_provider_for_display(
                 display,
                 &provider,

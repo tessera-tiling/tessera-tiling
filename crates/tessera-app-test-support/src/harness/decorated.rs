@@ -275,6 +275,10 @@ impl SessionDriver for Decorated {
         self.inner.native_drag_tiling()
     }
 
+    fn reports_mouse_resize(&self) -> bool {
+        self.inner.reports_mouse_resize()
+    }
+
     #[cfg(unix)]
     fn wake_fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
         self.inner.wake_fd()
@@ -360,7 +364,7 @@ impl SessionDriver for Decorated {
 /// * `tick`: the wrapped driver's own `tick()` and `tick_fresh()`; leave it out when the wrapper
 ///   overrides `snapshot`, so the trait default reads through that override;
 /// * `observation`: `events`, `builtin_output`, `output_handle`,
-///   `screen_space`, `held_windows`, `native_drag_tiling`, `wake_fd` and `next_deadline`.
+///   `screen_space`, `held_windows`, `native_drag_tiling`, `reports_mouse_resize`, `wake_fd` and `next_deadline`.
 ///
 /// `wrapped` stays with the caller: a decorator may refuse to hand out the
 /// wrapped driver's facets.
@@ -432,6 +436,10 @@ macro_rules! forward_session {
 
         fn native_drag_tiling(&self) -> bool {
             self.$inner.native_drag_tiling()
+        }
+
+        fn reports_mouse_resize(&self) -> bool {
+            self.$inner.reports_mouse_resize()
         }
 
         #[cfg(unix)]

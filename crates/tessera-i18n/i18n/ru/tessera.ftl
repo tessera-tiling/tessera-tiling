@@ -1925,6 +1925,7 @@ error-session-corrupt = файл сеанса { $path } не читается, �
 error-session-version = файл сеанса { $path } сохранён более новой версией Tessera
 error-session-too-large = файл сеанса { $path } слишком велик для чтения
 error-session-busy = сейчас восстанавливается другой сеанс; дождитесь его завершения
+error-session-selection = Выберите хотя бы одно окно.
 error-session-name = имя сеанса состоит из строчных латинских букв, цифр и дефисов, не длиннее 64 символов
 error-session-write = не удалось сохранить файл сеанса { $path }; предыдущий файл сохранён
 error-session-partial = сеанс { $name } восстановлен лишь частично
@@ -1962,6 +1963,26 @@ hud-windows-empty = Нет окон для возврата. Раскладка 
 hud-windows-unavailable = Tessera не удалось прочитать список окон и вернуть их на место. Раскладка отключена. Повторите попытку чуть позже.
 ui-arrange-again = Расположить снова
 hud-arrange-tray = В трее выберите «{ $entry }».
+
+ui-working-progress = { $name } — на месте { $placed } из { $total }
+ui-working-moving = Перемещение { $app }
+ui-working-opening = Запуск { $app }
+ui-working-checking = Проверка окон
+ui-working-cancel = Отменить
+ui-working-done = Все окна на месте.
+ui-working-stopped = Отменено. Перемещённые окна остаются на месте.
+ui-working-monitor = Монитор отключён. Используется основной.
+ui-working-closed = Закрыто, запуск отключён.
+ui-working-missing = Приложение не установлено.
+ui-working-timeout = Окно не появилось вовремя.
+ui-working-workspace = Рабочий стол недоступен.
+ui-working-failed = Не удалось открыть или переместить окно.
+ui-working-canceled = Отменено до этого окна.
+ui-working-retry = Повторить
+ui-working-license = Нужна Tessera Pro. Окна не изменены. Сеанс сохранён.
+ui-working-close = Закрыть
+
+
 
 ui-section-application-updates = Обновления
 ui-label-notify-new-version = Сообщать о новых версиях

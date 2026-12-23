@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The type, the fixed sizes and the theme roles every painted surface shares.
 
+use iced::widget::{button, container};
 use iced::{Color as Rgb, Theme};
-use tessera_ui::toolkit::drawn::{DrawnValues, TagValues};
+use tessera_ui::toolkit::drawn::{DrawnValues, IconTileValues, TagValues};
 use tessera_ui::toolkit::names::Color;
 
 /// The system sans-serif family every text of the provider uses. iced's bundled face ships
@@ -87,4 +88,47 @@ pub(crate) fn role(color: Color, dark: bool) -> Rgb {
 /// The iced theme of the surface: iced's own light or dark theme.
 pub(crate) fn theme(dark: bool) -> Theme {
     native(dark)
+}
+
+/// A navigation row: plain text, tinted while its section is open.
+pub(super) fn tab_style(
+    theme: &Theme,
+    status: button::Status,
+    open: bool,
+    dark: bool,
+) -> button::Style {
+    let mut style = button::text(theme, status);
+    if open {
+        style.background = Some(role(Color::Selection, dark).into());
+        style.text_color = role(Color::Text, dark);
+        style.border = container::bordered_box(theme).border.width(0);
+    }
+    style
+}
+
+pub(super) fn tile_style(tile: IconTileValues, dark: bool) -> container::Style {
+    let color = |spec: tessera_ui::toolkit::names::ColorSpec| {
+        let base = role(spec.role, dark);
+        let Some(mix) = spec.mix else {
+            return base;
+        };
+        let other = role(mix.with, dark);
+        let blend = |a: f32, b: f32| a + (b - a) * f32::from(mix.percent) / 100.0;
+        Rgb::from_rgb(
+            blend(base.r, other.r),
+            blend(base.g, other.g),
+            blend(base.b, other.b),
+        )
+    };
+    container::Style {
+        background: Some(color(tile.fill).into()),
+        text_color: Some(color(tile.ink)),
+        // The fallback renderer keeps the same outline as other grounds in both themes.
+        border: iced::Border {
+            color: role(Color::Outline, dark),
+            width: tile.edge as f32,
+            radius: (tile.radius as f32).into(),
+        },
+        ..Default::default()
+    }
 }

@@ -478,9 +478,62 @@ impl DrawnValues {
     }
 }
 
+/// The leading symbol of a row, drawn over its card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IconTileValues {
+    /// Side in logical pixels.
+    pub side: u32,
+    /// Control corner radius.
+    pub radius: u32,
+    /// Accent on the card.
+    pub fill: ColorSpec,
+    /// Accent text on a tinted ground.
+    pub ink: ColorSpec,
+    /// Outline for increased contrast.
+    pub edge: u32,
+}
+
+impl DrawnValues {
+    /// Geometry and colours of a leading icon tile.
+    pub const fn icon_tile(&self) -> IconTileValues {
+        IconTileValues {
+            side: super::design_values::DesignValues::ICON_TILE_SIDE,
+            radius: self.control_radius,
+            fill: ColorSpec::role(Color::Accent).mixed(Color::Card, 90),
+            ink: self.light.accent_soft_ink,
+            edge: self.card.border_width,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icon_tile_uses_the_control_radius_and_accent_on_card() {
+        use crate::toolkit::{design_values::DesignValues, names::Spacing};
+        assert_eq!(DesignValues::spacing(Spacing::IconTileGap), 12);
+        for design in [
+            Design::MacOs,
+            Design::Gnome,
+            Design::Windows,
+            Design::Kde,
+            Design::Xfce,
+        ] {
+            let drawn = DrawnValues::for_design(design);
+            let tile = drawn.icon_tile();
+            assert_eq!(tile.side, 32);
+            assert_eq!(tile.radius, drawn.control_radius);
+            assert_eq!(
+                tile.fill,
+                ColorSpec::role(Color::Accent).mixed(Color::Card, 90)
+            );
+            assert_eq!(tile.ink, drawn.light.accent_soft_ink);
+            assert_eq!(tile.ink, drawn.dark.accent_soft_ink);
+            assert!(tile.edge > 0);
+        }
+    }
 
     #[test]
     fn the_bar_of_the_selection_takes_the_box_its_values_name() {

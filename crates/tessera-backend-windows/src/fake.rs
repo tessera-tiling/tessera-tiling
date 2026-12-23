@@ -32,6 +32,8 @@ pub struct FakeWin32Client {
     pub desktop_read_failed: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub windows: std::sync::Arc<std::sync::Mutex<HashMap<Hwnd, Win32WindowRecord>>>,
     pub monitors: std::sync::Arc<std::sync::Mutex<Vec<MonitorInfoRecord>>>,
+    /// User32 remembers the previous placement separately from the current show state.
+    restore_maximized: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<Hwnd>>>,
     pub foreground: std::sync::Arc<std::sync::Mutex<Option<Hwnd>>>,
     pub hotkeys: std::sync::Arc<std::sync::Mutex<HashMap<i32, (u32, u32)>>>,
     /// Windows `is_hung` reports as not responding.
@@ -148,8 +150,17 @@ impl FakeWin32Client {
         {
             return Ok(());
         }
+        let mut saved = self.restore_maximized.lock().unwrap();
+        if minimized {
+            if win.is_maximized {
+                saved.insert(hwnd);
+            }
+            win.is_maximized = false;
+        } else {
+            let was_maximized = saved.remove(&hwnd);
+            win.is_maximized = maximized || (win.is_minimized && was_maximized);
+        }
         win.is_minimized = minimized;
-        win.is_maximized = maximized;
         Ok(())
     }
 }

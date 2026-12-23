@@ -9,7 +9,7 @@ use tessera_ui::preferences::window_code;
 impl App {
     /// Applies one core command, keeping its effects for the reconciler.
     pub(crate) fn apply(&mut self, command: Command) -> Result<(), AppError> {
-        self.apply_classified(command)
+        self.apply_classified(command, true)
             .map(|_| ())
             .map_err(EffectFailure::into_app_error)
     }
@@ -41,7 +41,8 @@ impl App {
     }
 
     /// Applies `commands` and then the custom layout `custom`, all of them or none: a failure
-    /// puts the session and its queued effects back.
+    /// puts the session and its queued effects back. The agent gets the refusal as its answer, so
+    /// a command refused for room shows the user no notice.
     pub(crate) fn apply_control_commands(
         &mut self,
         commands: Vec<Command>,
@@ -52,7 +53,11 @@ impl App {
         let queued = self.effects.clone();
         let result = commands
             .into_iter()
-            .try_for_each(|command| self.apply(command).map_err(|_| RejectCode::BackendFailed))
+            .try_for_each(|command| {
+                self.apply_classified(command, false)
+                    .map(|_| ())
+                    .map_err(|_| RejectCode::BackendFailed)
+            })
             .and_then(|()| match custom {
                 Some(key) => self
                     .choose_custom_layout(key)
@@ -62,12 +67,32 @@ impl App {
         if result.is_err() {
             self.state = before;
             self.effects = queued;
+        } else if before.policy.scope != self.state.policy.scope {
+            self.remember_scope();
         }
         result
     }
 
+    // A batch publishes its final scope only after every command succeeds.
+    fn remember_scope(&mut self) {
+        if let Some(key) = &self.current_topology_key
+            && !key.0.is_empty()
+        {
+            let profile = tessera_core::model::TopologyProfile::capture(
+                &self.state,
+                self.store.profile_base().window_margin_size,
+            );
+            self.topology_profiles.save(key.clone(), profile);
+            self.persist_topology_profiles();
+        }
+    }
+
     /// Returns whether the command rearranged windows within a layout.
-    fn apply_classified(&mut self, command: Command) -> Result<bool, EffectFailure> {
+    fn apply_classified(
+        &mut self,
+        command: Command,
+        remember_scope: bool,
+    ) -> Result<bool, EffectFailure> {
         if self.stopped() {
             if matches!(command, Command::Relaunch) {
                 self.process_requests.insert(ProcessRequest::Relaunch);
@@ -133,7 +158,7 @@ impl App {
         let restoring = is_restore(&command);
         let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
-        if let Err(CoreError::Layout(error)) = &ran
+        if let Err(refusal @ CoreError::Layout(error)) = &ran
             && error.is_refusal()
             && let Some(output) = retiled
                 .and_then(|window| self.state.window(window))
@@ -145,7 +170,7 @@ impl App {
                 })
                 .or(target)
         {
-            self.announce_windows_do_not_fit(output);
+            return Err(EffectFailure::Transient(self.room_error(output, refusal)));
         }
         let effects = ran.map_err(|error| {
             let app_error = AppError::command(&error);
@@ -195,6 +220,9 @@ impl App {
         let changed = effects.changed;
         if changed.policy {
             let policy = self.state.policy.clone();
+            if remember_scope && before.scope != policy.scope {
+                self.remember_scope();
+            }
             if before.arrangement != policy.arrangement {
                 self.restore_monitors_after(before.arrangement)
                     .map_err(EffectFailure::Transient)?;
@@ -332,8 +360,9 @@ impl App {
         let switched = command.clone();
         let queued = self.effects.len();
         let previous_focus = self.state.active_window();
-        let rearranged = self.apply_classified(command).inspect_err(|error| {
+        let rearranged = self.apply_classified(command, true).inspect_err(|error| {
             if let EffectFailure::Transient(reason) = error {
+                self.notify_room_error(reason);
                 let notice = match reason.message_id() {
                     tessera_i18n::ids::ERROR_APP_COMMAND_NO_TILED_WINDOW
                         if matches!(switched, Command::SwapCardinal(_))

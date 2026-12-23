@@ -164,3 +164,29 @@ fn paused_focus_skips_a_monitor_with_only_our_own_window() {
     own.observed.own_process = Observed::Known(true);
     focus(paused([own]), Key::Right, 1);
 }
+
+#[test]
+fn a_direction_starts_at_the_selected_monitor_when_its_windows_are_all_minimized() {
+    const C: OutputId = OutputId::new(9);
+    let press = |state: &mut Session, key| {
+        tessera_core::commands::apply_command(state, Command::FocusCardinal(key))
+            .unwrap()
+            .effects
+    };
+    for (key, id) in [(Key::Right, 3), (Key::Left, 1)] {
+        let mut minimized = at(2, B, 1100, 300);
+        minimized.observed.minimized = Observed::Known(true);
+        let mut state = paused([minimized, at(3, C, 2100, 300)]);
+        state.set_work_area(C, Rect::new(2000, 0, 1000, 800).unwrap());
+
+        assert_eq!(
+            press(&mut state, Key::Right),
+            [Effect::FocusOutput { output: B }]
+        );
+        assert_eq!(state.focused_output(), Some(B));
+
+        let window = WindowId::new(id);
+        assert_eq!(press(&mut state, key), [Effect::FocusWindow { window }]);
+        assert_ne!(state.focused_output(), Some(B));
+    }
+}

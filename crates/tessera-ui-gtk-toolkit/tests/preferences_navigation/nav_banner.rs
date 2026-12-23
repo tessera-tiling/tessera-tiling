@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The bands of the plain preferences window across a live theme change.
+
+use std::rc::Rc;
+
+use gtk4::prelude::*;
+use tessera_ui::toolkit::names::Color;
+use tessera_ui::wcag::AA_NORMAL_TEXT_RATIO;
+use tessera_ui_gtk_toolkit::preferences::style::scheme::{
+    COLOR_SCHEME, fallback_theme_colors, is_dark,
+};
+use tessera_ui_gtk_toolkit::preferences::{GtkLook, PlainLook};
+use tessera_ui_linux_test_support::gtk::badge_contrast::painted_badge_contrast;
+
+use crate::support::{self, OpenPreferences};
+
+fn themes(look: Rc<dyn GtkLook>, id: &str, mut check: impl FnMut(&gtk4::ApplicationWindow, bool)) {
+    support::light_theme_named("Greybird");
+    let open = OpenPreferences::builder(look).id(id).open();
+    let settings = gtk4::Settings::default().expect("GTK settings");
+    support::settle_layout();
+    // An Xfce session: no portal answers the colour scheme (1 is "no preference"). Set after the
+    // window settles, so a portal of the test session has already answered.
+    if let Some(property) = settings.find_property(COLOR_SCHEME) {
+        let value = gtk4::glib::EnumClass::with_type(property.value_type())
+            .and_then(|class| class.to_value(1))
+            .expect("enum value");
+        settings.set_property_from_value(COLOR_SCHEME, &value);
+    }
+    for dark in [false, true, false] {
+        settings.set_gtk_theme_name(Some(if dark { "Greybird-dark" } else { "Greybird" }));
+        support::settle_layout();
+        assert_eq!(is_dark(&open.window), dark, "{id}");
+        check(&open.window, dark);
+    }
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn banner_text_holds_aa_on_the_painted_fill() {
+    gtk4::test_synced(|| {
+        let _exclusive = support::exclusive();
+        let mut low = Vec::new();
+        let looks: [(&str, Rc<dyn GtkLook>); 2] = [
+            ("plain_banner", Rc::new(PlainLook)),
+            ("xfce_banner", Rc::new(PlainLook::xfce())),
+        ];
+        for (id, look) in looks {
+            themes(look, id, |window, dark| {
+                // Mirror banner_strip's boxes so that both the title and the lines below it
+                // get their real selectors, including the more specific nested label rule.
+                let bands = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                let mut labels = Vec::new();
+                for class in [
+                    "tessera-drawn-failure",
+                    "tessera-banner-warning",
+                    "tessera-banner-info",
+                    "tessera-banner-success",
+                ] {
+                    let band = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+                    band.add_css_class("tessera-banner");
+                    band.add_css_class(class);
+                    let body = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                    body.set_hexpand(true);
+                    let title = gtk4::Label::new(Some("Settings"));
+                    title.add_css_class("tessera-banner-title");
+                    body.append(&title);
+                    let lines = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                    let note = gtk4::Label::new(Some("Change not saved"));
+                    lines.append(&note);
+                    body.append(&lines);
+                    band.append(&body);
+                    bands.append(&band);
+                    labels.extend([(class, title), (class, note)]);
+                }
+                window.set_child(Some(&bands));
+                support::settle_layout();
+                for (class, label) in labels {
+                    let ratio = painted_badge_contrast(window.upcast_ref(), &label);
+                    if ratio < AA_NORMAL_TEXT_RATIO {
+                        low.push(format!(
+                            "{id} dark={dark} {class} {} {ratio:.2}:1",
+                            label.text()
+                        ));
+                    }
+                }
+            });
+        }
+        assert!(low.is_empty(), "below 4.5:1: {low:?}");
+    });
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn fallback_names_follow_the_window_scheme() {
+    gtk4::test_synced(|| {
+        let _exclusive = support::exclusive();
+        themes(Rc::new(PlainLook::xfce()), "fallback_names", |_, dark| {
+            // Inspect the fallback itself. A theme can shadow individual names in lookup_color.
+            let css = fallback_theme_colors();
+            assert!(css.contains("@define-color window_fg_color @theme_fg_color;"));
+            for (name, role) in [
+                ("window_bg", Color::WindowBackground),
+                ("view_bg", Color::Field),
+                ("sidebar_bg", Color::Sidebar),
+                ("card_bg", Color::Card),
+                ("accent_bg", Color::Accent),
+                ("accent_fg", Color::OnAccent),
+                ("accent", Color::Focus),
+                ("error", Color::Danger),
+                ("warning", Color::Warning),
+                ("success", Color::Success),
+                ("destructive_fg", Color::OnDanger),
+                ("theme_selected_fg", Color::OnSelection),
+            ] {
+                let [r, g, b] = role.srgb(dark);
+                let expected = format!("@define-color {name}_color #{r:02x}{g:02x}{b:02x};");
+                assert!(css.contains(&expected), "dark={dark}, missing {expected}");
+            }
+        });
+    });
+}

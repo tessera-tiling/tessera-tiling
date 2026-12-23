@@ -120,6 +120,20 @@ impl Server {
         // one does: a client that cached the property learns it changed.
         let mut changed = None;
         match name.as_str() {
+            "_NET_ACTIVE_WINDOW" if !self.script.gone.contains(&window) => {
+                let hidden = self.atom("_NET_WM_STATE_HIDDEN");
+                let properties = &mut self.script.properties;
+                if let Some(states) = properties.get_mut(&(window, "_NET_WM_STATE".to_owned())) {
+                    states.retain(|atom| *atom != hidden);
+                }
+                properties.insert((window, "WM_STATE".to_owned()), vec![1, 0]);
+                properties.insert((ROOT, "_NET_ACTIVE_WINDOW".to_owned()), vec![window]);
+                self.script.events.extend([
+                    EventSpec::Property(ROOT, "_NET_ACTIVE_WINDOW"),
+                    EventSpec::Property(window, "WM_STATE"),
+                ]);
+                changed = Some("_NET_WM_STATE");
+            }
             "_NET_WM_DESKTOP" => {
                 self.script
                     .properties

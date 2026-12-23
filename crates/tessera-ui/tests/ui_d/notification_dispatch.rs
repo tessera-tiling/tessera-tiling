@@ -254,7 +254,7 @@ fn a_refusal_reaches_the_hud_in_the_language_of_the_caller() {
 #[test]
 fn notice_actions_survive_a_system_refusal() {
     use tessera_ui::{
-        hud::{Hud, NoticeAction, texts},
+        hud::{Hud, NoticeAction},
         toolkit::component::TextRef,
         tray::TrayAction::*,
     };
@@ -289,11 +289,12 @@ fn notice_actions_survive_a_system_refusal() {
     );
     assert_eq!(system.0.borrow()[0].actions, notice.actions);
     let card = Hud::tree(&hud.0.borrow()[0]);
-    assert_eq!(card.root().action, Some(OpenPreferences));
-    assert!(texts(&card, &en()).last().unwrap().1.ends_with(
-        "
-Open"
-    ));
+    assert_eq!(
+        card.nodes()
+            .filter_map(|node| node.action.clone())
+            .collect::<Vec<_>>(),
+        [OpenPreferences, CopyReport]
+    );
 }
 
 /// The card of a notice with an action waits for the press; every other card keeps the time the

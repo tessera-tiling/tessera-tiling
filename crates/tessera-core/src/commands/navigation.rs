@@ -367,6 +367,17 @@ pub(super) fn focus_cardinal(
     if let Some(output) = excluded_focus(state)? {
         return Ok(vec![Effect::LeaveUntouched { output }]);
     }
+    // The active window can still be on another monitor than the one that the keys selected.
+    if let Some(output) = state.selected_minimized_output() {
+        let Some(next_output) = neighbor_output_in_direction(state, output, direction) else {
+            return Ok(Vec::new());
+        };
+        let ref_center = state
+            .output_work_area(output)
+            .map(Rect::center)
+            .unwrap_or((0, 0));
+        return focus_window_on_output(state, next_output, ref_center);
+    }
     if state.active_window.is_none() {
         let Some(output) = state
             .focused_output()
@@ -463,10 +474,9 @@ pub(super) fn focus_mru_back(state: &mut Session) -> Result<Vec<Effect>, CoreErr
     }
     let Some(target) = state.mru.iter().copied().find(|id| {
         Some(*id) != state.active_window
-            && state.windows.contains_key(id)
             && state
                 .window(*id)
-                .is_some_and(|w| state.scope_contains(w.output()))
+                .is_some_and(|w| state.scope_contains(w.output()) && state.is_focus_candidate(w))
     }) else {
         return Ok(Vec::new());
     };
@@ -495,7 +505,8 @@ pub(super) fn focus_next_same_app(
         .windows
         .values()
         .filter(|w| {
-            state.scope_contains(w.output())
+            (w.id() == current || state.is_focus_candidate(w))
+                && state.scope_contains(w.output())
                 && w.observed
                     .identity
                     .class

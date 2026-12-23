@@ -317,8 +317,16 @@ impl Session {
         if reachable.clone().all(|frame| *frame == first_frame) {
             return None;
         }
+        // A snapshot can already contain the final event. In that case only
+        // the current layout tells us which edges still need to move.
+        let current = frame_at(options.main_pane_ratio)?;
+        let read_first = snapshot.observed.frame == Some(target);
         let drag = Drag {
-            previous: snapshot.observed.frame,
+            previous: if read_first {
+                Some(current)
+            } else {
+                snapshot.observed.frame
+            },
             target,
             adjust_width: frames
                 .iter()
@@ -334,7 +342,7 @@ impl Session {
             return None;
         }
         // Already reproduced (or only moved on a fixed axis): nothing to set.
-        let current_error = drag.error(frame_at(options.main_pane_ratio)?);
+        let current_error = drag.error(current);
         if current_error <= RESIZE_TOLERANCE {
             return None;
         }
@@ -355,6 +363,13 @@ impl Session {
         // Midpoint of the best plateau keeps the ratio stable across rounds.
         let middle = (first + last) / 2;
         let reached = frames[(middle - MIN_RATIO_MILLI) as usize].unwrap_or(first_frame);
+        // A repeated release can also match the snapshot. Without the old
+        // observation, never move a split to fit just the opposite edge.
+        if read_first
+            && frame_distance(reached, target, drag.adjust_width, drag.adjust_height) > slack
+        {
+            return None;
+        }
         if drag.slid(reached, slack) {
             return None;
         }

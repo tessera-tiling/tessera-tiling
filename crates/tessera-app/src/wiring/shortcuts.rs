@@ -43,7 +43,8 @@ impl App {
     }
 
     fn request_shortcut_registration(&mut self) -> Result<Option<Vec<BindingCollision>>, AppError> {
-        let bindings = self.configured_shortcuts()?;
+        let mut bindings = self.configured_shortcuts()?;
+        self.window_sessions.bindings = self.add_session_keys(&mut bindings);
         let facet = self
             .backend
             .hotkey_register()
@@ -311,7 +312,7 @@ fn shortcut_config_key(action: PreferencesShortcutAction) -> &'static str {
 
 /// The app's error for a refused shortcut change: the id and the structured
 /// catalog cause rendered lazily when shown.
-fn shortcut_change_error(error: ShortcutError) -> AppError {
+pub(super) fn shortcut_change_error(error: ShortcutError) -> AppError {
     let cause = match error {
         ShortcutError::InvalidAccelerator => {
             AppError::new(tessera_i18n::ids::ERROR_CONFIG_SHORTCUT_ACCELERATOR_INVALID)
@@ -321,7 +322,13 @@ fn shortcut_change_error(error: ShortcutError) -> AppError {
         }
         ShortcutError::DuplicateChord { command } => AppError::with_args(
             tessera_i18n::ids::ERROR_UI_SHORTCUT_IN_USE,
-            vec![("owner", crate::error::ErrorArg::CommandLabel(command))],
+            vec![(
+                "owner",
+                match command.strip_prefix("session:") {
+                    Some(name) => crate::error::ErrorArg::Text(name.to_owned()),
+                    None => crate::error::ErrorArg::CommandLabel(command),
+                },
+            )],
         ),
         ShortcutError::Config(error) => return AppError::config_error(&error),
     };
@@ -400,14 +407,28 @@ pub(super) fn change_and_register(
     session: &mut App,
     change: impl FnOnce(&mut App) -> Result<(), AppError>,
 ) -> Result<(), AppError> {
+    register_with_save(session, change, App::save_or_keep)
+}
+
+/// A file operation cannot proceed on a binding that only exists in memory.
+pub(super) fn change_persisted_binding(
+    session: &mut App,
+    change: impl FnOnce(&mut App) -> Result<(), AppError>,
+) -> Result<(), AppError> {
+    register_with_save(session, change, |app| app.store.save())
+}
+
+fn register_with_save(
+    session: &mut App,
+    change: impl FnOnce(&mut App) -> Result<(), AppError>,
+    save: fn(&mut App) -> Result<(), AppError>,
+) -> Result<(), AppError> {
     let confirmed_config = session.store.config.clone();
     // The integration is reconnecting: the change is saved now and registered with every
     // other binding once it is back.
     if session.shortcuts.disconnected {
         change(session)?;
-        return session
-            .save_or_keep()
-            .inspect_err(|_| session.store.config = confirmed_config);
+        return save(session).inspect_err(|_| session.store.config = confirmed_config);
     }
     if session.backend.hotkey_register().is_err() {
         // No facet, no registration: one sentence, nothing to save or roll back.
@@ -418,7 +439,7 @@ pub(super) fn change_and_register(
     }
     change(session)?;
     let saves_before = session.store.successful_saves();
-    if let Err(refused) = session.save_or_keep() {
+    if let Err(refused) = save(session) {
         session.store.config = confirmed_config;
         return Err(refused);
     }

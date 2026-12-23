@@ -58,6 +58,7 @@ cli-license-mismatch = Warnung: Dieser Befehl liest { $path } und findet Tessera
        *[free] nicht aktiv
     }, anders als das laufende Tessera. Beide verwenden möglicherweise verschiedene Statusordner.
 # Pro page.
+ui-pro-about-license-summary = Für dieses Programm gilt die Endbenutzer-Lizenzvereinbarung von Tessera. Sein Kern ist freie Software unter der GNU General Public License, Version 3 oder höher. Für Komponenten Dritter gelten deren eigene Lizenzen. Die Software wird „wie besehen“ und ohne jegliche Gewährleistung bereitgestellt.
 ui-pro-heading = Tessera Pro
 ui-pro-description = Einzellizenz. Einmal zahlen, kein Abo.
 ui-pro-features-heading = Was Pro freischaltet
@@ -74,6 +75,7 @@ ui-pro-status-licensed = Lizenziert für { $name }
 ui-pro-status-licensed-generic = Lizenziert
 ui-pro-key-activate = Aktivieren
 ui-pro-remove-confirm = Lizenz von diesem Computer entfernen
+ui-pro-remove-effect = Die Pro-Seiten verschwinden und ihre Funktionen werden beendet. Es wird nichts gelöscht.
 ui-pro-buy = Pro kaufen
 ui-pro-recover = Schlüssel wiederherstellen
 cli-profile-list-empty = In der Konfiguration sind keine Profile definiert.
@@ -396,6 +398,22 @@ ui-mcp-refused-count = { $count ->
 ui-mcp-no-subject = Agenten haben keinen Zugriff auf { $subject }.
 ui-mcp-see-subject = Agenten können { $subject } ansehen.
 ui-mcp-change-subject = Agenten können { $subject } ändern.
+
+ui-working-open = Öffnen
+ui-working-set = Tastenkürzel festlegen
+ui-working-change = Ändern
+ui-working-remove = Entfernen
+ui-working-choose = Offene Fenster speichern…
+ui-working-windows = Offene Fenster
+ui-working-none = Keine Fenster zum Speichern
+ui-working-pick = Fenster wählen
+ui-working-one = 1 Fenster speichern
+ui-working-save = { $count } Fenster speichern
+ui-working-replace = Speichern ersetzt die Fenster und behält das Kürzel.
+ui-working-space = Sitzungen verwenden die aktuelle Arbeitsfläche.
+ui-working-refused = Das System hat das Kürzel abgelehnt.
+
+
 
 ui-pe-new = Neues Profil…
 ui-pe-edit = Profil bearbeiten

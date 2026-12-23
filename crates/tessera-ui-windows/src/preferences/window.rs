@@ -437,32 +437,3 @@ impl WinUiApp {
 pub fn settings_undo(key: u32, control_only: bool, editing: bool, recording: bool) -> bool {
     key == 0x5a && control_only && !editing && !recording
 }
-
-/// Keep the action row outside the vertical scroller.
-#[cfg(windows)]
-fn welcome_parts(model: &PreferencesModel) -> Option<(TreeNode, TreeNode)> {
-    let mut body = tessera_ui::preferences::welcome::tree(model)?;
-    let mut footer = body.children.pop()?;
-    body.kind = tessera_ui::toolkit::component::NodeKind::Group;
-    footer.kind = tessera_ui::toolkit::component::NodeKind::Group;
-    Some((body, footer))
-}
-
-#[test]
-#[cfg(windows)]
-fn welcome_window_keeps_actions_outside_scrolling_content() {
-    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    assert!(welcome_parts(&model).is_none());
-    model.welcome = Some(tessera_ui::preferences::Welcome {
-        start_at_login: Some(true),
-        needs_permission: false,
-        can_arrange: true,
-    });
-    let (body, footer) = welcome_parts(&model).unwrap();
-    assert_eq!(footer.children.len(), 2);
-    assert_eq!(
-        footer.children[1].id,
-        tessera_ui::preferences::welcome::main_button()
-    );
-    assert!(body.children.iter().all(|n| n.id != footer.id));
-}

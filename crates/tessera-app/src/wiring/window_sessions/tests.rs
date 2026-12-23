@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::*;
+use crate::extensions::FeatureGate;
+use crate::extensions::PageHost;
+use tessera_app_test_support::launcher::FakeLauncher;
+use tessera_core::{
+    model::{IdentityField, OutputKey},
+    saved_session::{
+        AppKey, LaunchHandle, SESSION_FORMAT_VERSION, SessionEntry, SlotPlacement, WindowStateFlags,
+    },
+};
+
+/// A session that has read the desktop once: a save and a restore are refused before that.
+fn session_with_config(extra_yaml: &str) -> (tempfile::TempDir, App) {
+    let (dir, mut app) = crate::wiring::session_helpers::session_with_config(extra_yaml);
+    app.state.outputs.push(tessera_core::observed::Output {
+        id: tessera_core::OutputId::new(1),
+        key: OutputKey::new("primary"),
+        name: "primary".into(),
+        connector: None,
+        frame: None,
+        reported_work_area: None,
+        work_area_provenance: None,
+        scale: None,
+        rotation: None,
+        physical_size: tessera_core::PhysicalSize::Unknown(
+            tessera_core::PhysicalUnknown::Unsupported,
+        ),
+        primary: true,
+        builtin: false,
+    });
+    (dir, app)
+}
+
+#[test]
+fn working_set_shortcut_obeys_license_and_cancels_once_per_run() {
+    let (dir, mut app) = session_with_config(
+        "session-shortcuts: {desk: '<Control><Alt>F9', absent: '<Control><Alt>F8'}\n",
+    );
+    let key = AppKey {
+        field: IdentityField::WmClass,
+        value: "Editor".into(),
+    };
+    let launcher = Rc::new(
+        FakeLauncher::default().with_app(key.clone(), LaunchHandle::Activate("editor".into())),
+    );
+    app.window_sessions = WindowSessions::new(Some(dir.path().to_owned()), launcher.clone());
+    let name = SessionName::new("desk").unwrap();
+    let entry = SessionEntry {
+        app: key,
+        title_pattern: None,
+        output: OutputKey::new("primary"),
+        workspace: None,
+        slot: SlotPlacement::Tiled { order: 0 },
+        state: WindowStateFlags::default(),
+    };
+    session_files::write_session(
+        dir.path(),
+        &SavedSession {
+            version: SESSION_FORMAT_VERSION,
+            name,
+            saved_at_unix: 1,
+            entries: vec![entry.clone(), entry],
+        },
+    )
+    .unwrap();
+    let mut keys = vec![];
+    app.window_sessions.bindings = app.add_session_keys(&mut keys);
+    assert_eq!(keys.len(), 1);
+    app.drain_feedback();
+    app.press_session(0);
+    let notices = app.drain_feedback();
+    assert_eq!(notices.len(), 1);
+    assert_eq!(
+        notices[0].text,
+        app.localizer.text(tessera_i18n::ids::UI_WORKING_LICENSE)
+    );
+    assert!(!app.restore_in_progress());
+    keys.clear();
+    assert!(launcher.launched().is_empty());
+    app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
+    app.window_sessions.bindings = app.add_session_keys(&mut keys);
+    assert_eq!(keys.len(), 1);
+    assert_eq!(
+        keys[0].action,
+        tessera_backend::ShortcutAction::OpenSession(0)
+    );
+    assert!(!app.restore_in_progress());
+    for via in 0..3 {
+        app.press_session(0);
+        assert_eq!(launcher.launched().len(), via + 1);
+        assert!(app.opening_card().is_some());
+        match via {
+            0 => app.press_session(0),
+            1 => app.cancel_session(),
+            _ => app.card_input(tessera_ui::working_set::CardEvent::Cancel),
+        }
+        assert_eq!(
+            app.last_restore_report().unwrap().outcomes,
+            vec![RestoreOutcome::Canceled; 2]
+        );
+    }
+    app.rename_session("desk", "office").unwrap();
+    assert_eq!(
+        app.config().session_shortcuts()["office"],
+        "<Control><Alt>F9"
+    );
+    assert!(!app.config().session_shortcuts().contains_key("desk"));
+    app.delete_session("office").unwrap();
+    assert!(!app.config().session_shortcuts().contains_key("office"));
+}
+
+#[test]
+fn working_set_uses_the_current_desktop_for_imported_sessions() {
+    use tessera_core::saved_session::WorkspacePlacement;
+    use tessera_ui::Platform;
+    for platform in [Platform::MacOs, Platform::Windows, Platform::Linux] {
+        let (_dir, mut app) = session_with_config("");
+        app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
+        app.platform = Some(platform);
+        let key = AppKey {
+            field: IdentityField::WmClass,
+            value: "Editor".into(),
+        };
+        let launcher = Rc::new(
+            FakeLauncher::default().with_app(key.clone(), LaunchHandle::Activate("editor".into())),
+        );
+        let saved = SavedSession {
+            version: SESSION_FORMAT_VERSION,
+            name: SessionName::new("imported").unwrap(),
+            saved_at_unix: 1,
+            entries: vec![SessionEntry {
+                app: key,
+                title_pattern: None,
+                output: OutputKey::new("primary"),
+                workspace: Some(WorkspacePlacement {
+                    index: 2,
+                    name: "Dev".into(),
+                }),
+                slot: SlotPlacement::Tiled { order: 0 },
+                state: WindowStateFlags::default(),
+            }],
+        };
+        app.start_restore(saved, launcher, true).unwrap();
+        let run = &app.window_sessions.active.as_ref().unwrap().run;
+        assert_eq!(
+            run.entries()[0].workspace.is_some(),
+            platform == Platform::Linux
+        );
+    }
+}
+
+#[test]
+fn working_set_empty_selection_requests_a_window() {
+    let (dir, mut app) = session_with_config("");
+    app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
+    let name = SessionName::new("desk").unwrap();
+    let error = app
+        .save_selection(dir.path(), name.clone(), false, 0, Some(&[]))
+        .unwrap_err();
+    assert_eq!(error.message_id().as_str(), "error-session-selection");
+    assert!(!session_files::session_path(dir.path(), &name).exists());
+}
+
+#[test]
+fn working_set_binding_save_failure_preserves_the_session() {
+    for rename in [true, false] {
+        let (dir, mut app) = session_with_config("session-shortcuts: {desk: '<Control><Alt>F9'}\n");
+        app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
+        let name = SessionName::new("desk").unwrap();
+        let other = SessionName::new("office").unwrap();
+        app.save_window_session(dir.path(), name.clone(), false, 1)
+            .unwrap();
+        let original = app.config().session_shortcuts();
+        let path = dir.path().join("tessera.yml");
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let result = if rename {
+            app.rename_window_session(dir.path(), &name, &other)
+        } else {
+            app.delete_window_session(dir.path(), &name, false)
+        };
+        result.expect_err("the binding must be saved before removing the session");
+        assert!(app.store.unsaved.is_none());
+        assert!(session_files::read_session(dir.path(), &name).is_ok());
+        assert!(!session_files::session_path(dir.path(), &other).exists());
+        assert_eq!(app.config().session_shortcuts(), original);
+    }
+}
+
+#[test]
+fn working_set_reads_each_windows_identity_once_per_restore() {
+    #[derive(Default)]
+    struct Counter(std::cell::Cell<usize>);
+    impl Launcher for Counter {
+        fn application_id(&self, _: Option<u32>, _: &str) -> Option<String> {
+            self.0.set(self.0.get() + 1);
+            None
+        }
+        fn resolve(&self, _: &AppKey) -> Resolution {
+            Resolution::Launchable(LaunchHandle::Activate("absent".into()))
+        }
+        fn launch(&self, _: &LaunchHandle) -> Result<(), LaunchError> {
+            Ok(())
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tiling-enabled: false\n").unwrap();
+    let factory = Box::leak(Box::new(tessera_app_test_support::harness::Factory(
+        Default::default(),
+    )));
+    // A frame without a class is deliberately excluded from session capture.
+    for id in 1..=3 {
+        factory.0.metadata.lock().unwrap().insert(
+            tessera_backend::WindowId::new(id),
+            tessera_app_test_support::harness::app_metadata("editor", "Editor", ""),
+        );
+    }
+    let mut app = crate::wiring::session_helpers::scripted_session(path, factory);
+    app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
+    app.handle(crate::wiring::Input::Start).result.unwrap();
+    let counter = Rc::new(Counter::default());
+    app.platform = Some(tessera_ui::Platform::Windows);
+    app.window_sessions = WindowSessions::new(Some(dir.path().into()), counter.clone());
+    let saved = SavedSession {
+        name: SessionName::new("desk").unwrap(),
+        version: SESSION_FORMAT_VERSION,
+        saved_at_unix: 0,
+        entries: vec![SessionEntry {
+            app: AppKey {
+                field: IdentityField::AppUserModelId,
+                value: "absent".into(),
+            },
+            title_pattern: None,
+            output: OutputKey::new("primary"),
+            workspace: None,
+            slot: SlotPlacement::Tiled { order: 0 },
+            state: WindowStateFlags::default(),
+        }],
+    };
+    let count = app.state.windows.values().filter(|w| capturable(w)).count();
+    assert_eq!(count, 3);
+    for pass in 1..=2 {
+        app.start_restore(saved.clone(), counter.clone(), true)
+            .unwrap();
+        assert!(app.restore_in_progress());
+        app.advance_restore();
+        app.cancel_opening();
+        assert_eq!(counter.0.get(), pass * count);
+    }
+}

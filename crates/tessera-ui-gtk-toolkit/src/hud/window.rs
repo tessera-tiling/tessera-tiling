@@ -277,6 +277,7 @@ impl HudWindow {
     /// the compositor places the new map centred at the size it already has.
     pub(super) fn show_window(&self) {
         let window = &self.window;
+        window.set_can_focus(false);
         // A window that is already on screen is withdrawn first, on both platforms (see above):
         // on X11 the manager then raises it and maps it on the workspace in use again, which
         // it does not for a window it already shows.
@@ -362,7 +363,7 @@ impl HudWindow {
             keep_above();
             return;
         }
-        window.present();
+        window.set_visible(true);
     }
 
     /// Shows the card as realized, `spoken` being what a screen reader hears, and schedules

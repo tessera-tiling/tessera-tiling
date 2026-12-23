@@ -212,9 +212,13 @@ pub fn high_contrast_rules() -> String {
         LINE_OPACITY_HIGH,
         LINE_OPACITY_HIGH,
     ) + &format!(
-        ".keycap, .tessera-segments, .tessera-check-chip {{ border-color: alpha(currentColor, {LINE_OPACITY_HIGH}); }}\n\
+        ".tessera-icon-tile {{ box-shadow: inset 0 0 0 {}px currentColor; }}\n\
+         .keycap, .tessera-segments, .tessera-check-chip {{ border-color: alpha(currentColor, {LINE_OPACITY_HIGH}); }}\n\
          window.tessera-preferences label.tessera-secondary, window.tessera-preferences label.dim-label \
-         {{ color: alpha(currentColor, {SECONDARY_OPACITY_HIGH}); }}\n"
+         {{ color: alpha(currentColor, {SECONDARY_OPACITY_HIGH}); }}\n",
+        tessera_ui::toolkit::drawn::DrawnValues::DEFAULT
+            .icon_tile()
+            .edge
     )
 }
 

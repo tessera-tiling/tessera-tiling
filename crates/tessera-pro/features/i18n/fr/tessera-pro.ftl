@@ -58,6 +58,7 @@ cli-license-mismatch = Avertissement : cette commande lit { $path } et trouve Te
        *[free] inactif
     }, contrairement au Tessera en cours d’exécution. Les deux utilisent peut-être des dossiers d’état différents.
 # Pro page.
+ui-pro-about-license-summary = Ce programme est régi par le contrat de licence utilisateur final de Tessera. Son cœur est un logiciel libre sous licence publique générale GNU, version 3 ou ultérieure. Les composants tiers conservent leurs propres licences. Le logiciel est fourni « en l’état », sans garantie d’aucune sorte.
 ui-pro-heading = Tessera Pro
 ui-pro-description = Licence individuelle. Payez une fois, sans abonnement.
 ui-pro-features-heading = Ce que Pro débloque
@@ -74,6 +75,7 @@ ui-pro-status-licensed = Licence au nom de { $name }
 ui-pro-status-licensed-generic = Sous licence
 ui-pro-key-activate = Activer
 ui-pro-remove-confirm = Retirer la licence de cet ordinateur
+ui-pro-remove-effect = Les pages Pro disparaissent et leurs fonctions s’arrêtent. Rien n’est supprimé.
 ui-pro-buy = Acheter Pro
 ui-pro-recover = Récupérer une clé
 cli-profile-list-empty = Aucun profil n’est défini dans la configuration.
@@ -396,6 +398,22 @@ ui-mcp-refused-count = { $count ->
 ui-mcp-no-subject = Les agents ne peuvent pas accéder à { $subject }.
 ui-mcp-see-subject = Les agents peuvent consulter { $subject }.
 ui-mcp-change-subject = Les agents peuvent modifier { $subject }.
+
+ui-working-open = Ouvrir
+ui-working-set = Définir un raccourci
+ui-working-change = Modifier
+ui-working-remove = Supprimer
+ui-working-choose = Enregistrer les fenêtres ouvertes…
+ui-working-windows = Fenêtres ouvertes
+ui-working-none = Aucune fenêtre à enregistrer
+ui-working-pick = Choisir une fenêtre
+ui-working-one = Enregistrer 1 fenêtre
+ui-working-save = Enregistrer { $count } fenêtres
+ui-working-replace = Les fenêtres seront remplacées et le raccourci conservé.
+ui-working-space = Les sessions utilisent l’espace actuel.
+ui-working-refused = Le système a refusé ce raccourci.
+
+
 
 ui-pe-new = Nouveau profil…
 ui-pe-edit = Modifier le profil

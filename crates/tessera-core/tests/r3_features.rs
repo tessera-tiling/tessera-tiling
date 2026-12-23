@@ -265,3 +265,68 @@ fn save_focused_window_rule_and_float_placement_from_frame() {
         Some(Command::SetMainPaneCount(2))
     );
 }
+
+fn focus_candidates_with_minimized_neighbors() -> Session {
+    use tessera_core::observed::{Observed, Unobserved};
+
+    let mut s = seeded_session();
+    for id in [3, 2, 4, 1] {
+        let mut window = make_window(id, "kitty", OutputId::new(0), WorkspaceId::new(0));
+        if id == 3 {
+            window.observed.minimized = Observed::Unknown(Unobserved::Unread);
+        }
+        apply_command(&mut s, Command::AddWindow(Box::new(window))).unwrap();
+        s.record_focus(Some(WindowId::new(id))).unwrap();
+    }
+    s.window_mut(WindowId::new(2)).unwrap().observed.minimized = Observed::Known(true);
+    s.request_minimized(WindowId::new(4), true);
+    s
+}
+
+#[test]
+fn mru_skips_minimized_neighbors_and_accepts_unknown_state() {
+    let mut s = focus_candidates_with_minimized_neighbors();
+    assert_eq!(
+        apply_command(&mut s, Command::FocusMruBack)
+            .unwrap()
+            .effects,
+        [Effect::FocusWindow {
+            window: WindowId::new(3)
+        }]
+    );
+}
+
+#[test]
+fn same_app_skips_minimized_neighbors_in_both_directions() {
+    for forward in [true, false] {
+        let mut s = focus_candidates_with_minimized_neighbors();
+        assert_eq!(
+            apply_command(&mut s, Command::FocusNextSameApp { forward })
+                .unwrap()
+                .effects,
+            [Effect::FocusWindow {
+                window: WindowId::new(3)
+            }]
+        );
+    }
+}
+
+#[test]
+fn only_named_focus_can_choose_a_minimized_neighbor() {
+    let mut s = focus_candidates_with_minimized_neighbors();
+    s.request_minimized(WindowId::new(3), true);
+    for command in [
+        Command::FocusMruBack,
+        Command::FocusNextSameApp { forward: true },
+        Command::FocusNextSameApp { forward: false },
+    ] {
+        assert!(apply_command(&mut s, command).unwrap().effects.is_empty());
+    }
+    let window = WindowId::new(2);
+    assert_eq!(
+        apply_command(&mut s, Command::FocusWindow(window))
+            .unwrap()
+            .effects,
+        [Effect::FocusWindow { window }]
+    );
+}

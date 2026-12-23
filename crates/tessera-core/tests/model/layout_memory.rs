@@ -557,11 +557,41 @@ fn a_pick_over_the_layout_of_a_profile_belongs_to_the_user() {
     };
 
     run(&mut state, on_a(Command::SelectLayout(LayoutId::Row)));
+    let chosen = state.end_profile_layouts();
+    state.keep_over_profile(&chosen);
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Row);
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Row);
     state.end_profile_layouts();
     assert_eq!(state.effective(Some(A)).layout(), LayoutId::Row);
+    show_profile_layout(&mut state, A, LayoutId::Grid);
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Grid);
+    state.end_profile_layouts();
 
     run(&mut state, on_a(Command::SelectLayout(LayoutId::Wide)));
     assert_eq!(state.effective(Some(A)).options.main_pane_ratio, 0.7);
+}
+
+#[test]
+fn reload_keeps_the_pick_but_reads_its_layout_and_size_from_the_new_entry() {
+    let mut state = independent_with_wide_on_a();
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    state.slot_mut(Some(A)).pick(LayoutId::Tall);
+    let chosen = state.end_profile_layouts();
+    state.set_output_layout(A, LayoutId::Row);
+    state.set_output_options(
+        A,
+        LayoutOptions {
+            main_pane_ratio: 0.63,
+            ..LayoutOptions::default()
+        },
+    );
+    state.keep_over_profile(&chosen);
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    let entry = state.effective(Some(A));
+    assert_eq!(entry.layout(), LayoutId::Row);
+    assert_eq!(entry.options.main_pane_ratio, 0.63);
 }
 
 #[test]
@@ -576,6 +606,10 @@ fn a_script_over_the_layout_of_a_profile_falls_back_to_the_layout_of_the_user() 
     assert!(!entry.shows_profile_layout());
     assert_eq!(entry.layout(), LayoutId::Wide);
 
+    // Until the profile switches the choice wins.
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    assert_eq!(state.custom_layout_key(Some(A)), Some("mine"));
+    state.end_profile_layouts();
     show_profile_layout(&mut state, A, LayoutId::Column);
     assert_eq!(state.custom_layout_key(Some(A)), None);
     state.forget_custom_layout("mine");

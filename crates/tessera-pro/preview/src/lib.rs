@@ -56,6 +56,7 @@ fn with_reference(reference: fn(&mut PreferencesModel)) -> PreviewExtension {
 
 /// The licensed state and the prototype's sample rows of the Pro pages.
 pub fn reference(model: &mut PreferencesModel) {
+    model.program_license = tessera_pro::PROGRAM_LICENSE;
     preferences::set_access(
         model,
         &FeatureAccess::offered(ProStatus::Licensed {
@@ -119,6 +120,8 @@ pub fn reference(model: &mut PreferencesModel) {
             misnamed_files: Vec::new(),
             restoring: false,
             report: None,
+            windows: vec![(9, "Editor".into())],
+            ..Default::default()
         },
     );
     model.general.mcp_tools = tessera_pro::mcp::tool_rows().collect();
@@ -126,6 +129,7 @@ pub fn reference(model: &mut PreferencesModel) {
 
 /// Activate before a key is entered.
 fn reference_free(model: &mut PreferencesModel) {
+    model.program_license = tessera_pro::PROGRAM_LICENSE;
     for section in [
         sync::SECTION,
         profiles::SECTION,
@@ -356,11 +360,12 @@ mod tests {
             .collect();
         for expected in [
             "Save your open applications and where each window is, and restore them later.",
-            "Lowercase letters, digits and hyphens.",
-            "Save",
+            "Open windows",
+            "Save what is open now…",
             "When restoring, opens installed applications that are not running.",
             "5 windows · saved 12/12 09:14",
-            "Restore",
+            "Open",
+            "Set shortcut",
             "Rename",
             "Delete",
             "2 windows · saved 10/12 18:40",
