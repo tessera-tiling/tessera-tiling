@@ -38,6 +38,7 @@ mod line_sizes;
 mod looks;
 #[allow(unused_imports)]
 pub use looks::*;
+mod notice_parts;
 mod pages;
 #[allow(unused_imports)]
 pub use pages::*;
