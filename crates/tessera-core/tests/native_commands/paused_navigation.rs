@@ -118,3 +118,29 @@ fn enabled_tiling_uses_the_layout_even_when_observed_order_is_reversed() {
     state.update_policy(|p| p.tiling_enabled = true);
     focus(state, Key::Right, 2);
 }
+
+#[test]
+fn swap_without_another_monitor_leaves_the_session_untouched() {
+    use crate::native_commands::commands_support::assert_atomic;
+    use tessera_core::commands::CoreError;
+
+    let mut state = paused([at(2, A, 600, 300)]);
+    assert_atomic(
+        &mut state,
+        Command::SwapCardinal(Key::Right),
+        CoreError::NoWindowInDirection(Key::Right.into()),
+    );
+}
+
+#[test]
+fn swap_crosses_to_the_next_monitor_without_exchanging_frames() {
+    let mut state = paused([at(2, A, 600, 300), at(3, B, 1200, 300)]);
+    let effects = apply_and_confirm(&mut state, Command::SwapCardinal(Key::Right)).unwrap();
+    let window = WindowId::new(1);
+    assert_eq!(state.active_window(), Some(window));
+    assert_eq!(state.window(window).unwrap().output(), B);
+    assert_eq!(state.window(WindowId::new(2)).unwrap().output(), A);
+    assert!(
+        matches!(effects.as_slice(), [Effect::MoveWindowToOutput{window:moved,output:B}] | [Effect::MoveWindowToOutput{window:moved,output:B},Effect::FocusWindow{..}] if *moved==window)
+    );
+}

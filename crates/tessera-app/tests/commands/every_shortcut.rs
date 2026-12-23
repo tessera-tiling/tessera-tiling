@@ -449,3 +449,41 @@ fn every_action_from_menu_and_command(
     }
     faults.check(&["do", "tray"], platform, enabled);
 }
+
+fn paused_pair(x: i32, y: i32) -> Fixture {
+    let inventory = mouse::inventory_of(&[rect(400, 300, 200, 200), rect(x, y, 200, 200)], 1);
+    let mut fx = fixture_with(
+        "tiling-enabled: false\nfloat-small-windows: false\n",
+        Some(inventory),
+    );
+    fx.session.handle(Input::Start).result.unwrap();
+    assert!(!fx.session.state().policy.tiling_enabled);
+    fx.shared.take();
+    fx
+}
+
+#[test]
+fn paused_swap_at_the_edge_explains_why_nothing_moved() {
+    let mut fx = paused_pair(700, 300);
+    assert_eq!(cards(&mut fx, "swap-right"), "Tiling paused");
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
+    assert!(fx.shared.take().is_empty());
+}
+
+#[test]
+fn paused_swap_to_another_monitor_moves_without_a_card() {
+    let mut fx = scene("");
+    press(&mut fx, "disable-tiling");
+    fx.shared.take();
+    let window = WindowId::new(1);
+    let output = fx
+        .session
+        .state()
+        .window(WindowId::new(3))
+        .unwrap()
+        .output();
+    assert_ne!(fx.session.state().window(window).unwrap().output(), output);
+    assert_eq!(cards(&mut fx, "swap-right"), "");
+    assert_eq!(fx.session.state().window(window).unwrap().output(), output);
+    assert!(requested_frames(&fx.shared.take()).is_empty());
+}
