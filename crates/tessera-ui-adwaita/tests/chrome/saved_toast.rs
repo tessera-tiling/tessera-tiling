@@ -216,3 +216,62 @@ fn undo_leaves_search_alone_and_restores_the_tray_switch() {
         window.destroy();
     });
 }
+
+/// Whether a click on the centre of `widget` reaches it and nothing that lies over it.
+fn takes_the_pointer(window: &gtk4::ApplicationWindow, widget: &gtk4::Widget) -> bool {
+    widget.compute_bounds(window).is_some_and(|bounds| {
+        let centre = bounds.center();
+        window
+            .pick(
+                f64::from(centre.x()),
+                f64::from(centre.y()),
+                gtk4::PickFlags::DEFAULT,
+            )
+            .is_some_and(|hit| &hit == widget || hit.is_ancestor(widget))
+    })
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_page_and_the_undo_button_of_a_notice_take_the_pointer() {
+    each_look(|style, look| {
+        use tessera_ui::{PreferencesChange::SetHideMenuBarIcon, PreferencesModel};
+        let log = WriteLog::default();
+        let changes = log.changes.clone();
+        let services = log.services(move || {
+            let mut model = PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+            model.active_tab = PreferenceTab::Application;
+            model.general.hide_menu_bar_icon =
+                matches!(changes.borrow().last(), Some(SetHideMenuBarIcon(true)));
+            model
+        });
+        let (_app, window) = open_with_services(
+            &format!("app.tesseratiling.test.pointer.{style}"),
+            look.as_ref(),
+            &services,
+        );
+        let tray = find_named(window.upcast_ref(), ControlId::ShowTrayIcon.id()).unwrap();
+        // The focus scrolls the switch into view.
+        tray.grab_focus();
+        assert!(
+            wait_until(|| takes_the_pointer(&window, &tray)),
+            "{style}: something lies over the page"
+        );
+
+        tray.set_property("active", false);
+        let label = en("ui-toast-undo");
+        let undo = || {
+            find_widget(window.upcast_ref(), &|widget| {
+                widget.is_mapped()
+                    && widget
+                        .downcast_ref::<gtk4::Button>()
+                        .is_some_and(|button| button.label().as_deref() == Some(label.as_str()))
+            })
+        };
+        assert!(
+            wait_until(|| undo().is_some_and(|button| takes_the_pointer(&window, &button))),
+            "{style}: the Undo button does not take the pointer"
+        );
+        window.destroy();
+    });
+}
