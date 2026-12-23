@@ -21,7 +21,7 @@ error-layout-invalid-window-id = invalid window id { $id }
 error-layout-missing-command = layout { $layout } does not expose { $command }
 # The layout evaluation worker thread panicked.
 error-layout-worker-panicked = the layout evaluation thread panicked
-ui-tab-agents = AI Agents
+ui-tab-agents = AI agents
 ui-header-desc-agents = Let Claude, Codex or another agent work with your windows. You decide what it sees and changes.
 ui-search-entry-agents = AI agents (MCP)
 ui-preferences-mcp-enabled-help = Only programs that you open on this computer can connect.
