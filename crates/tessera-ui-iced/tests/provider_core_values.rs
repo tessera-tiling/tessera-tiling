@@ -334,9 +334,43 @@ fn undo_notice_keyboard_and_long_question() {
 
 #[test]
 fn page_notice_looks_and_values() {
+    use tessera_ui::toolkit::{component::Level, names::Color};
+    let localizer = Localizer::with_locale("en");
+    let store = MirrorStore::new();
+    let mut realizer = Realizer::new(IcedFactory::new(store.clone()));
     tessera_ui_test_support::conformance::assert_page_notices(
-        &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+        &DrawnValues::DEFAULT,
         0,
         0,
+        |tree, level| {
+            view::draw(
+                &mut realizer,
+                tree,
+                &IcedTable,
+                Viewport {
+                    size: Size {
+                        width: 900,
+                        height: 800,
+                    },
+                    compact: false,
+                },
+                Direction::Ltr,
+                &DrawnValues::DEFAULT,
+                &localizer,
+                |_, width| Size { width, height: 24 },
+            )
+            .expect("notice");
+            let id = &tree.root().id;
+            let (mark, ink, name) = view::notice_parts(&store, id);
+            let expected = match level {
+                Level::Info => ("ⓘ", Color::Accent),
+                Level::Warning => ("⚠", Color::Warning),
+                Level::Failure => ("!", Color::Danger),
+                Level::Success => ("✓", Color::Success),
+            };
+            assert_eq!((mark.as_str(), ink), expected);
+            assert_eq!(store.len(), tree.nodes().count());
+            (id.clone(), name)
+        },
     );
 }

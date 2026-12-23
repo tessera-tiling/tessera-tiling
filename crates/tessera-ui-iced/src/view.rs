@@ -53,6 +53,31 @@ pub fn draw(
     realizer.realize(tree, drawn, localizer, Placement::Frames(&frames))
 }
 
+/// The single notice and its leading glyph in the current paint pass.
+#[doc(hidden)]
+pub fn notice_parts(
+    store: &crate::MirrorStore,
+    id: &tessera_ui::toolkit::id::NodeId,
+) -> (String, tessera_ui::toolkit::names::Color, String) {
+    use crate::surface_draw::{Widget, plan};
+    let items = plan(store, id.surface());
+    let one = |key: &tessera_ui::toolkit::id::NodeId| {
+        let mut found = items.iter().filter(|item| item.id == *key);
+        let item = found.next().expect("painted part");
+        assert!(found.next().is_none(), "duplicate {key}");
+        item
+    };
+    let icon = one(&id.child("icon"));
+    let Widget::Label(mark) = &icon.widget else {
+        panic!("notice glyph")
+    };
+    (
+        mark.clone(),
+        icon.style.ink.expect("notice ink"),
+        one(id).semantics.name.clone(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
