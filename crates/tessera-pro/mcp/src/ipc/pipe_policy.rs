@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Windows pipe creation and trust rules, independent of handle management.
 
 pub(super) struct PipePolicy {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The pipe's security descriptor is installed atomically at creation.
 use super::{IpcError, pipe_policy::PipePolicy};
 use std::io;

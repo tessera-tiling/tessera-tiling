@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Exercise the Windows kernel objects, with one private name per test.
 use std::path::PathBuf;
 use tessera_mcp::ipc::{self, Listener};
