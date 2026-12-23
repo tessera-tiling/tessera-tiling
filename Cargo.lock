@@ -6227,7 +6227,6 @@ version = "0.1.0-alpha.4"
 dependencies = [
  "gdk4-x11",
  "gtk4",
- "tessera-core",
  "tessera-i18n",
  "tessera-ui",
  "tessera-ui-gtk-toolkit",
