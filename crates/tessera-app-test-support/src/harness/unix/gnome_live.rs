@@ -58,9 +58,10 @@ pub fn tessera(binary: &str, target_tmpdir: &str, config: &Path) -> Command {
     command
 }
 
-/// The relayouts that the log of Tessera names between the first and the last step of the drag
-/// written after `mark`. A log that shows no relayout or no steps is refused: a count in it would
-/// always be zero.
+/// The relayouts for a changed window that the log of Tessera names between the first and the last
+/// step of the drag written after `mark`. A relayout for the monitors does not count: the desktop
+/// can open a popup of its own during the drag. A log that shows no relayout or no steps is
+/// refused: a count in it would always be zero.
 pub fn relayouts_while_held(log: &Path, mark: u64) -> usize {
     let log = std::fs::read_to_string(log).expect("the log of Tessera");
     assert!(
@@ -68,7 +69,12 @@ pub fn relayouts_while_held(log: &Path, mark: u64) -> usize {
         "the log names no relayout, so none can be counted: {log}"
     );
     let lines: Vec<_> = log[usize::try_from(mark).unwrap()..].lines().collect();
-    let relayouts = |lines: &[&str]| lines.iter().filter(|l| l.contains("relayout=")).count();
+    let relayouts = |lines: &[&str]| {
+        lines
+            .iter()
+            .filter(|l| l.contains("relayout=\"window-topology\""))
+            .count()
+    };
     let step = |line: &&str| line.contains("event=\"WindowDragged\"");
     let first = lines.iter().position(step);
     let last = lines.iter().rposition(step);
