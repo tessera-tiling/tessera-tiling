@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the integration asks and reports, in the ten languages.
 use tessera_i18n::{Localizer, ids};
-use tessera_ui::integration::outcome_text;
-use tessera_ui::{IntegrationKind, IntegrationOutcome};
+use tessera_ui::integration::{
+    IntegrationAction, IntegrationKind, IntegrationOutcome, IntegrationState, IntegrationStatus,
+    outcome_text,
+};
+use tessera_ui::preferences::pages::dialogs::{consent, window_id};
 
 /// Each language with its verbs for focus, move and resize, and the names of the page of
 /// System Settings that lists the scripts of KWin.
@@ -101,6 +104,41 @@ fn the_install_question_says_what_the_integration_does_and_what_it_changes() {
         }
     }
     none(&faults);
+}
+
+/// The title asks what the button does, about the integration that the page names.
+#[test]
+fn the_title_of_the_question_names_the_desktop_and_the_change() {
+    let titles = |locale: &str, kind: IntegrationKind| {
+        [IntegrationAction::Install, IntegrationAction::Remove].map(|action| {
+            let status = IntegrationStatus {
+                kind,
+                state: IntegrationState::Absent,
+                location: "/PATH".to_owned(),
+            };
+            let question = consent(&window_id(), action, &status);
+            question
+                .text
+                .expect("a question has a title")
+                .resolve(&Localizer::with_locale(locale))
+        })
+    };
+    assert_eq!(
+        titles("en", GNOME),
+        [
+            "Install the GNOME integration?",
+            "Remove the GNOME integration?"
+        ]
+    );
+    for (locale, ..) in LOCALES {
+        for (kind, desktop) in [(GNOME, "GNOME"), (IntegrationKind::script(), "KDE Plasma")] {
+            let [install, remove] = titles(locale, kind);
+            assert_ne!(install, remove, "{locale}");
+            for title in [install, remove] {
+                assert!(title.contains(desktop), "{locale}: {title}");
+            }
+        }
+    }
 }
 
 /// The question to remove is about the integration of Tessera, not about KWin.
