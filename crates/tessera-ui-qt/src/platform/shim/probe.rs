@@ -238,7 +238,7 @@ impl Root {
         })
     }
 
-    /// Selection reported by the accessible interface of a segment.
+    /// Selection reported by the accessible interface of a segment or sidebar row.
     pub fn accessible_selected(self, object_name: &str) -> Option<bool> {
         let name = c_string(object_name);
         // SAFETY: the root and the string remain live throughout this query.

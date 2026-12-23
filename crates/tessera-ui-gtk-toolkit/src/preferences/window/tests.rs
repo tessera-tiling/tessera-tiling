@@ -1161,3 +1161,31 @@ fn a_hidden_window_does_not_poll_the_snapshot() {
         });
     });
 }
+
+#[test]
+#[ignore = "live session: requires a display"]
+fn question_speaks_after_presentation_mount_and_cancel_focus() {
+    gtk4::test_synced(|| {
+        let window = gtk4::Window::new();
+        let cancel = gtk4::Button::with_label("Cancel");
+        window.set_child(Some(&cancel));
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let heard = Rc::clone(&events);
+        super::question::present_dialog(
+            || {
+                window.present();
+                events.borrow_mut().push("present");
+            },
+            || events.borrow_mut().push("mounted"),
+            Some(cancel.upcast_ref()),
+            Some(move |target: &gtk4::Widget| {
+                assert!(target.is_mapped());
+                assert!(target.is_focus());
+                heard.borrow_mut().push("speak");
+            }),
+        );
+        crate::preferences::pump_until("the question to speak", || events.borrow().len() == 3);
+        assert_eq!(*events.borrow(), ["present", "mounted", "speak"]);
+        window.destroy();
+    });
+}
