@@ -11,10 +11,10 @@ pub struct ResourceSpec {
     pub uri: &'static str,
     pub name: &'static str,
     pub description: &'static str,
-    /// The catalog id of the text a preferences page describes the resource with.
     pub subject: &'static str,
     pub needs_workspaces: bool,
     pub name_text_id: &'static str,
+    /// The catalog id of the text a preferences page describes the resource with.
     pub page_text_id: &'static str,
     pub request: fn() -> ReadRequest,
     /// The allow-list entry that grants the whole content: the tool that

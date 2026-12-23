@@ -116,6 +116,24 @@ fn chooser() -> Option<gtk4::FileChooserDialog> {
 /// The contributed page's anchors are mounted under their names, each its own button.
 pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
     let open = open(look, id, None);
+    let settings = gtk4::Settings::default().unwrap();
+    let original = settings.is_gtk_application_prefer_dark_theme();
+    for dark in [false, true] {
+        settings.set_gtk_application_prefer_dark_theme(dark);
+        pump_for(Duration::from_millis(500));
+        let selected = find_widget(&root(&open), &|w| {
+            w.is_mapped()
+                && w.has_css_class("permission-level")
+                && w.state_flags().contains(gtk4::StateFlags::CHECKED)
+        })
+        .expect("selected level");
+        let accent = super::theme_color(&selected, "@accent_bg_color");
+        assert!(
+            super::behavior::paints(&selected, accent),
+            "selected fill, dark={dark}"
+        );
+    }
+    settings.set_gtk_application_prefer_dark_theme(original);
     for anchor in [FAKE_ANCHOR, FAKE_FOLDER_ANCHOR] {
         assert!(button(&open, anchor).is_mapped(), "{anchor} is on screen");
     }

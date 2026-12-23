@@ -384,3 +384,6 @@ ui-mcp-history = 代理活动
 ui-mcp-history-note = Tessera 启动后最近的 50 项操作。不会保留窗口标题。
 ui-mcp-kept = 您之后的更改会保留。
 ui-mcp-refused-count = { $count }项被拒绝
+ui-mcp-no-subject = 代理不能访问“{ $subject }”。
+ui-mcp-see-subject = 代理可以查看“{ $subject }”。
+ui-mcp-change-subject = 代理可以更改“{ $subject }”。

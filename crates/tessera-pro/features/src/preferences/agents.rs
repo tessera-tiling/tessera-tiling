@@ -58,7 +58,8 @@ const ANCHORS: &[SearchAnchor] = &[
         &[MCP],
     ),
     SearchAnchor::control("agents.tools", pro_ids::UI_SEARCH_ENTRY_AGENT_TOOLS, &[MCP]),
-    SearchAnchor::control("agents.connect", pro_ids::UI_MCP_CONNECT_TITLE, &[MCP]),
+    SearchAnchor::control("agents.connect", pro_ids::UI_MCP_CONNECT_TITLE, &[MCP])
+        .shown_when(|m| m.general.mcp_listener == McpListenerState::Running),
 ];
 /// Only while MCP is not unsupported and the session backs its switch.
 fn offered(model: &PreferencesModel) -> bool {

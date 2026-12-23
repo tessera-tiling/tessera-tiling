@@ -397,3 +397,6 @@ ui-mcp-refused-count = { $count ->
     [one] { $count } refusée
    *[other] { $count } refusées
 }
+ui-mcp-no-subject = Les agents ne peuvent pas accéder à { $subject }.
+ui-mcp-see-subject = Les agents peuvent consulter { $subject }.
+ui-mcp-change-subject = Les agents peuvent modifier { $subject }.

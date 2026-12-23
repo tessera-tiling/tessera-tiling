@@ -170,6 +170,24 @@ pub fn fake_page(
     let id = fake_page_id(content);
     let panel = TreeNode::new(fake_panel_id(&id), NodeKind::Group)
         .with_child(
+            TreeNode::new(id.child("levels"), NodeKind::Group)
+                .with_look(tessera_ui::toolkit::component::Look::Levels)
+                .with_child(
+                    TreeNode::new(
+                        id.child("levels").keyed("level", "selected"),
+                        NodeKind::Chip,
+                    )
+                    .with_text(TextRef::verbatim("See"))
+                    .with_state(NodeState::Checked(true))
+                    .with_prominent(),
+                )
+                .with_child(
+                    TreeNode::new(id.child("levels").keyed("level", "other"), NodeKind::Chip)
+                        .with_text(TextRef::verbatim("Change"))
+                        .with_state(NodeState::Checked(false)),
+                ),
+        )
+        .with_child(
             TreeNode::new(id.child("connect"), NodeKind::Button)
                 .with_text(TextRef::verbatim(CONNECT))
                 .with_anchor("fake.connect"),

@@ -6,7 +6,7 @@
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::{Localizer, shipped_locales};
-use tessera_settings::{McpMode, NotificationStyle};
+use tessera_settings::NotificationStyle;
 
 mod assignments_text;
 mod bounds;
@@ -27,9 +27,9 @@ use super::{
 use crate::toolkit::component::{ChoiceOption, TextArg, TextRef};
 use crate::view_model::pages::layouts::every_layout;
 use crate::view_model::{
-    SMART_GAPS_CHOICES, THEME_CHOICES, WINDOW_DECORATIONS_CHOICES, mcp_mode_message,
-    notification_overlay_rows_shown, notification_style_message_id_on, smart_gaps_message_id,
-    theme_message_id, window_decorations_message_id,
+    SMART_GAPS_CHOICES, THEME_CHOICES, WINDOW_DECORATIONS_CHOICES, notification_overlay_rows_shown,
+    notification_style_message_id_on, smart_gaps_message_id, theme_message_id,
+    window_decorations_message_id,
 };
 pub use assignments_text::{assignments_text, titles_text};
 use assignments_text::{carry_enabled, parse_assignments, parse_titles};
@@ -51,7 +51,6 @@ pub enum Edit {
 /// The notice channels in the order the radio row lists them: the overlay first.
 pub(crate) const NOTIFICATION_STYLES: [NotificationStyle; 2] =
     [NotificationStyle::Hud, NotificationStyle::System];
-const MCP_MODES: [McpMode; 2] = [McpMode::ReadOnly, McpMode::Control];
 pub(crate) const WORKSPACE_ROW: &str = "workspaces.row.";
 /// The assignment rules table, edited as one line of text (see [`assignments_text`]).
 pub const ASSIGNMENTS: &str = "workspaces.assignments";
@@ -104,14 +103,6 @@ pub fn option_ids(id: &str, prefs: &PreferencesModel) -> Option<Vec<tessera_i18n
             .iter()
             .map(|policy| overflow_policy_option_id(*policy))
             .collect(),
-        ControlId::McpMode => MCP_MODES
-            .iter()
-            .map(|mode| mcp_mode_message(*mode))
-            .collect(),
-        ControlId::McpToolsScope => vec![
-            tessera_i18n::ids::UI_PREFERENCES_MCP_TOOLS_ALL,
-            tessera_i18n::ids::UI_PREFERENCES_MCP_TOOLS_CHOSEN,
-        ],
         ControlId::Look => WINDOW_DECORATIONS_CHOICES
             .iter()
             .map(|decorations| window_decorations_message_id(*decorations))

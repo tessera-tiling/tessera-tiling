@@ -384,3 +384,6 @@ ui-mcp-history = 에이전트 활동
 ui-mcp-history-note = Tessera 시작 후 최근 작업 50개입니다. 창 제목은 저장하지 않습니다.
 ui-mcp-kept = 이후 변경 사항은 유지됩니다.
 ui-mcp-refused-count = { $count }개 거부됨
+ui-mcp-no-subject = 에이전트는 { $subject } 항목에 접근할 수 없습니다.
+ui-mcp-see-subject = 에이전트는 { $subject } 항목을 볼 수 있습니다.
+ui-mcp-change-subject = 에이전트는 { $subject } 항목을 변경할 수 있습니다.

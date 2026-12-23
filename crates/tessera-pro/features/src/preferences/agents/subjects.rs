@@ -131,7 +131,14 @@ pub(super) fn rows(
         if count < relevant {
             detail = format!("{detail} ({count}/{relevant})");
         }
-        summary.push(format!("{title} — {detail}"));
+        summary.push(loc.text_with(
+            [
+                "ui-mcp-no-subject",
+                "ui-mcp-see-subject",
+                "ui-mcp-change-subject",
+            ][level],
+            &tessera_i18n::fluent_args!["subject"=>title.clone()],
+        ));
         let open = folds.is_open(&row, false);
         rows.push(
             TreeNode::new(row.clone(), NodeKind::ListRow)
@@ -163,10 +170,7 @@ pub(super) fn rows(
         format!("{} ", loc.text("ui-mcp-when-on"))
     };
     let result = TreeNode::new(group.child("result"), NodeKind::Note)
-        .with_text(TextRef::verbatim(format!(
-            "{prefix}{}",
-            summary.join(" · ")
-        )))
+        .with_text(TextRef::verbatim(format!("{prefix}{}", summary.join(" "))))
         .with_live(Live::Polite);
     let mut tools = TreeNode::new(group.clone(), NodeKind::Group)
         .with_anchor("agents.tools")

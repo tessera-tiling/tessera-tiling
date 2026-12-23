@@ -16,10 +16,10 @@ use crate::tools::ToolSpec;
 pub struct Grant {
     pub name: &'static str,
     pub class: ToolClass,
-    /// The catalog id of the text a preferences page describes the grant with.
     pub subject: &'static str,
     pub needs_workspaces: bool,
     pub name_text_id: &'static str,
+    /// The catalog id of the text a preferences page describes the grant with.
     pub page_text_id: &'static str,
 }
 
@@ -194,7 +194,11 @@ fn grant_permission_names() {
         ))
         .unwrap();
         for grant in &all {
-            assert!(["windows", "layouts", "places", "settings", "batch"].contains(&grant.subject));
+            assert!(
+                ["windows", "layouts", "places", "settings", "batch"].contains(&grant.subject),
+                "{}",
+                grant.name
+            );
             assert!(
                 catalog
                     .lines()

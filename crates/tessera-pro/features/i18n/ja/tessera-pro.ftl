@@ -384,3 +384,6 @@ ui-mcp-history = エージェントの操作
 ui-mcp-history-note = Tessera の起動後の直近 50 件の操作です。ウィンドウのタイトルは保存しません。
 ui-mcp-kept = その後の変更は保持されます。
 ui-mcp-refused-count = { $count }件を拒否
+ui-mcp-no-subject = エージェントは「{ $subject }」にアクセスできません。
+ui-mcp-see-subject = エージェントは「{ $subject }」を表示できます。
+ui-mcp-change-subject = エージェントは「{ $subject }」を変更できます。

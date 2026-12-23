@@ -405,3 +405,6 @@ ui-mcp-refused-count = { $count ->
     [many] { $count } отклонено
    *[other] { $count } отклонено
 }
+ui-mcp-no-subject = Агентам недоступен раздел «{ $subject }».
+ui-mcp-see-subject = Агенты могут просматривать раздел «{ $subject }».
+ui-mcp-change-subject = Агенты могут менять данные в разделе «{ $subject }».
