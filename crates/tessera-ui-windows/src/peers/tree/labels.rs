@@ -78,6 +78,7 @@ impl Painter<'_, '_> {
             .is_enabled(node.enabled)
             .on_click(self.unit(&node.id, Edit::Press))
             .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node))
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)

@@ -165,6 +165,17 @@ QQC2.ScrollView {
         }
     }
 
+    // The line under a stepper at the end of its range: the stepper says it to a reader.
+    component LimitLine: QQC2.Label {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        visible: text !== ""
+        wrapMode: Text.Wrap
+        font: Kirigami.Theme.smallFont
+        color: Ui.mutedText
+        Accessible.ignored: true
+    }
+
     // "- N +" box over the native spin box: it keeps the value, the range and the keys.
     component Stepper: QQC2.SpinBox {
         id: step
@@ -933,6 +944,7 @@ QQC2.ScrollView {
                                 to: detail.sample && detail.sample.number ? detail.sample.number.high : 0
                                 stepSize: detail.sample && detail.sample.number ? detail.sample.number.step : 1
                                 Accessible.name: detail.sample ? detail.sample.text : ""
+                                Accessible.description: Ui.spoken(detail.sample)
                                 onValueModified: root.number(sampleSpin.nodeId, value)
                                 Binding on value {
                                     value: detail.sample && detail.sample.number ? detail.sample.number.value : 0
@@ -940,6 +952,12 @@ QQC2.ScrollView {
                                     restoreMode: Binding.RestoreNone
                                 }
                             }
+                        }
+
+                        // Why a button of the stepper is off.
+                        LimitLine {
+                            objectName: "layout-sample-value-limit"
+                            text: Ui.text(Ui.part(root.detail, "sample-windows-limit"))
                         }
 
                         // The name of the layout with the tag of where it is in use, what it
@@ -1070,6 +1088,7 @@ QQC2.ScrollView {
                                         to: modelData.number ? modelData.number.high : 0
                                         stepSize: modelData.number ? modelData.number.step : 1
                                         Accessible.name: modelData.text
+                                        Accessible.description: Ui.spoken(modelData)
                                         onValueModified: root.number(modelData.id, value)
                                         Binding on value {
                                             value: modelData.number ? modelData.number.value : 0
@@ -1078,6 +1097,11 @@ QQC2.ScrollView {
                                         }
                                     }
                                 }
+                            }
+
+                            LimitLine {
+                                objectName: "layout-knob-session.main-pane-count-limit"
+                                text: Ui.text(Ui.part(detail.knobs, "main-pane-count-limit"))
                             }
 
                             Repeater {

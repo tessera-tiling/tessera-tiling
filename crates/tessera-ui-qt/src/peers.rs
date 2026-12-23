@@ -49,6 +49,9 @@ pub struct QtPeerRecord {
     pub text: Option<String>,
     /// The name the core gives the node for a reader when it differs from the text.
     pub accessible_name: Option<String>,
+    /// What a reader hears after the name of a control: its own description, its notes and why
+    /// it is off.
+    pub description: Option<String>,
     /// A window, dialog, toast or HUD that is on screen.
     pub open: bool,
     /// The row a list was last asked to scroll into view.
@@ -121,6 +124,7 @@ impl Peer for QtPeer {
             record.text.clone_from(&node.text);
             record.drawn = std::rc::Rc::clone(&node.drawn);
             record.accessible_name.clone_from(&node.accessible_name);
+            record.description.clone_from(&node.description);
             record.state.clone_from(&node.state);
             record.level = node.level;
             record.enabled = node.enabled;

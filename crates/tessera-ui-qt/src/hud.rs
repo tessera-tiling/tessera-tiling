@@ -51,8 +51,6 @@ pub const HUD_LAYER_URL: &str = "qrc:/qt/qml/app/tesseratiling/tessera/qml/HudLa
 const OBJECT_NAME: &str = "hud";
 /// The card inside the window, which holds the card's style properties.
 const CARD_OBJECT_NAME: &str = "card";
-/// The properties of the card the window itself holds, not the card.
-const WINDOW_PROPERTIES: [&str; 2] = ["fadeInMs", "fadeInScale"];
 
 struct QtTimers;
 
@@ -179,11 +177,10 @@ impl HudSurface for QtHud {
         let milliseconds = i32::try_from(self.timeout.borrow().as_millis()).unwrap_or(i32::MAX);
         show_card(root, &content, &self.drawn, self.area.get(), milliseconds);
         if let Some(bounds) = self.area.get() {
-            self.driver.trigger(
-                bounds,
-                &QtTimers,
-                &crate::platform::QtEnvironmentAppearance::default(),
-            );
+            let less_motion = root.text_of(OBJECT_NAME, "lessMotion").as_deref() == Some("true");
+            let appearance =
+                crate::platform::QtEnvironmentAppearance::new(None, None, less_motion, false);
+            self.driver.trigger(bounds, &QtTimers, &appearance);
         } else {
             self.driver.hide();
         }

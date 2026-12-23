@@ -260,3 +260,54 @@ fn a_text_is_read_with_its_words() {
     assert_eq!(text.role(), Role::Label);
     assert_eq!(text.value(), Some("Choose an app"));
 }
+/// A control that is off says why after its name, as its page does in a line, and says nothing
+/// once it is on again.
+#[test]
+fn a_control_that_is_off_says_why() {
+    use tessera_ui::toolkit::layout::{Direction, Size, Viewport};
+    use tessera_ui::toolkit::realize::Realizer;
+    use tessera_ui_test_support::conformance::{ShownReason, assert_disabled_reason_conforms};
+
+    let localizer = Localizer::with_locale("en");
+    let store = MirrorStore::new();
+    let mut realizer = Realizer::new(crate::IcedFactory::new(store.clone()));
+    assert_disabled_reason_conforms::<crate::IcedProfile>(tessera_ui::Platform::Linux, |step| {
+        crate::view::draw(
+            &mut realizer,
+            &step.tree,
+            &tessera_ui_tables::iced::IcedTable,
+            Viewport {
+                size: Size {
+                    width: 1120,
+                    height: 800,
+                },
+                compact: false,
+            },
+            Direction::Ltr,
+            &DrawnValues::DEFAULT,
+            &localizer,
+            |node, room| crate::preferences::measure(node, room, &localizer),
+        )
+        .expect("the page realizes");
+        let update = tree(&plan(&store, Surface::Preferences), "", false);
+        let said = |id: &CoreId| {
+            let id = node_id(id);
+            update
+                .nodes
+                .iter()
+                .find(|(node, _)| *node == id)
+                .map(|(_, node)| node)
+        };
+        step.rows
+            .iter()
+            .map(|row| ShownReason {
+                line: said(&row.line).and_then(|line| Some(line.label()?.to_owned())),
+                description: said(&row.control)
+                    .expect("the control stays")
+                    .description()
+                    .unwrap_or_default()
+                    .to_owned(),
+            })
+            .collect()
+    });
+}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The HUD card: the frames, colours, style and motion JSON the QML reads, the card content and the rectangle Qt measures for it.
+//! The HUD card: the frames, colours and style the QML reads, the card content and the rectangle Qt measures for it.
 
 use super::*;
 
@@ -115,8 +115,6 @@ pub(super) fn card_numbers(drawn: &DrawnValues) -> Vec<(&'static str, f64)> {
         ("tileRadius", f64::from(card.tile_radius)),
         ("tileDash", f64::from(card.floating_tile_dash.0)),
         ("tileDashGap", f64::from(card.floating_tile_dash.1)),
-        ("fadeInMs", f64::from(card.fade_in_ms)),
-        ("fadeInScale", f64::from(card.fade_in_scale_percent) / 100.0),
     ];
     for style in DrawnText::ALL {
         let [size, weight, _] = text_properties(*style);
@@ -153,29 +151,12 @@ pub(super) fn card_colors(drawn: &DrawnValues) -> Vec<(&'static str, HudColor)> 
 pub fn card_style_json(drawn: &DrawnValues) -> String {
     let mut style = serde_json::Map::new();
     for (property, value) in card_numbers(drawn) {
-        // The card of the preview does not fade in.
-        if !WINDOW_PROPERTIES.contains(&property) {
-            style.insert(property.to_owned(), value.into());
-        }
+        style.insert(property.to_owned(), value.into());
     }
     for (property, color) in card_colors(drawn) {
         style.insert(property.to_owned(), qml_color(color).into());
     }
     serde_json::Value::Object(style).to_string()
-}
-
-/// The motion of the card the window holds, as the JSON object `HudWindow.motion` reads.
-pub(super) fn motion_json(drawn: &DrawnValues) -> String {
-    let motion: serde_json::Map<String, serde_json::Value> = card_numbers(drawn)
-        .into_iter()
-        .filter(|(property, _)| WINDOW_PROPERTIES.contains(property))
-        .map(|(property, value)| (property.to_owned(), value.into()))
-        .collect();
-    let mut motion = motion;
-    // The fade-in's easing as the unit fractions of its control points, which `HudWindow.qml`
-    // hands to a Bezier-spline easing.
-    motion.insert("fadeInCurve".to_owned(), drawn.hud.fade_in_points().into());
-    serde_json::Value::Object(motion).to_string()
 }
 
 /// What the card shows for the tree of a notice, as the strings its QML properties hold.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The detail of the layout chosen in the gallery: its options, split and monitors.
 
-use super::super::rows::LINE_ROW;
+use super::super::rows::{LINE_ROW, limit_line};
 use super::*;
 
 /// The card of the layout shown, as the `.detail`: its preview with the stepper of
@@ -22,6 +22,14 @@ pub(super) fn detail(
     let length = state.cycle().len();
     // `.prev-bar` is a row of the card: its label at the start, the stepper at the end. The
     // row keeps the leading label from being read as the caption of a control inside a card.
+    let samples = NumberState {
+        value: state.sample_windows(),
+        low: SAMPLE_WINDOWS_MIN,
+        high: SAMPLE_WINDOWS_MAX,
+        step: 1,
+        draft: None,
+    };
+    let limit = limit_line(id.child("sample-windows-limit"), &samples);
     let sample = TreeNode::new(sample_id(page), NodeKind::Number)
         .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_SAMPLE_WINDOWS))
         .with_stepper()
@@ -32,13 +40,8 @@ pub(super) fn detail(
             size: SizeRule::Fill,
             ..LayoutSpec::of(NodeKind::Number)
         })
-        .with_state(NodeState::Number(NumberState {
-            value: state.sample_windows(),
-            low: SAMPLE_WINDOWS_MIN,
-            high: SAMPLE_WINDOWS_MAX,
-            step: 1,
-            draft: None,
-        }));
+        .with_state(NodeState::Number(samples))
+        .with_described_by(limit.as_ref().map(|line| line.id.clone()));
     let stepper = TreeNode::new(sample_row_id(page), NodeKind::Group)
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
@@ -186,6 +189,7 @@ pub(super) fn detail(
             Some(gallery::main_pane_of(layout, model).layout_options()),
         ))
         .with_child(stepper)
+        .with_children(limit)
         .with_child(head)
         .with_child(knobs)
         .with_child(actions)
