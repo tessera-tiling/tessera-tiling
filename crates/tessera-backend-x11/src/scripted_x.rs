@@ -378,6 +378,7 @@ pub fn names_window(event: &BackendEvent, window: WindowId) -> bool {
         BackendEvent::WindowAppeared(id)
         | BackendEvent::WindowDisappeared(id)
         | BackendEvent::WindowMetadataChanged(id)
+        | BackendEvent::WindowClicked(id)
         | BackendEvent::PointerEntered(id) => *id == window,
         BackendEvent::WindowFrameChanged { window: id, .. }
         | BackendEvent::WindowStateChanged { window: id, .. }

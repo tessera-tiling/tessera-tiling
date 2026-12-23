@@ -41,6 +41,14 @@ impl Session {
         })
     }
 
+    /// A click reaffirms desktop focus even if the active window never changed.
+    pub fn observe_window_click(&mut self, window: WindowId) {
+        if self.active_window == Some(window) && self.selected_minimized_output().is_some() {
+            self.intent.active_window = None;
+            self.focus_choice = self.window(window).map(Window::output);
+        }
+    }
+
     /// Records a focus intent without mutating the observed active window.
     pub fn request_focus(&mut self, window: Option<WindowId>) -> Result<(), CoreError> {
         if let Some(id) = window {
