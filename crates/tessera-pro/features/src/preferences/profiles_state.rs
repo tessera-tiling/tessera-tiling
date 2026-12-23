@@ -171,48 +171,51 @@ impl PreferencesPage for ProfilesPageState {
             .nodes()
             .any(|n| n.id == *node && n.enabled)
         {
-            return Vec::new();
+            return None;
         }
         let press = matches!(input, Edit::Press);
         if press && matches!(node.name(), Some("close" | "cancel")) {
-            return self.close();
+            return Some(self.close());
         }
         if press && *node == page.child("file") {
             self.file = true;
-            return self.rebuild();
+            return Some(self.rebuild());
         }
         if self.file {
-            return Vec::new();
+            return None;
         }
         let available = Self::available(&(self.snapshot)());
         if let Some(draft) = &mut self.draft {
             if !available {
-                return self.rebuild();
+                return Some(self.rebuild());
             }
             if press
                 && node.name() == Some("save")
                 && let Ok((edit, _, _)) = draft.preview()
             {
-                return Self::submit(draft.base.revision(), edit);
+                return Some(Self::submit(draft.base.revision(), edit));
             }
             if press
                 && node.name() == Some("confirm")
                 && draft.confirming
                 && let Some(index) = draft.index
             {
-                return Self::submit(draft.base.revision(), ProfileEdit::Delete { index });
+                return Some(Self::submit(
+                    draft.base.revision(),
+                    ProfileEdit::Delete { index },
+                ));
             }
             self.failure = None;
             draft.input(node, input);
-            return self.rebuild();
+            return Some(self.rebuild());
         }
         if available && press {
             let rank = |k| node.key(k).and_then(|s| s.parse::<usize>().ok());
             if let Some(i) = rank("up") {
-                return self.move_item(i, i.saturating_sub(1));
+                return Some(self.move_item(i, i.saturating_sub(1)));
             }
             if let Some(i) = rank("down") {
-                return self.move_item(i, i + 1);
+                return Some(self.move_item(i, i + 1));
             }
             let edit = rank("edit");
             if *node == page.child("list").child("new") || edit.is_some() {
@@ -220,7 +223,7 @@ impl PreferencesPage for ProfilesPageState {
                 let index = edit.map(|i| self.shown.indices.get(i).copied().unwrap_or(i));
                 self.draft = Some(Draft::open(self.shown.clone(), index));
                 self.focus = Some(page.keyed("sheet", "edit").child("name"));
-                return self.rebuild();
+                return Some(self.rebuild());
             }
         }
         if matches!(input, Edit::Press) && *node == profiles::requires_pro_id(&page) {
