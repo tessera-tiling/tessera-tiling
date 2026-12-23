@@ -166,33 +166,40 @@ fn the_tray_action_asks_over_the_about_page_and_resets_only_on_confirm() {
     });
 }
 
-/// The plain look is not described: a screen reader reads the texts of its window by itself.
+/// Read from the accessibility tree, as a screen reader does. The plain look is not described: a
+/// screen reader reads the texts of its window by itself.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_message_describes_the_confirmation_each_time_it_opens() {
+    use support::atspi::{RELATION_DESCRIBED_BY, registry_or_unrun, tree_when};
+
+    if !registry_or_unrun("the_message_describes_the_confirmation_each_time_it_opens") {
+        return;
+    }
+    let title = en("ui-reset-layouts-confirm-title");
     each_look(|style, look| {
         let session = open(style, look, "described");
-        for _ in 0..2 {
+        let expected = if session.plain {
+            Vec::new()
+        } else {
+            vec![en("ui-reset-layouts-confirm-body")]
+        };
+        for opening in ["first", "second"] {
             session.app.activate_action(RESET_LAYOUTS_ACTION, None);
             settle();
-            let dialog = dialog(&session).expect("the confirmation is open");
-            let described = tessera_ui_linux_test_support::gtk::accessible_relation_targets(
-                &dialog,
-                gtk4::AccessibleRelation::DescribedBy,
-            )
-            .unwrap_or_default();
-            let texts: Vec<String> = widgets_under(&dialog)
+            assert!(dialog(&session).is_some(), "the confirmation is open");
+            let tree = tree_when(std::time::Duration::from_secs(10), settle, |tree| {
+                tree.with_role("alert").iter().any(|it| it.name == title)
+            })
+            .unwrap_or_else(|error| panic!("{style}, {opening} opening: {error}"));
+            let alerts = tree.with_role("alert");
+            let alert = alerts.iter().find(|it| it.name == title).expect("found");
+            let texts: Vec<String> = alert
+                .related(RELATION_DESCRIBED_BY)
                 .into_iter()
-                .filter(|widget| described.contains(&(widget.as_ptr() as usize)))
-                .filter_map(|widget| widget.downcast::<gtk4::Label>().ok())
-                .map(|label| label.text().to_string())
+                .map(|(_, name)| name.clone())
                 .collect();
-            let expected = if session.plain {
-                Vec::new()
-            } else {
-                vec![en("ui-reset-layouts-confirm-body")]
-            };
-            assert_eq!(texts, expected, "{style}");
+            assert_eq!(texts, expected, "{style}, {opening} opening");
             answer(&session, &en("ui-reset-layouts-cancel"));
         }
         close_all(&session);
