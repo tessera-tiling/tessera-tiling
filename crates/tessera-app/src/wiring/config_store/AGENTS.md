@@ -9,6 +9,7 @@ Unit tests for `../config_store.rs`, the session's configuration file, the confi
 ## Key Files
 | File | Description |
 |---|---|
+| `monitors.rs` | The entries of the connected monitors, read under each of their names. |
 | `tests.rs` | Unit tests included by `config_store.rs`. |
 
 ## For AI Agents

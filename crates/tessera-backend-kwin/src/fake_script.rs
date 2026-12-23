@@ -53,28 +53,24 @@ impl Drop for OnBus {
     }
 }
 
-fn occupied(name: &str) -> ! {
-    tessera_backend_test_support::live_session::exit_unrun(
-        "KWin",
-        "private D-Bus",
-        &format!("{name} already taken"),
-    )
-}
+/// Another connection owns this well-known name; the caller decides what that means for its test.
+#[derive(Debug)]
+pub struct Occupied(pub &'static str);
 
 /// Serves the daemon on this test's private bus.
 pub fn claim_bus(
     serve: impl FnOnce(zbus::connection::Builder<'static>) -> Result<zbus::Connection, KWinIpcError>,
-) -> OnBus {
+) -> Result<OnBus, Occupied> {
     let turn = BUS.lock().unwrap_or_else(PoisonError::into_inner);
     let service = match serve(zbus::connection::Builder::session()) {
         Ok(service) => service,
-        Err(KWinIpcError::NameTaken) => occupied(BUS_NAME),
+        Err(KWinIpcError::NameTaken) => return Err(Occupied(BUS_NAME)),
         Err(error) => panic!("serving {BUS_NAME}: {error}"),
     };
-    OnBus {
+    Ok(OnBus {
         service: Some(service),
         _turn: turn,
-    }
+    })
 }
 
 /// What KWin's `callDBus` is to the real script: one blocking call per frame.
@@ -84,8 +80,8 @@ pub struct Script(pub zbus::Connection);
 impl Script {
     /// A connection that owns `org.kde.KWin`, the way KWin's `callDBus` sends from its own
     /// connection. A collision leaves the original owner in place.
-    pub fn connect() -> Self {
-        let connection = futures_lite::future::block_on(async {
+    pub fn connect() -> Result<Self, Occupied> {
+        futures_lite::future::block_on(async {
             match zbus::connection::Builder::session()
                 .method_timeout(Duration::from_secs(10))
                 .allow_name_replacements(false)
@@ -94,12 +90,11 @@ impl Script {
                 .build()
                 .await
             {
-                Ok(connection) => connection,
-                Err(zbus::Error::NameTaken) => occupied(KWIN_NAME),
+                Ok(connection) => Ok(Self(connection)),
+                Err(zbus::Error::NameTaken) => Err(Occupied(KWIN_NAME)),
                 Err(error) => panic!("claim {KWIN_NAME}: {error}"),
             }
-        });
-        Self(connection)
+        })
     }
 
     /// A connection with its own unique bus name that owns no well-known name: the non-KWin

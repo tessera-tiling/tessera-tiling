@@ -290,7 +290,7 @@ impl App {
         let target_before = self.state.resolve_scope(None).ok();
         let custom_layouts = self.state.custom_layout_keys();
         let moved = self.translator.renumbered_workspaces(&snapshot);
-        self.follow_renumbered_workspaces(&moved);
+        let renumbered = self.follow_renumbered_workspaces(&moved);
         // Which one was removed is not known without names, so no recorded number is certain.
         if count_known
             && snapshot.workspace_keys.is_empty()
@@ -299,7 +299,10 @@ impl App {
             self.monitors.forget_workspaces();
         }
         self.remember_workspace_numbers();
-        self.restore_late_workspaces(&workspaces)?;
+        // The observation goes on: the changed monitors are not told a second time.
+        if let Err(error) = self.restore_late_workspaces(&workspaces) {
+            crate::runtime::hud_controller::report(&self.localizer, &error);
+        }
         let delta = self.state.observe(change);
         self.remember_spanning_monitors();
         self.finish_restores();
@@ -316,6 +319,11 @@ impl App {
         }
         self.restore_late_monitors(&late)?;
         self.persist_renamed_monitors();
+        if renumbered {
+            // A monitor that showed the shared layout of a removed workspace has its own now.
+            self.persist_workspace_layouts();
+            self.schedule_save();
+        }
         if self.state.custom_layout_keys() != custom_layouts {
             self.resume_custom_layouts();
         }

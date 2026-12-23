@@ -271,3 +271,158 @@ fn a_profile_that_names_the_port_gives_the_monitor_back_its_own_layout() {
     f.tick();
     assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
 }
+
+/// Another monitor connects in the same step in which the desktop gives the active workspace
+/// another number: the splits of the monitor before must not go over the ones of the new one.
+#[test]
+fn another_monitor_keeps_its_splits_when_a_workspace_gets_another_number() {
+    let named = |mut desk: Snapshot, keys: [&str; 3]| {
+        desk.workspace_keys = keys.map(str::to_owned).into();
+        desk.workspace = desk.workspaces[keys.iter().position(|key| *key == "home").unwrap()];
+        desk
+    };
+    let config = format!(
+        "{INDEPENDENT}tessera-workspace-layouts:\n  \"1\":\n    layout: bsp\n    outputs: {{ {FIRST}: bsp, {SECOND}: bsp }}\n    bsp-splits: {{ {FIRST}: [300], {SECOND}: [700] }}\n"
+    );
+    let first = named(desk(monitor(1, 7), None), ["old", "home", "last"]);
+    let mut f = fixture_with(&config, Some(first));
+    report(
+        &mut f,
+        named(desk(monitor(2, 8), None), ["home", "last", "old"]),
+    );
+    f.write_scheduled_save();
+    let (saved, _) = tessera_config::load_config(&f.config).unwrap();
+    let splits = saved.bsp_splits(0);
+    assert_eq!(splits.get(SECOND), Some(&vec![700]), "{splits:?}");
+    assert_eq!(splits.get(FIRST), Some(&vec![300]), "{splits:?}");
+}
+
+/// What the test knows of the layout on an output: a chosen one is also in the file.
+#[derive(Clone, Copy, Debug)]
+struct Shown {
+    layout: LayoutId,
+    chosen: bool,
+}
+
+/// Monitors come, go, change ports and get an equal one, the active workspace changes its number,
+/// layouts are chosen and Tessera restarts, in 200 fixed orders. A monitor always has the layout
+/// that was chosen last for it. The one exception: an equal monitor that connects, because no
+/// system tells which of the two it is.
+#[test]
+fn a_monitor_has_its_last_chosen_layout_in_every_order_of_events() {
+    for seed in 0..200 {
+        follow(seed);
+    }
+}
+
+fn follow(seed: u64) {
+    const LAYOUTS: [LayoutId; 4] = [
+        LayoutId::Tall,
+        LayoutId::Wide,
+        LayoutId::Column,
+        LayoutId::Row,
+    ];
+    let mut random = seed + 1;
+    let mut below = |limit: u64| {
+        random = random
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (random >> 33) % limit
+    };
+    let see = |ports: [Option<u32>; 2], swapped: bool| {
+        let known = |port: Option<u32>| port.and_then(|product| monitor(product, 1));
+        let mut desk = desk(known(ports[0]), known(ports[1]));
+        let present = desk.outputs[usize::from(ports[0].is_none())].output;
+        let gone: Vec<_> = [0, 1]
+            .into_iter()
+            .filter(|port| ports[*port].is_none())
+            .map(|port| desk.outputs[port].output)
+            .collect();
+        desk.outputs.retain(|output| !gone.contains(&output.output));
+        for window in &mut desk.windows {
+            if window.output.is_some_and(|output| gone.contains(&output)) {
+                window.output = Some(present);
+            }
+        }
+        let keys = if swapped {
+            ["other", "home", "last"]
+        } else {
+            ["home", "other", "last"]
+        };
+        desk.workspace_keys = keys.map(str::to_owned).into();
+        desk.workspace = desk.workspaces[usize::from(swapped)];
+        for window in &mut desk.windows {
+            window.membership = desk.workspace.into();
+        }
+        desk
+    };
+    let mut ports = [Some(1), None];
+    let mut swapped = false;
+    let mut shown: [Option<Shown>; 2] = [None, None];
+    let mut away = std::collections::BTreeMap::new();
+    let mut steps = vec![format!("seed {seed}: start {ports:?}")];
+    let mut f = fixture_with(INDEPENDENT, Some(see(ports, swapped)));
+    for _ in 0..12 {
+        let before = ports;
+        match below(8) {
+            0..=3 => {
+                let port = below(2) as usize;
+                ports[port] = [None, Some(1), Some(2)][below(3) as usize];
+                if ports == [None, None] {
+                    ports[1 - port] = Some(1 + below(2) as u32);
+                }
+                // Both happen in one step when a laptop wakes on another desk.
+                swapped ^= below(2) == 0;
+                report(&mut f, see(ports, swapped));
+            }
+            4 => {
+                ports.swap(0, 1);
+                report(&mut f, see(ports, swapped));
+            }
+            5 => {
+                f.write_scheduled_save();
+                f.session = reopen(&f.config, &f.shared);
+                shown = shown.map(|it| it.filter(|it| it.chosen));
+            }
+            _ => {
+                let port = below(2) as usize;
+                if ports[port].is_some() {
+                    let layout = LAYOUTS[below(4) as usize];
+                    pick(&mut f, ["A", "B"][port], layout);
+                    shown[port] = Some(Shown {
+                        layout,
+                        chosen: true,
+                    });
+                }
+            }
+        }
+        steps.push(format!("{ports:?} swapped {swapped}, known {shown:?}"));
+        let twins = ports[0] == ports[1];
+        for port in 0..2 {
+            let Some(id) = ports[port] else {
+                shown[port] = None;
+                continue;
+            };
+            if before[port] != ports[port] {
+                shown[port] = away.get(&id).copied().filter(|_| !twins);
+            }
+            let layout = layout_on(&f, ["A", "B"][port]);
+            if let Some(known) = shown[port] {
+                assert_eq!(layout, known.layout, "port {port}: {steps:#?}");
+            }
+            shown[port].get_or_insert(Shown {
+                layout,
+                chosen: false,
+            });
+        }
+        for port in 0..2 {
+            if let Some(id) = ports[port] {
+                let known = shown[port].filter(|it| it.chosen && !twins);
+                match known {
+                    Some(known) => away.insert(id, known),
+                    None => away.remove(&id),
+                };
+            }
+        }
+    }
+}
