@@ -22,7 +22,15 @@ use tessera_ui_iced::runtime::IcedRenderer;
 /// How long the card shows before the check runs: enough for the window to open and be dressed.
 const SETTLE: Duration = Duration::from_secs(5);
 
+#[cfg(windows)]
+#[path = "smoke_hud_live/card_order.rs"]
+mod card_order;
+
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if let Some(result) = card_order::requested() {
+        return result;
+    }
     #[cfg(target_os = "macos")]
     tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("smoke_hud_live");
     #[cfg(target_os = "linux")]
