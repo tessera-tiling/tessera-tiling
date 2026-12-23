@@ -38,7 +38,7 @@ const GUI_EXECUTABLE: &str = "tessera-gui.exe";
 #[cfg_attr(not(windows), allow(dead_code))]
 fn gui_executable_beside(current: &Path) -> PathBuf {
     match current.file_stem().and_then(|stem| stem.to_str()) {
-        Some(name) if name.ends_with("-gui") => current.to_owned(),
+        Some(name) if name.to_ascii_lowercase().ends_with("-gui") => current.to_owned(),
         Some(name) => current.with_file_name(format!("{name}-gui.exe")),
         None => current.with_file_name(GUI_EXECUTABLE),
     }
