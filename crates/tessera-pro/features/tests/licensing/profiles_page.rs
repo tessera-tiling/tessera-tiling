@@ -383,3 +383,18 @@ profiles:
         assert_eq!(r.text(), before);
     }
 }
+
+#[test]
+fn an_edit_submitted_after_grant_loss_cannot_change_the_file() {
+    use tessera_app::PageHost;
+    let (dir, mut session) = session_with_access(PROFILES, pro());
+    let path = dir.path().join("tessera.yml");
+    let before = std::fs::read(&path).unwrap();
+    let revision = session.profile_facts().revision;
+    session.with_feature_access(tessera_app_test_support::harness::free());
+    let error = session
+        .save_profiles(&revision, &tessera_config::ProfileEdit::Delete { index: 0 })
+        .unwrap_err();
+    assert_eq!(error.message_id(), tessera_i18n::ids::ERROR_PRO_REQUIRED);
+    assert_eq!(std::fs::read(path).unwrap(), before);
+}

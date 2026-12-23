@@ -311,3 +311,49 @@ fn broken_configuration_walk_every_contributed_page() {
     }
     assert_eq!(disable, 1);
 }
+
+#[test]
+fn shortcuts_and_about_do_not_advertise_gated_commands() {
+    use tessera_ui::panel::Panel;
+    use tessera_ui::preferences::{hidden_controls, sections::describe_command_shortcuts};
+
+    let words = Localizer::with_locale("en");
+    for status in [
+        ProStatus::Free(FreeReason::Absent),
+        ProStatus::Licensed { holder: None },
+    ] {
+        let mut model = model(FeatureAccess::offered(status));
+        let commands = [
+            "select-custom-spiral",
+            "apply-preset-desk",
+            "restore-session-work",
+        ];
+        for id in commands {
+            model
+                .shortcuts
+                .command_accelerators
+                .insert(id.into(), "<Alt>p".into());
+        }
+        let rows = describe_command_shortcuts(&words, &model);
+        assert!(rows.iter().any(|row| row.command == "show-shortcuts"));
+        let panel = Panel::build(&model, &words, 1, 1, "tall", [0, 90, 170]);
+        for id in commands {
+            assert!(!rows.iter().any(|row| row.command == id));
+            for band in &panel.bands {
+                assert!(
+                    band.cards
+                        .iter()
+                        .chain(band.columns.iter().flatten())
+                        .all(|item| item.commands.iter().all(|command| command != id))
+                );
+            }
+        }
+        assert!(
+            hidden_controls(&model, &words)
+                .iter()
+                .flat_map(|row| &row.ids)
+                .all(|id| !id.starts_with("application.mcp-") && !id.starts_with("layouts.custom"))
+        );
+        assert!(!routes_to_pro(&page(&model, SectionId::About)));
+    }
+}
