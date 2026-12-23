@@ -24,6 +24,7 @@ pub(super) struct McpPort {
     /// What the listener needs to wake the loop; without one it cannot start
     /// and the wake channel's error is what gets reported.
     waker: Result<LoopWaker, WakeUnavailable>,
+    log: tessera_mcp::agent_log::AgentLog,
     follower: McpFollower,
     /// The session's access to MCP on the previous tick.
     last_access: Option<Access>,
@@ -35,6 +36,14 @@ pub(super) struct McpPort {
 impl McpPort {
     pub(super) fn new(waker: Result<LoopWaker, WakeUnavailable>) -> Self {
         Self {
+            log: {
+                let wake = waker.clone();
+                tessera_mcp::agent_log::AgentLog::new(move || {
+                    if let Ok(w) = &wake {
+                        w.wake();
+                    }
+                })
+            },
             waker,
             follower: McpFollower::default(),
             last_access: None,
@@ -81,7 +90,14 @@ impl McpListenerPort for McpPort {
             .follow(session.borrow().config(), access, localizer, |policy| {
                 let waker = require_waker(waker)?;
                 let runtime_dir = tessera_mcp::ipc::default_runtime_dir();
-                McpHost::start(runtime_dir.as_deref(), policy, waker)
+                McpHost::start_logged(
+                    runtime_dir.as_deref(),
+                    policy,
+                    waker,
+                    std::sync::Arc::new(tessera_control::peer::verify_peer),
+                    Default::default(),
+                    self.log.clone(),
+                )
             });
         let presentation_mode = session.borrow().state().presentation_mode;
         if !presentation_mode {
@@ -93,6 +109,7 @@ impl McpListenerPort for McpPort {
                 tessera_core::mcp::UnconfirmedReason::ConnectionClosed,
             );
         }
+        session.borrow_mut().set_agent_activity(self.log.snapshot());
         let failure = self.follower.failure().map(|error| error.render(localizer));
         session
             .borrow_mut()

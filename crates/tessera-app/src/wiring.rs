@@ -78,6 +78,7 @@ struct McpFacts {
     /// Why the listener failed to start, worded; `None` unless it failed.
     failure: Option<String>,
     /// How many agent changes the agents page can undo; the MCP control ops keep the count.
+    activity: tessera_core::mcp::activity::AgentActivity,
     undo_count: usize,
 }
 
@@ -233,6 +234,17 @@ impl App {
         }
     }
 
+    pub fn set_agent_activity(
+        &mut self,
+        activity: tessera_core::mcp::activity::AgentActivity,
+    ) -> bool {
+        if self.mcp.activity == activity {
+            return false;
+        }
+        self.mcp.activity = activity;
+        self.record_preferences_change(SessionChange::Values);
+        true
+    }
     /// Records how many agent changes the agents page can undo.
     pub fn set_agent_undo_count(&mut self, count: usize) {
         self.mcp.undo_count = count;
@@ -546,6 +558,16 @@ pub(crate) mod session_helpers {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mcp_activity_only_changes_once() {
+        let (_dir, mut app) = super::session_helpers::session_with_config("");
+        let mut view = tessera_core::mcp::activity::AgentActivity::default();
+        assert!(!app.set_agent_activity(view.clone()));
+        view.joins = 1;
+        assert!(app.set_agent_activity(view.clone()));
+        assert!(!app.set_agent_activity(view));
+    }
+
     use super::*;
 
     #[test]

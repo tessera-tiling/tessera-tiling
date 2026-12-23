@@ -391,6 +391,7 @@ fn preferences_model_with(
     model.general.mcp_listener = session.mcp.listener;
     model.general.mcp_listener_failure = session.mcp.failure.clone();
     model.general.mcp_tools = session.extensions().mcp_tools().to_vec();
+    model.general.agent_activity = session.mcp.activity.clone();
     model.general.mcp_undo_count = session.mcp.undo_count;
     model.layouts.active_cycle = config.layouts.clone();
     model.debug.diagnostic_summary = Some(tessera_ui::preferences::DiagnosticSummary {

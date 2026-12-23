@@ -154,6 +154,9 @@ pub struct GeneralPaneModel {
     pub mcp_listener_failure: Option<String>,
     /// Number of reversible agent action snapshots currently available for undo.
     pub mcp_undo_count: usize,
+    #[serde(skip)]
+    pub agent_activity: tessera_core::mcp::activity::AgentActivity,
+
     /// Controls the session cannot back, by control id. A row with no function on this platform
     /// is left out of every provider's page (`control_offered`); a control missing here works.
     /// The value is the reason, shown only on the diagnostics page (D1).
@@ -505,6 +508,7 @@ impl Default for GeneralPaneModel {
             mcp_allowed_tools: McpToolSelection::All,
             mcp_listener: McpListenerState::default(),
             mcp_listener_failure: None,
+            agent_activity: Default::default(),
             mcp_undo_count: 0,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),

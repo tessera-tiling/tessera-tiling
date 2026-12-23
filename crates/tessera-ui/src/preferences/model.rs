@@ -451,6 +451,7 @@ impl PreferencesModel {
             mcp_allowed_tools: prefs.mcp_allowed_tools.clone().into(),
             mcp_listener: McpListenerState::default(),
             mcp_listener_failure: None,
+            agent_activity: Default::default(),
             mcp_undo_count: 0,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),
