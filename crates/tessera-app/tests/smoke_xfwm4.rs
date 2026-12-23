@@ -28,7 +28,7 @@ use common::test_env;
 #[path = "smoke_xfwm4/cli_debug_spawn_live.rs"]
 mod cli_debug_spawn_live;
 
-#[path = "smoke_shared/restore.rs"]
+#[path = "smoke_shared/restore_linux.rs"]
 mod restore;
 #[test]
 #[ignore = "requires a private desktop"]

@@ -58,7 +58,7 @@ use tessera_app_test_support::harness::shell_control;
 
 #[path = "support/integration_window.rs"]
 mod integration_window;
-#[path = "smoke_shared/restore.rs"]
+#[path = "smoke_shared/restore_linux.rs"]
 mod restore;
 #[test]
 #[ignore = "requires a private desktop"]
