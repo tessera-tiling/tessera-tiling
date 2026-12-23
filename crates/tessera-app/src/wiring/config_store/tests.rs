@@ -2,7 +2,7 @@
 use std::collections::BTreeMap;
 
 use super::{ConfigStore, ProfileName};
-use tessera_config::ConfigOverrides;
+use tessera_config::{AppConfig, ConfigOverrides};
 
 #[test]
 fn failed_save_preserves_parent_file_bytes_and_leaves_no_temporary_file() {
@@ -65,17 +65,9 @@ fn load_and_reload_keep_the_text_and_the_configuration_from_one_read() {
     let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
     let mut mismatches = 0;
     let mut absent = 0;
-    let mut reads = 0;
-    while reads - absent < 2000 && reads < 1_000_000 {
-        reads += 1;
+    for _ in 0..2000 {
         // A full tick slot means the editor is still on its last tick; skip it.
         let _ = ticks.try_send(());
-        // A replace in flight can make the file briefly absent on Windows
-        // (MoveFileExW unlinks the target before it links the new one); an
-        // absent file reads as the defaults, still one read for both halves.
-        // Writer versions are never the defaults, so absence is counted and
-        // counted: a silent fallback to defaults would never yield a present read.
-        absent += usize::from(store.file_text.is_none());
         let consistent = match &store.file_text {
             Some(text) => {
                 tessera_config::persistence::decode_config(text, &path)
@@ -83,7 +75,11 @@ fn load_and_reload_keep_the_text_and_the_configuration_from_one_read() {
                     .0
                     == store.file_config
             }
-            None => store.file_config == tessera_config::AppConfig::default(),
+            // The file is never deleted: reading it as absent puts the defaults in force.
+            None => {
+                absent += 1;
+                true
+            }
         };
         mismatches += usize::from(!consistent);
         store.reload().unwrap();
@@ -93,13 +89,7 @@ fn load_and_reload_keep_the_text_and_the_configuration_from_one_read() {
     store.reload().unwrap();
 
     assert_eq!(mismatches, 0);
-    eprintln!("absent reads: {absent}");
-    // Absence comes in bursts on Windows (up to ~half the reads), so the proof
-    // is that 2000 present reads arrived within the cap, not a small share.
-    assert!(
-        reads - absent >= 2000,
-        "file read as absent {absent} of {reads} times"
-    );
+    assert_eq!(absent, 0, "a replaced file was read as absent");
     assert!(store.file_text.is_some());
     assert_eq!(store.file_config.window_max_count, last);
 }
@@ -288,4 +278,88 @@ fn an_import_writes_under_the_active_profile_and_never_over_an_edit() {
         "window-margin-size: 9\n"
     );
     assert_eq!(store.saved().window_margin_size, 20);
+}
+
+const OF_THE_USER: &str =
+    "# mine\nwindow-max-count: 7\nwindow-margin-size: 9\nlayouts:\n  - wide\nfuture: kept\n";
+
+/// `act` on a session whose file another program takes away, and puts back in the third pause.
+fn while_the_file_is_away(act: impl FnOnce(&mut ConfigStore)) -> (ConfigStore, String) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, OF_THE_USER).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let (pauses, back) = (std::cell::Cell::new(0), path.clone());
+    store.pause = Box::new(move |_| {
+        pauses.set(pauses.get() + 1);
+        if pauses.get() == 3 {
+            std::fs::write(&back, OF_THE_USER).unwrap();
+        }
+    });
+    act(&mut store);
+    (store, std::fs::read_to_string(&path).unwrap())
+}
+
+#[test]
+fn a_reload_while_the_file_is_away_keeps_the_settings() {
+    let (store, _) = while_the_file_is_away(|store| {
+        store.reload().unwrap();
+    });
+    assert_eq!(store.config.window_max_count, 7);
+    assert!(!store.file_is_missing());
+}
+
+#[test]
+fn a_save_while_the_file_is_away_keeps_the_settings_of_the_user() {
+    let (_, text) = while_the_file_is_away(|store| {
+        store.config.window_max_count = 3;
+        store.save().unwrap();
+    });
+    assert_eq!(text, OF_THE_USER.replace("count: 7", "count: 3"));
+}
+
+#[test]
+fn a_look_for_edits_while_the_file_is_away_still_knows_the_file() {
+    let (store, _) = while_the_file_is_away(|store| {
+        assert!(!store.edited_outside().unwrap());
+    });
+    assert!(!store.file_is_missing());
+}
+
+#[test]
+fn a_file_that_stays_away_was_removed_by_the_user() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, OF_THE_USER).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    store.pause = Box::new(|_| {});
+    store.reload().unwrap();
+    assert_eq!(store.config, AppConfig::default());
+}
+
+/// A file that is gone, or that a full disk left blank, is no edit of the user.
+#[rstest::rstest]
+#[case::gone(None)]
+#[case::empty(Some(""))]
+#[case::blank(Some("\n \n"))]
+fn a_save_over_a_lost_file_writes_every_setting_back(#[case] left: Option<&str>) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, "layouts:\n  - tall\nwindow-max-count: 3\n").unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    match left {
+        Some(text) => std::fs::write(&path, text).unwrap(),
+        None => std::fs::remove_file(&path).unwrap(),
+    }
+    assert!(!store.edited_outside().unwrap());
+
+    store
+        .update_prefs(|prefs| prefs.focus_follows_mouse = true)
+        .unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("window-max-count: 3"), "{text}");
+    assert!(text.contains("focus-follows-mouse: true"), "{text}");
 }

@@ -15,6 +15,7 @@ use serde::Deserialize;
 use crate::codec::encode_config;
 use crate::{AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides};
 
+pub use super::config_text::{read_config_text, read_present_config_text};
 pub use super::merge_config;
 pub use crate::codec::decode_config;
 pub use crate::raw::RawValue;
@@ -63,29 +64,11 @@ fn read_source(path: &Path) -> Result<String, ConfigError> {
     }
 }
 
-/// The largest configuration file Tessera reads: 1 MiB.
-///
-/// A real file is a few kilobytes (the reference sample is under 10 KiB);
-/// the ceiling leaves two orders of magnitude of headroom while keeping a
-/// hostile or runaway file from being loaded whole into the daemon.
-const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
-
-/// Reads the configuration file at `path`, refusing one past
-/// `MAX_CONFIG_BYTES` (1 MiB) with [`ErrorKind::InvalidData`] after reading at most
-/// one byte beyond the ceiling.
-pub fn read_config_text(path: &Path) -> std::io::Result<String> {
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    fs::File::open(path)?
-        .take(MAX_CONFIG_BYTES + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_CONFIG_BYTES {
-        return Err(std::io::Error::new(
-            ErrorKind::InvalidData,
-            format!("file exceeds the {MAX_CONFIG_BYTES}-byte configuration limit"),
-        ));
-    }
-    String::from_utf8(bytes).map_err(|error| std::io::Error::new(ErrorKind::InvalidData, error))
+/// Whether the configuration file, with this `text`, holds nothing the user wrote: it is gone
+/// (`None`) or blank, which a full disk leaves of a file that was being written.
+#[must_use]
+pub fn is_lost(text: Option<&str>) -> bool {
+    text.is_none_or(|text| text.trim().is_empty())
 }
 
 /// Writes `config` to `path` atomically and returns the text it wrote.
@@ -336,8 +319,9 @@ impl SessionSave<'_> {
         }
     }
 
-    /// The session's configuration merged over the file's current `text`
-    /// (none: the file was removed), and the file's configuration.
+    /// The session's configuration merged over the file's current `text`, and the
+    /// file's configuration. A file that [`is_lost`] is no edit: the save brings
+    /// back what the session last read or wrote.
     ///
     /// The merge runs on the configurations in effect, overrides applied on
     /// every side, so an overridden field the user did not touch follows the
@@ -346,9 +330,9 @@ impl SessionSave<'_> {
         &self,
         text: Option<&str>,
     ) -> Result<(AppConfig, AppConfig), ConfigError> {
-        let theirs = match text {
+        let theirs = match text.filter(|text| !is_lost(Some(text))) {
             Some(text) => decode_config(text, self.path)?.0,
-            None => AppConfig::default(),
+            None => self.file_config.clone(),
         };
         let in_effect = |config: &AppConfig| {
             let mut config = config.clone();
