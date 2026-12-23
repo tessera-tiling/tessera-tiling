@@ -52,3 +52,11 @@ fn broken_configuration_live() {
     }
     panic!("no observed arrangement within five seconds");
 }
+
+#[test]
+fn refuses_an_unconfirmed_desktop_before_startup() {
+    for flag in [None, Some(""), Some("0"), Some("true")] {
+        assert!(require_desktop(flag).unwrap_err().starts_with("UNRUN"));
+    }
+    assert!(require_desktop(Some("1")).is_ok());
+}
