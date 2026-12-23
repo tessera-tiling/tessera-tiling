@@ -1630,7 +1630,8 @@ ui-layouts-main-pane-not-in-use = Use este layout para mudar a área principal d
 ui-layouts-position-changed = { $layout } foi para a posição { $position } de { $count }.
 ui-layouts-change-refused = A alteração não foi aplicada. { $reason }
 ui-layouts-add-title = Adicionar ao ciclo
-ui-layouts-gallery-count = { $available } de { $total } layouts disponíveis para adicionar, além dos personalizados.
+ui-layouts-gallery-count = { $available } de { $total } layouts disponíveis para adicionar.
+ui-layouts-gallery-count-custom = { $available } de { $total } layouts disponíveis para adicionar, além dos personalizados.
 ui-layouts-add-layout = Adicionar layout…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = Arraste um layout para mudar a posição dele, ou pressione { $alt } + ↑ ou ↓ com o foco nele.

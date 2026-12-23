@@ -224,6 +224,7 @@ impl App {
     /// of the sections, the compact selector labels, and the organization switch of the header.
     pub(super) fn follow_model(&self, ui: &Ui) {
         let model = (self.session.snapshot_provider)();
+        ui.shell.follow_model(&self.session.spoken(), &model);
         let badges = section_badges(&model);
         ui.shell.set_badges(&self.session.spoken(), &badges);
         if let Some(window) = ui.window()

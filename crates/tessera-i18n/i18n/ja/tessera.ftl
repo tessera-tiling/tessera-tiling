@@ -1577,7 +1577,8 @@ ui-layouts-main-pane-not-in-use = メインペインを変更するには、こ�
 ui-layouts-position-changed = { $layout } を { $count } 個中 { $position } 番目に移動しました。
 ui-layouts-change-refused = 変更は適用されませんでした。{ $reason }
 ui-layouts-add-title = サイクルに追加
-ui-layouts-gallery-count = { $total } 件中 { $available } 件のレイアウトを追加できます。カスタムレイアウトもあります。
+ui-layouts-gallery-count = { $total } 件中 { $available } 件のレイアウトを追加できます。
+ui-layouts-gallery-count-custom = { $total } 件中 { $available } 件のレイアウトを追加できます。カスタムレイアウトもあります。
 ui-layouts-add-layout = レイアウトを追加…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = レイアウトをドラッグして位置を変えるか、フォーカスがあるときに { $alt } + ↑ または ↓ を押します。

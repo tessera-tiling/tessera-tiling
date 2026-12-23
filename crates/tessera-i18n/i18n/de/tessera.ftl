@@ -1608,7 +1608,8 @@ ui-layouts-main-pane-not-in-use = Verwende diese Anordnung, um ihren Hauptbereic
 ui-layouts-position-changed = { $layout } ist jetzt an Position { $position } von { $count }.
 ui-layouts-change-refused = Die Änderung wurde nicht übernommen. { $reason }
 ui-layouts-add-title = Zum Zyklus hinzufügen
-ui-layouts-gallery-count = { $available } von { $total } Anordnungen zum Hinzufügen verfügbar, zusätzlich zu eigenen Anordnungen.
+ui-layouts-gallery-count = { $available } von { $total } Anordnungen zum Hinzufügen verfügbar.
+ui-layouts-gallery-count-custom = { $available } von { $total } Anordnungen zum Hinzufügen verfügbar, zusätzlich zu eigenen Anordnungen.
 ui-layouts-add-layout = Anordnung hinzufügen…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = Ziehen Sie eine Anordnung, um ihre Position zu ändern, oder drücken Sie { $alt } + ↑ oder ↓, während sie den Fokus hat.

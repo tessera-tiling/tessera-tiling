@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 
-use tessera_ui::preferences::navigation::{
-    ContributedSection, NavGroup, SectionAnchors, SectionDescriptor, SectionId,
-};
 use tessera_ui::preferences::pages::dialogs::DialogRequest;
 use tessera_ui::toolkit::layout::{Axis, Compact};
 use tessera_ui_test_support::assert_eq;
@@ -692,26 +689,6 @@ fn the_pill_follows_the_card_shown() {
     );
 }
 
-/// The section an extension build registers for its licence, which the locked page links to.
-static PRO: SectionDescriptor = SectionDescriptor {
-    id: SectionId::Contributed(ContributedSection::of(&PRO)),
-    slug: "pro",
-    title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
-    header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
-    icon_name: "pro",
-    glyph: "",
-    group: NavGroup::Contributed(tessera_i18n::ids::UI_SECTION_INTEGRATION),
-    anchors: SectionAnchors::Controls(&[]),
-    requires: None,
-    offered: |_| true,
-};
-
-/// Registers [`PRO`] in this process; a second call keeps the first registration.
-fn with_pro_section() {
-    static SECTIONS: [&SectionDescriptor; 1] = [&PRO];
-    let _ = tessera_ui::register_sections(&SECTIONS);
-}
-
 /// Every enabled control under `node`, in the order of the tree.
 fn controls<'a>(node: &'a TreeNode, out: &mut Vec<&'a TreeNode>) {
     let acts = matches!(
@@ -738,7 +715,6 @@ fn controls<'a>(node: &'a TreeNode, out: &mut Vec<&'a TreeNode>) {
 #[case::with_pro(true)]
 #[case::without_pro(false)]
 fn no_enabled_control_of_the_page_is_without_an_effect(#[case] custom_layouts: bool) {
-    with_pro_section();
     let fresh = || {
         let session = Session::new();
         session.edit(|model| {

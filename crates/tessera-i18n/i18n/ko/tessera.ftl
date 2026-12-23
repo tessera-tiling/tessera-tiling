@@ -1577,7 +1577,8 @@ ui-layouts-main-pane-not-in-use = 주 영역을 바꾸려면 이 레이아웃을
 ui-layouts-position-changed = { $layout }이(가) { $count }개 중 { $position }번째로 이동했습니다.
 ui-layouts-change-refused = 변경 사항이 적용되지 않았습니다. { $reason }
 ui-layouts-add-title = 순환에 추가
-ui-layouts-gallery-count = 전체 { $total }개 중 { $available }개의 레이아웃을 추가할 수 있으며 사용자 지정 레이아웃도 있습니다.
+ui-layouts-gallery-count = 전체 { $total }개 중 { $available }개의 레이아웃을 추가할 수 있습니다.
+ui-layouts-gallery-count-custom = 전체 { $total }개 중 { $available }개의 레이아웃을 추가할 수 있으며 사용자 지정 레이아웃도 있습니다.
 ui-layouts-add-layout = 레이아웃 추가…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = 레이아웃을 끌어서 위치를 바꾸거나, 포커스가 있을 때 { $alt } + ↑ 또는 ↓를 누릅니다.

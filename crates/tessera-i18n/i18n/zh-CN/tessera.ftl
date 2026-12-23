@@ -1577,7 +1577,8 @@ ui-layouts-main-pane-not-in-use = 使用此布局后才能更改其主窗格。
 ui-layouts-position-changed = { $layout } 已移到第 { $position } 位，共 { $count } 位。
 ui-layouts-change-refused = 更改未应用。{ $reason }
 ui-layouts-add-title = 添加到循环
-ui-layouts-gallery-count = 共 { $total } 种布局，其中 { $available } 种可添加，另有自定义布局。
+ui-layouts-gallery-count = 共 { $total } 种布局，其中 { $available } 种可添加。
+ui-layouts-gallery-count-custom = 共 { $total } 种布局，其中 { $available } 种可添加，另有自定义布局。
 ui-layouts-add-layout = 添加布局…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = 拖动布局可更改其位置，或在布局获得焦点时按 { $alt } + ↑ 或 ↓ 键。

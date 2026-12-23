@@ -1679,7 +1679,8 @@ ui-layouts-main-pane-not-in-use = Используйте эту раскладк
 ui-layouts-position-changed = { $layout } теперь на позиции { $position } из { $count }.
 ui-layouts-change-refused = Изменение не применено. { $reason }
 ui-layouts-add-title = Добавить в цикл
-ui-layouts-gallery-count = Доступно для добавления { $available } из { $total } раскладок, а также пользовательские раскладки.
+ui-layouts-gallery-count = Доступно для добавления { $available } из { $total } раскладок.
+ui-layouts-gallery-count-custom = Доступно для добавления { $available } из { $total } раскладок, а также пользовательские раскладки.
 ui-layouts-add-layout = Добавить раскладку…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = Перетащите раскладку, чтобы изменить её позицию, или нажмите { $alt } + ↑ или ↓, когда на ней фокус.

@@ -1614,7 +1614,8 @@ ui-layouts-main-pane-not-in-use = Usa questo layout per modificarne il riquadro 
 ui-layouts-position-changed = { $layout } è ora in posizione { $position } di { $count }.
 ui-layouts-change-refused = La modifica non è stata applicata. { $reason }
 ui-layouts-add-title = Aggiungi al ciclo
-ui-layouts-gallery-count = { $available } layout su { $total } disponibili da aggiungere, oltre a quelli personalizzati.
+ui-layouts-gallery-count = { $available } layout su { $total } disponibili da aggiungere.
+ui-layouts-gallery-count-custom = { $available } layout su { $total } disponibili da aggiungere, oltre a quelli personalizzati.
 ui-layouts-add-layout = Aggiungi layout…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = Trascina un layout per cambiarne la posizione, oppure premi { $alt } + ↑ o ↓ quando ha il focus.

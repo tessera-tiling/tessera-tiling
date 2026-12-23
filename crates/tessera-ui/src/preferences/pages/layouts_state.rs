@@ -253,9 +253,11 @@ impl<P: Profile> LayoutsPageState<P> {
         if input == Edit::Press {
             let shown = self.cycle.shown_position();
             if *node == add_id(&page) {
+                let model = self.model();
                 self.dialog = Some(DialogRequest::AddToCycle {
+                    custom: super::layouts::custom_visible(model),
                     outside: outside_cycle(&self.cycle),
-                    drawn: Box::new(self.model().drawn),
+                    drawn: Box::new(model.drawn),
                 });
                 return Vec::new();
             }

@@ -454,6 +454,11 @@ impl App {
             let controller = self.controller.borrow();
             listing_of_model(controller.shell(), &model, &words)
         };
+        let index = crate::preferences::pages::search_index(&words, &model);
+        if *prefs.search_index.borrow() != index {
+            prefs.search_index.replace(index);
+            prefs.results.hide();
+        }
         // The accent in force may have changed under the selected row.
         prefs.sidebar.repaint_selection();
         if prefs.sidebar.shows_rows(&listing.rows) {
