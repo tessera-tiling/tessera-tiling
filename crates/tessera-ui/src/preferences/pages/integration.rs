@@ -121,3 +121,31 @@ fn name_of(action: IntegrationAction) -> &'static str {
         IntegrationAction::Remove => "remove",
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::toolkit::component::Level;
+    use crate::toolkit::id::Surface;
+
+    #[test]
+    fn a_failed_change_leaves_no_retry_once_the_integration_answers() {
+        let parent = NodeId::root(Surface::Preferences);
+        let mut strip = IntegrationStrip {
+            status: Some(IntegrationStatus {
+                state: IntegrationState::Installed,
+                ..IntegrationStatus::unreachable()
+            }),
+            running: false,
+            outcome: Some((Level::Failure, String::new())),
+        };
+        assert!(feedback(&parent, &strip).is_some());
+        strip.status.as_mut().unwrap().state = IntegrationState::Connected;
+        assert!(feedback(&parent, &strip).is_none());
+        strip.outcome = Some((Level::Success, String::new()));
+        assert!(feedback(&parent, &strip).is_some());
+        strip.running = true;
+        strip.outcome = None;
+        assert!(feedback(&parent, &strip).is_some());
+    }
+}
