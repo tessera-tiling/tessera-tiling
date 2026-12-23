@@ -25,6 +25,10 @@ use tessera_ui::tray::TrayAction;
 const SPIRAL: &[(&str, &str)] = &[("spiral", "x")];
 
 fn restart(fx: &Fixture) -> App {
+    restart_with_access(fx, pro())
+}
+
+fn restart_with_access(fx: &Fixture, access: tessera_app::LicenseState) -> App {
     let factory: &'static Factory = Box::leak(Box::new(Factory(std::sync::Arc::clone(&fx.shared))));
     let mut app = App::load_with_registry_and_env(
         fx.config.clone(),
@@ -33,7 +37,7 @@ fn restart(fx: &Fixture) -> App {
         Box::new(SystemClock),
         StartupEnv {
             extensions: tessera_app::Extensions::none()
-                .with_license(FakeLicense(pro()))
+                .with_license(FakeLicense(access))
                 .with_custom_layouts(|| Box::new(FakeCustomLayouts::with_scripts(SPIRAL))),
             ..StartupEnv::hermetic()
         },
@@ -1908,3 +1912,6 @@ fn docking_keeps_memory_and_gap_local_with_sync_enabled(#[values(false, true)] r
         assert_eq!(published()[0].0, Some(RawValue::Bool(per_workspace)));
     }
 }
+
+#[path = "saved_layout_matrix/profile_picks.rs"]
+mod profile_picks;

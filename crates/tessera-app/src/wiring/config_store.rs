@@ -254,6 +254,12 @@ impl ConfigStore {
             |overlay| self.config.without_profile(&overlay, &self.beneath()),
         )
     }
+    /// The user's saved active layout belongs beneath the profile's own cycle.
+    pub(super) fn profile_cycle_layout(&self) -> Option<LayoutId> {
+        self.overlay()?.layouts?;
+        self.config.layouts.first().copied()
+    }
+
     /// The layout that the active profile still gives to each monitor, by its key: the user has
     /// chosen no other one since the last switch.
     pub(super) fn profile_layouts(&self) -> Vec<(String, LayoutId)> {

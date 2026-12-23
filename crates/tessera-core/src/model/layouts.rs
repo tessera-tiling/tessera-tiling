@@ -31,6 +31,23 @@ impl Session {
     pub fn end_profile_layouts(&mut self) {
         for entry in self.layouts.values_mut() {
             *entry = entry.user().clone();
+            entry.picked_over_profile = false;
+        }
+    }
+
+    /// A file reload reprojects the profile, but does not end the user's picks.
+    pub fn restore_profile_picks(
+        &mut self,
+        before: &std::collections::BTreeMap<LayoutSlot, SlotLayout>,
+    ) {
+        for (slot, entry) in before {
+            if entry.picked_over_profile
+                && let Some(projected) = self.layouts.get_mut(slot)
+            {
+                // The file supplies the selection and options. Only the precedence survives.
+                *projected = projected.user().clone();
+                projected.picked_over_profile = true;
+            }
         }
     }
 

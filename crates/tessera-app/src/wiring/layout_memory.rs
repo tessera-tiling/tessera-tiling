@@ -106,9 +106,12 @@ impl App {
                 SlotLayout::new(layout, None, Default::default()),
             );
         }
+    }
+
+    /// Options and splits need the global policy in force.
+    pub(super) fn restore_seeded_global_layout(&mut self) {
         self.restore_global_layout();
-        let shown = initial_layout(&self.store.config);
-        if let Some(layout) = shown.filter(|_| shown != initial) {
+        if let Some(layout) = self.store.profile_cycle_layout() {
             let entry = self.state.slot_mut(None);
             *entry = entry.clone().with_profile_layout(layout);
         }

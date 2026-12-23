@@ -226,10 +226,9 @@ impl App {
         let key = layout.key.clone();
         self.failed_layouts.clear();
         self.layouts.activate(layout);
-        self.state.set_layout_choice(
-            self.state.command_output(),
-            tessera_core::model::LayoutChoice::Custom(key),
-        );
+        self.state
+            .slot_mut(self.state.command_output())
+            .pick_custom(key);
     }
 
     /// Drops the custom layout of `output`, or of the command output when `None`.
