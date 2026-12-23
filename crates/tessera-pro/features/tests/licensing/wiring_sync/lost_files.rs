@@ -86,12 +86,12 @@ fn a_corrected_settings_file_gets_no_recorded_value(#[values(false, true)] at_th
     }
     laptop.after(60);
 
+    // The first poll after the correction is part of the edit.
     laptop.edit("floating: [a]\n");
-    let corrected = laptop.config_text();
     laptop.after(60);
     rounds(&mut [&mut laptop, &mut desk]);
 
-    assert_eq!(laptop.config_text(), corrected);
+    assert_eq!(laptop.config_text(), "layouts:\n  - tall\nfloating: [a]\n");
     assert_eq!(desk.app.config().floating, laptop.app.config().floating);
     assert_ne!(desk.app.config().window_margin_size, 13);
     assert!(laptop.restored().is_empty(), "nothing was lost");
