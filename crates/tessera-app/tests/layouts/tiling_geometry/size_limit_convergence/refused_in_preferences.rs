@@ -171,11 +171,14 @@ fn a_size_can_go_down_step_by_step_on_a_monitor_that_is_already_full() {
 }
 
 #[rstest]
-#[case::already_full(600, true)]
+#[case::already_full(300, true)]
 #[case::loses_room(1280, false)]
 fn a_shared_pick_on_a_checks_only_new_crowding_on_b(#[case] width: u32, #[case] accepted: bool) {
     let mut inventory = desk();
     inventory.outputs[1].frame = Some(rect(AREA as i32, 0, width, 800));
+    for window in &mut inventory.windows[3..] {
+        window.frame = rect(AREA as i32, 0, width, 700);
+    }
     let mut fx = fixture_with(
         "layouts: [tall, column]\nindependent-layouts-per-output: false\nwindow-minimum-width: 350\nfloat-small-windows: false\n",
         Some(inventory),

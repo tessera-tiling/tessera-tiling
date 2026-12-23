@@ -289,9 +289,9 @@ mod refusal_tests {
             Rc::new(std::cell::Cell::new("en")),
             tessera_i18n::LocaleEnv::new(Some("en"), &[]),
         );
-        let ChangeFailure::Rejected(reason) = change(PreferencesChange::SetWorkspaceLayout {
-            workspace: 0,
-            layout: LayoutId::Column,
+        let ChangeFailure::Rejected(reason) = change(PreferencesChange::OnOutput {
+            output: output.raw(),
+            change: Box::new(PreferencesChange::SelectLayout(LayoutId::Column)),
         })
         .unwrap_err() else {
             panic!("expected a refusal")

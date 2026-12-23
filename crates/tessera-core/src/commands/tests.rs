@@ -265,6 +265,11 @@ fn a_workspace_pick_only_refuses_a_monitor_that_loses_room() {
     let mut state = tight(LayoutId::Tall, 1, 1, (0, 0));
     let (a, b) = (OutputId::new(0), OutputId::new(1));
     let workspace = state.workspace;
+    state.workspaces.push(crate::observed::Workspace {
+        id: workspace,
+        name: "1".into(),
+    });
+    state.count_known = true;
     state.set_work_area(b, crate::geometry::Rect::new(1000, 0, 1000, 800).unwrap());
     for id in 4..=6 {
         let window = Window::new(WindowId::new(id), b, workspace);
