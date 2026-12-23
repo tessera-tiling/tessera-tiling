@@ -17,7 +17,7 @@ use tessera_config::RawValue;
 use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, StateView};
 use tessera_core::layout::LayoutId::{self, Bsp, Column, Tall, Wide};
 use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
-use tessera_core::{ArrangementMode, Command, WorkspaceId};
+use tessera_core::{ArrangementMode, Command, LayoutMemory, TilingScope, WorkspaceId};
 use tessera_ui::PreferencesChange as P;
 use tessera_ui::preferences::ArrangementChoice;
 use tessera_ui::tray::TrayAction;
@@ -1278,7 +1278,7 @@ fn laptop_with_dock_settings(extra: &str) -> Fixture {
   "0": {{ layout: column, main-pane-ratio: 0.48 }}
   "1": {{ layout: wide, main-pane-ratio: 0.62 }}
 topology-profiles:
-  A+B: {{ gap: 12, workspace: 0, main-pane-ratio: 0.7, workspace-ratios: {{ "1": 0.55 }}{extra} }}
+  A+B: {{ gap: 12, main-pane-ratio: 0.7{extra} }}
 "#,
         base(true, false).replace(
             "window-margin-size: 5",
@@ -1303,7 +1303,7 @@ fn check_workspace_ratios(fx: &Fixture, expected: [f64; 2]) {
 
 #[rstest]
 fn workspace_ratios_survive_a_restart_at_the_dock(#[values(false, true)] profile: bool) {
-    let mut fx = laptop_with_dock_settings("");
+    let mut fx = laptop_with_dock_settings(r#", workspace: 0, workspace-ratios: { "1": 0.55 }"#);
     let wall = std::sync::Arc::new(FakeWallClock::default());
     if profile {
         wall.set(at(19));
@@ -1327,6 +1327,78 @@ fn workspace_ratios_survive_a_restart_at_the_dock(#[values(false, true)] profile
     check_workspace_ratios(&fx, laptop);
     monitor_set(&mut fx, &clock, 1, true);
     check_workspace_ratios(&fx, dock);
+}
+
+#[rstest]
+fn dock_gap_survives_restart(#[values(false, true)] profile: bool) {
+    let mut fx = laptop_with_dock_settings("");
+    let wall = std::sync::Arc::new(FakeWallClock::default());
+    if profile {
+        wall.set(at(19));
+        fx.session
+            .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
+        fx.session.with_feature_access(pro());
+    }
+    start(&mut fx.session);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(
+        fx.session.config().window_margin_size,
+        if profile { 5 } else { 12 }
+    );
+    let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+    assert_eq!(file.window_margin_size, 12);
+    fx.session = restart(&fx);
+    assert_eq!(fx.session.config().window_margin_size, 12);
+}
+
+#[test]
+fn dock_memory_survives_restart() {
+    let mut fx = laptop_with_dock_settings(", layout-memory: global");
+    start(&mut fx.session);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(
+        fx.session.state().policy.layout_memory,
+        LayoutMemory::Global
+    );
+    fx.session = restart(&fx);
+    assert_eq!(
+        fx.session.state().policy.layout_memory,
+        LayoutMemory::Global
+    );
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, false);
+    assert_eq!(
+        fx.session.state().policy.layout_memory,
+        LayoutMemory::PerWorkspace
+    );
+    check_workspace_ratios(&fx, [0.48, 0.62]);
+    fx.session = restart(&fx);
+    check_workspace_ratios(&fx, [0.48, 0.62]);
+}
+
+#[test]
+fn dock_scope_survives_restart() {
+    let mut fx = laptop_with_dock_settings("");
+    start(&mut fx.session);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    let scope = |fx: &Fixture| TilingScope::Output(output_id(&fx.session, "B"));
+    let selected = scope(&fx);
+    fx.handle(Input::Command(Command::SelectScope(selected)))
+        .unwrap();
+    monitor_set(&mut fx, &clock, 1, false);
+    assert_eq!(fx.session.state().policy.scope, TilingScope::AllOutputs);
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(fx.session.state().policy.scope, scope(&fx));
+    fx.session = restart(&fx);
+    assert_eq!(fx.session.state().policy.scope, scope(&fx));
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, false);
+    assert_eq!(fx.session.state().policy.scope, TilingScope::AllOutputs);
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(fx.session.state().policy.scope, scope(&fx));
 }
 
 #[rstest]
