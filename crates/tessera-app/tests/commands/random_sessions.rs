@@ -138,8 +138,35 @@ enum Check {
     Monitors,
 }
 
+// A window can wait for a neighbour to vacate its tile. Compare by window here
+// so a swap counts as motion even when the set of rectangles stays the same.
+fn settled_frames(fx: &mut Fixture, clock: &ManualClock) -> Vec<(i32, i32, u32, u32)> {
+    const MAX_ROUNDS: usize = 8;
+    let observe = |fx: &Fixture| {
+        let inventory = fx.shared.inventory.lock().unwrap();
+        inventory
+            .as_ref()
+            .unwrap()
+            .windows
+            .iter()
+            .map(|window| (window.window, window.frame))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let mut previous = observe(fx);
+    for _ in 0..MAX_ROUNDS {
+        clock.advance(std::time::Duration::from_millis(16));
+        settle(&mut fx.session);
+        let current = observe(fx);
+        if current == previous {
+            return frames(fx);
+        }
+        previous = current;
+    }
+    panic!("window frames did not settle in {MAX_ROUNDS} rounds: {previous:?}");
+}
+
 fn restart(fx: &mut Fixture, clock: &ManualClock, quit: bool, check: Check) {
-    let before = frames(fx);
+    let before = settled_frames(fx, clock);
     if quit {
         fx.handle(Input::Shutdown).unwrap();
     }
@@ -147,7 +174,7 @@ fn restart(fx: &mut Fixture, clock: &ManualClock, quit: bool, check: Check) {
     fx.session.set_clock(Box::new(clock.clone()));
     start(fx);
     if matches!(check, Check::Frames) {
-        assert_eq!(frames(fx), before);
+        assert_eq!(settled_frames(fx, clock), before);
     }
 }
 
@@ -167,7 +194,7 @@ fn cancelling_main_count_restores_the_original_tiles_before_and_after_restart() 
     *fx.shared.apply_frames.lock().unwrap() = true;
     let clock = fx.manual_clock();
     start(&mut fx);
-    let original = frames(&fx);
+    let original = settled_frames(&mut fx, &clock);
     let a = output_id(&fx.session, "A");
     for (key, count) in [("increase-main", 2), ("decrease-main", 1)] {
         fx.push_event(BackendEvent::ShortcutTriggered(
@@ -178,19 +205,18 @@ fn cancelling_main_count_restores_the_original_tiles_before_and_after_restart() 
         let (config, _) = tessera_config::load_config(&fx.config).unwrap();
         let entries = config.output_layout_entries();
         let saved = &entries["A"];
-        eprintln!(
-            "{key} live={:?} saved={saved:?} frames={:?}",
-            live.options,
-            frames(&fx)
-        );
         assert_eq!(live.layout(), LayoutId::Tall);
         assert_eq!(live.options.main_pane_count, count);
         assert_eq!(saved.layout, live.layout());
-        assert_eq!(saved.main_pane_count.unwrap_or(1) as usize, count);
+        assert_eq!(
+            saved.main_pane_count.unwrap_or(1) as usize,
+            count,
+            "{key} live={:?} saved={saved:?}",
+            live.options
+        );
     }
-    let before = frames(&fx);
     restart(&mut fx, &clock, false, Check::Frames);
-    assert_eq!(before, original);
+    assert_eq!(frames(&fx), original);
 }
 
 fn exercise(case: Case, sequence: &[Step], check: Check) {
