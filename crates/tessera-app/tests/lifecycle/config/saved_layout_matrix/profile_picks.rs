@@ -220,16 +220,14 @@ fn reload_without_the_custom_layout_right_suspends_the_script_pick() {
     assert!(fx.session.custom_layout_of(Some(a)).is_none());
 }
 
-/// With no layouts restored on launch, the script is only in the session. It must not count as a
-/// choice over a profile that begins after it.
-#[test]
-fn a_script_does_not_hide_the_layout_of_the_next_profile() {
+/// With no layouts restored on launch, a script is only in the session.
+fn spiral_only_in_the_session(
+    profile: &str,
+    independent: bool,
+) -> (Fixture, tessera_core::OutputId) {
     let config = format!(
         "restore-layouts-on-launch: false\n{}",
-        base(false, true).replace(
-            "window-margin-size: 5",
-            "layouts: [wide]\n      output-layouts: { A: column }",
-        )
+        base(false, independent).replace("window-margin-size: 5", profile)
     );
     let mut fx = started(&config, 0, false);
     fx.session = restart(&fx);
@@ -238,11 +236,64 @@ fn a_script_does_not_hide_the_layout_of_the_next_profile() {
         .unwrap();
     let a = output_id(&fx.session, "A");
     assert!(fx.session.custom_layout_of(Some(a)).is_some());
+    (fx, a)
+}
 
+fn follow_profiles_at(fx: &mut Fixture, hour: u8) -> std::sync::Arc<FakeWallClock> {
     let wall = std::sync::Arc::new(FakeWallClock::default());
-    wall.set(at(19));
+    wall.set(at(hour));
     fx.session
-        .install_context_profiles(Box::new(FakeContextProfiles::new(wall)));
+        .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
     fx.handle(Input::Tick).unwrap();
-    assert_eq!(fx.session.state().effective(Some(a)).layout(), Column);
+    wall
+}
+
+#[rstest]
+#[case::cycle("layouts: [wide]", Wide, false)]
+#[case::cycle_on_each_monitor("layouts: [wide]", Wide, true)]
+#[case::monitor("layouts: [wide]\n      output-layouts: { A: column }", Column, true)]
+fn a_script_waits_beneath_the_next_profile(
+    #[case] profile: &str,
+    #[case] layout: LayoutId,
+    #[case] independent: bool,
+) {
+    let (mut fx, a) = spiral_only_in_the_session(profile, independent);
+    let wall = follow_profiles_at(&mut fx, 19);
+    assert!(fx.session.custom_layout_of(Some(a)).is_none());
+    assert_eq!(fx.session.state().effective(Some(a)).layout(), layout);
+
+    wall.set(at(9));
+    fx.handle(Input::Tick).unwrap();
+    assert!(fx.session.active_profile().is_none());
+    assert_eq!(fx.session.custom_layout_of(Some(a)).unwrap().key, "spiral");
+}
+
+#[rstest]
+fn a_script_over_a_profile_survives_a_reload_without_the_file(
+    #[values(false, true)] independent: bool,
+) {
+    let (mut fx, a) = spiral_only_in_the_session("layouts: [wide]", independent);
+    follow_profiles_at(&mut fx, 19);
+    fx.handle(Input::Action("select-custom-spiral".into()))
+        .unwrap();
+    fx.handle(Input::Reload).unwrap();
+    assert_eq!(fx.session.custom_layout_of(Some(a)).unwrap().key, "spiral");
+}
+
+#[test]
+fn a_pick_over_a_profile_survives_one_shared_layout() {
+    let (mut fx, _) = picked(false, true);
+    for mode in [
+        ArrangementMode::Shared,
+        ArrangementMode::IndependentPerOutput,
+    ] {
+        fx.handle(Input::Command(Command::SelectArrangement(mode)))
+            .unwrap();
+    }
+    let shown = |name| {
+        let output = output_id(&fx.session, name);
+        fx.session.state().effective(Some(output)).layout()
+    };
+    assert_eq!(shown("A"), Tall);
+    assert_eq!(shown("B"), Wide);
 }
