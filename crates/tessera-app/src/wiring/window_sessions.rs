@@ -59,6 +59,7 @@ struct ActiveRestore {
     launcher: Rc<dyn Launcher>,
     launch: bool,
     launched: bool,
+    app_ids: BTreeMap<WindowId, Option<String>>,
     run: RestoreRun,
     /// Per entry being placed: the outcome its first plan promised, and the step
     /// last sent for it, which is not sent again while the observation catches up.
@@ -176,6 +177,7 @@ impl App {
             launch,
             launcher,
             launched: false,
+            app_ids: BTreeMap::new(),
 
             name: saved.name.clone(),
             started: self.clock.now(),
@@ -348,7 +350,7 @@ impl App {
         let Some(mut restore) = self.window_sessions.active.take() else {
             return;
         };
-        let windows = self.open_windows(&restore.run);
+        let windows = self.open_windows(&mut restore);
         let elapsed = now.saturating_duration_since(restore.started);
         restore.run.expire(elapsed);
         if !restore.run.claim(&windows).is_empty() {
@@ -508,8 +510,12 @@ impl App {
     }
 
     /// The windows a restore may claim, with the titles only when an entry asks for one.
-    fn open_windows(&self, run: &RestoreRun) -> Vec<OpenWindow> {
-        let titles = run
+    fn open_windows(&self, restore: &mut ActiveRestore) -> Vec<OpenWindow> {
+        restore
+            .app_ids
+            .retain(|id, _| self.state.windows.contains_key(id));
+        let titles = restore
+            .run
             .entries()
             .iter()
             .any(|entry| entry.title_pattern.is_some());
@@ -523,8 +529,13 @@ impl App {
                 stacking: 0,
                 identity: {
                     let mut identity = window.application_identity();
-                    if let Some(id) = self.session_app_id(window) {
-                        identity.app_user_model_id = Some(id);
+                    if self.platform == Some(tessera_ui::Platform::Windows)
+                        && let Some(id) = restore
+                            .app_ids
+                            .entry(window.id())
+                            .or_insert_with(|| self.session_app_id(window))
+                    {
+                        identity.app_user_model_id = Some(id.clone());
                     }
                     identity
                 },
