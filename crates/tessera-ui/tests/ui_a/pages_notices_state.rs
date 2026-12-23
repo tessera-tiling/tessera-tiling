@@ -299,7 +299,7 @@ fn the_band_sits_in_the_page_head_under_the_description() {
     assert_eq!(ids, [&title, &page_head_line(&page), &band]);
     assert_eq!(
         notices.on_event(&band.child("action"), Edit::Press),
-        Some(NoticesRequest::Resend(vec![hud()]))
+        Some(NoticesRequest::Resend(vec![PreferencesChange::SaveNow]))
     );
 }
 
@@ -344,7 +344,7 @@ fn a_session_only_edit_keeps_the_failure_and_its_retry_and_an_edit_of_the_same_c
     assert_eq!(band_lines(&notices).len(), 2);
     assert_eq!(
         notices.on_event(&action(), Edit::Press),
-        Some(NoticesRequest::Resend(vec![hud()]))
+        Some(NoticesRequest::Resend(vec![PreferencesChange::SaveNow]))
     );
 
     saved(&mut notices, &hud());
@@ -412,7 +412,7 @@ fn a_refusal_that_waits_on_a_permission_changes_the_action_and_asks_to_open_the_
     assert_eq!(band_action(&notices).as_deref(), Some("ui-feedback-retry"));
     assert_eq!(
         notices.on_event(&action(), Edit::Press),
-        Some(NoticesRequest::Resend(vec![hud()]))
+        Some(NoticesRequest::Resend(vec![PreferencesChange::SaveNow]))
     );
 
     // A window without the permissions page keeps the retry.
@@ -465,7 +465,11 @@ fn a_resend_that_saves_or_fails_is_announced_until_the_next_record() {
     assert_eq!(id_of(notices.announcement()), None);
 
     assert!(notices.on_event(&action(), Edit::Press).is_some());
-    fail(&mut notices, &hud(), not_saved("disk full"));
+    fail(
+        &mut notices,
+        &PreferencesChange::SaveNow,
+        not_saved("disk full"),
+    );
     assert_eq!(
         id_of(notices.announcement()),
         Some("ui-feedback-retry-failed")
@@ -475,13 +479,13 @@ fn a_resend_that_saves_or_fails_is_announced_until_the_next_record() {
     assert_eq!(id_of(notices.announcement()), None);
 
     assert!(notices.on_event(&action(), Edit::Press).is_some());
-    saved(&mut notices, &hud());
+    saved(&mut notices, &PreferencesChange::SaveNow);
     assert_eq!(
         id_of(notices.announcement()),
         Some("ui-feedback-retry-saved")
     );
 
-    saved(&mut notices, &hud());
+    saved(&mut notices, &PreferencesChange::SaveNow);
     assert_eq!(id_of(notices.announcement()), None);
 }
 
@@ -503,7 +507,7 @@ fn a_record_of_another_change_between_the_resend_and_its_result_keeps_the_retry(
     saved(&mut notices, &panes());
     assert_eq!(id_of(notices.announcement()), None);
 
-    saved(&mut notices, &hud());
+    saved(&mut notices, &PreferencesChange::SaveNow);
     assert_eq!(
         id_of(notices.announcement()),
         Some("ui-feedback-retry-saved")
@@ -701,7 +705,7 @@ fn a_failed_save_stands_under_the_band_of_the_stop() {
     let presses: Vec<_> = presses.collect();
     assert_eq!(
         presses,
-        [PreferencesChange::Relaunch, hud()]
+        [PreferencesChange::Relaunch, PreferencesChange::SaveNow]
             .map(|change| Some(NoticesRequest::Resend(vec![change])))
     );
 }
@@ -837,4 +841,67 @@ fn notices_show_the_pending_layout_and_explain_the_monitor() {
             assert!(notices.layout_suggestion_band_under(&content()).is_none());
         }
     }
+}
+
+#[test]
+fn retry_saves_the_accepted_layout_without_applying_the_suggestion_twice() {
+    use tessera_core::layout::{LayoutId, OutputClass};
+    use tessera_ui::preferences::LayoutSuggestionRow;
+
+    let mut notices = state();
+    notices.offer_layout_suggestion(&[LayoutSuggestionRow {
+        output: "DP-2".into(),
+        name: "Vertical".into(),
+        class: OutputClass::Portrait,
+        width_mm: 400,
+        measured: true,
+        layout: Some(LayoutId::Row),
+    }]);
+    let band = notices.layout_suggestion_band_under(&content()).unwrap();
+    let apply = PreferencesChange::ApplyLayoutSuggestion {
+        output: "DP-2".into(),
+    };
+    assert_eq!(
+        notices.on_event(&band.id.child("action"), Edit::Press),
+        Some(NoticesRequest::Resend(vec![apply.clone()]))
+    );
+    fail(&mut notices, &apply, not_saved("disk full"));
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![PreferencesChange::SaveNow]))
+    );
+    saved(&mut notices, &PreferencesChange::SaveNow);
+    assert!(notices.band().is_none());
+    assert!(notices.layout_suggestion_band_under(&content()).is_none());
+    assert_eq!(
+        id_of(notices.announcement()),
+        Some("ui-feedback-retry-saved")
+    );
+}
+
+#[test]
+fn one_save_retries_two_settings_and_only_the_rolled_back_rule_is_repeated() {
+    let mut notices = state();
+    for change in [hud(), panes(), rule()] {
+        fail(&mut notices, &change, not_saved("disk full"));
+    }
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![
+            PreferencesChange::SaveNow,
+            rule()
+        ]))
+    );
+    saved(&mut notices, &PreferencesChange::SaveNow);
+    assert!(notices.band().is_some());
+    saved(&mut notices, &rule());
+    assert!(notices.band().is_none());
+}
+
+#[test]
+fn restoring_the_old_setting_leaves_no_save_to_retry() {
+    let mut notices = state();
+    fail(&mut notices, &tiling(false), not_saved("disk full"));
+    saved(&mut notices, &tiling(true));
+    assert_eq!(notices.on_event(&action(), Edit::Press), None);
 }
