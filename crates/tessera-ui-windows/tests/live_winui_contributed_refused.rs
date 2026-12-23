@@ -193,3 +193,108 @@ fn a_refused_contributed_text_returns_focus_to_its_field_and_announces_politely(
     wait_until(timeout, || polite_announces(window, REASON).then_some(()))
         .expect("the refusal is announced politely with its reason");
 }
+
+fn tab(window: HWND, reverse: bool) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_SHIFT, VK_TAB,
+    };
+    // SAFETY: only send to the foreground test window on the dedicated desktop.
+    assert_eq!(
+        unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() },
+        window
+    );
+    let event = |key, flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: key,
+                dwFlags: flags,
+                ..Default::default()
+            },
+        },
+    };
+    let chord = [
+        event(VK_SHIFT, Default::default()),
+        event(VK_TAB, Default::default()),
+        event(VK_TAB, KEYEVENTF_KEYUP),
+        event(VK_SHIFT, KEYEVENTF_KEYUP),
+    ];
+    let events = if reverse { &chord[..] } else { &chord[1..3] };
+    // SAFETY: the slice contains initialized keyboard events.
+    assert_eq!(
+        unsafe { SendInput(events, size_of::<INPUT>() as i32) } as usize,
+        events.len()
+    );
+}
+
+#[test]
+#[ignore = "requires the logged-on Windows test desktop"]
+fn tab_walk() {
+    use tessera_ui::preferences::pages::shell::nav_item_id;
+    use windows::Win32::UI::Accessibility::IUIAutomationElement;
+    let adapter = Win32RuntimeAdapter::new();
+    adapter
+        .set_sections(tessera_ui_test_support::test_support::extension::register_fake_extension());
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot = model.clone();
+    adapter.configure_preferences(
+        model.clone(),
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    for &section in tessera_ui::SectionId::all() {
+        if !section.offered(&model) {
+            continue;
+        }
+        adapter.activate_action(&preferences_page_action(section));
+        let window =
+            wait_until(Duration::from_secs(10), process_window).expect("preferences window");
+        assert!(common::uia::bring_to_foreground(window));
+        let id = nav_item_id(section).to_string();
+        common::uia::pump_for(Duration::from_millis(250));
+        with_uia(window, |automation, root| {
+            // SAFETY: live elements stay in this COM apartment while the UI thread pumps.
+            unsafe {
+                let items =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut row = None;
+                for index in 0..items.Length()? {
+                    let item = items.GetElement(index)?;
+                    if item.CurrentAutomationId()?.display().to_string() == id {
+                        row = Some(item);
+                        break;
+                    }
+                }
+                let row = row.expect("section navigation item");
+                row.SetFocus()?;
+                for reverse in [false, true] {
+                    let mut seen: Vec<IUIAutomationElement> = Vec::new();
+                    loop {
+                        tab(window, reverse);
+                        std::thread::sleep(Duration::from_millis(100));
+                        let focus = automation.GetFocusedElement()?;
+                        assert_eq!(focus.CurrentProcessId()?, root.CurrentProcessId()?);
+                        if automation.CompareElements(&row, &focus)?.as_bool() {
+                            assert!(!seen.is_empty(), "{section:?} never left navigation");
+                            eprintln!("{section:?} reverse={reverse} presses={}", seen.len() + 1);
+                            break;
+                        }
+                        for previous in &seen {
+                            assert!(
+                                !automation.CompareElements(previous, &focus)?.as_bool(),
+                                "{section:?} reverse={reverse} repeated {:?}",
+                                focus.CurrentName()?
+                            );
+                        }
+                        seen.push(focus);
+                    }
+                }
+                Ok(())
+            }
+        })
+        .expect("walk the live window");
+    }
+}
