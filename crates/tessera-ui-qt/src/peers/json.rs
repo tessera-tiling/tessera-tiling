@@ -471,12 +471,12 @@ pub(crate) fn palette_json(palette: &PreviewPalette) -> serde_json::Value {
     })
 }
 
-/// The word `Ui.symbol` maps to a glyph: `icon:<name>` for a contributed section, whose icon
-/// its extension registered under that name, else the symbol's own word.
+/// The word `Ui.symbol` maps to a glyph: `icon:<icon>` for a contributed section, whose icon
+/// its extension registered, else the symbol's own word.
 fn symbol_word(symbol: Symbol) -> String {
     match symbol {
         Symbol::Section(section @ tessera_ui::SectionId::Contributed(_)) => {
-            format!("icon:{}", section.icon_name())
+            format!("icon:{}", crate::preferences::shell::section_icon(section))
         }
         other => format!("{other:?}").to_lowercase(),
     }
