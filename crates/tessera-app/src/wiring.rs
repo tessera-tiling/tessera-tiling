@@ -248,6 +248,9 @@ impl App {
         true
     }
     pub(crate) fn set_agent_undo(&mut self, undo: tessera_core::mcp::activity::AgentUndo) {
+        if self.mcp.undo == undo {
+            return;
+        }
         self.mcp.undo = undo;
         self.mcp.revision = self.mcp.revision.wrapping_add(1);
         self.record_preferences_change(SessionChange::Values);
@@ -569,6 +572,9 @@ mod tests {
         view.joins = 1;
         assert!(app.set_agent_activity(view.clone()));
         assert!(!app.set_agent_activity(view));
+        let revision = app.mcp.revision;
+        app.set_agent_undo(app.mcp.undo);
+        assert_eq!(app.mcp.revision, revision);
     }
 
     use super::*;

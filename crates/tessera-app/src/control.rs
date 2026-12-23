@@ -29,6 +29,7 @@ use tokio::sync::oneshot;
 use crate::wiring::App;
 mod facts;
 mod replies;
+mod undo;
 use facts::missing_operation;
 use replies::{
     failure, known_outputs, one_layout_for_all, refused, rejected, send_answer, send_outcome,
@@ -558,28 +559,6 @@ impl PendingOps {
             reply,
             None,
         );
-    }
-
-    /// Keeps what an agent action changed since `before` for the undo. An action that changed
-    /// nothing the undo restores leaves the kept state as it is.
-    fn remember_change(&mut self, session: &mut App, before: Session, number: Option<u64>) {
-        let snapshot = ArrangementSnapshot::of_change(before, session.state());
-        if snapshot != ArrangementSnapshot::default() {
-            self.layout_call = number;
-            self.remember(session, Some(snapshot));
-        }
-    }
-
-    /// Keeps `snapshot` as the arrangement an undo puts back and tells the session how many
-    /// the agents page can undo.
-    fn remember(&mut self, session: &mut App, snapshot: Option<ArrangementSnapshot>) {
-        use tessera_core::mcp::activity::AgentUndo;
-        session.set_agent_undo(if snapshot.is_some() {
-            AgentUndo::Ready(self.layout_call)
-        } else {
-            AgentUndo::Undone(self.layout_call.take())
-        });
-        self.last_arrangement_snapshot = snapshot;
     }
 
     /// Ends every pending op as unconfirmed (shutdown, listener stopped).

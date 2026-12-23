@@ -121,6 +121,11 @@ fn entry(fx: &Fixture, workspace: u32, monitor: &str) -> SlotLayout {
 fn mcp_undo_keeps_the_layout_call_across_focus() {
     use tessera_core::mcp::activity::AgentUndo;
     let (mut fx, mut ops) = pointer_on_b();
+    assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
+    assert_eq!(
+        preferences_model(&fx.session).general.agent_undo,
+        AgentUndo::Empty
+    );
     for (number, command) in [(7, Command::SetMainPaneRatio(0.7)), (8, Command::FocusMain)] {
         let (reply, _answer) = oneshot::channel();
         ops.submit(
@@ -140,6 +145,11 @@ fn mcp_undo_keeps_the_layout_call_across_focus() {
         AgentUndo::Ready(Some(7))
     );
     ops.undo_last_arrangement(&mut fx.session);
+    assert_eq!(
+        preferences_model(&fx.session).general.agent_undo,
+        AgentUndo::Undone(Some(7))
+    );
+    assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
     assert_eq!(
         preferences_model(&fx.session).general.agent_undo,
         AgentUndo::Undone(Some(7))
