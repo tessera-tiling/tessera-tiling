@@ -335,34 +335,29 @@ const STATE_HINT: u32 = 2;
 
 /// One mapped window per role, each with the initial state its client asks xfwm4 for before the
 /// map: `_NET_WM_STATE`, `_NET_WM_DESKTOP`, an iconic `WM_HINTS` for the minimized one and a
-/// `WM_TRANSIENT_FOR` the ordinary one for the modal one. The maximized window starts on
-/// `second_output` when the display has one.
+/// `WM_TRANSIENT_FOR` the ordinary one for the modal one. The maximized window starts at the
+/// second of `origins`, every other one at the first.
 fn open_roles(
     connection: &RustConnection,
     root: Window,
-    second_output: Option<(i16, i16)>,
+    origins: [(i16, i16); 2],
 ) -> Vec<(Role, Window)> {
     let mut windows: Vec<(Role, Window)> = Vec::new();
     for role in Role::ALL.iter().copied() {
-        let (x, y) = match (role, second_output) {
-            (Role::Maximized, Some(origin)) => origin,
-            _ => (0, 0),
-        };
+        let (x, y) = origins[usize::from(role == Role::Maximized)];
         let window = create_window_at(connection, root, x, y);
         name(connection, window, &format!("{role:?}"));
         // Without a position hint xfwm4 places a new window on the output under the pointer.
-        if role == Role::Maximized && second_output.is_some() {
-            WmSizeHints {
-                position: Some((
-                    WmSizeHintsSpecification::UserSpecified,
-                    i32::from(x),
-                    i32::from(y),
-                )),
-                ..WmSizeHints::default()
-            }
-            .set_normal_hints(connection, window)
-            .expect("WM_NORMAL_HINTS");
+        WmSizeHints {
+            position: Some((
+                WmSizeHintsSpecification::UserSpecified,
+                i32::from(x),
+                i32::from(y),
+            )),
+            ..WmSizeHints::default()
         }
+        .set_normal_hints(connection, window)
+        .expect("WM_NORMAL_HINTS");
         let states: Vec<u32> = role_states(role)
             .iter()
             .map(|state| atom(connection, state))
@@ -798,10 +793,12 @@ impl ConformanceHarness for XfceHarness {
             .reply()
             .expect("monitors reply")
             .monitors;
+        let first_monitor = &monitors[0];
+        let second_monitor = monitors.get(1).unwrap_or(first_monitor);
         let windows = open_roles(
             connection,
             root,
-            monitors.get(1).map(|monitor| (monitor.x, monitor.y)),
+            [first_monitor, second_monitor].map(|monitor| (monitor.x, monitor.y)),
         );
         // A window xfwm4 leaves in another state is the kit's to report, not the fixture's.
         common::wait_for(common::DEADLINE, || {
