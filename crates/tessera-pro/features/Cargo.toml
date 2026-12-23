@@ -55,6 +55,9 @@ apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFString", "CFDictionary", "CFRunLoop", "CFArray"] }
 objc2-system-configuration = { version = "0.3.2", default-features = false, features = ["std", "SCDynamicStore"] }
 
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Win32_System_Threading"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = { version = "1.1.0", default-features = false }
 

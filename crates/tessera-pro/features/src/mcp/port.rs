@@ -89,9 +89,7 @@ impl McpListenerPort for McpPort {
             .follower
             .follow(session.borrow().config(), access, localizer, |policy| {
                 let waker = require_waker(waker)?;
-                let runtime_dir = tessera_mcp::ipc::default_runtime_dir();
-                McpHost::start_logged(
-                    runtime_dir.as_deref(),
+                McpHost::start_logged(&tessera_mcp::ipc::endpoint()?,
                     policy,
                     waker,
                     std::sync::Arc::new(tessera_control::peer::verify_peer),

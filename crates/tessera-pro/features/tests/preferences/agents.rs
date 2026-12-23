@@ -232,8 +232,6 @@ fn a_new_language_keeps_a_value_that_could_not_be_saved() {
 fn turning_off_a_stored_on_without_pro_is_saved() {
     let (_dir, mut session) = session_with_config("mcp-enabled: true\n");
     let mut model = preferences_model(&session);
-    // Windows leaves the rows of the page out; the press does not depend on the system.
-    model.general.unavailable.clear();
     tessera_pro::preferences::set_access(
         &mut model,
         &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),

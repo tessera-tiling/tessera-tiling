@@ -61,9 +61,9 @@ const ANCHORS: &[SearchAnchor] = &[
     SearchAnchor::control("agents.connect", pro_ids::UI_MCP_CONNECT_TITLE, &[MCP])
         .shown_when(|m| m.general.mcp_listener == McpListenerState::Running),
 ];
-/// Only while MCP is not unsupported and the session backs its switch.
+/// Only while MCP is available and the session backs its switch.
 fn offered(model: &PreferencesModel) -> bool {
-    super::access(model).access(ProFeature::Mcp) != Access::Unsupported
+    super::access(model).access(ProFeature::Mcp) == Access::Available
         && model.general.control_offered(ControlId::McpEnabled.id())
 }
 

@@ -66,6 +66,24 @@ fn offers(backend: &BackendSession, operation: BackendOperation) -> bool {
     }
 }
 
+/// Check the whole batch before workspace validation or a no-op can mask the refusal.
+pub(super) fn missing_for_command(
+    session: &App,
+    command: &tessera_core::Command,
+) -> Option<BackendOperation> {
+    use tessera_core::Command;
+    let need = match command {
+        Command::ThrowWorkspace(_) | Command::MoveWindowToWorkspace { .. } => {
+            EffectNeed::WorkspaceMove
+        }
+        Command::SelectPreviousWorkspace => EffectNeed::WorkspaceActivate,
+        Command::SetWindowSticky { .. } => EffectNeed::Sticky,
+        _ => return None,
+    };
+    let required = operation(need);
+    (!offers(session.backend(), required)).then_some(required)
+}
+
 /// The first backend operation `effects` need that the backend lacks.
 pub(super) fn missing_operation(session: &App, effects: &[Effect]) -> Option<BackendOperation> {
     let backend = session.backend();

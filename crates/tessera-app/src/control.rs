@@ -377,6 +377,18 @@ impl PendingOps {
                 None,
             ),
         };
+        if let Some(operation) = commands
+            .iter()
+            .find_map(|cmd| facts::missing_for_command(session, cmd))
+        {
+            return send_outcome(
+                session,
+                reply,
+                Outcome::Unsupported {
+                    facet: operation.as_str().to_owned(),
+                },
+            );
+        }
         let mut scratch: Session = session.state().clone();
         let mut all_effects = Vec::new();
         for command in &commands {

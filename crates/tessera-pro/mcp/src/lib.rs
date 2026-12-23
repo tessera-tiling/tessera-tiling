@@ -6,7 +6,7 @@
 #![deny(unsafe_code)]
 
 pub mod agent_log;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub mod bridge;
 pub mod ipc;
 pub mod policy;

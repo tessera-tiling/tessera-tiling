@@ -638,3 +638,104 @@ fn a_size_change_is_confirmed_only_where_windows_can_show_it(
     );
     assert_eq!((stored, confirmed), (crowded, !crowded), "{answer:?}");
 }
+
+#[test]
+fn unsupported_workspace_actions_precede_validation_and_leave_the_batch_untouched() {
+    use tessera_app_test_support::harness::FULL_X11_OPERATIONS;
+    use tessera_backend::BackendOperation as Op;
+    use tessera_control::AgentRequest;
+    use tessera_core::{WorkspaceId, commands::WorkspaceTarget};
+    let window = WindowId::new(1);
+    for index in [0, 99] {
+        let movement = Command::MoveWindowToWorkspace {
+            window,
+            workspace: WorkspaceId::new(index),
+        };
+        for (tool, command, facet) in [
+            (
+                "move_window_to_workspace",
+                movement.clone(),
+                Op::WindowWorkspaceMove,
+            ),
+            (
+                "throw_focused_to_workspace",
+                Command::ThrowWorkspace(WorkspaceTarget::Index(index)),
+                Op::WindowWorkspaceMove,
+            ),
+            (
+                "select_previous_workspace",
+                Command::SelectPreviousWorkspace,
+                Op::WorkspaceActivate,
+            ),
+            (
+                "set_window_sticky",
+                Command::SetWindowSticky {
+                    window,
+                    sticky: true,
+                },
+                Op::WindowSticky,
+            ),
+        ] {
+            for request in [
+                AgentRequest::Mutate {
+                    tool,
+                    command: command.clone(),
+                },
+                AgentRequest::MutateBatch(vec![
+                    ("select_layout", Command::SelectLayout(LayoutId::Wide)),
+                    (tool, command),
+                ]),
+            ] {
+                let mut fx = fixture_with(CONFIG, Some(snapshot()));
+                *fx.shared.declared.lock().unwrap() = Some(
+                    FULL_X11_OPERATIONS
+                        .without(Op::WindowWorkspaceMove)
+                        .without(Op::WorkspaceActivate)
+                        .without(Op::WorkspaceEnumerate)
+                        .without(Op::WindowSticky),
+                );
+                let before = fx.session.state().clone();
+                let (reply, mut receiver) = oneshot::channel();
+                PendingOps::default().submit(
+                    &mut fx.session,
+                    &|_| true,
+                    ControlJob {
+                        number: None,
+                        request: Request::Agent(request),
+                        deadline: CONFIRM_DEADLINE,
+                        reply,
+                    },
+                    Instant::now(),
+                );
+                let response = receiver.try_recv();
+                assert!(
+                    matches!(&response,Ok(Response::Mutation(Outcome::Unsupported {facet: name},_)) if name == facet.as_str()),
+                    "{tool} {index}: {response:?}"
+                );
+                assert_eq!(fx.session.state(), &before);
+            }
+        }
+        if index == 99 {
+            let result = run_request(
+                Request::Agent(AgentRequest::Mutate {
+                    tool: "move_window_to_workspace",
+                    command: movement,
+                }),
+                &|_| true,
+            );
+            assert!(
+                matches!(
+                    result,
+                    Response::Mutation(
+                        Outcome::Rejected {
+                            code: RejectCode::InvalidWorkspace,
+                            ..
+                        },
+                        _
+                    )
+                ),
+                "{result:?}"
+            );
+        }
+    }
+}

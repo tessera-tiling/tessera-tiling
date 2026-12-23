@@ -129,7 +129,7 @@ fn a_key_signed_by_an_untrusted_key_is_refused() {
 #[rstest]
 #[case::absent(LicenseFile::Absent, Access::Locked)]
 #[case::valid(LicenseFile::Text(VALID.into()), Access::Available)]
-fn windows_reads_the_licence_and_has_no_mcp(#[case] file: LicenseFile, #[case] expected: Access) {
+fn windows_gates_mcp_on_the_same_licence(#[case] file: LicenseFile, #[case] expected: Access) {
     let access = resolve(Some(Platform::Windows), file, &TEST_TRUST, Some(&seated()));
     for feature in [
         ProFeature::CustomLayouts,
@@ -140,7 +140,7 @@ fn windows_reads_the_licence_and_has_no_mcp(#[case] file: LicenseFile, #[case] e
     ] {
         assert_eq!(access.access(feature), expected, "{feature:?}");
     }
-    assert_eq!(access.access(ProFeature::Mcp), Access::Unsupported);
+    assert_eq!(access.access(ProFeature::Mcp), expected);
 }
 
 #[rstest]
@@ -404,12 +404,12 @@ fn the_licence_report_names_status_features_and_path_but_never_the_holder() {
     );
     assert_eq!(
         license_report(
-            &FeatureAccess::offered_without_mcp(ProStatus::Free(FreeReason::Absent)),
+            &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
             None
         )["features"],
         json!({
             "custom_layouts": "locked",
-            "mcp": "unsupported",
+            "mcp": "locked",
             "layout_presets": "locked",
             "context_profiles": "locked",
         })
