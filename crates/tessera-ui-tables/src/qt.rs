@@ -43,6 +43,23 @@ impl QtTable {
             mono: units["mono"],
         }
     }
+    /// The contrast of the text on its ground from which a colour scheme counts as one of high
+    /// contrast: yellow on black has 19.6, black on the light grey of Qt's own palette 18.3.
+    const HIGH_CONTRAST_RATIO: f64 = 19.0;
+
+    /// The least share of the text colour `ink` that an outline on `ground` keeps: `frame`, the
+    /// share in the frames of the desktop, in a colour scheme of high contrast, and none in any
+    /// other. Plasma has no switch for more contrast; its colour scheme is the one sign.
+    #[must_use]
+    pub fn outline_floor(ink: [u8; 3], ground: [u8; 3], frame: f64) -> f64 {
+        let ratio = tessera_ui::wcag::contrast_ratio(ink.map(f64::from), ground.map(f64::from));
+        if ratio >= Self::HIGH_CONTRAST_RATIO {
+            frame
+        } else {
+            0.0
+        }
+    }
+
     /// The line of a group title and the space under it, as `GroupHeading.qml` draws them.
     const TITLE_LINE: f64 = 19.56;
     const TITLE_BELOW: f64 = 8.0;
@@ -295,6 +312,36 @@ impl TranslationTable for QtTable {
             ShellFrame::PageBlock => DesignValues::PAGE_TOP,
             ShellFrame::TreeGap => self.spacing(Spacing::Tight),
             ShellFrame::SelectorMargin | ShellFrame::SelectorHeight => 0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::QtTable;
+
+    const FRAME: f64 = 0.2;
+
+    #[test]
+    fn a_high_contrast_scheme_gives_outlines_the_share_of_the_frames() {
+        for (ink, ground) in [
+            ([255; 3], [0; 3]),
+            ([0; 3], [255; 3]),
+            ([255, 255, 0], [0; 3]),
+        ] {
+            assert_eq!(QtTable::outline_floor(ink, ground, FRAME), FRAME, "{ink:?}");
+        }
+    }
+
+    #[test]
+    fn an_ordinary_scheme_keeps_the_outlines_of_the_table() {
+        // Breeze Light, Breeze Dark and the palette Qt draws without a desktop.
+        for (ink, ground) in [
+            ([0x23, 0x26, 0x29], [0xef, 0xf0, 0xf1]),
+            ([0xfc; 3], [0x20, 0x23, 0x26]),
+            ([0; 3], [0xef; 3]),
+        ] {
+            assert_eq!(QtTable::outline_floor(ink, ground, FRAME), 0.0, "{ink:?}");
         }
     }
 }

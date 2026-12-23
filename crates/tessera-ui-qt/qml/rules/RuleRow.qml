@@ -118,7 +118,7 @@ Item {
         property string glyph: ""
         readonly property var chip: line.drawn ? line.drawn.chip : null
         radius: height / 2
-        color: tinted ? Qt.alpha(tone, Translation.opacityPillOutline) : "transparent"
+        color: tinted ? Qt.alpha(tone, Translation.values.opacityPillOutline) : "transparent"
             border.width: tinted || glyph !== "" ? 0 : (chip ? chip.borderWidth : 0)
         border.color: Qt.alpha(tone, Translation.opacityDescription)
             implicitWidth: glyph !== "" ? Translation.iconSmall : pillLabel.implicitWidth + 2 * (chip ? chip.paddingInline : 0)
@@ -254,7 +254,7 @@ Item {
                     Layout.preferredHeight: Translation.iconLarge + 2 * Translation.values.spacingTight
                     Layout.alignment: Qt.AlignVCenter
                     radius: Translation.measureControlRadius
-                    color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.opacityPillOutline)
+                    color: Qt.alpha(Kirigami.Theme.positiveTextColor, Translation.values.opacityPillOutline)
                     Accessible.ignored: true
 
                     Kirigami.Icon {

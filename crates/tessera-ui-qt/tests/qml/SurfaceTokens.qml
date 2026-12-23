@@ -48,6 +48,12 @@ QQC2.ApplicationWindow {
         readonly property bool sheetRadius: sheet.background.radius === 5
         readonly property bool sheetFill: String(sheet.background.color) === String(sheet.Kirigami.Theme.backgroundColor)
             && (sheet.background.color.hslLightness < 0.5) === dark
+        // The outline of the sheet, and the frame the desktop draws around its own groups there.
+        readonly property string sheetBorder: String(sheet.background.border.color)
+        readonly property string nativeFrame: String(Qt.alpha(sheet.background.Kirigami.Theme.textColor, Kirigami.Theme.frameContrast))
+        // The share of the text colour in the outline of an area card.
+        readonly property real cardShare: Translation.opacityOutlineMid
+        readonly property real frameShare: Kirigami.Theme.frameContrast
         property bool promptOutline: false
         property bool promptRadius: false
         property bool promptFill: false
