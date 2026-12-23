@@ -143,6 +143,7 @@ pub(crate) fn paint_tree(
     );
     debug_assert!(realized.is_ok(), "the dialog realizes: {realized:?}");
     let mut items = surface_draw::plan(store, Surface::Preferences);
+    surface_draw::set_order(&mut items, tree);
     let close = root.child(HEAD_KEY).child(CLOSE_KEY);
     if let Some(item) = items.iter_mut().find(|item| item.id == close) {
         item.id = root.child(CLOSE_KEY);

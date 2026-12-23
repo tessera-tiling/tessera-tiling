@@ -103,7 +103,10 @@ pub(crate) enum Queued {
 enum Message {
     Press(window::Id, tessera_ui::hud::HudPress),
     GuideKey(guide::GuideKey),
-    WelcomeKey(window::Id, bool, bool),
+    PaneKey(window::Id, iced::keyboard::key::Named, bool),
+    Focused(window::Id),
+    CheckEntry(window::Id),
+    EntryFocus(window::Id, Option<NodeId>),
     Held(iced::keyboard::Modifiers),
     ChangeKeys,
     Blur(window::Id),
@@ -129,6 +132,9 @@ enum Message {
 mod card_window;
 mod drag;
 mod events;
+mod focus;
+#[cfg(test)]
+pub(crate) use focus::next_focus;
 pub(crate) mod guide;
 mod pane;
 mod shared;
@@ -198,7 +204,7 @@ impl Panes {
         self.scenes.insert(
             key,
             Scene {
-                focus: welcome::initial(&items, open.and_then(|scene| scene.focus.as_ref())),
+                focus: focus::initial(&items, open.and_then(|scene| scene.focus.as_ref())),
                 dark,
                 items,
                 window,
@@ -345,23 +351,32 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         shared.guide_reports(tessera_ui::panel::PanelEvent::Held(held));
         return Task::none();
     }
-    if let Message::WelcomeKey(window, reverse, tab) = message {
+    if let Message::Focused(window) = message {
+        a11y::adapter::window_focus(window, true);
+        return Task::none();
+    }
+    if let Message::Blur(window) = message {
+        a11y::adapter::window_focus(window, false);
+    }
+    if let Message::CheckEntry(window) | Message::EntryFocus(window, _) = &message {
+        if state.guide.is_none()
+            && state.panes.modal_over(*window).is_none()
+            && let Some(scene) = state.panes.scene_of(*window)
+        {
+            if let Message::EntryFocus(_, id) = &message {
+                scene.sync_entry(*window, id.as_ref());
+            } else {
+                return scene.check_entry(*window);
+            }
+        }
+        return Task::none();
+    }
+    if let Message::PaneKey(window, key, shift) = message {
         if state.guide.is_none()
             && state.panes.modal_over(window).is_none()
             && let Some(scene) = state.panes.scene_of(window)
         {
-            if let Some(msg) = welcome::key(scene, reverse, tab) {
-                return Task::done(Message::Control(window, msg));
-            }
-            if tab
-                && let Some(id) = &scene.focus
-                && let Some(y) = surface_draw::focus_offset(&scene.items, id)
-            {
-                return iced::widget::operation::scroll_to(
-                    surface_draw::WELCOME_SCROLL,
-                    iced::widget::scrollable::AbsoluteOffset { x: 0., y: y as f32 },
-                );
-            }
+            return scene.key(window, key, shift);
         }
         return Task::none();
     }
@@ -472,6 +487,16 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                     a11y::guide_press(&g.canvas, request.target_node, request.action)
                 }) {
                     tasks.push(update(state, Message::ChangeKeys, shared));
+                }
+            }
+            Queued::Action(window, request) if request.action == accesskit::Action::Focus => {
+                if request.target_tree == accesskit::TreeId::ROOT
+                    && state.guide.is_none()
+                    && state.panes.modal_over(window).is_none()
+                    && let Some(scene) = state.panes.scene_of(window)
+                    && let Some(id) = a11y::focus_target(&scene.items, request.target_node).cloned()
+                {
+                    tasks.push(window::gain_focus(window).chain(scene.move_focus(window, id)));
                 }
             }
             Queued::Action(window, request) => {

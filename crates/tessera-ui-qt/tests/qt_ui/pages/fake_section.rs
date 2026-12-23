@@ -191,4 +191,37 @@ crate::support::qt_tests! {
             "the page never followed the running listener"
         );
     }
+
+    fn tab_walk() {
+        use crate::support::fixtures::{KEY_BACKTAB, KEY_TAB, SHIFT};
+        if !in_the_child("tab_walk") {
+            return;
+        }
+        let open = OpenWindow::builder().sections(sections()).open();
+        let model = open.held.borrow().clone();
+        for &section in tessera_ui::SectionId::all() {
+            if !section.offered(&model) {
+                continue;
+            }
+            open.show(section);
+            assert!(open.root.tab_focus(true).1, "{section:?}: focus navigation");
+            for (key, modifiers) in [(KEY_TAB, 0), (KEY_BACKTAB, SHIFT)] {
+                let mut seen = std::collections::HashSet::new();
+                let mut entered = false;
+                loop {
+                    let _ = open.root.press_key("", key, modifiers, "");
+                    support::settle();
+                    let (id, navigation, page) = open.root.tab_focus(false);
+                    assert_ne!(id, 0, "{section:?} lost focus");
+                    if navigation {
+                        assert!(entered, "{section:?} key={key} skipped page");
+                        eprintln!("{section:?} key={key} presses={}", seen.len() + 1);
+                        break;
+                    }
+                    entered |= page;
+                    assert!(seen.insert(id), "{section:?} key={key} repeated item {id}");
+                }
+            }
+        }
+    }
 }

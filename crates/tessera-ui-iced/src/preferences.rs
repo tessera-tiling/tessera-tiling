@@ -223,6 +223,7 @@ impl Host {
         );
         debug_assert!(realized.is_ok(), "the window realizes: {realized:?}");
         let mut items = surface_draw::plan(&self.store, Surface::Preferences);
+        surface_draw::set_order(&mut items, &tree);
         if let Some(toast) = self.toast.clone().or_else(|| self.session.toast())
             && let Some(text) = toast.text.as_ref()
         {
@@ -237,6 +238,7 @@ impl Host {
                     48,
                 ),
                 semantics: surface_draw::Semantics {
+                    order: None,
                     role: Some(toast.role),
                     name: toast
                         .accessible_name
@@ -263,6 +265,7 @@ impl Host {
                         40,
                     ),
                     semantics: surface_draw::Semantics {
+                        order: None,
                         role: Some(action.role),
                         name: label.clone(),
                         description: None,

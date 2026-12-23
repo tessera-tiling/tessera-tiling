@@ -465,6 +465,7 @@ fn main() -> std::process::ExitCode {
             ("chips_wrap", chips_wrap::run),
             ("choice_width_from_core", choice_width_from_core::run),
             ("contributed_page", contributed_page::run),
+            ("tab_walk", contributed_page::tab_walk),
             ("decorative_images_ax", decorative_images_ax::run),
             ("dock_while_prefs", dock_while_prefs::run),
             ("escape", escape::run),

@@ -2,8 +2,7 @@
 //! The platform adapter that serves a pane window's tree to the OS accessibility API: AT-SPI
 //! (Linux), UI Automation (Windows), NSAccessibility (macOS). One adapter per pane window,
 //! held on the event-loop thread.
-//! shortcut: the window's focus is not reported to the adapter (the core owns focus); report it
-//! when a screen-reader check needs the focused window.
+//! The shell reports activation to AT-SPI. The other adapters observe it directly.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -169,13 +168,19 @@ pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
 /// Serves `tree` of the panel `id`, which has the keyboard: AT-SPI tells the focus of a window
 /// only when it knows that; the other adapters learn it from the window.
 pub(crate) fn update_focused(id: window::Id, tree: TreeUpdate) {
+    window_focus(id, true);
+    update(id, tree);
+}
+
+pub(crate) fn window_focus(id: window::Id, focused: bool) {
+    #[cfg(not(target_os = "linux"))]
+    let _ = (id, focused);
     #[cfg(target_os = "linux")]
     ADAPTERS.with_borrow_mut(|adapters| {
         if let Some(adapter) = adapters.get_mut(&id).and_then(|a| a.adapter.as_mut()) {
-            adapter.update_window_focus_state(true);
+            adapter.update_window_focus_state(focused);
         }
     });
-    update(id, tree);
 }
 
 /// Drops the adapter of window `id`, before the window closes.
@@ -199,7 +204,7 @@ mod tests {
     #[test]
     fn a_repaint_before_the_window_is_made_is_the_first_tree_read() {
         let window = window::Id::unique();
-        let titled = |title| crate::a11y::tree(&[], title, false);
+        let titled = |title| crate::a11y::tree(&[], title, false, None);
         expect(window, titled("Areas and windows"));
         update(window, titled("About and diagnostics"));
         let mut latest = ADAPTERS.with_borrow(|adapters| adapters[&window].latest.clone());
