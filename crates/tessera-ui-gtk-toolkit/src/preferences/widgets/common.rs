@@ -198,8 +198,7 @@ pub fn mark_invalid(control: &impl IsA<gtk4::Accessible>, invalid: bool) {
     })]);
 }
 
-/// The style class of the body of a fold, which the peer of the fold sets and
-/// [`open_closed_folds`] finds.
+/// The style class of the body of a fold, which the peer of the fold sets.
 pub const FOLD_BODY_CLASS: &str = "tessera-fold-body";
 
 /// Ties a control to the text that describes it, so a screen reader reads the
