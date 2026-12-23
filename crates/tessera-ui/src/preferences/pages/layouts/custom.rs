@@ -109,23 +109,6 @@ pub(super) fn custom(
     let list = id.child("card");
     let row = list.keyed("row", FOLDER);
     let description = row.child("description");
-    let locked = model.custom_layouts == crate::extension::FeatureGate::Locked;
-    let requires_pro = || TextRef::new(tessera_i18n::ids::UI_FEATURE_GATE_REQUIRES_PRO);
-    // While locked the layouts stay listed but none can be used: one row says so and opens Pro.
-    let pro_row = locked
-        .then(|| SectionId::by_slug("pro"))
-        .flatten()
-        .map(|pro| {
-            let pro_id = list.child("pro");
-            TreeNode::new(pro_id.clone(), NodeKind::ListRow)
-                .with_layout(LINE_ROW)
-                .with_text(requires_pro())
-                .with_child(
-                    TreeNode::new(pro_id.child("open"), NodeKind::Link)
-                        .with_text(TextRef::new(tessera_i18n::ids::UI_FEATURE_GATE_OPEN_PRO))
-                        .with_opens(pro),
-                )
-        });
     let script_rows: Vec<_> = model
         .layouts
         .custom_layouts
@@ -155,8 +138,6 @@ pub(super) fn custom(
             TreeNode::new(script_id, NodeKind::ListRow)
                 .with_layout(LINE_ROW)
                 .with_text(TextRef::verbatim(&script.name))
-                .with_enabled(!locked)
-                .with_disabled_reason(locked.then(requires_pro))
                 .with_children(status)
         })
         .collect();
@@ -259,9 +240,8 @@ pub(super) fn custom(
     // The scripts, then where they live and how to make one (`scriptRows + row(...)`).
     let rows = super::super::rows::card_at(
         list,
-        pro_row
+        script_rows
             .into_iter()
-            .chain(script_rows)
             .chain([folder_row, cli_group])
             .collect(),
     );

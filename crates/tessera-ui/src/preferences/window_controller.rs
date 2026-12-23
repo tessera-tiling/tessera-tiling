@@ -212,6 +212,11 @@ impl WindowHost for Vec<WindowCommand> {
 /// Opens the page state of a section and speaks to the session the pages share:
 /// [`PageSet`](super::pages::page_set::PageSet) is the one implementation.
 pub trait PageOpener {
+    /// Resolve a navigation request against the current snapshot.
+    fn resolve(&self, wanted: SectionId) -> SectionId {
+        wanted
+    }
+
     /// The page of `section`.
     ///
     /// # Errors

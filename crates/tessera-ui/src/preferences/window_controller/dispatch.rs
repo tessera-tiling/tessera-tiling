@@ -177,7 +177,19 @@ impl WindowController {
                 self.run(effects, host);
             }
             WindowInput::ModelChanged => {
-                if self.open {
+                if self.open && self.resolve_current() {
+                    if !self.questions.is_empty() {
+                        self.questions.clear();
+                        self.phase.sheet_closed();
+                        host.apply(WindowCommand::CloseQuestion);
+                    }
+                    self.dismiss_dialog();
+                    self.show_resolved(host);
+                    host.apply(WindowCommand::Announce(TextRef::new(
+                        tessera_i18n::ids::UI_PRO_ENDED,
+                    )));
+                    host.apply(WindowCommand::Render);
+                } else if self.open {
                     let effects = self.with_page(|page| page.session_changed());
                     if let Some((_, Some(action))) = &self.pending_folder
                         && !self.folder_action_available(action)

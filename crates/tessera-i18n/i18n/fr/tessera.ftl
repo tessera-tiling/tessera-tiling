@@ -1774,6 +1774,7 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 # Licence: refusals of a Pro feature and of a licence key or file, and the HUD message on losing Pro.
 error-pro-required = Cette fonction nécessite Tessera Pro. Activez une clé de licence pour l’utiliser.
 error-access-platform-unavailable = Tessera Pro n’est pas disponible sur cette plateforme.
+ui-pro-ended = Tessera Pro n’est plus actif.
 ui-feature-gate-custom-layout-suspended = Disposition personnalisée suspendue, car elle nécessite Tessera Pro
 ui-custom-layout-not-restored = Disposition personnalisée non restaurée, le script est absent ou illisible : { $names }
 ui-custom-layout-not-restored-without-pro = Disposition personnalisée non restaurée, car elle nécessite Tessera Pro : { $names }

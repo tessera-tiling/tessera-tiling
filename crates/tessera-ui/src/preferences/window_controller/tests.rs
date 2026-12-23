@@ -1425,6 +1425,28 @@ mod with_pages {
         }
     }
 
+    #[test]
+    fn a_lost_page_leaves_before_its_next_refresh() {
+        struct Lost;
+        impl PageOpener for Lost {
+            fn resolve(&self, _: SectionId) -> SectionId {
+                super::OPENING_PAGE
+            }
+            fn open(&self, _: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
+                Ok(Box::new(Spy(Default::default())))
+            }
+            fn set_localizer(&self, _: Rc<Localizer>) {}
+        }
+        let (mut window, mut host, left) = spied();
+        window.shell.select(SectionId::Rules);
+        window.pages = Some(Box::new(Lost));
+        host.clear();
+        window.handle(WindowInput::ModelChanged, &mut host);
+        assert_eq!(left.get(), 1);
+        assert_eq!(window.shell.shown(), super::OPENING_PAGE);
+        assert!(!host.contains(&WindowCommand::Present));
+    }
+
     struct SpyPages(Rc<std::cell::Cell<u32>>);
 
     impl PageOpener for SpyPages {

@@ -24,7 +24,10 @@ impl Profile for UnitProfile {
 
 fn model(gate: FeatureGate) -> PreferencesModel {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = gate;
+    model.features = (gate == FeatureGate::Available)
+        .then_some(crate::extension::Feature::CUSTOM_LAYOUTS)
+        .into_iter()
+        .collect();
     model
 }
 
@@ -47,10 +50,10 @@ fn page(model: &PreferencesModel, section: SectionId) -> Tree {
         .clone()
 }
 
-/// Unsupported custom layouts leave no card and no search entry; locked ones stay.
+/// Only granted layouts have a card and a search entry.
 #[rstest::rstest]
 #[case::available(FeatureGate::Available, true)]
-#[case::locked(FeatureGate::Locked, true)]
+#[case::locked(FeatureGate::Locked, false)]
 #[case::unsupported(FeatureGate::Unsupported, false)]
 fn the_custom_layouts_follow_their_gate(#[case] gate: FeatureGate, #[case] shown: bool) {
     let model = model(gate);

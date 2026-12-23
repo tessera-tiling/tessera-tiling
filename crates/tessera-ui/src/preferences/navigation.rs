@@ -514,3 +514,15 @@ pub fn navigation_result_count(localizer: &Localizer, count: usize) -> String {
 fn always_offered(_: &super::PreferencesModel) -> bool {
     true
 }
+
+/// Keep the selected page whenever possible, otherwise stay in its group.
+pub(super) fn resolve(wanted: SectionId, model: &super::PreferencesModel) -> SectionId {
+    if wanted.offered(model) {
+        return wanted;
+    }
+    SectionId::all()
+        .iter()
+        .copied()
+        .find(|section| section.group() == wanted.group() && section.offered(model))
+        .unwrap_or(super::pages::shell_state::OPENING_PAGE)
+}

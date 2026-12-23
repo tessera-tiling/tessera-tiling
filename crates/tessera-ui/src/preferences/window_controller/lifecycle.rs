@@ -97,7 +97,28 @@ impl WindowController {
         };
     }
 
+    pub(super) fn resolve_current(&self) -> bool {
+        if self.shell.permission_open() {
+            return false;
+        }
+        let wanted = self.shell.shown();
+        let Some(pages) = &self.pages else {
+            return false;
+        };
+        let offered = pages.resolve(wanted);
+        if offered == wanted {
+            return false;
+        }
+        self.shell.select(offered);
+        true
+    }
+
     pub(super) fn show_current(&mut self, host: &mut dyn WindowHost) {
+        self.resolve_current();
+        self.show_resolved(host);
+    }
+
+    pub(super) fn show_resolved(&mut self, host: &mut dyn WindowHost) {
         self.reopen_page();
         if self.shell.permission_open() {
             host.apply(WindowCommand::ShowPermissions);
