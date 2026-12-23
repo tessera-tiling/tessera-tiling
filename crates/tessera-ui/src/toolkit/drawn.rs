@@ -426,7 +426,7 @@ impl DrawnValues {
                 gap: None,
                 min_height: None,
             }),
-            Look::Segmented => match self.segmented_gap {
+            Look::Levels | Look::Segmented => match self.segmented_gap {
                 Some(gap) => Some(LookBox {
                     padding_inline: 0,
                     padding_block: 0,
@@ -492,5 +492,27 @@ mod tests {
         assert_eq!(xfce.thickness, 1);
         assert_eq!(xfce.gap_above, 8);
         assert_eq!(xfce.gap_below, 2);
+    }
+}
+
+#[test]
+fn level_contrast() {
+    for &design in Design::ALL {
+        for dark in [false, true] {
+            let (track, chosen, _) = DrawnValues::for_design(design).levels();
+            assert!(
+                crate::wcag::contrast_ratio(
+                    track.srgb(dark).map(f64::from),
+                    chosen.srgb(dark).map(f64::from)
+                ) >= 3.
+            );
+        }
+    }
+}
+
+impl DrawnValues {
+    /// Track, selected fill and selected text of permission levels.
+    pub const fn levels(&self) -> (Color, Color, Color) {
+        (Color::Card, Color::Accent, Color::OnAccent)
     }
 }
