@@ -170,7 +170,8 @@ fn the_test_notice_says_what_it_did_on_the_channel_in_use_and_not_saved() {
 }
 
 /// A write that fails floats the notice that the edit stays on screen but is not written, as
-/// the banner first shows it; the refused write floats no "Saved.".
+/// the banner first shows it; the refused write floats no "Saved.". The notice and the band can
+/// be read.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_write_that_failed_floats_the_not_saved_notice() {
@@ -202,13 +203,14 @@ fn a_write_that_failed_floats_the_not_saved_notice() {
                 !says(&window, &en("ui-feedback-retry-saved")),
                 "{style}: a write that failed is not \"Saved.\""
             );
-            check_contrast(
-                &found,
-                style,
-                dark,
-                &window,
-                &en("ui-feedback-not-saved-toast"),
-            );
+            // The notice, then the title (the cause that `WriteLog` gives) and the line of the band.
+            for text in [
+                en("ui-feedback-not-saved-toast"),
+                "could not save".to_owned(),
+                en("ui-feedback-not-saved-detail-hint"),
+            ] {
+                check_contrast(&found, style, dark, &window, &text);
+            }
             window.destroy();
         }
     });
