@@ -37,7 +37,7 @@ fn content() -> NodeId {
 }
 
 /// A licensed model whose agent may see `allowed` of two tools in `mode`.
-fn model(locale: &str, mode: McpMode, allowed: &[&str]) -> PreferencesModel {
+pub(super) fn model(locale: &str, mode: McpMode, allowed: &[&str]) -> PreferencesModel {
     let mut model = PreferencesModel::new(&Localizer::with_locale(locale));
     tessera_pro::preferences::set_access(
         &mut model,
@@ -839,5 +839,41 @@ fn only_a_failed_listener_is_a_boxed_notice() {
         assert_eq!(strip.look, look, "{listener:?}");
         assert_eq!(strip.layout.bar, None);
         assert_eq!(strip.layout.pad.is_some(), look == Look::StatusBanner);
+    }
+}
+
+#[test]
+fn agents_monitors_only_offer_actions_available_without_workspaces() {
+    let mut m = model("en", McpMode::Control, &[]);
+    m.general.workspace_assignments_unsupported = Some("Unavailable".into());
+    let mut state = state_of(m);
+    let title = agents::page_id(&content())
+        .keyed("group", "ui-mcp-tools-title")
+        .child("card")
+        .keyed("row", "places")
+        .child("copy")
+        .child("title");
+    assert_eq!(
+        state
+            .tree()
+            .get(&title)
+            .unwrap()
+            .text
+            .as_ref()
+            .unwrap()
+            .resolve(&Localizer::with_locale("en")),
+        "Monitors"
+    );
+    state.handle_event(&title, Edit::Press).unwrap();
+    for grant in tessera_mcp::policy::grants().filter(|g| g.subject == "places") {
+        assert_eq!(
+            state
+                .tree()
+                .nodes()
+                .any(|n| n.id.key("tool") == Some(grant.name)),
+            !grant.needs_workspaces,
+            "{}",
+            grant.name
+        );
     }
 }
