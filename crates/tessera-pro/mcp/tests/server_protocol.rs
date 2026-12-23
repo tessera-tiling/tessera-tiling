@@ -127,6 +127,35 @@ async fn list_tools_after_initialize_returns_annotations_without_cache_hints() {
 }
 
 #[tokio::test]
+async fn malformed_tool_calls_are_rejected_without_disrupting_the_connection() {
+    let port = FakePort::replying(tessera_control::Response::Json(json!([])));
+    let mut wire = start(TesseraServer::new(port.clone(), Policy::read_only()));
+    wire.handshake().await;
+
+    for (id, arguments) in [(1, Value::Null), (2, json!([]))] {
+        let params = json!({"name": "list_outputs", "arguments": arguments});
+        let reply = wire.call(id, "tools/call", params).await;
+        assert_eq!(reply["id"], id, "{reply}");
+        assert_eq!(reply["error"]["code"], -32602, "{reply}");
+        assert!(port.requests.lock().unwrap().is_empty());
+    }
+
+    let reply = wire
+        .call(3, "tools/call", json!({"name": "list_outputs"}))
+        .await;
+    assert_eq!(reply["id"], 3, "{reply}");
+    assert_eq!(
+        reply["result"]["structuredContent"],
+        json!({"value": []}),
+        "{reply}"
+    );
+    assert_eq!(
+        port.tools.lock().unwrap().as_slice(),
+        &[Some("list_outputs")]
+    );
+}
+
+#[tokio::test]
 async fn unknown_method_is_method_not_found() {
     let mut wire = wire();
     wire.handshake().await;
