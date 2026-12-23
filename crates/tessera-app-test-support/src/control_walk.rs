@@ -27,8 +27,8 @@ use tessera_ui::toolkit::component::{NodeKind, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::{ArrangementChoice, ChangeFailure, PreferencesChange};
 
-pub use bench::Bench;
 use crate::harness::execute_confirmed;
+pub use bench::Bench;
 use bench::leaves_the_process;
 pub use desk::Desk;
 use inputs::{Step, inputs, shown};
@@ -518,7 +518,6 @@ pub fn restore_desk(desk: Desk) {
     }
 }
 
-/// An editor can change the file before the session has received its reload.
 /// What an undo sends from workspace 1, after `pick` in workspace 0. With a layout for each
 /// workspace, both hold the picked value.
 pub fn undo_from_another_workspace(desk: Desk, pick: PreferencesChange) -> Vec<PreferencesChange> {
@@ -581,6 +580,7 @@ pub fn undo_a_change_that_failed_once_saved(desk: Desk, restore: bool) -> ([(boo
     ([first, second, see(&b)], offered)
 }
 
+/// An editor can change the file before the session has received its reload.
 pub fn undo_preserves_unread_edit(desk: Desk) {
     let running = desk.set_up();
     let mut b = Bench::open(&running, SectionId::Mouse);
