@@ -1210,6 +1210,22 @@ fn first_sync_takes_only_the_other_computers_changes() {
     assert!(desk.config_text().contains("hud-duration-ms: 2500"));
 }
 
+/// The key inside a copied conflict file is still the one of the original, and one key is one row.
+#[test]
+fn a_copied_conflict_file_adds_no_second_conflict() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let mut desk = Machine::new(f, "desk", "theme: dark\n");
+    let mut laptop = Machine::new(f, "", "theme: light\n");
+    desk.tick();
+    laptop.tick();
+    let conflicts = sync_dir(laptop.state.path()).join("conflicts");
+    std::fs::copy(conflicts.join("theme.json"), conflicts.join("copy.json")).unwrap();
+
+    assert_eq!(laptop.conflicts().as_array().unwrap().len(), 1);
+    assert!(conflicts.join("copy.json").exists());
+}
+
 #[test]
 fn first_sync_lists_names_and_versions_even_when_the_generation_was_read() {
     let dir = tempfile::tempdir().unwrap();

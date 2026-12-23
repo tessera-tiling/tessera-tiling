@@ -205,6 +205,28 @@ fn the_session_list_is_sorted_by_name_and_keeps_unreadable_files() {
     assert_eq!(listed[2].1.as_ref().unwrap().entries.len(), 2);
 }
 
+/// The name inside a copied file is still the one of the original.
+#[test]
+fn a_copied_session_file_is_a_session_of_its_own_name() {
+    let dir = tempfile::tempdir().unwrap();
+    write_session(dir.path(), &session("work", 1)).unwrap();
+    let original = dir.path().join("work.json");
+    let copy = dir.path().join("work-copy.json");
+    std::fs::copy(&original, &copy).unwrap();
+
+    let names: Vec<_> = list_sessions(dir.path())
+        .unwrap()
+        .into_iter()
+        .map(|(_, read)| read.unwrap().name)
+        .collect();
+
+    assert_eq!(names, [name("work"), name("work-copy")]);
+    assert_eq!(
+        std::fs::read(&original).unwrap(),
+        std::fs::read(&copy).unwrap()
+    );
+}
+
 #[test]
 fn a_missing_sessions_folder_lists_nothing() {
     let dir = tempfile::tempdir().unwrap();

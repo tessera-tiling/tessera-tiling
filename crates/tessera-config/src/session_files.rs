@@ -41,12 +41,17 @@ pub fn session_path(dir: &Path, name: &SessionName) -> PathBuf {
     dir.join(format!("{}.json", name.as_str()))
 }
 
+/// The session of the file `name`. The file name is its name: a file the user copied still holds
+/// the name of the original.
+///
 /// # Errors
 /// [`SessionFileError`] when the file is missing, unreadable, corrupt, too large or newer.
 pub fn read_session(dir: &Path, name: &SessionName) -> Result<SavedSession, SessionFileError> {
     let path = session_path(dir, name);
     let raw = read_raw(&path)?;
-    decode(&path, raw)
+    let mut session = decode(&path, raw)?;
+    session.name = name.clone();
+    Ok(session)
 }
 
 /// Checks that `text`, the content of the session file `path`, reads as a session.

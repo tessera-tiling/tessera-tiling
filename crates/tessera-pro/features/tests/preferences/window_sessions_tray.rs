@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use tessera_app::Extensions;
-use tessera_app::wiring::{App, Input, StartupEnv, SystemClock, preferences_model};
+use tessera_app::wiring::{App, Input, StartupEnv, SystemClock, preferences_model, tray_model};
 use tessera_app_test_support::ISOLATED_FACTORY;
 use tessera_app_test_support::extension::FakeLicense;
 use tessera_app_test_support::launcher::FakeLauncher;
@@ -154,6 +154,28 @@ fn session_with_gimp_missing(config: &str) -> (tempfile::TempDir, App, Rc<FakeLa
     )
     .expect("fake backend session");
     (dir, app, launcher)
+}
+
+/// Two session files can hold the same name: the user copied one. The menu lists both, each by the
+/// name of its file.
+#[test]
+fn the_menu_lists_a_copied_session_file_by_its_own_name() {
+    let (dir, app, _) = session_with_gimp_missing("");
+    let sessions = dir.path().join("sessions");
+    std::fs::copy(sessions.join("work.json"), sessions.join("copy.json")).unwrap();
+
+    let tree = menu(&tray_model(&app));
+
+    let listed: Vec<_> = restore_submenu(&tree)
+        .expect("the restore session submenu")
+        .children
+        .iter()
+        .map(|entry| entry.action.clone())
+        .collect();
+    assert_eq!(
+        listed,
+        ["copy", "work"].map(|name| Some(TrayAction::RestoreSession(name.into())))
+    );
 }
 
 /// "Launch missing applications" is a saved setting, on by default, that the tray follows.
