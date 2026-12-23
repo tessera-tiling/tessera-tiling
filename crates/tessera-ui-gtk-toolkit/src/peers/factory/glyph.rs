@@ -212,11 +212,18 @@ pub(super) fn sliders_glyph() -> gtk4::DrawingArea {
 /// The glyph that leads a banner: the state of a listener or a permission is drawn as `⊘` or
 /// `✓` (`.banner .ic`), any other symbol as a button draws it.
 pub(super) fn banner_glyph(symbol: Option<Symbol>) -> Option<gtk4::Widget> {
+    banner_icon_name(symbol)
+        .map(symbolic_icon)
+        .or_else(|| icon_glyph(symbol))
+}
+
+pub(super) fn banner_icon_name(symbol: Option<Symbol>) -> Option<&'static str> {
     match symbol {
-        Some(Symbol::StatusDenied) => Some(symbolic_icon("action-unavailable-symbolic")),
-        Some(Symbol::StatusGranted) => Some(symbolic_icon("emblem-ok-symbolic")),
+        Some(Symbol::StatusDenied) => Some("action-unavailable-symbolic"),
+        Some(Symbol::StatusGranted) => Some("emblem-ok-symbolic"),
         // A failed save leads with the warning triangle, as the reference does.
-        Some(Symbol::Level(Level::Failure)) => Some(symbolic_icon("dialog-warning-symbolic")),
-        symbol => icon_glyph(symbol),
+        Some(Symbol::Level(Level::Failure)) => Some("dialog-warning-symbolic"),
+        Some(Symbol::Level(level)) => Some(level_icon_name(level)),
+        _ => None,
     }
 }
