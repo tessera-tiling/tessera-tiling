@@ -42,8 +42,7 @@ pub use custom_layouts::{
 pub use context_profiles::{ContextProfilePort, NoContextProfiles, ObservedContext};
 pub use mcp_listener::{McpListenerPort, McpUnavailable, NoMcpListener};
 pub use pages::{
-    NoPages, PageHost, PagePort, ProfileFacts, SyncComputer, SyncConflict, SyncFacts,
-    WindowSessionFacts,
+    NoPages, PageHost, PagePort, SyncComputer, SyncConflict, SyncFacts, WindowSessionFacts,
 };
 
 /// Makes the custom-layout engine of one session.

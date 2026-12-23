@@ -14,9 +14,7 @@ use crate::model::ApplicationIdentity;
 pub const FOCUSED_APP_HOLD: Duration = Duration::from_secs(10);
 
 /// Why a fact is not known; a condition over it is false.
-#[derive(
-    serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum UnknownReason {
     Unsupported,
     PermissionMissing,
@@ -25,16 +23,13 @@ pub enum UnknownReason {
 }
 
 /// A context fact as the platform reports it, never inferred.
-#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Fact<T> {
     Known(T),
     Unknown(UnknownReason),
 }
 
 impl<T> Fact<T> {
-    pub fn is_known(&self) -> bool {
-        matches!(self, Self::Known(_))
-    }
     fn known(&self) -> Option<&T> {
         match self {
             Self::Known(value) => Some(value),
@@ -52,7 +47,7 @@ impl<T> Fact<T> {
 
 /// A connected output: its storage key and, when the platform has one, its
 /// connector name.
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ConnectedOutput {
     pub key: String,
     pub connector: Option<String>,
@@ -65,14 +60,14 @@ impl ConnectedOutput {
 }
 
 /// The local weekday and wall time.
-#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LocalTime {
     pub day: Weekday,
     pub minute: LocalMinute,
 }
 
 /// The primary connection: its interface, and its SSID when it is wireless.
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct NetworkFacts {
     pub interface: Option<String>,
     pub ssid: Fact<Option<String>>,
@@ -86,7 +81,7 @@ pub trait NetworkSource {
 }
 
 /// Everything the conditions read.
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ContextFacts {
     pub outputs: Fact<Vec<ConnectedOutput>>,
     pub local_time: Fact<LocalTime>,
@@ -95,9 +90,7 @@ pub struct ContextFacts {
 }
 
 /// The kind of fact a condition reads.
-#[derive(
-    Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Trigger {
     Outputs,
     Time,
@@ -289,7 +282,12 @@ pub fn select(
         return selection(Some(manual.clone()), Some(manual), None, Reason::Manual);
     }
 
-    let winner = matching_rule(rules, facts);
+    let winner = rules
+        .iter()
+        .enumerate()
+        .filter(|(_, rule)| rule.when.iter().all(|condition| condition.holds(facts)))
+        .min_by_key(|(index, rule)| (Reverse(rule.priority), *index))
+        .map(|(_, rule)| rule);
     let candidate = winner.map(|rule| rule.name.clone());
     let matched = if candidate.is_some() {
         Reason::Matched
@@ -343,72 +341,4 @@ pub fn select(
         })
         .map(|_| now + FOCUSED_APP_HOLD);
     selection(candidate.clone(), candidate, None, matched)
-}
-
-fn matching_rule<'a, 'b>(
-    rules: &'a [ProfileRule<'b>],
-    facts: &ContextFacts,
-) -> Option<&'a ProfileRule<'b>> {
-    rules
-        .iter()
-        .enumerate()
-        .filter(|(_, rule)| rule.when.iter().all(|condition| condition.holds(facts)))
-        .min_by_key(|(index, rule)| (Reverse(rule.priority), *index))
-        .map(|(_, rule)| rule)
-}
-
-/// How one rule relates to the current choice and observations.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum Verdict {
-    Active,
-    Waiting,
-    Preceded(ProfileName),
-    Failed(Vec<(Trigger, Option<UnknownReason>)>),
-}
-
-/// Evaluates conditions in declaration order, including those of a manual choice.
-/// The active name is supplied by the follower so settling never implies activation.
-#[must_use]
-pub fn verdicts(
-    rules: &[ProfileRule<'_>],
-    facts: &ContextFacts,
-    active: Option<&ProfileName>,
-) -> Vec<Verdict> {
-    let first = matching_rule(rules, facts);
-    rules
-        .iter()
-        .map(|rule| {
-            let failures: Vec<_> = rule
-                .when
-                .iter()
-                .filter(|c| !c.holds(facts))
-                .map(|c| (c.trigger(), c.unknown_fact(facts)))
-                .collect();
-            if !failures.is_empty() {
-                Verdict::Failed(failures)
-            } else if active == Some(rule.name) {
-                Verdict::Active
-            } else if let Some(other) = first.filter(|other| other.name != rule.name) {
-                Verdict::Preceded(other.name.clone())
-            } else {
-                Verdict::Waiting
-            }
-        })
-        .collect()
-}
-
-impl SelectionState {
-    /// Carries the active and pending choices through a rename or deletion.
-    pub fn replace_name(&mut self, old: &ProfileName, new: Option<&ProfileName>) {
-        for choice in [&mut self.manual, &mut self.active] {
-            if choice.as_ref() == Some(old) {
-                *choice = new.cloned();
-            }
-        }
-        if let Some((choice, _)) = &mut self.pending
-            && choice.as_ref() == Some(old)
-        {
-            *choice = new.cloned();
-        }
-    }
 }
