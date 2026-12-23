@@ -120,6 +120,7 @@ pub fn restore_launches_the_saved_application_and_places_its_window() {
     admit_live_peer();
     tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
         .expect("the session integrations");
+    tessera_app::platform::wait_for_integrations();
     let registry = tessera_app::platform::backend_registry().expect("a backend for this session");
     let probe = registry.select(None).expect("the session backend opens");
     // A saved session names an output by its storage key, as a save writes it (macOS: the display UUID).
