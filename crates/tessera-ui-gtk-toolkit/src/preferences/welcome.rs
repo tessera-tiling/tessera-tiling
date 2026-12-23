@@ -160,11 +160,12 @@ impl Host {
         if raise {
             window.present();
         }
-        if (raise || restore_focus)
-            && let Some(button) = focus
-        {
+        if let Some(button) = focus {
+            // Also behind another window: Enter must work when the person comes back.
             window.set_default_widget(Some(&button));
-            button.grab_focus();
+            if raise || restore_focus {
+                button.grab_focus();
+            }
         }
         true
     }

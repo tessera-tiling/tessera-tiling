@@ -158,6 +158,9 @@ fn welcome_refresh_releases_the_default_without_criticals() {
         // Let the first footer die normally before GTK gets its first after-paint.
         app.activate_action(tessera_ui::SESSION_CHANGED_ACTION, None);
         support::settle();
+        let kept = window.default_widget().expect("a refresh keeps a default");
+        assert!(kept.is_ancestor(&window));
+        drop(kept);
         app.activate_action("preferences", None);
         assert!(wait_until(|| window.is_mapped()));
 
