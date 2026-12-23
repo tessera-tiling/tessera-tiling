@@ -40,8 +40,10 @@ fn check_recovery() -> Result<(), (&'static str, String)> {
     #[cfg(target_os = "macos")]
     clients.open(&titles.each_ref().map(String::as_str));
 
-    let (mut app, _) = App::load_with_registry(path.clone(), "en", &registry)
-        .map_err(|error| ("live session", error.to_string()))?;
+    let (mut app, _) =
+        App::load_with_registry(path.clone(), "en", &registry).unwrap_or_else(|error| {
+            panic!("loading broken configuration {path:?} for {titles:?} failed: {error}")
+        });
     let frames = |app: &App| {
         titles.each_ref().map(|title| {
             app.state().windows.iter().find_map(|(id, window)| {
@@ -50,27 +52,37 @@ fn check_recovery() -> Result<(), (&'static str, String)> {
             })
         })
     };
+    let tick = |app: &mut App| {
+        if let Err(error) = app.handle(Input::Tick).result {
+            let observed: Vec<_> = app
+                .state()
+                .windows
+                .iter()
+                .map(|(id, window)| (id, window.observed.frame))
+                .collect();
+            panic!(
+                "tick failed for {titles:?}: {error}, observed windows and frames: {observed:?}"
+            );
+        }
+    };
     let deadline = Instant::now() + Duration::from_secs(30);
     let before = loop {
         let pair = frames(&app);
         if let [Some(_), Some(_)] = pair {
             break pair;
         }
-        if Instant::now() >= deadline {
-            return Err((
-                "two visible test windows",
-                "timed out waiting for frames".into(),
-            ));
-        }
-        app.handle(Input::Tick)
-            .result
-            .map_err(|error| ("session backend", error.to_string()))?;
+        assert!(
+            Instant::now() < deadline,
+            "timed out after 30s waiting for {titles:?}, last frames: {pair:?}, listed windows: {}",
+            app.state().windows.len()
+        );
+        tick(&mut app);
         std::thread::park_timeout(Duration::from_millis(100));
     };
     app.handle(Input::Start).result.expect("paused first pass");
     for _ in 0..3 {
         std::thread::park_timeout(Duration::from_millis(150));
-        app.handle(Input::Tick).result.unwrap();
+        tick(&mut app);
         assert!(!app.state().policy.tiling_enabled);
         assert_eq!(frames(&app), before);
         assert_eq!(std::fs::read(&path).unwrap(), bad);
@@ -85,7 +97,7 @@ fn check_recovery() -> Result<(), (&'static str, String)> {
         if app.correction_due() {
             app.handle(Input::Reload).result.unwrap();
         }
-        app.handle(Input::Tick).result.unwrap();
+        tick(&mut app);
         let after = frames(&app);
         if app.state().policy.tiling_enabled
             && after != before
