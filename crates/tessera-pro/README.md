@@ -12,4 +12,4 @@ The source in this folder is under the [Elastic License 2.0](LICENSE), not under
 | A program that you build from the source | Elastic License 2.0 for this folder, GPL for the core |
 | A key, its three installations, activation and refund | sections 3 and 4 of the [agreement](EULA.txt), wherever you use the key |
 
-The GPL does not permit you to pass on a program that combines the core with this folder. You may build it for yourself, and you may pass on the source of both, each part under its own license.
+As we read the two licenses, you may not pass on a built program that combines the core with this folder, because the GPL asks for the GPL on the whole program. You may build it for yourself, and you may pass on the source of both, each part under its own license. This is our reading and not legal advice.

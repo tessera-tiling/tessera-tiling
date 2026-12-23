@@ -15,7 +15,9 @@ that every change follows.
 Tessera core is licensed under the GNU General Public License, version 3 or later (`LICENSE`),
 with the additional permission in `LICENSE-EXCEPTION.md`. The GNOME Shell extension and the KWin
 script are GPL-2.0-or-later. The folder `crates/tessera-pro/` is licensed under the Elastic License 2.0
-(`crates/tessera-pro/LICENSE`).
+(`crates/tessera-pro/LICENSE`). That license forbids changes to the licence key functionality. The
+copyright holder permits you to make such a change for a contribution to this repository, from the
+start of your work on it, and for nothing else.
 
 ## Contributor Licence Agreement
 
@@ -42,9 +44,7 @@ this line to the pull request description:
    like. The Maintainer will also make your Contribution to the core available under the GNU
    General Public License, version 3 or later, for as long as the core is published. A Contribution
    to `crates/tessera-pro/` is published under the Elastic License 2.0 and not under the GPL, and it
-   gives you no licence key. The Elastic License forbids changes to the licence key functionality;
-   the Maintainer permits you to make such a change for a Contribution to this repository, and for
-   nothing else.
+   gives you no licence key.
 5. **Your promise.** The Contribution is your own work, or you have the right to submit it under
    this agreement. If your employer has rights in it, you have the employer's permission. You
    name any third-party code in it and its licence.

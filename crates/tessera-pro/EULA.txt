@@ -5,7 +5,7 @@ This agreement was written by the copyright holder and has not been reviewed by 
 Copyright (c) 2026 Fábio Luciano Nogueira de Góis
 All rights reserved.
 
-1. Scope. This agreement covers the official Tessera application in binary form, including its Pro features (the "Software"). The published source code of the Pro features (the folder crates/tessera-pro/ of the public repository) is licensed separately, under the Elastic License 2.0 in the LICENSE file of that folder; this agreement does not cover that source code or limit your rights in it, except for the terms on a key at the end of section 3. The Tessera core, the GNOME Shell extension and the KWin script are free software under the GNU General Public License and are outside this agreement (section 7d and 7e). Third-party components keep their own licenses (section 7).
+1. Scope. This agreement covers the official Tessera application in binary form, as the copyright holder publishes it, including its Pro features (the "Software"). A program that you build from source is not the Software. The published source code of the Pro features (the folder crates/tessera-pro/ of the public repository) is licensed separately, under the Elastic License 2.0 in the LICENSE file of that folder; this agreement does not cover that source code or limit your rights in it. The terms on a key in sections 3 and 4 apply to the key, not to the source code. The Tessera core, the GNOME Shell extension and the KWin script are free software under the GNU General Public License and are outside this agreement (section 7d and 7e). Third-party components keep their own licenses (section 7).
 
 2. Free use. You may install and use the Software for personal and commercial purposes on any number of devices you control, without charge, and make unmodified copies of the installers for your own backup. Features marked Pro work only with a valid key.
 
@@ -30,6 +30,6 @@ All rights reserved.
 
 10. Limitation of liability. TO THE EXTENT THE LAW ALLOWS, THE AUTHORS AND COPYRIGHT HOLDERS ARE NOT LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL OR CONSEQUENTIAL DAMAGES, OR FOR ANY CLAIM ARISING FROM THE USE OF THE SOFTWARE. Rights you have under mandatory consumer law are not affected.
 
-11. Termination. This agreement ends if you break it. A Pro licence also ends after a refund or a reversed payment (section 4). Then you must stop using the Software and delete your copies. Sections 7 to 10 survive.
+11. Termination. This agreement ends if you break it; then you must stop using the Software and delete your copies. A Pro licence also ends after a refund or a reversed payment (section 4); you may keep using the free features. Sections 7 to 10 survive.
 
 12. Law. This agreement is governed by the laws of Brazil. Disputes go to the courts of Brasília, Distrito Federal, Brazil, without affecting rights you have under mandatory consumer law.
