@@ -86,6 +86,8 @@ impl qobject::AreasController {
             "drawn": factory.drawn().map_or(Value::Null, |drawn| drawn_json(&drawn)),
             "notice": app.page_notice(),
         });
+        // QML answers new data at once and can call back.
+        drop(controller);
         self.set_data(QString::from(data.to_string()));
     }
 
