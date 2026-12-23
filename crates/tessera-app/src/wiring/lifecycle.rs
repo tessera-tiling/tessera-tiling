@@ -430,5 +430,8 @@ impl App {
         self.current_topology_key = None;
         self.workspace_layouts_unseeded = false;
         self.state.forget_layouts();
+        // The next inventory counts as the first one: it numbers the desktops as the file does.
+        self.observed_once = false;
+        self.translator.workspace_keys.clear();
     }
 }

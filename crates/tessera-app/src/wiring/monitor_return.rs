@@ -374,6 +374,10 @@ impl App {
         snapshot: &tessera_backend::Snapshot,
         key: TopologyKey,
     ) -> Result<(), AppError> {
+        // The file can turn this off, and the desktops have no numbers of the file yet.
+        if self.store.fault.is_some() {
+            return Ok(());
+        }
         let now = self.monitor_now();
         let r = &mut self.monitors;
         if !self.state.policy.return_windows_with_monitor {

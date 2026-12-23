@@ -290,6 +290,7 @@ impl App {
         self.backend_reopened = true;
         self.problems.recovered = false;
         self.effects.clear();
+        self.monitors.cancel_wait();
         self.state.update_policy(|p| p.tiling_enabled = false);
         self.preferences_changes
             .insert(tessera_ui::preferences::SessionChange::Configuration);

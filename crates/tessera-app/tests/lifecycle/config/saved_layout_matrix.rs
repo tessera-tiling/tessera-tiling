@@ -1154,3 +1154,28 @@ fn an_old_entry_of_an_unknown_desktop_stays_in_the_file(
     let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
     assert_eq!(saved.workspace_layouts().get(&1), Some(&Wide));
 }
+
+/// The desktops are counted while the file cannot be read, in another order than the file has.
+#[test]
+fn a_corrected_file_gives_the_named_desktops_their_numbers_and_layouts() {
+    let mut fx = opened_by_name("layouts: ]\n", keyed(desk(&[1, 2], 1, 1), &["a", "b"]));
+    assert_eq!(restored(&fx), (vec![], 1));
+    let corrected = "layouts: [tall]\ntessera-desktops: { a: 2, b: 1 }\n\
+                     tessera-workspace-layouts: { \"1\": wide, \"2\": column }\n";
+    std::fs::write(&fx.config, corrected).unwrap();
+    // What the backend lists once the session gave it the numbers of the file.
+    *fx.shared.inventory.lock().unwrap() = Some(keyed(desk(&[1, 2], 2, 2), &["b", "a"]));
+    fx.handle(Input::Reload).unwrap();
+    assert_eq!(restored(&fx), (vec![("a".into(), 2), ("b".into(), 1)], 3));
+    assert_eq!(shown(&fx.session).0, Column, "on the desktop a");
+    fx.write_scheduled_save();
+    plug(&mut fx, keyed(desk(&[1, 2], 1, 1), &["b", "a"]));
+    assert_eq!(shown(&fx.session).0, Wide, "on the desktop b");
+    fx.write_scheduled_save();
+    let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
+    assert_eq!(
+        saved.desktop_numbers(),
+        [("a".into(), 2), ("b".into(), 1)].into()
+    );
+    assert_eq!(saved.workspace_layouts(), [(1, Wide), (2, Column)].into());
+}
