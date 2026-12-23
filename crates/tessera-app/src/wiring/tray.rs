@@ -190,8 +190,12 @@ pub(super) fn start_tray_loop(
     application: &ApplicationHandle,
     session: &Rc<RefCell<App>>,
     locale: &'static str,
+    channel: Result<
+        (crate::platform::LoopWaker, crate::platform::WakeReceiver),
+        crate::runtime::wakeup::WakeUnavailable,
+    >,
 ) -> TrayLoop {
-    let (waker, wakes, wake_error) = match crate::platform::wake_channel() {
+    let (waker, wakes, wake_error) = match channel {
         Ok((waker, wakes)) => (Some(waker), Some(wakes), None),
         Err(error) => {
             if !matches!(error, crate::runtime::wakeup::WakeUnavailable::Unsupported) {
