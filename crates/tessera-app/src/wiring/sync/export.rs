@@ -15,7 +15,7 @@ impl App {
         // Wait for the scheduled dock save before comparing the file with the restore.
         let overrides = base.monitor_settings.len();
         if overrides != 0 && self.store.save_due().is_none() {
-            let saved = shared_keys(self.store.path(), self.store.saved())?;
+            let saved = self.shared_settings(self.store.saved())?;
             base.monitor_settings
                 .retain(|key, (local, _)| saved.get(key) == local.as_ref());
         }

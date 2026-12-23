@@ -207,7 +207,7 @@ impl App {
     ///
     /// The selection may not be the layout an output keeps, so it plans no frame: the relayout
     /// that ends the projection does. The first layout of a profile's own cycle shows over it,
-    /// until a remembered layout takes the place of both.
+    /// with the remembered workspace layout beneath it.
     pub(super) fn project_config(&mut self) -> Result<(), AppError> {
         // Go through the reducer so the restored selection and an interactive
         // one share a single mutation path.

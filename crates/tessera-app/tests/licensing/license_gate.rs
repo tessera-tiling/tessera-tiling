@@ -178,13 +178,18 @@ fn the_exported_files_come_only_from_the_classification() {
     assert_eq!(
         sites("shared_keys("),
         set(&[
-            // Compares the Shared keys before and after a dock change; exports nothing.
-            "wiring/sync.rs::keep_monitor_settings_local",
             "wiring/sync/base.rs::commit",
-            // Drops a kept value that is no longer the saved one; `commit` makes the files.
-            "wiring/sync/export.rs::sync_export",
             "wiring/sync/import.rs::sync_import",
             "wiring/sync/local.rs::restore_lost",
+            "wiring/sync/local.rs::shared_settings",
+        ])
+    );
+    // Dock comparisons and the exported document must use the same classification.
+    assert_eq!(
+        sites("shared_settings("),
+        set(&[
+            "wiring/sync.rs::keep_monitor_settings_local",
+            "wiring/sync/export.rs::sync_export",
             "wiring/sync/local.rs::shared_text",
         ])
     );

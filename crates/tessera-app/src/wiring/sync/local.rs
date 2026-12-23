@@ -153,9 +153,17 @@ impl App {
         Ok(())
     }
 
+    /// Read the same classified document for dock overrides and for publication.
+    pub(super) fn shared_settings(
+        &self,
+        config: &AppConfig,
+    ) -> Result<BTreeMap<String, RawValue>, ConfigError> {
+        shared_keys(self.store.path(), config)
+    }
+
     /// The Shared keys of the configuration file, as this machine writes them.
     pub(super) fn shared_text(&self, base: &Base) -> Result<String, SyncError> {
-        let mut keys = shared_keys(self.store.path(), self.store.saved())?;
+        let mut keys = self.shared_settings(self.store.saved())?;
         for (name, (local, shared)) in &base.monitor_settings {
             if keys.get(name) == local.as_ref() && is_synced_here(name, self.store.saved()) {
                 match shared {

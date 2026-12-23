@@ -430,6 +430,24 @@ pub(in crate::preferences) fn same_setting(change: &C, before: &Model, now: &Mod
     }
 }
 
+/// A changed side joins the pending save on the first answer and leaves it on a reload.
+pub(in crate::preferences) fn update_pending_sides(
+    pending: &mut [bool; 4],
+    before: &Model,
+    now: &Model,
+    first_answer: bool,
+) {
+    let sides = |m: &Model| {
+        let p = m.general.screen_padding;
+        [p.top, p.right, p.bottom, p.left]
+    };
+    for ((pending, old), new) in pending.iter_mut().zip(sides(before)).zip(sides(now)) {
+        if old != new {
+            *pending = first_answer;
+        }
+    }
+}
+
 /// `change`, asked while the session held `before`, as it is asked now that it holds `now`; `None`
 /// once its setting is another one. A change can carry more than the setting the user gave: the
 /// side of a padding travels with the other sides, and the small-window rule with the list of

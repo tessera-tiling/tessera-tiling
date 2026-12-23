@@ -351,16 +351,15 @@ impl App {
             return Ok(());
         };
         let mut base = link.recorded();
-        let path = self.store.path();
         let mut config = self.store.profile_base();
-        let before = shared_keys(path, &config)?;
+        let before = self.shared_settings(&config)?;
         let mut prefs = config.preferences()?;
         if prefs.per_workspace_layouts != per_workspace {
             prefs.per_workspace_layouts = per_workspace;
             config.set_preferences(&prefs)?;
         }
         config.window_margin_size = gap;
-        let after = shared_keys(path, &config)?;
+        let after = self.shared_settings(&config)?;
         for key in ["per-workspace-layouts", "window-margin-size"] {
             if before.get(key) == after.get(key) {
                 continue;
