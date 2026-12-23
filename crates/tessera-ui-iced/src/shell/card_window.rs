@@ -22,6 +22,9 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
                 shown: now,
                 deadline: None,
             });
+            if let Some(window) = slot.window {
+                crate::a11y::adapter::update_card(window, view.accessibility());
+            }
             slot.view = *view;
             slot.shown = now;
             Some(place(state, id))
@@ -29,12 +32,13 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
         HudCommand::Destroy(id) => {
             let slot = state.slots.remove(&id)?;
             let window = slot.window?;
+            crate::a11y::adapter::detach(window);
             state.windows.remove(&window);
             Some(window::close(window))
         }
         HudCommand::SetTimeout(id, timeout) => {
             let slot = state.slots.get_mut(&id)?;
-            slot.deadline = Some(Instant::now() + timeout);
+            slot.deadline = Instant::now().checked_add(timeout);
             None
         }
         HudCommand::PlaceWithin(id, area) => {

@@ -70,7 +70,7 @@ distribution installs the same texts with those libraries. The Qt and KDE source
 https://download.qt.io and https://invent.kde.org.
 
 Overview of licenses:
-  454  Apache License 2.0
+  453  Apache License 2.0
   183  MIT License
   25  ISC License
   7  BSD 3-Clause "New" or "Revised" License
@@ -8154,7 +8154,6 @@ Apache License 2.0
 --------------------------------------------------------------------------------
 Used by:
   - getrandom 0.2.17 (https://github.com/rust-random/getrandom)
-  - getrandom 0.3.4 (https://github.com/rust-random/getrandom)
   - getrandom 0.4.4 (https://github.com/rust-random/getrandom)
 
                               Apache License

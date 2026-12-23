@@ -58,6 +58,7 @@ cli-license-mismatch = Предупреждение: эта команда чи�
        *[free] не активна
     }, в отличие от запущенного Tessera. Возможно, они используют разные папки состояния.
 # Pro page.
+ui-pro-about-license-summary = На эту программу распространяется лицензионное соглашение Tessera с конечным пользователем. Её ядро — свободное программное обеспечение под лицензией GNU General Public License версии 3 или более поздней. Для сторонних компонентов действуют их собственные лицензии. Программа предоставляется «как есть», без каких-либо гарантий.
 ui-pro-heading = Tessera Pro
 ui-pro-description = Индивидуальная лицензия. Оплата один раз, без подписки.
 ui-pro-features-heading = Что открывает Pro
@@ -74,6 +75,7 @@ ui-pro-status-licensed = Лицензия выдана: { $name }
 ui-pro-status-licensed-generic = Лицензировано
 ui-pro-key-activate = Активировать
 ui-pro-remove-confirm = Удалить лицензию с этого компьютера
+ui-pro-remove-effect = Страницы Pro исчезнут, а их функции остановятся. Данные не удаляются.
 ui-pro-buy = Купить Pro
 ui-pro-recover = Восстановить ключ
 cli-profile-list-empty = В конфигурации не задано ни одного профиля.
@@ -404,6 +406,22 @@ ui-mcp-refused-count = { $count ->
 ui-mcp-no-subject = Агентам недоступен раздел «{ $subject }».
 ui-mcp-see-subject = Агенты могут просматривать раздел «{ $subject }».
 ui-mcp-change-subject = Агенты могут менять данные в разделе «{ $subject }».
+
+ui-working-open = Открыть
+ui-working-set = Задать сочетание
+ui-working-change = Изменить
+ui-working-remove = Удалить
+ui-working-choose = Сохранить открытые окна…
+ui-working-windows = Открытые окна
+ui-working-none = Нет окон для сохранения
+ui-working-pick = Выберите окно
+ui-working-one = Сохранить 1 окно
+ui-working-save = Сохранить окна ({ $count })
+ui-working-replace = Окна будут заменены, сочетание сохранится.
+ui-working-space = Сеансы используют текущий рабочий стол.
+ui-working-refused = Система отклонила сочетание.
+
+
 
 ui-pe-new = Новый профиль…
 ui-pe-edit = Изменить профиль

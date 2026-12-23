@@ -512,3 +512,31 @@ fn integration_changes_refresh_values_once_even_with_tiling_off() {
         }
     }
 }
+
+#[test]
+fn rejected_scope_batch_keeps_the_monitor_record() {
+    use tessera_core::{OutputId, OutputKey, TilingScope};
+    let (_dir, mut app) = session_with_config("");
+    app.current_topology_key = Some(tessera_core::model::TopologyKey::from_outputs([
+        OutputKey::new("dock".to_owned()),
+    ]));
+    let previous = TilingScope::Output(OutputId::new(1));
+    app.state.update_policy(|policy| policy.scope = previous);
+    let profiles = app.topology_profiles.clone();
+    let select = Command::SelectScope(TilingScope::AllOutputs);
+    let invalid = Command::SelectScope(TilingScope::Output(OutputId::new(999)));
+    assert!(
+        app.apply_control_commands(vec![select.clone(), invalid], None)
+            .is_err()
+    );
+    assert_eq!(app.state.policy.scope, previous);
+    assert_eq!(app.topology_profiles, profiles);
+    assert!(
+        !app.store
+            .config
+            .extra
+            .contains_key(tessera_config::TOPOLOGY_PROFILES_KEY)
+    );
+    app.apply_control_commands(vec![select], None).unwrap();
+    assert_ne!(app.topology_profiles, profiles);
+}

@@ -515,6 +515,7 @@ QQC2.ScrollView {
                 readonly property var part: editor.fields[index] ?? null
                 Layout.fillWidth: true
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     visible: parent.part?.kind === "TextField"
                     text: Ui.text(parent.part)
                 }

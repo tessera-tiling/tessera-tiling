@@ -131,7 +131,7 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
             "extensions.rs::run_command",
             "wiring/config_apply.rs::apply_config",
             "wiring/config_apply.rs::apply_settings",
-            "wiring/layout_memory.rs::follow_saved_arrangement",
+            "wiring/layout_arrangement.rs::follow_saved_arrangement",
             "wiring/layout_memory.rs::sync_layout_memory",
             // Asks `admit` for the command first.
             "wiring/preferences/layout.rs::stage_independent_layouts",
@@ -181,6 +181,15 @@ fn the_exported_files_come_only_from_the_classification() {
             "wiring/sync/base.rs::commit",
             "wiring/sync/import.rs::sync_import",
             "wiring/sync/local.rs::restore_lost",
+            "wiring/sync/local.rs::shared_settings",
+        ])
+    );
+    // Dock comparisons and the exported document must use the same classification.
+    assert_eq!(
+        sites("shared_settings("),
+        set(&[
+            "wiring/sync.rs::keep_monitor_settings_local",
+            "wiring/sync/export.rs::sync_export",
             "wiring/sync/local.rs::shared_text",
         ])
     );
@@ -234,7 +243,7 @@ fn a_profile_is_applied_only_by_the_follower_behind_its_gate() {
 fn an_application_is_launched_only_by_a_restore_behind_the_session_gate() {
     assert_eq!(
         sites(".launch("),
-        set(&["wiring/window_sessions.rs::start_restore"])
+        set(&["wiring/window_sessions.rs::advance_restore"])
     );
     // `restore_window_session` asks `require(WindowSessions)` before reading the file.
     assert_eq!(

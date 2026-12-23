@@ -251,6 +251,11 @@ pub trait AxClient: Send + Sync {
     /// stays false when the app refuses it. A focus request counts only when this is true.
     fn app_frontmost(&self, id: WindowId) -> Result<bool, AxError>;
 
+    /// Reads the window's own minimized flag for restore confirmation.
+    fn is_minimized(&self, id: WindowId) -> Result<bool, AxError> {
+        self.window(id).map(|window| window.minimized)
+    }
+
     /// Minimizes or unminimizes a window.
     fn set_minimized(&self, id: WindowId, minimized: bool) -> Result<(), AxError>;
 

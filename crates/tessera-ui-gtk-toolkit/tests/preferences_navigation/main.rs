@@ -15,6 +15,7 @@ mod a11y_keyboard_navigation_sections;
 mod a11y_nav_label_truncation;
 mod a11y_nav_rows_single_focus_stop;
 mod nav_badge;
+mod nav_banner;
 mod nav_group_header_shows_without_critical;
 mod nav_search_parity;
 mod page_switch_scroll;

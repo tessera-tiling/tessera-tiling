@@ -2,7 +2,7 @@
 //! The dark scheme of the window: the GTK settings it follows, the provider override and the
 //! install of the stylesheet.
 
-use std::cell::RefCell;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use gtk4::prelude::*;
@@ -21,15 +21,45 @@ pub static FORCED_DARK: AtomicBool = AtomicBool::new(false);
 /// The scheme the user chose, as [`SchemeChoice::code`]; `System` until a window installs one.
 pub static CHOICE: AtomicU8 = AtomicU8::new(0);
 
-/// Fallback colour aliases for plain GTK4 themes (such as Greybird on XFCE, and the bare
-/// themes of the VMs that host this library's integration tests) that define `@theme_*`
-/// colours instead of libadwaita's `@window_*` and `@view_*` names. The aliases carry the
-/// light scheme of the core's palette, read here: the core owns the value, this crate names
-/// it. A name this provider leaves out is dropped whole where the theme cannot define it,
-/// and the UI loses the property (a fill, a border) that used it.
+thread_local! {
+    // The factory and the window share the default display and its application-wide choice.
+    static FALLBACK: OnceCell<gtk4::CssProvider> = const { OnceCell::new() };
+    static FALLBACK_DARK: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A new peer factory must not shadow a window's dark colours with another light provider.
+pub(crate) fn install_fallback(display: &gtk4::gdk::Display) {
+    FALLBACK.with(|slot| {
+        slot.get_or_init(|| {
+            let provider = gtk4::CssProvider::new();
+            provider.load_from_string(&fallback_theme_colors());
+            gtk4::style_context_add_provider_for_display(
+                display,
+                &provider,
+                gtk4::STYLE_PROVIDER_PRIORITY_FALLBACK,
+            );
+            provider
+        });
+    });
+}
+
+/// GTK resolves named colours through the provider, outside the window's class selectors.
+/// Keep the aliases below the theme so that native names always win.
+fn sync_fallback(dark: bool) {
+    if FALLBACK_DARK.replace(dark) != dark {
+        FALLBACK.with(|slot| {
+            if let Some(provider) = slot.get() {
+                provider.load_from_string(&fallback_theme_colors());
+            }
+        });
+    }
+}
+
+/// The missing names of plain GTK themes, in the resolved scheme of the preferences window.
 pub fn fallback_theme_colors() -> String {
+    let dark = FALLBACK_DARK.get();
     let hex = |role: Color| {
-        let [red, green, blue] = role.srgb(false);
+        let [red, green, blue] = role.srgb(dark);
         format!("#{red:02x}{green:02x}{blue:02x}")
     };
     format!(
@@ -242,9 +272,15 @@ pub fn sync_dark(window: &gtk4::Widget, settings: &gtk4::Settings, probe: bool) 
         set_color_scheme(settings, SCHEME_DARK);
     } else if !theme_named_dark && FORCED_DARK.swap(false, Ordering::Relaxed) {
         set_color_scheme(settings, SCHEME_DEFAULT);
+        // GTK chose the variant of the new theme while the scheme was still dark, and a change of
+        // the scheme alone does not choose it again.
+        settings.notify("gtk-theme-name");
     }
     let choice = SchemeChoice::from_code(CHOICE.load(Ordering::Relaxed)).unwrap_or_default();
     let effective = choice.resolve(system_scheme(settings, window, probe));
+    if !window.has_css_class(super::SYSTEM_ACCENT_CLASS) {
+        sync_fallback(effective == EffectiveScheme::Dark);
+    }
     if effective == EffectiveScheme::Dark {
         window.add_css_class(DARK_CLASS);
     } else {
@@ -284,13 +320,7 @@ pub fn install(window: &impl IsA<gtk4::Widget>, drawn: &DrawnValues, choice: Sch
         return;
     };
     if !INSTALLED.swap(true, Ordering::Relaxed) {
-        let fallback = gtk4::CssProvider::new();
-        fallback.load_from_string(&fallback_theme_colors());
-        gtk4::style_context_add_provider_for_display(
-            &display,
-            &fallback,
-            gtk4::STYLE_PROVIDER_PRIORITY_FALLBACK,
-        );
+        install_fallback(&display);
         let provider = gtk4::CssProvider::new();
         // The interactive controls take the platform accent after the rules that would paint
         // them in the brand teal: a later rule of the same specificity wins.

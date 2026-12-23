@@ -673,4 +673,26 @@ crate::support::qt_tests! {
             window.text("wrapper", "trace"),
         );
     }
+
+    /// Qt drops the picture that is shown before it has loaded the next one, unless the page
+    /// tells it to keep it: without that, the picture is gone for a moment at every change.
+    fn the_big_picture_stays_while_the_next_one_loads() {
+        let window = OpenWindow::open();
+        // Wide and high enough to have the big picture inside the window.
+        assert!(window.root.set_text("preferences", "minHeight", "780"));
+        assert!(window.root.set_text("preferences", "fixedWidth", "1120"));
+        window.show(SectionId::Layouts);
+        let drawn = window.app().model().drawn.with_accent_in_force();
+        let scheme = if window.text("preferences", "dark") == "true" { drawn.dark } else { drawn.light };
+        let fill = scheme.preview.accent.fill;
+        let painted = || window.root.items_painting("layout-detail-preview", [fill.0, fill.1, fill.2]);
+        assert!(support::until(|| painted() == Some(1)), "the big picture is drawn: {fill:?} at {:?}", window.root.item_rect("layout-detail-preview"));
+
+        assert!(window.root.set_text("layout-sample-value", "value", "2"));
+        assert!(window.root.emit("layout-sample-value", "valueModified"));
+        assert_eq!(window.text("layout-detail-preview", "status"), "Loading", "the next picture is not there yet");
+        assert_eq!(painted(), Some(1), "the old picture is still drawn");
+        assert!(support::until(|| window.text("layout-detail-preview", "status") == "Ready"));
+        assert_eq!(painted(), Some(1), "the next picture is drawn");
+    }
 }

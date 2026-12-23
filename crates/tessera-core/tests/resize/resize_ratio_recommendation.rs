@@ -546,3 +546,31 @@ fn dragging_an_edge_no_ratio_can_move_leaves_the_ratio_alone() {
     let down = rect(top.x(), top.y() + 100, top.width(), top.height() - 100);
     assert_eq!(rows.recommend_main_pane_ratio(WindowId::new(0), down), None);
 }
+
+#[test]
+fn last_resize_step_survives_either_snapshot_order() {
+    let expected = tiled(LayoutId::Column, 2, 0.63);
+    let target = frame_of(&expected, 0);
+    for read_first in [true, false] {
+        let mut session = tiled(LayoutId::Column, 2, 0.5);
+        if read_first {
+            let observed = &mut session.window_mut(WindowId::new(0)).unwrap().observed;
+            observed.frame = Some(target);
+            observed.client = Some(target);
+        }
+        assert_resize_reproduced(&mut session, 0, target);
+        let neighbour = frame_of(&session, 1);
+        let rest = frame_of(&expected, 1);
+        assert!(neighbour.x().abs_diff(rest.x()) <= 2);
+        assert!(neighbour.width().abs_diff(rest.width()) <= 2);
+    }
+}
+
+#[test]
+fn last_resize_step_without_motion_keeps_the_ratio() {
+    let session = tiled(LayoutId::Column, 2, 0.5);
+    assert_eq!(
+        session.recommend_main_pane_ratio(WindowId::new(0), frame_of(&session, 0)),
+        None
+    );
+}

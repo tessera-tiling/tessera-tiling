@@ -15,6 +15,9 @@ pub(super) struct Base {
     #[serde(default)]
     pub(super) read: Option<Clock>,
     pub(super) files: Files,
+    /// Restored local value and the shared value it covers, including absent keys.
+    #[serde(default)]
+    pub(super) monitor_settings: BTreeMap<String, (Option<RawValue>, Option<RawValue>)>,
     /// Empty in a base written before this field.
     #[serde(default)]
     pub(super) edits: Edits,

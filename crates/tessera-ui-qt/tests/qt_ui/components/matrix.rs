@@ -12,13 +12,77 @@ use tessera_ui::preferences::OpenWindows;
 use tessera_ui_qt::platform::shim;
 
 /// `(window width, compact)`: wide and narrow, either side of the compact breakpoint.
-const WIDTHS: [(&str, bool); 2] = [("960", false), ("430", true)];
+const WIDE: &str = "960";
+const NARROW: &str = "430";
+const WIDTHS: [(&str, bool); 2] = [(WIDE, false), (NARROW, true)];
 
 fn resize(open: &OpenWindow, width: &str) {
     assert!(open.root.set_text("preferences", "fixedWidth", width));
     assert!(open.root.set_text("preferences", "compactWidth", "680"));
     assert!(open.root.set_text("preferences", "openHeight", "780"));
     support::settle();
+}
+
+/// Opening the license fold leaves the header where it was and puts the summary below it.
+fn license_fold(scheme: Scheme, width: &str) {
+    let what = format!("{scheme:?} {width}");
+    let open = OpenWindow::open();
+    let _theme = scheme.pin();
+    resize(&open, width);
+    open.choose(SectionId::About);
+    support::settle();
+    let n = |o: &str, p: &str| open.text(o, p).parse::<f64>().unwrap();
+    let header = (n("about-identity", "y"), n("about-identity", "height"));
+    open.click("about-license-toggle", "the license fold cannot be opened");
+    assert_eq!(
+        open.text("about-license-summary", "visible"),
+        "true",
+        "{what}"
+    );
+    assert_eq!(
+        (n("about-identity", "y"), n("about-identity", "height")),
+        header,
+        "{what}: the header moved when the fold opened"
+    );
+    // The summary sits inside the fold, so the fold sitting under the header puts it there.
+    assert!(
+        support::until(|| open.about_top("about-license-toggle") >= header.0 + header.1 - 0.5),
+        "{what}: the fold is not below the header"
+    );
+}
+
+/// The verdict of a window the rules float carries the core's success role, drawn alike.
+fn verdict_success_role(scheme: Scheme, width: &str) {
+    let what = format!("{scheme:?} {width}");
+    let open = OpenWindow::builder()
+        .locale("en")
+        .model(floating_model(&["org.mozilla.firefox"]))
+        .windows(OpenWindows::Listed(vec![opening(
+            "org.mozilla.firefox",
+            "navigator",
+            Some("Mozilla Firefox"),
+        )]))
+        .open();
+    let _theme = scheme.pin();
+    resize(&open, width);
+    open.show(SectionId::Rules);
+    let page = Rules {
+        state: open.state,
+        root: open.root,
+        sent: open.sent,
+        held: open.held,
+    };
+    assert!(
+        support::until(|| page.node("/test/verdict").is_some()),
+        "{what}: no verdict"
+    );
+    let verdict = page.node("/test/verdict").unwrap();
+    assert_eq!(verdict["levelColor"].as_str(), Some("success"), "{what}");
+    assert_ne!(
+        page.text("rules-verdict-fill", "color"),
+        page.text("rules-verdict-glyph", "color"),
+        "{what}: the verdict box is the accent-soft fill; its success colour is on the glyph"
+    );
 }
 
 crate::support::qt_tests! {
@@ -44,71 +108,15 @@ crate::support::qt_tests! {
         }
     }
 
-    /// Opening the license fold leaves the header where it was and puts the summary below it.
-    fn the_license_fold_opens_below_an_unchanged_header() {
-        for scheme in Scheme::BOTH {
-            for (width, _) in WIDTHS {
-                let what = format!("{scheme:?} {width}");
-                let open = OpenWindow::open();
-                let _theme = scheme.pin();
-                resize(&open, width);
-                open.choose(SectionId::About);
-                support::settle();
-                let n = |o: &str, p: &str| open.text(o, p).parse::<f64>().unwrap();
-                let header = (n("about-identity", "y"), n("about-identity", "height"));
-                open.click("about-license-toggle", "the license fold cannot be opened");
-                assert_eq!(open.text("about-license-summary", "visible"), "true", "{what}");
-                assert_eq!(
-                    (n("about-identity", "y"), n("about-identity", "height")),
-                    header,
-                    "{what}: the header moved when the fold opened"
-                );
-                // The summary sits inside the fold, so the fold sitting under the header puts it there.
-                assert!(
-                    support::until(|| open.about_top("about-license-toggle") >= header.0 + header.1 - 0.5),
-                    "{what}: the fold is not below the header"
-                );
-            }
-        }
-    }
+    fn license_fold_light_wide() { license_fold(Scheme::Light, WIDE); }
+    fn license_fold_light_narrow() { license_fold(Scheme::Light, NARROW); }
+    fn license_fold_dark_wide() { license_fold(Scheme::Dark, WIDE); }
+    fn license_fold_dark_narrow() { license_fold(Scheme::Dark, NARROW); }
 
-    /// The verdict of a window the rules float carries the core's success role, drawn alike.
-    fn the_verdict_keeps_its_success_role_in_both_appearances_and_widths() {
-        for scheme in Scheme::BOTH {
-            for (width, _) in WIDTHS {
-                let what = format!("{scheme:?} {width}");
-                let open = OpenWindow::builder()
-                    .locale("en")
-                    .model(floating_model(&["org.mozilla.firefox"]))
-                    .windows(OpenWindows::Listed(vec![opening(
-                        "org.mozilla.firefox",
-                        "navigator",
-                        Some("Mozilla Firefox"),
-                    )]))
-                    .open();
-                let _theme = scheme.pin();
-                resize(&open, width);
-                open.show(SectionId::Rules);
-                let page = Rules {
-                    state: open.state,
-                    root: open.root,
-                    sent: open.sent,
-                    held: open.held,
-                };
-                assert!(
-                    support::until(|| page.node("/test/verdict").is_some()),
-                    "{what}: no verdict"
-                );
-                let verdict = page.node("/test/verdict").unwrap();
-                assert_eq!(verdict["levelColor"].as_str(), Some("success"), "{what}");
-                assert_ne!(
-                    page.text("rules-verdict-fill", "color"),
-                    page.text("rules-verdict-glyph", "color"),
-                    "{what}: the verdict box is the accent-soft fill; its success colour is on the glyph"
-                );
-            }
-        }
-    }
+    fn verdict_success_role_light_wide() { verdict_success_role(Scheme::Light, WIDE); }
+    fn verdict_success_role_light_narrow() { verdict_success_role(Scheme::Light, NARROW); }
+    fn verdict_success_role_dark_wide() { verdict_success_role(Scheme::Dark, WIDE); }
+    fn verdict_success_role_dark_narrow() { verdict_success_role(Scheme::Dark, NARROW); }
 
     /// The platform theme publishing another accent reaches the previews and diagrams the core
     /// draws: a window opened after it reads that accent, and its diagram strokes it. (The accent

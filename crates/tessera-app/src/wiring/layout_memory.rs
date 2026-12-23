@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use super::config_apply::initial_layout;
 use super::*;
+use crate::runtime::hud_controller::report;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_config::WorkspaceLayoutEntry;
 use tessera_core::LayoutMemory;
@@ -37,7 +38,7 @@ impl App {
     }
 
     /// Restores the entry the file holds for each connected monitor `include` names.
-    fn restore_monitor_entries(&mut self, include: impl Fn(OutputId) -> bool) {
+    pub(super) fn restore_monitor_entries(&mut self, include: impl Fn(OutputId) -> bool) {
         let stored = self.store.profile_base().output_layout_entries();
         let found: Vec<_> = self
             .translator
@@ -96,22 +97,47 @@ impl App {
         Ok(())
     }
 
+    /// Startup skipped global memory when the previous set used workspace layouts.
+    pub(super) fn seed_missing_global_layout(&mut self) {
+        let initial = initial_layout(&self.store.profile_base());
+        if let Some(layout) = initial {
+            self.state.store_layout(
+                None,
+                None,
+                SlotLayout::new(layout, None, Default::default()),
+            );
+        }
+    }
+
+    /// Options and splits need the global policy in force.
+    pub(super) fn restore_seeded_global_layout(&mut self) {
+        self.restore_global_layout();
+        if let Some(layout) = self.store.profile_cycle_layout() {
+            let entry = self.state.slot_mut(None);
+            *entry = entry.clone().with_profile_layout(layout);
+        }
+    }
+
     /// Restores what one layout for every area keeps outside the entries of the outputs: the
     /// main pane of the shared layout and the splits. A main pane stored for another layout than
     /// the selected one stays in the file.
     fn restore_global_layout(&mut self) {
         let shared = self.state.effective(None);
         if let Some(stored) = self.store.config.every_output_entry()
-            && stored.layout == shared.layout()
+            && stored.layout == shared.user().layout()
         {
+            let mut entry = SlotLayout::new(
+                stored.layout,
+                stored.custom.clone(),
+                seeded_options(shared.user().options, &stored),
+            );
+            if shared.shows_profile_layout() {
+                entry = entry.with_profile_layout(shared.layout());
+            }
             let restored = Command::RestoreSlot {
                 workspace: self.state.layout_slot(None).workspace,
                 output: None,
-                entry: SlotLayout::new(
-                    stored.layout,
-                    stored.custom.clone(),
-                    seeded_options(shared.options, &stored),
-                ),
+                entry,
             };
             if let Err(error) = self.apply(restored) {
                 tracing::warn!(%error, "remembered main pane not restored");
@@ -146,10 +172,6 @@ impl App {
         Ok(())
     }
 
-    fn connected_monitors(&self) -> BTreeSet<OutputId> {
-        self.translator.output_keys().keys().copied().collect()
-    }
-
     /// Whether the remembered per-output layouts come back when the session
     /// reads the configuration.
     ///
@@ -161,65 +183,6 @@ impl App {
             .config
             .preferences()
             .map_or(true, |preferences| preferences.restore_layouts_on_launch)
-    }
-
-    /// The arrangement `independent-layouts-per-output` names. Absent, or in a
-    /// configuration whose preferences cannot be decoded, every output shares one layout.
-    pub(super) fn saved_arrangement(&self) -> ArrangementMode {
-        let independent = self
-            .store
-            .config
-            .preferences()
-            .is_ok_and(|preferences| preferences.independent_layouts_per_output);
-        if independent {
-            ArrangementMode::IndependentPerOutput
-        } else {
-            ArrangementMode::Shared
-        }
-    }
-
-    /// Puts the session in the saved arrangement. The frames are left to the relayout that
-    /// ends the projection, which also reports a layout that does not fit.
-    pub(super) fn follow_saved_arrangement(&mut self, apply_active: bool) -> Result<(), AppError> {
-        let before = self.state.policy.arrangement;
-        let saved = self.saved_arrangement();
-        match apply_command(&mut self.state, Command::SelectArrangement(saved)) {
-            Ok(_) | Err(CoreError::Layout(_)) => {}
-            Err(error) => return Err(AppError::command(&error)),
-        }
-        if !apply_active && before != saved && saved == ArrangementMode::IndependentPerOutput {
-            self.seed_layouts_from_config(false, None, Some(&self.connected_monitors()))?;
-            self.persist_workspace_layout(self.state.workspace);
-            return Ok(());
-        }
-        self.restore_monitors_after(before)
-    }
-
-    /// Restores the entries of the monitors when the arrangement in force has just started to
-    /// give each monitor its own layout: a shared arrangement refuses them.
-    pub(super) fn restore_monitors_after(
-        &mut self,
-        before: ArrangementMode,
-    ) -> Result<(), AppError> {
-        if before == self.state.policy.arrangement || before != ArrangementMode::Shared {
-            return Ok(());
-        }
-        self.restore_output_layouts();
-        self.seed_layouts_from_config(true, None, Some(&self.connected_monitors()))?;
-        self.show_profile_layouts()
-    }
-
-    /// Writes the arrangement in force to the configuration.
-    pub(super) fn persist_arrangement(&mut self) {
-        if self.store.config.preferences().is_err() {
-            return;
-        }
-        let independent = self.state.policy.arrangement == ArrangementMode::IndependentPerOutput;
-        let saved = self
-            .store
-            .edit_prefs(|prefs| prefs.independent_layouts_per_output = independent)
-            .and_then(|()| self.save());
-        self.report_failed_save(saved);
     }
 
     /// Mirrors the per-output layouts of the connected outputs into the
@@ -246,16 +209,19 @@ impl App {
                 .layouts()
                 .iter()
                 .find(|(slot, _)| (slot.workspace, slot.output) == (workspace, Some(*output)));
-            // Under the layout of a profile the entry of the file stays as it is.
             if include(*output)
-                && let Some((_, entry)) = shown
-                && !entry.shows_profile_layout()
+                && let Some((_, shown)) = shown
             {
-                let entry = stored_entry(entry);
-                changed |= self.store.layout_changed(
-                    |config| config.set_output_layout_entry(&key.key, entry),
-                    &self.localizer,
-                );
+                let entry = stored_entry(shown.user());
+                changed |= if shown.shows_profile_layout() {
+                    self.store
+                        .covered_layout_changed(&key.key, entry, &self.localizer)
+                } else {
+                    self.store.layout_changed(
+                        |config| config.set_output_layout_entry(&key.key, entry),
+                        &self.localizer,
+                    )
+                };
             }
         }
         if changed {
@@ -281,6 +247,10 @@ impl App {
             .collect();
         self.apply_control_commands(snapshot.commands(&self.state), None)?;
         snapshot.restore_hidden(&mut self.state);
+        // The profile can be another one than at the action.
+        if let Err(error) = self.show_profile_layouts() {
+            report(&self.localizer, &error);
+        }
         if self.state.policy.arrangement == ArrangementMode::Shared {
             self.persist_monitor_entries(|output| {
                 snapshot
@@ -495,7 +465,8 @@ impl App {
                 }
                 continue;
             }
-            let base_options = self.state.effective(None).options;
+            let shared = self.state.effective(None);
+            let base_options = shared.user().options;
             let options = seeded_options(base_options, &entry);
             let stays = |output| !apply_active && target_ws == self.state.live_workspace(output);
             let entries: Vec<_> = self
@@ -525,22 +496,19 @@ impl App {
             if shared_stays {
                 continue;
             }
+            // Docking can save a workspace ratio before the profile switch.
+            // Restore that entry beneath the shared profile, as for global memory.
+            let mut restored = SlotLayout::new(entry.layout, entry.custom, options);
+            if target_ws == self.state.live_workspace(None) && shared.shows_profile_layout() {
+                restored = restored.with_profile_layout(shared.layout());
+            }
             self.apply(Command::RestoreSlot {
                 workspace: Some(target_ws),
                 output: None,
-                entry: SlotLayout::new(entry.layout, entry.custom, options),
+                entry: restored,
             })?;
         }
         Ok(())
-    }
-
-    /// The connected output with the storage key `name`. The store has put the entries of its
-    /// other names under this key.
-    pub(super) fn output_of_key(&self, name: &str) -> Option<OutputId> {
-        self.translator
-            .output_keys()
-            .iter()
-            .find_map(|(output, key)| (key.key == name).then_some(*output))
     }
 }
 

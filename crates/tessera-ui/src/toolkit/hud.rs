@@ -48,6 +48,10 @@ const DETAIL: &str = "detail";
 /// carries its miniature, so a new layout is a new node; a notice that names no layout has no
 /// thumbnail.
 pub fn hud(notice: &HudNotice) -> Tree {
+    build(notice, true)
+}
+
+pub(crate) fn build(notice: &HudNotice, speak: bool) -> Tree {
     let root = NodeId::root(Surface::Hud).child("hud");
     let lines_id = root.child(LINES);
     let refs = &notice.refs;
@@ -67,13 +71,21 @@ pub fn hud(notice: &HudNotice) -> Tree {
         (None, Some(_)) => Some(TextRef::new(HudMessage::CardLayout.message())),
         (detail, _) => detail.clone(),
     };
-    let first = notice.actions.as_ref().map(|(first, _)| first);
-    let detail = match first {
-        Some(button) => Some(TextRef::lines(
-            detail.into_iter().chain([button.label.clone()]),
-        )),
-        None => detail,
-    };
+    let buttons = notice
+        .actions
+        .iter()
+        .flat_map(|(first, second)| std::iter::once(first).chain(second))
+        .enumerate()
+        .map(|(i, button)| {
+            let mut node = TreeNode::new(
+                lines_id.child(if i == 0 { "primary" } else { "secondary" }),
+                NodeKind::Button,
+            )
+            .with_text(button.label.clone())
+            .with_accessible_name(button.label.clone());
+            node.action = Some(button.action.clone());
+            node
+        });
     let lines = TreeNode::new(lines_id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
             align: Align::Start,
@@ -81,7 +93,8 @@ pub fn hud(notice: &HudNotice) -> Tree {
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_child(line(&lines_id, TITLE, title, DrawnText::HudTitle))
-        .with_children(detail.map(|detail| line(&lines_id, DETAIL, detail, DrawnText::HudDetail)));
+        .with_children(detail.map(|detail| line(&lines_id, DETAIL, detail, DrawnText::HudDetail)))
+        .with_children(buttons);
 
     let card = TreeNode::new(root, NodeKind::Hud)
         .with_text(refs.summary.clone())
@@ -94,7 +107,7 @@ pub fn hud(notice: &HudNotice) -> Tree {
         .with_children(thumbnail)
         .with_child(lines);
     let mut card = card;
-    card.action = first.map(|b| b.action.clone());
+    card.live = speak.then_some(super::component::Live::Polite);
     Tree::new(card).expect("the HUD ids are unique and nested")
 }
 

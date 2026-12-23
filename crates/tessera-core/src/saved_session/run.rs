@@ -208,6 +208,27 @@ impl RestoreRun {
             .min()
     }
 
+    /// Number in place, total, and the next entry (true while moving).
+    pub fn progress(&self) -> (usize, usize, Option<(usize, bool)>) {
+        let placed = self
+            .progress
+            .iter()
+            .filter(|p| matches!(p,Progress::Done(outcome) if outcome.is_placed()))
+            .count();
+        let next = self
+            .progress
+            .iter()
+            .position(|p| matches!(p, Progress::Placing { .. }))
+            .map(|i| (i, true))
+            .or_else(|| {
+                self.progress
+                    .iter()
+                    .position(|p| matches!(p, Progress::Waiting { .. }))
+                    .map(|i| (i, false))
+            });
+        (placed, self.entries.len(), next)
+    }
+
     /// The report, once every entry has its outcome.
     pub fn report(&self) -> Option<RestoreReport> {
         self.progress

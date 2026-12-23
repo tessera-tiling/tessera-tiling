@@ -27,7 +27,7 @@ pub use palette::GtkThemePalette;
 pub(crate) use palette::live_accent;
 use rules::{rules, text_safe_ring, xfce_rules};
 pub use scheme::{GtkEnvironmentAppearance, set_provider_dark};
-pub(crate) use scheme::{fallback_theme_colors, install, is_dark};
+pub(crate) use scheme::{install, install_fallback, is_dark};
 use segmented_search::xfce_segmented_rules;
 use tessera_ui_tables::gtk::chrome::{FOCUS_DARK, OUTLINE_WIDTH, RING_OUTLINE, TINT_DISABLED_INK};
 use tessera_ui_tables::gtk::{DARK_CLASS, GnomeHig};
@@ -126,8 +126,7 @@ pub fn stylesheet(drawn: &DrawnValues) -> String {
 
 /// The chosen fill and its ink of the permission levels. They sit in a segmented container, so each
 /// stylesheet that styles its buttons adds this rule too. The class repeats to win over those rules.
-/// A level that is not chosen has no fill of its own: `card_bg_color` can be the light fallback
-/// under the light ink of a dark theme.
+/// An unchosen level keeps the fill of its parent so its text reads on the same ground.
 pub fn level_rules(drawn: &DrawnValues) -> String {
     let (_, chosen, ink) = drawn.levels();
     let level = format!("button{}", ".permission-level".repeat(8));

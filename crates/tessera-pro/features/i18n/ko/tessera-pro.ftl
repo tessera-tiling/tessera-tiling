@@ -58,6 +58,7 @@ cli-license-mismatch = 경고: 이 명령은 { $path }을(를) 읽었고 Tessera
        *[free] 비활성
     } 상태입니다. 실행 중인 Tessera와 다릅니다. 두 프로세스가 서로 다른 상태 폴더를 사용할 수 있습니다.
 # Pro page.
+ui-pro-about-license-summary = 이 프로그램에는 Tessera 최종 사용자 사용권 계약이 적용됩니다. 핵심 부분은 GNU 일반 공중 사용 허가서 버전 3 이상을 따르는 자유 소프트웨어입니다. 타사 구성 요소에는 각각의 라이선스가 유지됩니다. 이 소프트웨어는 어떠한 보증도 없이 “있는 그대로” 제공됩니다.
 ui-pro-heading = Tessera Pro
 ui-pro-description = 개인 라이선스. 한 번 결제하면 구독은 없습니다.
 ui-pro-features-heading = Pro가 여는 기능
@@ -74,6 +75,7 @@ ui-pro-status-licensed = { $name }에게 라이선스됨
 ui-pro-status-licensed-generic = 라이선스됨
 ui-pro-key-activate = 활성화
 ui-pro-remove-confirm = 이 컴퓨터에서 라이선스 제거
+ui-pro-remove-effect = Pro 페이지가 사라지고 해당 기능이 중지됩니다. 삭제되는 데이터는 없습니다.
 ui-pro-buy = Pro 구매
 ui-pro-recover = 키 복구
 cli-profile-list-empty = 구성에 정의된 프로필이 없습니다.
@@ -384,6 +386,22 @@ ui-mcp-refused-count = { $count }개 거부됨
 ui-mcp-no-subject = 에이전트는 { $subject } 항목에 접근할 수 없습니다.
 ui-mcp-see-subject = 에이전트는 { $subject } 항목을 볼 수 있습니다.
 ui-mcp-change-subject = 에이전트는 { $subject } 항목을 변경할 수 있습니다.
+
+ui-working-open = 열기
+ui-working-set = 단축키 설정
+ui-working-change = 변경
+ui-working-remove = 제거
+ui-working-choose = 열린 창 저장…
+ui-working-windows = 열린 창
+ui-working-none = 저장할 창 없음
+ui-working-pick = 창 선택
+ui-working-one = 창 1개 저장
+ui-working-save = 창 { $count } 개 저장
+ui-working-replace = 창을 교체하고 단축키는 유지합니다.
+ui-working-space = 현재 작업 공간을 사용합니다.
+ui-working-refused = 시스템이 단축키를 거부했습니다.
+
+
 
 ui-pe-new = 새 프로필…
 ui-pe-edit = 프로필 편집

@@ -657,3 +657,80 @@ fn workspace_ratios_follow_new_numbers_even_after_the_active_workspace_is_remove
         ]))
     );
 }
+
+fn dock_without_workspace_layout(
+    output: Option<ArrangementMode>,
+) -> tessera_core::layout::LayoutId {
+    use tessera_core::layout::LayoutId;
+    use tessera_core::model::{OutputKey, TopologyKey};
+    use tessera_core::{LayoutMemory, WorkspaceId};
+
+    let (_dir, mut session) = crate::wiring::session_helpers::session_with_config(
+        r#"per-workspace-layouts: false
+topology-profiles:
+  dock: { layout-memory: per-workspace, workspace: 0, main-pane-ratio: 0.7, workspace-ratios: { "1": 0.55 } }
+"#,
+    );
+    let active = WorkspaceId::new(0);
+    assert_eq!(session.state.workspace, active);
+    assert_eq!(session.state.policy.layout_memory, LayoutMemory::Global);
+    session.state.slot_mut(None).pick(LayoutId::Wide);
+    let monitor = OutputId::new(1);
+    if let Some(arrangement) = output {
+        session.state.update_policy(|policy| {
+            policy.arrangement = arrangement;
+            if arrangement == ArrangementMode::IndependentPerOutput {
+                // Live outputs get their own slots. The shared one is still absent.
+                policy.layout_memory = LayoutMemory::PerWorkspace;
+            }
+        });
+        session
+            .state
+            .set_work_area(monitor, Rect::new(0, 0, 800, 600).unwrap());
+        session.state.slot_mut(Some(monitor)).pick(LayoutId::Wide);
+    }
+    assert!(session.state.stored_layout(Some(active), None).is_none());
+    let key = |name| TopologyKey::from_outputs([OutputKey::new(name)]);
+    session.observed_once = true;
+    session.current_topology_key = Some(key("laptop"));
+    session.apply_topology(key("dock")).unwrap();
+    if output.is_some() {
+        assert_eq!(
+            session.state.effective(Some(monitor)).layout(),
+            LayoutId::Wide
+        );
+    }
+    assert!(
+        session
+            .state
+            .stored_layout(Some(WorkspaceId::new(1)), None)
+            .is_none()
+    );
+    let entry = session
+        .state
+        .stored_layout(Some(active), None)
+        .expect("active dock size");
+    assert!((entry.options.main_pane_ratio - 0.7).abs() < 1e-9);
+    entry.layout()
+}
+
+#[test]
+fn dock_seeds_only_the_active_workspace_ratio() {
+    let _ = dock_without_workspace_layout(Some(ArrangementMode::IndependentPerOutput));
+}
+
+#[test]
+fn dock_size_preserves_the_global_layout_on_the_active_workspace() {
+    assert_eq!(
+        dock_without_workspace_layout(None),
+        tessera_core::layout::LayoutId::Wide
+    );
+}
+
+#[test]
+fn dock_preserves_the_layout_when_policy_creates_the_live_slot() {
+    assert_eq!(
+        dock_without_workspace_layout(Some(ArrangementMode::Shared)),
+        tessera_core::layout::LayoutId::Wide
+    );
+}

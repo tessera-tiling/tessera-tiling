@@ -171,6 +171,14 @@ impl App {
     /// drain, the layout pass, the reducer, the persistence) are private to
     /// the session, so nothing reaches them but through this method.
     pub fn handle(&mut self, input: Input) -> Handled {
+        self.handle_input(input, false)
+    }
+
+    pub(super) fn handle_window_change(&mut self, change: PreferencesChange) -> Handled {
+        self.handle_input(Input::Preferences(change), true)
+    }
+
+    fn handle_input(&mut self, input: Input, in_window: bool) -> Handled {
         // The preferences window says a permission refusal in its own footer.
         let tells_permission =
             matches!(input, Input::Action(_) | Input::Tray(_) | Input::BeginPick);
@@ -205,6 +213,10 @@ impl App {
             Input::TakePick => Ok(self.take_pick()),
             Input::CancelPick => self.cancel_pick().map(|()| Reply::Applied),
         });
+        // The window shows this reason itself. Other inputs use the notifier.
+        if !in_window && let Err(error) = &result {
+            self.notify_room_error(error);
+        }
         if tells_permission
             && let Err(error) = &result
             && matches!(
@@ -347,6 +359,10 @@ impl App {
             TrayAction::UseProfile(name) => self
                 .choose_profile(name.as_deref())
                 .map(|()| Reply::Applied),
+            TrayAction::SessionCard(event) => {
+                self.card_input(event);
+                Ok(Reply::Applied)
+            }
             TrayAction::RestoreSession(name) => {
                 self.restore_session_named(&name).map(|()| Reply::Applied)
             }

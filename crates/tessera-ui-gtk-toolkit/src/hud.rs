@@ -77,6 +77,7 @@ thread_local! {
 /// its own.
 pub struct GtkHud {
     input: tessera_ui::hud::HudInput,
+    controls: Rc<RefCell<EventSink>>,
     realizer: RefCell<Realizer<GtkFactory>>,
     window: Rc<HudWindow>,
     driver: HudDriver<RcHudWindow>,
@@ -98,8 +99,11 @@ impl GtkHud {
         localizer: &Localizer,
     ) -> Self {
         let localizer = Rc::new(Localizer::with_locale(localizer.locale()));
-        // The HUD has no control: no peer reports an event, so nothing reaches the sink.
-        let sink: EventSink = Rc::new(|_| {});
+        let controls: Rc<RefCell<EventSink>> = Rc::new(RefCell::new(Rc::new(|_| {})));
+        let current = Rc::clone(&controls);
+        let sink: EventSink = Rc::new(move |event| {
+            current.borrow()(event);
+        });
         let mut realizer = Realizer::new(GtkFactory::new(app, Rc::clone(&localizer), sink));
         realize(
             &mut realizer,
@@ -111,21 +115,11 @@ impl GtkHud {
             .factory()
             .hud_window()
             .expect("the tree of a notice holds the HUD node");
-        let click = gtk4::GestureClick::new();
-        click.set_button(1);
-        let weak = Rc::downgrade(&window);
-        click.connect_released(move |_, _, _, _| {
-            if let Some(window) = weak.upgrade()
-                && window.press.borrow().activate()
-            {
-                window.window.set_visible(false);
-            }
-        });
-        window.card.add_controller(click);
         window.set_timeout(timeout);
         let driver = HudDriver::new(RcHudWindow(Rc::clone(&window)), HUD_CARD, timeout);
         Self {
             input: Default::default(),
+            controls,
             realizer: RefCell::new(realizer),
             window,
             driver,
@@ -189,7 +183,9 @@ impl HudSurface for GtkHud {
         Some(&self.input)
     }
     fn show(&self, tree: &Tree) {
-        self.window.press.replace(self.input.arm(tree));
+        let press = self.input.arm(tree);
+        self.controls.replace(self.driver.controls(press.clone()));
+        self.window.press.replace(press);
         realize(
             &mut self.realizer.borrow_mut(),
             tree,
@@ -203,8 +199,10 @@ impl HudSurface for GtkHud {
         self.window
             .thumbnail
             .set(HudParts::of(tree).is_some_and(|parts| parts.thumbnail.is_some()));
-        self.window
-            .announce_spoken(&spoken_text(tree, &self.localizer));
+        if tree.root().live.is_some() {
+            self.window
+                .announce_spoken(&spoken_text(tree, &self.localizer));
+        }
         self.window.announced.set(true);
         self.driver
             .trigger(work, &GtkHudTimers, &GtkEnvironmentAppearance);

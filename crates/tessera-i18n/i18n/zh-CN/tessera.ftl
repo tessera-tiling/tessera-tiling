@@ -1815,6 +1815,7 @@ error-session-corrupt = 无法读取会话文件 { $path }，因此未作更改
 error-session-version = 会话文件 { $path } 由更新版本的 Tessera 保存
 error-session-too-large = 会话文件 { $path } 过大，无法读取
 error-session-busy = 另一个会话正在恢复；请等待其完成
+error-session-selection = 请至少选择一个窗口。
 error-session-name = 会话名称只能使用小写字母、数字和连字符，最多 64 个字符
 error-session-write = 无法保存会话文件 { $path }；已保留之前的文件
 error-session-partial = 会话 { $name } 仅部分恢复
@@ -1852,6 +1853,26 @@ hud-windows-empty = 没有可还原的窗口。 窗口整理已关闭。
 hud-windows-unavailable = Tessera 暂时无法读取窗口，未将窗口放回原位。 窗口整理已关闭。 请稍后重试。
 ui-arrange-again = 重新排列
 hud-arrange-tray = 在托盘中选择“{ $entry }”。
+
+ui-working-progress = { $name } — { $total } 个窗口中 { $placed } 个已就位
+ui-working-moving = 正在移动 { $app }
+ui-working-opening = 正在打开 { $app }
+ui-working-checking = 正在检查缺少的窗口
+ui-working-cancel = 取消
+ui-working-done = 所有窗口已就位。
+ui-working-stopped = 已取消。移动的窗口会留在原位。
+ui-working-monitor = 显示器已断开。使用主显示器。
+ui-working-closed = 已关闭，且未启用启动。
+ui-working-missing = 未安装应用。
+ui-working-timeout = 窗口未及时出现。
+ui-working-workspace = 工作区不可用。
+ui-working-failed = 无法打开或移动窗口。
+ui-working-canceled = 此窗口之前已取消。
+ui-working-retry = 重试
+ui-working-license = 打开会话需要 Tessera Pro。窗口未更改，会话仍已保存。
+ui-working-close = 关闭
+
+
 
 ui-section-application-updates = 更新
 ui-label-notify-new-version = 有新版本时通知我

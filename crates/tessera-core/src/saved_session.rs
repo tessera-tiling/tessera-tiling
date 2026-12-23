@@ -206,6 +206,7 @@ pub enum RestoreOutcome {
     /// desktop): none was touched and nothing was launched.
     Unmanaged,
     TimedOut,
+    Canceled,
     /// The saved output is gone; the window went to `fallback`, if any output exists.
     OutputMissing {
         fallback: Option<OutputKey>,
@@ -264,6 +265,25 @@ impl SavedSession {
         name: SessionName,
         saved_at_unix: u64,
         workspace_moves: bool,
+        chosen: Option<&[crate::layout::WindowId]>,
+    ) -> Self {
+        Self::capture_with(
+            session,
+            name,
+            saved_at_unix,
+            workspace_moves,
+            chosen,
+            |_| None,
+        )
+    }
+
+    pub fn capture_with(
+        session: &Session,
+        name: SessionName,
+        saved_at_unix: u64,
+        workspace_moves: bool,
+        chosen: Option<&[crate::layout::WindowId]>,
+        identity: impl Fn(&Window) -> Option<String>,
     ) -> Self {
         let field = match session.class_field {
             IdentityField::Any => IdentityField::WmClass,
@@ -272,7 +292,9 @@ impl SavedSession {
         let mut keyed: Vec<_> = session
             .windows
             .values()
-            .filter(|window| capturable(window))
+            .filter(|window| {
+                capturable(window) && chosen.is_none_or(|ids| ids.contains(&window.id()))
+            })
             .filter_map(|window| {
                 let output_index = session
                     .outputs
@@ -294,10 +316,16 @@ impl SavedSession {
                 let has_workspace =
                     !window.is_sticky() && !session.spans_workspaces(window.output());
                 let entry = SessionEntry {
-                    app: AppKey {
-                        field,
-                        value: window.observed.identity.class.to_string(),
-                    },
+                    app: identity(window).map_or_else(
+                        || AppKey {
+                            field,
+                            value: window.observed.identity.class.to_string(),
+                        },
+                        |value| AppKey {
+                            field: IdentityField::AppUserModelId,
+                            value,
+                        },
+                    ),
                     title_pattern: None,
                     output: output.key.clone(),
                     workspace: (workspace_moves && has_workspace).then(|| WorkspacePlacement {

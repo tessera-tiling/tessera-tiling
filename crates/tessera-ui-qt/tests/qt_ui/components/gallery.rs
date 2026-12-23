@@ -55,6 +55,27 @@ fn number(panel: &impl Probe, object: &str, property: &str) -> f64 {
         .unwrap_or_else(|_| panic!("{object}.{property} is not a number"))
 }
 
+/// The "Main pane size" label reads on one line at the default, 960 and 800 px widths, in the
+/// short and the long locale: the slider's label never wraps onto its value beside it or the
+/// slider under it. (`x11::capped_window` draws the 1120 px Preferences window; this pins the
+/// label to one line at every width the offscreen gallery can measure.)
+fn main_size_label(locale: &'static str, width: u32) {
+    let paned = LayoutId::ALL
+        .iter()
+        .copied()
+        .find(|id| id.is_paned())
+        .unwrap();
+    let mut model = gallery_model();
+    model.selected_layout = paned;
+    let (_probe, open) = gallery_with(model, width, false, locale);
+    support::settle();
+    let lines = open.text("layout-knob-session.main-pane-ratio-label", "lineCount");
+    assert_eq!(
+        lines, "1",
+        "the Main pane size label wraps to {lines} lines in {locale} at {width} px"
+    );
+}
+
 crate::support::qt_tests! {
     /// One card for each layout of the cycle, with its number, its name and its picture; the
     /// layouts outside the cycle have none.
@@ -380,26 +401,12 @@ crate::support::qt_tests! {
         assert!(open.text("layout-knob-session.main-pane-ratio-unit", "text").ends_with('%'));
     }
 
-    /// The "Main pane size" label reads on one line at the default, 960 and 800 px widths, in the
-    /// short and the long locale: the slider's label never wraps onto its value beside it or the
-    /// slider under it. (`x11::capped_window` draws the 1120 px Preferences window; this pins the
-    /// label to one line at every width the offscreen gallery can measure.)
-    fn the_main_size_label_is_one_line_at_the_default_960_and_800_px() {
-        let paned = LayoutId::ALL.iter().copied().find(|id| id.is_paned()).unwrap();
-        for locale in ["en", "pt-BR"] {
-            for width in [1120u32, 960, 800] {
-                let mut model = gallery_model();
-                model.selected_layout = paned;
-                let (_probe, open) = gallery_with(model, width, false, locale);
-                support::settle();
-                let lines = open.text("layout-knob-session.main-pane-ratio-label", "lineCount");
-                assert_eq!(
-                    lines, "1",
-                    "the Main pane size label wraps to {lines} lines in {locale} at {width} px"
-                );
-            }
-        }
-    }
+    fn main_size_label_en_1120() { main_size_label("en", 1120); }
+    fn main_size_label_en_960() { main_size_label("en", 960); }
+    fn main_size_label_en_800() { main_size_label("en", 800); }
+    fn main_size_label_pt_br_1120() { main_size_label("pt-BR", 1120); }
+    fn main_size_label_pt_br_960() { main_size_label("pt-BR", 960); }
+    fn main_size_label_pt_br_800() { main_size_label("pt-BR", 800); }
 
     /// The per-monitor switch sends its change, and the table has one column for each monitor
     /// while the session keeps a layout for each one.

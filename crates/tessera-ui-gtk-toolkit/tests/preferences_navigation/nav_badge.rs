@@ -12,6 +12,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::navigation::{SectionId, build_search_index};
 use tessera_ui::preferences::pages::shell::section_badges;
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::wcag::AA_NORMAL_TEXT_RATIO;
 use tessera_ui::{ShortcutAction, ShortcutCollisionRow};
@@ -141,24 +142,14 @@ fn the_conflict_badge_is_the_filled_warning_pill_at_the_end_of_its_row() {
             "the pill ends the row"
         );
 
-        // The fill is the theme's warning colour, read from a probe styled by that name alone.
-        let provider = gtk4::CssProvider::new();
-        provider.load_from_string("label.nav-badge-probe { color: @warning_color; }");
-        let display = gtk4::gdk::Display::default().expect("GTK display is available");
-        gtk4::style_context_add_provider_for_display(
-            &display,
-            &provider,
-            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
-        let probe = gtk4::Label::new(None);
-        probe.add_css_class("nav-badge-probe");
-        let warning = probe.color();
-        gtk4::style_context_remove_provider_for_display(&display, &provider);
-        let rgb = |color: gtk4::gdk::RGBA| {
-            [color.red(), color.green(), color.blue()].map(|v| (v * 255.0).round() as i32)
-        };
+        // The sidebar paints the level tint over the card, independent of row selection.
+        let dark = open
+            .window
+            .has_css_class(tessera_ui_tables::gtk::DARK_CLASS);
+        let (fill_rgb, _) = values.colors(Level::Warning, dark);
+        let expected = fill_rgb.map(i32::from);
         // The pill alone, padding and fill included, at one device pixel per logical pixel.
-        // The texture is premultiplied (B, G, R, A): the fill reads as the colour at its share.
+        // The texture is premultiplied (B, G, R, A). The opaque fill retains its full RGB.
         let paintable = gtk4::WidgetPaintable::new(Some(&pill));
         let (width, height) = (paintable.intrinsic_width(), paintable.intrinsic_height());
         let snapshot = gtk4::Snapshot::new();
@@ -185,21 +176,18 @@ fn the_conflict_badge_is_the_filled_warning_pill_at_the_end_of_its_row() {
             let i = (y * width + x) * 4;
             [pixels[i + 2], pixels[i + 1], pixels[i], pixels[i + 3]].map(i32::from)
         };
-        let share = f32::from(values.fill_alpha_percent) / 100.0;
-        let expected = rgb(warning).map(|v| (v as f32 * share).round() as i32);
         // Inside the padding, at mid height: no glyph and no antialiased edge.
         let fill = at(
             usize::try_from(values.pill.padding_inline / 2).expect("small padding"),
             height / 2,
         );
         assert!(
-            (fill[3] - (255.0 * share).round() as i32).abs() <= 2
+            fill[3] == 255
                 && fill[..3]
                     .iter()
                     .zip(expected)
                     .all(|(got, want)| (got - want).abs() <= 2),
-            "the pill is filled with the warning colour at {}%: {fill:?}, expected {expected:?}",
-            values.fill_alpha_percent
+            "opaque warning pill (dark={dark}): {fill:?}, expected {expected:?}"
         );
         assert_eq!(at(0, 0)[3], 0, "the corner of the pill is round");
     });

@@ -3,18 +3,23 @@
 //! names it by the root's line, and puts it above the others only because the core says so.
 //! Needs a Windows desktop; off Windows this file is empty.
 use std::sync::Arc;
+use std::time::Duration;
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{Hud, HudNotice, texts};
+use tessera_ui::hud::{Hud, HudNotice, NoticeAction, texts};
 use tessera_ui::stacking::Stacking;
+use tessera_ui::toolkit::component::TextRef;
 use tessera_ui::toolkit::id::Surface;
+use tessera_ui::tray::TrayAction;
 use tessera_ui::{AppLifecycle, HudHost};
 use tessera_ui_windows::Win32RuntimeAdapter;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, GetWindowTextW, IsWindowVisible, WS_EX_TOPMOST,
+    FindWindowW, GWL_EXSTYLE, GetWindowLongPtrW, GetWindowTextW, IsWindowVisible, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT,
 };
+use windows::core::{HSTRING, PCWSTR};
 
 fn read(window: HWND, get: unsafe fn(HWND, &mut [u16]) -> i32) -> String {
     let mut text = [0u16; 512];
@@ -63,5 +68,65 @@ fn create_hud_paints_the_card_and_stacks_it_as_the_core_says() {
     assert!(
         crate::hud_area::wait_for_hud(false).is_none(),
         "destroy takes the window away"
+    );
+}
+
+/// The pointer goes through a card without an action.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_card_is_above_and_lets_the_pointer_through() {
+    card_style(false);
+}
+
+/// Behind another window nobody sees the card, and the press goes to that window.
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn a_card_with_an_action_is_above_and_takes_the_press() {
+    card_style(true);
+}
+
+fn card_style(action: bool) {
+    let en = Arc::new(Localizer::with_locale("en"));
+    let adapter = Win32RuntimeAdapter::new();
+    let hud = adapter.create_hud(
+        crate::hud_area::HUD_DURATION,
+        Arc::clone(&en),
+        tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+    );
+    hud.input()
+        .expect("the card takes input")
+        .bind(Arc::new(|_| {}));
+    let text = format!("A card, action {action}");
+    let mut notice = HudNotice::from(text.clone());
+    if action {
+        let open = NoticeAction {
+            label: TextRef::verbatim("Open"),
+            action: TrayAction::OpenPreferences,
+        };
+        notice = notice.with_actions(open, None, &en);
+    }
+    hud.place_within(crate::common::work_area::primary_work_area());
+    hud.show(&Hud::tree(&notice));
+
+    let title = HSTRING::from(text);
+    let window = crate::common::uia::wait_until(Duration::from_secs(20), || {
+        // SAFETY: a lookup of a top-level window by its title, and a query about it.
+        unsafe {
+            FindWindowW(PCWSTR::null(), &title)
+                .ok()
+                .filter(|window| IsWindowVisible(*window).as_bool())
+        }
+    })
+    .expect("the card is shown");
+    // The window gets its last styles right after it opens.
+    std::thread::sleep(Duration::from_millis(500));
+    // SAFETY: `window` is a live window.
+    let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
+    hud.destroy();
+    assert!(style & WS_EX_TOPMOST.0 != 0, "above: {style:#x}");
+    assert_eq!(
+        style & WS_EX_TRANSPARENT.0 == 0,
+        action,
+        "takes a press: {style:#x}"
     );
 }

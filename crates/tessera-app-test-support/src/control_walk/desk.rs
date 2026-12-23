@@ -62,6 +62,22 @@ impl Desk {
         run(&mut bench);
     }
 
+    /// Give the first frame an application identity so it can be saved in a session.
+    pub fn exercise_with_window(
+        self,
+        section: tessera_ui::preferences::navigation::SectionId,
+        run: impl FnOnce(&mut super::Bench),
+    ) {
+        let running = self.set_up();
+        running.shared.metadata.lock().unwrap().insert(
+            tessera_backend::WindowId::new(1),
+            crate::harness::app_metadata("editor", "Editor", "Notes"),
+        );
+        let mut bench = super::Bench::open(&running, section);
+        assert_eq!(bench.window.shown(), section);
+        run(&mut bench);
+    }
+
     /// Reopen the same file without replacing the window under test.
     pub fn with_restart(
         self,

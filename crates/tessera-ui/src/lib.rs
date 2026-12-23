@@ -173,3 +173,5 @@ pub const ICON_SVG: &str = include_str!("../assets/icons/app.tesseratiling.Tesse
 
 /// Icon name used by the preferences window.
 pub const WINDOW_ICON_NAME: &str = "tessera-window";
+
+pub mod working_set;

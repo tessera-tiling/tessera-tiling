@@ -98,7 +98,11 @@ pub(crate) fn measure(node: &TreeNode, room: u32, localizer: &Localizer) -> Size
     );
     // An application's icon is a square of the icon side, whatever its name says.
     if node.kind == NodeKind::Diagram && node.diagram.is_none() && node.symbol.is_some() {
-        let side = IcedTable.metric(Measure::IconSide);
+        let side = if node.look == Look::IconTile {
+            DrawnValues::DEFAULT.icon_tile().side
+        } else {
+            IcedTable.metric(Measure::IconSide)
+        };
         return Size {
             width: side,
             height: side,
