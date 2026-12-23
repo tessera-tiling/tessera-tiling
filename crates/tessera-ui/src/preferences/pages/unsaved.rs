@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 
 use tessera_i18n::Localizer;
 
-use crate::preferences::PreferencesChange;
 use crate::preferences::capture;
 use crate::preferences::edit::Edit;
 use crate::preferences::navigation::SectionId;
+use crate::preferences::{PreferencesChange, PreferencesModel};
 use crate::toolkit::component::{ChoiceOption, NodeKind, NodeState, TreeNode};
 use crate::toolkit::id::NodeId;
 use crate::view_model::PreferencesDraft;
@@ -89,6 +89,28 @@ impl UnsavedInputs {
         if let Some(kept) = self.0.get_mut(node) {
             kept.failed = Some(change.clone());
         }
+    }
+
+    /// The session saved `change`, which the input of `node` asked for, and holds `now`: an older
+    /// value it could not write gives way when it would undo that change.
+    pub(super) fn saved(
+        &mut self,
+        node: &NodeId,
+        change: &PreferencesChange,
+        now: &PreferencesModel,
+    ) {
+        self.0.remove(node);
+        let mut now = now.clone();
+        capture::keep(&mut now, change);
+        self.0.retain(|_, kept| {
+            kept.failed.as_ref().is_none_or(|older| {
+                let mut shown = now.clone();
+                capture::keep(&mut shown, older);
+                let mut again = shown.clone();
+                capture::keep(&mut again, change);
+                again == shown
+            })
+        });
     }
 
     /// Whether `node` held an input, which is gone now.
