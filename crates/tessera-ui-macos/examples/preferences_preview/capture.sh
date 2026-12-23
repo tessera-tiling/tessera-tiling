@@ -17,6 +17,9 @@
 # and narrow at a 430 pt work area.
 # TESSERA_CAPTURE_DUMP_STATES supplies space-separated <checklist cell>:<preview state>
 # pairs to capture and dump in light and dark in the same signed bundle.
+# TESSERA_CAPTURE_QUIET=1 (with TESSERA_CAPTURE_DUMP): dumps only, for a Mac a person works at. No
+#   window is seen, takes the keyboard or comes to the front, and no picture is taken, so no Screen
+#   Recording grant is needed. The cells that need an active window or an open menu get a reason.
 set -euo pipefail
 exe=${1:?usage: capture.sh <binary> <out dir> [state ...]}
 out=${2:?usage: capture.sh <binary> <out dir> [state ...]}
@@ -83,10 +86,15 @@ shot() {
     rm -f "$wid" "$log"
     local envs=(--env HOME="$work/home" --env TMPDIR="$work/home/tmp/"
         --env TESSERA_LANG="$lang" --env TESSERA_PREVIEW_WID="$wid")
+    local quiet=()
+    if [ -n "${TESSERA_CAPTURE_QUIET:-}" ]; then
+        quiet=(-g)
+        envs+=(--env TESSERA_PREVIEW_QUIET=1 --env CFFIXED_USER_HOME="$work/home")
+    fi
     [ -z "${TESSERA_PREVIEW_FOCUS:-}" ] || envs+=(--env TESSERA_PREVIEW_FOCUS="$TESSERA_PREVIEW_FOCUS")
     [ -z "${TESSERA_PREVIEW_TEXT_SCALE:-}" ] || envs+=(--env TESSERA_PREVIEW_TEXT_SCALE="$TESSERA_PREVIEW_TEXT_SCALE")
     for assignment in "$@"; do envs+=(--env "$assignment"); done
-    open -n -W --stdout "$log" --stderr "$log" "${envs[@]}" "$app" &
+    open ${quiet[@]+"${quiet[@]}"} -n -W --stdout "$log" --stderr "$log" "${envs[@]}" "$app" &
     opener_pid=$!
     local opener=$opener_pid tries=0 reason="" rc=0
     phase "$png" "launched"
@@ -99,11 +107,13 @@ shot() {
     else
         read -r number app_pid _ <"$wid"
         phase "$png" "wid seen"
-        sleep 0.5
-        phase "$png" "screencapture start"
-        timeout -k 2 30 screencapture -o -x -l "$number" "$png" || rc=$?
-        phase "$png" "screencapture end (exit $rc)"
-        [ "$rc" -eq 0 ] || reason="screencapture exit $rc"
+        if [ -z "${TESSERA_CAPTURE_QUIET:-}" ]; then
+            sleep 0.5
+            phase "$png" "screencapture start"
+            timeout -k 2 30 screencapture -o -x -l "$number" "$png" || rc=$?
+            phase "$png" "screencapture end (exit $rc)"
+            [ "$rc" -eq 0 ] || reason="screencapture exit $rc"
+        fi
     fi
     [ -z "$app_pid" ] || kill "$app_pid" 2>/dev/null || true
     phase "$png" "app killed"
@@ -191,7 +201,11 @@ if [ -n "${TESSERA_CAPTURE_DUMP:-}" ] && [[ " ${pages[*]} " == *" rules "* ]]; t
 fi
 # The tray menu and the on-screen notice open outside the window: their own preview reports them.
 if [ -n "${TESSERA_CAPTURE_DUMP:-}" ]; then
-    TESSERA_LANG=$lang TESSERA_PREVIEW_EVIDENCE=$TESSERA_CAPTURE_DUMP \
+    quiet=()
+    if [ -n "${TESSERA_CAPTURE_QUIET:-}" ]; then
+        quiet=(TESSERA_PREVIEW_QUIET=1 HOME="$work/home" CFFIXED_USER_HOME="$work/home")
+    fi
+    env ${quiet[@]+"${quiet[@]}"} TESSERA_LANG="$lang" TESSERA_PREVIEW_EVIDENCE="$TESSERA_CAPTURE_DUMP" \
         timeout -k 2 120 "$target/debug/examples/status_menu_preview" || {
         echo "FAILED status_menu_preview" >&2
         failed=$((failed + 1))
@@ -199,7 +213,7 @@ if [ -n "${TESSERA_CAPTURE_DUMP:-}" ]; then
 fi
 # The toast with its Undo action and the failure band, dark and compact (the light, wide ones
 # are in estados/). Runs after a full capture, or alone with TESSERA_CAPTURE_NOTICES=1.
-if [ -z "$all" ] && [ -z "${TESSERA_CAPTURE_NOTICES:-}" ]; then notices=(); else
+if [ -n "${TESSERA_CAPTURE_QUIET:-}" ] || { [ -z "$all" ] && [ -z "${TESSERA_CAPTURE_NOTICES:-}" ]; }; then notices=(); else
     notices=(areas-janela-movida-com-desfazer regras-removida-com-desfazer aparencia-falha-ao-salvar)
 fi
 mkdir -p "$out/avisos"

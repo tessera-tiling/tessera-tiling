@@ -25,6 +25,7 @@ objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
   "NSAccessibility",
   "NSAccessibilityProtocols",
+  "NSApplication",
   "NSBitmapImageRep",
   "NSButton",
   "NSCell",
@@ -35,6 +36,7 @@ objc2-app-kit = { workspace = true, features = [
   "NSImageRep",
   "NSMenu",
   "NSResponder",
+  "NSRunningApplication",
   "NSStatusBarButton",
   "NSStatusItem",
   "NSView",
