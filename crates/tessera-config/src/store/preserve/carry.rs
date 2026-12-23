@@ -69,7 +69,6 @@ pub(crate) fn carry_over(
     // `yaml-edit` is young: a panic on an unusual file must fail the save, not
     // take the daemon down with it.
     let edited = catch_unwind(AssertUnwindSafe(|| {
-        
         edit(existing, encoded, &held, &wanted, &defaults, Lists::Whole)
             .and_then(|text| profile_comments(existing, text, &held, &wanted))
     }))
