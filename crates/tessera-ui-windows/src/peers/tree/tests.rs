@@ -3,7 +3,6 @@ use super::labels::keycap_frame;
 use super::*;
 use tessera_ui::toolkit::component::TextRef;
 use tessera_ui::toolkit::id::Surface;
-use tessera_ui::toolkit::layout::LayoutSpec;
 use tessera_ui::toolkit::names::Text;
 
 #[test]
@@ -53,14 +52,11 @@ fn a_titled_group_frames_its_rows_unless_a_card_holds_it() {
 #[test]
 fn a_card_that_holds_only_settings_rows_is_a_list_of_cards() {
     let id = NodeId::root(Surface::Preferences).child("card");
-    let card = TreeNode::new(id.clone(), NodeKind::Card)
-        .with_layout(LayoutSpec {
-            flush: true,
-            ..LayoutSpec::of(NodeKind::Card)
-        })
+    let mut card = TreeNode::new(id.clone(), NodeKind::Card)
         .with_child(TreeNode::new(id.child("row"), NodeKind::ListRow))
         // The rules page marks a group of controls as a row (`Unmatched windows`).
         .with_child(TreeNode::new(id.child("mode"), NodeKind::Group).with_look(Look::FormRow));
+    card.layout.flush = true;
     assert!(is_row_list(&card));
     let picture = card.with_child(TreeNode::new(id.child("picture"), NodeKind::Preview));
     assert!(!is_row_list(&picture));
@@ -74,10 +70,7 @@ fn a_text_role_scales_the_body_font_by_its_em() {
     );
     let body = f64::from(Win32Translation::FONT_PIXELS);
     assert_eq!(text_size(&node), body);
-    node = node.with_layout(LayoutSpec {
-        text: Some(Text::Title),
-        ..LayoutSpec::of(NodeKind::Group)
-    });
+    node.layout.text = Some(Text::Title);
     assert_eq!(text_size(&node), body * f64::from(Text::TITLE_EM) / 1000.0);
     assert!(text_size(&node) > body);
 }
