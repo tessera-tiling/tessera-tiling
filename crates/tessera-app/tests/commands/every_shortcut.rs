@@ -352,6 +352,21 @@ fn every_action_by_key(
 
 type Observed = (String, Vec<String>, Vec<String>, Vec<u8>);
 
+/// The actions whose card repeats a state that the other routes answer or show themselves. The
+/// menu announces a picked layout in its reply.
+const CARD_ONLY_BY_KEY: &[&str] = &[
+    "assign-scratchpad",
+    "decrease-window-max-count",
+    "disable-tiling",
+    "enable-tiling",
+    "increase-window-max-count",
+    "select-tall-layout",
+    "select-wide-layout",
+    "toggle-new-windows-to-main",
+    "toggle-presentation-mode",
+    "toggle-tiling",
+];
+
 #[rstest]
 fn every_action_from_menu_and_command(
     #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
@@ -373,7 +388,7 @@ fn every_action_from_menu_and_command(
     };
     // The card with the new state is for a key: a command answers, and the menu shows the state.
     let same = |id: &str, actual: Observed, mut expected: Observed| {
-        if actual.1.is_empty() {
+        if actual.1.is_empty() && CARD_ONLY_BY_KEY.contains(&id) {
             expected.1.clear();
         }
         if actual != expected {
