@@ -483,6 +483,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn icon_tile_uses_the_control_radius_and_accent_on_card() {
+        for design in [
+            Design::MacOs,
+            Design::Gnome,
+            Design::Windows,
+            Design::Kde,
+            Design::Xfce,
+        ] {
+            let drawn = DrawnValues::for_design(design);
+            let tile = drawn.icon_tile();
+            assert_eq!(tile.side, 32);
+            assert_eq!(tile.radius, drawn.control_radius);
+            assert_eq!(
+                tile.fill,
+                ColorSpec::role(Color::Accent).mixed(Color::Card, 90)
+            );
+            assert_eq!(tile.ink, drawn.light.accent_soft_ink);
+        }
+    }
+
+    #[test]
     fn the_bar_of_the_selection_takes_the_box_its_values_name() {
         let drawn = DrawnValues::for_design(Design::MacOs);
         let bar = drawn.look_box(Look::SelectionBar).expect("a box");

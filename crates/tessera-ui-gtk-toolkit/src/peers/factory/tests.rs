@@ -520,3 +520,41 @@ fn a_navigation_row_is_at_least_the_table_row_height_whatever_the_font() {
         );
     });
 }
+
+#[test]
+#[ignore = "live session: requires a display"]
+fn icon_tile_centres_an_ignored_glyph() {
+    gtk4::test_synced(|| {
+        use tessera_ui::toolkit::component::{Look, Symbol};
+        use tessera_ui::toolkit::id::Surface;
+        gtk4::init().expect("GTK");
+        let app = test_app();
+        let factory = GtkFactory::new(&app, Rc::new(Localizer::with_locale("en")), Rc::new(|_| {}));
+        let mut realizer = Realizer::new(factory);
+        let page = NodeId::root(Surface::Preferences);
+        let id = page.child("tile");
+        let tree = Tree::new(
+            TreeNode::new(page, NodeKind::Page).with_child(
+                TreeNode::new(id.clone(), NodeKind::Diagram)
+                    .with_look(Look::IconTile)
+                    .with_symbol(Symbol::Edit)
+                    .with_decorative(true),
+            ),
+        )
+        .expect("tree");
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(tessera_ui::Design::Xfce),
+                &Localizer::with_locale("en"),
+                Placement::Containers,
+            )
+            .expect("realize");
+        let tile = realizer.factory().native(&id).expect("tile");
+        assert!(tile.has_css_class("tessera-icon-tile"));
+        assert_eq!((tile.width_request(), tile.height_request()), (32, 32));
+        let icon = tile.last_child().expect("glyph");
+        assert_eq!(icon.halign(), gtk4::Align::Center);
+        assert_eq!(icon.accessible_role(), gtk4::AccessibleRole::Presentation);
+    });
+}

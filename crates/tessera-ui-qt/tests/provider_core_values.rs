@@ -59,6 +59,34 @@ mod values {
             tessera_ui_test_support::conformance::assert_undo_conforms::<QtProfile>();
         }
 
+    fn icon_tile_draws_a_square() {
+        use tessera_ui::toolkit::component::{Look, NodeKind, Symbol, TreeNode};
+        use tessera_ui::toolkit::id::Surface;
+        let id = NodeId::root(Surface::Preferences).child("tile");
+        let tree = Tree::new(TreeNode::new(id.clone(), NodeKind::Diagram).with_symbol(Symbol::Edit).with_look(Look::IconTile).with_decorative(true)).expect("tree");
+        let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
+        realizer.realize(&tree,&DrawnValues::DEFAULT,&Localizer::with_locale("en"), Placement::Containers).expect("realize");
+        let node = node_json(realizer.factory(),tree.nodes().next().expect("node")).expect("json");
+        let probe = QmlProbe::write_file("Tile.qml",r#"
+import QtQuick
+import app.tesseratiling.tessera
+Window {
+    width: 430
+    height: 200
+    visible: true
+    objectName: "probe"
+    property string dataJson: "null"
+    TreeNodeView { node: JSON.parse(parent.dataJson) }
+}"#);
+        let open = OpenWindow::builder().locale("en").open_at(&probe.url);
+        assert!(open.root.set_text("probe","dataJson",&node.to_string()));
+        support::settle();
+        for dimension in ["implicitWidth","implicitHeight"] {
+            assert_eq!(open.text(&id.to_string(),dimension),"32");
+        }
+        assert_ne!(open.text(&id.to_string(),"radius"),"0");
+    }
+
     fn the_provider_repeats_no_value_the_core_decides() {
         let localizer = Localizer::with_locale("en");
         let mut trees = reference_trees();

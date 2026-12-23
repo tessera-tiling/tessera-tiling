@@ -231,6 +231,29 @@ fn the_pro_pages_follow_the_prototype() {
         .filter(|node| node.id.is_under(&pro) && node.kind == NodeKind::Diagram)
         .filter(|node| node.symbol.is_some())
         .collect();
+    for glyph in &glyphs {
+        if !rows.contains(&glyph.id) {
+            continue;
+        }
+        assert_eq!(glyph.look, tessera_ui::toolkit::component::Look::IconTile);
+        assert!(glyph.decorative);
+        let row = tree
+            .nodes()
+            .find(|row| {
+                row.children
+                    .first()
+                    .is_some_and(|first| first.id == glyph.id)
+            })
+            .expect("tile leads the row");
+        assert_eq!(
+            row.layout.gap,
+            Some(tessera_ui::toolkit::names::Spacing::Related)
+        );
+        assert_eq!(
+            row.layout.compact,
+            tessera_ui::toolkit::layout::Compact::Keep
+        );
+    }
     assert!(
         glyphs
             .iter()

@@ -778,6 +778,28 @@ mod tests {
         assert_eq!(widget("icon"), Widget::Label("F".to_owned()));
     }
 
+    #[test]
+    fn icon_tile_draws_the_edit_glyph() {
+        use tessera_ui::toolkit::component::{Look, Symbol};
+        let store = MirrorStore::new();
+        let id = NodeId::root(Surface::Preferences).child("tile");
+        put_node(
+            &store,
+            &TreeNode::new(id, NodeKind::Diagram)
+                .with_symbol(Symbol::Edit)
+                .with_look(Look::IconTile)
+                .with_decorative(true),
+        );
+        let items = plan(&store, Surface::Preferences);
+        let Widget::IconTile(TabIcon::Glyph("✎"), tile) = &items[0].widget else {
+            panic!("missing tile")
+        };
+        assert_eq!(tile.side, 32);
+        let style = tile_style(*tile, false);
+        assert!(style.background.is_some());
+        assert_eq!(style.border.radius.top_left, tile.radius as f32);
+    }
+
     const FRAME: Rect = Rect {
         x: 4,
         y: 8,

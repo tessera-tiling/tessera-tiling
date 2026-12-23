@@ -374,3 +374,47 @@ fn new_toast_always_disables_libadwaita_timeout() {
         assert_eq!(with_action.property::<u32>("timeout"), 0);
     });
 }
+
+#[test]
+#[ignore = "live session: requires a display"]
+fn icon_tile_centres_an_ignored_glyph() {
+    gtk4::test_synced(|| {
+        use tessera_ui::toolkit::component::{Look, Symbol};
+        use tessera_ui::toolkit::id::Surface;
+        let adw = initialized().expect("adwaita");
+        let app = test_app("IconTile");
+        let factory = AdwFactory::new(
+            adw,
+            &app,
+            Rc::new(Localizer::with_locale("en")),
+            Rc::new(|_| {}),
+        )
+        .expect("factory");
+        let mut realizer = Realizer::new(factory);
+        let page = NodeId::root(Surface::Preferences);
+        let id = page.child("tile");
+        let tree = Tree::new(
+            TreeNode::new(page, NodeKind::Page).with_child(
+                TreeNode::new(id.clone(), NodeKind::Diagram)
+                    .with_look(Look::IconTile)
+                    .with_symbol(Symbol::Edit)
+                    .with_decorative(true),
+            ),
+        )
+        .expect("tree");
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(tessera_ui::Design::Gnome),
+                &Localizer::with_locale("en"),
+                Placement::Containers,
+            )
+            .expect("realize");
+        let tile = realizer.factory().native(&id).expect("tile");
+        assert!(tile.has_css_class("tessera-icon-tile"));
+        assert_eq!((tile.width_request(), tile.height_request()), (32, 32));
+        let icon = tile.last_child().expect("glyph");
+        assert_eq!(icon.halign(), gtk4::Align::Center);
+        assert_eq!(icon.accessible_role(), gtk4::AccessibleRole::Presentation);
+    });
+}

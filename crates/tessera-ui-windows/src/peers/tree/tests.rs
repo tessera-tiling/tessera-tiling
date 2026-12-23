@@ -532,3 +532,23 @@ fn a_key_cap_takes_the_drawn_key_cap_padding_radius_and_bottom_border() {
         )
     );
 }
+
+#[test]
+fn icon_tile_realizes_a_square_border_around_a_font_icon() {
+    use windows_reactor::test::{
+        Mutation, ObjectType, PropertyId, PropertyValue, RecordingAdapter, RelationId, Runtime,
+    };
+    let mut adapter = RecordingAdapter::new();
+    adapter.record_batches(true);
+    let mut runtime = Runtime::new(adapter);
+    runtime.update(monitors::icon_tile(Some(Symbol::Edit)));
+    let graph = runtime.graph();
+    let tile = graph.root().expect("tile");
+    assert_eq!(graph.kind(tile), Some(ObjectType::Border));
+    let icon = graph.child(tile, RelationId::Content).expect("icon");
+    assert_eq!(graph.kind(icon), Some(ObjectType::FontIcon));
+    for dimension in [PropertyId::Width, PropertyId::Height] {
+        assert!(runtime.adapter().batches().iter().flatten().any(|change|
+            matches!(change, Mutation::SetProperties{object,set,..} if *object == tile && set.iter().any(|p| p.id == dimension && p.value == PropertyValue::F64(32.0)))));
+    }
+}
