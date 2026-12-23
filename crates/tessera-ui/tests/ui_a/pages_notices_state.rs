@@ -701,7 +701,8 @@ fn a_failed_save_stands_under_the_band_of_the_stop() {
     let presses: Vec<_> = presses.collect();
     assert_eq!(
         presses,
-        [PreferencesChange::Relaunch, hud()].map(|change| Some(NoticesRequest::Resend(change)))
+        [PreferencesChange::Relaunch, hud()]
+            .map(|change| Some(NoticesRequest::Resend(vec![change])))
     );
 }
 
@@ -831,7 +832,7 @@ fn notices_show_the_pending_layout_and_explain_the_monitor() {
             );
             assert_eq!(
                 notices.on_event(&band.id.child(button), Edit::Press),
-                Some(NoticesRequest::Resend(change))
+                Some(NoticesRequest::Resend(vec![change]))
             );
             assert!(notices.layout_suggestion_band_under(&content()).is_none());
         }

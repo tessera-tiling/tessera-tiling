@@ -169,7 +169,9 @@ fn problem_log_folder_is_first_in_help() {
         .expect("the row opens the folder")
         .id
         .clone();
-    let asked = state.handle_event(&button, Edit::Press);
+    let asked = state
+        .handle_event(&button, Edit::Press)
+        .expect("the page answers the press");
     assert!(matches!(
         asked.as_slice(),
         [PageEffect::Submit(PreferencesChange::OpenLogFolder)]
@@ -327,6 +329,7 @@ fn the_button_of_each_row_asks_for_its_recovery_and_the_answer_is_said() {
             .id
             .clone();
         page.handle_event(&button, Edit::Press)
+            .expect("the page answers the press")
     };
     let changes = |effects: Vec<PageEffect>| match effects.as_slice() {
         [PageEffect::Submit(change)] => change.clone(),

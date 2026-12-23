@@ -389,7 +389,7 @@ fn broken_configuration_and_stopped_on_every_page() {
                     assert_eq!(first.id.key("banner"), Some("stopped"));
                     assert_eq!(
                         notices.on_event(&first.children[1].id, Edit::Press),
-                        Some(NoticesRequest::Resend(Change::Relaunch))
+                        Some(NoticesRequest::Resend(vec![Change::Relaunch]))
                     );
                 }
                 if !title.is_empty() {
@@ -414,7 +414,7 @@ fn broken_configuration_and_stopped_on_every_page() {
                     {
                         assert_eq!(
                             notices.on_event(&band.children[button].id, Edit::Press),
-                            Some(NoticesRequest::Resend(change.clone()))
+                            Some(NoticesRequest::Resend(vec![change.clone()]))
                         );
                         notices.record(
                             &change,
