@@ -216,13 +216,7 @@ impl Style {
         let provider = gtk4::CssProvider::new();
         let display = gtk4::gdk::Display::default();
         if let Some(display) = &display {
-            let fallback = gtk4::CssProvider::new();
-            fallback.load_from_string(&crate::preferences::style::fallback_theme_colors());
-            gtk4::style_context_add_provider_for_display(
-                display,
-                &fallback,
-                gtk4::STYLE_PROVIDER_PRIORITY_FALLBACK,
-            );
+            crate::preferences::style::install_fallback(display);
             gtk4::style_context_add_provider_for_display(
                 display,
                 &provider,
