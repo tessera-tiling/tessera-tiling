@@ -302,10 +302,12 @@ fn preferences() -> Tree {
                 TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_BASES_TITLE),
                 [],
             ),
-            node(
-                &window.keyed("toast", "tiling-on"),
-                NodeKind::Toast,
-                tessera_i18n::ids::UI_TOAST_TILING_ON,
+            crate::preferences::pages::notices::toast(
+                &window,
+                "tiling-on",
+                super::component::Level::Info,
+                TextRef::new(tessera_i18n::ids::UI_TOAST_TILING_ON),
+                None,
             ),
         ]),
     )
