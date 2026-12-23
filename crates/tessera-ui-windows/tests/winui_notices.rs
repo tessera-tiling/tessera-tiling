@@ -326,7 +326,7 @@ fn native_failure_announcements() {
         Rc::new(move |change| {
             sent.borrow_mut().push(change.clone());
             Err(ChangeFailure::NotSaved {
-                message: if sent.borrow().len() == 1 {
+                message: if sent.borrow().len() <= 2 {
                     "Disk full"
                 } else {
                     "Volume read only"
@@ -342,7 +342,7 @@ fn native_failure_announcements() {
         wait_until(APPEAR, process_window).expect("the preferences window appears in the session");
     let switch = localizer.text("ui-header-tiling-switch");
     let mut events = tessera_ui_test_support::conformance::NoticeEvents::listen();
-    for reason in ["Disk full", "Volume read only"] {
+    for reason in ["Disk full", "Disk full", "Volume read only"] {
         assert!(
             wait_until(APPEAR, || toggle_named_switch(window, &switch)
                 .then_some(()))
@@ -353,6 +353,7 @@ fn native_failure_announcements() {
         assert!(wait_until(APPEAR, || has_named_element(window, reason).then_some(())).is_some());
         common::uia::pump_for(Duration::from_millis(800));
         events.check(Some(reason));
+        adapter.activate_action(tessera_ui::PREFERENCES_RELOADED_ACTION);
         // SAFETY: request repaint of the live preferences window.
         unsafe {
             let _ = windows::Win32::Graphics::Gdi::InvalidateRect(Some(window), None, false);

@@ -582,6 +582,8 @@ pub(crate) type Shared = Rc<std::cell::RefCell<Host>>;
 
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) use tests::failure_updates;
 
 #[cfg(test)]
 pub(crate) mod snapshot;

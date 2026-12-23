@@ -288,11 +288,6 @@ mod tests {
 #[test]
 #[ignore = "needs a running AT-SPI bus and screen reader support"]
 fn native_failure_announcements() {
-    use tessera_ui::preferences::pages::notices::{Failure, failure_band};
-    use tessera_ui::toolkit::{
-        component::TextRef,
-        id::{NodeId, Surface},
-    };
     let mut client = tessera_ui_test_support::conformance::NoticeEvents::listen();
     let window = window::Id::unique();
     let empty = super::tree(&[], "Preferences", false, None);
@@ -316,21 +311,9 @@ fn native_failure_announcements() {
         adapter.update_if_active(|| initial.take().unwrap());
         std::thread::yield_now();
     }
-    for (reason, changed) in [
-        ("Disk full", true),
-        ("Disk full", false),
-        ("Volume read only", true),
-    ] {
-        let band = failure_band(
-            &NodeId::root(Surface::Preferences),
-            &Failure {
-                title: None,
-                lines: vec![TextRef::verbatim(reason)],
-                retry: TextRef::verbatim("Retry"),
-            },
-        );
-        let update = super::tree(&super::tests::items(&[band]), "Preferences", false, None);
+    crate::preferences::failure_updates(|items, reason| {
+        let update = super::tree(items, "Preferences", false, None);
         adapter.update_if_active(|| update);
-        client.wait_for_announcement(changed.then_some(reason));
-    }
+        client.wait_for_announcement(reason);
+    });
 }
