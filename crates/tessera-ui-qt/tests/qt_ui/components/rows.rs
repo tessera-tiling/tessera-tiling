@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, QmlProbe};
+use crate::support::fixtures::{KEY_BACKTAB, KEY_ESCAPE, OpenWindow, Probe, QmlProbe, SHIFT};
 use tessera_ui::SectionId;
 use tessera_ui::preferences::PreferencesChange;
 
@@ -494,6 +494,78 @@ crate::support::qt_tests! {
         assert_eq!(open.text(field, "visible"), "true");
         assert_eq!(open.text(field, "enabled"), "true");
         assert_eq!(open.text(field, "text"), "#336699");
+    }
+
+    fn a_number_out_of_range_says_why_in_the_focused_field() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Spacing);
+        let row = open.row("tiling.padding");
+        let field = format!("{row}-field");
+        assert!(open.root.emit(&field, "forceActiveFocus"));
+        assert!(open.root.set_text(&format!("{field}-text"), "text", "99999"));
+        assert!(open.root.emit(&format!("{field}-text"), "editingFinished"));
+        support::settle();
+        let reason = open.text(&row, "statusMessage");
+        assert!(!reason.is_empty(), "the number was refused");
+        let said = open.root.accessible_description(&field).unwrap_or_default();
+        assert!(said.contains(&reason), "{said:?} does not say {reason:?}");
+    }
+
+    fn the_distance_from_one_side_says_its_unit() {
+        let open = OpenWindow::builder()
+            .edit(|model| model.general.screen_padding.top += 4)
+            .open();
+        open.show(SectionId::Spacing);
+        let row = "settings-row-spacing.padding-top";
+        let field = format!("{row}-field");
+        let unit = open.text(&format!("{row}-unit"), "text");
+        assert!(!unit.is_empty());
+        let said = [
+            open.root.accessible_name(&field).unwrap_or_default(),
+            open.root.accessible_description(&field).unwrap_or_default(),
+        ];
+        assert!(said.iter().any(|text| text.contains(&unit)), "{said:?} does not say {unit:?}");
+    }
+
+    fn a_refused_colour_says_why_and_escape_brings_the_saved_one_back() {
+        let open = OpenWindow::builder()
+            .edit(|model| {
+                model.general.accent_follow = false;
+                model.general.accent_color = "#336699".into();
+            })
+            .open();
+        open.show(SectionId::Application);
+        let row = "settings-row-application.accent-color";
+        let field = format!("{row}-field");
+        assert!(open.root.emit(&field, "forceActiveFocus"));
+        assert!(open.root.set_text(&field, "text", "abc"));
+        assert!(open.root.emit(&field, "editingFinished"));
+        support::settle();
+        assert_eq!(open.sent(), [], "a text that is no colour is not sent");
+        let reason = open.text(row, "statusMessage");
+        assert!(!reason.is_empty(), "nothing on the screen says why");
+        let said = open.root.accessible_description(&field).unwrap_or_default();
+        assert!(said.contains(&reason), "{said:?} does not say {reason:?}");
+        assert!(open.root.press_key(&field, KEY_ESCAPE, 0, ""));
+        support::settle();
+        assert_eq!(open.text(&field, "text"), "#336699");
+        assert_eq!(open.text(row, "statusMessage"), "");
+    }
+
+    fn shift_tab_leaves_a_text_field() {
+        let open = OpenWindow::builder()
+            .edit(|model| {
+                model.general.accent_follow = false;
+                model.general.accent_color = "#336699".into();
+            })
+            .open();
+        open.show(SectionId::Application);
+        let field = "settings-row-application.accent-color-field";
+        assert!(open.root.emit(field, "forceActiveFocus"));
+        assert!(support::until(|| open.text(field, "activeFocus") == "true"));
+        open.root.press_key("", KEY_BACKTAB, SHIFT, "");
+        support::settle();
+        assert_eq!(open.text(field, "activeFocus"), "false", "the row gives the focus back to its field");
     }
 
 }
