@@ -110,6 +110,9 @@ impl PanelSurface for Guide {
                     }
                 });
                 button.upcast()
+            } else if c.text.is_empty() {
+                // Even an empty label reserves a line, taller than some preview tiles.
+                gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast()
             } else {
                 let label = gtk::Label::new(Some(&c.text));
                 label.set_xalign(if c.fill.is_some() { 0.5 } else { 0. });
