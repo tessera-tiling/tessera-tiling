@@ -358,7 +358,7 @@ mod replacement_tests {
     }
 
     #[test]
-    fn failed_second_install_rename_preserves_metadata_and_never_calls_kwin() {
+    fn install_reverts_metadata_when_the_script_was_absent() {
         for existing in [false, true] {
             let home = tempfile::tempdir().unwrap();
             let meta = home.path().join("metadata.json");
@@ -509,7 +509,7 @@ mod control_tests {
     }
 
     #[test]
-    fn failed_second_install_rename_preserves_metadata_and_never_calls_kwin() {
+    fn install_rejects_a_directory_in_place_of_the_script() {
         let home = tempfile::tempdir().unwrap();
         let script = KwinScript::new(home.path().to_owned());
         std::fs::create_dir_all(installed_main_js(home.path())).unwrap();
@@ -519,5 +519,42 @@ mod control_tests {
         assert!(script.install_using(&fake).is_err());
         assert_eq!(std::fs::read(metadata).unwrap(), b"previous");
         assert!(fake.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn failed_second_install_rename_preserves_metadata_and_never_calls_kwin() {
+        let home = tempfile::tempdir().unwrap();
+        let script = KwinScript::new(home.path().to_owned());
+        let js = installed_main_js(home.path());
+        let meta = script.dir().join("metadata.json");
+        fs::create_dir_all(js.parent().unwrap()).unwrap();
+        fs::write(&meta, b"previous").unwrap();
+        fs::write(&js, b"original").unwrap();
+
+        for failure in ["rename", "metadata readback", "script readback"] {
+            let fake = Fake::default();
+            let mut reached = false;
+            let result = script.install_with_publish(&fake, |file, path| {
+                if path != js {
+                    return publish(file, path);
+                }
+                reached = true;
+                assert_eq!(fs::read(&meta)?, package::metadata_json());
+                if failure == "rename" {
+                    return Err(io::Error::other("second rename"));
+                }
+                publish(file, path)?;
+                assert_eq!(fs::read(&js)?, package::main_js());
+                if failure == "metadata readback" {
+                    fs::remove_file(&meta)
+                } else {
+                    fs::write(&js, b"corrupt")
+                }
+            });
+            assert!(reached && result.is_err(), "{failure}");
+            assert!(fake.0.lock().unwrap().is_empty());
+            assert_eq!(fs::read(&meta).unwrap(), b"previous");
+            assert_eq!(fs::read(&js).unwrap(), b"original");
+        }
     }
 }

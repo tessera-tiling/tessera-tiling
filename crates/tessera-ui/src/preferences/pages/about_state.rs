@@ -587,4 +587,34 @@ mod integration_tests {
         page.session_changed();
         assert_reason(&page);
     }
+
+    #[test]
+    fn integration_failure_already_resolved_does_not_return_after_disconnect() {
+        use crate::preferences::OpenWindows;
+        use crate::preferences::pages::areas_state::AreasPageState;
+        let parent = NodeId::root(Surface::Preferences);
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let snapshot = |state| {
+            let mut model = PreferencesModel::new(&localizer);
+            model.debug.integration = Some(IntegrationHandle::new(Arc::new(Probe(state))));
+            model
+        };
+        let connected = snapshot(IntegrationState::Connected);
+        let mut about = AboutState::new(connected.clone(), localizer.clone());
+        let mut areas = AreasPageState::new(
+            parent,
+            Box::new(move || (connected.clone(), OpenWindows::Listed(Vec::new()))),
+        );
+        let failure = Ok(IntegrationOutcome::NotEnabled("late".into()));
+        about.integration_started();
+        about.integration_finished(IntegrationAction::Install, &failure);
+        about.session_changed(snapshot(IntegrationState::Installed));
+        assert!(about.integration().outcome.is_none());
+        areas.integration_started();
+        areas.integration_finished(IntegrationAction::Install, &failure);
+        assert!(matches!(
+            areas.change.feedback,
+            crate::view_model::IntegrationFeedback::Idle
+        ));
+    }
 }
