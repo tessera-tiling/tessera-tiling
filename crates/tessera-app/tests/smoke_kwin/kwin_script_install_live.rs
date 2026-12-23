@@ -13,7 +13,6 @@ const SCRIPT: &str = "tessera-kwin-wayland";
 
 struct Restore {
     config: PathBuf,
-    original: Option<Vec<u8>>,
     package: PathBuf,
     backup: PathBuf,
     loaded: bool,
@@ -31,11 +30,6 @@ impl Drop for Restore {
         }
         if self.backup.exists() {
             std::fs::rename(&self.backup, &self.package).unwrap();
-        }
-        if let Some(bytes) = &self.original {
-            std::fs::write(&self.config, bytes).unwrap();
-        } else if self.config.exists() {
-            std::fs::remove_file(&self.config).unwrap();
         }
         if self.loaded {
             let file = self.package.join("contents/code/main.js");
@@ -60,7 +54,9 @@ fn kwin_script_install_live() {
         Ok("1"),
         "requires a test VM"
     );
-    let config = PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap()).join("kwinrc");
+    let config = PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap());
+    let setting = tessera_backend_test_support::kwin_settings::ScriptSetting::live(&config);
+    let config = config.join("kwinrc");
     let package = PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap())
         .join("kwin/scripts")
         .join(SCRIPT);
@@ -72,11 +68,6 @@ fn kwin_script_install_live() {
         &[SCRIPT],
     )
     .contains("true");
-    let original = if config.exists() {
-        Some(std::fs::read(&config).unwrap())
-    } else {
-        None
-    };
     if package.exists() {
         std::fs::rename(&package, &backup).unwrap();
     }
@@ -84,7 +75,6 @@ fn kwin_script_install_live() {
         config,
         package,
         backup,
-        original,
         loaded,
     };
     if loaded {
@@ -171,21 +161,7 @@ fn kwin_script_install_live() {
     );
 
     assert!(daemon.alive());
-    assert!(
-        std::process::Command::new("kwriteconfig6")
-            .args([
-                "--file",
-                "kwinrc",
-                "--group",
-                "Plugins",
-                "--key",
-                "tessera-kwin-waylandEnabled",
-                "false"
-            ])
-            .status()
-            .unwrap()
-            .success()
-    );
+    setting.set(false);
     kwin(
         "/Scripting",
         "org.kde.kwin.Scripting.unloadScript",

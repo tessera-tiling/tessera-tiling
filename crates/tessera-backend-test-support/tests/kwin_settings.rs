@@ -5,6 +5,7 @@ use std::fs;
 use tessera_backend_test_support::kwin_settings::ScriptSetting;
 
 #[test]
+#[ignore = "requires kwriteconfig6, no compositor"]
 fn restores_only_the_script_key_even_on_unwind_or_interruption() {
     let dir = std::env::temp_dir().join(format!("kwin-settings-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();

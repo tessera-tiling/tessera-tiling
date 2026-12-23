@@ -1094,30 +1094,8 @@ fn the_system_settings_scripts_page_unloads_and_reloads_the_script() {
         )
         .contains("true")
     };
-    // A live session loads the script by D-Bus and never writes kwinrc; the Scripts page reads
-    // the config, so enable it there for this test and drop the entry afterwards.
-    struct Enabled(bool);
-    impl Drop for Enabled {
-        fn drop(&mut self) {
-            if self.0 {
-                kwriteconfig(false);
-            }
-        }
-    }
-    fn kwriteconfig(on: bool) {
-        let _ = Command::new("kwriteconfig6")
-            .args(["--file", "kwinrc", "--group", "Plugins", "--key"])
-            .args([
-                "tessera-kwin-waylandEnabled",
-                if on { "true" } else { "false" },
-            ])
-            .status();
-    }
-    let wrote = !enabled();
-    if wrote {
-        kwriteconfig(true);
-    }
-    let _enabled = Enabled(wrote);
+    let setting = tessera_backend_test_support::kwin_settings::ScriptSetting::live(&config);
+    setting.set(true);
     assert!(
         loaded() && enabled(),
         "the profile starts with the script loaded and enabled"
