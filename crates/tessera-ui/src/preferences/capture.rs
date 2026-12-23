@@ -453,11 +453,14 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
             output,
             layout,
         } => {
-            let of_cell = |(area, name, _): &(u32, String, _)| area == workspace && name == output;
-            model.workspace_output_layouts.retain(|cell| !of_cell(cell));
-            model
-                .workspace_output_layouts
-                .push((*workspace, output.clone(), *layout));
+            let cells = &mut model.workspace_output_layouts;
+            match cells
+                .iter_mut()
+                .find(|(area, name, _)| area == workspace && name == output)
+            {
+                Some(cell) => cell.2 = *layout,
+                None => cells.push((*workspace, output.clone(), *layout)),
+            }
             let shown = model
                 .monitors
                 .iter()

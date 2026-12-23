@@ -118,9 +118,10 @@ impl<P: Profile> SettingsState<P> {
                 revert = Some(node.clone());
             }
             Ok(()) => {
-                self.unsaved.remove(node);
                 self.look_saved |= matches!(change, PreferencesChange::SetUiStyle(_));
                 self.draft = (self.snapshot)();
+                self.unsaved
+                    .saved(node, change, &self.draft.model.preferences);
                 if *node == spacing::sides_id(&self.parent) {
                     self.sides = false;
                 }

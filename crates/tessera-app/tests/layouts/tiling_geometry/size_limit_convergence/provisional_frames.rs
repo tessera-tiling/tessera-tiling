@@ -94,8 +94,18 @@ fn a_refused_built_in_frame_moves_no_window_while_the_script_computes() {
 fn a_suspended_custom_layout_follows_the_normal_rule() {
     let (mut fx, _answers) = computing();
     fx.session.with_feature_access(free());
-    assert!(fx.session.custom_layout().is_none(), "the setup");
-    assert!(fx.session.stored_custom_key().is_some(), "the setup");
+    assert!(
+        fx.session
+            .custom_layout_of(fx.session.state().command_output())
+            .is_none(),
+        "the setup"
+    );
+    assert!(
+        fx.session
+            .stored_custom_key(fx.session.state().command_output())
+            .is_some(),
+        "the setup"
+    );
     settle(&mut fx);
     assert_ne!(on_a(&fx), [1, 2, 4]);
 }

@@ -41,7 +41,11 @@ fn a_free_session_refuses_a_custom_layout_from_the_tray_and_by_action_id() {
         refused_with(fx.handle(select_custom_action())),
         message_ids::ERROR_PRO_REQUIRED
     );
-    assert!(fx.session.custom_layout().is_none());
+    assert!(
+        fx.session
+            .custom_layout_of(fx.session.state().command_output())
+            .is_none()
+    );
     assert!(
         fx.shared
             .take()
@@ -84,5 +88,9 @@ fn an_unknown_platform_refuses_a_custom_layout_as_unavailable() {
             .message_id(),
         message_ids::ERROR_ACCESS_PLATFORM_UNAVAILABLE
     );
-    assert!(fx.session.custom_layout().is_none());
+    assert!(
+        fx.session
+            .custom_layout_of(fx.session.state().command_output())
+            .is_none()
+    );
 }

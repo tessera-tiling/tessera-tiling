@@ -37,7 +37,11 @@ fn the_core_build_offers_no_custom_layout_and_refuses_selecting_one() {
         .result
         .unwrap_err();
     assert_eq!(error.message_id(), message_ids::COMMAND_UNAVAILABLE);
-    assert!(fx.session.custom_layout().is_none());
+    assert!(
+        fx.session
+            .custom_layout_of(fx.session.state().command_output())
+            .is_none()
+    );
 }
 
 #[test]
@@ -53,7 +57,9 @@ fn an_installed_engine_is_offered_in_the_tray_and_selected_with_pro() {
         .result
         .unwrap();
     assert_eq!(
-        fx.session.custom_layout().map(|layout| layout.key.as_str()),
+        fx.session
+            .custom_layout_of(fx.session.state().command_output())
+            .map(|layout| layout.key.as_str()),
         Some("spiral")
     );
 }
@@ -69,7 +75,11 @@ fn without_pro_selecting_a_custom_layout_is_refused() {
             .result
             .is_err()
     );
-    assert!(fx.session.custom_layout().is_none());
+    assert!(
+        fx.session
+            .custom_layout_of(fx.session.state().command_output())
+            .is_none()
+    );
 }
 
 #[test]
@@ -95,7 +105,9 @@ fn a_refused_native_layout_leaves_the_custom_layout_in_force() {
     let refused = Command::SelectLayout(tessera_core::layout::LayoutId::Column);
     assert!(fx.session.handle(Input::Command(refused)).result.is_err());
     assert_eq!(
-        fx.session.custom_layout().map(|layout| layout.key.as_str()),
+        fx.session
+            .custom_layout_of(fx.session.state().command_output())
+            .map(|layout| layout.key.as_str()),
         Some("spiral")
     );
 }

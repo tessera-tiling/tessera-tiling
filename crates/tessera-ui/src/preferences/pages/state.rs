@@ -193,10 +193,15 @@ impl<P: Profile> RowsState<P> {
         let mut refused = false;
         match outcome {
             Err(failure) if failure.is_not_saved() => self.unsaved.failed(node, change),
-            answer => {
+            Err(_) => {
                 self.unsaved.remove(node);
                 self.draft = (self.snapshot)();
-                refused = answer.is_err();
+                refused = true;
+            }
+            Ok(()) => {
+                self.draft = (self.snapshot)();
+                self.unsaved
+                    .saved(node, change, &self.draft.model.preferences);
             }
         }
         let mut effects = vec![match self.settled(node) {

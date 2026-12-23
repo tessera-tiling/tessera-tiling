@@ -50,6 +50,7 @@ fn sequence_gap_gates_mutations_until_resnapshot() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -339,6 +340,7 @@ fn interleaved_event_before_snapshot_page_is_queued() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -577,6 +579,7 @@ fn snapshot_peer(whole: Vec<bool>) -> (GnomeIpcClient, thread::JoinHandle<()>) {
                 outputs: vec![contract_output()],
                 active_workspace: 1,
                 workspaces_count: 1,
+                workspace_keys: Vec::new(),
                 focused_window: None,
             });
             send(peer, &resp);

@@ -157,6 +157,28 @@ impl UnsavedInputs {
         }
     }
 
+    /// The session saved `change`, which the input of `node` asked for, and holds `now`: an older
+    /// value it could not write gives way when it would undo that change.
+    pub(super) fn saved(
+        &mut self,
+        node: &NodeId,
+        change: &PreferencesChange,
+        now: &PreferencesModel,
+    ) {
+        self.0.remove(node);
+        let mut now = now.clone();
+        capture::keep(&mut now, change);
+        self.0.retain(|_, kept| {
+            kept.failed.as_ref().is_none_or(|older| {
+                let mut shown = now.clone();
+                capture::keep(&mut shown, older);
+                let mut again = shown.clone();
+                capture::keep(&mut again, change);
+                again == shown
+            })
+        });
+    }
+
     /// Each input goes on the control it was given to; the other radios of that row go off. A
     /// control the user cannot change now shows the value in force.
     pub(super) fn place(&self, node: &mut TreeNode) {

@@ -77,12 +77,14 @@ impl<P: Profile> LayoutsPageState<P> {
     ) -> Vec<PageEffect> {
         match outcome {
             Err(failure) if failure.is_not_saved() => self.unsaved.failed(node, change),
-            answer => {
+            Err(failure) => {
                 self.unsaved.remove(node);
-                if let Err(failure) = answer {
-                    let gallery = node.is_under(&detail_id(&page_id(&self.content)));
-                    self.refuse(gallery, Some(refused(&failure)));
-                }
+                let gallery = node.is_under(&detail_id(&page_id(&self.content)));
+                self.refuse(gallery, Some(refused(&failure)));
+            }
+            Ok(()) => {
+                let now = (self.snapshot)();
+                self.unsaved.saved(node, change, &now.model.preferences);
             }
         }
         self.finished()

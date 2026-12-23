@@ -16,7 +16,7 @@ use super::*;
 /// The window on B that refuses a frame; window 4 is beside it, and 1 and 2 are on A.
 const REFUSING: WindowId = WindowId::new(3);
 
-fn focus(fx: &mut Fixture, window: u64) {
+pub(super) fn focus(fx: &mut Fixture, window: u64) {
     edit(fx, |inventory| {
         inventory.active_window = Some(WindowId::new(window));
     });
@@ -25,7 +25,7 @@ fn focus(fx: &mut Fixture, window: u64) {
 
 /// Two windows on each monitor, a layout for each monitor, and `spiral` on the monitor of the
 /// window `on`.
-fn custom_on_the_monitor_of(on: u64) -> (Fixture, LayoutAnswers) {
+pub(super) fn custom_on_the_monitor_of(on: u64) -> (Fixture, LayoutAnswers) {
     let mut inventory = snapshot();
     inventory.windows[2].frame = rect(1000, 0, 500, 800);
     inventory
