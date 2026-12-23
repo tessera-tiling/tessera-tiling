@@ -16,14 +16,17 @@ use std::sync::Arc;
 
 use tessera_app::wiring::preferences_model;
 use tessera_core::WorkspaceId;
+use tessera_core::commands::Command;
 use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
+use tessera_ui::preferences::uniform_margins;
 use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::toolkit::component::{NodeKind, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::{ArrangementChoice, ChangeFailure, PreferencesChange};
 
+use crate::harness::execute_confirmed;
 use bench::{Bench, leaves_the_process};
 pub use desk::Desk;
 use inputs::{Step, inputs, shown};
@@ -464,6 +467,61 @@ pub fn restore_desk(desk: Desk) {
 }
 
 /// An editor can change the file before the session has received its reload.
+/// What an undo sends from workspace 1, after `pick` in workspace 0. With a layout for each
+/// workspace, both hold the picked value.
+pub fn undo_from_another_workspace(desk: Desk, pick: PreferencesChange) -> Vec<PreferencesChange> {
+    let running = desk.set_up();
+    let mut b = Bench::open(&running, SectionId::Layouts);
+    let go = |b: &Bench, workspace| {
+        execute_confirmed(
+            &mut b.app.borrow_mut(),
+            &running.shared,
+            Command::SelectWorkspace(WorkspaceId::new(workspace)),
+        );
+    };
+    if preferences_model(&b.app.borrow()).per_workspace_layouts {
+        go(&b, 1);
+        b.pick_elsewhere(pick.clone());
+        go(&b, 0);
+    }
+    b.input(WindowInput::Submit(pick));
+    b.settle();
+    assert!(b.window.can_undo());
+    go(&b, 1);
+    b.sent.clear();
+    b.input(WindowInput::Undo);
+    b.sent.into_iter().map(|(change, _)| change).collect()
+}
+
+/// Whether the focus follows the mouse, and the size of the gap: after the first was changed, after
+/// a change of the gap that was saved and then failed to move the windows, and after one undo.
+pub fn undo_a_change_that_failed_once_saved(desk: Desk) -> [(bool, u32); 3] {
+    let running = desk.set_up();
+    let mut b = Bench::open(&running, SectionId::Layouts);
+    let see = |b: &Bench| {
+        let model = preferences_model(&b.app.borrow());
+        (
+            model.mouse.focus_follows_mouse,
+            model.general.window_margin_size,
+        )
+    };
+    b.input(WindowInput::Submit(
+        PreferencesChange::SetFocusFollowsMouse(true),
+    ));
+    b.settle();
+    let first = see(&b);
+    let fault = &running.shared.faults.fail_geometry_connection;
+    *fault.lock().unwrap() = true;
+    b.input(WindowInput::Submit(PreferencesChange::SetMargins(
+        uniform_margins(true, 47),
+    )));
+    *fault.lock().unwrap() = false;
+    assert!(b.sent.last().is_some_and(|(_, answer)| answer.is_err()));
+    let second = see(&b);
+    b.input(WindowInput::Undo);
+    [first, second, see(&b)]
+}
+
 pub fn undo_preserves_unread_edit(desk: Desk) {
     let running = desk.set_up();
     let mut b = Bench::open(&running, SectionId::Mouse);

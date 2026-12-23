@@ -9,6 +9,8 @@ use tessera_i18n::ids::*;
 
 struct Step {
     page: SectionId,
+    /// The area in use when the change was made.
+    area: u32,
     focus: Option<NodeId>,
     edits: Vec<Delta>,
     restored: bool,
@@ -16,6 +18,7 @@ struct Step {
 struct Pending {
     id: TimerId,
     page: SectionId,
+    area: u32,
     focus: Option<NodeId>,
     before: Vec<(Setting, C)>,
 }
@@ -62,6 +65,7 @@ impl WindowController {
             self.history.pending.push(Pending {
                 id,
                 page: self.shown(),
+                area: m.active_workspace,
                 focus: self.editing.clone(),
                 before,
             });
@@ -139,11 +143,13 @@ impl WindowController {
             self.advance(host);
             return;
         }
-        if !ok || edits.is_empty() {
+        // A change that failed after it was saved is a step too: the values say what it left.
+        if edits.is_empty() {
             return;
         }
         let mut step = Step {
             page: pending.page,
+            area: pending.area,
             focus: pending.focus,
             edits,
             restored: false,
@@ -151,6 +157,7 @@ impl WindowController {
         if self.history.join.is_some()
             && self.history.steps.last().is_some_and(|top| {
                 !top.restored
+                    && top.area == step.area
                     && top
                         .edits
                         .first()
@@ -171,9 +178,11 @@ impl WindowController {
         }
         self.history.join = None;
         if step.edits.is_empty() {
-            self.notices
-                .borrow_mut()
-                .say(Level::Info, TextRef::new(UI_FEEDBACK_RETRY_SAVED));
+            if ok {
+                self.notices
+                    .borrow_mut()
+                    .say(Level::Info, TextRef::new(UI_FEEDBACK_RETRY_SAVED));
+            }
             return;
         }
         let next = self.next_timer();
@@ -303,6 +312,13 @@ impl WindowController {
                 .edits
                 .iter()
                 .filter(|d| {
+                    // The layout and the main pane shown now are the ones of another area.
+                    if model.per_workspace_layouts
+                        && model.active_workspace != step.area
+                        && d.key.is_of_the_area_in_use()
+                    {
+                        return false;
+                    }
                     // The gap setter also writes the switch.
                     if let C::SetMargins(sent) = &d.after
                         && model.general.window_margins != (sent.top > 0)
@@ -346,9 +362,13 @@ impl WindowController {
             .say(Level::Info, TextRef::new(UI_SETTING_EMPTY));
     }
     pub(super) fn begin_restore(&mut self, host: &mut dyn WindowHost) {
+        let Some(area) = self.snapshot().map(|model| model.active_workspace) else {
+            return;
+        };
         self.history.join = None;
         let step = Step {
             page: self.shown(),
+            area,
             focus: None,
             edits: vec![],
             restored: true,
