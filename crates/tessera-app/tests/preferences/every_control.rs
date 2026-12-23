@@ -29,7 +29,6 @@ const WITHOUT_A_ROW: &[ControlId] = &[
     ControlId::RuleSmallWindows,
     ControlId::SessionOutput,
     ControlId::SessionScope,
-    ControlId::Tiling,
     ControlId::UiStyle,
     ControlId::UiStyleRelaunch,
 ];

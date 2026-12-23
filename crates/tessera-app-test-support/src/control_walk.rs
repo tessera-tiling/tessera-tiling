@@ -78,6 +78,24 @@ pub fn walk(desk: Desk) -> Walk {
             all.faults.extend(page.faults);
             all.settings.extend(page.settings);
         }
+        let running = desk.set_up();
+        let mut header = Bench::open(&running, SectionId::About);
+        let enabled = |b: &Bench| preferences_model(&b.app.borrow()).tiling_enabled;
+        let wanted = !enabled(&header);
+        let id = NodeId::root(tessera_ui::toolkit::id::Surface::Preferences)
+            .child("window")
+            .child("header")
+            .keyed("row", ControlId::Tiling.id());
+        header.edit(&(id.clone(), Edit::Toggle(wanted)));
+        header.settle();
+        all.settings.insert(ControlId::Tiling.id());
+        if enabled(&header) != wanted {
+            all.faults.insert((path(&id), Fault::Dead));
+        }
+        drop(header);
+        if enabled(&Bench::open(&running, SectionId::About)) != wanted {
+            all.faults.insert((path(&id), Fault::NotSaved));
+        }
         all
     })
 }
