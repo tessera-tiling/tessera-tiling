@@ -17,8 +17,16 @@ const SHARED_TEXT_KEYS: &[&str] = &[
     "ui-pro-heading",
     "ui-nav-label-pro",
     "ui-mcp-command",
-    // Joins the already localized last export and last import with a middle dot.
-    "ui-sync-last-exchange",
+    // System names and the printed names of Mac modifier keys.
+    "ui-sync-macos",
+    "ui-sync-windows",
+    "ui-sync-linux",
+    "ui-sync-control",
+    "ui-sync-option",
+    "ui-sync-shift",
+    "ui-sync-command",
+    // The number and the localized unit stay together.
+    "ui-sync-size",
     // Joins the already localized name of a computer and its value with a colon.
     "ui-sync-there",
     // Command syntax, the same in every language.

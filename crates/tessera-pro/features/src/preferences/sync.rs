@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The Sync page of the Preferences window: the folder the shared settings go through, this
-//! machine's label, the status of the last export and import, the machines seen and the keys
+//! machine's label, the machines seen and the keys
 //! that changed on two machines at once.
+
+mod lists;
+mod value;
 
 use crate::i18n::ids as pro_ids;
 use tessera_i18n::ids;
@@ -12,17 +15,15 @@ use tessera_ui::preferences::navigation::{
     ContributedSection, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
 };
 use tessera_ui::preferences::pages::notices::banner;
-use tessera_ui::preferences::pages::rows::{form_row, group_card};
+use tessera_ui::preferences::pages::rows::form_row;
 use tessera_ui::preferences::pages::shell;
 
 use super::sync_pane::{SyncComputer, SyncPaneModel};
 use tessera_core::sync::snapshot::FORMAT;
 use tessera_core::text::{is_hostile, sanitize_text};
-use tessera_ui::toolkit::component::{
-    HeadingLevel, Level, Live, Look, NodeKind, Symbol, TextArg, TextRef, TreeNode,
-};
+use tessera_ui::toolkit::component::{Level, Live, Look, NodeKind, TextArg, TextRef, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule};
+use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec};
 use tessera_ui::toolkit::names::{Measure, Spacing};
 
 /// The navigation row of the Sync section, in the Pro group.
@@ -30,7 +31,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
     slug: "sync",
     title_id: pro_ids::UI_TAB_SYNC,
-    header_description_id: pro_ids::UI_HEADER_DESC_SYNC,
+    header_description_id: pro_ids::UI_SYNC_DESCRIPTION,
     icon_name: "app.tesseratiling.Tessera-sync-symbolic",
     glyph: Some("⇅"),
     group: super::GROUP,
@@ -45,7 +46,9 @@ pub const SECTION: SectionId = SectionId::Contributed(ContributedSection::of(&DE
 /// The Sync rows the search reaches while sync is offered.
 const ANCHORS: &[SearchAnchor] = &[
     SearchAnchor::control("sync.folder", crate::i18n::ids::UI_SYNC_FOLDER, &[]).when_offered(),
-    SearchAnchor::control("sync.now", crate::i18n::ids::UI_SYNC_NOW, &[]).when_offered(),
+    SearchAnchor::control("sync.now", crate::i18n::ids::UI_SYNC_NOW, &[])
+        .when_offered()
+        .shown_when(|model| state(model).folder.is_some()),
     // The conflicts list is drawn only while there is a conflict.
     SearchAnchor::control("sync.conflicts", crate::i18n::ids::UI_SYNC_CONFLICTS, &[])
         .when_offered()
@@ -119,6 +122,10 @@ pub fn take_id(page: &NodeId, key: &str, remote: bool) -> NodeId {
         .child(if remote { "remote" } else { "local" })
 }
 
+pub(super) fn retry_id(page: &NodeId) -> NodeId {
+    page.keyed("banner", "missing").child("action")
+}
+
 /// The button that closes the notice about what came back.
 #[must_use]
 pub fn close_restored_id(page: &NodeId) -> NodeId {
@@ -157,27 +164,6 @@ fn minutes(value: u64) -> TextArg {
     TextArg::Count(i64::try_from(value).unwrap_or(i64::MAX))
 }
 
-fn hero(page: &NodeId) -> TreeNode {
-    let id = page.child("hero");
-    group(id.clone(), Spacing::Heading)
-        .with_child(
-            TreeNode::new(id.child("heading"), NodeKind::Info)
-                .with_text(TextRef::new(pro_ids::UI_SYNC_HEADING))
-                .with_symbol(Symbol::Section(SECTION))
-                .with_heading(HeadingLevel::Two),
-        )
-        .with_child(
-            note(
-                id.child("description"),
-                TextRef::new(pro_ids::UI_SYNC_DESCRIPTION),
-            )
-            .with_layout(LayoutSpec {
-                size: SizeRule::Fill,
-                ..LayoutSpec::description()
-            }),
-        )
-}
-
 fn folder(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
     let text = sync.folder.as_ref().map_or_else(
         || TextRef::new(pro_ids::UI_SYNC_FOLDER_UNSET),
@@ -192,9 +178,13 @@ fn folder(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
         } else {
             ids::UI_FOLDER_CHOOSER_TITLE
         }))
-        .with_anchor("sync.folder")
-        .with_prominent();
-    let disable = sync.enabled.then(|| {
+        .with_anchor("sync.folder");
+    let choose = if sync.folder.is_none() {
+        choose.with_prominent()
+    } else {
+        choose
+    };
+    let disable = (sync.enabled && sync.folder.is_some()).then(|| {
         TreeNode::new(disable_id(page), NodeKind::Button)
             .with_text(TextRef::new(pro_ids::UI_SYNC_DISABLE))
             .with_read_only()
@@ -211,24 +201,25 @@ fn folder(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
         })
         .with_children(std::iter::once(choose).chain(disable));
     let controls = TreeNode::new(row.child("controls"), NodeKind::Group).with_child(buttons);
-    // The prototype stacks this row (`.row.stack`): the path, then its buttons under it.
     let mut copy = vec![path];
+    if sync.unreachable {
+        copy.push(note(
+            row.child("copy").child("missing"),
+            TextRef::new(pro_ids::UI_SYNC_OUT_OF_REACH),
+        ));
+    }
     if sync.folder.is_none() {
         copy.push(note(
             row.child("copy").child("start"),
             TextRef::new(pro_ids::UI_SYNC_START),
         ));
     }
-    let stacked = form_row(row, copy, [controls]).with_layout(LayoutSpec {
-        axis: Axis::Vertical,
-        align: Align::Start,
-        gap: Some(Spacing::Stacked),
-        ..LayoutSpec::of(NodeKind::ListRow)
-    });
-    group_card(
+    let mut line = form_row(row, copy, [controls]);
+    line.layout.compact = Compact::Stack;
+    super::list_card(
         page.child("folder"),
-        Some(TextRef::new(crate::i18n::ids::UI_SYNC_FOLDER)),
-        vec![stacked],
+        Some(TextRef::new(pro_ids::UI_SYNC_FOLDER)),
+        vec![line],
     )
 }
 
@@ -237,14 +228,14 @@ pub(crate) fn shown_name(name: &str) -> String {
     sanitize_text(name, usize::MAX)
 }
 
-/// The value of a conflict, which can be the text of a file with its lines.
-pub(crate) fn shown_value(value: &serde_json::Value) -> String {
+/// The value of a conflict, which can be the text of a file with its lines, and whether a
+/// character was taken out of it. The line ending of Windows is no such character.
+pub(crate) fn shown_value(value: &serde_json::Value) -> (String, bool) {
     let text = value
         .as_str()
-        .map_or_else(|| value.to_string(), str::to_owned);
-    text.chars()
-        .filter(|c| matches!(c, '\n' | '\t') || !is_hostile(*c))
-        .collect()
+        .map_or_else(|| value.to_string(), |text| text.replace("\r\n", "\n"));
+    let hidden = |c: char| !matches!(c, '\n' | '\t') && is_hostile(c);
+    (text.replace(hidden, ""), text.contains(hidden))
 }
 
 pub(crate) fn computer_lines(
@@ -295,7 +286,7 @@ fn status(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
     let row = status_row(page);
     let copy = row.child("copy");
     let state = if sync.unreachable {
-        TextRef::new(pro_ids::UI_SYNC_UNREACHABLE)
+        TextRef::new(pro_ids::UI_SYNC_WAIT_FOLDER)
     } else if sync.machines.iter().any(|m| m.format > FORMAT) {
         TextRef::new(pro_ids::UI_SYNC_UPDATE_HERE)
     } else if sync.machines.iter().any(|m| m.format < FORMAT) {
@@ -303,22 +294,20 @@ fn status(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
     } else if !sync.waiting.is_empty() {
         TextRef::new(pro_ids::UI_SYNC_STATUS_WAITING_CLIENT).arg("machines", names(&sync.waiting))
     } else if !sync.conflicts.is_empty() {
-        TextRef::new(pro_ids::UI_SYNC_CONFLICTS)
+        TextRef::new(pro_ids::UI_SYNC_CHOICE)
     } else {
         TextRef::new(pro_ids::UI_SYNC_STATUS_IDLE)
     };
+    let state = TextRef::new(pro_ids::UI_SYNC_THIS).arg("status", TextArg::Text(state));
     let lines = sync
         .machine
         .as_ref()
         .map(|label| {
-            TreeNode::new(copy.child("machine"), NodeKind::Info).with_text(
-                TextRef::new(pro_ids::UI_SYNC_MACHINE_LABEL)
-                    .arg("label", TextArg::Data(label.clone())),
-            )
+            TreeNode::new(copy.child("machine"), NodeKind::Info)
+                .with_text(TextRef::verbatim(shown_name(label)))
         })
         .into_iter()
         .chain([note(copy.child("state"), state).with_live(Live::Polite)])
-        .chain(exchange(&copy, sync))
         .chain(sync.last_error.as_ref().map(|error| {
             note(copy.child("error"), TextRef::verbatim(shown_name(error)))
                 .with_level(Level::Failure)
@@ -326,7 +315,12 @@ fn status(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
         }));
     let now = TreeNode::new(now_id(page), NodeKind::Button)
         .with_text(TextRef::new(crate::i18n::ids::UI_SYNC_NOW))
-        .with_anchor("sync.now");
+        .with_anchor("sync.now")
+        .with_enabled(!sync.unreachable)
+        .with_disabled_reason(
+            sync.unreachable
+                .then(|| TextRef::new(pro_ids::UI_SYNC_WAIT_FOLDER)),
+        );
     let mut rows = vec![form_row(row, lines, [now])];
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -352,10 +346,14 @@ fn status(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
         let row = page.child("status").child("card").child("alone");
         rows.push(form_row(
             row.clone(),
-            [note(
-                row.child("copy").child("text"),
-                TextRef::new(pro_ids::UI_SYNC_ALONE),
-            )],
+            [
+                TreeNode::new(row.child("copy").child("title"), NodeKind::Info)
+                    .with_text(TextRef::new(pro_ids::UI_SYNC_ALONE_TITLE)),
+                note(
+                    row.child("copy").child("text"),
+                    TextRef::new(pro_ids::UI_SYNC_ALONE),
+                ),
+            ],
             [],
         ));
     }
@@ -366,25 +364,7 @@ fn status(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
     )
 }
 
-/// The last export and the last import, on one line when both are known.
-fn exchange(copy: &NodeId, sync: &SyncPaneModel) -> Option<TreeNode> {
-    let export = sync
-        .last_export_minutes
-        .map(|value| TextRef::new(pro_ids::UI_SYNC_LAST_EXPORT).arg("minutes", minutes(value)));
-    let import = sync
-        .last_import_minutes
-        .map(|value| TextRef::new(pro_ids::UI_SYNC_LAST_IMPORT).arg("minutes", minutes(value)));
-    let text = match (export, import) {
-        (Some(export), Some(import)) => TextRef::new(pro_ids::UI_SYNC_LAST_EXCHANGE)
-            .arg("export", TextArg::Text(export))
-            .arg("import", TextArg::Text(import)),
-        (Some(one), None) | (None, Some(one)) => one,
-        (None, None) => return None,
-    };
-    Some(note(copy.child("exchange"), text))
-}
-
-fn conflicts(page: &NodeId, sync: &SyncPaneModel) -> Option<TreeNode> {
+fn conflicts(page: &NodeId, sync: &SyncPaneModel, model: &PreferencesModel) -> Option<TreeNode> {
     if sync.conflicts.is_empty() {
         return None;
     }
@@ -394,38 +374,52 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel) -> Option<TreeNode> {
         .map(|conflict| {
             let key = &conflict.key;
             let row = conflict_row(page, key);
-            let name =
-                TreeNode::new(row.child("copy").child("key"), NodeKind::Info).with_text(match key
-                    .as_str()
-                {
-                    "window-margin-size" => TextRef::new(pro_ids::UI_SYNC_GAP),
-                    "layouts" => TextRef::new(pro_ids::UI_SYNC_LAYOUTS),
-                    _ => TextRef::verbatim(shown_name(key)),
-                });
-            let value = |v: &Option<serde_json::Value>| match v {
-                None => TextArg::Text(TextRef::new(pro_ids::CLI_SYNC_ABSENT)),
-                Some(v) => TextArg::Data(shown_value(v)),
+            let title = match key.as_str() {
+                "window-margin-size" => TextRef::new(pro_ids::UI_SYNC_GAP),
+                "layouts" => TextRef::new(pro_ids::UI_SYNC_CYCLE),
+                _ => TextRef::verbatim(shown_name(key)),
             };
-            let here = note(
-                row.child("copy").child("here"),
-                TextRef::new(pro_ids::UI_SYNC_HERE).arg("value", value(&conflict.local)),
-            );
-            let there = note(
-                row.child("copy").child("there"),
-                TextRef::new(pro_ids::UI_SYNC_THERE)
-                    .arg("label", TextArg::Data(conflict.label.clone()))
-                    .arg("value", value(&conflict.remote)),
-            );
+            let name = TreeNode::new(row.child("copy").child("key"), NodeKind::Info)
+                .with_text(title.clone());
+            let copy = row.child("copy");
+            let mut lines = vec![name];
+            for (side, below, text, value) in [
+                (
+                    "here",
+                    "here-removed",
+                    TextRef::new(pro_ids::UI_SYNC_HERE),
+                    &conflict.local,
+                ),
+                (
+                    "there",
+                    "there-removed",
+                    TextRef::new(pro_ids::UI_SYNC_THERE)
+                        .arg("label", TextArg::Data(shown_name(&conflict.label))),
+                    &conflict.remote,
+                ),
+            ] {
+                let (value, removed) = value::conflict_value(model, key, value.as_ref());
+                lines.push(note(copy.child(side), text.arg("value", value)));
+                if removed {
+                    lines.push(note(
+                        copy.child(below),
+                        TextRef::new(pro_ids::UI_SYNC_REMOVED),
+                    ));
+                }
+            }
             let take = |remote: bool, text| {
-                TreeNode::new(take_id(page, key, remote), NodeKind::Button).with_text(if remote {
-                    TextRef::new(text).arg("label", TextArg::Data(conflict.label.clone()))
+                let action = if remote {
+                    TextRef::new(text).arg("label", TextArg::Data(shown_name(&conflict.label)))
                 } else {
                     TextRef::new(text)
-                })
+                };
+                TreeNode::new(take_id(page, key, remote), NodeKind::Button)
+                    .with_accessible_name(TextRef::lines([action.clone(), title.clone()]))
+                    .with_text(action)
             };
             let mut line = form_row(
                 row.clone(),
-                [name, here, there],
+                lines,
                 [super::controls_line(
                     row.child("controls"),
                     [
@@ -439,80 +433,16 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel) -> Option<TreeNode> {
             line
         })
         .collect();
-    Some(
-        super::list_card(
-            page.child("conflicts"),
-            Some(TextRef::new(crate::i18n::ids::UI_SYNC_CONFLICTS)),
-            rows,
-        )
-        .with_anchor("sync.conflicts"),
+    let id = page.child("conflicts");
+    let hint = note(
+        id.child("hint"),
+        TextRef::new(pro_ids::UI_SYNC_CONFLICT_NOTICE),
     )
-}
-
-fn lists(page: &NodeId, model: &PreferencesModel) -> [TreeNode; 2] {
-    use pro_ids::*;
-    use tessera_ui::preferences::{ModifierNames, modifier_label};
-    let localizer = model.localizer();
-    let card = |id: &'static str, title, items: &[_]| {
-        let id = page.child(id);
-        let rows = items
-            .iter()
-            .enumerate()
-            .map(|(i, key)| {
-                let row = id.child("card").keyed("item", i.to_string());
-                let mut lines = vec![
-                    TreeNode::new(row.child("copy").child("label"), NodeKind::Info)
-                        .with_text(TextRef::new(*key)),
-                ];
-                if *key == UI_SYNC_SHORTCUTS
-                    && let Some(keys) = &model.shortcuts.modifier_groups[0]
-                {
-                    for (system, names) in [
-                        ("macOS", ModifierNames::Glyphs),
-                        ("Windows", ModifierNames::Win),
-                        ("Linux", ModifierNames::Super),
-                    ] {
-                        let labels = keys
-                            .iter()
-                            .map(|k| modifier_label(k, names, &localizer))
-                            .collect::<Vec<_>>()
-                            .join(" + ");
-                        lines.push(note(
-                            row.child("copy").child(system),
-                            TextRef::verbatim(format!("{system} · {labels}")),
-                        ));
-                    }
-                }
-                form_row(row, lines, [])
-            })
-            .collect();
-        group_card(id, Some(TextRef::new(title)), rows)
-    };
-    [
-        card(
-            "shared",
-            UI_SYNC_SHARED,
-            &[
-                UI_SYNC_LAYOUTS,
-                UI_SYNC_RULES,
-                UI_SYNC_GAP,
-                UI_SYNC_SHORTCUTS,
-                UI_SYNC_SESSIONS,
-            ],
-        ),
-        card(
-            "local",
-            UI_SYNC_LOCAL,
-            &[
-                UI_SYNC_MONITORS,
-                UI_SYNC_EDGES,
-                UI_SYNC_STYLE,
-                UI_SYNC_TILING,
-                UI_SYNC_PATHS,
-                UI_SYNC_PERMISSIONS,
-            ],
-        ),
-    ]
+    .with_level(Level::Warning)
+    .with_live(Live::Polite);
+    let mut group = super::list_card(id, Some(TextRef::new(pro_ids::UI_SYNC_CONFLICTS)), rows);
+    group.children.insert(0, hint);
+    Some(group.with_anchor("sync.conflicts"))
 }
 
 /// The shared page tree for every provider.
@@ -520,13 +450,17 @@ fn lists(page: &NodeId, model: &PreferencesModel) -> [TreeNode; 2] {
 pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let id = page_id(content);
     let sync = &state(model);
-    let band = (!sync.conflicts.is_empty()).then(|| {
-        note(
-            id.child("conflict-notice"),
-            TextRef::new(pro_ids::UI_SYNC_CONFLICT_NOTICE),
+    let missing = sync.unreachable.then(|| {
+        banner(
+            &id,
+            "missing",
+            Level::Failure,
+            [
+                TextRef::new(pro_ids::UI_SYNC_UNREACHABLE),
+                TextRef::new(pro_ids::UI_SYNC_MISSING_DETAIL),
+            ],
+            Some(TextRef::new(pro_ids::UI_SYNC_RETRY)),
         )
-        .with_level(Level::Warning)
-        .with_live(Live::Polite)
     });
     let restored = (!sync.restored.is_empty()).then(|| {
         let lines = std::iter::once(TextRef::new(pro_ids::UI_SYNC_RESTORED)).chain(
@@ -546,13 +480,33 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
         ..LayoutSpec::of(NodeKind::Note)
     });
     let page = group(id.clone(), Spacing::Section)
-        .with_child(hero(&id))
+        .with_children(missing)
         .with_children(restored)
-        .with_children(band)
-        .with_children(conflicts(&id, sync))
+        .with_children(
+            sync.last_error
+                .as_ref()
+                .filter(|_| sync.folder.is_none())
+                .map(|error| {
+                    note(id.child("error"), TextRef::verbatim(shown_name(error)))
+                        .with_level(Level::Failure)
+                        .with_live(Live::Polite)
+                }),
+        )
+        .with_children(conflicts(&id, sync, model))
         .with_child(folder(&id, sync))
-        .with_child(status(&id, sync))
-        .with_children(lists(&id, model))
+        .with_children(sync.folder.is_some().then(|| status(&id, sync)))
+        .with_child(lists::lists(&id, model))
         .with_child(privacy);
-    shell::headed(page, SECTION, model, None)
+    let mut page = shell::headed(page, SECTION, model, None);
+    // Keep the short navigation label and give the page its full heading.
+    let title = shell::page_head_id(&id).child("title");
+    if let Some(node) = page
+        .children
+        .iter_mut()
+        .flat_map(|head| &mut head.children)
+        .find(|n| n.id == title)
+    {
+        node.text = Some(TextRef::new(pro_ids::UI_SYNC_HEADING));
+    }
+    page
 }
