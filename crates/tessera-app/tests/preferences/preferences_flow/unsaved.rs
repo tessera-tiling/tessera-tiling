@@ -2,10 +2,13 @@
 //! What the settings window says after a save that failed is true for each change it can send: a
 //! setting is in force and reaches the file later, an edit of a list of rules went back.
 
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use serde_json::{Value, json};
-use tessera_app::wiring::Input;
+use tessera_app::message_ids;
+use tessera_app::wiring::{Input, preferences_on_change};
 use tessera_app_test_support::assert_eq;
 use tessera_core::layout::LayoutId;
 use tessera_core::overflow::OverflowPolicy;
@@ -15,9 +18,9 @@ use tessera_settings::{
     WindowDecorations,
 };
 use tessera_ui::preferences::{RuleCondition, RuleEffect, RuleFields, RuleSource};
-use tessera_ui::{ArrangementChoice, Margins, PreferencesChange as C};
+use tessera_ui::{ArrangementChoice, Margins, Notifier, PreferencesChange as C};
 
-use super::common::{Fixture, apply_change, assignment_row, block_saves, fixture};
+use super::common::{Fixture, Recorder, apply_change, assignment_row, block_saves, fixture};
 
 const CONFIG: &str = "layouts: [tall, wide]\naccent-follow: false\nmcp-allowed-tools: [removed_tool]\nfloating:\n  - id: one\n    window-titles: [\"a\"]\n  - two\nworkspace-assignments:\n  - id: mail\n    workspace: 1\n  - id: chat\n    workspace: 0\n";
 
@@ -270,5 +273,30 @@ fn each_edit_of_a_list_whose_save_failed_goes_back_and_says_so() {
         let error = apply_change(&mut fx.session, change.clone()).unwrap_err();
         assert!(error.is_config_save(), "{change:?}: {error}");
         assert_eq!(fx.session.config(), &before, "{change:?}");
+    }
+}
+
+/// The main pane still waits for its normal save when the save of the rule fails.
+#[test]
+fn the_notice_of_a_rule_whose_save_failed_does_not_say_that_it_applies() {
+    for change in list_edits(&fixture(CONFIG)) {
+        let mut fx = fixture(CONFIG);
+        apply_change(&mut fx.session, C::SetMainPaneCount(2)).unwrap();
+        block_saves(&fx.config);
+        let told = Rc::new(Recorder::default());
+        let on_change = preferences_on_change(
+            Rc::new(RefCell::new(fx.session)),
+            Rc::default(),
+            Rc::new(RefCell::new(Notifier::with_strategies(
+                NotificationStyle::Hud,
+                told.clone(),
+                told.clone(),
+            ))),
+            Rc::new(Cell::new("en")),
+            tessera_i18n::LocaleEnv::default(),
+        );
+        on_change(change.clone()).unwrap_err();
+        let notice = tessera_i18n::Localizer::with_locale("en").text(message_ids::CONFIG_SAVE);
+        assert_eq!(*told.0.borrow(), [notice], "{change:?}");
     }
 }

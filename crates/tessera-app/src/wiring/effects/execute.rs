@@ -409,12 +409,17 @@ impl App {
     /// applied: the rest of its effects, the retile among them, still run.
     pub(in crate::wiring) fn report_failed_save(&mut self, saved: Result<(), AppError>) {
         if let Err(error) = saved {
-            self.report_write_failure(&error);
+            self.report_write_failure(&error, true);
         }
     }
 
-    /// Keep the system reason in diagnostics, and notify once until a save succeeds.
-    pub(in crate::wiring) fn report_write_failure(&mut self, error: &AppError) -> String {
+    /// Keep the system reason in diagnostics, and notify once until a save succeeds. `kept` says
+    /// that the change is in force; an older change can wait for its save while a new one goes back.
+    pub(in crate::wiring) fn report_write_failure(
+        &mut self,
+        error: &AppError,
+        kept: bool,
+    ) -> String {
         report(&self.localizer, error);
         let detail = if error.message_id() == message_ids::CONFIG_SAVE {
             error.detail().unwrap_or_default().to_owned()
@@ -428,8 +433,8 @@ impl App {
             .is_none()
         {
             let notice = match self.store.save_due() {
-                Some(_) => message_ids::CONFIG_SAVE_OPEN,
-                None => message_ids::CONFIG_SAVE,
+                Some(_) if kept => message_ids::CONFIG_SAVE_OPEN,
+                _ => message_ids::CONFIG_SAVE,
             };
             self.push_feedback(self.localizer.text(notice));
         }

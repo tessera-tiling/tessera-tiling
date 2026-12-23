@@ -307,7 +307,7 @@ fn a_reload_drops_no_change_of_the_window_whose_save_failed() {
         let change = tessera_ui::PreferencesChange::SetWindowMaxCount(count);
         let error = session.handle(Input::Preferences(change)).result;
         let error = error.expect_err("no save works");
-        session.report_write_failure(&error);
+        session.report_write_failure(&error, true);
         assert_eq!(session.store.config.window_max_count, count);
         assert_eq!(session.state.policy.window_max_count, count as usize);
         let notices = session.handle(Input::Tick).feedback;

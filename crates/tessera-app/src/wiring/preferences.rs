@@ -37,7 +37,7 @@ pub(super) fn apply_change(
         (Err(error), Some(unsaved)) => {
             // The answer is another failure, so the notice tells this one.
             if !error.is_config_save() {
-                session.report_write_failure(&unsaved);
+                session.report_write_failure(&unsaved, true);
             }
             Err(error)
         }

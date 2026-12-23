@@ -95,6 +95,7 @@ fn change_failure(
     localizer: &Localizer,
     error: &AppError,
     shortcut: bool,
+    kept: bool,
 ) -> ChangeFailure {
     if let Some(notice) = error.permission_notice(localizer) {
         return ChangeFailure::NeedsPermission(notice);
@@ -107,7 +108,7 @@ fn change_failure(
         };
         return ChangeFailure::Rejected(reason.unwrap_or_else(|| error.render(localizer)));
     }
-    let detail = session.borrow_mut().report_write_failure(error);
+    let detail = session.borrow_mut().report_write_failure(error, kept);
     ChangeFailure::NotSaved {
         message: localizer.text(message_ids::CHANGE_NOT_SAVED),
         detail,
@@ -147,7 +148,7 @@ pub fn preferences_on_change(
                     if !error.is_config_save() {
                         report(&localizer, &error);
                     }
-                    let failure = change_failure(&session, &switched, &error, false);
+                    let failure = change_failure(&session, &switched, &error, false, true);
                     show_feedback(
                         &notifier.borrow(),
                         &switched,
@@ -164,6 +165,7 @@ pub fn preferences_on_change(
                 | PreferencesChange::SetCommandShortcut { .. }
                 | PreferencesChange::SetModifierGroup { .. }
         );
+        let kept = change.not_saved_toast_id() == tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED_TOAST;
         let Handled { result, feedback } = active_session.handle(Input::Preferences(change));
         drop(active_session);
 
@@ -179,7 +181,7 @@ pub fn preferences_on_change(
                 if !error.is_config_save() {
                     report(&localizer, &error);
                 }
-                let failure = change_failure(&session, &localizer, &error, shortcut);
+                let failure = change_failure(&session, &localizer, &error, shortcut, kept);
                 let mut messages = feedback;
                 messages.append(&mut session.borrow_mut().feedback);
                 // A change whose save failed is in force too.
