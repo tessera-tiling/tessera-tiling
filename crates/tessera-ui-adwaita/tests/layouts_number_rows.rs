@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 #![cfg(target_os = "linux")]
 //! On every swept Layouts page (each width, light and dark), the sizes are number fields: the
 //! centered width, the minimum column width and the resize step show a box with no slider.

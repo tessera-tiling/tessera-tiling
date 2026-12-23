@@ -19,8 +19,8 @@ extend-exclude = [
   # The translated message catalogs: every language but English.
   "crates/tessera-i18n/i18n/*/",
   "!crates/tessera-i18n/i18n/en/",
-  "pro/**/i18n/*/",
-  "!pro/**/i18n/en/",
+  "crates/tessera-pro/**/i18n/*/",
+  "!crates/tessera-pro/**/i18n/en/",
   # AppStream metainfo contains localized descriptions (fr, de, es, it).
   "crates/tessera-app/data/app.tesseratiling.Tessera.metainfo.xml",
   # Out-of-tree Linux builder output (mirror of /target/); fingerprints and
