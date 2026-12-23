@@ -152,3 +152,22 @@ fn without_the_record_a_small_tile_floats_after_a_relaunch() {
     settle(&mut fx.session);
     assert_eq!(floating(&fx), [3, 4, 5]);
 }
+
+#[test]
+fn a_small_tile_that_never_moves_stays_tiled_after_relaunch() {
+    let mut fx = desk();
+    let _clock = fx.manual_clock();
+    focus(&mut fx, 4);
+    let old = frames(&fx);
+    assert!(old[3].width() < 500 && old[3].height() < 500);
+    let tile = WindowId::new(4);
+    fx.shared.apply_delay.lock().unwrap().insert(tile, std::time::Duration::from_secs(5));
+    fx.handle(Input::Command(Command::SwapMain)).unwrap();
+    fx.handle(Input::Command(Command::Relaunch)).unwrap();
+    assert_eq!(frames(&fx)[3], old[3]);
+    assert!(fx.shared.late_frames.lock().unwrap().iter().any(|&(_, id, target)| id == tile && target == old[0]));
+    fx.session = reopen(&fx.config, &fx.shared);
+    settle(&mut fx.session);
+    assert_eq!(floating(&fx), [5]);
+    assert_eq!(fx.session.state().window(tile).unwrap().model.initial.unwrap().frame, rect(40, 10, 600, 600));
+}
