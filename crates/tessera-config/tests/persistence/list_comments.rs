@@ -290,7 +290,11 @@ window-max-count: 8
 ";
 
 fn undo_after(edit: impl FnOnce(&str) -> String) -> String {
-    let temp = TempConfig::with(BEFORE_UNDO);
+    undo_from(BEFORE_UNDO, edit)
+}
+
+fn undo_from(before: &str, edit: impl FnOnce(&str) -> String) -> String {
+    let temp = TempConfig::with(before);
     let (mut config, _) = temp.load();
     let removed = config.remove_floating_rule(1).unwrap();
     let gone = save_config(&temp.path, &config).unwrap();
@@ -301,7 +305,7 @@ fn undo_after(edit: impl FnOnce(&str) -> String) -> String {
     }
     let (mut config, _) = temp.load();
     config.restore_floating_rule(removed);
-    let request = SaveRequest::new(Some(&current), &|_| Ok(())).floating_source(Some(BEFORE_UNDO));
+    let request = SaveRequest::new(Some(&current), &|_| Ok(())).floating_source(Some(before));
     save_with(&temp.path, &config, &request).unwrap();
     assert_eq!(temp.load().0.floating, config.floating);
     fs::read_to_string(&temp.path).unwrap()
@@ -329,4 +333,12 @@ fn rule_undo_restores_comments_after_an_edit_outside_the_list() {
         back,
         BEFORE_UNDO.replace("window-max-count: 8", "window-max-count: 9")
     );
+}
+
+#[test]
+fn rule_undo_keeps_a_new_comment_on_a_one_line_list() {
+    let before = "floating: [org.example.Clock, org.example.Mail] # small\n";
+    let back = undo_from(before, |text| text.replace("# small", "# always visible"));
+    assert_eq!(back.matches("# always visible").count(), 1, "{back}");
+    assert!(!back.contains("# small"), "{back}");
 }
