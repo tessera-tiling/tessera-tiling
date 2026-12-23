@@ -207,10 +207,7 @@ pub fn push_button(mtm: MainThreadMarker, title: &str, run: impl Fn() + 'static)
 /// `control` with the SF Symbol `name` before its title, a few points apart (the symbol's own
 /// image hugs the title; leaves about 8 pt).
 pub fn symbol_before_title(control: &NSButton, name: &str) {
-    let symbol = NSImage::imageWithSystemSymbolName_accessibilityDescription(
-        &NSString::from_str(name),
-        None,
-    );
+    let symbol = crate::peers::system_symbol(name);
     control.setImage(symbol.map(|symbol| gapped(&symbol)).as_deref());
     control.setImagePosition(NSCellImagePosition::ImageLeft);
 }

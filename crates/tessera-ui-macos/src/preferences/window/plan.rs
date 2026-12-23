@@ -22,14 +22,14 @@ use tessera_ui::toolkit::id::{NodeId, Surface};
 #[cfg(target_os = "macos")]
 use tessera_ui::view_model::{PreferencesDraft, PreferencesPage};
 
-/// The SF Symbol the table gives a glyph the core names for a nav row, or the registered icon
+/// The image name the table gives a glyph the core names for a nav row, or the registered icon
 /// bundle gives a contributed section; `None` for any other.
 pub(crate) fn nav_symbol(symbol: Symbol) -> Option<&'static str> {
     Some(match symbol {
         Symbol::Section(section @ SectionId::Contributed(_)) => {
             return tessera_ui::extension::registered_icons()
                 .icon(section.icon_name())
-                .map(|icon| icon.sf_symbol);
+                .map(|icon| icon.sf_symbol.unwrap_or(icon.name));
         }
         Symbol::Section(SectionId::Application) => "sun.max",
         Symbol::Section(SectionId::Spacing) => "viewfinder",
