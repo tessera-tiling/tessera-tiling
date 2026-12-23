@@ -296,6 +296,7 @@ fn subscription(state: &State) -> Subscription<Message> {
         time::every(TICK).map(|_| Message::Tick),
         window::open_events().map(Message::Opened),
         window::close_events().map(Message::Closed),
+        window::resize_events().map(|(id, size)| Message::Resized(id, size)),
         window::events().filter_map(|(id, event)| match event {
             window::Event::Unfocused => Some(Message::Blur(id)),
             window::Event::Moved(origin) => Some(Message::Moved(id, origin)),
