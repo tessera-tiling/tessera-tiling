@@ -378,22 +378,12 @@ impl App {
         profile: &tessera_core::model::TopologyProfile,
     ) -> tessera_core::TilingScope {
         use tessera_core::TilingScope;
-        let Some(key) = &profile.scoped_output else {
-            return TilingScope::AllOutputs;
-        };
-        let name = key.as_str();
-        if let Some(output) = self.output_of_key(name) {
-            return TilingScope::Output(output);
-        }
-        let mut matches = self
-            .translator
-            .output_keys()
-            .iter()
-            .filter(|(_, key)| key.names.iter().any(|alias| alias == name));
-        match (matches.next(), matches.next()) {
-            (Some((&output, _)), None) => TilingScope::Output(output),
-            _ => TilingScope::AllOutputs,
-        }
+        profile
+            .scoped_output
+            .as_ref()
+            .and_then(|output| self.monitor_key(output.as_str()))
+            .and_then(|key| self.output_of_key(key))
+            .map_or(TilingScope::AllOutputs, TilingScope::Output)
     }
 
     pub(super) fn apply_topology(

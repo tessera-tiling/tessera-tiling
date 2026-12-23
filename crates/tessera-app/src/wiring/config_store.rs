@@ -242,20 +242,6 @@ impl ConfigStore {
             |overlay| self.config.without_profile(&overlay, &self.beneath()),
         )
     }
-    /// Saves the gap of the monitor set beneath a profile that supplies its own.
-    pub(super) fn restore_monitor_gap(&mut self, gap: u32) {
-        if self
-            .overlay()
-            .is_some_and(|overlay| overlay.window_margin_size.is_some())
-        {
-            let mut base = self.profile_base();
-            base.window_margin_size = gap;
-            self.unsaved_base = Some(base);
-        } else {
-            self.config.window_margin_size = gap;
-        }
-    }
-
     /// The layout that the active profile still gives to each monitor, by its key: the user has
     /// chosen no other one since the last switch.
     pub(super) fn profile_layouts(&self) -> Vec<(String, LayoutId)> {
