@@ -116,6 +116,25 @@ pub fn register() -> Vec<std::sync::Arc<dyn SectionContribution>> {
         &mut commands,
     );
     assert_eq!(controller.shown(), SYNC.id);
+    controller.handle(WindowInput::SectionPicked(AGENTS.id), &mut commands);
+    assert_eq!(controller.shown(), AGENTS.id);
+    let shell = tessera_ui::preferences::pages::shell::shell_with(
+        |section| section.offered(&model.borrow()),
+        controller.shown(),
+        None,
+        &Default::default(),
+    );
+    crate::conformance::assert_only_selected(
+        AGENTS.id,
+        shell
+            .nodes()
+            .filter(|node| node.kind == NodeKind::NavItem)
+            .filter_map(|node| {
+                let section = nav::section_of(&node.id)?;
+                Some((section, matches!(node.state, NodeState::Checked(true))))
+            }),
+    );
+    controller.handle(WindowInput::SectionPicked(SYNC.id), &mut commands);
     // A missing folder can withdraw the page while its feature remains granted.
     commands.clear();
     model.borrow_mut().pages.remove(SYNC.slug);

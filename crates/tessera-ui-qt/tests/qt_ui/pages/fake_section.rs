@@ -162,6 +162,26 @@ crate::support::qt_tests! {
         }
     }
 
+    fn only_the_agents_row_is_selected() {
+        use tessera_ui_test_support::conformance::assert_only_selected;
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+        if !in_the_child("only_the_agents_row_is_selected") {
+            return;
+        }
+        let open = OpenWindow::builder().sections(register()).edit(|model| {
+            update(model, true);
+        }).open();
+        let app = open.app();
+        let pages = app.sections();
+        let agents = *pages.iter().find(|id| id.id() == "agents").expect("agents");
+        open.show(agents);
+        support::settle();
+        assert_only_selected(agents, pages.iter().enumerate().map(|(index, id)| {
+            let selected = open.root.accessible_selected(&format!("section-{index}")).expect("sidebar item");
+            (*id, selected)
+        }));
+    }
+
     fn a_contributed_page_draws_its_entry_and_buttons_under_a_head_in_its_words() {
         if !in_the_child("a_contributed_page_draws_its_entry_and_buttons_under_a_head_in_its_words") {
             return;
