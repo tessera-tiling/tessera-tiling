@@ -207,6 +207,7 @@ fn poll_context(
         relaunch_flag: Rc::new(std::cell::Cell::new(false)),
         terminal_backend_error: Rc::new(RefCell::new(None)),
         active_locale: Rc::new(std::cell::Cell::new("en")),
+        locale_env: tessera_i18n::LocaleEnv::default,
         signals: SignalSource::install().expect("signal source"),
         notifier: DaemonNotifier::with_notify(|_| Ok(())),
         readiness: Rc::new(poller::ReadinessGate::new()),
@@ -690,6 +691,30 @@ fn a_tick_switches_to_the_language_a_reload_inside_the_session_read() {
         ["de"],
         "the same language rebuilds nothing"
     );
+}
+
+#[test]
+fn a_tick_prefers_tessera_lang_over_the_reloaded_language() {
+    let (dir, session) = session_with_config("language: en\n");
+    let session = Rc::new(RefCell::new(session));
+    let runtime = ManualLoop::default();
+    poller::install(poller::PollContext {
+        locale_env: || tessera_i18n::LocaleEnv::new(Some("pt-BR"), &[]),
+        ..poll_context(
+            ApplicationHandle::from_runtime(runtime.clone()),
+            Rc::clone(&session),
+            Rc::new(RefCell::new(silent_notifier())),
+        )
+    });
+
+    std::fs::write(
+        dir.path().join("tessera.yml"),
+        "layouts: [tall]\nlanguage: de\n",
+    )
+    .unwrap();
+    session.borrow_mut().reload_config().expect("the reload");
+    assert!(runtime.tick());
+    assert_eq!(session.borrow().localizer().locale(), "pt-BR");
 }
 
 #[test]
