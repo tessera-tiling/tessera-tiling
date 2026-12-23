@@ -58,6 +58,35 @@ fn closed_handlers(dialog: &gtk4::Widget) -> u32 {
     }
 }
 
+/// An `AdwDialog` presents over an `AdwWindow`, as the Preferences window is.
+fn window_with_anchor() -> (gtk4::Window, gtk4::Label) {
+    let window: gtk4::Window = glib::Object::with_type(
+        glib::Type::from_name("AdwWindow").expect("AdwWindow is registered"),
+    )
+    .downcast()
+    .expect("an AdwWindow is a window");
+    let anchor = gtk4::Label::new(Some("anchor"));
+    window.set_property("content", &anchor);
+    window.present();
+    settle();
+    (window, anchor)
+}
+
+/// The node declares the size of the dialog, as the core's dialog nodes do.
+fn form_node() -> TreeNode {
+    TreeNode::new(
+        NodeId::root(Surface::Preferences)
+            .child("window")
+            .child("dialog"),
+        NodeKind::Dialog,
+    )
+    .with_layout(LayoutSpec {
+        size: SizeRule::Metric(Measure::FormDialogWidth),
+        min_height: Some(Measure::FormDialogMinHeight),
+        ..LayoutSpec::of(NodeKind::Dialog)
+    })
+}
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_dialog_presented_again_closes_once_with_one_handler() {
@@ -66,32 +95,12 @@ fn a_dialog_presented_again_closes_once_with_one_handler() {
     }
     crate::support::synced(|| {
         let _look = adwaita_look();
-        // An `AdwDialog` presents over an `AdwWindow`, as the Preferences window is.
-        let window: gtk4::Window = glib::Object::with_type(
-            glib::Type::from_name("AdwWindow").expect("AdwWindow is registered"),
-        )
-        .downcast()
-        .expect("an AdwWindow is a window");
-        let anchor = gtk4::Label::new(Some("anchor"));
-        window.set_property("content", &anchor);
-        window.present();
-        settle();
+        let (window, anchor) = window_with_anchor();
         let content = gtk4::Label::new(Some("form"));
         let adw = tessera_ui_linux_test_support::adwaita::widget_suite_look()
             .expect("libadwaita look is available")
             .adw();
-        // The node declares the size of the dialog, as the core's dialog nodes do.
-        let node = TreeNode::new(
-            NodeId::root(Surface::Preferences)
-                .child("window")
-                .child("dialog"),
-            NodeKind::Dialog,
-        )
-        .with_layout(LayoutSpec {
-            size: SizeRule::Metric(Measure::FormDialogWidth),
-            min_height: Some(Measure::FormDialogMinHeight),
-            ..LayoutSpec::of(NodeKind::Dialog)
-        });
+        let node = form_node();
         let handle = AdwDialogHandle::new(
             &adw,
             &node,
@@ -128,6 +137,55 @@ fn a_dialog_presented_again_closes_once_with_one_handler() {
             1,
             "one `closed` handler on the dialog"
         );
+    });
+}
+
+/// A form and an alert opened again have the keyboard as they had the first time: Escape reaches
+/// them. Nothing here moves the focus into the dialog, as the page does for a question.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn escape_reaches_every_dialog_that_is_opened_again() {
+    if !require_adwaita_display("escape_reaches_every_dialog_that_is_opened_again") {
+        return;
+    }
+    crate::support::synced(|| {
+        let _look = adwaita_look();
+        let adw = tessera_ui_linux_test_support::adwaita::widget_suite_look()
+            .expect("libadwaita look is available")
+            .adw();
+        for label in ["form", "alert"] {
+            let (window, anchor) = window_with_anchor();
+            let content = gtk4::Button::with_label(label);
+            let handle = if label == "form" {
+                AdwDialogHandle::new(&adw, &form_node(), "Rule", label, content.upcast_ref())
+                    .expect("a centred dialog is realizable")
+            } else {
+                AdwDialogHandle::alert(&adw, "Reset", label, content.upcast_ref())
+            };
+            let weak = Rc::downgrade(&handle);
+            handle.on_escape(Rc::new(move || {
+                if let Some(handle) = weak.upgrade() {
+                    handle.close_now();
+                }
+            }));
+            for turn in ["first", "second", "third"] {
+                handle.present(anchor.upcast_ref());
+                assert!(
+                    wait_until(|| content.is_mapped()),
+                    "{label}: the {turn} dialog is on screen"
+                );
+                support::pump_for(Duration::from_millis(800));
+                press_keys(&window, &["Escape"]);
+                assert!(
+                    wait_until(|| !handle.is_open()),
+                    "{label}: Escape closes the {turn} dialog"
+                );
+                // The closed dialog leaves the window once it has faded out.
+                support::pump_for(Duration::from_millis(800));
+            }
+            window.destroy();
+            settle();
+        }
     });
 }
 
@@ -185,16 +243,7 @@ impl Session {
             .open(request)
             .expect("nothing else is open");
 
-        // An `AdwDialog` presents over an `AdwWindow`, as the Preferences window is.
-        let window: gtk4::Window = glib::Object::with_type(
-            glib::Type::from_name("AdwWindow").expect("AdwWindow is registered"),
-        )
-        .downcast()
-        .expect("an AdwWindow is a window");
-        let anchor = gtk4::Label::new(Some("anchor"));
-        window.set_property("content", &anchor);
-        window.present();
-        settle();
+        let (window, anchor) = window_with_anchor();
 
         let (root, kind, default, node) = {
             let state = state.borrow();
