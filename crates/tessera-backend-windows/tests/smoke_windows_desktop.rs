@@ -1156,3 +1156,53 @@ fn a_live_display_change_reaches_the_output_frames() {
         "the output frame follows the display"
     );
 }
+
+#[path = "../../windows_live.rs"]
+mod windows_live;
+
+#[test]
+#[ignore = "requires an interactive Windows desktop with banners enabled"]
+fn a_new_fixture_waits_for_the_test_banner() {
+    assert!(
+        !windows_live::banner_visible(),
+        "need a clear desktop before posting"
+    );
+    // Keep this sender registered until the test closes its stdin. Its unique
+    // id lets us remove just this test's history and registration on exit.
+    let mut sender = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", r#"
+$ErrorActionPreference = 'Stop'
+$null = [Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]
+$null = [Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime]
+$id = 'Tessera.Live.' + [guid]::NewGuid().ToString('N')
+$key = "HKCU:\Software\Classes\AppUserModelId\$id"
+$null = New-Item $key
+try {
+    $null = New-ItemProperty $key -Name DisplayName -Value 'Tessera test'
+    $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $xml.LoadXml('<toast><visual><binding template="ToastGeneric"><text>Foreground test</text></binding></visual></toast>')
+    $manager = [Windows.UI.Notifications.ToastNotificationManager]
+    $manager::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($xml))
+    $null = [Console]::ReadLine()
+    $manager::History.Clear($id)
+} finally { Remove-Item $key }
+"#])
+        .stdin(Stdio::piped())
+        .spawn().expect("start the test sender");
+    let start = Instant::now();
+    while !windows_live::banner_visible() {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "test banner never appeared"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let _session = live();
+    let _window = Fixture::open("tessera-after-banner", (100, 100, 400, 300));
+    let opened_during_banner = windows_live::banner_visible();
+    assert!(sender.wait().expect("clean up the test sender").success());
+    assert!(
+        !opened_during_banner,
+        "fixture opened during a notification"
+    );
+}
