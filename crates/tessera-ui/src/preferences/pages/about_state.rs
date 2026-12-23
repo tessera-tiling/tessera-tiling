@@ -329,6 +329,13 @@ impl PreferencesPage for AboutPageState {
                             status: status.clone(),
                         })]
                     }
+                    Action::NewVersionNotes => (self.snapshot)()
+                        .general
+                        .updates
+                        .url()
+                        .map(|url| PageEffect::Open(crate::OpenTarget::Url(url)))
+                        .into_iter()
+                        .collect(),
                     Action::OpenShortcuts => vec![PageEffect::ShowShortcutConflicts],
                     Action::Copy => {
                         self.copying = Some(Action::Copy);

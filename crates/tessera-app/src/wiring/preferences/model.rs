@@ -123,6 +123,7 @@ fn preferences_model_with(
     let state = session.state();
     let mut model = PreferencesModel::from_config(config, session.localizer());
     super::overrides::mark(&session.store, &mut model, environment.forced().is_some());
+    session.updates.project(&mut model.general.updates);
     // `TESSERA_UI` outranks the stored `ui-style`. Names match the way the
     // provider resolution matches them. A forced name this build has no look
     // for reads as `auto`, which is what the row shows for a look it cannot

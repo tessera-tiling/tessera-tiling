@@ -80,6 +80,24 @@ pub(super) fn build(
     // The card of the identity stands a banner gap over what follows it, a little closer than the
     // groups stand to one another.
     parts[1].layout.lead = Some(Spacing::Banner);
+    if let Some(version) = &model.general.updates.available {
+        use crate::preferences::updates::version_text;
+        use tessera_i18n::ids;
+        parts[0].layout.lead = Some(Spacing::Banner);
+        parts.insert(
+            0,
+            super::notices::banner(
+                &id,
+                "new-version",
+                Level::Success,
+                [
+                    version_text(ids::UI_NEW_VERSION_AVAILABLE, version),
+                    version_text(ids::UI_NEW_VERSION_CARD, env!("CARGO_PKG_VERSION")),
+                ],
+                Some(TextRef::new(ids::UI_BUTTON_NEW_VERSION_NOTES)),
+            ),
+        );
+    }
     let page = TreeNode::new(id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
             gap: Some(Spacing::Section),

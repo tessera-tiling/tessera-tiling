@@ -462,6 +462,10 @@ impl PreferencesModel {
             centered_max_width_percent: prefs.centered_max_width_percent,
             adaptive_column_min_width_mm: prefs.adaptive_column_min_width_mm,
             hud: HudOptions::from(prefs),
+            updates: super::Updates {
+                enabled: prefs.notify_new_version,
+                ..Default::default()
+            },
         };
 
         let layouts = LayoutsPaneModel {

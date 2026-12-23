@@ -85,6 +85,7 @@ pub const HUD_IDS: &[&str] = &[
     "hud-scratchpad-assigned",
     "hud-zoom-on",
     "hud-zoom-off",
+    "hud-new-version",
     "hud-layout-suggestion",
     "hud-profile-switched",
     "hud-profile-default",

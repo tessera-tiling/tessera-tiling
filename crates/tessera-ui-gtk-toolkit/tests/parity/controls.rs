@@ -34,6 +34,18 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         SectionId::Application,
+        "application.notify-new-version",
+        "application.notify-new-version",
+        Kind::Switch,
+    ),
+    control(
+        SectionId::Application,
+        "application.check-new-version",
+        "application.check-new-version",
+        Kind::Button,
+    ),
+    control(
+        SectionId::Application,
         "application.notification-style",
         "application.notification-style",
         Kind::List,

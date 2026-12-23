@@ -199,3 +199,23 @@ fn the_lines_of_the_tree_read_as_what_the_notice_draws() {
         assert_eq!(shown["hud/hud"], notice.text, "{locale}");
     }
 }
+
+#[test]
+fn new_version_notice_offers_only_the_advertised_release() {
+    let localizer = Localizer::with_locale("en");
+    let notice = HudNotice::new(
+        HudMessage::NewVersion {
+            version: "2.0.0-alpha.10",
+            running: "2.0.0-alpha.7",
+        },
+        &localizer,
+    );
+    let (button, None) = notice.actions.expect("release notes button") else {
+        panic!("unexpected second action");
+    };
+    assert_eq!(button.label.resolve(&localizer), "See what is new");
+    assert_eq!(
+        button.action,
+        crate::tray::TrayAction::NewVersionNotes("2.0.0-alpha.10".into())
+    );
+}

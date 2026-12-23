@@ -15,6 +15,7 @@ use tessera_ui::{Margins, PreferencesChange};
 #[test]
 fn a_failed_save_is_localized_and_keeps_the_model_for_every_persisted_control() {
     let changes = [
+        PreferencesChange::SetNotifyNewVersion(true),
         PreferencesChange::SetMouseFollowsFocus(false),
         PreferencesChange::SetFocusFollowsMouse(true),
         PreferencesChange::SetMouseSwapsWindows(true),

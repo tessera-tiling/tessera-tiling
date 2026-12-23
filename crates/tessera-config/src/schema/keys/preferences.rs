@@ -66,6 +66,13 @@ pub(super) const PREFERENCES: &[ConfigKey] = &[
         doc: "Percentage step for keyboard window resize operations in 1..=100.",
     },
     ConfigKey {
+        key: "notify-new-version",
+        kind: KeyKind::Preference,
+        value: ValueType::Bool,
+        default: Some("false"),
+        doc: "Check the public release list once a day and announce newer versions on this machine.",
+    },
+    ConfigKey {
         key: "mouse-follows-focus",
         kind: KeyKind::Preference,
         value: ValueType::Bool,

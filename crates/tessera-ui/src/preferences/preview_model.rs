@@ -128,6 +128,12 @@ pub fn unavailable_for_desktop(
         );
     }
     if facts.in_flatpak_sandbox {
+        for id in [ControlId::CheckNewVersion, ControlId::NotifyNewVersion] {
+            rows.insert(
+                id.id().to_owned(),
+                tessera_i18n::ids::UI_UNAVAILABLE_NEW_VERSION_FLATPAK.text(localizer),
+            );
+        }
         rows.insert(
             ControlId::Autostart.id().to_owned(),
             tessera_i18n::ids::UI_UNAVAILABLE_AUTOSTART_FLATPAK.text(localizer),

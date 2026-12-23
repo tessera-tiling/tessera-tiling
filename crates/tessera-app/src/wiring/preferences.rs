@@ -165,6 +165,8 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetEnablesWindowCountHud(_)
         | C::SetDebugLayoutInfo(_)
         | C::SetHudDuration(_)
+        | C::SetNotifyNewVersion(_)
+        | C::CheckNewVersion
         | C::TestNotification
         | C::OpenNotificationSettings => Area::Appearance,
         C::SetAutostart(_) | C::OpenAutostartSettings => Area::Autostart,

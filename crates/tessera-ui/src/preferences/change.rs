@@ -201,6 +201,8 @@ pub enum PreferencesChange {
     OpenConfigFolder,
     /// Shows one test notice through the notification channel in use.
     TestNotification,
+    CheckNewVersion,
+    SetNotifyNewVersion(bool),
     /// Puts the arrangement back as it was before the last change an agent made through MCP.
     UndoLastAgentAction,
     /// Opens the system's notification settings, where the user allows or
@@ -342,6 +344,7 @@ impl PreferencesChange {
             Self::OpenCustomLayoutsFolder
             | Self::OpenConfigFolder
             | Self::TestNotification
+            | Self::CheckNewVersion
             | Self::UndoLastAgentAction
             | Self::OpenNotificationSettings
             | Self::OpenAutostartSettings
@@ -412,6 +415,7 @@ impl PreferencesChange {
             | Self::SetFloatingIsBlacklist(_)
             | Self::SetLayoutCycle(_)
             | Self::SetNotificationStyle(_)
+            | Self::SetNotifyNewVersion(_)
             | Self::SetOverflowPolicy(_)
             | Self::SetOverflowHudWarning(_)
             | Self::SetWindowSessionsLaunch(_)
@@ -492,6 +496,7 @@ mod tests {
     fn every_preferences_change_declares_whether_it_writes() {
         let commands = [
             PreferencesChange::TestNotification,
+            PreferencesChange::CheckNewVersion,
             PreferencesChange::UndoLastAgentAction,
             PreferencesChange::OpenCustomLayoutsFolder,
             PreferencesChange::OpenConfigFolder,

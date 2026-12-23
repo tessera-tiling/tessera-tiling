@@ -170,6 +170,11 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
                 "changes the login autostart through the platform provider, never the configuration; preferences_flow covers it",
             ),
         ),
+        toggle(K::NotifyNewVersion.id(), C::SetNotifyNewVersion),
+        row(
+            K::CheckNewVersion.id(),
+            RowAction::Launches(C::CheckNewVersion),
+        ),
         toggle(K::IgnoreMenuBar.id(), C::SetIgnoreMenuBar),
         toggle(K::LayoutHud.id(), C::SetEnablesLayoutHud),
         toggle(K::LayoutHudSpace.id(), C::SetEnablesLayoutHudOnSpaceChange),
