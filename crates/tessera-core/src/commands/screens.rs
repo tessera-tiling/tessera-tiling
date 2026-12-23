@@ -170,6 +170,17 @@ pub(super) fn focus_window_on_output(
                 .find(|w| w.output() == output && state.is_window_visible(w))
                 .map(crate::observed::Window::id)
         });
+    // A refused direction must preserve a minimized monitor selection.
+    // With no selection, an empty desktop still needs an initial focus choice.
+    if target.is_none()
+        && state.selected_minimized_output().is_some()
+        && !state
+            .windows
+            .values()
+            .any(|window| window.output() == output)
+    {
+        return Ok(vec![Effect::FocusOutput { output }]);
+    }
     state.request_focus(target)?;
     state.focus_choice = Some(output);
     Ok(vec![
