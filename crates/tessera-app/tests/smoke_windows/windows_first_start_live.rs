@@ -2,6 +2,7 @@
 #[test]
 #[ignore = "private desktop with two test windows"]
 fn first_start_keeps_both_frames_until_answered() {
+    tessera_app_test_support::test_env::require_disposable_login();
     let config = std::env::var("XDG_CONFIG_HOME")
         .unwrap_or_default()
         .replace('/', "\\")

@@ -374,6 +374,7 @@ fn adopt_session() -> Session {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn install_enable_tile_and_remove_the_extension_on_a_real_gnome_shell() {
+    tessera_app_test_support::test_env::require_disposable_login();
     if !test_env::require_profile("gnome_extension_live", &["gnome-wayland"]) {
         return;
     }

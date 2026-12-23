@@ -39,6 +39,7 @@ fn status_text(config: &Path) -> String {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn preferences_open_without_the_extension_and_the_daemon_waits() {
+    tessera_app_test_support::test_env::require_disposable_login();
     if !test_env::require_profile("gnome_preferences_degraded_live", &["gnome-wayland"]) {
         return;
     }

@@ -52,6 +52,7 @@ impl Drop for Restore {
 #[test]
 #[ignore = "requires the KWin VM"]
 fn kwin_script_install_live() {
+    tessera_app_test_support::test_env::require_disposable_login();
     if !common::test_env::require_profile("kwin_script_install_live", &["kwin-wayland"]) {
         return;
     }

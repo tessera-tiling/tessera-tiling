@@ -39,6 +39,7 @@ fn capture(dir: &Path, step: &str, session: &mut Session) -> Vec<u8> {
 #[test]
 #[ignore = "requires the observer on an isolated desktop and a test window"]
 fn shortcuts_panel_live() {
+    tessera_app_test_support::test_env::require_disposable_login();
     let root = std::path::PathBuf::from(
         std::env::var_os("TESSERA_GUIDE_RUN").expect("disposable run directory"),
     );
@@ -55,7 +56,7 @@ fn shortcuts_panel_live() {
     let start = || {
         Session(
             command()
-                .arg("--autostart")
+                .args(["--autostart", "--tiling-enabled"])
                 .spawn()
                 .expect("test controller"),
         )
