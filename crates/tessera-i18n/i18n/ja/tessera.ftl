@@ -196,6 +196,7 @@ error-app-already-running = このセッションでは Tessera がすでに実�
 error-app-service-not-running = このセッションでは Tessera が実行されていないため、再読み込みする対象がありません
 error-app-not-running = このセッションでは Tessera が実行されていません。起動してからもう一度お試しください
 error-app-starting = Tessera はまだ起動中のため、コマンドを実行できませんでした。数秒後にもう一度お試しください
+error-app-awaiting-desktop = Tessera はまだデスクトップに接続されていないため、ウィンドウを配置できません。接続は自動的に行われます。異常終了の後は 30 秒ほどかかることがあります。接続されない場合は、`tessera --debug-info` を実行して理由を確認してください
 ui-app-reopen-forwarded = Tessera はすでに実行中です。実行中のインスタンスで設定を開きます
 error-app-usage = コマンドライン引数が無効です
 error-app-platform-unsupported = このプラットフォームは要求された機能をサポートしていません

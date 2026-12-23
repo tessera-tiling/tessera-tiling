@@ -196,6 +196,7 @@ error-app-already-running = Tessera est déjà en cours d’exécution dans cett
 error-app-service-not-running = Tessera n’est pas en cours d’exécution dans cette session, il n’y a donc rien à recharger
 error-app-not-running = Tessera n’est pas en cours d’exécution dans cette session. Démarrez-le et réessayez
 error-app-starting = Tessera est encore en cours de démarrage et n’a pas pu exécuter la commande. Réessayez dans quelques secondes
+error-app-awaiting-desktop = Tessera n’est pas encore connecté au bureau et ne peut donc pas organiser les fenêtres. Il se connecte tout seul ; après un plantage, cela peut prendre une demi-minute. Sinon, exécutez `tessera --debug-info` pour en voir la raison
 ui-app-reopen-forwarded = Tessera est déjà en cours d’exécution ; ouverture des Préférences dans l’instance active
 error-app-usage = les arguments de la ligne de commande sont invalides
 error-app-platform-unsupported = cette plateforme ne prend pas en charge la fonctionnalité demandée

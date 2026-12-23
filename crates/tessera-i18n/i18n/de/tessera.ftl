@@ -196,6 +196,7 @@ error-app-already-running = Tessera läuft bereits in dieser Sitzung
 error-app-service-not-running = Tessera läuft in dieser Sitzung nicht, daher gibt es nichts neu zu laden
 error-app-not-running = Tessera läuft in dieser Sitzung nicht. Starten Sie es und versuchen Sie es erneut
 error-app-starting = Tessera startet noch und konnte den Befehl nicht ausführen. Versuchen Sie es in einigen Sekunden erneut
+error-app-awaiting-desktop = Tessera ist noch nicht mit dem Desktop verbunden und kann daher keine Fenster anordnen. Die Verbindung kommt von selbst zustande; nach einem Absturz kann das eine halbe Minute dauern. Falls nicht, zeigt `tessera --debug-info` den Grund
 ui-app-reopen-forwarded = Tessera läuft bereits. Die Einstellungen werden in der laufenden Instanz geöffnet
 error-app-usage = die Befehlszeilenargumente sind ungültig
 error-app-platform-unsupported = diese Plattform unterstützt die angeforderte Funktion nicht
