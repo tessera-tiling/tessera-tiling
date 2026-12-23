@@ -9,7 +9,11 @@ impl Drop for Client {
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn spawn(dir: &std::path::Path, title: &str, fullscreen: bool) -> Client {
+pub(super) fn spawn(
+    dir: &std::path::Path,
+    title: &str,
+    fullscreen: bool,
+) -> std::io::Result<Client> {
     let script = dir.join(format!("{title}.py"));
     std::fs::write(
         &script,
@@ -30,26 +34,27 @@ app = Gtk.Application(application_id="app.tesseratiling.WindowProbe",
 app.connect("activate", activate)
 app.run([])
 "#,
-    )
-    .expect("client script");
-    Client(
-        Command::new("python3")
-            .arg(&script)
-            .arg(title)
-            .arg(if fullscreen { "full" } else { "normal" })
-            // The GL renderer may never map a window on a VM's virtual GPU.
-            .env("GSK_RENDERER", "cairo")
-            .stdout(Stdio::null())
-            .stderr(Stdio::from(
-                std::fs::File::create(dir.join("client.stderr.log")).expect("stderr log"),
-            ))
-            .spawn()
-            .expect("UNRUN: python3 with GObject introspection"),
-    )
+    )?;
+    Command::new("python3")
+        .arg(&script)
+        .arg(title)
+        .arg(if fullscreen { "full" } else { "normal" })
+        // The GL renderer may never map a window on a VM's virtual GPU.
+        .env("GSK_RENDERER", "cairo")
+        .stdout(Stdio::null())
+        .stderr(Stdio::from(std::fs::File::create(
+            dir.join("client.stderr.log"),
+        )?))
+        .spawn()
+        .map(Client)
 }
 
 #[cfg(windows)]
-pub(super) fn spawn(_dir: &std::path::Path, title: &str, fullscreen: bool) -> Client {
+pub(super) fn spawn(
+    _dir: &std::path::Path,
+    title: &str,
+    fullscreen: bool,
+) -> std::io::Result<Client> {
     let style = if fullscreen {
         "$f.FormBorderStyle = 'None'; $f.WindowState = 'Maximized'"
     } else {
@@ -60,11 +65,9 @@ pub(super) fn spawn(_dir: &std::path::Path, title: &str, fullscreen: bool) -> Cl
          $f.Text = '{title}'; {style}; \
          [System.Windows.Forms.Application]::Run($f)"
     );
-    Client(
-        Command::new("powershell.exe")
-            .args(["-NoProfile", "-Command", &script])
-            .stdout(Stdio::null())
-            .spawn()
-            .expect("UNRUN: powershell.exe"),
-    )
+    Command::new("powershell.exe")
+        .args(["-NoProfile", "-Command", &script])
+        .stdout(Stdio::null())
+        .spawn()
+        .map(Client)
 }

@@ -3,32 +3,27 @@
 
 use std::time::{Duration, Instant};
 use tessera_app::wiring::{App, Input};
+use tessera_backend_test_support::{assert_eq, live_session};
 
-#[cfg(target_os = "macos")]
-const CONSENT: &str = "TESSERA_PRIVATE_DESKTOP";
-#[cfg(not(target_os = "macos"))]
-const CONSENT: &str = "TESSERA_DISPOSABLE_DESKTOP";
+const TEST: &str = "broken_configuration_live";
 
-fn require_desktop(value: Option<&str>) -> Result<(), String> {
-    if value == Some("1") {
-        Ok(())
-    } else {
-        Err(format!(
-            "UNRUN: requires {CONSENT}=1 on an isolated desktop"
-        ))
+#[test]
+#[ignore = "disposable desktop with two test windows, Smoke identity on macOS"]
+fn broken_configuration_live() {
+    live_session::needs_disposable_desktop(TEST);
+    // Drop the clients before unrun exits the process.
+    if let Err((need, reason)) = check_recovery() {
+        live_session::unrun(TEST, need, &reason);
     }
 }
 
-#[test]
-#[ignore = "private desktop with two test windows, Smoke identity on macOS"]
-fn broken_configuration_live() {
-    require_desktop(std::env::var(CONSENT).ok().as_deref())
-        .unwrap_or_else(|reason| panic!("{reason}"));
+fn check_recovery() -> Result<(), (&'static str, String)> {
     tessera_app_test_support::test_env::admit_live_peer();
     tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
-        .expect("UNRUN: desktop integrations");
+        .map_err(|error| ("desktop integrations", error.to_string()))?;
     tessera_app::platform::wait_for_integrations();
-    let registry = tessera_app::platform::backend_registry().expect("UNRUN: session backend");
+    let registry = tessera_app::platform::backend_registry()
+        .map_err(|error| ("session backend", error.to_string()))?;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
     let bad = b"layouts: [tall]\nwindow-max-count: ]";
@@ -36,15 +31,17 @@ fn broken_configuration_live() {
     let titles = ["left", "right"].map(|side| format!("paused-{}-{side}", std::process::id()));
     #[cfg(any(target_os = "linux", windows))]
     let _clients = titles
-        .each_ref()
-        .map(|title| super::live_client::spawn(dir.path(), title, false));
+        .iter()
+        .map(|title| super::live_client::spawn(dir.path(), title, false))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| ("window client", error.to_string()))?;
     #[cfg(target_os = "macos")]
     let mut clients = tessera_backend_test_support::own_windows::OwnWindows::default();
     #[cfg(target_os = "macos")]
     clients.open(&titles.each_ref().map(String::as_str));
 
-    let (mut app, _) =
-        App::load_with_registry(path.clone(), "en", &registry).expect("UNRUN: live session");
+    let (mut app, _) = App::load_with_registry(path.clone(), "en", &registry)
+        .map_err(|error| ("live session", error.to_string()))?;
     let frames = |app: &App| {
         titles.each_ref().map(|title| {
             app.state().windows.iter().find_map(|(id, window)| {
@@ -59,11 +56,15 @@ fn broken_configuration_live() {
         if let [Some(_), Some(_)] = pair {
             break pair;
         }
-        assert!(
-            Instant::now() < deadline,
-            "UNRUN: both test windows must be visible"
-        );
-        app.handle(Input::Tick).result.unwrap();
+        if Instant::now() >= deadline {
+            return Err((
+                "two visible test windows",
+                "timed out waiting for frames".into(),
+            ));
+        }
+        app.handle(Input::Tick)
+            .result
+            .map_err(|error| ("session backend", error.to_string()))?;
         std::thread::park_timeout(Duration::from_millis(100));
     };
     app.handle(Input::Start).result.expect("paused first pass");
@@ -92,17 +93,9 @@ fn broken_configuration_live() {
             && first.intersection(second).is_none()
         {
             app.handle(Input::Shutdown).result.unwrap();
-            return;
+            return Ok(());
         }
         std::thread::park_timeout(Duration::from_millis(50));
     }
     panic!("no observed arrangement within five seconds");
-}
-
-#[test]
-fn refuses_an_unconfirmed_desktop_before_startup() {
-    for flag in [None, Some(""), Some("0"), Some("true")] {
-        assert!(require_desktop(flag).unwrap_err().starts_with("UNRUN"));
-    }
-    assert!(require_desktop(Some("1")).is_ok());
 }

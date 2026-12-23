@@ -114,7 +114,7 @@ LINUX = {"gnome": "gtk", "xfce": "gtk", "kde": "qt"}
 
 
 def require_machine(machine, env):
-    flag = "TESSERA_PRIVATE_DESKTOP" if machine == "macos" else "TESSERA_DISPOSABLE_DESKTOP"
+    flag = "TESSERA_DISPOSABLE_DESKTOP"
     if env.get(flag) != "1":
         raise SystemExit(f"UNRUN: {machine} needs {flag}=1")
     if machine in LINUX:
