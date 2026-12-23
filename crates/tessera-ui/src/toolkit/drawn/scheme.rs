@@ -125,7 +125,8 @@ pub struct SidebarSelectionValues {
     pub bar_reference_row: u32,
     /// Corner radius of the fill and the bar, in logical pixels.
     pub radius: u32,
-    /// The role the fill is made of: laid over the row's background at [`Self::fill_alpha`].
+    /// The role the fill is made of: laid over the row's background at
+    /// [`Self::fill_alpha_light`] or [`Self::fill_alpha_dark`].
     pub fill: Color,
     /// How much of `fill` shows over the background in the light scheme, out of 255.
     pub fill_alpha_light: u8,

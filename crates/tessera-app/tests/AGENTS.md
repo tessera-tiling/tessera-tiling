@@ -13,7 +13,7 @@ Integration tests of `tessera-app`, in three tiers. Display-free wiring tests li
 | `gnome.rs, kde_and_x11.rs, macos.rs, windows_and_platform.rs` | Platform session targets: each includes the files of the directory of the same name. |
 | `gnome_drag_retile_live.rs, gnome_signal_trace_live.rs, kwin_drag_retile_live.rs, wayland_maximized_live.rs, xfwm4_drag_retile_live.rs, windows_drag_retile_live.rs` | Single-file live targets that drive the real `tessera` binary in a matching private session (Linux or Windows `cfg`). |
 | `smoke_macos_live_move.rs` | Live macOS test with `harness = false` and `test = false` in `Cargo.toml`; `cargo test` skips it. Run it with `--test smoke_macos_live_move` in a logged-in session through the Accessibility smoke bundle (root `AGENTS.md`). It opens its own windows and tiles only those. |
-| `smoke_macos_live_main_pane.rs` | Live macOS test with `harness = false` and `test = false`: a Preferences main-pane change retiles its three windows once and survives a restart. Run it with `--test smoke_macos_live_main_pane` through `packages/macos/smoke-test-runner.sh`. It opens its own windows and tiles only those. |
+| `smoke_macos_live_main_pane.rs` | Live macOS test with `harness = false` and `test = false`: a Preferences main-pane change retiles its three windows once and survives a restart. Run it with `--test smoke_macos_live_main_pane` through `.github/workflows/packages/macos/smoke-test-runner.sh`. It opens its own windows and tiles only those. |
 
 ## Subdirectories
 | Directory | Purpose |
