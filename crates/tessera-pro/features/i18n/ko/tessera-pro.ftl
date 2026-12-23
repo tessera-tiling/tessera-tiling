@@ -39,6 +39,7 @@ ui-mcp-command-copied = 명령을 복사했습니다.
 ui-button-mcp-copy = 복사
 ui-mcp-activity-title = 활동 및 실행 취소
 ui-mcp-activity-undo-title = 마지막 에이전트 변경 되돌리기
+ui-mcp-undo-nothing = 실행 취소할 에이전트 작업이 없습니다.
 ui-mcp-undo-snapshots = { $count }개의 복원 가능한 스냅샷
 ui-mcp-badge-read = 읽기
 ui-mcp-badge-mutation = 변경

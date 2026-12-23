@@ -26,6 +26,7 @@ use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::driver::{Follow, PageEffect, PreferencesPage};
 use tessera_ui::preferences::{McpListenerState, McpToolRow, PreferencesChange, PreferencesModel};
 use tessera_ui::toolkit::component::{NodeKind, NodeState, TextArg, TextRef, Tree};
+use tessera_ui::toolkit::factory::described_text;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::Compact;
 use tessera_ui::toolkit::names::Spacing;
@@ -667,4 +668,48 @@ fn the_format_tabs_are_named_without_a_drawn_label() {
     assert_eq!(tabs.text, None);
     assert_eq!(tabs.heading, None);
     assert!(tabs.accessible_name.is_some());
+}
+
+/// "Undo last agent action" is off only while there is nothing to undo, and says so in a line of
+/// its row and once to a reader. What agents may do now does not matter.
+#[test]
+fn the_undo_button_says_why_it_is_off() {
+    registered();
+    for locale in shipped_locales() {
+        let localizer = Localizer::with_locale(locale);
+        let nothing = pro_ids::UI_MCP_UNDO_NOTHING.text(&localizer);
+        for (enabled, mode, actions, reason) in [
+            (true, McpMode::Control, 0, Some(nothing)),
+            (true, McpMode::Control, 1, None),
+            (true, McpMode::ReadOnly, 1, None),
+            (false, McpMode::Control, 1, None),
+        ] {
+            let mut model = model(locale, mode, &["list_windows"]);
+            model.general.mcp_enabled = enabled;
+            model.general.mcp_undo_count = actions;
+            let page = state_of(model);
+            let undo = agents::undo_id(&content());
+            let button = page.tree().get(&undo).expect("the undo button");
+            assert_eq!(button.enabled, reason.is_none(), "{locale}");
+            assert_eq!(
+                described_text(page.tree(), button, &localizer),
+                reason,
+                "{locale}: what a reader hears"
+            );
+            let line = agents::page_id(&content())
+                .keyed("group", "ui-mcp-activity-title")
+                .child("card")
+                .keyed("row", "undo")
+                .child("copy")
+                .child("reason");
+            assert_eq!(
+                page.tree()
+                    .get(&line)
+                    .and_then(|line| line.text.as_ref())
+                    .map(|text| text.resolve(&localizer)),
+                reason,
+                "{locale}: the line of the row"
+            );
+        }
+    }
 }
