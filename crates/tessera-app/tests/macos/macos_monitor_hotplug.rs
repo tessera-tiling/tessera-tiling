@@ -166,7 +166,7 @@ fn a_monitor_plugged_or_unplugged_changes_what_the_areas_page_offers_without_a_r
 }
 
 /// A portrait display's layout suggestion names it by its display name in the Preferences rows
-/// and the HUD hint, and keeps its display UUID as the key Apply and Dismiss act on.
+/// and the HUD hint. Without EDID numbers its display UUID is the key Apply and Dismiss act on.
 #[test]
 fn a_layout_suggestion_names_the_display_and_keys_it_by_its_uuid() {
     let client = MockAxClient::observable();
@@ -180,7 +180,7 @@ fn a_layout_suggestion_names_the_display_and_keys_it_by_its_uuid() {
     let rows = preferences_model(&session).layout_suggestions;
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0].name, "LG HDR 4K");
-    assert_eq!(rows[0].output, "37D8832A-2D66-02CA-B9F7-8F30A301B230");
+    assert_eq!(rows[0].output, "port-37d8832a-2d66-02ca-b9f7-8f30a301b230");
     assert!(
         rows[0].layout.is_some(),
         "a portrait display has a suggestion"
@@ -195,7 +195,9 @@ fn a_layout_suggestion_names_the_display_and_keys_it_by_its_uuid() {
         "{hints:?}"
     );
     assert!(
-        hints.iter().all(|hint| !hint.contains("37D8832A")),
+        hints
+            .iter()
+            .all(|hint| !hint.to_lowercase().contains("37d8832a")),
         "{hints:?}"
     );
 }
