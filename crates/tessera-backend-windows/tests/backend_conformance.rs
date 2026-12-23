@@ -264,7 +264,7 @@ impl ConformanceHarness for WindowsHarness {
     }
 
     fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
-        let monitors = (0..)
+        let monitors = (0_i32..)
             .zip(connected)
             .map(|(at, native)| MonitorInfoRecord {
                 edid: native.edid.clone().map(tessera_backend::Redacted),
