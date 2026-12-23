@@ -4,7 +4,6 @@
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Instant;
 
 use serde_json::{Value, json};
@@ -12,7 +11,7 @@ use tessera_app::control::ControlJob;
 use tessera_app::control::PendingOps;
 use tessera_app::wiring::{App, StartupEnv, SystemClock};
 use tessera_app_test_support::assert_eq;
-use tessera_app_test_support::harness::{Factory, Shared, snapshot};
+use tessera_app_test_support::harness::Factory;
 use tessera_app_test_support::launcher::FakeLauncher;
 use tessera_backend::BackendRegistry;
 use tessera_control::{CONFIRM_DEADLINE, Request, Response};
@@ -29,12 +28,7 @@ use tokio::sync::oneshot;
 fn session(dir: &Path, sessions_dir: Option<PathBuf>, launcher: Rc<FakeLauncher>) -> App {
     let config = dir.join("tessera.yml");
     std::fs::write(&config, "layouts:\n  - tall\n").unwrap();
-    let mut inventory = snapshot();
-    inventory.windows.clear();
-    inventory.active_window = None;
-    let shared = Shared::default();
-    *shared.inventory.lock().unwrap() = Some(inventory);
-    let registry = BackendRegistry::new().register(Box::leak(Box::new(Factory(Arc::new(shared)))));
+    let registry = BackendRegistry::new().register(Factory::without_windows());
     App::load_with_registry_and_env(
         config,
         "en",
