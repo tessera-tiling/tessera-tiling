@@ -602,6 +602,48 @@ fn a_retry_that_fails_again_covers_no_other_side() {
 }
 
 #[test]
+fn escape_drops_the_last_side_and_not_the_one_before_it() {
+    let (mut page, _session) = sides_page();
+    set(&mut page, ControlId::PaddingTop, 30);
+    set(&mut page, ControlId::PaddingLeft, 12);
+
+    page.on_escape().expect("the page builds");
+    assert_eq!(distances(&page), [30, 5, 5, 5]);
+    page.on_escape().expect("the page builds");
+    assert_eq!(distances(&page), [5; 4]);
+}
+
+#[test]
+fn a_profile_between_two_unsaved_sides_shows_through() {
+    let (mut page, session) = sides_page();
+    set(&mut page, ControlId::PaddingLeft, 30);
+    file_gets(&mut page, &session, [10, 5, 5, 5]);
+    set(&mut page, ControlId::PaddingRight, 7);
+    assert_eq!(distances(&page), [10, 7, 5, 30]);
+
+    file_gets(&mut page, &session, [5; 4]);
+    assert_eq!(distances(&page), [5, 7, 5, 30]);
+    file_gets(&mut page, &session, [5, 5, 9, 5]);
+    assert_eq!(distances(&page), [5, 7, 9, 30]);
+}
+
+#[test]
+fn escape_on_a_size_and_its_switch_shows_the_file() {
+    let (mut page, session) = sides_page();
+    session.saved.borrow_mut().general.window_margins = false;
+    page.session_changed().expect("the page builds");
+    let (margins, _) = control(&page, ControlId::OuterMargins, NodeKind::Switch);
+    let _ = page.on_event(&margins, Edit::Toggle(true));
+    set(&mut page, ControlId::TilingGap, 8);
+
+    page.on_escape().expect("the page builds");
+    page.on_escape().expect("the page builds");
+
+    let switch = &page.tree().get(&margins).expect("the switch").state;
+    assert_eq!(*switch, NodeState::Checked(false));
+}
+
+#[test]
 fn escape_on_a_side_given_twice_shows_the_file_and_not_the_first_value() {
     let (mut page, _session) = sides_page();
     set(&mut page, ControlId::PaddingTop, 30);
@@ -657,6 +699,23 @@ fn an_unsaved_side_ends_with_the_change_that_saves_it() {
 
     file_gets(&mut page, &session, [5, 7, 5, 6]);
     assert_eq!(distances(&page), [5, 7, 5, 6]);
+}
+
+#[test]
+fn a_saved_side_ends_the_one_distance_given_before_it() {
+    let (mut page, session) = sides_page();
+    set(&mut page, ControlId::PaddingTop, 3);
+    let _ = page.on_event(&sides_switch(), Edit::Toggle(false));
+    let _ = page.on_event(&sides_switch(), Edit::Toggle(true));
+    assert_eq!(distances(&page), [3; 4]);
+
+    for side in &SIDES[..3] {
+        set(&mut page, *side, 5);
+    }
+    *session.answer.borrow_mut() = Ok(());
+    set(&mut page, SIDES[3], 5);
+
+    assert_eq!(distances(&page), [5; 4]);
 }
 
 /// What the page Spacing must show, by the plainest rule: the file, and over it the value of each
@@ -727,12 +786,18 @@ impl Expected {
     fn answered(&mut self, given: (NodeId, PreferencesChange, Own), answer: Answer) {
         let (node, change, own) = given;
         let at = self.unsaved.iter().position(|(id, _, _)| *id == node);
-        if matches!(own, Own::AllSides(_)) && answer != Answer::Refused {
+        // A side that is saved takes the others with it, as the page showed them.
+        let settles = match own {
+            Own::AllSides(_) => answer != Answer::Refused,
+            Own::Side(..) => answer == Answer::Saved,
+            Own::Margins(_) | Own::Size(_) => false,
+        };
+        if settles {
             let older = at.unwrap_or(self.unsaved.len());
             let mut place = 0;
             self.unsaved.retain(|(_, _, own)| {
                 place += 1;
-                place > older || !matches!(own, Own::Side(..))
+                place > older || !matches!(own, Own::Side(..) | Own::AllSides(_))
             });
         }
         match answer {
@@ -840,12 +905,14 @@ fn walk(seed: u64) {
             }
             _ => {
                 let mut file = expected.file.clone();
-                match pick(6) {
+                match pick(7) {
                     0 => file.general.window_margins ^= true,
                     1 => file.general.window_margin_size = value,
+                    // A profile sets several of them at once.
+                    2 => file.general.screen_padding = padding([value, 5, value, 5]),
                     at => {
                         let mut sides = state_of(&file).2;
-                        sides[at - 2] = value;
+                        sides[at - 3] = value;
                         file.general.screen_padding = padding(sides);
                     }
                 }
