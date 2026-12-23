@@ -5,6 +5,29 @@
 mod tests {
     use super::*;
     #[test]
+    fn agents_keep_only_fifty_known_calls() {
+        let log = AgentLog::default();
+        let peer = log.connection();
+        peer.join("A", "");
+        for _ in 0..51 {
+            peer.record(peer.number(), "list_windows", "rejected");
+        }
+        let view = log.snapshot();
+        assert_eq!(view.actions.len(), 50);
+        let Action {
+            number,
+            agent,
+            permission,
+            result,
+            at: _,
+        } = &view.actions[0];
+        assert_eq!(
+            (*number, agent.as_str(), *permission, *result),
+            (51, "A", "list_windows", ActionResult::Refused)
+        );
+        assert_eq!(view.actions[49].number, 2);
+    }
+    #[test]
     fn agents_reconnect_and_share_a_name() {
         let log = AgentLog::default();
         let a = log.connection();
@@ -34,6 +57,7 @@ use tessera_core::mcp::activity::{Agent, AgentActivity};
 
 #[derive(Default)]
 struct State {
+    next: u64,
     view: AgentActivity,
     // Active sockets are bounded by the listener, including peers outside the four rows.
     active: std::collections::HashMap<String, usize>,
@@ -136,5 +160,35 @@ impl Drop for Connection {
                 }
             });
         }
+    }
+}
+
+use tessera_core::mcp::activity::{Action, ActionResult};
+impl Connection {
+    pub(crate) fn number(&self) -> u64 {
+        let mut s = self.log.lock();
+        s.next += 1;
+        s.next
+    }
+    pub(crate) fn record(&self, number: u64, permission: &'static str, outcome: &str) {
+        let result = match outcome {
+            "ok" | "confirmed" => ActionResult::Done,
+            "no_change" => ActionResult::NoChange,
+            "unconfirmed" => ActionResult::Unconfirmed,
+            _ => ActionResult::Refused,
+        };
+        self.log.update(|s| {
+            s.view.actions.insert(
+                0,
+                Action {
+                    number,
+                    agent: self.name.get().cloned().unwrap_or_default(),
+                    permission,
+                    result,
+                    at: Instant::now(),
+                },
+            );
+            s.view.actions.truncate(50);
+        });
     }
 }

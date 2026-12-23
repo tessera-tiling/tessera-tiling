@@ -415,6 +415,10 @@ impl TesseraServer {
         let class = found.map_or(ToolClass::Read, |spec| spec.class);
         if !self.admitted(class) {
             let target = found.map_or("<unknown>", |spec| spec.name);
+            if let Some(spec) = found {
+                self.connection
+                    .record(self.connection.number(), spec.name, "rate_limited");
+            }
             self.audit_tool(target, "rate_limited", started);
             return Ok(rejected(RejectCode::RateLimited, None).into());
         }
@@ -427,6 +431,7 @@ impl TesseraServer {
             ));
         };
         let policy = self.policy.get();
+        let number = self.connection.number();
         let result = if policy.permits(spec) {
             let arguments = Value::Object(request.arguments.unwrap_or_default());
             match spec.build(&arguments) {
@@ -441,6 +446,8 @@ impl TesseraServer {
         } else {
             rejected(RejectCode::PolicyDenied, None)
         };
+        self.connection
+            .record(number, spec.name, outcome_label(&result));
         self.audit_tool(spec.name, outcome_label(&result), started);
         Ok(result.into())
     }
