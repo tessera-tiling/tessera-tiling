@@ -777,6 +777,15 @@ void *tessera_qt_top_window(const char *object_name) {
     return nullptr;
 }
 
+int tessera_qt_accessible_selected(void *root, const char *object_name) {
+    auto *object = find(root, object_name);
+    auto *interface = object ? QAccessible::queryAccessibleInterface(object) : nullptr;
+    if (!interface) {
+        return -1;
+    }
+    return interface->state().selected ? 1 : 0;
+}
+
 int tessera_qt_accessible_expanded(void *root, const char *object_name) {
     auto *object = find(root, object_name);
     if (!object) {

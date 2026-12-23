@@ -291,6 +291,29 @@ mod values {
                 })
                 .collect()
         });
+        let shortcuts = &open;
+        shortcuts.show(tessera_ui::SectionId::Shortcuts);
+        support::settle();
+        let mut first = true;
+        tessera_ui_test_support::conformance::assert_shortcut_states::<QtProfile>(
+            tessera_ui::Platform::Linux, |tree| {
+                if !first {
+                    shortcuts.click("shortcuts-bases", "toggle base combinations");
+                }
+                first = false;
+                tree.realized_nodes(false).filter_map(|node| {
+                    use tessera_ui::toolkit::component::NodeKind;
+                    let on = match node.kind {
+                        NodeKind::Fold => shortcuts.root.accessible_expanded("shortcuts-bases")?,
+                        NodeKind::Chip => shortcuts.root.accessible_selected(
+                            &format!("shortcuts-group-{}", node.id.key("chip")?)
+                        )?,
+                        _ => return None,
+                    };
+                    Some((node.id.clone(), on))
+                }).collect()
+            },
+        );
     }
 
     /// Native keys reach the production Preferences window through Qt's own event path, and
