@@ -21,6 +21,7 @@ use tessera_core::{
 use tessera_ui::Platform;
 use tessera_ui::extension::{IconBundle, SectionContribution, register_icons};
 use tessera_ui::preferences::McpToolRow;
+use tessera_ui::preferences::ProgramLicense;
 use tessera_ui::preferences::navigation::{SectionDescriptor, register_sections};
 
 use crate::platform::LoopWaker;
@@ -269,6 +270,7 @@ pub struct Extensions {
     pub(crate) tray: Vec<Rc<dyn TrayContribution>>,
     /// The icons of the added sections and entries.
     pub(crate) icons: IconBundle,
+    program_license: ProgramLicense,
 }
 
 impl Extensions {
@@ -291,6 +293,7 @@ impl Extensions {
             pages: Rc::new(NoPages),
             tray: Vec::new(),
             icons: IconBundle::default(),
+            program_license: ProgramLicense::default(),
         }
     }
 
@@ -484,6 +487,19 @@ impl Extensions {
     /// The MCP tools this build offers, in the order the preferences list them.
     pub fn mcp_tools(&self) -> &[McpToolRow] {
         &self.mcp_tools
+    }
+
+    /// Sets the notice for this build regardless of feature access.
+    pub fn with_program_license(self, program_license: ProgramLicense) -> Self {
+        Self {
+            program_license,
+            ..self
+        }
+    }
+
+    /// The program license shown in preferences.
+    pub fn program_license(&self) -> ProgramLicense {
+        self.program_license
     }
 
     /// The licence of this build.

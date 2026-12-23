@@ -269,7 +269,12 @@ impl AboutState {
 
     /// The license by name.
     pub fn license(&self) -> &'static str {
-        license_name()
+        self.model.program_license.name
+    }
+
+    /// The catalog message for the license fold.
+    pub(crate) fn license_summary(&self) -> tessera_i18n::Message {
+        self.model.program_license.summary
     }
 
     /// The version and the license as one line ("Version 1.2 · License MIT"), from the words

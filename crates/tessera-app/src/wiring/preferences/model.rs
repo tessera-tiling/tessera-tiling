@@ -476,6 +476,7 @@ fn preferences_model_with(
             .collect(),
     });
     model.about = about_facts(session);
+    model.program_license = session.extensions.program_license();
     model.layouts.custom_layouts = session.custom_layout_rows();
     model.extension = session.license_access().clone();
     model.features = session.extensions.license.granted(session.license_access());

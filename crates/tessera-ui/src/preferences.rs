@@ -167,7 +167,8 @@ pub use layout_cycle::{
 };
 pub use model::{
     ArrangementChoice, ConfigurationFault, LayoutSuggestionRow, Margins, PreferenceTab,
-    PreferencesModel, RuleFields, ScopeChoice, WorkspaceAssignmentRow, WorkspaceLayoutRow,
+    PreferencesModel, ProgramLicense, RuleFields, ScopeChoice, WorkspaceAssignmentRow,
+    WorkspaceLayoutRow,
 };
 pub use pages::welcome;
 pub use pane_general::{
