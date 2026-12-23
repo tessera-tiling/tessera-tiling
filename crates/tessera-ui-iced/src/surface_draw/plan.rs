@@ -324,13 +324,7 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
             });
             // The solver reserves the leading glyph separately from the text group.
             let icon = (node.kind == NodeKind::Banner && node.symbol.is_some()).then(|| {
-                let (mark, ink) = match node.symbol {
-                    Some(Symbol::Level(Level::Failure)) => ("!", Color::Danger),
-                    Some(Symbol::Level(Level::Warning)) => ("⚠", Color::Warning),
-                    Some(Symbol::Level(Level::Success)) => ("✓", Color::Success),
-                    Some(Symbol::StatusDenied) => ("⊘", Color::DisabledText),
-                    _ => ("ⓘ", Color::Text),
-                };
+                let (mark, ink) = notice_icon(node.symbol);
                 let side = IcedTable.metric(Measure::IconSide);
                 let inset = node
                     .drawn
@@ -385,4 +379,23 @@ fn row_inset(node: &ResolvedNode) -> u32 {
         Some(Inset::Metric(name)) => IcedTable.metric(name),
         None => 0,
     }
+}
+
+fn notice_icon(symbol: Option<Symbol>) -> (&'static str, Color) {
+    match symbol {
+        Some(Symbol::Level(Level::Info)) => ("ⓘ", Color::Accent),
+        Some(Symbol::Level(Level::Failure)) => ("!", Color::Danger),
+        Some(Symbol::Level(Level::Warning)) => ("⚠", Color::Warning),
+        Some(Symbol::Level(Level::Success)) => ("✓", Color::Success),
+        Some(Symbol::StatusDenied) => ("⊘", Color::DisabledText),
+        _ => ("ⓘ", Color::Text),
+    }
+}
+
+#[test]
+fn information_icon_uses_the_theme_accent() {
+    assert_eq!(
+        notice_icon(Some(Symbol::Level(Level::Info))).1,
+        Color::Accent
+    );
 }
