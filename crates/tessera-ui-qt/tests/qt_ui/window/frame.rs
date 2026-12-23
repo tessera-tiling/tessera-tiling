@@ -337,9 +337,13 @@ crate::support::qt_tests! {
             support::settle();
             assert_eq!(open.text("search-popup", "visible"), "false");
             assert_eq!(open.text(control, "activeFocus"), "true", "{anchor}");
-            let [_, y, _, height] = open.root.item_rect(control).expect("focused control");
-            let [_, top, _, room] = open.root.item_rect(view).expect("scrolling view");
-            assert!(y >= top && y + height <= top + room, "{anchor} is clipped");
+            // A page that has just opened finishes its layout first.
+            let place = |name: &str| open.root.item_rect(name).expect("a drawn item");
+            let shown = support::until(|| {
+                let ([_, y, _, height], [_, top, _, room]) = (place(control), place(view));
+                y >= top && y + height <= top + room
+            });
+            assert!(shown, "{anchor}: {:?} in {:?}", place(control), place(view));
         }
     }
 
