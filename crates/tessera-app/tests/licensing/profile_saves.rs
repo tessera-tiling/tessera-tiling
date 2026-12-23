@@ -179,6 +179,23 @@ fn choosing_a_profile_makes_it_the_one_in_force_and_automatic_lets_go() {
 }
 
 #[test]
+fn automatic_gives_the_choice_back_to_the_rules() {
+    let config = format!("{EVENING}  - name: docked\n    set:\n      window-margin-size: 20\n");
+    let (_dir, mut session) = session_with_config(&config);
+    let clock = Arc::new(FakeWallClock::default());
+    clock.set(monday(19));
+    session.install_context_profiles(Box::new(FakeContextProfiles::new(clock)));
+    session.with_feature_access(pro());
+    tick(&mut session);
+    assert_eq!(active(&session).as_deref(), Some("evening"));
+    choose(&mut session, Some("docked"));
+    assert_eq!(active(&session).as_deref(), Some("docked"));
+    choose(&mut session, None);
+    assert_eq!(active(&session).as_deref(), Some("evening"));
+    assert_eq!(session.config().window_margin_size, 12);
+}
+
+#[test]
 fn a_restart_starts_with_the_automatic_choice() {
     let (dir, mut session) = session_with_config(DOCKED);
     let start = |session: &mut App| {
