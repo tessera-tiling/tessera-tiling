@@ -2,6 +2,7 @@
 //! The CSS of one scheme of the preferences window.
 
 use tessera_ui::Design;
+use tessera_ui::accent::to_hex;
 use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
 use tessera_ui::toolkit::layout::TranslationTable;
@@ -251,6 +252,60 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
         toast = p.toast,
         toast_ink = p.toast_ink,
         toast_error = p.toast_error,
+    ) + &plain_level_marks(window, is_dark, drawn.notice_fill_percent)
+}
+
+/// The marks of the levels in a window without libadwaita, in the colours of the core. GTK's own
+/// theme names colours for a warning and a success that read 2.8:1 and 2:1 on a light card, and
+/// the same red for a failure in both schemes, which reads 2.2:1 on a dark one.
+fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
+    let w = format!("{window}:not(.{SYSTEM_ACCENT_CLASS})");
+    let tint = f64::from(band_percent) / 100.0;
+    let mark = |banner: &str, card: &str, role: Color| {
+        let color = to_hex(role.srgb(dark));
+        format!(
+            "\
+{w} .{banner} .tessera-notice-icon, {w} .tessera-health-card.{card} image, \
+{w} .tessera-health-card.{card} drawingarea {{ color: {color}; }}
+"
+        )
+    };
+    let band = |banner: &str, role: Color| {
+        let color = to_hex(role.srgb(dark));
+        format!(
+            "{w} .tessera-banner.{banner}:not(.tessera-status-line) \
+             {{ background-color: mix(@card_bg_color, {color}, {tint}); }}\n"
+        )
+    };
+    let mut css = band("tessera-banner-warning", Color::Warning)
+        + &mark(
+            "tessera-banner-warning",
+            "tessera-level-warning",
+            Color::Warning,
+        )
+        + &mark(
+            "tessera-banner-success",
+            "tessera-level-success",
+            Color::Success,
+        );
+    // In the light scheme the failure keeps the red of the theme, which is legible there.
+    if dark {
+        css += &band("tessera-drawn-failure", Color::Danger);
+        css += &mark(
+            "tessera-drawn-failure",
+            "tessera-level-failure",
+            Color::Danger,
+        );
+    }
+    // The text of a refusal and of a shortcut conflict. It also stands on the window itself, and
+    // on the grey of Greybird the red alone reads 4.2:1: a fifth of the text colour takes it past
+    // 4.5:1 in both schemes.
+    let danger = to_hex(Color::Danger.srgb(dark));
+    css += &format!("{w} label.error {{ color: mix({danger}, @theme_fg_color, 0.2); }}\n");
+    // The theme lays a red veil under the text of a refused field, which takes more of that colour.
+    css + &format!(
+        "{w} entry.error, {w} spinbutton.error \
+         {{ color: mix({danger}, @theme_fg_color, 0.4); }}\n"
     )
 }
 
