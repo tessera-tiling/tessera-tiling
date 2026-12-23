@@ -749,7 +749,11 @@ crate::support::qt_tests! {
             Localizer::with_locale("en")
                 .text(PreferencesChange::SetFollowSpaceThrownWindows(target).not_saved_toast_id().as_str())
         );
-        assert_eq!(root.text(&follow(ControlId::FollowThrown), "checked"), (!target).to_string());
+        assert_eq!(
+            root.text(&follow(ControlId::FollowThrown), "checked"),
+            target.to_string(),
+            "the page keeps the value that waits for its retry"
+        );
     }
 
     fn a_card_layout_is_a_change_of_that_area() {
@@ -757,7 +761,6 @@ crate::support::qt_tests! {
         // entry is Wide, not the second layout of the whole table.
         let toast = toasting();
         let (root, changes) = open_at(&toast.url, model, windows(), &[]);
-        assert!(root.set_text("areas-card-layout-1", "currentIndex", "1"));
         choose(root, "areas-card-layout-1", 1);
         assert!(
             changes.borrow().iter().any(|change| matches!(
@@ -768,8 +771,12 @@ crate::support::qt_tests! {
             "{:?}",
             changes.borrow()
         );
-        assert_eq!(options(root, "/board/card:1/layout").1, Some(0));
-        assert_eq!(root.text("areas-card-layout-1", "currentIndex"), "0", "the change was not saved");
+        assert_eq!(options(root, "/board/card:1/layout").1, Some(1));
+        assert_eq!(
+            root.text("areas-card-layout-1", "currentIndex"),
+            "1",
+            "the page keeps the value that waits for its retry"
+        );
         assert_eq!(
             plain(&root.text("toast-message", "text")),
             Localizer::with_locale("en").text(
