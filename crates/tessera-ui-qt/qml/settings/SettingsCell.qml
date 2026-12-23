@@ -103,6 +103,13 @@ Item {
                         checked: modelData.checked === true
                         checkable: true
                         highlighted: checked
+                        contentItem: QQC2.Label {
+                            text: parent.text
+                            textFormat: Text.PlainText
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            color: parent.checked ? Translation.colorOnAccent : Ui.textColor
+                        }
                         Accessible.name: Ui.text(cell.heading) + " " + text
                         // Qt clears the mark on a press; the page decides which level is chosen.
                         onClicked: {
