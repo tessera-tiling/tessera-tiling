@@ -98,7 +98,83 @@ mod imp {
         rx.recv_timeout(QUERY_TIMEOUT).ok()
     }
 
-    pub fn post(title: &str, body: &str) -> Result<(), NotificationError> {
+    use objc2_user_notifications::{
+        UNNotificationAction, UNNotificationCategory, UNNotificationResponse,
+    };
+    type Actions = Vec<(String, tessera_ui::tray::TrayAction)>;
+    pub(super) type Pending = (String, Actions, tessera_ui::tray::TrayActionCallback);
+    static ACTIVE: std::sync::Mutex<Option<Pending>> = std::sync::Mutex::new(None);
+
+    pub(super) fn category(actions: &Actions) -> Retained<UNNotificationCategory> {
+        let buttons: Vec<_> = actions
+            .iter()
+            .enumerate()
+            .map(|(i, (label, _))| {
+                UNNotificationAction::actionWithIdentifier_title_options(
+                    &NSString::from_str(&i.to_string()),
+                    &NSString::from_str(label),
+                    objc2_user_notifications::UNNotificationActionOptions::empty(),
+                )
+            })
+            .collect();
+        let labels: Vec<_> = actions.iter().map(|(label, _)| label.as_str()).collect();
+        UNNotificationCategory::categoryWithIdentifier_actions_intentIdentifiers_options(
+            &NSString::from_str(&format!("tessera.{labels:?}")),
+            &NSArray::from_retained_slice(&buttons),
+            &NSArray::new(),
+            objc2_user_notifications::UNNotificationCategoryOptions::empty(),
+        )
+    }
+
+    pub(super) fn response_index(identifier: &NSString) -> Option<usize> {
+        // SAFETY: system constant available for the lifetime of the process.
+        if identifier == unsafe { objc2_user_notifications::UNNotificationDefaultActionIdentifier }
+        {
+            return Some(0);
+        }
+        identifier.to_string().parse().ok()
+    }
+
+    fn respond(response: &UNNotificationResponse) {
+        let Some(id) = response
+            .notification()
+            .request()
+            .content()
+            .targetContentIdentifier()
+        else {
+            return;
+        };
+        let activation = take_response(
+            &mut ACTIVE.lock().unwrap_or_else(|e| e.into_inner()),
+            &id.to_string(),
+            response_index(&response.actionIdentifier()),
+        );
+        if let Some((callback, action)) = activation {
+            callback(action);
+        }
+    }
+
+    pub(super) fn take_response(
+        active: &mut Option<Pending>,
+        id: &str,
+        index: Option<usize>,
+    ) -> Option<(
+        tessera_ui::tray::TrayActionCallback,
+        tessera_ui::tray::TrayAction,
+    )> {
+        if active.as_ref()?.0 != id {
+            return None;
+        }
+        let (_, actions, callback) = active.take()?;
+        Some((callback, actions.get(index?)?.1.clone()))
+    }
+
+    pub fn post(
+        title: &str,
+        body: &str,
+        actions: Actions,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         if !has_bundle() {
             return Err(NotificationError::NoAppBundle);
         }
@@ -107,6 +183,14 @@ mod imp {
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(title));
         content.setBody(&NSString::from_str(body));
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let token = NEXT.fetch_add(1, Ordering::Relaxed).to_string();
+        if !actions.is_empty() {
+            let category = category(&actions);
+            center.setNotificationCategories(&objc2_foundation::NSSet::from_slice(&[&*category]));
+            content.setCategoryIdentifier(&category.identifier());
+            content.setTargetContentIdentifier(Some(&NSString::from_str(&token)));
+        }
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
             &NSString::from_str(IDENTIFIER),
             &content,
@@ -115,10 +199,23 @@ mod imp {
         match access().unwrap_or(NotificationAccess::NotApplicable).gate() {
             NotificationGate::Refuse(error) => Err(error),
             NotificationGate::Prompt => {
-                prompt_then_add(&center, request);
+                prompt_then_add(&center, request, (token, actions, callback));
                 Err(NotificationError::PermissionPending)
             }
-            NotificationGate::Post => add(&center, &request),
+            NotificationGate::Post => {
+                // A response can arrive before the completion handler returns.
+                let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
+                let previous = std::mem::replace(
+                    &mut *active,
+                    (!actions.is_empty()).then_some((token, actions, callback)),
+                );
+                drop(active);
+                if let Err(error) = add(&center, &request) {
+                    *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = previous;
+                    return Err(error);
+                }
+                Ok(())
+            }
         }
     }
 
@@ -150,11 +247,14 @@ mod imp {
     fn prompt_then_add(
         center: &Retained<UNUserNotificationCenter>,
         request: Retained<UNNotificationRequest>,
+        pending: Pending,
     ) {
         let add_center = center.clone();
         let on_authorization = RcBlock::new(move |granted: Bool, _error: *mut NSError| {
             // The core's transition: the user's answer to the prompt posts or refuses.
             if NotificationGate::Prompt.after_prompt(granted.as_bool()) == NotificationGate::Post {
+                *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) =
+                    (!pending.1.is_empty()).then(|| pending.clone());
                 add_center.addNotificationRequest_withCompletionHandler(&request, None);
                 schedule_removal();
             }
@@ -171,6 +271,7 @@ mod imp {
         std::thread::spawn(move || {
             std::thread::sleep(NOTICE_LIFETIME);
             if GENERATION.load(Ordering::SeqCst) == generation {
+                ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).take();
                 let identifier = NSString::from_str(IDENTIFIER);
                 UNUserNotificationCenter::currentNotificationCenter()
                     .removeDeliveredNotificationsWithIdentifiers(&NSArray::from_slice(&[
@@ -199,6 +300,17 @@ mod imp {
 
         // SAFETY: the method signature is the one the protocol declares.
         unsafe impl UNUserNotificationCenterDelegate for NotificationDelegate {
+            #[unsafe(method(userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:))]
+            fn receive(
+                &self,
+                _center: &UNUserNotificationCenter,
+                response: &UNNotificationResponse,
+                done: &DynBlock<dyn Fn()>,
+            ) {
+                respond(response);
+                done.call(());
+            }
+
             /// An LSUIElement app is frontmost whenever Preferences or the consent window
             /// has focus, and the system drops a notification posted then unless the
             /// delegate asks for it to be shown.
@@ -249,7 +361,12 @@ mod imp {
         None
     }
 
-    pub fn post(_: &str, _: &str) -> Result<(), NotificationError> {
+    pub fn post(
+        _: &str,
+        _: &str,
+        _: Vec<(String, tessera_ui::tray::TrayAction)>,
+        _: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         Err(NotificationError::UnsupportedPlatform)
     }
 
@@ -311,10 +428,16 @@ impl NativeNotificationBackend for UserNotificationCenterBackend {
         &self,
         tree: &tessera_ui::toolkit::component::Tree,
         localizer: &tessera_i18n::Localizer,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Result<(), NotificationError> {
         let (title, body) = tessera_ui::toolkit::tray::notification_text(tree, localizer)
             .ok_or(NotificationError::UnsupportedPlatform)?;
-        imp::post(&title, &body)
+        imp::post(
+            &title,
+            &body,
+            tessera_ui::toolkit::tray::notification_actions(tree, localizer),
+            callback,
+        )
     }
 
     fn access(&self) -> NotificationAccess {
@@ -398,4 +521,47 @@ mod tests {
         );
         assert_eq!(NotificationAccess::Granted.gate(), NotificationGate::Post);
     }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn notice_category_keeps_labels_and_routes_the_response() {
+    use tessera_ui::tray::TrayAction::*;
+    let actions = vec![
+        ("Open".to_owned(), OpenPreferences),
+        ("Copy".to_owned(), CopyReport),
+    ];
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut active: Option<imp::Pending> = Some((
+        "current".into(),
+        actions.clone(),
+        std::sync::Arc::new(move |action| tx.send(action).unwrap()),
+    ));
+    assert!(imp::take_response(&mut active, "old", Some(0)).is_none());
+    let (callback, action) = imp::take_response(&mut active, "current", Some(1)).unwrap();
+    callback(action);
+    assert_eq!(rx.try_recv().unwrap(), CopyReport);
+    assert!(imp::take_response(&mut active, "current", Some(1)).is_none());
+    let category = imp::category(&actions);
+    let buttons = category.actions();
+    assert_eq!(buttons.objectAtIndex(0).title().to_string(), "Open");
+    assert_eq!(buttons.objectAtIndex(1).title().to_string(), "Copy");
+    assert_eq!(
+        imp::response_index(&buttons.objectAtIndex(1).identifier()),
+        Some(1)
+    );
+    assert_eq!(
+        // SAFETY: the system exports this immutable identifier for the process lifetime.
+        imp::response_index(unsafe {
+            objc2_user_notifications::UNNotificationDefaultActionIdentifier
+        }),
+        Some(0)
+    );
+    assert_eq!(
+        // SAFETY: the system exports this immutable identifier for the process lifetime.
+        imp::response_index(unsafe {
+            objc2_user_notifications::UNNotificationDismissActionIdentifier
+        }),
+        None
+    );
 }

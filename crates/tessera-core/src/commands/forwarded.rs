@@ -62,6 +62,7 @@ pub fn runs_in_extension(command: &Command) -> bool {
         | Command::ToggleNewWindowsToMain
         | Command::Relaunch
         | Command::ReevaluateWindows
+        | Command::RestoreWindowPositions
         | Command::DisplayLayoutHud
         | Command::CustomLayoutCommand(_)
         | Command::SwapWindows { .. }
@@ -83,6 +84,7 @@ pub fn runs_in_extension(command: &Command) -> bool {
         | Command::SetLayoutMemory(_)
         | Command::SetWorkspaceLayout { .. }
         | Command::SetWorkspaceOutputLayout { .. }
+        | Command::RestoreArrangement(_)
         | Command::RestoreSlotOptions { .. }
         | Command::RestoreSlot { .. }
         | Command::ToggleTiling

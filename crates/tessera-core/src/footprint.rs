@@ -74,7 +74,7 @@ pub fn footprint(command: &Command) -> CommandFootprint {
             relayout: Some(RelayoutReason::WorkspaceLayout),
             tiling: TilingChange::Unchanged,
         },
-        RestoreSlotOptions { .. } => CommandFootprint::NONE,
+        RestoreArrangement(_) | RestoreSlotOptions { .. } => CommandFootprint::NONE,
         RestoreSlot { .. } => CommandFootprint {
             relayout: Some(RelayoutReason::WorkspaceLayout),
             ..CommandFootprint::NONE
@@ -115,6 +115,7 @@ pub fn footprint(command: &Command) -> CommandFootprint {
         | ToggleNewWindowsToMain
         | Relaunch
         | ReevaluateWindows
+        | RestoreWindowPositions
         | DisplayLayoutHud
         | CustomLayoutCommand(_)
         | SwapWindows { .. }

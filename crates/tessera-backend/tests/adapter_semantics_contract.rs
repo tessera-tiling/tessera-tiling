@@ -46,6 +46,7 @@ fn snapshot(windows: Vec<WindowInfo>) -> Snapshot {
         windows,
         workspace: WorkspaceId::new(0),
         workspaces: vec![WorkspaceId::new(0)],
+        elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
         workspace_names: vec![String::new()],
         workspace_keys: Vec::new(),
         outputs: Vec::new(),
@@ -187,6 +188,7 @@ fn an_invented_normal_rotation_is_a_violation() {
 
 fn listed(name: &str, id: OutputId) -> OutputInfo {
     OutputInfo {
+        identity: None,
         physical_size: tessera_core::PhysicalSize::Unknown(
             tessera_core::PhysicalUnknown::Unsupported,
         ),

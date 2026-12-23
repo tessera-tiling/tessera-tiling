@@ -157,7 +157,8 @@ error-app-degraded-physical-outputs = 物理ディスプレイのみ利用でき
 error-app-degraded-shortcut-inventory = xfconf-query が見つかりません: 使用済みの Xfce ショートカットを読み取れません
 error-app-degraded-accessibility-permission = macOS のアクセシビリティ権限が許可されていません: ウィンドウの移動やサイズ変更はできません
 error-app-degraded-drag-drop-polled = このディスプレイではウィンドウのドラッグ追跡の効率が低下しています
-error-app-degraded-kwin-script-drifted = インストール済みの KWin スクリプトが同梱のものと異なります
+error-app-degraded-kwin-script-drifted = インストール済みの KWin スクリプトは別のバージョンの Tessera のものです: ウィンドウの配置は動作します。スクリプトを更新すると、別のポートに接続したモニターへウィンドウが戻るなど、不足している機能が使えます
+error-app-degraded-gnome-extension-drifted = インストール済みの GNOME Shell 拡張機能は別のバージョンの Tessera のものです: ウィンドウの配置は動作します。拡張機能を更新して再度ログインすると、別のポートに接続したモニターへウィンドウが戻るなど、不足している機能が使えます
 # The reason an operation the backend cannot perform is unsupported.
 error-app-unsupported-not-implemented = { $operation } はこのアダプターでは実装されていません
 error-app-unsupported-inspection-read-only = 読み取り専用の検査セッションではスナップショットを取得できません
@@ -1321,7 +1322,7 @@ ui-integration-gnome-title = GNOME Shell 拡張機能
 ui-integration-gnome-description = GNOME Wayland 上で Tessera がウィンドウの一覧取得、フォーカス、移動、サイズ変更を行えるようにします。ご依頼があったときだけインストールされます。
 ui-integration-state-absent = インストールされていません。
 ui-integration-state-installed = インストール済み。GNOME Shell が拡張機能を読み込むには、ログアウトして再度ログインしてください。
-ui-integration-state-outdated = インストール済みですが、この Tessera のバージョンと異なります。更新して合わせてください。
+ui-integration-state-outdated = インストール済みですが、別のバージョンの Tessera のものです。更新すると、別のポートに接続したモニターへウィンドウが戻るなど、すべての機能が使えます。
 ui-integration-state-unreadable = インストールされている拡張機能を読み取れませんでした（{ $detail }）。
 ui-integration-state-connected = インストール済みで、接続されています。
 ui-integration-action-install = 拡張機能をインストール…
@@ -1824,3 +1825,12 @@ ui-restore-safe = ルール、レイアウト、セッション、プロファ�
 ui-setting-cycle-removed = 「{ $name }」をサイクルから削除しました。
 ui-setting-cycle-added = 「{ $name }」をサイクルに追加しました。
 ui-setting-cycle-moved = 「{ $name }」をサイクルの { $position } 番目に移動しました。
+
+
+ui-command-restore-window-positions = ウィンドウを元の位置に戻す
+hud-windows-restored = ウィンドウを元の位置に戻しました。 ウィンドウの整理はオフです。
+hud-windows-already = ウィンドウはすでに元の位置にあります。 ウィンドウの整理はオフです。
+hud-windows-empty = 戻すウィンドウがありません。 ウィンドウの整理はオフです。
+hud-windows-unavailable = Tessera はウィンドウを読み取れず、元の位置に戻せませんでした。 ウィンドウの整理はオフです。 しばらくしてから再試行してください。
+ui-arrange-again = もう一度整列
+hud-arrange-tray = トレイで「{ $entry }」を選択してください。

@@ -164,3 +164,27 @@ pub(super) fn wrap_step(index: usize, len: usize, forward: bool) -> usize {
         (index + len - 1) % len
     }
 }
+
+/// The physical monitor survives even when all monitors share one layout slot.
+#[derive(Clone, Copy)]
+pub(super) struct CommandTarget {
+    pub(super) output: Option<OutputId>,
+}
+
+impl CommandTarget {
+    pub(super) fn resolve(state: &Session, explicit: Option<OutputId>) -> Result<Self, CoreError> {
+        if let Some(output) = explicit
+            && state.output(output).is_none()
+        {
+            return Err(CoreError::UnknownOutput(output));
+        }
+        Ok(Self {
+            output: explicit.or_else(|| state.command_output()),
+        })
+    }
+
+    pub(super) fn excluded(self, state: &Session) -> Option<Vec<Effect>> {
+        self.output
+            .and_then(|output| leave_if_excluded(state, output))
+    }
+}

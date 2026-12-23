@@ -196,6 +196,7 @@ fn the_main_pane_and_session_commands_sit_in_their_groups() {
         "enable-tiling",
         "disable-tiling",
         "reevaluate-windows",
+        "restore-window-positions",
         "toggle-focus-follows-mouse",
         "relaunch-controller",
     ] {

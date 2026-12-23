@@ -61,6 +61,7 @@ pub enum ShortcutAction {
     DisableTiling,
     /// `reevaluate-windows`.
     ReevaluateWindows,
+    RestoreWindowPositions,
     /// `toggle-focus-follows-mouse`.
     ToggleFocusFollowsMouse,
     /// `toggle-new-windows-to-main`.

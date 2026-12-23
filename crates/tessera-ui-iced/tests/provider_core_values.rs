@@ -272,3 +272,17 @@ fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
 fn undo_notice_keyboard_and_long_question() {
     tessera_ui_test_support::conformance::assert_undo_conforms::<IcedProfile>();
 }
+#[test]
+fn notice_press() {
+    use tessera_ui::HudHost;
+    let runtime = tessera_ui_iced::IcedRuntime::new(
+        tessera_ui_iced::runtime::IcedRenderer::Software,
+        tessera_ui::hud::HudPlacement::Surface,
+    );
+    let hud = runtime.create_hud(
+        tessera_ui::hud::HUD_TIMEOUT,
+        std::sync::Arc::new(tessera_i18n::Localizer::with_locale("en")),
+        tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+    );
+    tessera_ui_test_support::conformance::assert_notice_press(&*hud);
+}

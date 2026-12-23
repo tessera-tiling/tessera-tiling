@@ -10,7 +10,7 @@ impl App {
     /// The windows of `snapshot` as the core state keeps them, in the tiling
     /// order of `previous_order` (new windows last), with the orders the
     /// conciliator still holds overlaid. New windows get their assignment
-    /// orders and their first frame recorded.
+    /// orders and may claim a first frame after a restart.
     pub(super) fn refresh_windows(
         &mut self,
         snapshot: &tessera_backend::Snapshot,
@@ -243,21 +243,8 @@ impl App {
             self.record_observation_failure(ObservationStage::WindowMetadata, detail);
         }
         for window in &mut refreshed {
-            if let Some(frame) = window.observed.frame
-                && !known.contains(&window.id())
-            {
-                window.model.initial = Some(tessera_core::observed::InitialFrame {
-                    frame,
-                    extents: snapshot
-                        .window(window.id())
-                        .and_then(|info| info.extents)
-                        .map(|e| tessera_core::geometry::Insets {
-                            top: e.top,
-                            right: e.right,
-                            bottom: e.bottom,
-                            left: e.left,
-                        }),
-                });
+            if !known.contains(&window.id()) {
+                self.recovery.claim(window);
             }
         }
         for window in sticky_requests {
@@ -266,6 +253,9 @@ impl App {
             }
         }
         for (window, frame) in float_placement_requests {
+            if let Some(entry) = refreshed.iter_mut().find(|w| w.id() == window) {
+                entry.record_first_frame();
+            }
             if let Ok(facet) = self.backend.geometry_submit() {
                 let _ = facet.submit(window, frame);
             } else if let Ok(facet) = self.backend.geometry_request() {

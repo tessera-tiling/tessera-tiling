@@ -157,7 +157,8 @@ error-app-degraded-physical-outputs = Nur physische Bildschirme sind verfügbar.
 error-app-degraded-shortcut-inventory = xfconf-query fehlt: belegte Xfce-Tastenkürzel können nicht gelesen werden
 error-app-degraded-accessibility-permission = macOS-Berechtigung für Bedienungshilfen nicht erteilt: Fenster können nicht verschoben oder in der Größe geändert werden
 error-app-degraded-drag-drop-polled = die Verfolgung des Fensterziehens ist auf diesem Display weniger effizient
-error-app-degraded-kwin-script-drifted = das installierte KWin-Skript weicht vom mitgelieferten ab
+error-app-degraded-kwin-script-drifted = das installierte KWin-Skript stammt aus einer anderen Tessera-Version: Das Anordnen der Fenster funktioniert, und eine Aktualisierung des Skripts bringt die fehlenden Funktionen, etwa Fenster, die auf ihren Bildschirm an einem anderen Anschluss zurückkehren
+error-app-degraded-gnome-extension-drifted = die installierte GNOME-Shell-Erweiterung stammt aus einer anderen Tessera-Version: Das Anordnen der Fenster funktioniert, und eine Aktualisierung der Erweiterung mit erneuter Anmeldung bringt die fehlenden Funktionen, etwa Fenster, die auf ihren Bildschirm an einem anderen Anschluss zurückkehren
 # The reason an operation the backend cannot perform is unsupported.
 error-app-unsupported-not-implemented = { $operation } wird von diesem Adapter nicht implementiert
 error-app-unsupported-inspection-read-only = eine schreibgeschützte Inspektionssitzung erstellt keine Momentaufnahmen
@@ -1333,7 +1334,7 @@ ui-integration-gnome-title = GNOME-Shell-Erweiterung
 ui-integration-gnome-description = Lässt Tessera Fenster unter GNOME Wayland auflisten, fokussieren, verschieben und in der Größe ändern. Sie wird nur auf Ihren Wunsch installiert.
 ui-integration-state-absent = Nicht installiert.
 ui-integration-state-installed = Installiert. Melden Sie sich ab und wieder an, damit GNOME Shell die Erweiterung lädt.
-ui-integration-state-outdated = Installiert, weicht aber von dieser Tessera-Version ab. Aktualisieren Sie sie.
+ui-integration-state-outdated = Installiert, aber aus einer anderen Tessera-Version. Aktualisieren Sie sie, um alle Funktionen zu erhalten, etwa Fenster, die auf ihren Bildschirm an einem anderen Anschluss zurückkehren.
 ui-integration-state-unreadable = Die installierte Erweiterung konnte nicht gelesen werden ({ $detail }).
 ui-integration-state-connected = Installiert und verbunden.
 ui-integration-action-install = Erweiterung installieren…
@@ -1859,3 +1860,12 @@ ui-restore-safe = Regeln, Layouts, Sitzungen und Profile bleiben erhalten.
 ui-setting-cycle-removed = „{ $name }“ wurde aus dem Zyklus entfernt.
 ui-setting-cycle-added = „{ $name }“ wurde zum Zyklus hinzugefügt.
 ui-setting-cycle-moved = „{ $name }“ steht im Zyklus jetzt an Position { $position }.
+
+
+ui-command-restore-window-positions = Fenster zurücksetzen
+hud-windows-restored = Die Fenster sind wieder an ihrem Platz. Die Anordnung ist deaktiviert.
+hud-windows-already = Die Fenster sind bereits an ihrem Platz. Die Anordnung ist deaktiviert.
+hud-windows-empty = Es gibt keine Fenster zum Zurücksetzen. Die Anordnung ist deaktiviert.
+hud-windows-unavailable = Tessera kann die Fenster gerade nicht lesen und hat sie nicht zurückgesetzt. Die Anordnung ist deaktiviert. Versuchen Sie es gleich noch einmal.
+ui-arrange-again = Erneut anordnen
+hud-arrange-tray = Wählen Sie im Infobereich „{ $entry }“.

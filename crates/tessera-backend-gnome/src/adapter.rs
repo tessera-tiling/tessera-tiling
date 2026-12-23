@@ -7,6 +7,7 @@ use crate::error::GnomeIpcError;
 use crate::integrity::{ExtensionIntegrity, IntegrityFault};
 use crate::session::{GnomePlatform, GnomeSessionDriver, lock_client};
 use std::sync::{Arc, Mutex};
+use tessera_backend::DegradedReason;
 use tessera_backend::operation::{Clock, SystemClock};
 use tessera_backend::package::CompositorPackage;
 use tessera_backend::registry::{
@@ -44,8 +45,9 @@ impl GnomeWaylandAdapter {
         }
     }
 
-    /// Compares the installed `extension.js` with the shipped copy on every probe: drift is
-    /// reported as `PeerUnverified`, never as an available session.
+    /// Compares the installed extension with the shipped copy on every probe. An extension that
+    /// differs and is connected keeps its operations, reported as degraded; without a connection
+    /// the difference is the reason.
     pub fn with_integrity(mut self, integrity: ExtensionIntegrity) -> Self {
         self.integrity = Some(integrity);
         self
@@ -153,11 +155,15 @@ impl BackendFactory for GnomeWaylandAdapter {
                 });
             }
         }
+        let mut outdated = connected && client.older_protocol;
         if let Some(integrity) = &self.integrity {
             let path = integrity.installed().to_path_buf();
             let fault = |fault| Probe::unavailable(UnavailableReason::ExtensionIntegrity(fault));
             match integrity.check() {
                 Ok(()) => {}
+                // An extension of another release that speaks an accepted protocol keeps its
+                // operations: an update of Tessera does not update it.
+                Err(IntegrityFault::Drifted) if connected => outdated = true,
                 Err(IntegrityFault::Drifted) => {
                     return fault(ExtensionIntegrityFault::Drifted { path });
                 }
@@ -171,8 +177,14 @@ impl BackendFactory for GnomeWaylandAdapter {
                 Err(IntegrityFault::Missing) => {}
             }
         }
-        if connected {
-            Probe::available(client.announced_operations())
+        let operations = client.announced_operations();
+        if outdated {
+            let reason = DegradedReason::IntegrationDrifted {
+                kind: tessera_backend::IntegrationKind::ShellExtension,
+            };
+            Probe::available_degraded(operations, operations.iter().map(|op| (op, reason.clone())))
+        } else if connected {
+            Probe::available(operations)
         } else {
             Probe::unavailable(UnavailableReason::IntegrationAbsent {
                 kind: tessera_backend::IntegrationKind::ShellExtension,

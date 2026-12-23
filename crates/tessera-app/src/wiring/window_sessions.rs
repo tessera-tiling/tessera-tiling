@@ -272,6 +272,9 @@ impl App {
     /// step, confirms the ones in place, and ends the restore once every entry has
     /// its outcome.
     pub(super) fn advance_restore(&mut self) {
+        if self.monitors.held() {
+            return;
+        }
         let Some(mut restore) = self.window_sessions.active.take() else {
             return;
         };
@@ -381,6 +384,7 @@ impl App {
 
     /// Sends one placement step; the error is the message id of the reason it failed.
     fn place(&mut self, window: WindowId, step: &PlacementStep) -> Result<(), String> {
+        self.monitors.exclude(window);
         let unsupported = || {
             tessera_i18n::ids::ERROR_APP_COMMAND_UNSUPPORTED
                 .as_str()
@@ -411,6 +415,7 @@ impl App {
                 }
             }
             PlacementStep::Frame(target) => {
+                self.record_move(window);
                 let sent = match self
                     .backend
                     .geometry_submit()
@@ -450,5 +455,32 @@ fn session_error(error: SessionFileError, name: &SessionName) -> AppError {
         SessionFileError::Version { path, .. } => at(ids::ERROR_SESSION_VERSION, path),
         SessionFileError::TooLarge(path) => at(ids::ERROR_SESSION_TOO_LARGE, path),
         SessionFileError::Io { path, .. } => at(ids::ERROR_SESSION_WRITE, path),
+    }
+}
+
+#[cfg(test)]
+mod first_frame_tests {
+    use super::*;
+    #[test]
+    fn put_windows_back_remembers_a_saved_session_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("tessera.yml");
+        std::fs::write(&config, "tiling-enabled: false\n").unwrap();
+        let factory = Box::leak(Box::new(tessera_app_test_support::harness::Factory(
+            Default::default(),
+        )));
+        let mut app = crate::wiring::session_helpers::scripted_session(config, factory);
+        let id = WindowId::new(1);
+        let first = app.state.window(id).unwrap().observed.frame;
+        assert!(app.state.window(id).unwrap().model.initial.is_none());
+        app.place(
+            id,
+            &PlacementStep::Frame(tessera_app_test_support::harness::OFF_PLAN_FRAME),
+        )
+        .unwrap();
+        assert_eq!(
+            app.state.window(id).unwrap().model.initial.map(|v| v.frame),
+            first
+        );
     }
 }

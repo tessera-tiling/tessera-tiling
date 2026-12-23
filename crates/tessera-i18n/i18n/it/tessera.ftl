@@ -157,7 +157,8 @@ error-app-degraded-physical-outputs = Sono disponibili solo gli schermi fisici. 
 error-app-degraded-shortcut-inventory = xfconf-query è assente: impossibile leggere le scorciatoie Xfce già occupate
 error-app-degraded-accessibility-permission = permesso di Accessibilità di macOS non concesso: impossibile spostare o ridimensionare le finestre
 error-app-degraded-drag-drop-polled = il rilevamento del trascinamento delle finestre è meno efficiente su questo display
-error-app-degraded-kwin-script-drifted = lo script KWin installato è diverso da quello fornito
+error-app-degraded-kwin-script-drifted = lo script KWin installato è di un'altra versione di Tessera: la disposizione delle finestre funziona, e aggiornare lo script aggiunge le funzioni mancanti, come le finestre che tornano al loro schermo su un'altra porta
+error-app-degraded-gnome-extension-drifted = l'estensione GNOME Shell installata è di un'altra versione di Tessera: la disposizione delle finestre funziona, e aggiornare l'estensione e accedere di nuovo aggiunge le funzioni mancanti, come le finestre che tornano al loro schermo su un'altra porta
 # The reason an operation the backend cannot perform is unsupported.
 error-app-unsupported-not-implemented = { $operation } non è implementata da questo adattatore
 error-app-unsupported-inspection-read-only = una sessione di ispezione in sola lettura non crea istantanee
@@ -1339,7 +1340,7 @@ ui-integration-gnome-title = Estensione di GNOME Shell
 ui-integration-gnome-description = Permette a Tessera di elencare, mettere a fuoco, spostare e ridimensionare le finestre su GNOME Wayland. Viene installata solo quando lo chiedi.
 ui-integration-state-absent = Non installata.
 ui-integration-state-installed = Installata. Esci e rientra nella sessione perché GNOME Shell carichi l'estensione.
-ui-integration-state-outdated = Installata, ma diversa da questa versione di Tessera. Aggiornala per farla coincidere.
+ui-integration-state-outdated = Installata, ma di un'altra versione di Tessera. Aggiornala per avere tutte le funzioni, come le finestre che tornano al loro schermo su un'altra porta.
 ui-integration-state-unreadable = Impossibile leggere l'estensione installata ({ $detail }).
 ui-integration-state-connected = Installata e connessa.
 ui-integration-action-install = Installa estensione…
@@ -1865,3 +1866,12 @@ ui-restore-safe = Nessuna regola, disposizione, sessione o profilo verrà elimin
 ui-setting-cycle-removed = «{ $name }» è stato rimosso dal ciclo.
 ui-setting-cycle-added = «{ $name }» è stato aggiunto al ciclo.
 ui-setting-cycle-moved = «{ $name }» è passato alla posizione { $position } del ciclo.
+
+
+ui-command-restore-window-positions = Rimetti le finestre al loro posto
+hud-windows-restored = Le finestre sono tornate al loro posto. La disposizione è disattivata.
+hud-windows-already = Le finestre sono già al loro posto. La disposizione è disattivata.
+hud-windows-empty = Nessuna finestra da riposizionare. La disposizione è disattivata.
+hud-windows-unavailable = Tessera non riesce a leggere le finestre e non le ha riposizionate. La disposizione è disattivata. Riprova tra poco.
+ui-arrange-again = Disponi di nuovo
+hud-arrange-tray = Nell’area di notifica scegli «{ $entry }».

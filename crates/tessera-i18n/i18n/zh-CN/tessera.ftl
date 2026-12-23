@@ -157,7 +157,8 @@ error-app-degraded-physical-outputs = 仅可使用物理显示器。无法使用
 error-app-degraded-shortcut-inventory = 缺少 xfconf-query：无法读取已被占用的 Xfce 快捷键
 error-app-degraded-accessibility-permission = 未授予 macOS 辅助功能权限：无法移动窗口或调整其大小
 error-app-degraded-drag-drop-polled = 此显示器上窗口拖动跟踪效率较低
-error-app-degraded-kwin-script-drifted = 已安装的 KWin 脚本与随附版本不同
+error-app-degraded-kwin-script-drifted = 已安装的 KWin 脚本来自另一版本的 Tessera：窗口平铺可正常使用，更新脚本可获得缺少的功能，例如显示器换接口后窗口仍会回到该显示器
+error-app-degraded-gnome-extension-drifted = 已安装的 GNOME Shell 扩展来自另一版本的 Tessera：窗口平铺可正常使用，更新扩展并重新登录可获得缺少的功能，例如显示器换接口后窗口仍会回到该显示器
 # The reason an operation the backend cannot perform is unsupported.
 error-app-unsupported-not-implemented = 此适配器未实现 { $operation }
 error-app-unsupported-inspection-read-only = 只读检查会话不支持获取快照
@@ -1321,7 +1322,7 @@ ui-integration-gnome-title = GNOME Shell 扩展
 ui-integration-gnome-description = 让 Tessera 在 GNOME Wayland 上列出、聚焦、移动和调整窗口大小。只有在您提出要求时才会安装。
 ui-integration-state-absent = 未安装。
 ui-integration-state-installed = 已安装。请注销后重新登录，让 GNOME Shell 加载该扩展。
-ui-integration-state-outdated = 已安装，但与此版本的 Tessera 不一致。请更新使其一致。
+ui-integration-state-outdated = 已安装，但来自另一版本的 Tessera。请更新以获得全部功能，例如显示器换接口后窗口仍会回到该显示器。
 ui-integration-state-unreadable = 无法读取已安装的扩展（{ $detail }）。
 ui-integration-state-connected = 已安装并已连接。
 ui-integration-action-install = 安装扩展…
@@ -1824,3 +1825,12 @@ ui-restore-safe = 不会删除规则、布局、会话或配置文件。
 ui-setting-cycle-removed = 已从循环中移除“{ $name }”。
 ui-setting-cycle-added = 已将“{ $name }”添加到循环。
 ui-setting-cycle-moved = 已将“{ $name }”移至循环中的第 { $position } 位。
+
+
+ui-command-restore-window-positions = 将窗口放回原位
+hud-windows-restored = 窗口已放回原位。 窗口整理已关闭。
+hud-windows-already = 窗口已在原位。 窗口整理已关闭。
+hud-windows-empty = 没有可还原的窗口。 窗口整理已关闭。
+hud-windows-unavailable = Tessera 暂时无法读取窗口，未将窗口放回原位。 窗口整理已关闭。 请稍后重试。
+ui-arrange-again = 重新排列
+hud-arrange-tray = 在托盘中选择“{ $entry }”。

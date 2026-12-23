@@ -60,6 +60,7 @@ fn headless_snapshot() -> Snapshot {
         vec![workspace],
         vec![
             OutputInfo {
+                identity: None,
                 output: BackendOutputId::new(1),
                 name: "left".into(),
                 frame: Some(left),
@@ -71,6 +72,7 @@ fn headless_snapshot() -> Snapshot {
                 connector: None,
             },
             OutputInfo {
+                identity: None,
                 output: BackendOutputId::new(2),
                 name: "right".into(),
                 frame: Some(right),

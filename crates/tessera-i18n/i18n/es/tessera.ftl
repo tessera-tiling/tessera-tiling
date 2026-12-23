@@ -157,7 +157,8 @@ error-app-degraded-physical-outputs = Solo están disponibles las pantallas fís
 error-app-degraded-shortcut-inventory = falta xfconf-query: no se pueden leer los atajos de Xfce ya ocupados
 error-app-degraded-accessibility-permission = permiso de Accesibilidad de macOS no concedido: no se pueden mover ni redimensionar las ventanas
 error-app-degraded-drag-drop-polled = el seguimiento del arrastre de ventanas es menos eficiente en esta pantalla
-error-app-degraded-kwin-script-drifted = el script de KWin instalado es distinto del incluido
+error-app-degraded-kwin-script-drifted = el script de KWin instalado es de otra versión de Tessera: la organización de ventanas funciona, y actualizar el script añade las funciones que faltan, como las ventanas que vuelven a su monitor en otro puerto
+error-app-degraded-gnome-extension-drifted = la extensión de GNOME Shell instalada es de otra versión de Tessera: la organización de ventanas funciona, y actualizar la extensión y volver a iniciar sesión añade las funciones que faltan, como las ventanas que vuelven a su monitor en otro puerto
 # The reason an operation the backend cannot perform is unsupported.
 error-app-unsupported-not-implemented = { $operation } no está implementada en este adaptador
 error-app-unsupported-inspection-read-only = una sesión de inspección de solo lectura no toma instantáneas
@@ -1339,7 +1340,7 @@ ui-integration-gnome-title = Extensión de GNOME Shell
 ui-integration-gnome-description = Permite que Tessera liste, enfoque, mueva y redimensione ventanas en GNOME Wayland. Solo se instala cuando lo pides.
 ui-integration-state-absent = No instalada.
 ui-integration-state-installed = Instalada. Cierra la sesión y vuelve a entrar para que GNOME Shell cargue la extensión.
-ui-integration-state-outdated = Instalada, pero difiere de esta versión de Tessera. Actualízala para que coincida.
+ui-integration-state-outdated = Instalada, pero de otra versión de Tessera. Actualízala para tener todas las funciones, como las ventanas que vuelven a su monitor en otro puerto.
 ui-integration-state-unreadable = No se pudo leer la extensión instalada ({ $detail }).
 ui-integration-state-connected = Instalada y conectada.
 ui-integration-action-install = Instalar extensión…
@@ -1865,3 +1866,12 @@ ui-restore-safe = No se elimina ninguna regla, diseño, sesión ni perfil.
 ui-setting-cycle-removed = Se quitó «{ $name }» del ciclo.
 ui-setting-cycle-added = Se añadió «{ $name }» al ciclo.
 ui-setting-cycle-moved = «{ $name }» pasó a la posición { $position } del ciclo.
+
+
+ui-command-restore-window-positions = Devolver las ventanas a su sitio
+hud-windows-restored = Las ventanas han vuelto a su sitio. La organización está desactivada.
+hud-windows-already = Las ventanas ya están en su sitio. La organización está desactivada.
+hud-windows-empty = No hay ventanas que devolver. La organización está desactivada.
+hud-windows-unavailable = Tessera no puede leer las ventanas y no las ha devuelto a su sitio. La organización está desactivada. Vuelve a intentarlo en un momento.
+ui-arrange-again = Organizar de nuevo
+hud-arrange-tray = En la bandeja, elige «{ $entry }».

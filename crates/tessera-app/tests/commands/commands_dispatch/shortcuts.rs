@@ -782,6 +782,7 @@ fn every_registered_action_dispatches_without_breaking_the_session() {
             "enable-tiling",
             "disable-tiling",
             "reevaluate-windows",
+            "restore-window-positions",
             "display-current-layout",
             "toggle-focus-follows-mouse",
             "toggle-new-windows-to-main",

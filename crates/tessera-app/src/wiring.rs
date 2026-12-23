@@ -25,7 +25,7 @@ use tessera_core::conciliation::{
     Correction, Order, Reconciliation, SettleOutcome, SettleStatus, StateOrder,
 };
 use tessera_core::geometry::Rect;
-use tessera_core::layout::{LayoutId, Placement, WindowId};
+use tessera_core::layout::{LayoutId, WindowId};
 use tessera_core::observed::Window;
 use tessera_core::rules::should_float_with_title_and_size;
 use tessera_core::{
@@ -112,6 +112,8 @@ pub struct App {
     clock: Box<dyn Clock>,
     /// The frame plan, the observation and the conciliator they feed.
     frames: FrameConciliation,
+    recovery: recovery::Recovery,
+    monitors: monitor_return::MonitorReturn,
     /// The backend was re-opened and the loop has not yet asked for the new
     /// session's readiness descriptor ([`App::take_backend_reopened`]).
     backend_reopened: bool,
@@ -445,6 +447,8 @@ mod stacking;
 pub use stacking::SessionStacking;
 
 mod lifecycle;
+mod monitor_return;
+mod recovery;
 pub use lifecycle::{OperationTraceSpec, StartupEnv};
 
 mod license;

@@ -134,6 +134,7 @@ impl UiApplicationHold for RuntimeHold {}
 static NEXT_HUD_ID: AtomicU64 = AtomicU64::new(1);
 
 struct RuntimeHud {
+    input: tessera_ui::hud::HudInput,
     placement: HudPlacement,
     shared: Arc<shell::Shared>,
     localizer: Arc<tessera_i18n::Localizer>,
@@ -149,7 +150,11 @@ impl RuntimeHud {
 }
 
 impl HudSurface for RuntimeHud {
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.input)
+    }
     fn show(&self, tree: &Tree) {
+        let press = self.input.arm(tree);
         let Some(parts) = HudParts::of(tree) else {
             return;
         };
@@ -165,6 +170,7 @@ impl HudSurface for RuntimeHud {
         self.send(HudCommand::Show(
             self.id,
             Box::new(HudView {
+                press,
                 title,
                 detail,
                 thumbnail,
@@ -175,6 +181,7 @@ impl HudSurface for RuntimeHud {
     }
 
     fn destroy(&self) {
+        self.input.current().cancel();
         self.send(HudCommand::Destroy(self.id));
     }
 
@@ -284,6 +291,7 @@ impl HudHost for IcedRuntime {
         drawn: DrawnValues,
     ) -> Box<dyn HudSurface> {
         Box::new(RuntimeHud {
+            input: Default::default(),
             placement: self.placement,
             shared: Arc::clone(&self.shared),
             localizer,
@@ -502,13 +510,20 @@ impl TrayHost for IcedRuntime {
         }
     }
 
-    fn create_notifier(&self, drawn: DrawnValues) -> Rc<dyn NotificationStrategy> {
+    fn create_notifier(
+        &self,
+        drawn: DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy> {
         #[cfg(target_os = "linux")]
-        return self.tray.create_notifier(drawn);
+        return self.tray.create_notifier(drawn, callback);
         #[cfg(not(target_os = "linux"))]
-        Rc::new(tessera_ui::NativeNotificationProvider::with_backend(
-            Arc::new(services::platform_notifier(&drawn)),
-        ))
+        Rc::new(
+            tessera_ui::NativeNotificationProvider::with_backend(Arc::new(
+                services::platform_notifier(&drawn),
+            ))
+            .with_callback(callback),
+        )
     }
 }
 

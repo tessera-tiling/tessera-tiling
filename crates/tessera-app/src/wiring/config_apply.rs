@@ -48,6 +48,7 @@ pub(super) fn settings_policy(
     policy.new_windows_to_main = settings.new_windows_to_main;
     policy.follow_space_thrown_windows = settings.follow_space_thrown_windows;
     policy.follow_monitor_thrown_windows = settings.follow_monitor_thrown_windows;
+    policy.return_windows_with_monitor = settings.return_windows_with_monitor;
     policy.screen_padding.insets = settings.options.margins;
     policy.screen_padding.disabled_on_builtin = settings.disable_padding_on_builtin_display;
     policy.focus_follows_mouse = settings.focus_follows_mouse;

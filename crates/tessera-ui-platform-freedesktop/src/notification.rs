@@ -30,6 +30,7 @@ pub struct SystemNotificationBackend {
     timeout_ms: u32,
     /// Whether the server parses markup in the body, once it answered.
     body_markup: OnceLock<bool>,
+    actions: OnceLock<bool>,
     /// Closes the bus after a stalled delivery.
     breaker: Mutex<DeliveryBreaker>,
 }
@@ -41,6 +42,7 @@ impl SystemNotificationBackend {
         Self {
             timeout_ms: drawn.notice.timeout_ms,
             body_markup: OnceLock::new(),
+            actions: OnceLock::new(),
             breaker: Mutex::new(DeliveryBreaker::default()),
         }
     }
@@ -113,7 +115,13 @@ impl SystemNotificationBackend {
     /// The server is asked once, when it first answers. `None` is a server that
     /// cannot be asked yet; [`notification_body`] decides what that means.
     fn body_markup(&self) -> Option<bool> {
-        self.body_markup_with(server_parses_body_markup)
+        self.body_markup_with(|| {
+            let capabilities = notify_rust::get_capabilities().ok()?;
+            let _ = self
+                .actions
+                .set(capabilities.iter().any(|c| c == "actions"));
+            Some(supports_body_markup(&capabilities))
+        })
     }
 
     /// [`Self::body_markup`] with the way the server is asked made explicit.
@@ -137,13 +145,57 @@ impl NativeNotificationBackend for SystemNotificationBackend {
     /// It fails when the bus is unreachable, so the notifier can fall back to the
     /// HUD instead of dropping the message. A closed breaker answers
     /// [`NotificationError::ServerSilent`] without touching D-Bus.
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         self.breaker().guard(Instant::now, || {
-            self.notification(tree, localizer, self.body_markup())
-                .ok_or(NotificationError::UnsupportedPlatform)?
-                .show()
-                .map(|_| ())
-                .map_err(|err| NotificationError::DeliveryFailed(err.to_string()))
+            let mut card = self
+                .notification(tree, localizer, self.body_markup())
+                .ok_or(NotificationError::UnsupportedPlatform)?;
+            let buttons = tessera_ui::toolkit::tray::notification_actions(tree, localizer);
+            let interactive = !buttons.is_empty() && self.actions.get() == Some(&true);
+            if interactive {
+                card.action("default", "");
+                for (i, (label, _)) in buttons.iter().enumerate() {
+                    card.action(&i.to_string(), label);
+                }
+            }
+            let show = move || {
+                card.show()
+                    .map_err(|err| NotificationError::DeliveryFailed(err.to_string()))
+            };
+            if !interactive {
+                return show().map(drop);
+            }
+            // The D-Bus handle is thread-bound. Keep it on the posting thread and
+            // report the result immediately so the notifier can still fall back.
+            let (tx, rx) = std::sync::mpsc::sync_channel(1);
+            std::thread::Builder::new()
+                .spawn(move || match show() {
+                    Err(error) => {
+                        let _ = tx.send(Err(error));
+                    }
+                    Ok(handle) => {
+                        if tx.send(Ok(())).is_err() {
+                            return;
+                        }
+                        handle.wait_for_action(move |key| {
+                            let index = match key {
+                                "default" | "0" => 0,
+                                "1" => 1,
+                                _ => return,
+                            };
+                            if let Some((_, action)) = buttons.get(index) {
+                                callback(action.clone());
+                            }
+                        });
+                    }
+                })
+                .map_err(|err| NotificationError::DeliveryFailed(err.to_string()))?;
+            rx.recv().unwrap_or(Err(NotificationError::ServerSilent))
         })
     }
 }
@@ -167,20 +219,11 @@ pub fn system_notification_provider(drawn: &DrawnValues) -> NativeNotificationPr
 
 /// The notifier of this session: the strategy [`crate::FreedesktopTrayHost`] hands `tessera-ui`
 /// for the system notification, so no library names the provider behind it.
-pub(crate) fn spawn_notifier(drawn: &DrawnValues) -> Rc<dyn NotificationStrategy> {
-    Rc::new(system_notification_provider(drawn))
-}
-
-/// Whether the notification server parses markup in the body.
-///
-/// The Desktop Notifications Specification is a D-Bus protocol, so the server
-/// is asked once, when it first answers. One that cannot be asked yet answers
-/// `None`, and is asked again on the next notification.
-fn server_parses_body_markup() -> Option<bool> {
-    match notify_rust::get_capabilities() {
-        Ok(capabilities) => Some(supports_body_markup(&capabilities)),
-        Err(_) => None,
-    }
+pub(crate) fn spawn_notifier(
+    drawn: &DrawnValues,
+    callback: tessera_ui::tray::TrayActionCallback,
+) -> Rc<dyn NotificationStrategy> {
+    Rc::new(system_notification_provider(drawn).with_callback(callback))
 }
 
 /// Whether a server advertising `capabilities` parses markup in the body.

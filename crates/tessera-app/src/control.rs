@@ -173,6 +173,17 @@ impl PendingOps {
                 }
                 self.commit(session, mutation, deadline, now, reply);
             }
+            Request::Local(local)
+                if !matches!(
+                    local,
+                    tessera_control::LocalRequest::ReadSync
+                        | tessera_control::LocalRequest::ReadSessions
+                        | tessera_control::LocalRequest::ReadProfiles
+                        | tessera_control::LocalRequest::ReadLayoutSuggestions
+                ) && session.end_monitor_wait().is_err() =>
+            {
+                send_outcome(session, reply, rejected(RejectCode::ResyncRequired))
+            }
             Request::Local(local) => match local {
                 tessera_control::LocalRequest::Reload => {
                     let json = match session.reload_config() {
@@ -333,6 +344,9 @@ impl PendingOps {
         reply: oneshot::Sender<Response>,
     ) {
         if session.resync_required() {
+            return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
+        }
+        if session.end_monitor_wait().is_err() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }
         let restoring = matches!(mutation, Mutation::Restore);

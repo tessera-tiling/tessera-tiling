@@ -335,7 +335,45 @@ impl TrayHost for NoopRuntime {
         crate::tray::UnsupportedTrayProvider::new("noop")
             .spawn(icon, tree, &_drawn, localizer, on_action)
     }
-    fn create_notifier(&self, _drawn: DrawnValues) -> Rc<dyn NotificationStrategy> {
+    fn create_notifier(
+        &self,
+        _drawn: DrawnValues,
+        _callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy> {
         Rc::new(crate::NativeNotificationProvider::default())
     }
+}
+
+/// Exercise the same one-shot target the provider installs on its card.
+pub fn assert_notice_press(surface: &dyn tessera_ui::HudSurface) {
+    use tessera_ui::{
+        hud::{Hud, HudNotice, NoticeAction},
+        toolkit::component::TextRef,
+        tray::TrayAction,
+    };
+    let input = surface.input().expect("the card accepts actions");
+    let (tx, rx) = std::sync::mpsc::channel();
+    input.bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
+    let plain = HudNotice::from("Done".to_owned());
+    let action = plain.clone().with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("Open"),
+            action: TrayAction::OpenPreferences,
+        },
+        None,
+        &tessera_i18n::Localizer::with_locale("en"),
+    );
+    surface.show(&Hud::tree(&action));
+    let press = input.current();
+    assert!(press.enabled());
+    assert!(press.activate());
+    assert!(!press.activate());
+    assert_eq!(rx.try_recv().unwrap(), TrayAction::OpenPreferences);
+    surface.show(&Hud::tree(&action));
+    let stale = input.current();
+    surface.show(&Hud::tree(&plain));
+    assert!(!stale.activate());
+    assert!(!input.current().enabled());
+    assert!(!input.current().activate());
+    assert!(rx.try_recv().is_err());
 }

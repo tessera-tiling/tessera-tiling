@@ -10,6 +10,7 @@ tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-on> layout=<ui-layo
     tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
     tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
   tray/menu/reevaluate MenuItem MenuItem ui-command-reevaluate-windows
+  tray/menu/restore MenuItem MenuItem ui-command-restore-window-positions
   tray/menu/separator-windows MenuItem MenuItem disabled
   tray/menu/preferences MenuItem MenuItem ui-tray-preferences
   tray/menu/help MenuItem MenuItem ui-tray-help
@@ -27,6 +28,7 @@ tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-on> layout=<ui-layo
     tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
     tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
   tray/menu/reevaluate MenuItem MenuItem ui-command-reevaluate-windows
+  tray/menu/restore MenuItem MenuItem ui-command-restore-window-positions
   tray/menu/separator-windows MenuItem MenuItem disabled
   tray/menu/preferences MenuItem MenuItem ui-tray-preferences
   tray/menu/help MenuItem MenuItem ui-tray-help
@@ -44,6 +46,7 @@ tray/menu TrayMenu Menu attention=ui-tray-state-permission ui-tray-tooltip-permi
     tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
     tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
   tray/menu/reevaluate MenuItem MenuItem disabled ui-command-reevaluate-windows
+  tray/menu/restore MenuItem MenuItem disabled ui-command-restore-window-positions
   tray/menu/separator-windows MenuItem MenuItem disabled
   tray/menu/preferences MenuItem MenuItem ui-tray-preferences
   tray/menu/help MenuItem MenuItem ui-tray-help
@@ -61,6 +64,7 @@ tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-off> layout=<ui-lay
     tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
     tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
   tray/menu/reevaluate MenuItem MenuItem disabled ui-command-reevaluate-windows
+  tray/menu/restore MenuItem MenuItem ui-command-restore-window-positions
   tray/menu/separator-windows MenuItem MenuItem disabled
   tray/menu/preferences MenuItem MenuItem ui-tray-preferences
   tray/menu/help MenuItem MenuItem ui-tray-help
@@ -80,6 +84,7 @@ tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-on> layout=<ui-layo
     tray/menu/layout/custom:ripple MenuItem MenuItem checked=false ui-verbatim value="ripple"
     tray/menu/layout/custom:spiral MenuItem MenuItem checked=true ui-verbatim value="spiral"
   tray/menu/reevaluate MenuItem MenuItem ui-command-reevaluate-windows
+  tray/menu/restore MenuItem MenuItem ui-command-restore-window-positions
   tray/menu/separator-windows MenuItem MenuItem disabled
   tray/menu/preferences MenuItem MenuItem ui-tray-preferences
   tray/menu/help MenuItem MenuItem ui-tray-help
@@ -97,6 +102,7 @@ tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-on> layout=<ui-layo
     tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
     tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
   tray/menu/reevaluate MenuItem MenuItem ui-command-reevaluate-windows
+  tray/menu/restore MenuItem MenuItem ui-command-restore-window-positions
   tray/menu/separator-windows MenuItem MenuItem disabled
   tray/menu/preferences MenuItem MenuItem ui-tray-preferences
   tray/menu/help MenuItem MenuItem ui-tray-help
@@ -114,6 +120,7 @@ tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-on> layout=<ui-layo
     tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
     tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
   tray/menu/reevaluate MenuItem MenuItem ui-command-reevaluate-windows
+  tray/menu/restore MenuItem MenuItem ui-command-restore-window-positions
   tray/menu/separator-windows MenuItem MenuItem disabled
   tray/menu/preferences MenuItem MenuItem ui-tray-preferences
   tray/menu/help MenuItem MenuItem ui-tray-help

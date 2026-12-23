@@ -154,6 +154,7 @@ active-layout: wide
 new-windows-to-main: true
 follow-space-thrown-windows: false
 follow-monitor-thrown-windows: true
+return-windows-with-monitor: true
 disable-padding-on-builtin-display: true
 hide-menu-bar-icon: true
 ignore-menu-bar: true
@@ -384,5 +385,33 @@ fn the_removed_support_requests_key_is_unsupported_and_kept() {
         fs::read_to_string(&path)
             .unwrap()
             .contains("show-support-requests: false")
+    );
+}
+
+#[test]
+fn arrangement_switch_defaults_on_and_round_trips() {
+    assert!(
+        load("tiling-enabled: true\n")
+            .unwrap()
+            .preferences()
+            .unwrap()
+            .return_windows_with_monitor
+    );
+    let config = load("return-windows-with-monitor: false\n").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    save_config(&path, &config).unwrap();
+    assert!(
+        !load_config(&path)
+            .unwrap()
+            .0
+            .preferences()
+            .unwrap()
+            .return_windows_with_monitor
+    );
+    use tessera_core::sync::{ConfigKey, SyncClass, class_of};
+    assert_eq!(
+        class_of(&ConfigKey::ReturnWindowsWithMonitor),
+        SyncClass::Shared
     );
 }

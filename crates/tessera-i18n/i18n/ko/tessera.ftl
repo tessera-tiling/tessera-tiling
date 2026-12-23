@@ -157,7 +157,8 @@ error-app-degraded-physical-outputs = 물리 디스플레이만 사용할 수 �
 error-app-degraded-shortcut-inventory = xfconf-query가 없음: 이미 사용 중인 Xfce 단축키를 읽을 수 없음
 error-app-degraded-accessibility-permission = macOS 손쉬운 사용 권한이 허용되지 않음: 창을 이동하거나 크기를 조절할 수 없음
 error-app-degraded-drag-drop-polled = 이 디스플레이에서는 창 드래그 추적 효율이 낮음
-error-app-degraded-kwin-script-drifted = 설치된 KWin 스크립트가 배포된 스크립트와 다름
+error-app-degraded-kwin-script-drifted = 설치된 KWin 스크립트가 다른 Tessera 버전의 것임: 창 배치는 작동하며, 스크립트를 업데이트하면 다른 포트에 연결한 모니터로 창이 돌아가는 것과 같은 빠진 기능이 추가됨
+error-app-degraded-gnome-extension-drifted = 설치된 GNOME Shell 확장 프로그램이 다른 Tessera 버전의 것임: 창 배치는 작동하며, 확장 프로그램을 업데이트하고 다시 로그인하면 다른 포트에 연결한 모니터로 창이 돌아가는 것과 같은 빠진 기능이 추가됨
 # The reason an operation the backend cannot perform is unsupported.
 error-app-unsupported-not-implemented = 이 어댑터는 { $operation }을(를) 구현하지 않음
 error-app-unsupported-inspection-read-only = 읽기 전용 검사 세션은 스냅샷을 만들지 않음
@@ -1321,7 +1322,7 @@ ui-integration-gnome-title = GNOME Shell 확장 프로그램
 ui-integration-gnome-description = GNOME Wayland에서 Tessera가 창을 나열하고, 포커스를 주고, 이동하고, 크기를 바꿀 수 있게 합니다. 요청할 때만 설치됩니다.
 ui-integration-state-absent = 설치되지 않았습니다.
 ui-integration-state-installed = 설치되었습니다. GNOME Shell이 확장 프로그램을 불러오도록 로그아웃했다가 다시 로그인하세요.
-ui-integration-state-outdated = 설치되었지만 이 Tessera 버전과 다릅니다. 맞추려면 업데이트하세요.
+ui-integration-state-outdated = 설치되었지만 다른 Tessera 버전의 것입니다. 다른 포트에 연결한 모니터로 창이 돌아가는 것과 같은 모든 기능을 쓰려면 업데이트하세요.
 ui-integration-state-unreadable = 설치된 확장 프로그램을 읽을 수 없습니다({ $detail }).
 ui-integration-state-connected = 설치되었으며 연결되었습니다.
 ui-integration-action-install = 확장 프로그램 설치…
@@ -1824,3 +1825,12 @@ ui-restore-safe = 규칙, 레이아웃, 세션 및 프로필은 삭제되지 않
 ui-setting-cycle-removed = 순환 목록에서 ‘{ $name }’을 제거했습니다.
 ui-setting-cycle-added = 순환 목록에 ‘{ $name }’을 추가했습니다.
 ui-setting-cycle-moved = 순환 목록에서 ‘{ $name }’을 { $position }번째로 옮겼습니다.
+
+
+ui-command-restore-window-positions = 창을 원래 위치로 되돌리기
+hud-windows-restored = 창을 원래 위치로 되돌렸습니다. 창 정리가 꺼져 있습니다.
+hud-windows-already = 창이 이미 원래 위치에 있습니다. 창 정리가 꺼져 있습니다.
+hud-windows-empty = 되돌릴 창이 없습니다. 창 정리가 꺼져 있습니다.
+hud-windows-unavailable = Tessera가 창을 읽을 수 없어 되돌리지 못했습니다. 창 정리가 꺼져 있습니다. 잠시 후 다시 시도하세요.
+ui-arrange-again = 다시 정렬
+hud-arrange-tray = 트레이에서 ‘{ $entry }’을 선택하세요.

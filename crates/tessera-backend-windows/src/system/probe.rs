@@ -68,7 +68,7 @@ impl Win32Client for SystemWin32Client {
         window_metadata(to_hwnd(hwnd))
     }
 
-    fn window_desktops(&self) -> Result<Vec<DesktopGuid>, Win32CallError> {
+    fn window_desktops(&self) -> Result<Vec<(Hwnd, Option<DesktopGuid>)>, Win32CallError> {
         // Not through the sink: the cloaked windows listed here are not ones Tessera announces.
         let handles = top_level_windows().map_err(|e| fail_without_window(&e))?;
         // SAFETY: `GetShellWindow` has no preconditions.
@@ -82,7 +82,8 @@ impl Win32Client for SystemWin32Client {
         Ok(self
             .desktop_ids(&placed)?
             .into_iter()
-            .filter_map(|desktop| desktop.known().copied().flatten())
+            .zip(placed)
+            .map(|(desktop, handle)| (from_hwnd(handle), desktop.known().copied().flatten()))
             .collect())
     }
 

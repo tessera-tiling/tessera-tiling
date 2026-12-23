@@ -307,6 +307,7 @@ mod ui_selection {
         fn create_notifier(
             &self,
             _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+            _callback: tessera_ui::tray::TrayActionCallback,
         ) -> Rc<dyn tessera_ui::NotificationStrategy> {
             unimplemented!("a remote instance delivers no notification")
         }

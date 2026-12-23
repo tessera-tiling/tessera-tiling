@@ -80,6 +80,8 @@ fn a_window_of_a_removed_output_is_retiled_on_the_remaining_one() {
         .unwrap()
         .push(BackendEvent::OutputsChanged);
     fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
+    fx.session.handle(Input::Tick).result.unwrap();
     let sent = fx.shared.take();
 
     // The window the removed output held now belongs to A and is tiled there,
@@ -156,6 +158,8 @@ fn a_window_of_a_removed_output_is_retiled_on_the_remaining_one() {
         .lock()
         .unwrap()
         .push(BackendEvent::OutputsChanged);
+    fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
     fx.session.handle(Input::Tick).result.unwrap();
     let a_again = output_id(&fx.session, "A");
     let b_again = output_id(&fx.session, "B");

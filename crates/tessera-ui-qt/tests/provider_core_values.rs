@@ -191,6 +191,7 @@ mod values {
     fn the_hud_shows_and_speaks_what_the_core_built() {
         let mut hud = LiveHud::new();
         assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+        tessera_ui_test_support::conformance::assert_notice_press(&hud.hud);
         hud.hud.destroy();
     }
 

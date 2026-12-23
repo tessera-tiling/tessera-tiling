@@ -118,6 +118,7 @@ impl tessera_ui::TrayHost for FakeApplication {
     fn create_notifier(
         &self,
         _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        _callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn tessera_ui::NotificationStrategy> {
         Rc::new(tessera_ui::NativeNotificationProvider::default())
     }

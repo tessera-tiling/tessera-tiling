@@ -43,6 +43,7 @@ const TABLE: &[(&str, SyncClass)] = &[
     ("new-windows-to-main", Shared),
     ("follow-space-thrown-windows", Shared),
     ("follow-monitor-thrown-windows", Shared),
+    ("return-windows-with-monitor", Shared),
     ("disable-padding-on-builtin-display", Local),
     ("hide-menu-bar-icon", Local),
     ("ignore-menu-bar", Local),

@@ -7,6 +7,7 @@ mod preferences_offer;
 
 fn fake_output(raw: u64, x: i32, connected: bool) -> tessera_backend::OutputInfo {
     tessera_backend::OutputInfo {
+        identity: None,
         physical_size: tessera_core::PhysicalSize::Unknown(
             tessera_core::PhysicalUnknown::Unsupported,
         ),
@@ -606,6 +607,7 @@ fn a_resolution_change_tells_an_open_page_to_read_the_session_again() {
         let factory: &dyn BackendFactory = &NO_WORKSPACE_MOVE_FACTORY;
         let mut snapshot = factory.open(&factory.probe()).unwrap().snapshot().unwrap();
         snapshot.outputs = vec![tessera_backend::OutputInfo {
+            identity: None,
             frame: Some(Rect::new(0, 0, width, 1082).unwrap()),
             ..fake_output(1, 0, true)
         }];

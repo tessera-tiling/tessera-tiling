@@ -13,6 +13,9 @@ impl App {
     pub(super) fn record_geometry_feedback(&mut self, outcome: tessera_backend::GeometryOutcome) {
         // The synchronous answer is the confirmation: no event follows it.
         self.diagnostics.record_geometry_event(&outcome);
+        if outcome.status == GeometryStatus::Rejected {
+            self.monitors.refused(&self.state, outcome.window);
+        }
         self.diagnostics.record_geometry_finalized(&outcome);
         let settled = settle_outcome(outcome);
         frame_conciliation::trace::log_settle(&self.localizer, &settled);
