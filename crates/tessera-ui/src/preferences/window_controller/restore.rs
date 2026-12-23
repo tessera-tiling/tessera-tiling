@@ -189,6 +189,8 @@ impl WindowController {
                 .say(Level::Info, TextRef::new(UI_SETTING_STALE));
             return;
         }
+        self.history.follow(&m);
+        self.history.preview_area = Some(m.active_workspace);
         self.history.preview = changes(self.shown(), &m);
         let mut rows = lines(&self.history.preview, &self.localizer, &m);
         let count = rows.len();

@@ -1869,6 +1869,7 @@ ui-restore-count = Impostazioni modificate: { $count }. { $key } — { ui-toast-
 ui-restore-only = Cambiano solo queste impostazioni:
 ui-restore-rules = Le regole restano invariate.
 ui-restore-done = { $page } — Valori predefiniti ripristinati ({ $count }).
+ui-setting-undo-in-area = Torna a «{ $area }» per annullare questa modifica.
 ui-setting-stale = Una modifica successiva è stata mantenuta.
 ui-restore-unreadable = Verifica le scorciatoie illeggibili nel file.
 ui-setting-unbound = Nessuna scorciatoia

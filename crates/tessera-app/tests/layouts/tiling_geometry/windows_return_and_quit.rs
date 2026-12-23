@@ -750,3 +750,6 @@ fn two_windows_at_the_last_shown_frame_cannot_claim_the_same_entry() {
     restart_and_dock(&mut f, &clock);
     assert!(on(&f, 3, "A") && on(&f, 4, "A"));
 }
+
+#[path = "windows_return_and_quit/undo_renumber.rs"]
+mod undo_renumber;
