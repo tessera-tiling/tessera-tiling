@@ -53,12 +53,7 @@ impl EventState {
 
     /// Turns one platform notification into queued events; the queue bounds the backlog.
     pub(super) fn apply(&mut self, notification: AxNotification, now: Instant) {
-        if !matches!(
-            notification,
-            AxNotification::LeftButtonDown(_)
-                | AxNotification::PressTarget(..)
-                | AxNotification::LeftButtonUp
-        ) {
+        if !notification.is_button() {
             self.invalidate_inventory();
         }
         if matches!(

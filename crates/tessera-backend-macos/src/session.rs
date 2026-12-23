@@ -210,12 +210,7 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
                 if matches!(n, AxNotification::DisplaysReconfigured) {
                     *write(&sink_cache) = None;
                 }
-                let reads_windows = !matches!(
-                    n,
-                    AxNotification::LeftButtonDown(_)
-                        | AxNotification::PressTarget(..)
-                        | AxNotification::LeftButtonUp
-                );
+                let reads_windows = !n.is_button();
                 let inactive = {
                     let mut state = write(&sink_state);
                     state.apply(n, sink_clock.now());

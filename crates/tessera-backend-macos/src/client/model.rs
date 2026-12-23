@@ -287,6 +287,16 @@ pub enum AxNotification {
     LeftButtonUp,
 }
 
+impl AxNotification {
+    /// Whether this reports the mouse button only: no window and no display changed.
+    pub(crate) const fn is_button(self) -> bool {
+        matches!(
+            self,
+            Self::LeftButtonDown(_) | Self::PressTarget(..) | Self::LeftButtonUp
+        )
+    }
+}
+
 /// One on-screen window as the window server lists it, owner and frame only.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ScreenWindow {
