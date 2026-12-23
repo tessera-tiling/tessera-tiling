@@ -45,6 +45,7 @@ const WRONG_FORM: &[(&str, &[&str])] = &[
             "usted",
             "ustedes",
             "compruebe",
+            "controle",
             "ejecute",
             "elija",
             "escriba",
@@ -52,8 +53,11 @@ const WRONG_FORM: &[(&str, &[&str])] = &[
             "haga",
             "inténtelo",
             "introduzca",
+            "pague",
             "pulse",
             "seleccione",
+            // "su" alone is also "its".
+            "su licencia",
         ],
     ),
     ("fr", &["tu", "toi", "ton", "ta", "tes"]),
@@ -78,16 +82,20 @@ const WRONG_FORM: &[(&str, &[&str])] = &[
     ("zh-CN", &["你"]),
 ];
 
-/// The first word of `text` that addresses the person in the form `locale` does not use.
+/// The first listed word or phrase of `text` that addresses the person in the form `locale` does not use.
 pub fn wrong_form(locale: &str, text: &str) -> Option<&'static str> {
     let (_, words) = WRONG_FORM.iter().find(|(l, _)| *l == locale)?;
     let text = text.to_lowercase();
+    let spaced = text
+        .split(|c: char| !c.is_alphabetic())
+        .filter(|word| !word.is_empty())
+        .fold(String::from(" "), |all, word| all + word + " ");
     words.iter().copied().find(|word| {
         // Chinese puts no space between words.
         if locale == "zh-CN" {
             text.contains(word)
         } else {
-            text.split(|c: char| !c.is_alphabetic()).any(|w| w == *word)
+            spaced.contains(&format!(" {word} "))
         }
     })
 }

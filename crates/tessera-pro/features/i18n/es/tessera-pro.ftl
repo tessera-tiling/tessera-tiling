@@ -77,16 +77,16 @@ cli-license-mismatch = Aviso: este comando lee { $path } y encuentra Tessera Pro
     }, a diferencia del Tessera en ejecución. Puede que usen carpetas de estado distintas.
 # Pro page.
 ui-pro-heading = Tessera Pro
-ui-pro-description = Licencia individual. Pague una vez, sin suscripción.
+ui-pro-description = Licencia individual. Paga una vez, sin suscripción.
 ui-pro-features-heading = Lo que Pro desbloquea
 ui-pro-feature-custom-layouts = Diseños personalizados en JavaScript
 ui-pro-feature-mcp = Servidor MCP para agentes de IA
 ui-pro-feature-presets = Preajustes de diseño con nombre
 ui-pro-feature-custom-layouts-detail = Escribe tus propias reglas para colocar ventanas.
-ui-pro-feature-mcp-detail = Controle Tessera con agentes y herramientas compatibles.
+ui-pro-feature-mcp-detail = Controla Tessera con agentes y herramientas compatibles.
 ui-pro-feature-presets-detail = Guarda combinaciones de diseños para volver a usarlas.
 ui-pro-feature-context-profiles-detail = Cambia los ajustes según el contexto de trabajo.
-ui-pro-license-heading = Su licencia
+ui-pro-license-heading = Tu licencia
 ui-pro-status-free = Gratis: las funciones Pro están bloqueadas.
 ui-pro-status-licensed = Con licencia para { $name }
 ui-pro-status-licensed-generic = Con licencia

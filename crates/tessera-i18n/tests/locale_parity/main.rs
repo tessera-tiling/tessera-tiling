@@ -251,6 +251,7 @@ fn the_other_form_of_address_is_found() {
             "Tessera ordnet Ihre Fenster.",
         ),
         ("es", "Ejecute el comando.", "Ejecuta el comando."),
+        ("es", "Su licencia", "La ventana vuelve a su monitor."),
         (
             "fr",
             "Tessera gère tes fenêtres.",
