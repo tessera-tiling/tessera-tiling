@@ -623,3 +623,29 @@ fn only_controller_start_waits_for_integration() {
     wait_without_window(Controller, || waited = true);
     assert!(waited);
 }
+
+#[test]
+fn notice_focus_rejects_a_transient_switch_even_if_the_snapshot_recovers() {
+    use notice_live::{FocusError, check_focus};
+    use tessera_backend::{BackendEvent::ActiveWindowChanged, WindowId};
+
+    let witness = WindowId::new(1);
+    let other = WindowId::new(2);
+    let changes = [
+        ActiveWindowChanged(Some(other)),
+        ActiveWindowChanged(Some(witness)),
+    ];
+    assert_eq!(check_focus(witness, &[], Some(witness)), Ok(()));
+    assert_eq!(
+        check_focus(witness, &changes, Some(witness)),
+        Err(FocusError::Lost(other))
+    );
+    assert_eq!(
+        check_focus(witness, &[], Some(other)),
+        Err(FocusError::Lost(other))
+    );
+    assert_eq!(
+        check_focus(witness, &[], None),
+        Err(FocusError::Unavailable)
+    );
+}
