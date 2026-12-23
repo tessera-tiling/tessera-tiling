@@ -106,6 +106,7 @@ QQC2.ScrollView {
     }
 
     Component.onCompleted: {
+        root.contentItem.objectName = "areas-view";
         Ui.host = QQC2.ApplicationWindow.window ?? Ui.host;
         Bus.attach();
         reload();
