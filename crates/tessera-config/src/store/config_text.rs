@@ -48,6 +48,8 @@ fn read_settled(mut read: impl FnMut() -> std::io::Result<String>) -> std::io::R
 /// between: one second together.
 const REMOVED_ATTEMPTS: u32 = 50;
 const REMOVED_PAUSE: Duration = Duration::from_millis(20);
+/// How long ago the file of a replace was written at most.
+const REPLACE_AGE: Duration = Duration::from_secs(10);
 
 /// The text of the configuration file, `None` when there is none.
 ///
@@ -75,6 +77,7 @@ pub fn read_present_config_text(
 
 /// Whether the folder of `path` holds a file that a program writes before it renames it to
 /// `path`: a temporary one, or one named after it, as `tessera.yml.new` or `.tessera.yml.swp`.
+/// Such a file was just written; an older one, as a `tessera.yml.bak`, is a copy that stays.
 fn replace_in_progress(path: &Path) -> bool {
     let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
         return false;
@@ -82,9 +85,14 @@ fn replace_in_progress(path: &Path) -> bool {
     let name = name.to_string_lossy();
     fs::read_dir(folder).is_ok_and(|entries| {
         entries.flatten().any(|entry| {
-            let entry = entry.file_name();
-            let entry = entry.to_string_lossy();
-            entry != name && (entry.starts_with(".tmp") || entry.contains(&*name))
+            let file = entry.file_name();
+            let file = file.to_string_lossy();
+            file != name
+                && (file.starts_with(".tmp") || file.contains(&*name))
+                && entry
+                    .metadata()
+                    .and_then(|data| data.modified())
+                    .is_ok_and(|at| at.elapsed().is_ok_and(|age| age < REPLACE_AGE))
         })
     })
 }
@@ -178,5 +186,16 @@ mod tests {
         for sibling in ["tessera.yml.new", ".tessera.yml.swp", ".tmpAb12"] {
             assert_eq!(read_away(false, sibling, 10), (text.clone(), 10));
         }
+    }
+
+    #[test]
+    fn a_start_does_not_wait_for_an_old_copy_beside_the_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let copy = std::fs::File::create(folder.path().join("tessera.yml.bak")).unwrap();
+        let written = std::time::SystemTime::now() - 2 * super::REPLACE_AGE;
+        copy.set_modified(written).unwrap();
+        let path = folder.path().join("tessera.yml");
+        let text = super::read_present_config_text(&path, false, &|_| panic!("it waits"));
+        assert_eq!(text.unwrap(), None);
     }
 }
