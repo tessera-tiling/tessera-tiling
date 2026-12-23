@@ -14,6 +14,8 @@ use tessera_core::{
     profiles::Trigger,
 };
 
+mod archive;
+
 pub(super) fn is_restore(command: &Command) -> bool {
     matches!(
         command,
@@ -72,23 +74,6 @@ fn position(w: &Window) -> Position {
 }
 
 impl MonitorReturn {
-    pub(super) fn load(path: Option<PathBuf>) -> Self {
-        let data = path
-            .as_deref()
-            .map(monitor_arrangements::load)
-            .transpose()
-            .unwrap_or_else(|_| {
-                tracing::warn!("Cannot read monitor-arrangements.json");
-                None
-            })
-            .unwrap_or_default();
-        Self {
-            path,
-            waiting: data.entries.keys().copied().collect(),
-            data,
-            ..Self::default()
-        }
-    }
     pub(super) fn held(&self) -> bool {
         self.until.is_some()
     }
@@ -99,31 +84,6 @@ impl MonitorReturn {
         self.until
             .filter(|_| self.monitors.is_some())
             .or_else(|| self.candidate.as_ref().map(|(time, _)| *time))
-    }
-    pub(super) fn disable(&mut self) {
-        if self.disabled {
-            return;
-        }
-        if let Some(path) = &self.path
-            && monitor_arrangements::clear(path).is_err()
-        {
-            tracing::warn!("Cannot clear monitor-arrangements.json");
-        }
-        *self = Self {
-            path: self.path.take(),
-            disabled: true,
-            tick: self.tick,
-            ..Self::default()
-        };
-    }
-    fn save(&mut self) {
-        if self.dirty
-            && let Some(path) = &self.path
-            && monitor_arrangements::save(path, &self.data).is_err()
-        {
-            tracing::warn!("Cannot save monitor-arrangements.json");
-        }
-        self.dirty = false;
     }
     /// `every`: a window the session never listed is closed, not only out of sight.
     fn bind(&mut self, state: &Session, snapshot: &tessera_backend::Snapshot, every: bool) {
