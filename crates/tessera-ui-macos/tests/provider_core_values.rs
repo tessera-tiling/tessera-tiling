@@ -205,6 +205,24 @@ fn main() {
                     )
                     .expect("the tree realizes with container placement");
                 let records = realizer.factory().peers();
+                for node in tree
+                    .nodes()
+                    .filter(|n| n.look == tessera_ui::toolkit::component::Look::Levels)
+                {
+                    use tessera_ui::toolkit::names::ColorSpec;
+                    use tessera_ui_macos::peers::{segment_colors, spec_color};
+                    let peer = records
+                        .iter()
+                        .find(|r| r.id == node.id)
+                        .expect("levels peer");
+                    let actual = segment_colors(peer).expect("painted permission segments");
+                    let (track, fill, ink) = DrawnValues::DEFAULT.levels();
+                    let expected = [track, fill, ink].map(|c| spec_color(ColorSpec::role(c)));
+                    assert_eq!(
+                        actual.each_ref().map(|c| srgb_of(c)),
+                        expected.each_ref().map(|c| srgb_of(c))
+                    );
+                }
                 let peer_of = |button: &NSButton| {
                     records.iter().find(|record: &&PeerRecord| {
                         record.object.as_deref().is_some_and(|object| {

@@ -245,12 +245,18 @@ fn a_resting_recorder_shows_a_key_cap_per_key_and_only_a_recording_one_shows_the
 }
 
 #[test]
-fn a_prominent_button_takes_the_accent_fill_an_icon_button_the_flat_one_and_any_other_the_default()
-{
-    assert_eq!(button_style(true, false), ButtonStyle::Accent);
-    assert_eq!(button_style(false, false), ButtonStyle::Default);
-    assert_eq!(button_style(true, true), ButtonStyle::Subtle);
-    assert_eq!(button_style(false, true), ButtonStyle::Subtle);
+fn button_styles_follow_prominence_icons_and_borderless_subjects() {
+    assert_eq!(button_style(true, false, Look::Plain), ButtonStyle::Accent);
+    assert_eq!(
+        button_style(false, false, Look::Plain),
+        ButtonStyle::Default
+    );
+    assert_eq!(button_style(true, true, Look::Plain), ButtonStyle::Subtle);
+    assert_eq!(button_style(false, true, Look::Plain), ButtonStyle::Subtle);
+    assert_eq!(
+        button_style(false, false, Look::Borderless),
+        ButtonStyle::Subtle
+    );
 }
 
 #[test]
