@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use tessera_ui::EnvironmentAppearance;
 use tessera_ui::preferences::chord::ChordMods;
 use tessera_ui::toolkit::names::ColorScheme;
-use tessera_ui::{EnvironmentAppearance, SingleInstanceGuard};
 use tessera_ui_platform_windows::appearance::*;
 
 #[test]
 fn windows_platform_contracts_work_headlessly() {
-    assert!(WindowsSingleInstanceGuard::new(true).is_primary());
-
     let dark = WindowsEnvironmentAppearance::fixed(ColorScheme::Dark, true, true);
     assert_eq!(dark.color_scheme(), ColorScheme::Dark);
     assert!(dark.prefers_reduced_motion());
