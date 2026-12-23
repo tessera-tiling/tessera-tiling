@@ -155,6 +155,54 @@ fn a_shortcut_chosen_while_the_settings_file_is_away_is_the_whole_one(
     assert_eq!(lost, kept);
 }
 
+/// The recorded keys of `focus-main` are free until the file comes back, and so are the recorded keys
+/// of `focus-ccw`, which are the built-in ones of `focus-main`.
+#[rstest::rstest]
+#[case::recorded_keys("<Alt><Shift>y", ["focus-cw", "focus-main", "focus-ccw"])]
+#[case::other_keys("<Control>u", ["focus-main", "focus-ccw", ""])]
+fn keys_chosen_while_the_settings_file_is_away_are_given_to_no_other_shortcut(
+    #[case] accelerator: &str,
+    #[case] holders: [&str; 3],
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    desk.edit("focus-main:\n  mod: mod1\n  key: y\nfocus-ccw:\n  mod: mod1\n  key: m\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    std::fs::remove_file(&laptop.config_file).unwrap();
+    laptop.app.handle(Input::Reload).result.unwrap();
+    let choice = PreferencesChange::SetCommandShortcut {
+        command: "focus-cw".into(),
+        accelerator: accelerator.into(),
+    };
+    laptop
+        .app
+        .handle(Input::Preferences(choice))
+        .result
+        .unwrap();
+    laptop.tick();
+    rounds(&mut [&mut laptop, &mut desk]);
+    for machine in [&desk, &laptop] {
+        let bindings = machine.app.config().bindings().unwrap();
+        let chord = |binding: &tessera_config::CommandBinding| match binding {
+            tessera_config::CommandBinding::Key(keys) => bindings.resolved_chord(keys),
+            tessera_config::CommandBinding::Disabled => None,
+        };
+        let holding = ["y", "m", "j"].map(|key| {
+            let keys = tessera_config::KeyBinding {
+                modifier: "mod1".into(),
+                key: key.into(),
+            };
+            let keys = bindings.resolved_chord(&keys);
+            let commands = bindings.commands.iter();
+            let commands = commands.filter(|(_, binding)| chord(binding) == keys);
+            let commands: Vec<_> = commands.map(|(command, _)| command.as_str()).collect();
+            commands.join(", ")
+        });
+        assert_eq!(holding, holders);
+        assert_eq!(machine.conflicts(), serde_json::json!([]));
+    }
+}
+
 fn modifiers(group: u8, keys: &[&str]) -> PreferencesChange {
     PreferencesChange::SetModifierGroup {
         group,

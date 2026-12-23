@@ -5,7 +5,7 @@
 //! comes back from the record.
 use super::*;
 use crate::platform::{directory_identity, is_listed, open_regular_file};
-use tessera_config::{Bindings, PRESETS_KEY, PROFILES_KEY};
+use tessera_config::{Bindings, CommandBinding, PRESETS_KEY, PROFILES_KEY};
 
 /// The synced files of this computer, as one read found them.
 #[derive(Debug, Default)]
@@ -328,7 +328,7 @@ impl App {
                 .files
                 .get(SHARED_FILE)
                 .map_or_else(|| Ok(BTreeMap::new()), |text| decode_shared(text, &path))?;
-            let back: BTreeMap<_, _> = known
+            let mut back: BTreeMap<_, _> = known
                 .iter()
                 .filter_map(|(key, value)| {
                     let now = now.get(key);
@@ -341,6 +341,7 @@ impl App {
                     (now != Some(&value)).then(|| (key.clone(), Some(value)))
                 })
                 .collect();
+            leave_out_taken_keys(&mut back, &now, &known)?;
             if !back.is_empty() {
                 self.store.import_shared(&back)?;
             }
@@ -368,6 +369,51 @@ impl App {
             self.reload_config()?;
         }
         Ok(())
+    }
+}
+
+/// Leaves out of `back` each shortcut whose keys another one has by now, so no two get the same
+/// keys. It keeps its built-in ones, which can be the keys of a third one that comes back: that one
+/// stays out too. Two shortcuts that shared their keys in the record come back as they were.
+fn leave_out_taken_keys(
+    back: &mut BTreeMap<String, Option<RawValue>>,
+    now: &BTreeMap<String, RawValue>,
+    recorded: &BTreeMap<String, RawValue>,
+) -> Result<(), ConfigError> {
+    let bindings = |extra: BTreeMap<String, RawValue>| {
+        AppConfig {
+            extra,
+            ..AppConfig::default()
+        }
+        .bindings()
+    };
+    let same_keys = |bindings: &Bindings, one: &str, other: &str| {
+        let [one, other] = [one, other].map(|command| match bindings.commands.get(command) {
+            Some(CommandBinding::Key(keys)) => bindings.resolved_chord(keys),
+            _ => None,
+        });
+        one.is_some() && one == other
+    };
+    let recorded = bindings(recorded.clone())?;
+    loop {
+        let mut after = now.clone();
+        after.extend(
+            back.iter()
+                .filter_map(|(key, value)| Some((key.clone(), value.clone()?))),
+        );
+        let after = bindings(after)?;
+        let taken = back.keys().find(|key| {
+            after.commands.keys().any(|other| {
+                !back.contains_key(other)
+                    && same_keys(&after, key, other)
+                    && !same_keys(&recorded, key, other)
+            })
+        });
+        let Some(key) = taken.cloned() else {
+            return Ok(());
+        };
+        tracing::warn!(shortcut = %key, "another shortcut has the recorded keys now");
+        back.remove(&key);
     }
 }
 
