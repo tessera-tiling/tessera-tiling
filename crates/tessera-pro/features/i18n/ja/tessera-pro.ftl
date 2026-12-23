@@ -74,6 +74,7 @@ ui-pro-status-licensed = { $name } にライセンス済み
 ui-pro-status-licensed-generic = ライセンス済み
 ui-pro-key-activate = 有効にする
 ui-pro-remove-confirm = このコンピューターからライセンスを削除
+ui-pro-remove-effect = Pro のページは表示されなくなり、その機能は停止します。データは削除されません。
 ui-pro-buy = Pro を購入
 ui-pro-recover = キーを復元
 cli-profile-list-empty = 設定にプロファイルが定義されていません。
