@@ -88,11 +88,11 @@ impl Element {
     }
     pub fn name(&self) -> String {
         self.read::<HSTRING>(native::AutomationProperties::NameProperty().unwrap())
-            .to_string()
+            .to_string_lossy()
     }
     pub fn text(&self) -> String {
         self.read::<HSTRING>(native::TextBlock::TextProperty().unwrap())
-            .to_string()
+            .to_string_lossy()
     }
     pub fn font_size(&self) -> f64 {
         self.read(native::TextBlock::FontSizeProperty().unwrap())

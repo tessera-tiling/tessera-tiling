@@ -201,7 +201,7 @@ crate::support::qt_tests! {
             return;
         }
         let open = shown(OpenWindow::builder().sections(sections()).edit(offer_fake_page).open());
-        let level = |key: &str| page().child("levels").keyed("level", key).to_string();
+        let level = |key: &str| page().child("panel").child("levels").keyed("level", key).to_string();
         let sheet = tessera_ui::preferences::pages::dialogs::sheet_id(
             &page(),
             "guide",

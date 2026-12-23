@@ -133,6 +133,8 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
             "wiring/config_apply.rs::apply_settings",
             "wiring/layout_memory.rs::follow_saved_arrangement",
             "wiring/layout_memory.rs::sync_layout_memory",
+            // Asks `admit` for the command first.
+            "wiring/preferences/layout.rs::stage_independent_layouts",
         ])
     );
     assert_eq!(
@@ -150,7 +152,14 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
             "wiring/config_store/fault.rs::check_paused"
         ])
     );
-    assert_eq!(sites("session.run_command("), set(&["control.rs::commit"]));
+    assert_eq!(
+        sites("session.run_command("),
+        set(&[
+            "control.rs::commit",
+            // Looks for room on a copy; the change itself goes through `dispatch`.
+            "wiring/preferences/layout.rs::dispatch_layout",
+        ])
+    );
 }
 
 #[test]

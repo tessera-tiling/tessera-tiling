@@ -118,6 +118,11 @@ pub(super) fn rows(
                 chip = chip.with_prominent();
                 detail = text;
             }
+            // The page locks its switches while the file is broken; a chip is a filter elsewhere.
+            if model.configuration_fault.is_some() {
+                chip.enabled = false;
+                chip.disabled_reason = Some(TextRef::new(ids::ERROR_CONFIG_PAUSED));
+            }
             levels.children.push(chip);
         }
         let visible = grants()
@@ -152,7 +157,8 @@ pub(super) fn rows(
                 .with_child(levels),
         );
         if open {
-            let panel = row.child("actions");
+            // Beside the row, so it hangs from the card.
+            let panel = card.keyed("actions", subject);
             rows.push(
                 TreeNode::new(panel.clone(), NodeKind::Group)
                     .with_children(visible.into_iter().map(|g| action(&panel, g, &p))),
