@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Extended behavioral tests for custom layouts against the QuickJS engine.
 //!
 //! Out-of-bounds geometry rejection and state persistence across varied

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Pro page through the window controller: a link reports only its latest outcome on the
 //! page that asked, and a refused key gives the focus back to its field.
 

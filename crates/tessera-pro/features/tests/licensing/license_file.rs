@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use std::io::ErrorKind;
 
 use tessera_pro::license_file::{

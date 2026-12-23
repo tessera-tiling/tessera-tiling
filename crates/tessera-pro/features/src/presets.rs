@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Named layout presets: the active layout saved under a name, and applied again by it.
 
 use crate::access::ProFeature;

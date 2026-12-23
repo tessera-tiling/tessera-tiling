@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The bundle launcher through an injected process runner.
 
 use std::cell::RefCell;

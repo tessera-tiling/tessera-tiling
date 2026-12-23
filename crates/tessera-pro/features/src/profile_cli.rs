@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Headless `tessera profile list|status|use <name>|auto`: reads or chooses the running
 //! daemon's context profile over the local control port. A choice needs Pro
 //! and is refused before connecting without it.

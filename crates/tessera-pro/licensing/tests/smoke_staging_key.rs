@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Checks a staging key against the staging public key (`s1`), both read from files named by
 //! `TESSERA_STAGING_KEY_FILE` and `TESSERA_STAGING_PUBLIC_FILE`. The staging key never enters the
 //! production trust list. Both files hold owner secrets: without them the test prints the `UNRUN`

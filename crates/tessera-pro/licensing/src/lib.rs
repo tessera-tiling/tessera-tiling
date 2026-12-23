@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Offline licence verification. Pure: no I/O, no clock, no environment.
 
 mod display;

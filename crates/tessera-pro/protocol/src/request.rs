@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Requests sent from Tessera to the layout worker.
 //!
 //! The wire form follows the `layout()` contract of the JS layout bridge: windows and

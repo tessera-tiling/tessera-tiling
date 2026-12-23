@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! What a custom layout is evaluated against, the request that carries it,
 //! and the native layouts a script may extend.
 

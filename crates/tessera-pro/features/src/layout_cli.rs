@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `tessera layout new|check|watch`: scaffold and validate custom JavaScript layouts, as
 //! the official build contributes them. `tessera layout suggest` stays the core's.
 

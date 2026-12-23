@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 // The stdio bridge: lines both ways, over a new connection when the daemon closed the last
 // one, and a typed error without a daemon.
 

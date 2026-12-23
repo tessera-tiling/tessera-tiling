@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Pro Fluent catalogs, registered beside the core catalogs.
 
 use std::sync::Once;

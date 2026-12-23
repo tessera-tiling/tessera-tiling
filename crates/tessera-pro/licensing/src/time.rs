@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use thiserror::Error;
 
 use crate::lease::MAX_FUTURE_SKEW;
