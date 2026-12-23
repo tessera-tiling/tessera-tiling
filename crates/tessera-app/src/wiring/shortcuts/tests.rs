@@ -370,6 +370,23 @@ fn a_grant_arms_the_shortcut_accessibility_notice_again() {
     );
 }
 
+/// The health card already asks for the permission: the start adds no notice of refused shortcuts
+/// or of a failed first arrangement.
+#[cfg(target_os = "macos")]
+#[test]
+fn problem_notice_does_not_repeat_a_missing_permission() {
+    let clock = tessera_backend_test_support::FakeClock::new();
+    let (_dir, _client, mut session) = macos_session(false);
+    session.set_clock(Box::new(clock.clone()));
+    let mut told = session.handle(crate::wiring::Input::Start).feedback;
+    for _ in 0..4 {
+        clock.advance(std::time::Duration::from_secs(1));
+        told.extend(session.handle(crate::wiring::Input::Tick).feedback);
+    }
+    assert!(told.iter().all(|notice| !notice.unasked), "{told:?}");
+    assert!(session.problems.first_failure.is_none());
+}
+
 #[test]
 fn first_arrangement_waits_for_registration_and_survives_restart() {
     use crate::wiring::Input;

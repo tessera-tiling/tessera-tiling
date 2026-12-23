@@ -121,6 +121,12 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         SectionId::Session,
+        "session.return-monitor",
+        "session.return-monitor",
+        Kind::Switch,
+    ),
+    control(
+        SectionId::Session,
         "session.workspace-auto-back-and-forth",
         "workspaces.auto-back-and-forth",
         Kind::Switch,
@@ -268,18 +274,6 @@ pub const CONTROLS: &[Control] = &[
         "layouts.table",
         "layouts.table",
         Kind::List,
-    ),
-    control(
-        SectionId::Layouts,
-        "session.scope",
-        "session.scope",
-        Kind::Choice,
-    ),
-    control(
-        SectionId::Layouts,
-        "session.output",
-        "session.output",
-        Kind::Choice,
     ),
     control(SectionId::Rules, "rules.new", "rules.list", Kind::List),
     control(SectionId::Rules, "rules.test", "rules.list", Kind::List),

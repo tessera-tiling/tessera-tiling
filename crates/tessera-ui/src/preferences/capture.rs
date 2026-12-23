@@ -499,6 +499,7 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
         C::SetDebugLayoutInfo(on) => model.debug.debug_layout_info = *on,
         C::SetWindowSessionsLaunch(on) => model.general.window_sessions_launch = *on,
         C::SetFollowSpaceThrownWindows(on) => model.general.follow_space_thrown_windows = *on,
+        C::SetReturnMonitor(on) => model.general.return_windows_with_monitor = *on,
         C::RemoveFloatingRule { index } if *index < model.floating.applications.len() => {
             model.floating.applications.remove(*index);
         }
@@ -533,6 +534,15 @@ fn keep_shortcut(model: &mut PreferencesModel, command: &str, accelerator: &str)
 /// The place of the base combination `group` (1 to 4).
 pub(super) fn group_index(group: u8) -> Option<usize> {
     group.checked_sub(1).map(usize::from)
+}
+
+fn broken_configuration(model: &mut PreferencesModel) {
+    model.tiling_enabled = false;
+    model.configuration_fault = Some(super::ConfigurationFault {
+        title: "The configuration file has an error on line 14".into(),
+        code: Some("14  window-margin-size: 8px".into()),
+        reason: "Use a whole number without a unit.".into(),
+    });
 }
 
 /// Reference session without an answering integration. Its provider can never write files.

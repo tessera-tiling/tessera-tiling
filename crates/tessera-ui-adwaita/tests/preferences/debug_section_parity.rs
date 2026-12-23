@@ -704,11 +704,11 @@ fn warnings_list_conflicts_and_write_failures() {
             // Shortcuts page; the collisions themselves are listed there.
             let mut args = tessera_i18n::FluentArgs::new();
             args.set("count", 1);
-            let count = localizer.text_with("ui-debug-conflicts-count", &args);
+            let count = localizer.text_with("hud-problem-keys", &args);
             let texts = texts_of(&session.debug_page());
             for expected in [
                 count,
-                localizer.text("ui-shortcuts-conflict-system-uses"),
+                localizer.text("hud-problem-held"),
                 localizer.text("ui-button-debug-open-shortcuts"),
             ] {
                 assert!(
@@ -1035,7 +1035,10 @@ fn route(action: TrayAction) -> Route {
         TrayAction::UseProfile(_) => Route::Exempt(
             "the Profiles page owns the choice; the Diagnostics page does not repeat it",
         ),
-        TrayAction::OpenPreferences => Route::Exempt("it opens this window"),
+        TrayAction::OpenConfigFile | TrayAction::OpenPreferences => {
+            Route::Exempt("it opens this window")
+        }
+        TrayAction::OpenWelcome => Route::Exempt("it opens the welcome window"),
         TrayAction::OpenPermissions => {
             Route::Exempt("it opens this window on its permissions page")
         }

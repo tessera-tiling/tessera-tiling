@@ -75,6 +75,9 @@ impl SyncPageState {
 
     /// What the reader did to `node`. Only turning sync off works while it is locked.
     pub fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<SyncEffect>> {
+        if self.tree.get(node).is_some_and(|control| !control.enabled) {
+            return Some(Vec::new());
+        }
         let page = self.page_id();
         let model = sync::state(&(self.snapshot)());
         let available = model.access == SyncAccess::Available;
@@ -96,6 +99,7 @@ impl SyncPageState {
                 }]);
             }
             Edit::Press if *node == sync::now_id(&page) => SyncChange::Now,
+            Edit::Press if *node == sync::close_restored_id(&page) => SyncChange::CloseRestored,
             Edit::Press => match sync::conflict_of(&page, &model, node) {
                 Some((key, take_remote)) => SyncChange::Resolve { key, take_remote },
                 None => return None,

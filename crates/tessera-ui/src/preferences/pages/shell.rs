@@ -30,6 +30,10 @@ use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, ShellFrame, SizeR
 use crate::toolkit::names::{Measure, Spacing, Text};
 use crate::tray::TrayShortcut;
 
+mod organization;
+pub use organization::paused_resume_id;
+use organization::{organization_line, paused_line};
+
 fn node(id: &NodeId, kind: NodeKind, text: tessera_i18n::Message) -> TreeNode {
     TreeNode::new(id.clone(), kind).with_text(TextRef::new(text))
 }
@@ -99,6 +103,9 @@ pub fn headed(
         first.layout.lead = Some(Spacing::Head);
     }
     page.children.insert(0, head);
+    if model.configuration_fault.is_some() {
+        super::notices::lock_while_broken(&mut page);
+    }
     page
 }
 
@@ -141,19 +148,13 @@ pub fn section_badges(model: &PreferencesModel) -> BTreeMap<SectionId, NavBadge>
     badges
 }
 
-/// The id of the inline "Resume" action button on the persistent paused-tiling banner.
-pub fn paused_resume_id() -> NodeId {
-    NodeId::root(Surface::Preferences)
-        .child("window")
-        .child("content")
-        .keyed("banner", "paused")
-        .child("action")
-}
-
 /// What a library needs beyond the plain [`shell`] to build the window from the tree alone.
 /// The default adds nothing: the title sits at the start and the organization switch packs
 /// at the end of the header line.
 pub struct ShellOptions<'a> {
+    /// Header state when the organization switch cannot act.
+    pub pause_reason: Option<tessera_i18n::Message>,
+
     pub waiting_for_answer: bool,
     pub integration_reason: Option<tessera_i18n::Message>,
     /// The neutral permission-page capability, absent until the page is listed; `Some` carries
@@ -186,6 +187,7 @@ impl Default for ShellOptions<'_> {
             waiting_for_answer: false,
             integration_reason: None,
             permission: None,
+            pause_reason: None,
             search: None,
             unreadable: false,
             permission_missing: false,
@@ -307,9 +309,14 @@ pub fn shell_with(
     // Without the permission nothing else in the header is true: no session reads a window.
     let missing = options.permission_missing;
     let unreadable = options.unreadable && !missing;
-    let reason = missing
-        .then(|| TextRef::new(tessera_i18n::ids::UI_HEADER_TILING_SWITCH_PERMISSION))
-        .or_else(|| options.integration_reason.map(TextRef::new));
+    let permission =
+        missing.then(|| TextRef::new(tessera_i18n::ids::UI_HEADER_TILING_SWITCH_PERMISSION));
+    let pause_reason = options.pause_reason.filter(|_| !missing);
+    let reason = permission.clone().or_else(|| {
+        pause_reason
+            .or(options.integration_reason)
+            .map(TextRef::new)
+    });
     let header_node = node(&header, NodeKind::Header, title_id)
         .with_layout(LayoutSpec {
             text_align: options.title_align,
@@ -326,9 +333,12 @@ pub fn shell_with(
                         NodeKind::Switch,
                         tessera_i18n::ids::UI_HEADER_TILING_SWITCH,
                     );
-                    switch.accessible_name = reason.clone();
+                    switch.accessible_name =
+                        permission.or_else(|| options.integration_reason.map(TextRef::new));
                     [
-                        if options.waiting_for_answer {
+                        if let Some(reason) = pause_reason {
+                            paused_line(&header, reason)
+                        } else if options.waiting_for_answer {
                             node(
                                 &header.child("organization"),
                                 NodeKind::Info,
@@ -344,7 +354,9 @@ pub fn shell_with(
                             organization_line(&header, tiling, unreadable, missing)
                         },
                         switch
-                            .with_state(NodeState::Checked(tiling && reason.is_none()))
+                            .with_state(NodeState::Checked(
+                                tiling && !missing && options.integration_reason.is_none(),
+                            ))
                             .with_enabled(reason.is_none())
                             .with_disabled_reason(reason)
                             .with_anchor(ControlId::Tiling.id())
@@ -480,24 +492,24 @@ pub fn shell_with(
         });
 
     let content = window.child("content");
-    let paused_banner = (tiling == Some(false) && !missing && options.integration_reason.is_none())
-        .then(|| {
-            let mut banner = super::notices::banner(
-                &content,
-                "paused",
-                Level::Warning,
-                [TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_PAUSED)],
-                Some(TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_RESUME)),
-            );
-            if let Some(action) = banner
-                .children
-                .iter_mut()
-                .find(|child| child.kind == NodeKind::Button)
-            {
-                action.anchor = Some(ControlId::Tiling.id().to_owned());
-            }
-            banner
-        });
+    let held = missing || options.pause_reason.is_some() || options.integration_reason.is_some();
+    let paused_banner = (tiling == Some(false) && !held).then(|| {
+        let mut banner = super::notices::banner(
+            &content,
+            "paused",
+            Level::Warning,
+            [TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_PAUSED)],
+            Some(TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_RESUME)),
+        );
+        if let Some(action) = banner
+            .children
+            .iter_mut()
+            .find(|child| child.kind == NodeKind::Button)
+        {
+            action.anchor = Some(ControlId::Tiling.id().to_owned());
+        }
+        banner
+    });
     let content_node = TreeNode::new(content.clone(), NodeKind::Page)
         .with_layout(LayoutSpec {
             max_width: Some(Measure::PageColumnMaxWidth),
@@ -577,9 +589,6 @@ pub fn shell_with(
     ]);
     Tree::new(root).expect("the shell ids are unique and nested")
 }
-
-mod organization;
-use organization::organization_line;
 
 /// The caption of a sidebar group: it names the rows that follow it.
 fn caption(list: &NodeId, id: tessera_i18n::Message) -> TreeNode {

@@ -10,6 +10,8 @@
 //! reaches the sink the provider was spawned with; every error renders through
 //! the catalog.
 
+mod problems;
+pub use problems::problem_trees;
 mod accent;
 mod announcements;
 mod chord;
@@ -41,10 +43,10 @@ pub use navigation::{RealizedNavRow, assert_navigation_rows_match};
 pub use peers::{
     CONFORMANCE_COLOR, PeerFacts, PeerInventory, ProvidedNode, Realized, assert_names_follow_tree,
     assert_peers_conform, assert_preferences_window_policy, assert_probe_follows,
-    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, contributed_page_tree,
-    control_and_rule_form_tree, drawn_violations, draws_drawn_values, integration_page_tree,
-    layout_suggestion_page_tree, node_draws_drawn_values, peer_violations, realized_from_inventory,
-    unchanged_by_probe,
+    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, broken_configuration_tree,
+    contributed_page_tree, control_and_rule_form_tree, drawn_violations, draws_drawn_values,
+    integration_page_tree, layout_suggestion_page_tree, node_draws_drawn_values, peer_violations,
+    realized_from_inventory, unchanged_by_probe,
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
@@ -370,41 +372,6 @@ impl tessera_ui::panel::PanelSurface for GuidePeer {
     }
 }
 
-#[cfg(test)]
-mod guide_tests {
-    use super::GuidePeer;
-    use tessera_ui::panel::{Controller, Panel, PanelEvent};
-    #[test]
-    fn shortcuts_panel_repaints_only_changes_and_dies_with_the_loop() {
-        let peer = GuidePeer::default();
-        let l = tessera_i18n::Localizer::with_locale("en");
-        let model = tessera_ui::PreferencesModel::new(&l);
-        let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
-        let make = || Some(Box::new(peer.clone()) as Box<dyn tessera_ui::panel::PanelSurface>);
-        {
-            let mut controller = Controller::default();
-            for _ in 0..2 {
-                controller.update(true, make, || panel.clone());
-            }
-            assert_eq!(&*peer.scenes.borrow(), &[panel.scene(&[])]);
-            peer.events.borrow_mut().push_back(PanelEvent::Change);
-            assert!(matches!(
-                controller.update(true, make, || panel.clone()),
-                Some(PanelEvent::Change)
-            ));
-            assert_eq!(peer.closed.get(), 1);
-            controller.update(true, make, || panel.clone());
-            peer.events.borrow_mut().push_back(PanelEvent::Closed);
-            assert!(matches!(
-                controller.update(true, make, || panel.clone()),
-                Some(PanelEvent::Closed)
-            ));
-            controller.update(true, make, || panel.clone());
-        }
-        assert_eq!(peer.closed.get(), 3);
-    }
-}
-
 /// A press on the card of a notice runs its action once and takes the card away for good, and a
 /// target the provider installed for an earlier card runs nothing.
 ///
@@ -471,4 +438,39 @@ pub fn assert_page_notices(drawn: &tessera_ui::toolkit::drawn::DrawnValues, tint
     assert_eq!(drawn.notice_outline_percent, outline);
     assert_eq!(drawn.banner.radius, drawn.card.radius);
     assert_eq!(drawn.banner.border_width, 1);
+}
+
+#[cfg(test)]
+mod guide_tests {
+    use super::GuidePeer;
+    use tessera_ui::panel::{Controller, Panel, PanelEvent};
+    #[test]
+    fn shortcuts_panel_repaints_only_changes_and_dies_with_the_loop() {
+        let peer = GuidePeer::default();
+        let l = tessera_i18n::Localizer::with_locale("en");
+        let model = tessera_ui::PreferencesModel::new(&l);
+        let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+        let make = || Some(Box::new(peer.clone()) as Box<dyn tessera_ui::panel::PanelSurface>);
+        {
+            let mut controller = Controller::default();
+            for _ in 0..2 {
+                controller.update(true, make, || panel.clone());
+            }
+            assert_eq!(&*peer.scenes.borrow(), &[panel.scene(&[])]);
+            peer.events.borrow_mut().push_back(PanelEvent::Change);
+            assert!(matches!(
+                controller.update(true, make, || panel.clone()),
+                Some(PanelEvent::Change)
+            ));
+            assert_eq!(peer.closed.get(), 1);
+            controller.update(true, make, || panel.clone());
+            peer.events.borrow_mut().push_back(PanelEvent::Closed);
+            assert!(matches!(
+                controller.update(true, make, || panel.clone()),
+                Some(PanelEvent::Closed)
+            ));
+            controller.update(true, make, || panel.clone());
+        }
+        assert_eq!(peer.closed.get(), 3);
+    }
 }

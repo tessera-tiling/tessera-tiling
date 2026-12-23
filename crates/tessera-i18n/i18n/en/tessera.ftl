@@ -207,6 +207,7 @@ error-app-command-unknown-output = the requested organization command names an u
 error-app-command-no-window = there is no active window to act on
 error-app-command-no-tiled-window = there is no organized window on the active output
 error-app-command-no-output = no connected output matches the request
+error-app-command-monitor-without-workspaces = this monitor shows the same windows on every workspace, so the window stays here
 error-app-command-unsupported = this command is not supported on this platform
 error-app-command-invalid-value = the command was given a value Tessera cannot use
 error-app-command-geometry-refused = the layout cannot fit the windows in the available area
@@ -266,7 +267,6 @@ cli-mcp-disabled = the MCP server is off. Set mcp-enabled: true in the configura
 cli-mcp-daemon-not-running = the Tessera daemon is not running or its MCP listener did not start, so there is nothing to connect to
 cli-mcp-daemon-closed = the Tessera daemon closed the connection without answering. It may already serve its maximum number of MCP agents
 cli-mcp-daemon-untrusted = the Tessera MCP socket is not trusted: its folder or the socket is not private to your user (owner or permissions), or another user's process answered. Nothing was relayed
-cli-mcp-unsupported-platform = the MCP bridge is not available on this operating system yet
 error-service-exit-status = the service command exited with an error status
 error-service-terminated = the service command was terminated before it finished
 cli-service-status = Tessera LaunchAgent: { $plist ->
@@ -398,7 +398,6 @@ ui-header-desc-application = How Tessera presents itself: language, startup, ico
 ui-tab-session = Areas and windows
 ui-header-desc-session = What Tessera is organizing right now. Switch a workspace layout or move windows right here.
 ui-header-desc-session-monitors = What Tessera is organizing on each monitor. Switch a layout or move windows right here.
-ui-search-synonym-session = session monitors main pane
 ui-tab-layouts = Layouts
 ui-tab-shortcuts = Shortcuts
 ui-tab-mouse = Mouse
@@ -420,6 +419,10 @@ ui-label-window-max-count = Maximum windows
 ui-tooltip-window-max-count = Maximum number of arranged windows at once.
 ui-label-new-windows-to-main = Open new windows in main pane
 ui-tooltip-new-windows-to-main = New windows enter the main region of the layout.
+ui-section-return-monitors = Monitors
+ui-label-return-monitor = Bring windows back when a monitor returns
+ui-return-monitor-workspace = Each open window goes back to the monitor, workspace and place it had.
+ui-return-monitor-place = Each open window goes back to the monitor and place it had.
 ui-label-follow-space-thrown-windows = Follow to destination workspace
 ui-tooltip-follow-space-thrown-windows = When off, you stay where you are and the window moves on its own.
 ui-tooltip-independent-per-output = When off, all monitors share the same layout.
@@ -881,6 +884,7 @@ ui-debug-config-preferences-undecodable = Stored preferences could not be read, 
 ui-debug-config-bindings-undecodable = Stored shortcuts could not be read, so none are shown. The stored values are kept.
 ui-debug-workspace-index-out-of-range = A saved layout names workspace index { $index }, which this desktop does not have. It is ignored.
 ui-debug-workspace-assignment-out-of-range = Window { $window } is assigned to workspace index { $index }, which this desktop does not have. It stays where it opened.
+ui-debug-workspace-assignment-without-workspaces = Window { $window } is assigned to a workspace, but its monitor shows the same windows on every workspace. It stays where it opened.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = spacing
@@ -1227,7 +1231,7 @@ ui-preferences-mcp-status-read-only = Read-only mode: the agent only sees the wi
 ui-preferences-mcp-status-control = Control mode: the agent can move, focus and float windows.
 ui-preferences-mcp-status-running = The MCP server is running
 ui-preferences-mcp-status-failed = The MCP server could not start
-ui-preferences-mcp-status-unsupported = The MCP server is available only on Linux and macOS
+ui-preferences-mcp-status-unsupported = The MCP server is available only on Linux, macOS and Windows
 ui-preferences-mcp-status-not-in-build = The MCP server is not part of this build; it comes with Tessera Pro
 ui-preferences-mcp-status-locked = The MCP server requires Tessera Pro
 error-config-invalid-output-layout = the output layouts are malformed and were not applied
@@ -1432,6 +1436,7 @@ ui-areas-move-failed = { $failed ->
         [one] The window could not be moved to { $area } and stays selected.
        *[other] { $failed } windows could not be moved to { $area } and stay selected.
     }
+ui-areas-move-reason = { $result } Reason: { $reason }
 ui-areas-undo = Undo
 ui-areas-move-undone = Move undone.
 ui-areas-count = { $count ->
@@ -1557,7 +1562,6 @@ ui-unavailable-usable-area = The system keeps windows below the menu bar.
 ui-unavailable-builtin-display = This computer has no built-in display.
 ui-unavailable-workspace-switches = This session does not report workspace changes.
 ui-unavailable-window-pick = This window manager cannot pick a window with a click.
-ui-unavailable-mcp-windows = The AI agent bridge (`tessera mcp`) does not exist on Windows.
 ui-unavailable-autostart-flatpak = Start at login cannot be set from inside the Flatpak sandbox.
 
 ui-rules-test-label = Test with an open window
@@ -1842,7 +1846,7 @@ error-sync-file-too-large = a file in the sync folder is too large to read, so t
 error-sync-session-invalid = a session file in the sync folder does not read as a saved session, so it was not taken
 error-sync-snapshot-invalid = a computer in the sync folder has settings that cannot be read, so it is not synced
 error-sync-file-unread = this file or folder cannot be read, is too large or is not text, so it is not synced and the other computers keep their version
-error-sync-file-restored = this file or folder was missing, so Tessera brought back what it last synced
+error-sync-file-name-taken = another file here has this name with other upper or lower case, so this one is only on the other computers
 error-sync-conflict-not-found = no conflict is recorded for that key
 
 ui-folder-chooser-title = Choose folder…
@@ -1898,21 +1902,86 @@ hud-windows-unavailable = Tessera cannot read the windows now, so they were not 
 ui-arrange-again = Arrange again
 hud-arrange-tray = In the tray, choose “{ $entry }”.
 
+error-config-paused = Fix the file to change settings
+error-window-stopped = Tessera stopped arranging: it lost contact with the window system
+ui-config-back = Configuration read: tiling is back. Tessera read the corrected file, with no restart.
+ui-config-off = Configuration read. Tiling stays off: the file has “tiling-enabled: false”.
+ui-config-paused = Organization paused
+ui-config-line = The configuration file has an error on line { $line }
+ui-config-setting = The configuration file has a value that is not valid in { $setting }
+ui-config-read = Tessera cannot read the configuration file
+ui-config-paused-detail = Tiling is paused.
+ui-config-unchanged = Tessera has not changed the file.
+ui-config-open = Open the file
+ui-config-preferences = Open Preferences
+ui-config-unmoved = No window was moved. Tessera has not changed the file.
+ui-config-tray = Tiling paused: error on line { $line }
+ui-config-resumed = Tessera is arranging again
+ui-config-restarted = Tessera restarted
+ui-config-still = The windows stay where they are.
+ui-config-retry = The file was read again and still has an error.
+ui-config-retry-line = The file was read again. The error on line { $line } is still there.
+ui-config-detail = Tessera does not understand this line: { $detail }
+ui-config-lost = No contact with the window system: Tiling is stopped. Restart Tessera.
+ui-config-no-contact = No contact
+ui-config-state-paused = Paused
+ui-config-stopped = Organization stopped
+ui-config-tray-stopped = Tiling stopped: no contact with the window system
+ui-config-login-read = Tiling paused: Tessera cannot read the configuration
+ui-config-login-setting = Tiling paused: a value that is not valid in { $setting }
+ui-config-login-line = Tiling paused: error on line { $line } of the configuration
+
+
+hud-problem-sizes = Could not save the window sizes.
+hud-problem-disk = The disk is full or the folder does not accept writes.
+hud-problem-keys = { $count ->
+    [one] The system refused one shortcut.
+   *[other] The system refused { $count } shortcuts.
+    }
+hud-problem-held = Another program may already use the same keys.
+hud-problem-settings = { $count ->
+    [one] One setting in the file was ignored.
+   *[other] { $count } settings in the file were ignored.
+    }
+hud-problem-first = The first window arrangement failed.
+hud-problem-start = { $count } notices at start
+hud-problem-held-count = { $count } notices during the presentation
+hud-problem-count = { $count } notices
+hud-problem-see = See About & Diagnostics.
+ui-problem-view = View issues
+ui-problem-retry = Try again
+ui-problem-file = View in the file
+ui-problem-arrange = Arrange again
+ui-problem-log = Tessera log
+ui-problem-open = Open the log folder
+ui-problem-register = Register again
+ui-problem-reread = I fixed it, read again
+ui-problem-saved = Sizes and layouts saved.
+ui-problem-failed = Still could not save.
+ui-problem-registered = Shortcuts registered.
+ui-problem-read = File read again, no errors.
+ui-problem-arranged = Windows arranged.
+ui-problem-no-answer = A window did not respond in time. The windows stayed where they were.
+
 ui-integration-action-enable = Turn on…
 ui-integration-retry = Try again…
 ui-integration-result-on = Installed and on.
 ui-integration-script-title = KWin script (KDE Plasma)
 ui-integration-script-description = Lets Tessera list, focus, move and resize windows on KDE Plasma Wayland. It is installed only when you ask.
 ui-integration-script-missing = The KDE Plasma integration is missing
+ui-integration-script-question-enable = Turn on the KDE Plasma integration?
 ui-integration-script-question-install = Install the KDE Plasma integration?
 ui-integration-script-question-remove = Remove the KDE Plasma integration?
+ui-integration-script-question-update = Update the KDE Plasma integration?
 ui-integration-script-old = The KDE Plasma integration does not match this version of Tessera
 ui-integration-script-off = The KDE Plasma integration is off
 ui-integration-script-waiting = Waiting for KWin to answer.
 ui-integration-script-consent-install = Install the Tessera script for KWin into { $path }? It lets Tessera list, focus, move and resize your windows on KDE Plasma Wayland. Tessera turns it on in the settings of KWin (kwinrc). With tiling on, your windows are arranged right after that. Nothing else is changed.
 ui-integration-shell-missing = The GNOME integration is missing
+ui-integration-shell-question-enable = Turn on the GNOME integration?
 ui-integration-shell-question-install = Install the GNOME integration?
 ui-integration-shell-question-remove = Remove the GNOME integration?
+ui-integration-shell-question-update = Update the GNOME integration?
 ui-integration-shell-old = The GNOME integration does not match this version of Tessera
 ui-integration-shell-off = The GNOME integration is off
 ui-integration-shell-waiting = Waiting for GNOME Shell to answer.

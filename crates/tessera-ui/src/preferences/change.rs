@@ -159,6 +159,8 @@ pub enum PreferencesChange {
     SetWindowMaxCount(u32),
     SetNewWindowsToMain(bool),
     SetFollowSpaceThrownWindows(bool),
+    /// Return open windows with their monitor.
+    SetReturnMonitor(bool),
     SetWorkspaceAutoBackAndForth(bool),
     SetDisablePaddingOnBuiltinDisplay(bool),
     SetRestoreLayoutsOnLaunch(bool),
@@ -202,6 +204,13 @@ pub enum PreferencesChange {
     OpenCustomLayoutsFolder,
     /// Opens the folder of the configuration file, where the profiles are written.
     OpenConfigFolder,
+    OpenConfigFile,
+    RetryConfiguration,
+    OpenLogFolder,
+    SaveNow,
+    ReevaluateWindows,
+    ReloadConfiguration,
+    RegisterShortcuts,
     /// Shows one test notice through the notification channel in use.
     TestNotification,
     /// Puts the arrangement back as it was before the last change an agent made through MCP.
@@ -338,13 +347,29 @@ impl PreferencesChange {
         self.writes_preference() && !self.has_own_toast()
     }
 
+    /// Whether the change is the press of a button that asks for one action of the session. It
+    /// belongs to no control that could show a value as not saved.
+    pub const fn holds_no_value(&self) -> bool {
+        matches!(
+            self,
+            Self::OpenConfigFile
+                | Self::RetryConfiguration
+                | Self::SaveNow
+                | Self::ReevaluateWindows
+                | Self::ReloadConfiguration
+                | Self::RegisterShortcuts
+                | Self::OpenLogFolder
+        )
+    }
+
     /// Whether the change writes a preference, so "Saved." would be true of it.
     ///
     /// The match has no wildcard: a new variant must say which side it is on.
     pub fn writes_preference(&self) -> bool {
         match self {
             Self::WelcomeShown | Self::SetWelcomeStartAtLogin(_) | Self::PressWelcome(_) | Self::OpenCustomLayoutsFolder
-            | Self::OpenConfigFolder
+            | Self::OpenConfigFolder | Self::OpenConfigFile | Self::RetryConfiguration
+            | Self::OpenLogFolder | Self::SaveNow | Self::ReevaluateWindows | Self::ReloadConfiguration | Self::RegisterShortcuts
             | Self::TestNotification
             | Self::UndoLastAgentAction
             | Self::OpenNotificationSettings
@@ -396,6 +421,7 @@ impl PreferencesChange {
             | Self::SetWindowMaxCount(_)
             | Self::SetNewWindowsToMain(_)
             | Self::SetFollowSpaceThrownWindows(_)
+            | Self::SetReturnMonitor(_)
             | Self::SetWorkspaceAutoBackAndForth(_)
             | Self::SetDisablePaddingOnBuiltinDisplay(_)
             | Self::SetRestoreLayoutsOnLaunch(_)
@@ -499,6 +525,13 @@ mod tests {
             PreferencesChange::UndoLastAgentAction,
             PreferencesChange::OpenCustomLayoutsFolder,
             PreferencesChange::OpenConfigFolder,
+            PreferencesChange::OpenConfigFile,
+            PreferencesChange::RetryConfiguration,
+            PreferencesChange::OpenLogFolder,
+            PreferencesChange::SaveNow,
+            PreferencesChange::ReevaluateWindows,
+            PreferencesChange::ReloadConfiguration,
+            PreferencesChange::RegisterShortcuts,
             PreferencesChange::OpenNotificationSettings,
             PreferencesChange::OpenAutostartSettings,
             PreferencesChange::ResetLayouts,

@@ -47,8 +47,6 @@ macro_rules! controls {
                 | K::PaddingBottom
                 | K::PaddingRight
                 | K::RuleSmallWindows
-                | K::SessionOutput
-                | K::RuleApplications
                 | K::UiStyleRelaunch
                 | K::TestNotification
                 | K::OpenNotificationSettings
@@ -114,6 +112,7 @@ macro_rules! controls {
                 C::CycleLayout { .. } => vec![Control(K::TilingLayout)],
                 $(C::$change(_) => vec![Control(K::$id)],)+
                 C::OpenPreferences
+                | C::SelectScope(_)
                 | C::FocusMain
                 | C::SwapFocused
                 | C::AddRule { .. }
@@ -128,6 +127,13 @@ macro_rules! controls {
                 | C::RestoreWorkspaceAssignment { .. }
                 | C::OpenCustomLayoutsFolder
                 | C::OpenConfigFolder
+                | C::OpenConfigFile
+                | C::RetryConfiguration
+                | C::OpenLogFolder
+                | C::SaveNow
+                | C::ReevaluateWindows
+                | C::ReloadConfiguration
+                | C::RegisterShortcuts
                 | C::TestNotification
                 | C::UndoLastAgentAction
                 | C::ShowShortcuts
@@ -154,7 +160,6 @@ macro_rules! controls {
 
 controls! {m;
  Language => SetLanguage(m.general.language),
- SessionScope => SelectScope(m.scope.clone()),
  Arrangement => SetArrangement(m.arrangement),
  MinWidth => SetWindowMinimumWidth(m.general.window_minimum_width),
  MinHeight => SetWindowMinimumHeight(m.general.window_minimum_height),
@@ -197,12 +202,20 @@ controls! {m;
  ResizeInterval => SetWindowResizeStep(m.layouts.window_resize_step),
  PerWorkspaceLayouts => SetPerWorkspaceLayouts(m.per_workspace_layouts),
  FollowThrown => SetFollowSpaceThrownWindows(m.general.follow_space_thrown_windows),
+ ReturnMonitor => SetReturnMonitor(m.general.return_windows_with_monitor),
  WorkspaceAutoBackAndForth => SetWorkspaceAutoBackAndForth(m.general.workspace_auto_back_and_forth),
  RuleBlacklist => SetFloatingIsBlacklist(m.floating.is_blacklist),
  RuleSmallThreshold => SetRules(p::floating_rule_fields(&m.floating,(m.floating.float_small_windows,m.floating.small_window_threshold))),
 }
 
 impl Setting {
+    /// Whether the value belongs to the area in use, so another area has another one.
+    pub(super) fn is_of_the_area_in_use(&self) -> bool {
+        matches!(
+            self,
+            Self::Control(K::TilingLayout | K::MainPaneRatio | K::MainPaneCount) | Self::Output(..)
+        )
+    }
     pub(super) fn value_of(&self, m: &Model) -> Option<C> {
         let governed = match self {
             Self::Cycle | Self::Area(..) | Self::Output(..) => Some(K::TilingLayout.id()),

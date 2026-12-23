@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Configuration, platform directories, startup, observation hardening and errors.
 
+mod broken_configuration_live;
 mod config;
 mod error_app_error;
 mod error_reason_text;

@@ -7,6 +7,17 @@ use tessera_i18n::Localizer;
 /// One HUD announcement.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HudMessage<'a> {
+    SizesUnsaved,
+    WriteRefused,
+    ShortcutKeysHeld,
+    FirstArrangementFailed,
+    SeeDiagnostics,
+    RefusedShortcuts(usize),
+    IgnoredSettings(usize),
+    StartupProblems(usize),
+    PresentationProblems(usize),
+    Problems(usize),
+
     /// A layout was selected or cycled to; its name is translated from the catalog.
     LayoutChanged(LayoutId),
     /// [`LayoutChanged`](Self::LayoutChanged) with the second line of its
@@ -147,6 +158,18 @@ impl HudMessage<'_> {
     /// The catalog id [`hud_text`] renders this message with; [`HUD_IDS`] lists them all.
     pub const fn message(&self) -> tessera_i18n::Message {
         match self {
+            Self::SizesUnsaved => tessera_i18n::Message::from_bundle("hud-problem-sizes"),
+            Self::WriteRefused => tessera_i18n::Message::from_bundle("hud-problem-disk"),
+            Self::ShortcutKeysHeld => tessera_i18n::Message::from_bundle("hud-problem-held"),
+            Self::FirstArrangementFailed => tessera_i18n::Message::from_bundle("hud-problem-first"),
+            Self::SeeDiagnostics => tessera_i18n::Message::from_bundle("hud-problem-see"),
+            Self::RefusedShortcuts(_) => tessera_i18n::Message::from_bundle("hud-problem-keys"),
+            Self::IgnoredSettings(_) => tessera_i18n::Message::from_bundle("hud-problem-settings"),
+            Self::StartupProblems(_) => tessera_i18n::Message::from_bundle("hud-problem-start"),
+            Self::PresentationProblems(_) => {
+                tessera_i18n::Message::from_bundle("hud-problem-held-count")
+            }
+            Self::Problems(_) => tessera_i18n::Message::from_bundle("hud-problem-count"),
             Self::LayoutChanged(_) => tessera_i18n::ids::HUD_LAYOUT_CHANGED,
             Self::LayoutChangedIn { .. } => tessera_i18n::ids::HUD_LAYOUT_CHANGED_IN,
             Self::CardDetail { .. } => tessera_i18n::ids::HUD_CARD_DETAIL,
@@ -209,7 +232,17 @@ impl HudMessage<'_> {
             | Self::LayoutChangedIn { layout, .. }
             | Self::GeometryRejected { layout }
             | Self::LayoutSuggestion { layout, .. } => Some(layout),
-            Self::ScopeChanged(_)
+            Self::SizesUnsaved
+            | Self::WriteRefused
+            | Self::ShortcutKeysHeld
+            | Self::FirstArrangementFailed
+            | Self::SeeDiagnostics
+            | Self::RefusedShortcuts(_)
+            | Self::IgnoredSettings(_)
+            | Self::StartupProblems(_)
+            | Self::PresentationProblems(_)
+            | Self::Problems(_)
+            | Self::ScopeChanged(_)
             | Self::CardDetail { .. }
             | Self::CardLayout
             | Self::ArrangementChanged(_)

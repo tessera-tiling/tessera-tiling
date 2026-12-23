@@ -17,6 +17,9 @@ impl App {
         &mut self,
         cause: ProjectionCause,
     ) -> Result<Vec<ConfigDiagnostic>, AppError> {
+        if self.stopped() {
+            return Ok(Vec::new());
+        }
         let policy_before = self.state.policy.clone();
         let layouts_before = self.state.layouts().clone();
         let diagnostics = match cause {

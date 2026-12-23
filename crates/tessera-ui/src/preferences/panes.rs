@@ -384,6 +384,10 @@ pub struct DebugPaneModel {
     /// be written for; `None` when no write failed. Never shown on the
     /// feedback line: only the diagnostic report may carry it.
     pub last_write_failure: Option<String>,
+    pub window_sizes_unsaved: bool,
+    pub file_warnings: Vec<String>,
+    pub first_arrangement_failure: Option<String>,
+    pub log_folder: Option<String>,
     /// The opt-in window-manager integration this session offers (for example a shell
     /// extension); `None` where the platform has none, and the page shows no row.
     /// On the wire as its state only; a remote window binds the provider of its own connection.

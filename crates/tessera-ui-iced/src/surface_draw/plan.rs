@@ -66,6 +66,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         },
         size,
         bold,
+        monospace: node.look == Look::Command,
         placeholder: node
             .text
             .clone()
@@ -268,7 +269,14 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
             ];
             let mut widget = widget_of(node);
             let mut frame = (frame.x, frame.y, frame.width, frame.height);
-            let style = style_of(node, above);
+            let mut style = style_of(node, above);
+            if (node.kind == NodeKind::Button && node.prominent)
+                || (node.kind == NodeKind::Chip
+                    && matches!(node.state, NodeState::Checked(true))
+                    && parent.is_some_and(|group| group.look == Look::Segmented))
+            {
+                style.ink = Some(Color::OnAccent);
+            }
             let one_line = crate::preferences::on_one_line(&node.layout);
             match &mut widget {
                 // The bar is as high as the title bar the table names, whatever its row holds.
@@ -414,4 +422,28 @@ fn information_icon_uses_the_theme_accent() {
         notice_icon(Some(Symbol::Level(Level::Info))).1,
         Color::Accent
     );
+}
+
+#[test]
+fn broken_configuration_only_the_source_line_uses_a_fixed_pitch_font() {
+    use std::rc::Rc;
+    use tessera_ui::toolkit::{drawn::DrawnValues, layout::Rect};
+    let tree = tessera_ui_test_support::conformance::broken_configuration_tree();
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    for (index, line) in tree.root().children[0].children.iter().enumerate() {
+        let resolved = ResolvedNode::of(
+            line,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 400,
+                height: 22,
+            }),
+            &localizer,
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        assert_eq!(style_of(&resolved, [None, None]).monospace, index == 3);
+    }
 }

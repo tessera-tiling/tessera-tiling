@@ -19,6 +19,7 @@ impl Host {
         query.set_query(self.controller.search());
         let index = build_search_index(&localizer).offered(&model);
         let options = ShellOptions {
+            pause_reason: model.pause_reason(),
             waiting_for_answer: model.welcome.is_some(),
             integration_reason: model.debug.integration_reason(),
             badges: section_badges(&model),

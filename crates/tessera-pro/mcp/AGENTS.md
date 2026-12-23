@@ -5,7 +5,7 @@
 
 ## Responsibility
 
-`tessera-mcp` is responsible for the agent-facing side of Tessera: the MCP server, its tool, resource and skill catalogs, the policy gates and the local socket transport. It implements the embedded Model Context Protocol (`rmcp`) server and the `tessera mcp` stdio-to-socket bridge. It exposes read-only session resources, bundled agent skills, and 24 tiling/window tools over local Unix domain sockets with peer UID verification and rate-limited policy gates. It is not responsible for running a window operation: it only submits a `tessera_control::Request` and the daemon runs it.
+`tessera-mcp` is responsible for the agent-facing side of Tessera: the MCP server, its tool, resource and skill catalogs, the policy gates and the local transport. It implements the embedded Model Context Protocol (`rmcp`) server and the `tessera mcp` stdio bridge. It exposes read-only session resources, bundled agent skills, and 24 tiling/window tools over same-user Unix sockets or Windows session pipes and rate-limited policy gates. It is not responsible for running a window operation: it only submits a `tessera_control::Request` and the daemon runs it.
 
 ## Main files
 
@@ -22,8 +22,8 @@ Paths are relative to `crates/tessera-pro/mcp/`.
 | `src/skills.rs`, `skills/` | `Skill`, `Catalog`, `CatalogError`, `SkillsError`, and the bundled `skill://` documents. |
 | `src/policy.rs` | `Policy`, `SharedPolicy`, `SharedLimiter` and `tick` over `tessera_core::mcp`. |
 | `src/port.rs` | `ControlPort` (how the server reaches the daemon) and `SessionChangeTopic`. The request and answer vocabulary is `tessera-control`. |
-| `src/ipc.rs` | Unix socket bind, `0700` directory, endpoint ownership check and `IpcError` (the peer UID check is `tessera_control::peer`). |
-| `src/bridge.rs` | stdio-to-socket relay: `run`, `run_as`, `Trust`, `BridgeError`. |
+| `src/ipc.rs` | Local endpoint bind, `0700` directory, endpoint ownership check and `IpcError` (the peer UID check is `tessera_control::peer`). |
+| `src/bridge.rs` | stdio relay: `run`, `run_as`, `Trust`, `BridgeError`. |
 | `tests/` | Behaviour tests by topic: `tools_schema`, `server_protocol`, `policy`, `rate_budget`, `mutation_gates`, `resources`, `skills_protocol`, `ipc_security`, `bridge`. `tests/common/mod.rs` holds shared fakes. |
 
 ## Subdirectories
@@ -43,8 +43,8 @@ Paths are relative to `crates/tessera-pro/mcp/`.
   - `skills`: `Skill`, `SkillFile`, `Catalog`, `CatalogError`, and `SkillsError` serving embedded `skill://` documentation.
   - `policy`: `Policy`, `SharedPolicy`, `SharedLimiter`, and `tick` wrapping `tessera_core::mcp`.
   - `port`: `ControlPort` and `SessionChangeTopic`.
-  - `ipc` (`#[cfg(unix)]`): `bind`, `socket_path`, `0700` directory creation, endpoint ownership checks, and `IpcError` (whose `Peer` variant carries `tessera_control::peer::PeerError`).
-  - `bridge` (`#[cfg(unix)]`): `run`, `run_as`, `Trust`, and `BridgeError` stdio-to-socket relay.
+  - `ipc` owns endpoint creation, acceptance and peer checks on Unix and Windows.
+  - `bridge`: `run`, `run_as`, `Trust`, and `BridgeError` stdio relay.
 - **Invariants:**
   - Enforces `#![deny(unsafe_code)]` and `#![cfg_attr(not(test), deny(clippy::disallowed_methods))]`.
   - The only crate in the workspace allowed to depend on `rmcp`.
@@ -55,6 +55,8 @@ Paths are relative to `crates/tessera-pro/mcp/`.
 - **Allowed dependencies:**
   - Workspace: `tessera-core`, `tessera-control`.
   - External: `rmcp`, `serde`, `serde-saphyr`, `serde_json`, `sha2`, `thiserror`, `tokio`, `tracing`.
+  - Windows uses a protected single-user pipe, rejects remote clients and checks the owner before sending data. The listener records the client PID for auditing.
+  - Target Windows: `windows`.
   - Target Unix: `rustix`.
   - Dev-dependencies: `tempfile`, `tokio` (`test-util`), `tracing-subscriber`.
 
@@ -63,7 +65,7 @@ Paths are relative to `crates/tessera-pro/mcp/`.
 - Depend on `tessera-backend*`, `tessera-config`, `tessera-settings`, `tessera-i18n`, `tessera-ui*`, `tessera-protocol`, `tessera-worker`, `tessera-app`, GUI toolkits, or display-server libraries.
 - Name backend outcome types or perform window-manager operations directly.
 - Read process environment variables (`std::env::var`, `var_os`, `vars`, `vars_os`, `home_dir`). `tessera-app` reads the environment and passes the runtime directory down.
-- Add platform `cfg` attributes outside the Unix socket seams recorded in this charter (`src/lib.rs` and `src/ipc.rs`).
+- Add platform `cfg` attributes outside the local transport seams recorded in this charter (`src/lib.rs` , `src/ipc.rs`, its submodules and `src/bridge.rs`).
 
 ## Error model
 
@@ -85,7 +87,7 @@ Paths are relative to `crates/tessera-pro/mcp/`.
 | Read-only MCP resource or title redaction rule | `crates/tessera-pro/mcp/src/resources.rs` |
 | Bundled agent skill (`skill://`) or frontmatter check | `crates/tessera-pro/mcp/src/skills.rs` and `crates/tessera-pro/mcp/skills/` |
 | JSON-RPC handler, audit log, or idle timeout | `crates/tessera-pro/mcp/src/server.rs` |
-| Unix socket bind, permissions, or endpoint check | `crates/tessera-pro/mcp/src/ipc.rs` and `crates/tessera-pro/mcp/src/bridge.rs` |
+| Local endpoint bind, permissions, or endpoint check | `crates/tessera-pro/mcp/src/ipc.rs` and `crates/tessera-pro/mcp/src/bridge.rs` |
 | Control request, answer, session view, mutation confirmation or peer UID check | `crates/tessera-control/` |
 | Pure `Mode`, `ToolClass`, `TokenBucket`, or `RejectCode` rule | `crates/tessera-core/src/mcp.rs` |
 | Daemon job queue and backend session wiring | `crates/tessera-app/src/control.rs` and `crates/tessera-pro/features/src/mcp/listener.rs` |

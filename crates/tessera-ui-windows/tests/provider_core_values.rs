@@ -24,9 +24,11 @@ use tessera_ui_test_support::conformance::{
 };
 use tessera_ui_windows::platform;
 use windows::Win32::Foundation::HWND;
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
     IUIAutomation, IUIAutomationElement, IUIAutomationValuePattern, TreeScope_Children,
-    TreeScope_Descendants, UIA_HyperlinkControlTypeId, UIA_ValuePatternId,
+    TreeScope_Descendants, UIA_ControlTypePropertyId, UIA_HyperlinkControlTypeId,
+    UIA_TextControlTypeId, UIA_ValuePatternId,
 };
 
 const APPEAR: Duration = Duration::from_secs(30);
@@ -114,6 +116,32 @@ fn selected_of(
         .position(|option| option.text.resolve(&localizer) == shown))
 }
 
+/// The text the live element shows. Its name is that text, except where the core names the node
+/// apart from what it draws: there the name must be the core's, and the text is the one inside.
+fn text_of(
+    automation: &IUIAutomation,
+    element: &IUIAutomationElement,
+    node: &TreeNode,
+) -> windows::core::Result<String> {
+    // SAFETY: plain queries over one live element.
+    unsafe {
+        let name = String::from_utf16_lossy(&element.CurrentName()?);
+        let (Some(spoken), Some(_)) = (&node.accessible_name, &node.text) else {
+            return Ok(name);
+        };
+        let localizer = Localizer::with_locale("en");
+        assert_eq!(name, spoken.resolve(&localizer), "name of {}", node.id);
+        let texts = automation.CreatePropertyCondition(
+            UIA_ControlTypePropertyId,
+            &VARIANT::from(UIA_TextControlTypeId.0),
+        )?;
+        match element.FindFirst(TreeScope_Descendants, &texts) {
+            Ok(drawn) => Ok(String::from_utf16_lossy(&drawn.CurrentName()?)),
+            Err(_) => Ok(name),
+        }
+    }
+}
+
 /// The provided nodes of the live window; `None` means the UI Automation query did not
 /// complete.
 fn snapshot(window: HWND, by_id: &HashMap<String, &TreeNode>) -> Option<Vec<ProvidedNode>> {
@@ -128,8 +156,7 @@ fn snapshot(window: HWND, by_id: &HashMap<String, &TreeNode>) -> Option<Vec<Prov
                 let Some(node) = by_id.get(id.as_str()) else {
                     continue;
                 };
-                // A surface painted inline is no dialog, so it has no live default
-                // button; the harness skips the ids the provider keeps no peer for.
+                // A surface painted inline is no dialog, so it has no live default button.
                 if matches!(node.kind, NodeKind::Question | NodeKind::Sheet) {
                     continue;
                 }
@@ -141,7 +168,7 @@ fn snapshot(window: HWND, by_id: &HashMap<String, &TreeNode>) -> Option<Vec<Prov
                     row_body: body_of(automation, &element)?.to_owned(),
                     key: last.split_once(':').map(|(_, key)| key.to_owned()),
                     selected: selected_of(&element, node)?,
-                    text: String::from_utf16_lossy(&element.CurrentName()?),
+                    text: text_of(automation, &element, node)?,
                 });
             }
             Ok(nodes)
@@ -157,9 +184,11 @@ fn the_winui_provider_repeats_no_core_value() {
     let mut model = PreferencesModel::new(&localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     let mut trees = reference_trees();
+    trees.extend(tessera_ui_test_support::conformance::problem_trees());
     trees.push(tessera_ui_test_support::conformance::welcome_window_tree());
     trees.push(control_and_rule_form_tree());
     trees.push(contributed_page_tree());
+    trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
     trees.push(layout_suggestion_page_tree::<
         tessera_ui_windows::WinUiProfile,
     >());
@@ -169,19 +198,19 @@ fn the_winui_provider_repeats_no_core_value() {
     // named node must have a live peer; the test must not invent names users would hear.
     // Both Pro status variants share node ids under one content root yet paint both trees,
     // so count every tree occurrence (per-tree), not distinct ids.
+    let without_peer = |node: &TreeNode| {
+        node.decorative
+            || matches!(node.kind, NodeKind::Question | NodeKind::Sheet)
+            || node
+                .accessible_name
+                .as_ref()
+                .or(node.text.as_ref())
+                .is_none_or(|text| text.resolve(&localizer).is_empty())
+    };
     let expected_nodes: Vec<&TreeNode> = trees
         .iter()
         .flat_map(Tree::nodes)
-        .filter(|node| {
-            !hidden.contains(&node.id.to_string())
-                && !node.decorative
-                && !matches!(node.kind, NodeKind::Question | NodeKind::Sheet)
-                && node
-                    .accessible_name
-                    .as_ref()
-                    .or(node.text.as_ref())
-                    .is_some_and(|text| !text.resolve(&localizer).is_empty())
-        })
+        .filter(|node| !hidden.contains(&node.id.to_string()) && !without_peer(node))
         .collect();
     let expected_len = expected_nodes.len();
     let expected: HashSet<String> = expected_nodes
@@ -208,7 +237,7 @@ fn the_winui_provider_repeats_no_core_value() {
             expected_len
         )
     });
-    assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+    assert_provider_repeats_no_core_value(&trees, &localizer, &provided, &without_peer);
 }
 
 /// The live Preferences window of the production adapter, opened on `page`.

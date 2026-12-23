@@ -293,11 +293,13 @@ mod native {
             .submenu()
             .unwrap_or_else(|| fail(name, "no layout submenu"));
         layouts.performActionForItemAtIndex(1);
+        menu.performActionForItemAtIndex(4);
         menu.performActionForItemAtIndex(7);
         at(8).submenu().unwrap().performActionForItemAtIndex(0);
         let got = fired.lock().unwrap().clone();
         let expected_actions = vec![
             TrayAction::SelectLayout(LayoutId::Wide),
+            TrayAction::RestoreWindowPositions,
             TrayAction::OpenPreferences,
             TrayAction::OpenPage(SectionId::About),
         ];

@@ -100,6 +100,7 @@ fn tessera(session: &Session, config: &Path, data: &Path) -> Command {
         .envs(session.iter().map(|(key, value)| (key, value)))
         .env("XDG_CONFIG_HOME", config)
         .env("XDG_DATA_HOME", data)
+        .env("XDG_STATE_HOME", data.join("state"))
         .env("TESSERA_LANG", "en")
         .env_remove("RUST_LOG");
     command

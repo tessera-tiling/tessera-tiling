@@ -164,17 +164,31 @@ pub struct Heard {
     pub focus: String,
 }
 
-/// The notices of the window as the feedback band shows them.
+/// One failure band of the window.
+#[derive(Clone, Debug, Default)]
+pub struct Band {
+    /// The lines of the band, one per line.
+    pub text: String,
+    /// The same lines: the id of the node, its text and whether it is the title.
+    pub lines: Vec<(String, String, bool)>,
+    /// The line of the file the band quotes; empty for none.
+    pub code: String,
+    pub buttons: Vec<BandButton>,
+}
+
+/// A button of a failure band.
+#[derive(Clone, Debug)]
+pub struct BandButton {
+    pub node: NodeId,
+    pub label: String,
+    pub enabled: bool,
+}
+
+/// The notices of the window as the failure bands show them.
 #[derive(Clone, Debug, Default)]
 pub struct Feedback {
-    /// The message rows retain their identifiers even when a translation wraps.
-    pub lines: Vec<(String, String, bool)>,
-    /// The lines of the failure band, one per line; empty while the band is out.
-    pub text: String,
-    /// The text of the band's button.
-    pub action: String,
-    /// The band's button: its press tries the change again.
-    pub retry: Option<NodeId>,
+    /// The failure bands, the widest failure first.
+    pub bands: Vec<Band>,
     /// Whether a look was saved under this window, so it applies from the next start.
     pub restart_pending: bool,
 }

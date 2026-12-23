@@ -42,6 +42,8 @@ pub fn dump_swept_page(
         page.viewport.size.width,
         scheme_name(page.scheme),
         match page.state {
+            SessionState::BrokenConfiguration => "-broken-configuration",
+            SessionState::StoppedUnsaved => "-stopped-unsaved",
             SessionState::Fresh => "",
             SessionState::Populated => "-populated",
             SessionState::PopulatedEmptyArea => "-populated-empty-area",

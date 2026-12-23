@@ -28,7 +28,12 @@ mod native {
     use tessera_ui_macos::AppKitRuntimeAdapter;
     use tessera_ui_tables::macos::AppKitTable;
     fn the_knob_rows_sit_close_and_keep_one_line(mtm: MainThreadMarker, locale: &'static str) {
-        let model = move || crate::common::mac_model(&Localizer::with_locale(locale));
+        let model = move || {
+            let mut model = crate::common::mac_model(&Localizer::with_locale(locale));
+            // Away from its limits the count has no line of its own between the two rows.
+            model.main_pane_count = 2;
+            model
+        };
         let adapter = AppKitRuntimeAdapter::new();
         crate::common::grant(&adapter);
         adapter.configure_preferences(

@@ -161,3 +161,27 @@ fn the_stock_accent_paints_the_observed_rules_values_in_each_scheme() {
     );
     assert_eq!(painted_accent([0x35, 0x84, 0xe4], true), [0x68, 0xa3, 0xeb]);
 }
+
+#[test]
+fn accent_fill_keeps_text_readable() {
+    assert_eq!(
+        accent_fill([88, 101, 242]),
+        ([84, 96, 230], [250, 250, 254])
+    );
+    assert_eq!(accent_fill([255; 3]), ([255; 3], [0; 3]));
+    for red in (0..=255).step_by(17) {
+        for green in (0..=255).step_by(17) {
+            for blue in (0..=255).step_by(17) {
+                let accent = [red, green, blue];
+                let (fill, ink) = accent_fill(accent);
+                assert!(
+                    contrast_ratio(f(fill), f(ink)) >= AA_NORMAL_TEXT_RATIO,
+                    "{accent:?}"
+                );
+                if ink == [0; 3] {
+                    assert_eq!(fill, accent);
+                }
+            }
+        }
+    }
+}

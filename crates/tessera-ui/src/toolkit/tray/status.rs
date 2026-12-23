@@ -19,6 +19,14 @@ fn state_text(model: &TrayMenuModel, message: tessera_i18n::Message) -> TextRef 
 
 /// The first, inert line of the menu; a missing grant replaces it with its reason.
 pub(super) fn status_line(model: &TrayMenuModel) -> TextRef {
+    if model.stopped {
+        return TextRef::new(tessera_i18n::ids::UI_CONFIG_TRAY_STOPPED);
+    }
+    if !model.permission_missing
+        && let Some(text) = &model.configuration_broken
+    {
+        return TextRef::verbatim(text);
+    }
     if model.waiting_for_answer {
         return TextRef::new(tessera_i18n::ids::UI_WELCOME_WAIT);
     }
@@ -34,6 +42,14 @@ pub(super) fn status_line(model: &TrayMenuModel) -> TextRef {
 
 /// The text of the tray icon itself, which the menu hangs from.
 pub(super) fn tooltip(model: &TrayMenuModel) -> TextRef {
+    if model.stopped {
+        return TextRef::new(tessera_i18n::ids::UI_CONFIG_TRAY_STOPPED);
+    }
+    if !model.permission_missing
+        && let Some(text) = &model.configuration_broken
+    {
+        return TextRef::verbatim(text);
+    }
     if model.waiting_for_answer {
         return TextRef::new(tessera_i18n::ids::UI_WELCOME_TOOLTIP);
     }

@@ -2,6 +2,8 @@
 //! Bars: notices drawn from the core's values, and WinUI's informational bar.
 
 use super::*;
+use crate::platform::theme;
+use tessera_ui::toolkit::names::ColorSpec;
 
 impl Painter<'_, '_> {
     /// Notices and bands use the core's drawn values; other bars use WinUI's informational control.
@@ -9,22 +11,17 @@ impl Painter<'_, '_> {
         let drawn = DrawnValues::for_design(Design::Windows);
         let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
         let scheme = if dark { drawn.dark } else { drawn.light };
-        let color = |spec| {
-            let bgr = tessera_ui_tables::windows::Win32Translation::color(spec, dark);
-            Color::rgb(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8)
-        };
         if node.kind == NodeKind::Toast {
             let values = drawn.toast;
+            let text_ink = ink(scheme.toast.text, dark);
             let mut children = vec![KeyedView::new(
                 "text",
                 TextBlock::new()
                     .text(self.text(node))
                     .text_wrapping(TextWrapping::Wrap)
-                    .foreground(color(scheme.toast.text)),
+                    .foreground(text_ink),
             )];
             // The action reads in the toast's ink on a pill of that ink (`.toast button`).
-            let ink = tessera_ui_tables::windows::Win32Translation::color(scheme.toast.text, dark);
-            let (red, green, blue) = (ink as u8, (ink >> 8) as u8, (ink >> 16) as u8);
             let alpha = u8::try_from(u32::from(values.action_fill_alpha_percent) * 255 / 100)
                 .unwrap_or(u8::MAX);
             for child in node
@@ -34,7 +31,7 @@ impl Painter<'_, '_> {
             {
                 let view = if child.kind == NodeKind::Button {
                     Button::new()
-                        .background(Color::argb(alpha, red, green, blue))
+                        .background(Color::argb(alpha, text_ink.r, text_ink.g, text_ink.b))
                         .is_enabled(child.enabled)
                         .on_click(self.unit(&child.id, Edit::Press))
                         .automation_name(self.spoken(child))
@@ -48,7 +45,7 @@ impl Painter<'_, '_> {
                             TextBlock::new()
                                 .text(self.text(child))
                                 .font_weight(weight(values.action_weight))
-                                .foreground(Color::rgb(red, green, blue)),
+                                .foreground(text_ink),
                         )
                         .into()
                 } else {
@@ -57,7 +54,12 @@ impl Painter<'_, '_> {
                 children.push(KeyedView::new(child.id.to_string(), view));
             }
             return Border::new()
-                .background(color(scheme.toast_fill(node.level)))
+                .background(fill(scheme.toast_fill(node.level), dark))
+                // In a contrast theme the toast has the colour of the window: a line sets it off.
+                .border_thickness(Thickness::uniform(f64::from(u8::from(
+                    theme::contrast().is_some(),
+                ))))
+                .border_brush(text_ink)
                 .corner_radius(f64::from(values.pill_radius))
                 .padding(Thickness::new(
                     f64::from(values.padding_start),
@@ -75,14 +77,16 @@ impl Painter<'_, '_> {
                 .into();
         }
         if node.kind == NodeKind::Banner {
-            use tessera_ui::toolkit::names::{Color as Role, ColorSpec};
             let boxed = node.look == Look::StatusBanner;
-            let ink = match node.level {
-                Level::Failure => scheme.danger,
-                Level::Warning => ColorSpec::role(Role::Warning),
-                Level::Success => ColorSpec::role(Role::Success),
-                Level::Info => scheme.accent_soft_ink,
-            };
+            let line_ink = ink(
+                match node.level {
+                    Level::Failure => scheme.danger,
+                    Level::Warning => ColorSpec::role(Role::Warning),
+                    Level::Success => ColorSpec::role(Role::Success),
+                    Level::Info => scheme.accent_soft_ink,
+                },
+                dark,
+            );
             let group = node
                 .children
                 .iter()
@@ -93,6 +97,9 @@ impl Painter<'_, '_> {
                     let mut text = TextBlock::new()
                         .text(self.text(line))
                         .text_wrapping(TextWrapping::Wrap);
+                    if let Some(family) = crate::peers::banner_font(line.look) {
+                        text = text.font_family(family);
+                    }
                     if line.heading.is_some() {
                         text = text.font_weight(FontWeight::SEMI_BOLD);
                     }
@@ -112,7 +119,7 @@ impl Painter<'_, '_> {
                 FontIcon::new()
                     .glyph(glyph(node.symbol).unwrap_or_default())
                     .font_size(f64::from(drawn.banner_icon_size))
-                    .foreground(color(ink))
+                    .foreground(line_ink)
                     .vertical_alignment(VerticalAlignment::Center)
                     .into()
             };
@@ -146,25 +153,10 @@ impl Painter<'_, '_> {
             }
             let mut row = Border::new();
             if boxed {
-                let tint = tessera_ui_tables::windows::Win32Translation::color(ink, dark);
-                let base = tessera_ui_tables::windows::Win32Translation::color(
-                    if dark {
-                        drawn.banner.fill.dark
-                    } else {
-                        drawn.banner.fill.light
-                    },
-                    dark,
-                );
-                let mix = |shift: u32| {
-                    let strength = u32::from(drawn.notice_fill_percent);
-                    ((((base >> shift) & 255) * (100 - strength)
-                        + ((tint >> shift) & 255) * strength)
-                        / 100) as u8
-                };
                 let width = f64::from(drawn.banner.border_width);
                 row = row
-                    .background(Color::rgb(mix(0), mix(8), mix(16)))
-                    .border_brush(color(ColorSpec::role(Role::Outline)))
+                    .background(notice_fill(line_ink, dark))
+                    .border_brush(ink(ColorSpec::role(Role::Outline), dark))
                     .border_thickness(Thickness::xy(width, width))
                     .corner_radius(f64::from(drawn.banner.radius))
                     .padding(Thickness::xy(

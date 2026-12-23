@@ -205,6 +205,7 @@ error-app-command-unknown-output = il comando di organizzazione richiesto indica
 error-app-command-no-window = non c'è alcuna finestra attiva su cui agire
 error-app-command-no-tiled-window = non c'è alcuna finestra organizzata sullo schermo attivo
 error-app-command-no-output = nessuno schermo connesso corrisponde alla richiesta
+error-app-command-monitor-without-workspaces = questo schermo mostra le stesse finestre in tutti gli spazi di lavoro, quindi la finestra resta qui
 error-app-command-unsupported = questo comando non è supportato su questa piattaforma
 error-app-command-invalid-value = al comando è stato passato un valore che Tessera non può usare
 error-app-command-geometry-refused = il layout non riesce a far stare le finestre nell'area disponibile
@@ -264,7 +265,6 @@ cli-mcp-disabled = il server MCP è disattivato. Imposta mcp-enabled: true nella
 cli-mcp-daemon-not-running = il demone di Tessera non è in esecuzione o il suo listener MCP non è partito, quindi non c'è nulla a cui connettersi
 cli-mcp-daemon-closed = il demone di Tessera ha chiuso la connessione senza rispondere. Potrebbe già servire il numero massimo di agenti MCP
 cli-mcp-daemon-untrusted = il socket MCP di Tessera non è attendibile: la sua cartella o il socket non è privato per il tuo utente (proprietario o permessi), oppure ha risposto il processo di un altro utente. Non è stato inoltrato nulla
-cli-mcp-unsupported-platform = il bridge MCP non è ancora disponibile su questo sistema operativo
 error-service-exit-status = il comando del servizio è terminato con uno stato di errore
 error-service-terminated = il comando del servizio è stato terminato prima della fine
 cli-service-status = LaunchAgent di Tessera: { $plist ->
@@ -396,7 +396,6 @@ ui-header-desc-application = Come si presenta Tessera: lingua, avvio, icona e av
 ui-tab-session = Spazi di lavoro e finestre
 ui-header-desc-session = Cosa sta organizzando Tessera adesso. Cambia il layout di uno spazio di lavoro o sposta finestre direttamente da qui.
 ui-header-desc-session-monitors = Cosa sta organizzando Tessera su ogni schermo. Cambia il layout o sposta finestre direttamente da qui.
-ui-search-synonym-session = sessione monitor area principale
 ui-tab-layouts = Layout
 ui-tab-shortcuts = Scorciatoie
 ui-tab-mouse = Mouse
@@ -418,6 +417,10 @@ ui-label-window-max-count = Numero massimo di finestre
 ui-tooltip-window-max-count = Numero massimo di finestre organizzate contemporaneamente.
 ui-label-new-windows-to-main = Apri le nuove finestre nel riquadro principale
 ui-tooltip-new-windows-to-main = La nuova finestra entra nel riquadro principale del layout.
+ui-section-return-monitors = Monitor
+ui-label-return-monitor = Riporta le finestre al loro posto quando ricolleghi un monitor
+ui-return-monitor-workspace = Ogni finestra aperta torna al monitor, allo spazio di lavoro e alla posizione originali.
+ui-return-monitor-place = Ogni finestra aperta torna al monitor e alla posizione originali.
 ui-label-follow-space-thrown-windows = Segui la finestra nello spazio di lavoro di destinazione
 ui-tooltip-follow-space-thrown-windows = Disattivato: resti dove sei e la finestra si sposta da sola.
 ui-tooltip-independent-per-output = Disattivato: tutti gli schermi usano lo stesso layout.
@@ -879,6 +882,7 @@ ui-debug-config-preferences-undecodable = Le preferenze salvate non sono leggibi
 ui-debug-config-bindings-undecodable = Le scorciatoie salvate non sono leggibili, quindi non ne viene mostrata nessuna. I valori salvati vengono conservati.
 ui-debug-workspace-index-out-of-range = Un layout salvato indica lo spazio di lavoro con indice { $index }, che questo desktop non ha. Viene ignorato.
 ui-debug-workspace-assignment-out-of-range = La finestra { $window } è assegnata allo spazio di lavoro con indice { $index }, che questo desktop non ha. Resta dove è stata aperta.
+ui-debug-workspace-assignment-without-workspaces = La finestra { $window } è assegnata a uno spazio di lavoro, ma il suo schermo mostra le stesse finestre in tutti. Resta dove è stata aperta.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = spaziatura
@@ -1222,7 +1226,7 @@ ui-preferences-mcp-status-read-only = Modalità Sola lettura: l'agente vede solo
 ui-preferences-mcp-status-control = Modalità Controllo: l'agente può spostare, mettere a fuoco e rendere flottanti le finestre.
 ui-preferences-mcp-status-running = Il server MCP è in esecuzione
 ui-preferences-mcp-status-failed = Il server MCP non è riuscito ad avviarsi
-ui-preferences-mcp-status-unsupported = Il server MCP è disponibile solo su Linux e macOS
+ui-preferences-mcp-status-unsupported = Il server MCP è disponibile solo su Linux, macOS e Windows
 ui-preferences-mcp-status-not-in-build = Il server MCP non è incluso in questa build; è fornito con Tessera Pro
 ui-preferences-mcp-status-locked = Il server MCP richiede Tessera Pro
 error-config-invalid-output-layout = i layout per schermo sono malformati e non sono stati applicati
@@ -1427,6 +1431,7 @@ ui-areas-move-failed = { $failed ->
         [one] Non è stato possibile spostare la finestra in { $area }. Resta selezionata.
        *[other] Non è stato possibile spostare { $failed } finestre in { $area }. Restano selezionate.
     }
+ui-areas-move-reason = { $result } Motivo: { $reason }
 ui-areas-undo = Annulla
 ui-areas-move-undone = Spostamento annullato.
 ui-areas-count = { $count ->
@@ -1552,7 +1557,6 @@ ui-unavailable-usable-area = Il sistema mantiene le finestre sotto la barra dei 
 ui-unavailable-builtin-display = Questo computer non ha uno schermo integrato.
 ui-unavailable-workspace-switches = Questa sessione non segnala i cambi di spazio di lavoro.
 ui-unavailable-window-pick = Questo gestore di finestre non può scegliere una finestra con un clic.
-ui-unavailable-mcp-windows = Il ponte per gli agenti IA (`tessera mcp`) non esiste su Windows.
 ui-unavailable-autostart-flatpak = L’avvio al login non può essere impostato dall’interno della sandbox Flatpak.
 
 ui-rules-test-label = Prova con una finestra aperta
@@ -1832,7 +1836,7 @@ error-sync-file-too-large = un file nella cartella di sincronizzazione è troppo
 error-sync-session-invalid = un file di sessione nella cartella di sincronizzazione non è una sessione salvata valida, quindi non è stato usato
 error-sync-snapshot-invalid = un computer nella cartella di sincronizzazione ha impostazioni che non si possono leggere, quindi non viene sincronizzato
 error-sync-file-unread = questo file o questa cartella non si può leggere, è troppo grande o non è testo, quindi non viene sincronizzato e gli altri computer mantengono la loro versione
-error-sync-file-restored = questo file o questa cartella non c’era più, quindi Tessera ha ripristinato ciò che aveva sincronizzato per ultimo
+error-sync-file-name-taken = un altro file qui ha questo nome con maiuscole o minuscole diverse, quindi questo si trova solo sugli altri computer
 error-sync-conflict-not-found = nessun conflitto registrato per questa chiave
 
 ui-folder-chooser-title = Scegli cartella…
@@ -1888,21 +1892,86 @@ hud-windows-unavailable = Tessera non riesce a leggere le finestre e non le ha r
 ui-arrange-again = Disponi di nuovo
 hud-arrange-tray = Nell’area di notifica scegli «{ $entry }».
 
+error-config-paused = Correggi il file per cambiare le impostazioni
+error-window-stopped = Tessera ha smesso di disporre le finestre: ha perso il contatto con il sistema delle finestre
+ui-config-back = Configurazione letta: disposizione ripresa. Tessera ha letto il file corretto, senza riavviarsi.
+ui-config-off = Configurazione letta. Disposizione ancora disattivata: il file contiene “tiling-enabled: false”.
+ui-config-paused = Disposizione in pausa
+ui-config-line = Errore di configurazione alla riga { $line }
+ui-config-setting = Il file di configurazione contiene un valore non valido per { $setting }
+ui-config-read = Tessera non riesce a leggere la configurazione
+ui-config-paused-detail = Disposizione in pausa.
+ui-config-unchanged = Tessera non ha modificato il file.
+ui-config-open = Apri il file
+ui-config-preferences = Apri le preferenze
+ui-config-unmoved = Nessuna finestra spostata. File invariato.
+ui-config-tray = Disposizione in pausa: errore alla riga { $line }
+ui-config-resumed = Tessera dispone di nuovo le finestre
+ui-config-restarted = Tessera si è riavviato
+ui-config-still = Le finestre restano al loro posto.
+ui-config-retry = Il file è stato riletto e contiene ancora un errore.
+ui-config-retry-line = Il file è stato riletto. L’errore alla riga { $line } è ancora presente.
+ui-config-detail = Tessera non capisce questa riga: { $detail }
+ui-config-lost = Nessun contatto con il sistema delle finestre: la disposizione è interrotta. Riavvia Tessera.
+ui-config-no-contact = Nessun contatto
+ui-config-state-paused = In pausa
+ui-config-stopped = Disposizione interrotta
+ui-config-tray-stopped = Disposizione interrotta: nessun contatto con il sistema delle finestre
+ui-config-login-read = Disposizione in pausa: Tessera non riesce a leggere la configurazione
+ui-config-login-setting = Disposizione in pausa: valore non valido per { $setting }
+ui-config-login-line = Disposizione in pausa: errore alla riga { $line } della configurazione
+
+
+hud-problem-sizes = Impossibile salvare le dimensioni delle finestre.
+hud-problem-disk = Il disco è pieno o la cartella non consente la scrittura.
+hud-problem-keys = { $count ->
+    [one] Il sistema ha rifiutato una scorciatoia.
+   *[other] Il sistema ha rifiutato { $count } scorciatoie.
+    }
+hud-problem-held = Un altro programma potrebbe usare gli stessi tasti.
+hud-problem-settings = { $count ->
+    [one] Una delle impostazioni del file è stata ignorata.
+   *[other] { $count } impostazioni del file sono state ignorate.
+    }
+hud-problem-first = La prima disposizione delle finestre non è riuscita.
+hud-problem-start = { $count } avvisi all’avvio
+hud-problem-held-count = { $count } avvisi durante la presentazione
+hud-problem-count = { $count } avvisi
+hud-problem-see = Vedi Informazioni e diagnostica.
+ui-problem-view = Vedi problemi
+ui-problem-retry = Riprova
+ui-problem-file = Vedi nel file
+ui-problem-arrange = Disponi di nuovo
+ui-problem-log = Registro di Tessera
+ui-problem-open = Apri cartella del registro
+ui-problem-register = Registra di nuovo
+ui-problem-reread = Ho corretto, rileggi
+ui-problem-saved = Dimensioni e disposizioni salvate.
+ui-problem-failed = Salvataggio ancora non riuscito.
+ui-problem-registered = Scorciatoie registrate.
+ui-problem-read = File riletto senza errori.
+ui-problem-arranged = Finestre disposte.
+ui-problem-no-answer = Una finestra non ha risposto in tempo. Le finestre sono rimaste dov’erano.
+
 ui-integration-action-enable = Attiva…
 ui-integration-retry = Riprova…
 ui-integration-result-on = Installata e attiva.
 ui-integration-script-title = Script di KWin (KDE Plasma)
 ui-integration-script-description = Permette a Tessera di elencare, mettere a fuoco, spostare e ridimensionare le finestre su KDE Plasma Wayland. Viene installato solo quando lo chiedi.
 ui-integration-script-missing = Manca l’integrazione con KDE Plasma
+ui-integration-script-question-enable = Attivare l’integrazione con KDE Plasma?
 ui-integration-script-question-install = Installare l’integrazione con KDE Plasma?
 ui-integration-script-question-remove = Rimuovere l’integrazione con KDE Plasma?
+ui-integration-script-question-update = Aggiornare l’integrazione con KDE Plasma?
 ui-integration-script-old = L’integrazione con KDE Plasma non corrisponde a questa versione di Tessera
 ui-integration-script-off = L’integrazione con KDE Plasma è disattivata
 ui-integration-script-waiting = In attesa della risposta di KWin.
 ui-integration-script-consent-install = Installare lo script di Tessera per KWin in { $path }? Permette a Tessera di elencare, mettere a fuoco, spostare e ridimensionare le tue finestre su KDE Plasma Wayland. Tessera lo attiva nelle impostazioni di KWin (kwinrc). Con la disposizione attiva, le tue finestre vengono disposte subito dopo. Nient’altro viene modificato.
 ui-integration-shell-missing = Manca l’integrazione con GNOME
+ui-integration-shell-question-enable = Attivare l’integrazione con GNOME?
 ui-integration-shell-question-install = Installare l’integrazione con GNOME?
 ui-integration-shell-question-remove = Rimuovere l’integrazione con GNOME?
+ui-integration-shell-question-update = Aggiornare l’integrazione con GNOME?
 ui-integration-shell-old = L’integrazione con GNOME non corrisponde a questa versione di Tessera
 ui-integration-shell-off = L’integrazione con GNOME è disattivata
 ui-integration-shell-waiting = In attesa della risposta di GNOME Shell.

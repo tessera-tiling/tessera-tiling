@@ -143,6 +143,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetWindowMaxCount(_)
         | C::SetNewWindowsToMain(_)
         | C::SetFollowSpaceThrownWindows(_)
+        | C::SetReturnMonitor(_)
         | C::SetWorkspaceAutoBackAndForth(_)
         | C::MoveWindowToArea { .. }
         | C::MoveWindowToMonitor { .. }
@@ -173,9 +174,17 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::PressWelcome(_)
         | C::SetAutostart(_)
         | C::OpenAutostartSettings => Area::Autostart,
-        C::ActivateLicense(_) | C::RemoveLicense | C::DeactivateSeat | C::OpenConfigFolder => {
-            Area::Support
-        }
+        C::ActivateLicense(_)
+        | C::RemoveLicense
+        | C::DeactivateSeat
+        | C::OpenConfigFolder
+        | C::OpenConfigFile
+        | C::RetryConfiguration
+        | C::OpenLogFolder
+        | C::SaveNow
+        | C::ReevaluateWindows
+        | C::ReloadConfiguration
+        | C::RegisterShortcuts => Area::Support,
         C::Contributed { .. } => Area::Contributed,
     }
 }

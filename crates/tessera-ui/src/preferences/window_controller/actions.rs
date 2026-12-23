@@ -179,7 +179,9 @@ impl WindowController {
             DialogResult::Run(confirmed) => host.apply(WindowCommand::RunIntegration(confirmed)),
             DialogResult::Submit(change) => {
                 // The restore notice waits for the answer of the session.
-                self.restoring = Some(change.clone());
+                if !matches!(change, PreferencesChange::ReloadConfiguration) {
+                    self.restoring = Some(change.clone());
+                }
                 self.dispatch(WindowInput::Submit(change), host);
             }
             _ => {}
@@ -333,6 +335,10 @@ impl WindowController {
             AboutAction::ThirdPartyLicenses => {
                 self.open_page_target(OpenTarget::ThirdPartyLicenses, host);
             }
+            AboutAction::OpenLog
+            | AboutAction::SaveNow
+            | AboutAction::ViewFile
+            | AboutAction::Arrange => {}
             AboutAction::OpenShortcuts => self.run(vec![PageEffect::ShowShortcutConflicts], host),
             AboutAction::CopyReport => {
                 // The report is the platform's; its copy answers through `Copied` like ours.

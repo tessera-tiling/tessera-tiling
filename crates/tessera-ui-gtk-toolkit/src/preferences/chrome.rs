@@ -134,6 +134,7 @@ impl WindowChrome for PlainChrome {
             shown,
             parts.tiling.as_ref().map(|tiling| tiling.enabled),
             &ShellOptions {
+                pause_reason: parts.tiling.as_ref().and_then(|state| state.pause_reason),
                 integration_reason: parts.tiling.as_ref().and_then(|t| (t.integration_reason)()),
                 ..ShellOptions::default()
             },
@@ -318,13 +319,14 @@ impl WindowChrome for PlainChrome {
             follow_tiling(
                 tiling,
                 &shell_realizer,
-                move |on| {
+                move |on, pause_reason| {
                     let offered = offered.clone();
                     shell_with(
                         move |section| offered.contains(&section),
                         shown,
                         Some(on),
                         &ShellOptions {
+                            pause_reason,
                             integration_reason: reason(),
                             ..ShellOptions::default()
                         },

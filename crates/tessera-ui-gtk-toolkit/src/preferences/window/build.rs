@@ -94,6 +94,7 @@ impl App {
         let followers: Rc<RefCell<Vec<Observer>>> = Rc::default();
         let fitters: Rc<RefCell<Vec<Fitter>>> = Rc::default();
         let tiling = TilingState {
+            pause_reason: model.pause_reason(),
             waiting_for_answer: {
                 let me = self.me.clone();
                 Rc::new(move || {
@@ -264,7 +265,7 @@ impl App {
         let followers: Vec<Observer> = ui.followers.take();
         let kept: Vec<Observer> = followers
             .into_iter()
-            .filter(|follow| follow(model.tiling_enabled))
+            .filter(|follow| follow(model.tiling_enabled, model.pause_reason()))
             .collect();
         ui.followers.borrow_mut().extend(kept);
     }

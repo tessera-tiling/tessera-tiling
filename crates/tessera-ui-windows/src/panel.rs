@@ -7,7 +7,8 @@ use std::sync::{
 };
 use std::time::Duration;
 use tessera_core::geometry::Rect;
-use tessera_ui::panel::{Panel, PanelEvent, PanelSurface, Scene};
+use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
+use tessera_ui_tables::windows::ContrastTheme;
 use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
         GetActiveWindow, GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
@@ -17,7 +18,7 @@ use windows::Win32::UI::{
 use windows_reactor::{
     Border, Button, Canvas, Color, Component, ComponentContext, ComponentTimer, KeyEventInfo,
     RoutedCallback, ScreenPoint, ScrollBarVisibility, ScrollViewer, TextBlock, TextWrapping,
-    VerticalAlignment, View, ViewContext, WindowVisuals,
+    Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
 };
 
 const KEY: &str = "shortcuts";
@@ -48,7 +49,10 @@ impl PanelSurface for Guide {
     }
     fn show(&mut self, panel: &Panel) {
         let input = Input {
-            scene: panel.scene(&[]),
+            scene: panel.scene_in(
+                &[],
+                tessera_ui_platform_windows::contrast_theme().map(contrast),
+            ),
             title: panel.title.clone(),
             result: self.0.clone(),
             area: self.1,
@@ -98,6 +102,17 @@ enum Message {
     Check,
     Close,
     Change,
+}
+/// The colours of the panel in a contrast theme: all of them are colours of that theme.
+fn contrast(theme: ContrastTheme) -> Contrast {
+    let rgb = |bgr: u32| [bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8];
+    Contrast {
+        ground: rgb(theme.window),
+        text: rgb(theme.window_text),
+        soft: rgb(theme.window_text),
+        line: 1,
+        accent: Some((rgb(theme.highlight), rgb(theme.highlight_text))),
+    }
 }
 fn color([r, g, b]: [u8; 3]) -> Color {
     Color::argb(255, r, g, b)
@@ -175,6 +190,11 @@ impl Component for Window {
             if let Some(fill) = c.fill {
                 tile = tile.background(color(fill));
             }
+            if let Some((width, line)) = c.line {
+                tile = tile
+                    .border_thickness(Thickness::uniform(width.into()))
+                    .border_brush(color(line));
+            }
             let text = TextBlock::new()
                 .text(c.text.clone())
                 .text_wrapping(TextWrapping::Wrap)
@@ -209,5 +229,31 @@ impl Component for Window {
                     ),
             )
             .into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_contrast_theme_gives_the_panel_its_colours() {
+        let night = ContrastTheme {
+            window: 0x0000_0000,
+            window_text: 0x00ff_ffff,
+            highlight: 0x00fd_b4d6,
+            highlight_text: 0x0052_1f2b,
+            gray_text: 0x00b3_a6a6,
+        };
+        assert_eq!(
+            contrast(night),
+            Contrast {
+                ground: [0; 3],
+                text: [255; 3],
+                soft: [255; 3],
+                line: 1,
+                accent: Some(([0xd6, 0xb4, 0xfd], [0x2b, 0x1f, 0x52])),
+            }
+        );
     }
 }

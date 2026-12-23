@@ -54,6 +54,9 @@ impl App {
     /// session that cannot be re-opened keeps the old one, still invalidated,
     /// and reports it.
     pub(in crate::wiring) fn reopen_backend(&mut self) {
+        if self.stopped() {
+            return;
+        }
         let selection = if self.backend.capabilities().operations().is_empty() {
             // Retain the observer and its retry interval while the peer is still refused.
             let Ok(backend) = self
@@ -94,7 +97,9 @@ impl App {
     }
 
     pub(in crate::wiring) fn may_tile(&self) -> bool {
-        !self.first_question && self.missing_tiling_operations().is_empty()
+        self.store.allow_arrangement().is_ok()
+            && !self.first_question
+            && self.missing_tiling_operations().is_empty()
     }
 
     /// Tiling follows the configured value where the backend can place windows, and is off

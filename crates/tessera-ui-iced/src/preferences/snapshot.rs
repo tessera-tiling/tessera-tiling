@@ -514,3 +514,13 @@ fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
         }
     }
 }
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        let sheet = super::active_sheet(None, Some(page))?.root();
+        let (items, _) = dialog(sheet.clone());
+        assert!(items.iter().any(|item| item.id == sheet.id.child("close")));
+        Some(sheet.clone())
+    });
+}

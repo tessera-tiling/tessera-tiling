@@ -8,6 +8,9 @@ use super::*;
 impl App {
     /// The backend's readiness descriptor, when its adapter has one.
     pub fn wake_fd(&self) -> Option<WakeDescriptor<'_>> {
+        if self.stopped() {
+            return None;
+        }
         self.backend.wake_fd()
     }
 
@@ -28,6 +31,9 @@ impl App {
     /// custom layout, or a script being loaded, is polled at the fixed interval only when its
     /// evaluator has no waker.
     pub fn next_deadline(&self) -> Option<Instant> {
+        if self.stopped() {
+            return self.store.save_due();
+        }
         let running = self.layouts.pending_jobs() > 0 || self.layouts.checking_scripts();
         let layouts = (running && !self.layouts.has_waker())
             .then(|| self.clock.now() + tessera_core::timing::POLL_INTERVAL);
@@ -45,6 +51,7 @@ impl App {
             self.decorations_deadline(),
             self.store.save_due(),
             self.recovery.due,
+            self.problems.deadline(self.state.presentation_mode),
             self.sync_deadline(),
             self.drop_hold.deadline(),
             self.profiles.next_check(),

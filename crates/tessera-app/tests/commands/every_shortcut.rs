@@ -8,128 +8,13 @@ use tessera_app::wiring::Input;
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::harness::*;
 use tessera_backend::{BackendEvent, ShortcutAction, WindowId};
-use tessera_core::WorkspaceId;
+
 use tessera_ui::PreferencesChange;
 use tessera_ui::tray::TrayAction;
 
-const CONFIG: &str = "layouts:\n  - tall\n  - wide\n  - bsp\n";
-
-/// What has to happen first for the action to have something to do.
-fn prelude(id: &str) -> &'static [&'static str] {
-    match id {
-        "select-tall-layout" => &["select-wide-layout"],
-        "decrease-main" => &["increase-main"],
-        "swap-main" | "focus-left" | "swap-left" => &["focus-cw"],
-        "throw-space-left" | "throw-space-1" => &["throw-space-right"],
-        "enable-tiling" => &["disable-tiling"],
-        "decrease-window-max-count" => &["increase-window-max-count", "increase-window-max-count"],
-        "toggle-scratchpad" => &["assign-scratchpad"],
-        "focus-screen-1" | "throw-screen-1" | "swap-screen-1" => &["focus-screen-2"],
-        "equalize-splits" => &["expand-main"],
-        "flip-bsp-split" => &["cycle-layout-backward"],
-        _ => &[],
-    }
-}
-
-/// Whether the desktop of the test lacks what the action names, so that there is nothing to do.
-fn has_no_target(id: &str) -> bool {
-    use tessera_core::actions::{IndexedFamily, parse_indexed};
-    match parse_indexed(id) {
-        Some((IndexedFamily::ThrowSpace, space)) => space > 3,
-        Some((_, screen)) => screen > 2,
-        // `command1` to `command4` belong to a custom layout, which this build does not run.
-        None => id.starts_with("command"),
-    }
-}
-
-fn press(fx: &mut Fixture, id: &str) -> Vec<String> {
-    let action = ShortcutAction::from_key(id).unwrap_or_else(|| panic!("{id} is no shortcut"));
-    event(fx, BackendEvent::ShortcutTriggered(action))
-}
-
-/// Hands `event` to the session, lets two more ticks settle it, and returns what was shown. The
-/// desktop then reports the window that took the focus, as a real one does.
-fn event(fx: &mut Fixture, event: BackendEvent) -> Vec<String> {
-    fx.shared.events.lock().unwrap().push(event);
-    let mut shown = Vec::new();
-    for _ in 0..3 {
-        let handled = fx.session.handle(Input::Tick);
-        handled.result.expect("a shortcut never fails the tick");
-        shown.extend(handled.feedback.into_iter().map(|notice| notice.text));
-        let focused = fx.shared.log.lock().unwrap().iter().rev().find_map(|line| {
-            let id = line.strip_prefix("focus:")?.parse().ok()?;
-            Some(WindowId::new(id))
-        });
-        if let (Some(focused), Some(inventory)) =
-            (focused, fx.shared.inventory.lock().unwrap().as_mut())
-            && inventory.active_window != Some(focused)
-        {
-            inventory.active_window = Some(focused);
-            let event = BackendEvent::ActiveWindowChanged(Some(focused));
-            fx.shared.events.lock().unwrap().push(event);
-        }
-    }
-    shown
-}
-
-/// Three windows on one monitor and one on the other, two of the same application, each of
-/// them focused once, on a desktop with three workspaces.
-fn scene(id: &str) -> Fixture {
-    scene_focusing("editor", id)
-}
-
-/// [`scene`] where the focused window is of the application `focused`.
-fn scene_focusing(focused: &str, id: &str) -> Fixture {
-    let mut fx = fixture_with(CONFIG, Some(inventory_with_window_four()));
-    for (id, class) in [(1, focused), (2, "editor"), (3, "mail"), (4, "browser")] {
-        fx.shared
-            .metadata
-            .lock()
-            .unwrap()
-            .insert(WindowId::new(id), app_metadata(class, class, class));
-    }
-    *fx.shared.apply_frames.lock().unwrap() = true;
-    fx.session.handle(Input::Start).result.unwrap();
-    for id in [2, 4, 1] {
-        let id = WindowId::new(id);
-        fx.shared
-            .inventory
-            .lock()
-            .unwrap()
-            .as_mut()
-            .unwrap()
-            .active_window = Some(id);
-        event(&mut fx, BackendEvent::ActiveWindowChanged(Some(id)));
-    }
-    for before in prelude(id) {
-        press(&mut fx, before);
-    }
-    match id {
-        // The desktop moved a window and told nobody.
-        "reevaluate-windows" => {
-            fx.shared
-                .inventory
-                .lock()
-                .unwrap()
-                .as_mut()
-                .unwrap()
-                .windows[1]
-                .frame = rect(20, 20, 600, 600);
-        }
-        // The user went to the second workspace.
-        "select-previous-workspace" => {
-            let second = WorkspaceId::new(1);
-            *fx.shared.active_workspace.lock().unwrap() = second;
-            let mut inventory = fx.shared.inventory.lock().unwrap().clone().unwrap();
-            inventory.workspace = second;
-            *fx.shared.inventory.lock().unwrap() = Some(inventory);
-            event(&mut fx, BackendEvent::WorkspaceChanged(second));
-        }
-        _ => {}
-    }
-    fx.shared.take();
-    fx
-}
+use tessera_app_test_support::control_walk::actions::{
+    event, has_no_target, press, scene, scene_focusing,
+};
 
 #[test]
 fn every_shortcut_gives_a_sign() {
@@ -426,4 +311,157 @@ fn put_windows_back_has_one_shortcut_notice_unless_presenting() {
     assert_eq!(press(&mut fx, "restore-window-positions").len(), 1);
     press(&mut fx, "toggle-presentation-mode");
     assert!(press(&mut fx, "restore-window-positions").is_empty());
+}
+
+use tessera_app_test_support::control_walk::actions as routes;
+
+#[test]
+fn every_action_has_an_entry() {
+    let ids = tessera_core::actions::action_ids();
+    assert!(!ids.is_empty());
+    for id in ids {
+        assert!(ShortcutAction::from_key(&id).is_some(), "key {id}");
+        routes::cli(&id);
+    }
+    for id in tessera_core::actions::RUNTIME_ACTION_IDS {
+        routes::cli(id);
+    }
+    assert!(!routes::menu(&scene("").session).is_empty());
+}
+
+use tessera_ui::Platform;
+
+#[rstest]
+fn every_action_by_key(
+    #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
+    #[values(true, false)] enabled: bool,
+) {
+    let mut faults = routes::Faults::default();
+    let ids = tessera_core::actions::action_ids();
+    assert!(!ids.is_empty());
+    for id in ids {
+        let mut fx = routes::on(platform, &id, enabled);
+        let before = routes::observed(&mut fx, vec![]);
+        let feedback = press(&mut fx, &id);
+        if routes::observed(&mut fx, feedback) == before && !has_no_target(&id) {
+            faults.record("key", &id);
+        }
+    }
+    faults.check(&["key"], platform, enabled);
+}
+
+type Observed = (String, Vec<String>, Vec<String>, Vec<u8>);
+
+#[rstest]
+fn every_action_from_menu_and_command(
+    #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
+    #[values(true, false)] enabled: bool,
+) {
+    use tessera_app::wiring::Reply;
+    let mut faults = routes::Faults::default();
+    let drive = |id: &str, input: Input| {
+        let mut fx = routes::on(platform, id, enabled);
+        let handled = fx.session.handle(input);
+        let mut notices: Vec<_> = handled.feedback.into_iter().map(|n| n.text).collect();
+        notices.extend(routes::settle_action(&mut fx));
+        (routes::observed(&mut fx, notices), handled.result)
+    };
+    let by_key = |id: &str| {
+        let mut fx = routes::on(platform, id, enabled);
+        let notices = press(&mut fx, id);
+        routes::observed(&mut fx, notices)
+    };
+    // The card with the new state is for a key: a command answers, and the menu shows the state.
+    let same = |id: &str, actual: Observed, mut expected: Observed| {
+        if actual.1.is_empty() {
+            expected.1.clear();
+        }
+        if actual != expected {
+            eprintln!("{id}:\n  found {actual:?}\n  by key {expected:?}");
+        }
+        actual == expected
+    };
+    let ids = tessera_core::actions::action_ids();
+    assert!(!ids.is_empty());
+    for id in ids {
+        let (actual, answer) = drive(&id, Input::Action(routes::cli(&id)));
+        if !same(&id, actual, by_key(&id)) || (answer.is_err() && !has_no_target(&id)) {
+            faults.record("do", &id);
+        }
+    }
+    for id in tessera_core::actions::RUNTIME_ACTION_IDS {
+        use tessera_core::actions::ids::*;
+        let opposite = match *id {
+            SCOPE_ALL_OUTPUTS => SCOPE_FOCUSED_OUTPUT,
+            SCOPE_FOCUSED_SCREEN | SCOPE_FOCUSED_OUTPUT => SCOPE_ALL_OUTPUTS,
+            ARRANGEMENT_SHARED => ARRANGEMENT_INDEPENDENT_PER_OUTPUT,
+            ARRANGEMENT_INDEPENDENT_PER_OUTPUT => ARRANGEMENT_SHARED,
+            _ => panic!("undriven runtime action {id}"),
+        };
+        let mut fx = routes::on(platform, "", enabled);
+        fx.handle(Input::Action(routes::cli(opposite))).unwrap();
+        routes::settle_action(&mut fx);
+        let before = routes::effect(&fx);
+        let answer = fx.handle(Input::Action(routes::cli(id)));
+        routes::settle_action(&mut fx);
+        assert_ne!(before, routes::effect(&fx), "do {id}");
+        assert!(answer.is_ok(), "do {id}: {answer:?}");
+    }
+    let menu = routes::menu(&routes::on(platform, "", enabled).session);
+    assert!(!menu.is_empty());
+    for entry in menu {
+        let key = routes::key(&entry);
+        // Some layouts (including BSP) have no dedicated chord. The
+        // announcement acknowledges selection. Verify the transition too.
+        if let TrayAction::SelectLayout(layout) = &entry {
+            let mut fx = routes::on(platform, key.unwrap_or_default(), enabled);
+            let selected =
+                |fx: &Fixture| tessera_app::wiring::preferences_model(&fx.session).selected_layout;
+            if selected(&fx) == *layout {
+                press(&mut fx, "cycle-layout-backward");
+            }
+            assert_ne!(selected(&fx), *layout);
+            let answer = fx
+                .session
+                .handle(Input::Tray(entry.clone()))
+                .result
+                .unwrap();
+            routes::settle_action(&mut fx);
+            assert_eq!(selected(&fx), *layout);
+            assert!(
+                matches!(answer, Reply::Announce(tessera_app::wiring::Announcement::Layout(value)) if value == *layout)
+            );
+            if key.is_none() {
+                continue;
+            }
+        }
+        let (mut actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
+        if let TrayAction::SelectLayout(layout) = &entry {
+            // The menu picks as the page does: the file also names the layout of new workspaces.
+            let line = format!("active-layout: {}\n", layout.key());
+            let saved = String::from_utf8(actual.3).unwrap();
+            assert!(saved.contains(&line), "tray {entry:?}: {saved}");
+            actual.3 = saved.replace(&line, "").into_bytes();
+        }
+        let reply = reply.unwrap_or_else(|e| panic!("tray {entry:?}: {e}"));
+        if let Some(id) = key {
+            if !same(id, actual, by_key(id)) {
+                faults.record("tray", id);
+            }
+        } else {
+            let correct = match (&entry, &reply) {
+                (TrayAction::OpenPreferences, Reply::OpenPage(_))
+                | (TrayAction::OpenPermissions, Reply::OpenPermissions)
+                | (TrayAction::Quit, Reply::Quit)
+                | (TrayAction::ResetLayouts, Reply::ConfirmResetLayouts) => true,
+                (TrayAction::CopyReport, Reply::CopyReport(text)) => !text.is_empty(),
+                (TrayAction::OpenPage(a), Reply::OpenPage(b)) => a == b,
+                // The desk has no profile, so the automatic choice is already in force.
+                (TrayAction::UseProfile(None), Reply::Applied) => true,
+                _ => false,
+            };
+            assert!(correct, "tray {entry:?}: {reply:?}");
+        }
+    }
+    faults.check(&["do", "tray"], platform, enabled);
 }

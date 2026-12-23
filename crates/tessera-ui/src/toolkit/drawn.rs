@@ -219,6 +219,16 @@ impl DrawnValues {
         self
     }
 
+    /// The values a notice that opens now is drawn with, on a system that looks like
+    /// `appearance`: the provider says whether more contrast is asked for, never what changes.
+    #[must_use]
+    pub fn for_notice(mut self, appearance: &dyn super::appearance::EnvironmentAppearance) -> Self {
+        if appearance.prefers_high_contrast() {
+            self.hud = self.hud.with_more_contrast();
+        }
+        self
+    }
+
     /// Selector field of a menu button. A library paints this, not a pill.
     pub const SELECTOR: SelectorValues = SelectorValues {
         radius: CONTROL_RADIUS,

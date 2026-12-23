@@ -25,6 +25,11 @@ impl ShortcutsPageState {
                     })];
                 }
             }
+            Message::Register => {
+                if press {
+                    return vec![PageEffect::Submit(PreferencesChange::RegisterShortcuts)];
+                }
+            }
             Message::Filter(filter) => {
                 if press {
                     self.state.filter = filter;

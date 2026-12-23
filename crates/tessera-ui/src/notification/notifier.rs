@@ -15,6 +15,11 @@ pub struct Notifier {
 }
 
 impl Notifier {
+    /// Deliver through the system alone. A HUD would close with the process.
+    pub fn notify_before_exit(&self, text: &str) -> Result<(), NotificationError> {
+        self.system.try_deliver("Tessera", &HudNotice::from(text))
+    }
+
     /// Creates a notifier over explicit strategies.
     ///
     /// The composition root supplies the strategies here. Tests drive dispatch
@@ -80,7 +85,9 @@ impl Notifier {
         content: &HudNotice,
         localizer: &Localizer,
     ) -> Result<Option<NotificationError>, NotificationError> {
-        if content.avoid_prompt && self.system.access() == super::NotificationAccess::NotDetermined
+        if content.unasked
+            && self.style == NotificationStyle::System
+            && self.system.access() == super::NotificationAccess::NotDetermined
         {
             return self.hud.try_deliver(title, content).map(|()| None);
         }
