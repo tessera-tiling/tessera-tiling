@@ -48,6 +48,20 @@ def click(node):
     assert actions.do_action(0), node.get_name()
 
 
+def toggle_box(window, node):
+    """Press the box once. The caller reads its state again and repeats."""
+    actions = node.get_action_iface()
+    if actions and actions.get_n_actions():
+        click(node)
+        return
+    # GTK offers no action on a check box: press it with the space key, as a person does.
+    states = node.get_state_set()
+    if not states.contains(Atspi.StateType.FOCUSED):
+        assert node.get_component_iface().grab_focus(), node.get_name()
+    elif window.get_state_set().contains(Atspi.StateType.ACTIVE):
+        assert Atspi.generate_keyboard_event(0x20, "", Atspi.KeySynthType.SYM)
+
+
 def belongs_to_controller(candidate):
     if candidate == int(pid):
         return True
@@ -112,7 +126,7 @@ def check():
     toggle = controls["Open Tessera when I log in"]
     if step in ("off", "on"):
         if toggle.get_state_set().contains(Atspi.StateType.CHECKED) != (step == "on"):
-            click(toggle)
+            toggle_box(welcome[0], toggle)
             time.sleep(0.25)
             return False
     else:
