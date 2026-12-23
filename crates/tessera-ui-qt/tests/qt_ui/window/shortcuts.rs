@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::support;
-use crate::support::fixtures::{KEY_ESCAPE, OpenWindow, Probe, Shortcut, logged_on_stderr};
+use crate::support::fixtures::{
+    KEY_ESCAPE, OpenWindow, Probe, Shortcut, logged_on_stderr, wait_until_still,
+};
 use tessera_ui::SectionId;
 use tessera_ui::preferences::PreferencesChange;
 use tessera_ui::preferences::sections::{
@@ -274,6 +276,7 @@ crate::support::qt_tests! {
     fn the_list_stands_a_filter_row_gap_under_the_group_tabs() {
         let open = OpenWindow::open();
         open.show(SectionId::Shortcuts);
+        wait_until_still(open.root);
         let below = |name: &str, over: &str| {
             open.number(name, "y") - open.number(over, "y") - open.number(over, "height")
         };
@@ -286,6 +289,18 @@ crate::support::qt_tests! {
                 "the notice is over the filter row"
             );
         }
+    }
+
+    /// A reader hears how many commands the page lists; the line draws nothing over the page.
+    fn the_number_of_shortcuts_is_spoken_and_not_drawn() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Shortcuts);
+        let spoken = open.root.accessible_name("shortcuts-count").unwrap_or_default();
+        assert!(
+            spoken.starts_with(|first: char| first.is_ascii_digit()),
+            "a reader hears {spoken:?}"
+        );
+        assert_eq!(open.number("shortcuts-count", "height"), 0.0);
     }
 
     /// ARCH-SPAN-COMPACT: compact, a row is the name, then the keys with the change button and

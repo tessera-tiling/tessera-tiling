@@ -8,11 +8,14 @@
 //! `mapToItem(null)`, and `solve` receives only the live Kirigami inputs.
 //! Missing items fail the same check as misplaced items.
 
-use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe};
+use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe, wait_until_still};
 use std::collections::HashMap;
 use tessera_i18n::Localizer;
+use tessera_ui::preferences::OpenWindows;
+use tessera_ui::preferences::navigation::SECTIONS;
 use tessera_ui::preferences::pages::settings_state::sections;
 use tessera_ui::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
+use tessera_ui::{Platform, SectionId};
 
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
@@ -20,8 +23,8 @@ use tessera_ui::toolkit::layout::{Rect, Size, Viewport};
 use tessera_ui::toolkit::names::ColorScheme;
 use tessera_ui_qt::profile::{QtProfile, QtRole};
 use tessera_ui_test_support::conformance::{
-    PeerFacts, PeerInventory, SWEPT_SCHEMES, dump_swept_page, layout_violations, order_violations,
-    peer_violations, sweep,
+    PeerFacts, PeerInventory, SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, dump_swept_page,
+    layout_violations, order_violations, peer_violations, sweep, swept_session,
 };
 
 use tessera_ui_tables::qt::QtTable;
@@ -227,17 +230,18 @@ fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
     (live, window)
 }
 
-/// Waits until the page shown stands where the resolver puts it, on a busy machine too, and still
-/// does so a moment later: a layout that moves the items back and forth is not at rest.
-fn wait_for_rest(open: &OpenWindow) {
-    let at_rest = || {
-        settings_tree(open).is_none_or(|tree| {
-            let (live, window) = read_window(open, &tree);
-            peer_violations::<QtProfile>(&tree, &live, &window).is_empty()
-        })
-    };
-    crate::support::until(at_rest);
-    crate::support::settle();
+/// Every way the page `at` stands off the resolver's frames or breaks a layout invariant.
+fn page_violations(at: &str, tree: &Tree, live: &QtTable, window: &Window) -> Vec<String> {
+    let peers = peer_violations::<QtProfile>(tree, live, window);
+    let layout = layout_violations::<QtProfile>(tree, live, window)
+        .into_iter()
+        .map(|violation| format!("{:?}: {}", violation.invariant, violation.message));
+    peers
+        .into_iter()
+        .chain(layout)
+        .chain(order_violations(tree, window))
+        .map(|line| format!("{at}: {line}"))
+        .collect()
 }
 
 crate::support::qt_tests! {
@@ -260,7 +264,7 @@ crate::support::qt_tests! {
         let mut without = Vec::new();
         for section in sections() {
             open.show(*section);
-            wait_for_rest(&open);
+            wait_until_still(open.root);
             let Some(tree) = settings_tree(&open) else {
                 without.push(format!("{section:?}"));
                 continue;
@@ -292,7 +296,7 @@ crate::support::qt_tests! {
                 let width = page.viewport.size.width.to_string();
                 assert!(open.root.set_text("preferences", "fixedWidth", &width));
                 open.show(page.section);
-                wait_for_rest(&open);
+                wait_until_still(open.root);
                 let at = format!("{:?} at {width} ({:?})", page.section, page.scheme);
                 let Some(tree) = settings_tree(&open) else {
                     without.push(at);
@@ -300,20 +304,41 @@ crate::support::qt_tests! {
                 };
                 let (live, window) = read_window(&open, &tree);
                 read += window.items.len();
-                for line in peer_violations::<QtProfile>(&tree, &live, &window) {
-                    wrong.push(format!("{at}: {line}"));
-                }
-                for violation in layout_violations::<QtProfile>(&tree, &live, &window) {
-                    wrong.push(format!("{at}: {:?}: {}", violation.invariant, violation.message));
-                }
-                for line in order_violations(&tree, &window) {
-                    wrong.push(format!("{at}: {line}"));
-                }
+                wrong.extend(page_violations(&at, &tree, &live, &window));
                 dump_swept_page("kde", page, &tree, &window);
             }
         }
         assert!(without.is_empty(), "pages with no tree: {without:?}");
         assert!(read > 0, "no item named its node: the readout reads nothing");
         assert!(wrong.is_empty(), "layout invariants broken:\n{}", wrong.join("\n"));
+    }
+    /// The pages of a session with two monitors, windows, rules and a selection keep the same
+    /// invariants: a part that names no node, or that keeps a place of its own, fails here.
+    fn every_page_of_a_busy_session_keeps_the_layout_invariants() {
+        let (model, windows) = swept_session(SessionState::Populated, Platform::Linux);
+        let open = OpenWindow::builder()
+            .locale("en")
+            .model(model)
+            .windows(OpenWindows::Listed(windows))
+            .open();
+        let mut wrong = Vec::new();
+        let mut check = |at: String| {
+            wait_until_still(open.root);
+            let tree = settings_tree(&open).unwrap_or_else(|| panic!("{at} has no tree"));
+            let (live, window) = read_window(&open, &tree);
+            wrong.extend(page_violations(&at, &tree, &live, &window));
+        };
+        for width in SWEPT_WIDTHS {
+            assert!(open.root.set_text("preferences", "fixedWidth", &width.to_string()));
+            for section in SECTIONS {
+                open.show(section.id);
+                check(format!("{:?} at {width}", section.id));
+            }
+            open.show(SectionId::Session);
+            assert!(open.root.emit("areas-window-10", "toggled"), "the window is listed");
+            check(format!("a selection at {width}"));
+            assert!(open.root.emit("areas-clear", "clicked"), "the bar drops the selection");
+        }
+        assert!(wrong.is_empty(), "{} broken:\n{}", wrong.len(), wrong.join("\n"));
     }
 }

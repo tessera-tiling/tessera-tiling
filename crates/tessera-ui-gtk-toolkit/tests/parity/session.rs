@@ -171,6 +171,7 @@ pub fn apply_confirmed(model: &mut PreferencesModel, change: &PreferencesChange)
         C::SetOverflowHudWarning(on) => general.overflow_hud_warning = on,
         C::SetMcpEnabled(on) => general.mcp_enabled = on,
         C::SetFollowSpaceThrownWindows(on) => general.follow_space_thrown_windows = on,
+        C::SetReturnMonitor(on) => general.return_windows_with_monitor = on,
         C::SetEnablesLayoutHud(on) => general.hud.enables_layout_hud = on,
         C::SetEnablesLayoutHudOnSpaceChange(on) => {
             general.hud.enables_layout_hud_on_space_change = on

@@ -488,6 +488,17 @@ crate::support::qt_tests! {
         }
     }
 
+    /// The title of "Where to use" is drawn over its rows, whole.
+    fn the_title_of_where_to_use_is_drawn() {
+        let window = OpenWindow::open();
+        window.show(SectionId::Layouts);
+        let title = "layouts-where-heading-title";
+        let whole = || window.number(title, "width") >= window.number(title, "implicitWidth");
+        support::until(whole);
+        support::settle();
+        assert!(whole(), "the title is {} px wide", window.number(title, "width"));
+    }
+
     /// A cycle edit the session refuses is said by the line under the cycle, in words, and the
     /// cycle the session keeps is the one the rows draw.
     fn a_refused_cycle_edit_is_said_under_the_cycle() {
