@@ -132,12 +132,17 @@ impl App {
         to: &SessionName,
     ) -> Result<(), AppError> {
         self.require(Feature::WINDOW_SESSIONS)?;
-        session_files::rename_session(dir, from, to).map_err(|error| match error {
+        session_files::copy_session(dir, from, to).map_err(|error| match error {
             SessionFileError::Exists(_) => session_error(error, to),
             error => session_error(error, from),
         })?;
-        self.record_removed_files();
-        self.move_binding(from, Some(to))
+        // Registration needs the destination to exist. Keep the original until it succeeds.
+        if let Err(error) = self.remove_bound_session(dir, from, Some(to), false) {
+            session_files::delete_session(dir, to, false)
+                .map_err(|cleanup| session_error(cleanup, to))?;
+            return Err(error);
+        }
+        Ok(())
     }
 
     /// Deletes the session `name`; free, so a user without Pro can clean up.
@@ -147,10 +152,32 @@ impl App {
         name: &SessionName,
         force: bool,
     ) -> Result<(), AppError> {
-        session_files::delete_session(dir, name, force)
-            .map_err(|error| session_error(error, name))?;
+        self.remove_bound_session(dir, name, None, force)
+    }
+
+    fn remove_bound_session(
+        &mut self,
+        dir: &Path,
+        name: &SessionName,
+        destination: Option<&SessionName>,
+        force: bool,
+    ) -> Result<(), AppError> {
+        let previous = self.store.config.clone();
+        let result = self.move_binding(name, destination).and_then(|()| {
+            session_files::delete_session(dir, name, force)
+                .map_err(|error| session_error(error, name))
+        });
+        if let Err(error) = result {
+            if self.store.config.session_shortcuts() != previous.session_shortcuts() {
+                super::shortcuts::change_and_register(self, |app| {
+                    app.store.config = previous;
+                    Ok(())
+                })?;
+            }
+            return Err(error);
+        }
         self.record_removed_files();
-        self.move_binding(name, None)
+        Ok(())
     }
 
     /// Starts restoring `saved`. Windows already open are placed; with `launch`, the
