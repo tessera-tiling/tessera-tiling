@@ -212,6 +212,9 @@ mod preferences_narrow_areas;
 mod preferences_narrow_form;
 
 #[cfg(target_os = "macos")]
+#[path = "narrow/preferences_narrow_german.rs"]
+mod preferences_narrow_german;
+#[cfg(target_os = "macos")]
 #[path = "narrow/preferences_narrow_mouse.rs"]
 mod preferences_narrow_mouse;
 
@@ -508,6 +511,7 @@ fn main() -> std::process::ExitCode {
             ("preferences_mouse_parity", preferences_mouse_parity::run),
             ("preferences_narrow_areas", preferences_narrow_areas::run),
             ("preferences_narrow_form", preferences_narrow_form::run),
+            ("preferences_narrow_german", preferences_narrow_german::run),
             ("preferences_narrow_mouse", preferences_narrow_mouse::run),
             ("preferences_narrow_rules", preferences_narrow_rules::run),
             (
