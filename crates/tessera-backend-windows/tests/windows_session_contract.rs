@@ -2341,6 +2341,9 @@ fn an_output_is_named_by_its_display_and_stored_by_its_device() {
         .expect("a stored output keeps its device name");
     assert_eq!(key.key, r"\\.\DISPLAY1");
     assert!(key.legacy.is_empty());
+    let handle = session.output_handle(output.output).expect("a handle");
+    assert_eq!(handle.handle, r"\\.\DISPLAY1");
+    assert!(handle.retired_keys.is_empty() && handle.shared_keys.is_empty());
 }
 
 #[test]

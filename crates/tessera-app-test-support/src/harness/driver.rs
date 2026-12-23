@@ -84,6 +84,7 @@ impl SessionDriver for Driver {
         Some(tessera_backend::OutputStorageKey {
             key,
             legacy: Vec::new(),
+            retired: Vec::new(),
         })
     }
 

@@ -9,6 +9,7 @@ mod event_sink;
 mod events_drag;
 mod events_queue;
 mod operation;
+mod output_storage_keys;
 mod outputs;
 mod physical_size;
 mod queue;

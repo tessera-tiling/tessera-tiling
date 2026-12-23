@@ -337,6 +337,14 @@ impl BackendSession {
         self.driver.output_storage_key(output)
     }
 
+    /// See [`SessionDriver::output_handle`]; an output of an adapter that gives none has the one
+    /// of [`OutputHandle::of`](crate::OutputHandle::of).
+    pub fn output_handle(&self, output: &crate::OutputInfo) -> crate::OutputHandle {
+        self.driver
+            .output_handle(output.output)
+            .unwrap_or_else(|| crate::OutputHandle::of(output))
+    }
+
     /// See [`SessionDriver::restore_workspace_ids`].
     pub fn restore_workspace_ids(
         &self,

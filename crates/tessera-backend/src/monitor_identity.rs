@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What the EDID says about a monitor.
+//! What the EDID says about a monitor, and the names of a monitor in files.
+//!
+//! An adapter reports numbers and the name of the port. Only [`output_storage_keys`] makes a key
+//! from them, because only it sees all connected monitors.
 
+use std::collections::BTreeSet;
 use std::num::NonZeroU32;
+
+use crate::facets::{OutputInfo, OutputStorageKey};
 
 /// What the EDID says about a monitor. The numbers are equal on every system, so the key has no
 /// text of the system in it.
@@ -95,4 +101,108 @@ fn model_name(block: &[u8; 128]) -> Option<String> {
     let text = std::str::from_utf8(text).ok()?.trim();
     let printable = |c: char| c.is_ascii_graphic() || c == ' ';
     (!text.is_empty() && text.chars().all(printable)).then(|| text.to_owned())
+}
+
+/// What the system calls an output, and the keys that earlier builds wrote for it. Never a
+/// finished key.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OutputHandle {
+    /// The port, the device or the display id.
+    pub handle: String,
+    /// Earlier keys that name only this monitor.
+    pub retired_keys: Vec<String>,
+    /// Earlier keys that can also name another monitor.
+    pub shared_keys: Vec<String>,
+}
+
+impl OutputHandle {
+    /// The handle of an output whose adapter gives none: its connector, or its name when it has
+    /// no connector.
+    pub fn of(output: &OutputInfo) -> Self {
+        Self {
+            handle: output.connector.as_ref().unwrap_or(&output.name).clone(),
+            retired_keys: Vec::new(),
+            shared_keys: Vec::new(),
+        }
+    }
+}
+
+/// The names of all connected monitors in files, in the order of `outputs`.
+///
+/// The key is the one of the EDID. The port joins it only when another connected monitor has the
+/// same key. A monitor without an EDID has the key of its port. No two monitors get the same key,
+/// and the order of `outputs` changes no key.
+pub fn output_storage_keys(outputs: &[(&OutputInfo, OutputHandle)]) -> Vec<OutputStorageKey> {
+    let monitors: Vec<Option<String>> = outputs
+        .iter()
+        .map(|(output, _)| output.identity.as_ref().map(EdidIdentity::key))
+        .collect();
+    let with_port = |at: usize| {
+        let port = handle_text(&outputs[at].1.handle);
+        format!("{}-{port}", monitors[at].as_deref().unwrap_or("port"))
+    };
+    let mut keys: Vec<String> = (0..outputs.len())
+        .map(|at| match &monitors[at] {
+            Some(key) if monitors.iter().flatten().filter(|k| *k == key).count() == 1 => {
+                key.clone()
+            }
+            _ => with_port(at),
+        })
+        .collect();
+    let mut by_handle: Vec<usize> = (0..outputs.len()).collect();
+    by_handle.sort_by_key(|&at| (&outputs[at].1.handle, outputs[at].0.output));
+    let mut taken = BTreeSet::new();
+    for at in by_handle {
+        let base = keys[at].clone();
+        let mut number = 1;
+        while !taken.insert(keys[at].clone()) {
+            number += 1;
+            keys[at] = format!("{base}-{number}");
+        }
+    }
+    outputs
+        .iter()
+        .enumerate()
+        .map(|(at, (_, handle))| {
+            let names = monitors[at]
+                .iter()
+                .cloned()
+                .chain([
+                    with_port(at),
+                    format!("port-{}", handle_text(&handle.handle)),
+                    handle.handle.clone(),
+                ])
+                .chain(handle.retired_keys.iter().cloned())
+                .chain(handle.shared_keys.iter().cloned());
+            let mut legacy: Vec<String> = Vec::new();
+            for name in names {
+                // A name that is the key of a connected monitor belongs to that monitor.
+                if !name.is_empty() && !taken.contains(&name) && !legacy.contains(&name) {
+                    legacy.push(name);
+                }
+            }
+            let mut retired = handle.retired_keys.clone();
+            retired.retain(|name| legacy.contains(name));
+            OutputStorageKey {
+                key: keys[at].clone(),
+                legacy,
+                retired,
+            }
+        })
+        .collect()
+}
+
+/// `handle` in the letters of a key: lower case, with one `-` for each run of other characters.
+fn handle_text(handle: &str) -> String {
+    let text = handle
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+        .to_ascii_lowercase();
+    if text.is_empty() {
+        "unnamed".to_owned()
+    } else {
+        text
+    }
 }

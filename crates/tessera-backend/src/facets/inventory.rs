@@ -115,12 +115,14 @@ pub fn assign_output(
 /// How one output is keyed in files that outlive the session.
 ///
 /// The backend output id is not kept across sessions on every platform, and the display name is
-/// presentation. `key` is the adapter's own stable identity; `legacy` lists the keys earlier
-/// builds wrote for the same output, so their entries are read, not discarded.
+/// presentation. `key` is written; `legacy` lists the other names of the same output, so entries
+/// under them are read, not discarded.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OutputStorageKey {
     pub key: String,
     pub legacy: Vec<String>,
+    /// The part of `legacy` that names only this output. A write under `key` removes its entries.
+    pub retired: Vec<String>,
 }
 
 /// Window-manager decoration sizes around the client area.

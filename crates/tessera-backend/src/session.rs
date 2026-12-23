@@ -126,6 +126,14 @@ pub trait SessionDriver {
         None
     }
 
+    /// What the system calls `output`, and the keys that earlier builds wrote for it.
+    ///
+    /// `None`: the handle is the connector, or the name of an output without one
+    /// ([`OutputHandle::of`](crate::OutputHandle::of)).
+    fn output_handle(&self, _output: OutputId) -> Option<crate::OutputHandle> {
+        None
+    }
+
     /// Gives the workspaces of `known`, by the key of [`Snapshot::workspace_keys`], the ids an
     /// earlier session gave them; a new workspace gets `next` or a later id. The caller does it
     /// before the first inventory.
