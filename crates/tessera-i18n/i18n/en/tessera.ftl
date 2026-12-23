@@ -2080,10 +2080,3 @@ ui-welcome-tooltip = Tessera: waiting for your answer to arrange the windows
 ui-welcome-unavailable = Start at login is unavailable.
 ui-welcome-relogin = Log out and in again to turn it on. Then open Tessera to arrange your windows.
 ui-welcome-open = Open the welcome
-
-cli-mcp-unsupported-platform = the MCP bridge is not available on this operating system yet
-ui-search-synonym-session = session monitors main pane
-cli-kwin-script-restart-note = Log out and back in (or restart Plasma) so KWin loads the script, then start Tessera again.
-ui-unavailable-mcp-windows = The AI agent bridge (`tessera mcp`) does not exist on Windows.
-ui-shortcuts-cheat-sheet-title = Keyboard shortcuts
-error-sync-file-restored = this file or folder was missing, so Tessera brought back what it last synced

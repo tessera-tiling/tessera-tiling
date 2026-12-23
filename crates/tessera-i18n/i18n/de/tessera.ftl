@@ -2064,10 +2064,3 @@ ui-welcome-tooltip = Tessera wartet auf Ihre Antwort, bevor es die Fenster anord
 ui-welcome-unavailable = Der automatische Start ist nicht verfügbar.
 ui-welcome-relogin = Melden Sie sich ab und wieder an. Öffnen Sie anschließend Tessera, um Ihre Fenster anzuordnen.
 ui-welcome-open = Willkommen öffnen
-
-cli-mcp-unsupported-platform = die MCP-Brücke ist auf diesem Betriebssystem noch nicht verfügbar
-ui-search-synonym-session = sitzung monitore hauptbereich
-cli-kwin-script-restart-note = Melde dich ab und wieder an (oder starte Plasma neu), damit KWin das Skript lädt, und starte Tessera danach erneut.
-ui-unavailable-mcp-windows = Die Brücke für KI-Agenten (`tessera mcp`) gibt es unter Windows nicht.
-ui-shortcuts-cheat-sheet-title = Tastaturkürzel
-error-sync-file-restored = diese Datei oder dieser Ordner fehlte, daher hat Tessera den zuletzt synchronisierten Stand zurückgeholt

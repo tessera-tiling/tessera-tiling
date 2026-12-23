@@ -2073,10 +2073,3 @@ ui-welcome-tooltip = Tessera attend votre réponse pour organiser les fenêtres
 ui-welcome-unavailable = Le démarrage automatique est indisponible.
 ui-welcome-relogin = Déconnectez-vous puis reconnectez-vous pour activer l’intégration. Ouvrez ensuite Tessera pour organiser vos fenêtres.
 ui-welcome-open = Ouvrir l’accueil
-
-cli-mcp-unsupported-platform = le pont MCP n'est pas encore disponible sur ce système d'exploitation
-ui-search-synonym-session = session moniteurs zone principale
-cli-kwin-script-restart-note = Déconnecte-toi puis reconnecte-toi (ou redémarre Plasma) pour que KWin charge le script, puis relance Tessera.
-ui-unavailable-mcp-windows = Le pont pour agents IA (`tessera mcp`) n’existe pas sous Windows.
-ui-shortcuts-cheat-sheet-title = Raccourcis clavier
-error-sync-file-restored = ce fichier ou ce dossier avait disparu ; Tessera a donc rétabli ce qu’il avait synchronisé en dernier

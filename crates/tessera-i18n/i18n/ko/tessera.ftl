@@ -2023,10 +2023,3 @@ ui-welcome-tooltip = Tessera가 창을 정리하기 전에 응답을 기다리�
 ui-welcome-unavailable = 로그인 시 시작을 사용할 수 없습니다.
 ui-welcome-relogin = 로그아웃한 후 다시 로그인하여 활성화하세요. 그런 다음 Tessera를 열어 창을 정리하세요.
 ui-welcome-open = 시작 화면 열기
-
-cli-mcp-unsupported-platform = MCP 브리지는 아직 이 운영 체제에서 사용할 수 없음
-ui-search-synonym-session = 세션 모니터 주 영역
-cli-kwin-script-restart-note = KWin이 스크립트를 로드하도록 로그아웃 후 다시 로그인하거나(또는 Plasma를 다시 시작) Tessera를 다시 시작하십시오.
-ui-unavailable-mcp-windows = AI 에이전트용 브리지(`tessera mcp`)는 Windows에 없습니다.
-ui-shortcuts-cheat-sheet-title = 키보드 단축키
-error-sync-file-restored = 이 파일이나 폴더가 없어져서 Tessera가 마지막으로 동기화한 내용을 되돌렸습니다
