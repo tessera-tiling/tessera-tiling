@@ -58,7 +58,8 @@ public static class NoticeListener {
     static void Heard(object sender, AutomationEventArgs args) {
         try {
             var current = ((AutomationElement)sender).Current;
-            if (current.ProcessId == pid) Console.WriteLine(current.Name.Replace("\n", " ").Replace("\r", " "));
+            // An event without a name says nothing: the region lost its words.
+            if (current.ProcessId == pid && current.Name != "") Console.WriteLine(current.Name.Replace("\n", " ").Replace("\r", " "));
         } catch (ElementNotAvailableException) {}
     }
 }

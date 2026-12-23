@@ -9,7 +9,7 @@
 
 mod common;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -318,6 +318,8 @@ fn native_failure_announcements() {
 
     let asked: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
     let sent = Rc::clone(&asked);
+    let writable = Rc::new(Cell::new(false));
+    let takes = Rc::clone(&writable);
     adapter.configure_preferences(
         model,
         Rc::new(move || held.borrow().clone()),
@@ -325,6 +327,9 @@ fn native_failure_announcements() {
         None,
         Rc::new(move |change| {
             sent.borrow_mut().push(change.clone());
+            if takes.get() {
+                return Ok(());
+            }
             Err(ChangeFailure::NotSaved {
                 message: if sent.borrow().len() <= 2 {
                     "Disk full"
@@ -358,6 +363,26 @@ fn native_failure_announcements() {
         unsafe {
             let _ = windows::Win32::Graphics::Gdi::InvalidateRect(Some(window), None, false);
         }
+        common::uia::pump_for(Duration::from_millis(600));
+        events.check(None);
+    }
+
+    // The band's button sends the change again. The reader hears each answer once, the same
+    // words after a second press included.
+    let retry = localizer.text("ui-feedback-retry");
+    for (saves, answer) in [
+        (false, "ui-feedback-retry-failed"),
+        (false, "ui-feedback-retry-failed"),
+        (true, "ui-feedback-retry-saved"),
+    ] {
+        writable.set(saves);
+        let (raw, name) = (window.0 as isize, retry.clone());
+        let invoked = std::thread::spawn(move || invoke_named(HWND(raw as _), &name));
+        assert!(wait_until(APPEAR, || invoked.is_finished().then_some(())).is_some());
+        assert!(invoked.join().unwrap(), "the band's button invokes");
+        common::uia::pump_for(Duration::from_millis(800));
+        events.check(Some(&localizer.text(answer)));
+        adapter.activate_action(tessera_ui::PREFERENCES_RELOADED_ACTION);
         common::uia::pump_for(Duration::from_millis(600));
         events.check(None);
     }
