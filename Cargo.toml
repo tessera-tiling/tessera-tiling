@@ -1,6 +1,17 @@
 [workspace]
 resolver = "3"
-members = ["crates/tessera-*", "crates/tessera-pro/tessera-*"]
+members = [
+  "crates/tessera-*",
+  "crates/tessera-pro/features",
+  "crates/tessera-pro/licensing",
+  "crates/tessera-pro/mcp",
+  "crates/tessera-pro/official",
+  "crates/tessera-pro/preview",
+  "crates/tessera-pro/protocol",
+  "crates/tessera-pro/worker",
+]
+# crates/tessera-pro is a folder of packages. The list names each one, so a stray folder there joins nothing.
+exclude = ["crates/tessera-pro"]
 default-members = ["crates/tessera-app"]
 # Select Tessera crates by name so Cargo skips local tool state under crates/.
 
@@ -31,11 +42,11 @@ rust-version = "1.100"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
-tessera-pro = { version = "0.1.0-alpha.4", path = "crates/tessera-pro" }
-tessera-license = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/tessera-license" }
-tessera-mcp = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/tessera-mcp" }
-tessera-protocol = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/tessera-protocol" }
-tessera-worker = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/tessera-worker", default-features = false }
+tessera-pro = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/features" }
+tessera-license = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/licensing" }
+tessera-mcp = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/mcp" }
+tessera-protocol = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/protocol" }
+tessera-worker = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/worker", default-features = false }
 rmcp = { version = "=3.12.1", default-features = false }
 # Third-party crates that two or more workspace crates use, at the version
 # Cargo.lock holds. A crate inherits one with `name.workspace = true` (or
