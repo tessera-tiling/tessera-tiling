@@ -127,7 +127,7 @@ QQC2.ScrollView {
         onDataChanged: {
             const next = JSON.parse(data);
             const heard = next.heard.seq !== root.model.heard.seq ? next.heard : null;
-            root.model = next;
+            Ui.redraw(body, () => { root.model = next; });
             if (heard)
                 root.hear(heard);
         }

@@ -297,7 +297,7 @@ QQC2.ScrollView {
         onDataChanged: {
             const next = JSON.parse(data);
             const heard = next.heard.seq !== root.model.heard.seq ? next.heard : null;
-            root.model = next;
+            Ui.redraw(body, () => { root.model = next; });
             if (heard)
                 root.hear(heard);
         }
@@ -385,6 +385,8 @@ QQC2.ScrollView {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: Ui.measure(modelData.size)
                                 Layout.preferredWidth: 1
+                                // ItemDelegate takes no Tab focus on its own.
+                                focusPolicy: Qt.StrongFocus
                                 onClicked: sheet.pressed(card.modelData.id)
                                 Accessible.name: card.modelData.text
 

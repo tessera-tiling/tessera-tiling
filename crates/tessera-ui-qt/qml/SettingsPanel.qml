@@ -239,18 +239,6 @@ QQC2.ScrollView {
             blockModel.remove(blockModel.count - 1);
     }
 
-    // The item whose object name is `name`, `null` when the page has none.
-    function find(item, name) {
-        if (item.objectName === name && item.visible)
-            return item;
-        for (const child of item.children) {
-            const found = root.find(child, name);
-            if (found)
-                return found;
-        }
-        return null;
-    }
-
     // Scrolls to the row of the control `anchor`, as a search answer asks; a tree node that
     // carries the key also takes the focus. `scroller`, not `contentItem`: the ScrollView has
     // more than one child, so `contentItem` is its own Flickable.
@@ -288,7 +276,7 @@ QQC2.ScrollView {
 
     function scrollToReveal() {
         const anchor = root.revealAnchor;
-        const row = anchor !== "" ? (root.findAnchor(body, anchor) ?? root.find(body, "settings-row-" + anchor)) : null;
+        const row = anchor !== "" ? (root.findAnchor(body, anchor) ?? Ui.named(body, "settings-row-" + anchor)) : null;
         if (!row)
             return;
         root.following = true;
@@ -325,8 +313,10 @@ QQC2.ScrollView {
         objectName: "settings-controller"
         onDataChanged: {
             const next = data === "" ? root.model : JSON.parse(data);
-            root.model = next;
-            root.show(root.flatten(next.tree));
+            Ui.redraw(body, () => {
+                root.model = next;
+                root.show(root.flatten(next.tree));
+            });
             consent.visible = next.dialog !== null;
         }
     }

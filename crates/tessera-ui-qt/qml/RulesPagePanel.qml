@@ -88,7 +88,7 @@ QQC2.ScrollView {
             const shown = root.model.notice;
             const noticed = next.notice !== null && (shown === null || next.notice.id !== shown.id || next.notice.text !== shown.text);
             const heard = next.heard.seq !== root.model.heard.seq ? next.heard : null;
-            root.model = next;
+            Ui.redraw(body, () => { root.model = next; });
             if (heard)
                 root.hear(heard);
             const window = root.host;

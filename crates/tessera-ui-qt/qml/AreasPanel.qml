@@ -94,7 +94,7 @@ QQC2.ScrollView {
             // expired leaves the window with it.
             const shown = root.model.notice;
             const noticed = next.notice !== null && (shown === null || next.notice.id !== shown.id || next.notice.text !== shown.text);
-            root.model = next;
+            Ui.redraw(column, () => { root.model = next; });
             const window = root.host;
             if (noticed && window && window.say) {
                 const undoId = next.notice.undoId;
