@@ -17,6 +17,7 @@ use super::rules::RulesPageState;
 use super::settings_state::SettingsState;
 use super::shortcuts::ShortcutsPageState;
 use super::state::Escape;
+use super::unsaved::TakenBack;
 use crate::preferences::Segment;
 use crate::preferences::change_port::ChangePort;
 use crate::preferences::edit::Edit;
@@ -73,6 +74,8 @@ pub enum PageEffect {
     /// Send this change to the session; its answer comes back through
     /// [`PreferencesPage::change_answered`].
     Submit(PreferencesChange),
+    /// The user took back a value the session could not write: it is not asked again.
+    TakenBack(TakenBack),
     /// Put this text on the clipboard; the outcome comes back through
     /// [`PreferencesPage::copied`].
     Copy(CopyRequest),

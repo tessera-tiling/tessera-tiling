@@ -610,6 +610,95 @@ fn a_side_the_session_changed_meanwhile_is_not_asked_again() {
 }
 
 #[test]
+fn a_value_taken_back_with_escape_is_not_asked_again() {
+    let mut window = on_the_sides();
+    window.answer = not_saved();
+    give_side(&mut window, ControlId::PaddingTop, 10);
+    assert!(window.offers_the_retry());
+
+    window.input(WindowInput::Escape);
+
+    assert!(!window.offers_the_retry(), "the page shows the file again");
+}
+
+/// Each switch and number of a page, one at a time.
+#[rstest]
+#[case::layouts(SectionId::Layouts)]
+#[case::spacing(SectionId::Spacing)]
+#[case::mouse(SectionId::Mouse)]
+fn no_value_of_a_page_is_asked_again_after_escape(#[case] section: SectionId) {
+    let open = || {
+        let mut window = Window::open(model());
+        window.input(WindowInput::SectionPicked(section));
+        window.answer = not_saved();
+        window
+    };
+    let controls = open().nodes("");
+    let mut taken_back = 0;
+    for control in controls.iter().filter(|control| control.enabled) {
+        let input = match &control.state {
+            NodeState::Checked(on) => Edit::Toggle(!on),
+            NodeState::Number(number) if number.value < number.high => {
+                Edit::Number(number.value + 1)
+            }
+            _ => continue,
+        };
+        let mut window = open();
+        window.input(WindowInput::Edit(control.id.clone(), input));
+        if !window.offers_the_retry() {
+            continue;
+        }
+
+        window.input(WindowInput::Escape);
+
+        let id = control.id.to_string();
+        assert_eq!(
+            window.nodes(&id),
+            std::slice::from_ref(control),
+            "the page shows the file"
+        );
+        assert!(!window.offers_the_retry(), "{id}");
+        taken_back += 1;
+    }
+    assert!(taken_back > 0, "the page has a value that can fail");
+}
+
+#[test]
+fn a_side_taken_back_with_escape_leaves_the_other_side_in_the_retry() {
+    let mut window = on_the_sides();
+    window.answer = not_saved();
+    give_side(&mut window, ControlId::PaddingTop, 10);
+    give_side(&mut window, ControlId::PaddingLeft, 5);
+    window.input(WindowInput::Escape);
+    window.answer = Ok(());
+
+    window.edit(RETRY, 0, Edit::Press);
+
+    let held = window.held.borrow().general.screen_padding;
+    assert_eq!(
+        (held.top, held.right, held.bottom, held.left),
+        (10, 2, 0, 0)
+    );
+    assert!(!window.offers_the_retry());
+}
+
+#[test]
+fn one_distance_taken_back_with_its_switch_is_not_asked_again() {
+    let mut window = on_the_sides();
+    window.answer = not_saved();
+    give_one_distance(&mut window);
+    assert!(window.offers_the_retry());
+
+    let content = NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content");
+    let node = tessera_ui::preferences::pages::spacing::sides_id(&content);
+    window.input(WindowInput::Edit(node, Edit::Toggle(true)));
+
+    assert!(!window.offers_the_retry());
+}
+
+#[test]
 fn a_size_is_not_asked_again_once_the_margins_are_off() {
     let mut window = on_the_sides();
     window.held.borrow_mut().general.window_margins = true;

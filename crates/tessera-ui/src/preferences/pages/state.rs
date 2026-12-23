@@ -239,6 +239,11 @@ impl<P: Profile> RowsState<P> {
                 .is_some_and(|row| self.refusals.contains_key(row))
     }
 
+    /// What the user took back since the last call, for the band of the window.
+    pub(super) fn taken_back(&mut self) -> impl Iterator<Item = PageEffect> + use<P> {
+        self.unsaved.taken_back()
+    }
+
     /// Escape on the control `node`: its draft and the reason under its row are dropped, and
     /// nothing reaches the session. The answer is the node the library calls
     /// [`Realizer::refresh`](crate::toolkit::realize::Realizer::refresh) on, so the control
@@ -248,7 +253,8 @@ impl<P: Profile> RowsState<P> {
         let Some(id) = node.key("row") else {
             return Ok(None);
         };
-        let dropped = self.unsaved.remove(node) | self.refusals.remove(id).is_some();
+        let dropped = self.unsaved.take_back(node, &self.draft.model.preferences)
+            | self.refusals.remove(id).is_some();
         if !dropped {
             return Ok(None);
         }

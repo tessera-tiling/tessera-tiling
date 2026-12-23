@@ -23,9 +23,9 @@ impl<P: Profile> SettingsState<P> {
             }
             return Some(self.send(PreferencesChange::SetPadding(top), node));
         }
-        self.unsaved.remove(node);
+        self.unsaved.take_back(node, &self.draft.model.preferences);
         self.sides = true;
-        Some(Vec::new())
+        Some(self.unsaved.taken_back().collect())
     }
 
     /// A row of the page: the shared rule turns the input into the change it asks for, and an
