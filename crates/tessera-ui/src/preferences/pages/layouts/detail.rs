@@ -259,14 +259,7 @@ pub(super) fn switch_row(
         .with_child(
             TreeNode::new(row.child("description"), NodeKind::Note)
                 .with_text(TextRef::new(help))
-                .with_look(Look::Help)
-                // The second line of the row: in the narrow form its text starts under the
-                // switch's label.
-                .with_layout(LayoutSpec {
-                    pad: Some(Spacing::CompactIndent),
-                    compact: Compact::Indent,
-                    ..LayoutSpec::of(NodeKind::Note)
-                }),
+                .with_look(Look::Help),
         )
         .with_child(
             TreeNode::new(row.child("control"), NodeKind::Switch)
