@@ -37,19 +37,8 @@ struct Window {
 
 impl Window {
     fn connect(socket: &std::path::Path) -> Self {
-        let stream = UnixStream::connect(socket).expect("the control socket accepts");
-        stream
-            .set_read_timeout(Some(WATCHDOG))
-            .expect("a read timeout");
-        let mut writer = stream.try_clone().expect("a second handle");
-        writeln!(writer, r#"{{"op":"preferences_session"}}"#).expect("asks for a session");
-        let mut window = Self {
-            reader: BufReader::new(stream),
-            writer,
-        };
-        let ack = window.line().expect("the acknowledgement");
-        assert!(ack.contains(r#""ok":true"#), "{ack}");
-        window
+        let (reader, writer) = common::preferences_control::connect(socket);
+        Self { reader, writer }
     }
 
     fn line(&mut self) -> Option<String> {
