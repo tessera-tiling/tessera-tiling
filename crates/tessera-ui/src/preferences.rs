@@ -168,6 +168,7 @@ pub use model::{
     ArrangementChoice, LayoutSuggestionRow, Margins, PreferenceTab, PreferencesModel, RuleFields,
     ScopeChoice, WorkspaceAssignmentRow, WorkspaceLayoutRow,
 };
+pub use pages::welcome;
 pub use pane_general::{
     ApplicationPaneModel, DecorationsSupport, GeneralPaneModel, HudOptions, LengthUnit,
     McpListenerState, McpToolDescriptor, McpToolRow, McpToolSelection, ModifierNames,
@@ -215,4 +216,3 @@ mod tests {
         );
     }
 }
-pub use pages::welcome;

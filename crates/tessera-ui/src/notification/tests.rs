@@ -260,7 +260,7 @@ fn welcome_press_uses_only_an_authorized_channel() {
             let mut system = FakeStrategy::new(true);
             Rc::get_mut(&mut system).unwrap().access = access;
             let hud = FakeStrategy::new(true);
-            let notice = HudNotice::new(message.clone(), &l);
+            let notice = HudNotice::new(message, &l);
             Notifier::with_strategies(NotificationStyle::System, system.clone(), hud.clone())
                 .try_notify_content("Tessera", &notice, &l)
                 .unwrap();
