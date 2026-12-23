@@ -461,6 +461,11 @@ mod native {
     /// Runs the cases whose name `wanted` accepts; the width sweep over every locale and page is
     /// the slow one and runs as a runner case of its own.
     pub fn main(wanted: fn(&str) -> bool) {
+        tessera_backend_test_support::live_session::needs_disposable_desktop(
+            "preferences_window_frame",
+        );
+        // Nobody works here, so the requests of the product reach the system again.
+        tessera_ui_platform_macos::runloop::set_activation_tap(None);
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         let app = NSApplication::sharedApplication(mtm);
         app.setActivationPolicy(NSApplicationActivationPolicy::Regular);

@@ -462,16 +462,9 @@ mod with_pages {
         let input = inbox.borrow_mut().pop().expect("the refusal was posted");
         host.clear();
         window.handle(input, &mut host);
-        assert!(window.notices().band().is_some(), "the refusal is surfaced");
-        assert!(
-            window.notices().toast().is_none(),
-            "no restore success notice"
-        );
-        assert!(
-            !host
-                .iter()
-                .any(|command| matches!(command, WindowCommand::ShowToast(_)))
-        );
+        assert!(window.notices().band().is_none(), "no setting is unsaved");
+        let said = window.notices().toast().and_then(|toast| toast.text);
+        assert_eq!(said, Some(TextRef::verbatim("restore refused")));
     }
     use crate::preferences::pages::page_set::PageSet;
     use crate::preferences::{PreferencesModel, WindowSession};

@@ -8,6 +8,7 @@ use tessera_core::geometry::Rect;
 use x11rb::connection::Connection;
 
 use crate::common;
+use crate::live_harness::relayouts_while_held;
 /// The VM's installed KWin script predates this build; installs the shipped one and reloads it.
 pub(crate) fn reload_kwin_script() {
     load_kwin_script(None);
@@ -57,13 +58,6 @@ pub(crate) fn load_kwin_script(code: Option<&[u8]>) {
     // Not `Script<id>.run`: KWin numbers a new script by its script count, so after an unload the
     // id can name another loaded script's D-Bus object. `start` runs every loaded script not yet running.
     gdbus("/Scripting", "org.kde.kwin.Scripting.start", &[]);
-}
-
-fn topology_since(log: &std::path::Path, mark: u64) -> usize {
-    let text = std::fs::read_to_string(log).unwrap();
-    text[usize::try_from(mark).unwrap()..]
-        .matches("relayout=\"window-topology\"")
-        .count()
 }
 
 struct Daemon(Child);
@@ -213,9 +207,8 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
         (a.x() + i32::try_from(a.width() / 4).unwrap(), centre(a).1),
         || !near(read()[0], a),
     );
-    let topology = topology_since(&log_path, mark);
-    eprintln!("return drag: {topology} topology relayouts");
-    assert_eq!(topology, 0, "a held drag relaid out on window topology");
+    let relayouts = relayouts_while_held(&log_path, mark);
+    assert_eq!(relayouts, 0, "relayouts while the window was held");
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         let frames = read();
@@ -238,9 +231,8 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
     drag(&mut pointer, title(cells[0]), centre(cells[1]), || {
         !near(read()[0], cells[0])
     });
-    let topology = topology_since(&log_path, mark);
-    eprintln!("swap drag: {topology} topology relayouts");
-    assert_eq!(topology, 0, "a held drag relaid out on window topology");
+    let relayouts = relayouts_while_held(&log_path, mark);
+    assert_eq!(relayouts, 0, "relayouts while the window was held");
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         let frames = read();

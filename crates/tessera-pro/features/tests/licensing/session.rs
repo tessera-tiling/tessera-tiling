@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Elastic-2.0
-//! A session over the isolated fake with the sync folder on disk, the named presets and the
+//! A session on a desktop without windows, with the sync folder on disk, the named presets and the
 //! state of the Pro pages.
 
 use std::collections::BTreeMap;
@@ -7,9 +7,8 @@ use std::path::Path;
 
 use tessera_app::Extensions;
 use tessera_app::wiring::{App, StartupEnv, SystemClock};
-use tessera_app_test_support::ISOLATED_FACTORY;
 use tessera_app_test_support::extension::FakeLicense;
-use tessera_app_test_support::harness::pro;
+use tessera_app_test_support::harness::{Factory, pro};
 use tessera_backend::BackendRegistry;
 use tessera_core::sync::folder::{SyncFolder, SyncFolderError};
 use tessera_pro::access::{FeatureAccess, ProFeature};
@@ -82,7 +81,7 @@ pub fn session_with_access(
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
     std::fs::write(&path, format!("layouts:\n  - tall\n{extra_yaml}")).unwrap();
-    let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
+    let registry = BackendRegistry::new().register(Factory::without_windows());
     let (app, _) = App::load_with_registry_and_env(
         path,
         "en",

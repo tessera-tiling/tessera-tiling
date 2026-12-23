@@ -27,7 +27,7 @@ use common::test_env;
 use gnome_live::{
     Client, connect_observer, observed_frames, observed_windows, socket, wait_for, window_titled,
 };
-use live_harness::{Controller, any_overlap, tessera};
+use live_harness::{Controller, any_overlap, relayouts_while_held, tessera};
 use tessera_backend_gnome::doubles::gnome_live;
 use tessera_backend_gnome::doubles::gnome_pointer::Pointer;
 
@@ -219,6 +219,8 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
     // 1) Drag A and release where no other window is under the pointer (inside A's own half, so
     // not over B): A must be back in its planned cell, and B must not move.
     let mut pointer = Pointer::start(&dir);
+    let log_path = dir.join("tessera.log");
+    let mark = std::fs::metadata(&log_path).unwrap().len();
     pointer.drag(
         title_bar(a),
         (a.x() + i32::try_from(a.width() / 4).unwrap(), centre(a).1),
@@ -236,10 +238,13 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
         taken <= RETILE_BUDGET,
         "the dragged window returned to its cell after {taken:?}, over the {RETILE_BUDGET:?} budget: {frames:?}"
     );
+    let relayouts = relayouts_while_held(&log_path, mark);
+    assert_eq!(relayouts, 0, "relayouts while the window was held");
 
     // 2) Drag A over B: the two must exchange cells. Their cells differ (proven above), so an
     // unchanged layout cannot pass this.
     let expected = [b, a];
+    let mark = std::fs::metadata(&log_path).unwrap().len();
     pointer.drag(title_bar(cells[0]), centre(cells[1]));
     let (frames, taken) = poll(GIVE_UP, &ids, |frames| frames_are(frames, &expected));
     let taken = taken.unwrap_or_else(|| {
@@ -250,6 +255,8 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
         )
     });
     eprintln!("swap observed after {taken:?}: {frames:?}");
+    let relayouts = relayouts_while_held(&log_path, mark);
+    assert_eq!(relayouts, 0, "relayouts while the window was held");
 }
 
 /// Left edge of the second virtual monitor of the live Shell.

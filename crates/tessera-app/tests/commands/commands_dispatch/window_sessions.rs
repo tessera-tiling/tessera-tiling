@@ -111,6 +111,116 @@ fn a_session_with_the_old_names_of_the_monitors_finds_them() {
     assert_eq!(outcomes(&fx), vec![RestoreOutcome::AlreadyPlaced; 3]);
 }
 
+/// A desktop whose integration has not connected: a start with the window open waits for it.
+struct NotConnected;
+
+impl tessera_backend::BackendFactory for NotConnected {
+    fn id(&self) -> tessera_backend::BackendSlug {
+        tessera_backend::BackendSlug::new("kwin_wayland")
+    }
+
+    fn probe(&self) -> tessera_backend::Probe {
+        tessera_backend::Probe::unavailable(tessera_backend::UnavailableReason::IntegrationAbsent {
+            kind: tessera_backend::IntegrationKind::CompositorScript,
+        })
+    }
+
+    fn open(
+        &self,
+        _: &tessera_backend::Probe,
+    ) -> Result<Box<dyn tessera_backend::SessionDriver>, tessera_backend::BackendError> {
+        unreachable!("an absent integration is never opened")
+    }
+}
+
+#[test]
+fn a_session_is_neither_restored_nor_replaced_before_the_desktop_is_read() {
+    let saved = saved(&named());
+    let dir = tempfile::tempdir().unwrap();
+    tessera_config::write_session(dir.path(), &saved).unwrap();
+    let config = dir.path().join("tessera.yml");
+    std::fs::write(&config, CONFIG).unwrap();
+    let mut waiting = common::session::scripted_session(config, &NotConnected);
+    waiting.with_feature_access(pro());
+    let launcher = CLASSES
+        .into_iter()
+        .fold(FakeLauncher::default(), |launcher, (_, class)| {
+            launcher.with_app(key(class), gimp())
+        });
+
+    let refused = [
+        waiting.save_window_session(dir.path(), saved.name.clone(), true, 1),
+        waiting.start_restore(saved.clone(), &launcher, true),
+    ];
+
+    let kept = tessera_config::read_session(dir.path(), &saved.name).unwrap();
+    assert_eq!((launcher.launched(), kept), (vec![], saved));
+    for refused in refused {
+        let text = refused
+            .unwrap_err()
+            .render(&tessera_i18n::Localizer::with_locale("en"));
+        assert!(text.contains("Waiting for the window manager"), "{text}");
+    }
+}
+
+/// macOS without the Accessibility grant: the monitors are listed and no window is.
+struct NoPermission(NoPlacement);
+
+impl tessera_backend::BackendFactory for NoPermission {
+    fn id(&self) -> tessera_backend::BackendSlug {
+        self.0.id()
+    }
+
+    fn permission_status(&self) -> tessera_backend::PermissionStatus {
+        tessera_backend::PermissionStatus::Missing
+    }
+
+    fn probe(&self) -> tessera_backend::Probe {
+        self.0.probe()
+    }
+
+    fn open(
+        &self,
+        probe: &tessera_backend::Probe,
+    ) -> Result<Box<dyn tessera_backend::SessionDriver>, tessera_backend::BackendError> {
+        self.0.open(probe)
+    }
+}
+
+#[test]
+fn a_session_is_not_replaced_while_a_missing_permission_hides_the_windows() {
+    let saved = saved(&named());
+    let dir = tempfile::tempdir().unwrap();
+    tessera_config::write_session(dir.path(), &saved).unwrap();
+    let mut inventory = snapshot();
+    inventory.windows.clear();
+    inventory.active_window = None;
+    let shared = Arc::new(Shared::default());
+    let factory = Box::leak(Box::new(NoPermission(NoPlacement(Factory(Arc::clone(
+        &shared,
+    ))))));
+    let fx = load_fixture_in(
+        tempfile::tempdir().unwrap(),
+        CONFIG,
+        Some(inventory),
+        shared,
+        factory,
+        "en",
+    );
+    assert!(!fx.session.state().outputs.is_empty());
+
+    let refused = fx
+        .session
+        .save_window_session(dir.path(), saved.name.clone(), true, 1);
+
+    let kept = tessera_config::read_session(dir.path(), &saved.name).unwrap();
+    assert_eq!(kept, saved);
+    assert_eq!(
+        refused.unwrap_err().message_id(),
+        message_ids::ERROR_APP_OPERATION_PERMISSION_REQUIRED
+    );
+}
+
 #[test]
 fn a_missing_application_is_not_launched_when_launching_is_off() {
     let mut fx = named();

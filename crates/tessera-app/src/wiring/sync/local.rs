@@ -5,7 +5,7 @@
 //! comes back from the record.
 use super::*;
 use crate::platform::{directory_identity, is_listed, open_regular_file};
-use tessera_config::{Bindings, PRESETS_KEY, PROFILES_KEY};
+use tessera_config::{Bindings, CommandBinding, PRESETS_KEY, PROFILES_KEY};
 
 /// The synced files of this computer, as one read found them.
 #[derive(Debug, Default)]
@@ -347,7 +347,7 @@ impl App {
                 .files
                 .get(SHARED_FILE)
                 .map_or_else(|| Ok(BTreeMap::new()), |text| decode_shared(text, &path))?;
-            let back: BTreeMap<_, _> = known
+            let mut back: BTreeMap<_, _> = known
                 .iter()
                 .filter_map(|(key, value)| {
                     let now = now.get(key);
@@ -360,6 +360,7 @@ impl App {
                     (now != Some(&value)).then(|| (key.clone(), Some(value)))
                 })
                 .collect();
+            let left_out = leave_out_taken_keys(&mut back, &now, &known)?;
             if !back.is_empty() {
                 self.store.import_shared(&back)?;
             }
@@ -375,6 +376,16 @@ impl App {
             base.lost = false;
             let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
             link.save_base(&base)?;
+            if !left_out.is_empty() {
+                let names = left_out
+                    .iter()
+                    .map(|id| tessera_ui::preferences::command_label(id, &self.localizer));
+                let names = names.collect::<Vec<_>>().join(", ");
+                let notice = self
+                    .localizer
+                    .text_with_pairs("ui-shortcut-default-again", &[("names", names)]);
+                self.push_feedback(notice);
+            }
         }
         // A first start writes the file too, but then nothing was synced before.
         if self.store.take_brought_back() && base.files.contains_key(SHARED_FILE) {
@@ -387,6 +398,53 @@ impl App {
             self.reload_config()?;
         }
         Ok(())
+    }
+}
+
+/// Leaves out of `back` each shortcut whose keys another one has by now, so no two get the same
+/// keys. It keeps its built-in ones, which can be the keys of a third one that comes back: that one
+/// stays out too. Two shortcuts that shared their keys in the record come back as they were.
+/// Answers the shortcuts it left out.
+fn leave_out_taken_keys(
+    back: &mut BTreeMap<String, Option<RawValue>>,
+    now: &BTreeMap<String, RawValue>,
+    recorded: &BTreeMap<String, RawValue>,
+) -> Result<Vec<String>, ConfigError> {
+    let bindings = |extra: BTreeMap<String, RawValue>| {
+        AppConfig {
+            extra,
+            ..AppConfig::default()
+        }
+        .bindings()
+    };
+    let same_keys = |bindings: &Bindings, one: &str, other: &str| {
+        let [one, other] = [one, other].map(|command| match bindings.commands.get(command) {
+            Some(CommandBinding::Key(keys)) => bindings.resolved_chord(keys),
+            _ => None,
+        });
+        one.is_some() && one == other
+    };
+    let recorded = bindings(recorded.clone())?;
+    let mut left_out = Vec::new();
+    loop {
+        let mut after = now.clone();
+        after.extend(
+            back.iter()
+                .filter_map(|(key, value)| Some((key.clone(), value.clone()?))),
+        );
+        let after = bindings(after)?;
+        let taken = back.keys().find(|key| {
+            after.commands.keys().any(|other| {
+                !back.contains_key(other)
+                    && same_keys(&after, key, other)
+                    && !same_keys(&recorded, key, other)
+            })
+        });
+        let Some(key) = taken.cloned() else {
+            return Ok(left_out);
+        };
+        back.remove(&key);
+        left_out.push(key);
     }
 }
 

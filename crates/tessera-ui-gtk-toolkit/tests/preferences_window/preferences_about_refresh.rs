@@ -421,7 +421,11 @@ fn the_conflict_count_is_a_note_line_of_the_warnings_banner() {
 fn session_rows_carry_the_divider_the_core_declares() {
     each_look(|style, look| {
         let (_app, window, _refresh) = open(style, look.as_ref());
-        let divided = crate::support::widgets_under(window.upcast_ref())
+        // The page before it stays mapped while the stack fades to this one.
+        let about = support::section_stack(window.upcast_ref())
+            .child_by_name("about")
+            .expect("the window has the About page");
+        let divided = crate::support::widgets_under(&about)
             .iter()
             .filter(|widget| widget.is_mapped() && widget.has_css_class("tessera-divided"))
             // The Help folds carry their own list's rules; only the session rows count here.

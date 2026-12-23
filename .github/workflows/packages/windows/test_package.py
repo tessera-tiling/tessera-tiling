@@ -197,7 +197,7 @@ class PinnedRuntime(unittest.TestCase):
     def test_msi_recipe_covers_the_pinned_runtime(self):
         lock = (HERE / "runtime.lock").read_text()
         files = [line[len("file ") :] for line in lock.splitlines() if line.startswith("file ")]
-        self.assertEqual(len(files), 205, "the pinned runtime has 205 files")
+        self.assertEqual(len(files), 206, "the pinned runtime has 206 files")
         self.assertIn("version 2.4.0", lock)
         wxs = (HERE / "tessera.wxs").read_text()
         for name in files:

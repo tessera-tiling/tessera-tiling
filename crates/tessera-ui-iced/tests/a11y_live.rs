@@ -165,6 +165,8 @@ fn fail<C: Client>(client: &C, step: &Step) -> i32 {
 }
 
 fn main() -> ExitCode {
+    #[cfg(target_os = "macos")]
+    tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("a11y_live");
     let (_running, done) = std::sync::mpsc::channel::<()>();
     std::thread::spawn(move || {
         if !matches!(

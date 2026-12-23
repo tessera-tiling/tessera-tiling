@@ -28,6 +28,7 @@ mod native {
     }
 
     pub fn main() {
+        tessera_backend_test_support::live_session::needs_disposable_desktop("dock_while_prefs");
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         let app = NSApplication::sharedApplication(mtm);
         app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);

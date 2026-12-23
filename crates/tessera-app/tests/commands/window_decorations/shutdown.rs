@@ -9,6 +9,7 @@ use crate::window_decorations::fixture::{
     set_minimized,
 };
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tessera_app::message_ids;
 use tessera_app::runtime::daemon::DaemonNotifier;
 use tessera_app::runtime::poller::stop_controller;
@@ -103,6 +104,30 @@ fn a_terminal_backend_failure_puts_every_window_back_before_quitting() {
         assert_eq!(info.frame, original, "window {window} is where it started");
         assert_eq!(info.extents, Some(EXTENTS), "window {window} is decorated");
         assert!(!fx.decor.is_hidden(id(window)));
+    }
+}
+
+/// No tick reads the desktop while the put-back waits: its own read must show the late frame.
+#[test]
+fn a_title_bar_that_comes_back_late_is_no_failure() {
+    for input in [
+        Input::Shutdown,
+        Input::Action("restore-window-positions".into()),
+    ] {
+        let mut fx = fixture_with(HIDE_TILED, |_, decor| {
+            *decor.frame_lag.lock().unwrap() = Duration::from_millis(30);
+        });
+        fx.tick();
+        fx.tick();
+        fx.tick();
+        assert_eq!(fx.window(id(1)).extents, Some(FrameExtents::default()));
+
+        fx.session.handle(input).result.unwrap();
+
+        for window in [1, 2] {
+            assert!(!fx.decor.is_hidden(id(window)), "window {window}");
+            assert_eq!(fx.window(id(window)).extents, Some(EXTENTS));
+        }
     }
 }
 

@@ -135,6 +135,9 @@ pub fn run() {
 /// The tray opens Preferences again while its window is in the Dock: the same window comes back
 /// with its page.
 pub fn a_window_in_the_dock_comes_back_with_its_page() {
+    tessera_backend_test_support::live_session::needs_disposable_desktop(
+        "a_window_in_the_dock_comes_back_with_its_page",
+    );
     use tessera_ui::preferences::window_controller::WindowInput;
     let mtm = MainThreadMarker::new().expect("main thread");
     NSApplication::sharedApplication(mtm)

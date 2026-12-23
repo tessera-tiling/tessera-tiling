@@ -30,6 +30,7 @@ file Microsoft.UI.Xaml/Assets/map.html
 file Microsoft.UI.dll
 file Microsoft.UI.pri
 file Microsoft.Windows.ApplicationModel.Resources.dll
+file Microsoft.WindowsAppRuntime.Insights.Resource.dll
 file Microsoft.WindowsAppRuntime.dll
 file Microsoft.WindowsAppRuntime.pri
 file Microsoft.ui.xaml.dll
