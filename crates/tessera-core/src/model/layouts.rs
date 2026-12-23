@@ -30,14 +30,18 @@ impl Session {
     /// again. Returns the entries that the user chose over the profile, for
     /// [`Self::keep_over_profile`].
     pub fn end_profile_layouts(&mut self) -> Vec<LayoutSlot> {
-        let mut chosen = Vec::new();
-        for (slot, entry) in &mut self.layouts {
-            if entry.is_over_profile() {
-                chosen.push(*slot);
-            }
-            entry.end_profile();
-        }
+        let chosen = self.chosen_over_profile();
+        self.layouts.values_mut().for_each(SlotLayout::end_profile);
         chosen
+    }
+
+    /// The entries that the user chose over the layout of the active profile.
+    pub fn chosen_over_profile(&self) -> Vec<LayoutSlot> {
+        let entries = self.layouts.iter();
+        entries
+            .filter(|(_, entry)| entry.is_over_profile())
+            .map(|(slot, _)| *slot)
+            .collect()
     }
 
     /// Keeps the layout of the active profile away from `chosen` until the profile switches.
