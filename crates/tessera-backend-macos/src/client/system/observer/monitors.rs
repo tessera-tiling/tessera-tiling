@@ -77,11 +77,63 @@ pub(super) fn notifications(
     }
 }
 
+pub(super) enum MouseEdge {
+    Down(Option<(i32, i32)>),
+    Up,
+}
+
+pub(super) struct HitRequest {
+    press: u64,
+    point: (i32, i32),
+}
+
+impl HitRequest {
+    pub(super) fn resolve(
+        self,
+        hit: impl FnOnce((i32, i32)) -> Option<WindowId>,
+    ) -> Option<AxNotification> {
+        hit(self.point).map(|window| AxNotification::PressTarget(self.press, window))
+    }
+}
+
+/// The main loop delivers every edge synchronously. Only the optional hit test
+/// uses the observer queue. Count even unreadable presses, just as the sink does.
+pub(super) fn mouse_channel(
+    waker: Arc<Waker>,
+    sink: AxSink,
+) -> (
+    impl Fn(MouseEdge) + Clone,
+    std::sync::mpsc::Receiver<HitRequest>,
+) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let sequence = std::rc::Rc::new(std::cell::Cell::new(0_u64));
+    (
+        move |edge| match edge {
+            MouseEdge::Down(point) => {
+                let press = sequence.get().wrapping_add(1);
+                sequence.set(press);
+                sink(AxNotification::LeftButtonDown(
+                    point.or_else(super::super::current_pointer),
+                ));
+                if let Some(point) = point
+                    && tx.send(HitRequest { press, point }).is_ok()
+                {
+                    waker.wake();
+                }
+            }
+            MouseEdge::Up => sink(AxNotification::LeftButtonUp),
+        },
+        rx,
+    )
+}
+
 /// Global left-button monitors need no TCC grant (only key events do) and run on the main
 /// run loop. Releasing a button posts no Accessibility notification, so without these the
 /// end of a drag is seen only on the next heartbeat.
-pub(super) fn mouse_monitors(sink: &AxSink) -> Vec<Retained<AnyObject>> {
-    let down_sink = sink.clone();
+pub(super) fn mouse_monitors(
+    send: impl Fn(MouseEdge) + Clone + 'static,
+) -> Vec<Retained<AnyObject>> {
+    let down = send.clone();
     let down_block = RcBlock::new(move |event: NonNull<NSEvent>| {
         // The press point is the event's: the pointer read when this block runs has already
         // moved on, past the edge of the window being resized.
@@ -90,13 +142,10 @@ pub(super) fn mouse_monitors(sink: &AxSink) -> Vec<Retained<AnyObject>> {
             let point = CGEvent::location(Some(&event));
             (point.x.round() as i32, point.y.round() as i32)
         });
-        down_sink(AxNotification::LeftButtonDown(
-            point.or_else(super::super::current_pointer),
-        ));
+        down(MouseEdge::Down(point));
     });
-    let up_sink = sink.clone();
     let up_block = RcBlock::new(move |_: NonNull<NSEvent>| {
-        up_sink(AxNotification::LeftButtonUp);
+        send(MouseEdge::Up);
     });
     [
         (NSEventMask::LeftMouseDown, &down_block),
@@ -105,4 +154,69 @@ pub(super) fn mouse_monitors(sink: &AxSink) -> Vec<Retained<AnyObject>> {
     .into_iter()
     .filter_map(|(mask, block)| NSEvent::addGlobalMonitorForEventsMatchingMask_handler(mask, block))
     .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slow_hit_never_delays_either_drag_edge() {
+        use tessera_backend_test_support::FakeClock;
+        let clock = Arc::new(FakeClock::new());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink: AxSink = Arc::new({
+            let seen = seen.clone();
+            let clock = clock.clone();
+            move |note| seen.lock().unwrap().push((clock.now(), note))
+        });
+        let (send, pending) = mouse_channel(Arc::new(Waker::new().unwrap()), sink);
+        let point = (12, 34);
+        let start = clock.now();
+        send(MouseEdge::Down(Some(point)));
+        clock.advance(std::time::Duration::from_millis(20));
+        let end = clock.now();
+        send(MouseEdge::Up);
+        clock.advance(std::time::Duration::from_secs(1));
+        let request = pending.try_recv().unwrap();
+        assert!(pending.try_recv().is_err());
+        let id = WindowId::new(7);
+        assert_eq!(
+            request.resolve(|p| (p == point).then_some(id)),
+            Some(AxNotification::PressTarget(1, id))
+        );
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [
+                (start, AxNotification::LeftButtonDown(Some(point))),
+                (end, AxNotification::LeftButtonUp),
+            ]
+        );
+    }
+
+    #[test]
+    fn managed_dialog_counts_as_a_click() {
+        assert!(super::super::super::clickable(
+            Some("AXWindow"),
+            Some("AXDialog"),
+            None
+        ));
+    }
+
+    #[test]
+    fn panels_and_unknown_kinds_cannot_confirm_a_click() {
+        use super::super::super::clickable;
+        assert!(clickable(Some("AXWindow"), Some("AXStandardWindow"), None));
+        for subrole in [
+            Some("AXFloatingWindow"),
+            Some("AXSheet"),
+            Some("AXDrawer"),
+            Some("AXAttached"),
+            Some("unknown"),
+            None,
+        ] {
+            assert!(!clickable(Some("AXWindow"), subrole, None));
+        }
+        assert!(!clickable(Some("AXSheet"), Some("AXDialog"), None));
+    }
 }

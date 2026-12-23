@@ -70,7 +70,7 @@ impl App {
                 .map(|record| crate::SyncConflict {
                     key: record.key,
                     local: record.local,
-                    remote: record.remote,
+                    remote: record.remote.filter(|value| !value.is_null()),
                     label: if record.label.is_empty() {
                         record.machine.chars().take(8).collect()
                     } else {

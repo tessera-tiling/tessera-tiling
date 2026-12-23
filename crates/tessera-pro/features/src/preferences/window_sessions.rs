@@ -63,6 +63,7 @@ pub fn state(model: &PreferencesModel) -> WindowSessionsPaneModel {
 /// What the page keeps beside the model.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SessionsDraft {
+    pub recording: Option<String>,
     pub picks: Option<Vec<(u64, String)>>,
     /// The name typed in the save field.
     pub name: String,
@@ -407,7 +408,7 @@ fn row(
         [
             TreeNode::new(copy.child("name"), NodeKind::Info).with_text(TextRef::verbatim(name)),
             row_help(copy.child("details"), details),
-            shortcut_line(page, name, pane),
+            shortcut_line(page, name, pane, draft),
         ],
         [super::controls_line(id.child("controls"), controls)],
     );
@@ -419,7 +420,12 @@ fn row(
     line
 }
 
-fn shortcut_line(page: &NodeId, name: &str, pane: &WindowSessionsPaneModel) -> TreeNode {
+fn shortcut_line(
+    page: &NodeId,
+    name: &str,
+    pane: &WindowSessionsPaneModel,
+    draft: &SessionsDraft,
+) -> TreeNode {
     let id = shortcut_id(page, name);
     let keys = pane.shortcuts.get(name);
     let (action, spoken) = if keys.is_some() {
@@ -431,6 +437,7 @@ fn shortcut_line(page: &NodeId, name: &str, pane: &WindowSessionsPaneModel) -> T
     let mut controls = vec![
         TreeNode::new(key_id(page, name), NodeKind::ShortcutRecorder)
             .with_shortcut_action(TextRef::new(action))
+            .with_recording(draft.recording.as_deref() == Some(name))
             .with_subject(TextRef::verbatim(name))
             .with_accessible_name(named(spoken))
             .with_state(NodeState::Text(keys.cloned().unwrap_or_default())),

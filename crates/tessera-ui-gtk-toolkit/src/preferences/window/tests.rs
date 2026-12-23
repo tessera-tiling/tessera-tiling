@@ -1186,6 +1186,31 @@ fn pro_pages_follow_without_moving_the_open_page() {
         native.open(Some(activate.id()));
         settle();
         let window = native.window().unwrap();
+        let sync = update(&mut model, true)[1].0;
+        state.replace(model.clone());
+        native.post(WindowInput::ModelChanged);
+        native.post(WindowInput::SectionPicked(sync));
+        settle();
+        assert_eq!(native.section(), Some(sync));
+        let foreground = gtk4::Window::new();
+        foreground.present();
+        assert!(tessera_ui_linux_test_support::gtk::wait_until(|| {
+            foreground.is_active()
+        }));
+        assert!(!window.is_active());
+        update(&mut model, false);
+        state.replace(model.clone());
+        native.post(WindowInput::ModelChanged);
+        settle();
+        assert_eq!(native.section(), Some(activate));
+        assert_eq!(
+            native.focused(),
+            Some(tessera_ui::preferences::pages::nav::item_id(activate))
+        );
+        assert!(!window.is_active());
+        assert!(foreground.is_active());
+        foreground.close();
+
         let spec = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES;
         let width = i32::try_from(spec.compact_width() / 2).unwrap();
         window.set_default_size(width, i32::try_from(spec.height()).unwrap());

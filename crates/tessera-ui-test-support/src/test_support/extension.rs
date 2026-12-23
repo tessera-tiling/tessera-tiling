@@ -64,8 +64,9 @@ static CLASHING_DESCRIPTOR: SectionDescriptor = SectionDescriptor {
 /// The key of the fake page's root, under the window's content.
 pub const FAKE_PAGE: &str = "fake-extension-page";
 
-/// The name of the fake extension's one icon, which its section shows.
-pub const FAKE_ICON: &str = "fake-extension-symbolic";
+/// The name of the fake extension's one icon, which its section shows. It begins as the name of the
+/// application icon does, as the names of the real ones do.
+pub const FAKE_ICON: &str = "app.tesseratiling.Tessera-fake-symbolic";
 
 /// The fake extension's icons.
 pub const FAKE_ICONS: IconBundle = IconBundle {

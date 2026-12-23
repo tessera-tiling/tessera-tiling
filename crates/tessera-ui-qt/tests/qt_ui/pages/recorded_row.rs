@@ -224,10 +224,12 @@ crate::support::qt_tests! {
             assert!(open.root.item_rect(&remove).is_none(), "nothing to remove yet");
 
             HEARD.with_borrow_mut(Vec::clear);
-            let press = |key: i32, modifiers: i32, text: &str| {
+            let start = || {
                 assert!(open.root.emit(&recorder, "forceActiveFocus"));
                 assert!(open.root.emit(&recorder, "startCapturing"));
                 assert!(support::until(|| open.text(&recorder, "recording") == "true"));
+            };
+            let type_key = |key: i32, modifiers: i32, text: &str| {
                 open.root.press_key("", key, modifiers, text);
                 support::settle();
                 assert_eq!(open.text(&recorder, "recording"), "false", "key {key}");
@@ -236,10 +238,31 @@ crate::support::qt_tests! {
                     "key {key}: the recorder keeps the focus"
                 );
             };
-            press(KEY_ESCAPE, 0, "");
+            start();
+            type_key(KEY_ESCAPE, 0, "");
             assert_eq!(HEARD.with_borrow(Vec::len), 0, "Escape records nothing");
             assert_eq!(open.text("preferences", "visible"), "true", "Escape ends only the recording");
-            press(KEY_K, CONTROL | ALT, "k");
+            use tessera_ui_test_support::conformance::session_recorder::{Gesture, assert_session_recorder};
+            let mut saved = String::new();
+            assert_session_recorder(|gesture| {
+                match gesture {
+                    Gesture::Draw => assert!(open.root.item_rect(&recorder).is_some()),
+                    Gesture::Press => start(),
+                    Gesture::ControlAltK => {
+                        type_key(KEY_K, CONTROL | ALT, "k");
+                        saved = open.text(&recorder, "keySequence");
+                    }
+                    Gesture::Escape => {
+                        type_key(KEY_ESCAPE, 0, "");
+                        assert_eq!(open.text(&recorder, "keySequence"), saved);
+                    }
+                }
+                let held = HEARD.with_borrow(|events| match events.last() {
+                    Some((_, Edit::Text(keys))) => keys.clone(),
+                    _ => String::new(),
+                });
+                (open.text(&recorder, "recording") == "true", held)
+            });
             let spoken = open.root.accessible_name(&remove);
             assert_eq!(spoken.as_deref(), Some("Remove the shortcut for Morning"));
             let shown = open.text(&recorder, "keySequence");

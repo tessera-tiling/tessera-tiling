@@ -123,6 +123,7 @@ objc2-app-kit = { workspace = true, features = [
   "NSStatusItem",
   "NSText",
   "NSTextContainer",
+  "NSTextStorage",
   "NSTextField",
   "NSTextFieldCell",
   "NSTextView",

@@ -188,6 +188,7 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
                 .accepting_first_read_clamp(),
             arrived: HashMap::new(),
             drag: DragTracker::default(),
+            press_number: 0,
             hover: hover::HoverTracker::default(),
             hover_unlisted: None,
             inactive: false,
@@ -209,10 +210,7 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
                 if matches!(n, AxNotification::DisplaysReconfigured) {
                     *write(&sink_cache) = None;
                 }
-                let reads_windows = !matches!(
-                    n,
-                    AxNotification::LeftButtonDown(_) | AxNotification::LeftButtonUp
-                );
+                let reads_windows = !n.is_button();
                 let inactive = {
                     let mut state = write(&sink_state);
                     state.apply(n, sink_clock.now());

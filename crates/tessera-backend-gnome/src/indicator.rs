@@ -35,8 +35,9 @@ pub const INDICATOR_IMAGE_BYTES: usize = INDICATOR_IMAGE_WIDTH * INDICATOR_IMAGE
 pub const INDICATOR_DIMMED_OPACITY: u8 = 110;
 /// The theme icon shown when the publication carries no pixels.
 pub const INDICATOR_FALLBACK_ICON: &str = "view-grid-symbolic";
-/// Colour of the shortcut hint beside an entry (CSS), and its left padding in pixels.
-pub const INDICATOR_HINT_COLOR: &str = "rgba(255, 255, 255, 0.55)";
+/// Opacity (0..=255) of the shortcut hint beside an entry, in the text colour of the Shell theme.
+pub const INDICATOR_HINT_OPACITY: u8 = 178;
+/// Left padding of the shortcut hint, in pixels.
 pub const INDICATOR_HINT_PADDING_PX: u32 = 24;
 /// Every entry kind the extension can draw, as it is spelled on the wire.
 pub const INDICATOR_KINDS: [&str; 6] =

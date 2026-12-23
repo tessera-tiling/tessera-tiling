@@ -56,6 +56,9 @@ class PackageScript(unittest.TestCase):
         shutil.copyfile(HERE / "package.sh", script)
         (self.root / "LICENSE").write_text("GPL core licence")
         (self.root / "THIRD_PARTY_LICENSES.txt").write_text("workspace notices")
+        (self.root / "LICENSE-EXCEPTION.md").write_bytes(b"fixture\r\n")
+        manifest = HERE.parent / "notices.list"
+        shutil.copyfile(manifest, script.parent.parent / manifest.name)
         self.bin = self.dir / "bin"
         self.bin.mkdir()
         for exe in EXES:
@@ -171,6 +174,7 @@ class PackageScript(unittest.TestCase):
         files = self.shipped("core")
         self.assertEqual(files["LICENSE"], b"GPL core licence")
         self.assertEqual(files["THIRD_PARTY_LICENSES.txt"], b"workspace notices")
+        self.assertEqual(files["LICENSE-EXCEPTION.md"], b"fixture\r\n")
         self.assertNotIn(WORKER, files)
 
     def test_core_ignores_a_stale_worker(self):
@@ -182,6 +186,7 @@ class PackageScript(unittest.TestCase):
         files = self.shipped("official")
         self.assertEqual(files["LICENSE"], b"Tessera EULA", "zip LICENSE is not the EULA")
         self.assertEqual(files["THIRD_PARTY_LICENSES.txt"], b"workspace notices")
+        self.assertEqual(files["LICENSE-EXCEPTION.md"], b"fixture\r\n")
         self.assertEqual(files[WORKER], WORKER.encode())
 
     def test_official_build_refuses_a_missing_worker(self):
@@ -200,6 +205,8 @@ class PinnedRuntime(unittest.TestCase):
         self.assertEqual(len(files), 206, "the pinned runtime has 206 files")
         self.assertIn("version 2.4.0", lock)
         wxs = (HERE / "tessera.wxs").read_text()
+        for notice in (HERE.parent / "notices.list").read_text().splitlines():
+            self.assertIn(f'Name="{notice}"', wxs.split("<?endif?>")[-1])
         for name in files:
             source = "$(var.RuntimeDir)\\" + name.replace("/", "\\") + '"'
             self.assertIn(source, wxs, name)

@@ -14,7 +14,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -26,6 +26,7 @@ use serde_json::{Value, json};
 use tessera_backend::facets::WindowInfo;
 use tessera_backend::operation::OperationResult;
 
+pub use super::gnome_pointer::ShellState;
 use super::shell_process::session_xwayland;
 
 pub use tessera_core::timing::LIVE_SESSION_DEADLINE as DEADLINE;
@@ -526,7 +527,7 @@ impl RawPeer {
 }
 
 /// `gdbus call` on the session bus, with the Shell as the destination.
-fn gdbus(object: &str, method: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
+pub(super) fn gdbus(object: &str, method: &str, args: &[&str]) -> std::io::Result<Output> {
     Command::new("gdbus")
         .args([
             "call",

@@ -720,3 +720,47 @@ fn working_set_shows_refused_keys_and_can_cancel_or_remove() {
         })]
     );
 }
+
+#[test]
+fn session_recorder_tracks_the_row_and_refuses_a_bare_key_before_submit() {
+    let mut sessions = state(pro());
+    let key = window_sessions::key_id(&page(), "work");
+    let other = window_sessions::key_id(&page(), "writing");
+    let active = |s: &WindowSessionsPageState| s.tree().get(&key).unwrap().recording;
+    assert!(!active(&sessions));
+    sessions.handle_event(&other, Edit::Toggle(true));
+    sessions.handle_event(&key, Edit::Toggle(true));
+    sessions.handle_event(&other, Edit::Toggle(false));
+    assert!(active(&sessions));
+    assert!(!sessions.tree().get(&other).unwrap().recording);
+    let refused = TextRef::new(tessera_i18n::ids::UI_SHORTCUT_NEEDS_MODIFIER);
+    assert!(changes(sessions.handle_event(&key, Edit::Text("a".into())).unwrap()).is_empty());
+    assert!(has_text(sessions.tree(), &refused));
+    assert!(active(&sessions));
+    assert_eq!(sessions.handle_escape(), [PageEffect::Realize]);
+    assert!(!active(&sessions));
+    assert!(!has_text(sessions.tree(), &refused));
+    for leave in [false, true] {
+        sessions.handle_event(&key, Edit::Toggle(true));
+        assert!(active(&sessions));
+        if leave {
+            sessions.leave();
+        } else {
+            sessions.handle_event(&key, Edit::Toggle(false));
+        }
+        assert!(!active(&sessions));
+    }
+    sessions.handle_event(&key, Edit::Toggle(true));
+    assert_eq!(
+        changes(
+            sessions
+                .handle_event(&key, Edit::Text("<Control>F7".into()))
+                .unwrap()
+        ),
+        [change(WindowSessionChange::Shortcut {
+            name: "work".into(),
+            keys: "<Control>F7".into()
+        })]
+    );
+    assert!(!active(&sessions));
+}

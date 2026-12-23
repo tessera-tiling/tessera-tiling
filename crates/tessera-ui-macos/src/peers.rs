@@ -40,6 +40,7 @@ mod recorder;
 mod roles;
 mod search;
 mod segmented;
+pub use segmented::segment_colors;
 mod sidebar;
 mod switch;
 mod target;

@@ -160,18 +160,79 @@ fn row_text(table: &NSTableView, row: isize) -> String {
         .map_or_else(String::new, |field| field.stringValue().to_string())
 }
 
+fn page_notice_looks_and_values(mtm: MainThreadMarker) {
+    use objc2_app_kit::{NSImage, NSImageView};
+    use tessera_ui::toolkit::component::Level;
+    use tessera_ui::toolkit::names::{Color, ColorSpec};
+    let drawn = DrawnValues::for_design(tessera_ui::provider::Design::MacOs);
+    let localizer = Localizer::with_locale("en");
+    let mut realizer = Realizer::new(AppKitFactory::new(
+        mtm,
+        Arc::new(UnsupportedOpener),
+        std::rc::Rc::new(|_| {}),
+    ));
+    tessera_ui_test_support::conformance::assert_page_notices(&drawn, 0, 0, |tree, level| {
+        realizer
+            .realize(tree, &drawn, &localizer, Placement::Containers)
+            .expect("notice");
+        let band = realizer
+            .factory()
+            .view_of(&tree.root().id)
+            .expect("notice view");
+        let children = band.subviews();
+        let mut icons = children
+            .iter()
+            .filter_map(|view| view.downcast::<NSImageView>().ok());
+        let icon = icons.next().expect("notice icon");
+        assert!(icons.next().is_none());
+        let (symbol, role) = match level {
+            Level::Info => ("info.circle", Color::Accent),
+            Level::Warning => ("exclamationmark.triangle", Color::Warning),
+            Level::Failure => ("exclamationmark.triangle", Color::Danger),
+            Level::Success => ("checkmark.circle.fill", Color::Success),
+        };
+        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+            &NSString::from_str(symbol),
+            None,
+        )
+        .expect("system icon");
+        assert_eq!(
+            icon.image()
+                .expect("glyph")
+                .TIFFRepresentation()
+                .expect("icon bytes"),
+            image.TIFFRepresentation().expect("symbol bytes")
+        );
+        let space = NSColorSpace::sRGBColorSpace();
+        let tint = icon
+            .contentTintColor()
+            .expect("tint")
+            .colorUsingColorSpace(&space)
+            .expect("sRGB tint");
+        let expected = tessera_ui_macos::peers::spec_color(ColorSpec::role(role))
+            .colorUsingColorSpace(&space)
+            .expect("sRGB role");
+        assert_eq!(tint, expected, "icon tint at {level:?}");
+        let label = children
+            .iter()
+            .find_map(|view| view.downcast::<NSTextField>().ok())
+            .expect("notice caption");
+        let spoken = label
+            .accessibilityLabel()
+            .expect("spoken notice")
+            .to_string();
+        ((band, icon), spoken)
+    });
+}
+
 fn main() {
     common::keep_the_focus();
     tessera_ui_test_support::conformance::assert_undo_conforms::<tessera_ui_macos::AppKitProfile>();
-    tessera_ui_test_support::conformance::assert_page_notices(
-        &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::MacOs),
-        0,
-        0,
-    );
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
     NSApplication::sharedApplication(mtm)
         .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     tessera_ui_macos::set_shown_window_policy(NSApplicationActivationPolicy::Accessory);
+    page_notice_looks_and_values(mtm);
     assert!(common::run_case(
         mtm,
         "the_provider_repeats_no_value_the_core_decides",
@@ -205,6 +266,24 @@ fn main() {
                     )
                     .expect("the tree realizes with container placement");
                 let records = realizer.factory().peers();
+                for node in tree
+                    .nodes()
+                    .filter(|n| n.look == tessera_ui::toolkit::component::Look::Levels)
+                {
+                    use tessera_ui::toolkit::names::ColorSpec;
+                    use tessera_ui_macos::peers::{segment_colors, spec_color};
+                    let peer = records
+                        .iter()
+                        .find(|r| r.id == node.id)
+                        .expect("levels peer");
+                    let actual = segment_colors(peer).expect("painted permission segments");
+                    let (track, fill, ink) = DrawnValues::DEFAULT.levels();
+                    let expected = [track, fill, ink].map(|c| spec_color(ColorSpec::role(c)));
+                    assert_eq!(
+                        actual.each_ref().map(|c| srgb_of(c)),
+                        expected.each_ref().map(|c| srgb_of(c))
+                    );
+                }
                 let peer_of = |button: &NSButton| {
                     records.iter().find(|record: &&PeerRecord| {
                         record.object.as_deref().is_some_and(|object| {

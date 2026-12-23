@@ -114,6 +114,7 @@ impl App {
                 && seen.workspace == state.workspace
                 && seen.policy == state.policy
                 && seen.layouts == *state.layouts()
+                && seen.profile_covers == *state.profile_covers()
                 && seen.last_write_failure == self.store.last_write_failure
                 && seen.config == self.store.config
         }) {
@@ -127,6 +128,7 @@ impl App {
             workspace: state.workspace,
             policy: Arc::clone(&state.policy),
             layouts: state.layouts().clone(),
+            profile_covers: state.profile_covers().clone(),
             config: self.store.config.clone(),
         };
         // The first reading is what a window opens with, not a change.
