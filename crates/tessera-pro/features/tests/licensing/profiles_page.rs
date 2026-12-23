@@ -176,12 +176,7 @@ profiles:
     }
     impl Rig {
         fn open_first(&mut self) {
-            let id = self
-                .root
-                .child("list")
-                .child("card")
-                .keyed("actions", "0")
-                .keyed("edit", "0");
+            let id = profiles::actions_id(&self.root, 0).keyed("edit", "0");
             self.page.handle_event(&id, Edit::Press);
             assert!(self.page.dialog().is_some(), "the sheet opened");
         }
@@ -349,12 +344,7 @@ profiles:
             },
             &mut host,
         );
-        let opener = r
-            .root
-            .child("list")
-            .child("card")
-            .keyed("actions", "0")
-            .keyed("edit", "0");
+        let opener = profiles::actions_id(&r.root, 0).keyed("edit", "0");
         controller.handle(WindowInput::Edit(opener, Edit::Press), &mut host);
         let name = r.sheet.child("name");
         controller.handle(

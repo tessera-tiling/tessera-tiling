@@ -462,10 +462,7 @@ fn with_verdicts(model: PreferencesModel) -> PreferencesModel {
 #[test]
 fn the_buttons_of_a_profile_share_one_line_that_wraps() {
     let page_state = state(editor_model());
-    let line = node(
-        page_state.tree(),
-        &page().child("list").child("card").keyed("actions", "0"),
-    );
+    let line = node(page_state.tree(), &profiles::actions_id(&page(), 0));
     assert!(line.children.len() > 1, "{line:?}");
     assert_eq!(
         (line.layout.axis, line.layout.wrap),
@@ -495,8 +492,7 @@ fn a_monitor_that_the_profile_names_by_its_port_has_one_row() {
         });
     });
     let mut editor = state(model);
-    let card = page().child("list").child("card");
-    let edit = card.keyed("actions", "0").keyed("edit", "0");
+    let edit = profiles::actions_id(&page(), 0).keyed("edit", "0");
     editor.handle_event(&edit, Edit::Press);
     let id = page().keyed("sheet", "edit");
     let dialog = editor.dialog().unwrap();
@@ -516,11 +512,7 @@ fn profiles_discard_confirmation_keeps_handwritten_fields_and_unsaved_text() {
     let mut page_state = state(editor_model());
     let id = page().keyed("sheet", "edit");
     page_state.handle_event(
-        &page()
-            .child("list")
-            .child("card")
-            .keyed("actions", "0")
-            .keyed("edit", "0"),
+        &profiles::actions_id(&page(), 0).keyed("edit", "0"),
         Edit::Press,
     );
     page_state.handle_event(&id.child("name"), Edit::Text("Nova mesa".into()));
@@ -550,13 +542,7 @@ fn profiles_discard_confirmation_keeps_handwritten_fields_and_unsaved_text() {
     assert!(page_state.dialog().is_none());
     assert_eq!(
         page_state.focus_return(),
-        Some(
-            page()
-                .child("list")
-                .child("card")
-                .keyed("actions", "0")
-                .keyed("edit", "0")
-        )
+        Some(profiles::actions_id(&page(), 0).keyed("edit", "0"))
     );
 }
 
@@ -565,11 +551,7 @@ fn profiles_reorder_refusal_leaves_the_original_order() {
     let mut editor = state(with_profiles(editor_model(), |p| p.rows[1].error = None));
     let changes = editor
         .handle_event(
-            &page()
-                .child("list")
-                .child("card")
-                .keyed("actions", "0")
-                .keyed("down", "0"),
+            &profiles::actions_id(&page(), 0).keyed("down", "0"),
             Edit::Press,
         )
         .expect("a bound control");
@@ -609,11 +591,7 @@ fn profiles_new_is_searchable_and_fix_can_save() {
     );
     let mut editor = state(model);
     editor.handle_event(
-        &page()
-            .child("list")
-            .child("card")
-            .keyed("actions", "1")
-            .keyed("edit", "1"),
+        &profiles::actions_id(&page(), 1).keyed("edit", "1"),
         Edit::Press,
     );
     assert!(
@@ -667,11 +645,7 @@ fn profiles_handwritten_time_extension_survives_disabling_the_condition() {
             serde_json::json!({"from":"08:00","to":"12:00","future-zone":"keep"});
     }));
     editor.handle_event(
-        &page()
-            .child("list")
-            .child("card")
-            .keyed("actions", "0")
-            .keyed("edit", "0"),
+        &profiles::actions_id(&page(), 0).keyed("edit", "0"),
         Edit::Press,
     );
     let id = page().keyed("sheet", "edit");
@@ -692,11 +666,7 @@ fn profiles_the_sheet_says_which_fields_become_comments() {
         p.entries[0]["set"]["window-margn-size"] = 4.into();
     }));
     editor.handle_event(
-        &page()
-            .child("list")
-            .child("card")
-            .keyed("actions", "0")
-            .keyed("edit", "0"),
+        &profiles::actions_id(&page(), 0).keyed("edit", "0"),
         Edit::Press,
     );
     let id = page().keyed("sheet", "edit");
