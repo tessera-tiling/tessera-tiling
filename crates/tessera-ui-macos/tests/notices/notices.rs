@@ -46,6 +46,7 @@ mod native {
     struct Session {
         adapter: AppKitRuntimeAdapter,
         refuse: Rc<Cell<bool>>,
+        reason: Rc<RefCell<String>>,
         sent: Rc<RefCell<Vec<PreferencesChange>>>,
     }
 
@@ -78,6 +79,9 @@ mod native {
         let adapter = AppKitRuntimeAdapter::new();
         grant(&adapter);
         let refuse = Rc::new(Cell::new(false));
+        let reason = Rc::new(RefCell::new(
+            Localizer::with_locale("en").text("ui-feedback-not-saved-detail-hint"),
+        ));
         let sent: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
         let windows: Rc<RefCell<Vec<OpenWindowRow>>> = Rc::new(RefCell::new(vec![
             on_monitor("Firefox", 1, 0, 1),
@@ -98,13 +102,13 @@ mod native {
             Rc::new(move || OpenWindows::Listed(listed.borrow().clone())),
             None,
             Rc::new({
+                let reason = Rc::clone(&reason);
                 let (refuse, sent) = (Rc::clone(&refuse), Rc::clone(&sent));
                 move |change: PreferencesChange| {
                     sent.borrow_mut().push(change.clone());
                     if refuse.get() {
                         return Err(ChangeFailure::NotSaved {
-                            message: Localizer::with_locale("en")
-                                .text("ui-feedback-not-saved-detail-hint"),
+                            message: reason.borrow().clone(),
                             detail: "test".to_owned(),
                         });
                     }
@@ -128,6 +132,7 @@ mod native {
         Session {
             adapter,
             refuse,
+            reason,
             sent,
         }
     }
@@ -332,12 +337,25 @@ mod native {
             label(&content, &hint).is_none() && button(&content, &retry).is_none(),
             "no band before a save fails"
         );
+        crate::common::take_posted();
         session.refuse.set(true);
         flip(&window);
         assert!(
             label(&content, &hint).is_some(),
             "the band says the session's own message"
         );
+        let first = crate::common::take_posted();
+        assert_eq!(first.len(), 1, "{first:?}");
+        assert!(first[0].contains(&hint));
+        window.display();
+        settle(&window);
+        assert!(crate::common::take_posted().is_empty());
+        session.reason.replace("Volume read only".into());
+        flip(&window);
+        let changed = crate::common::take_posted();
+        assert_eq!(changed.len(), 1, "{changed:?}");
+        assert!(changed[0].contains("Volume read only"));
+        session.reason.replace(hint.clone());
         let retry_button = button(&content, &retry).expect("the band has its retry button");
         let sent = session.sent.borrow().len();
         session.refuse.set(false);
@@ -510,22 +528,29 @@ mod native {
                 (NSAppearanceNameDarkAqua, "dark"),
             ]
         };
-        for (name, theme) in themes {
-            window.setAppearance(Some(
-                &NSAppearance::appearanceNamed(name).expect("system appearance"),
-            ));
-            settle(&window);
-            for (what, open) in &bands {
-                let band = band_of(&content, open);
-                let lines = band_contrasts(&band);
-                assert!(!lines.is_empty(), "{what}: the band has text");
-                for (text, ratio) in lines {
-                    assert!(
-                        ratio >= AA_NORMAL_TEXT_RATIO,
-                        "{what} in {theme}: {text:?} is {ratio:.2}:1 on its fill, under {AA_NORMAL_TEXT_RATIO}:1"
-                    );
+        let original = window.appearance();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for (name, theme) in themes {
+                window.setAppearance(Some(
+                    &NSAppearance::appearanceNamed(name).expect("system appearance"),
+                ));
+                settle(&window);
+                for (what, open) in &bands {
+                    let band = band_of(&content, open);
+                    let lines = band_contrasts(&band);
+                    assert!(!lines.is_empty(), "{what}: the band has text");
+                    for (text, ratio) in lines {
+                        assert!(
+                            ratio >= AA_NORMAL_TEXT_RATIO,
+                            "{what} in {theme}: {text:?} is {ratio:.2}:1 on its fill, under {AA_NORMAL_TEXT_RATIO}:1"
+                        );
+                    }
                 }
             }
+        }));
+        window.setAppearance(original.as_deref());
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
         }
         session.refuse.set(false);
         window.close();

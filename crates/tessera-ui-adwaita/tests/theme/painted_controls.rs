@@ -110,12 +110,20 @@ fn failure_icon_contrast_in_both_schemes() {
     crate::support::synced(|| {
         let (adw, look, app) = style_session("AdwContrast", "Failure");
         let window = window_with_failed_save(&app, look, 1280);
-        for (theme, scheme) in [
-            ("Greybird", ColorScheme::Light),
-            ("Greybird-dark", ColorScheme::Dark),
-        ] {
-            apply_and_check(&adw, theme, scheme);
-            assert_icon_contrast(&window);
+        let manager = adw.style_manager().expect("style manager");
+        let original = manager.property_value("color-scheme");
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for (theme, scheme) in [
+                ("Greybird", ColorScheme::Light),
+                ("Greybird-dark", ColorScheme::Dark),
+            ] {
+                apply_and_check(&adw, theme, scheme);
+                assert_icon_contrast(&window);
+            }
+        }));
+        manager.set_property_from_value("color-scheme", &original);
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
         }
         window.destroy();
     });

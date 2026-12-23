@@ -230,9 +230,62 @@ pub fn capture_window(window: &gtk4::ApplicationWindow, name: &str) {
 
 /// Read the composited window so translucent notice fills include the underlying card.
 pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
+    use tessera_ui::toolkit::{
+        component::{Level, Look, NodeKind, Symbol, TreeNode},
+        drawn::DrawnValues,
+        factory::{Position, ResolvedNode, ToolkitFactory},
+        id::{NodeId, Surface},
+        layout::Rect,
+        peers::Peer,
+    };
+    use tessera_ui_gtk_toolkit::peers::GtkFactory;
     super::pump_for(std::time::Duration::from_millis(300));
     let strip = banner(window).expect("visible failure banner");
-    let icon = strip.first_child().expect("failure glyph");
+    check_strip(window, &strip);
+    let app = window.application().expect("application");
+    let sample = gtk4::ApplicationWindow::builder()
+        .application(&app)
+        .default_width(320)
+        .default_height(90)
+        .build();
+    for (key, level) in [
+        ("layout-suggestion", Level::Info),
+        ("information", Level::Info),
+        ("warning", Level::Warning),
+    ] {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut factory = GtkFactory::new(&app, localizer.clone(), Rc::new(|_| {}));
+        let id = NodeId::root(Surface::Preferences).keyed("banner", key);
+        let node = TreeNode::new(id.clone(), NodeKind::Banner)
+            .with_level(level)
+            .with_symbol(Symbol::Level(level))
+            .with_look(Look::StatusBanner);
+        let resolved = ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 320,
+                height: 90,
+            }),
+            &localizer,
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        let mut peer = factory.banner(&resolved);
+        peer.update(&resolved);
+        let strip = factory.native(&id).expect("native strip");
+        sample.set_child(Some(&strip));
+        sample.present();
+        super::pump_for(std::time::Duration::from_millis(300));
+        check_strip(&sample, &strip);
+    }
+    sample.destroy();
+}
+
+fn check_strip(window: &gtk4::ApplicationWindow, strip: &gtk4::Widget) {
+    let icon = strip.first_child().expect("notice glyph");
     let root: &gtk4::Widget = window.upcast_ref();
     let bounds = icon.compute_bounds(root).expect("glyph inside window");
     let pixels = super::behavior::painted_pixels(root);
@@ -256,7 +309,7 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
     }
     assert!(
         best >= 3.0,
-        "failure icon contrast is {best}:1 on {ground:?}"
+        "notice icon contrast is {best}:1 on {ground:?}"
     );
 }
 

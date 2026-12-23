@@ -33,6 +33,7 @@ unsafe extern "C" {
     fn tessera_qt_scroll_to_end(root: *mut c_void) -> c_int;
     fn tessera_qt_grab_png(root: *mut c_void, path: *const c_char) -> c_int;
     fn tessera_qt_grab_stats(root: *mut c_void, out: *mut c_int) -> c_int;
+    fn tessera_qt_notice_contrast(root: *mut c_void, name: *const c_char) -> f64;
     fn tessera_qt_item_pixel(
         root: *mut c_void,
         name: *const c_char,
@@ -392,6 +393,14 @@ impl Root {
         // that this is the GUI thread; the string lives through the call.
         let painting = unsafe { tessera_qt_items_painting(self.0, prefix.as_ptr(), rgb) };
         usize::try_from(painting).ok()
+    }
+
+    /// Peak contrast of the inline message icon in the composited window, zero if missing.
+    pub fn notice_contrast(self, object_name: &str) -> f64 {
+        on_app_thread();
+        let name = c_string(object_name);
+        // SAFETY: the root is live on the GUI thread and the name outlives the call.
+        unsafe { tessera_qt_notice_contrast(self.0, name.as_ptr()) }
     }
 
     /// The pixel of the item `object_name` rendered alone, at (`x`, `y`) in the item's own

@@ -311,3 +311,36 @@ fn a_control_that_is_off_says_why() {
             .collect()
     });
 }
+
+#[test]
+fn failure_live_region_changes_only_with_its_reason() {
+    use tessera_ui::preferences::pages::notices::{Failure, failure_band};
+    let mut previous = None;
+    for (reason, changed) in [
+        ("Disk full", true),
+        ("Disk full", false),
+        ("Volume read only", true),
+    ] {
+        let band = failure_band(
+            &root(),
+            &Failure {
+                title: Some(TextRef::verbatim("Not saved")),
+                lines: vec![TextRef::verbatim(reason)],
+                retry: TextRef::verbatim("Retry"),
+            },
+        );
+        let update = tree(&items(&[band]), "Preferences", false);
+        let live: Vec<_> = update
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.live() == Some(accesskit::Live::Assertive))
+            .collect();
+        assert_eq!(live.len(), 1);
+        let (id, n) = live[0];
+        let label = n.label().or_else(|| n.value()).expect("spoken reason");
+        assert!(label.contains(reason));
+        let current = (*id, label.to_owned());
+        assert_eq!(previous.as_ref() != Some(&current), changed);
+        previous = Some(current);
+    }
+}
