@@ -474,3 +474,6 @@ mod guide_tests {
         assert_eq!(peer.closed.get(), 3);
     }
 }
+
+mod reader;
+pub use reader::{ReaderControl, ReaderState, assert_reader_conforms, assert_shortcut_states};

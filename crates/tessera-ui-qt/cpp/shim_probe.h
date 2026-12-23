@@ -98,6 +98,7 @@ void *tessera_qt_top_window(const char *object_name);
 // Whether the accessible interface of the child `object_name` is expanded (1), collapsed (0),
 // or missing or not expandable (-1).
 int tessera_qt_accessible_expanded(void *root, const char *object_name);
+int tessera_qt_accessible_selected(void *root, const char *object_name);
 // The `QAccessible::Role` of the child `object_name` of `root`, or -1 when it is missing or
 // has no accessible interface.
 int tessera_qt_accessible_role(void *root, const char *object_name);

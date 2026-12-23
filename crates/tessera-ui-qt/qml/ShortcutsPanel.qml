@@ -671,6 +671,7 @@ QQC2.ScrollView {
                         font.pointSize: Translation.fontPointSizeBody
                         checked: selected
                         Accessible.checked: selected
+                        Accessible.selected: chip.selected
                         text: modelData.text
                         Accessible.name: modelData.text
                         onClicked: root.press(modelData.id)

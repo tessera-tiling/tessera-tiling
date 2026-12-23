@@ -122,6 +122,8 @@ fn an_action_on_a_parent_under_a_dialog_focuses_the_dialog() {
         enabled: true,
         style: Style::default(),
         semantics: Semantics {
+            expanded: None,
+            selected: None,
             role: Some(Role::Button),
             name: "Reset".into(),
             description: None,
