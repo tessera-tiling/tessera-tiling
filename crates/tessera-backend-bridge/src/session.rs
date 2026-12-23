@@ -75,6 +75,12 @@ pub trait CompositorBridgeClient: Send {
         pages: Vec<Self::PagePayload>,
     ) -> Result<Snapshot, Self::Error>;
 
+    /// The error of a failed snapshot read. An adapter whose errors do not say which request
+    /// failed names the read here.
+    fn snapshot_fault(error: Self::Error) -> BackendError {
+        error.into()
+    }
+
     /// Inspects client windows for debug and diagnostic reporting.
     fn inspect_windows(
         &self,
@@ -167,10 +173,10 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
             let pages = read_pages::<C::PagePayload, C::Error>(raw_epoch, |page_index| {
                 client.fetch_snapshot_page(raw_epoch, page_index)
             })
-            .map_err(Into::into)?;
+            .map_err(C::snapshot_fault)?;
             client
                 .assemble_snapshot(session_epoch, pages)
-                .map_err(Into::into)?
+                .map_err(C::snapshot_fault)?
         };
         self.resync.snapshot_read();
         self.active_workspace
