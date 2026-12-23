@@ -165,3 +165,26 @@ pub fn selected_border(node: &TreeNode, drawn: &DrawnValues) -> Option<u32> {
     (node.look == Look::AreaCard && node.state == NodeState::Checked(true))
         .then_some(drawn.areas.selected_border_width)
 }
+
+/// Can the columns use one auto-sized header row without flattening other content?
+pub fn shared_heading_row(node: &TreeNode, compact: bool) -> bool {
+    use tessera_ui::toolkit::layout::{SharedExtent, SizeRule, child_form};
+
+    !compact
+        && node.layout.axis == Axis::Horizontal
+        && node.children.len() > 1
+        && node.children.iter().all(|column| {
+            let [heading, body] = column.children.as_slice() else {
+                return false;
+            };
+            column.kind == NodeKind::Group
+                && column.text.is_none()
+                && column.layout.axis == Axis::Vertical
+                && column.layout.size == SizeRule::Fill
+                && column.layout.gap == node.children[0].layout.gap
+                && shown(column, compact)
+                && shown(heading, compact)
+                && shown(body, compact)
+                && child_form(&heading.layout, compact).shared_extent == Some(SharedExtent::Height)
+        })
+}
