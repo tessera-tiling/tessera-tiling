@@ -81,6 +81,10 @@ pub struct Manifest {
     /// The entries with a conflict that the user did not answer on the writer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub open: Vec<String>,
+    /// The files of `open` that the writer may have lost: they are gone there, or have an older
+    /// text again, and nobody knows whether the user did that.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unsure: Vec<String>,
     /// The [`Manifest::identity`] of the snapshots the writer published before, by generation.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub history: BTreeMap<u64, String>,

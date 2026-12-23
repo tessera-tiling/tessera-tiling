@@ -273,11 +273,13 @@ impl App {
         // The other machine has an open conflict on it, so the value here is one of the two that
         // the user has to choose from.
         for name in &manifest.open {
-            // Gone there, but maybe not by the user: an edit here keeps the text, and both ask.
+            // Gone or older there, but maybe not by the user: an edit here keeps the text, and
+            // both ask.
             if let Some(theirs) = remote.edits.get(name)
                 && is_synced_file(name)
-                && !remote.values.contains_key(name)
+                && (!remote.values.contains_key(name) || manifest.unsure.contains(name))
                 && local.values.contains_key(name)
+                && local.values.get(name) != remote.values.get(name)
             {
                 let mine = local.edits.entry(name.clone()).or_default();
                 if !includes(mine, theirs) {

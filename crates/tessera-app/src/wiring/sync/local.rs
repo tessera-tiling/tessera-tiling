@@ -4,7 +4,7 @@
 //! the recorded ones. A file or a folder that is gone as a whole was lost, not removed, and
 //! comes back from the record.
 use super::*;
-use crate::platform::{is_listed, open_regular_file};
+use crate::platform::{directory_identity, is_listed, open_regular_file};
 
 /// The synced files of this computer, as one read found them.
 #[derive(Debug, Default)]
@@ -16,6 +16,8 @@ pub(super) struct LocalFiles {
     missing: Vec<(&'static str, PathBuf)>,
     /// Where each file would be whose name another file has.
     displaced: BTreeMap<String, PathBuf>,
+    /// The identity of each folder that is there, by prefix.
+    folders: BTreeMap<String, String>,
 }
 
 impl LocalFiles {
@@ -44,6 +46,18 @@ impl LocalFiles {
     /// The text of the file `name`, when it is here.
     pub(super) fn text(&self, name: &str) -> Option<&str> {
         self.texts.get(name).map(String::as_str)
+    }
+
+    /// Whether another folder is in the place of the one in `recorded`.
+    pub(super) fn is_replaced(&self, prefix: &str, recorded: &Base) -> bool {
+        let (now, before) = (self.folders.get(prefix), recorded.folders.get(prefix));
+        now.zip(before).is_some_and(|(now, before)| now != before)
+    }
+
+    /// The identity of each folder that lost nothing.
+    pub(super) fn whole_folders(&self) -> impl Iterator<Item = (&String, &String)> {
+        let lost = |folder: &str| self.missing.iter().any(|(prefix, _)| *prefix == folder);
+        self.folders.iter().filter(move |(prefix, _)| !lost(prefix))
     }
 
     /// Whether the file `name` is here with its text.
@@ -120,6 +134,9 @@ impl App {
         } else {
             base.displaced.remove(&name);
         }
+        if base.files.get(&name) != Some(&text) {
+            base.remember_text(&name);
+        }
         base.files.insert(name, text);
         Ok(())
     }
@@ -133,7 +150,8 @@ impl App {
     /// The Shared keys and synced files of this machine, as snapshot files. `base` is what it
     /// recorded: the settings of a lost file are the recorded ones until they come back, and a
     /// folder that holds none of its files, of two or more, was lost, also when only one of them
-    /// has a place here. It stays lost until all of them are back.
+    /// has a place here. So was one that another folder without some of its files replaced. It
+    /// stays lost until all of them are back.
     pub(super) fn local_sync_files(&self, base: &Base) -> Result<LocalFiles, SyncError> {
         let recorded = base.files.get(SHARED_FILE).filter(|_| base.lost);
         let shared = recorded.map_or_else(|| self.shared_text(), |text| Ok(text.clone()))?;
@@ -161,6 +179,9 @@ impl App {
                     continue;
                 }
             };
+            if let Some(identity) = directory_identity(&dir) {
+                files.folders.insert(prefix.to_owned(), identity);
+            }
             for entry in entries {
                 let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
                 let Some(cap) = cap_of(&name) else { continue };
@@ -190,6 +211,7 @@ impl App {
                 .map(|name| dir.join(&name[prefix.len()..]))
                 .collect();
             if base.restoring.contains(prefix)
+                || files.is_replaced(prefix, base) && !placed.iter().all(|path| is_there(path))
                 || recorded().count() > 1
                     && !placed.is_empty()
                     && !placed.iter().any(|path| is_there(path))

@@ -12,8 +12,12 @@ impl App {
         let mut base = link.base();
         let local = self.local_sync_files(&base)?;
         let refused = local.first_refusal();
+        let folders = base.folders.clone();
         base.commit(&link.machine, &local, self.store.path(), self.store.saved())?;
         if base.published && [&base.exported, &base.imported].contains(&&base.edits) {
+            if base.folders != folders {
+                link.save_base(&base)?;
+            }
             return Ok(refused);
         }
         let mut merged_from = base.seen.clone();
@@ -41,6 +45,7 @@ impl App {
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect(),
+            unsure: base.unsure.iter().cloned().collect(),
             history: base.own.clone(),
             included: base.included.clone(),
         };
