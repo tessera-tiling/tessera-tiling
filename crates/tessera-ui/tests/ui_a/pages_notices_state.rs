@@ -650,3 +650,16 @@ fn every_state_text_is_in_every_shipped_catalog() {
         }
     }
 }
+
+#[test]
+fn the_failure_band_is_the_only_live_notice_for_a_refused_write() {
+    use tessera_ui::toolkit::component::Live;
+    let mut notices = state();
+    for reason in ["Disk full", "Volume read only"] {
+        fail(&mut notices, &panes(), not_saved(reason));
+        assert_eq!(notices.band().unwrap().live, Some(Live::Assertive));
+        assert_eq!(notices.toast().unwrap().live, None);
+    }
+    notices.say(Level::Failure, TextRef::verbatim("A separate failure"));
+    assert_eq!(notices.toast().unwrap().live, Some(Live::Polite));
+}
