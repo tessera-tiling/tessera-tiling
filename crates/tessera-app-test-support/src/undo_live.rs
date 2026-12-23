@@ -106,6 +106,23 @@ pub(crate) fn apart(frames: &[Rect]) -> bool {
     })
 }
 
+/// What the session knows of the desktop, to tell a lost integration from a rule that leaves the
+/// windows alone.
+pub(crate) fn session_state(session: &App) -> String {
+    let state = session.state();
+    let windows: Vec<_> = state
+        .windows
+        .values()
+        .map(|window| (state.placement_class(window.id()), window.observed.frame))
+        .collect();
+    format!(
+        "the session of {} misses {:?}, tiles: {}, and holds {windows:?}",
+        session.backend().id().as_str(),
+        session.missing_tiling_operations(),
+        state.policy.tiling_enabled
+    )
+}
+
 impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
     fn enter(&mut self, step: Step) {
         self.step = step;
@@ -118,24 +135,6 @@ impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
         self.equal >= STILL
             && self.page.shown_gap() == Some(gap)
             && saved_gap(&self.config) == Some(gap)
-    }
-
-    /// What the session knows of the desktop, to tell a lost integration from a rule that
-    /// leaves the windows alone.
-    fn session_state(&self) -> String {
-        let session = self.session.borrow();
-        let state = session.state();
-        let windows: Vec<_> = state
-            .windows
-            .values()
-            .map(|window| (state.placement_class(window.id()), window.observed.frame))
-            .collect();
-        format!(
-            "the session of {} misses {:?}, tiles: {}, and holds {windows:?}",
-            session.backend().id().as_str(),
-            session.missing_tiling_operations(),
-            state.policy.tiling_enabled
-        )
     }
 
     /// One look; `Ok(true)` ends the scenario.
@@ -195,7 +194,7 @@ impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
                 self.page.offers_undo(),
                 self.last,
                 self.before,
-                self.session_state()
+                session_state(&self.session.borrow())
             ));
         }
         Ok(false)

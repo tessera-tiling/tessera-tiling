@@ -12,13 +12,15 @@ use tessera_core::geometry::Rect;
 use tessera_core::rules::WindowRuleSet;
 use tessera_ui::preferences::OpenWindows;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
+use tessera_ui::preferences::pages::notices::TOAST_ACTION_LIFETIME;
 use tessera_ui::{
     ActionBus, AppLifecycle, NotificationStrategy, Notifier, PreferencesHost, Timers,
 };
 
 use crate::harness::Silent;
 use crate::undo_live::{
-    Desk, GAP, GapPage, Outcome, POLL, STEP, STILL, WIDER, apart, end, saved_gap,
+    Desk, GAP, GapPage, Outcome, POLL, STEP, STILL, TITLES, WIDER, apart, end, saved_gap,
+    session_state,
 };
 
 pub use tessera_backend_test_support::pointer::Pointer as KwinPointer;
@@ -39,7 +41,8 @@ pub trait InputPage: GapPage {
     fn ctrl_z(&self);
 }
 
-/// Wayland clients lack global coordinates. Ask the compositor for our own client origin.
+/// Wayland clients lack global coordinates. Ask the compositor for the client origin of
+/// Preferences; the two test windows can belong to this process too.
 fn origin(app: &App) -> Option<(i32, i32)> {
     let windows = app
         .backend()
@@ -48,14 +51,14 @@ fn origin(app: &App) -> Option<(i32, i32)> {
         .windows(
             InspectionRequest {
                 scope: InspectionScope::All,
-                titles: TitleVisibility::Redacted,
+                titles: TitleVisibility::Visible,
             },
             &WindowRuleSet::default(),
         )
         .ok()?;
     let own = windows
         .iter()
-        .filter(|w| w.pid == Some(std::process::id()))
+        .filter(|w| w.pid == Some(std::process::id()) && !TITLES.contains(&w.title.as_str()))
         .max_by_key(|w| u64::from(w.frame.width()) * u64::from(w.frame.height()))?;
     let (x, y) = own
         .frame_extents
@@ -117,8 +120,12 @@ impl<P: InputPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
         let elapsed = self.since.elapsed();
         if elapsed > STEP {
             return Err(format!(
-                "{:?} timed out: shown {shown:?}, saved {saved:?}, frames {:?}, original {:?}, intermediate {:?}",
-                self.step, self.last, self.before, self.middle
+                "{:?} timed out: shown {shown:?}, saved {saved:?}, frames {:?}, original {:?}, intermediate {:?}; {}",
+                self.step,
+                self.last,
+                self.before,
+                self.middle,
+                session_state(&self.session.borrow())
             ));
         }
         match self.step {
@@ -144,7 +151,7 @@ impl<P: InputPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
                 if !self.page.offers_undo() || !self.page.hovering_without_focus() {
                     return Err(format!("lost Undo or unfocused hover after {elapsed:?}"));
                 }
-                return Ok(elapsed >= Duration::from_secs(10)
+                return Ok(elapsed >= TOAST_ACTION_LIFETIME + Duration::from_secs(2)
                     && settled(WIDER)
                     && self.last != self.before);
             }
