@@ -145,3 +145,43 @@ pub fn verify_socket_as(socket: &Path, owner: u32) -> Result<(), IpcError> {
     }
     Ok(())
 }
+
+#[cfg(any(test, windows))]
+pub(crate) mod pipe_policy;
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+mod windows;
+#[cfg(windows)]
+pub use windows::{Listener, Stream, endpoint, verify_peer};
+#[cfg(windows)]
+pub(crate) use windows::{current_user, pipe_owner};
+
+#[cfg(unix)]
+pub use tessera_control::peer::verify_peer;
+#[cfg(unix)]
+pub type Stream = UnixStream;
+#[cfg(unix)]
+pub type PeerFailure = PeerError;
+#[cfg(windows)]
+pub type PeerFailure = io::Error;
+
+#[cfg(unix)]
+pub fn endpoint() -> Result<PathBuf, IpcError> {
+    socket_path(default_runtime_dir().as_deref())
+}
+
+#[cfg(unix)]
+pub struct Listener(tokio::net::UnixListener);
+
+#[cfg(unix)]
+impl Listener {
+    pub fn bind(path: &Path) -> Result<Self, IpcError> {
+        let listener = bind(path)?;
+        listener.set_nonblocking(true)?;
+        Ok(Self(tokio::net::UnixListener::from_std(listener)?))
+    }
+    pub async fn accept(&mut self) -> io::Result<Stream> {
+        self.0.accept().await?.0.into_std()
+    }
+}

@@ -31,10 +31,16 @@ pub fn unrun_line(test: &str, profiles: &[&str], env: Option<&str>) -> Option<St
     ))
 }
 
+/// The line [`skip`] prints.
+#[must_use]
+pub fn skip_line(test: &str, reason: &str) -> String {
+    format!("UNRUN: {test}: {reason}")
+}
+
 /// Prints `UNRUN <test>: <reason>` through `io::stderr()`: libtest captures only the print macros,
 /// so this line stays visible for a passing test without `--nocapture`.
 pub fn skip(test: &str, reason: &str) {
-    let _ = writeln!(std::io::stderr(), "UNRUN: {test}: {reason}");
+    let _ = writeln!(std::io::stderr(), "{}", skip_line(test, reason));
 }
 
 /// `true` when the Shell of the profile may be killed: only a throwaway container's, whose PID
@@ -77,6 +83,11 @@ pub fn require_profile(test: &str, profiles: &[&str]) -> bool {
 
 /// A test that needs `tool` (or a service) the host lacks: prints the `UNRUN` line and exits 3, never returns.
 pub fn unrun(test: &str, tool: &str, reason: &str) {
+    exit_unrun(test, tool, reason);
+}
+
+/// Like [`unrun`], usable in a match arm that must not return.
+pub fn exit_unrun(test: &str, tool: &str, reason: &str) -> ! {
     skip(test, &format!("{reason} (needs {tool})"));
     std::process::exit(EXIT_UNRUN);
 }
@@ -144,6 +155,41 @@ pub fn rerun_with_env(
         child.env_remove(key);
     }
     child.status().expect("the child run starts")
+}
+
+/// Start the exact Nextest case on its own bus before it opens any connections.
+/// Re-entering avoids changing the environment of a multithreaded Rust process.
+/// The supervisor owns the daemon and stops it even when the case panics.
+#[cfg(target_os = "linux")]
+pub fn private_session_bus(test: &str) {
+    use std::{env, process};
+
+    const OUTER: &str = "TESSERA_OUTER_SESSION_BUS";
+    let address = env::var_os("DBUS_SESSION_BUS_ADDRESS").unwrap_or_default();
+    if let Some(outer) = env::var_os(OUTER) {
+        if address.is_empty() || address == outer {
+            unrun(test, "dbus-run-session", "no fresh bus address");
+        }
+        return;
+    }
+    if env::var_os("NEXTEST").is_none() || !env::args_os().any(|arg| arg == "--exact") {
+        unrun(test, "nextest", "private bus requires one exact test");
+    }
+    let status = env::current_exe().and_then(|exe| {
+        process::Command::new("dbus-run-session")
+            .arg("--")
+            .arg(exe)
+            .args(env::args_os().skip(1))
+            .env(OUTER, address)
+            .status()
+    });
+    match status {
+        Ok(status) if status.code() == Some(127) => {
+            unrun(test, "dbus-run-session", "session startup failed");
+        }
+        Ok(status) => process::exit(status.code().unwrap_or(1)),
+        Err(error) => unrun(test, "dbus-run-session", &error.to_string()),
+    }
 }
 
 #[cfg(test)]

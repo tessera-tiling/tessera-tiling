@@ -32,7 +32,7 @@ fn binding(key: &str, action: ShortcutAction) -> KeyBinding {
 /// A driver over a connected script that announced the shortcut commands, and that script.
 fn driver_with_script() -> Option<(Daemon, Script, u64, Box<dyn SessionDriver>)> {
     let daemon = Daemon::start(QUICK)?;
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     resync(&daemon.client, &script, epoch);
     let adapter = KWinWaylandAdapter::with_client(Arc::clone(&daemon.client));
@@ -47,7 +47,7 @@ fn an_announced_hotkey_command_makes_the_driver_serve_both_hotkey_facets() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     script.hello_announcing(&[
         "request_snapshot_page",
         "register_hotkeys",
@@ -65,7 +65,7 @@ fn a_script_without_the_hotkey_commands_leaves_the_facets_out() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     script.hello_announcing(&["request_snapshot_page"]);
     let driver = adapter.open_inspection().expect("the session");
     assert!(driver.hotkey_register().is_none());

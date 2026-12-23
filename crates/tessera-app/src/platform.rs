@@ -37,7 +37,7 @@ pub(crate) use control::ControlPort;
 pub(crate) use control::request_open_preferences;
 pub use control::{ControlReply, send_control_request, send_control_request_in};
 pub use desktop::{autostart_provider, tray_backend};
-pub use files::{flush_directory, open_regular_file};
+pub use files::{directory_identity, flush_directory, is_listed, open_regular_file};
 pub use relaunch::{relaunch, relaunch_marked, relaunch_target, restarted_after_loss};
 pub use service_manager::{notify_service_manager, service_watchdog_interval, supervised};
 pub use signals::SignalSource;
@@ -220,6 +220,7 @@ pub fn open_notification_settings() -> Result<(), tessera_ui::NotificationError>
 pub use dirs::{
     BaseDirs, ConfigMigration, PlatformDirError, PlatformDirs, dirs, migrate_config_dir,
 };
+pub(crate) use entry::leave_integrations;
 pub(crate) use entry::loaded_ui_plugins;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) use entry::service_io_failure;
@@ -296,6 +297,8 @@ trait NativePlatform {
         facts: tessera_backend::SessionFacts<'_>,
         language: &crate::ProcessLanguage,
     ) -> Result<(), crate::AppError>;
+    /// The controller quits: tells the served peers. Only Linux serves one.
+    fn leave_integrations() {}
     fn connect_integrations_for(
         facts: tessera_backend::SessionFacts<'_>,
     ) -> Result<(), crate::AppError>;

@@ -172,6 +172,9 @@ impl EnvironmentAppearance for GtkEnvironmentAppearance {
     }
 
     fn prefers_high_contrast(&self) -> bool {
+        if super::contrast::PROVIDER.get() {
+            return true;
+        }
         if !gtk4::is_initialized_main_thread() {
             return false;
         }

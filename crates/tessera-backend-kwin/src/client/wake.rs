@@ -78,7 +78,7 @@ impl KWinIpcClient {
             }
             {
                 let mut state = self.shared.state();
-                if state.session.is_some() {
+                if state.leaving || state.session.is_some() {
                     return Ok(false);
                 }
                 state.woken.triggered(sequence);

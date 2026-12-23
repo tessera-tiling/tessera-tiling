@@ -169,12 +169,26 @@ impl KWinService {
         Self { shared }
     }
 
+    /// Encodes the answer to a session call; a quit waits for the refusal of one.
+    fn answer(&self, reply: &KWinReply) -> String {
+        let mut state = self.shared.state();
+        if state.leaving && matches!(reply, KWinReply::Refused { .. }) {
+            state.dismissed = true;
+            self.shared.heard.notify_all();
+        }
+        drop(state);
+        encode(reply)
+    }
+
     fn open_session(&self, peer: Option<String>, answer: OwnerAnswer, frame: &str) -> KWinReply {
         let Some(peer) = peer else {
             return refused(UNAUTHORIZED_PEER);
         };
         let authorization = self.shared.authorize(&answer, &peer);
         let mut state = self.shared.state();
+        if state.leaving {
+            return refused("quitting");
+        }
         // A live session belongs to its opener until it goes silent past the liveness window:
         let live = state.last_seen.is_none_or(|seen| {
             self.shared.clock.now().saturating_duration_since(seen) <= self.shared.timeouts.liveness
@@ -615,6 +629,11 @@ mod lifecycle_and_poison_tests {
                 }
             );
         });
+        shared.state().leaving = true;
+        assert!(matches!(
+            service.open_session(owner.clone(), answer(2), &hello),
+            KWinReply::Refused { .. }
+        ));
     }
 }
 

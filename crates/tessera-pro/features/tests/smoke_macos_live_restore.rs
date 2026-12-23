@@ -4,6 +4,9 @@
 //! scenario shared with the libtest suite runs from this `main`.
 
 #[cfg(target_os = "macos")]
+#[path = "session_launcher/desktop_parts.rs"]
+mod desktop_parts;
+#[cfg(target_os = "macos")]
 #[path = "session_launcher/window_sessions_live.rs"]
 mod window_sessions_live;
 

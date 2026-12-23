@@ -533,6 +533,60 @@ fn a_damaged_file_stays_until_a_window_is_arranged() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
 }
 
+fn crash_fixture(small: bool) -> Fixture {
+    let mut inventory = inventory_with_window_four();
+    if small {
+        *inventory.windows.last_mut().unwrap() = window(4, SCREEN_A, rect(20, 20, 300, 200));
+    }
+    let mut fx = fixture_with("layouts:\n  - tall\n", Some(inventory));
+    for id in 1..=4 {
+        fx.shared
+            .metadata
+            .lock()
+            .unwrap()
+            .insert(WindowId::new(id), app_metadata("app", "Editor", "x"));
+    }
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(Input::Start).unwrap();
+    fx.handle(Input::Action("expand-main".into())).unwrap();
+    fx.tick();
+    fx.write_scheduled_save();
+    fx
+}
+
+#[test]
+fn small_tiles_stay_tiles_after_a_crash() {
+    let mut fx = crash_fixture(false);
+    let frames = |fx: &Fixture| {
+        [1, 2, 4].map(|n| {
+            let w = fx.session.state().window(WindowId::new(n)).unwrap();
+            assert!(!w.is_floating(), "{n}: {:?}", w.float_cause());
+            w.observed.frame.unwrap()
+        })
+    };
+    let before = frames(&fx);
+    assert_eq!((before[1].width(), before[1].height()), (450, 400));
+    fx.session = reopen(&fx.config, &fx.shared);
+    fx.handle(Input::Start).unwrap();
+    fx.tick();
+    assert_eq!(frames(&fx), before);
+}
+
+#[test]
+fn a_small_window_floats_after_a_crash() {
+    let mut fx = crash_fixture(true);
+    let check = |fx: &Fixture| {
+        let w = fx.session.state().window(WindowId::new(4)).unwrap();
+        assert!(w.is_floating());
+        assert_eq!(w.observed.frame, Some(rect(20, 20, 300, 200)));
+    };
+    check(&fx);
+    fx.session = reopen(&fx.config, &fx.shared);
+    fx.handle(Input::Start).unwrap();
+    fx.tick();
+    check(&fx);
+}
+
 #[test]
 fn broken_configuration_put_windows_back_restores_the_recorded_frames_without_saving() {
     let mut fx = recorded();

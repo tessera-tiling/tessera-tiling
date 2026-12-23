@@ -8,7 +8,10 @@ use crate::node_script;
 
 fn run(name: &str) {
     let script = node_script::manifest_dir().join("tests/js").join(name);
-    let mut node = node_script::harness(&script);
+    run_in(name, node_script::harness(&script));
+}
+
+fn run_in(name: &str, mut node: node_script::Harness) {
     let output = node
         .command
         .output()
@@ -44,4 +47,16 @@ fn main_js_follows_window_and_session_lifecycles() {
 #[test]
 fn main_js_reports_output_geometry_and_window_associations() {
     run("geometry.js");
+}
+
+/// An update leaves the script of the released versions in place, and a quit refuses its `Poll`.
+#[test]
+fn the_script_of_the_released_versions_says_hello_after_a_refused_poll() {
+    let name = "lifecycle.js";
+    let script = node_script::manifest_dir().join("tests/js").join(name);
+    let released = crate::script_contract::RELEASED_MAIN_JS;
+    let mut node = node_script::harness_of(&script, released, 7);
+    node.command
+        .env("TESSERA_SCENARIO", "a refused Poll arms the Hello retry");
+    run_in(name, node);
 }
