@@ -126,7 +126,9 @@ impl WindowController {
                     if batch.undo {
                         self.history.retry.push(c.clone());
                     }
-                } else if !batch.undo {
+                }
+                // A value that was saved before the failure is part of the restore.
+                if !batch.undo {
                     for edit in edits.drain(..) {
                         if let Some(previous) =
                             batch.step.edits.iter_mut().find(|e| e.key == edit.key)
@@ -224,6 +226,11 @@ impl WindowController {
                 .toast()
                 .and_then(|t| t.children.first().map(|b| b.id.clone()));
             self.history.button = button;
+        } else {
+            // The failure shows in the band; the notice before it would undo another change.
+            self.toast = None;
+            self.notices.borrow_mut().expire();
+            host.apply(WindowCommand::HideToast);
         }
         self.history.steps.push(step);
     }

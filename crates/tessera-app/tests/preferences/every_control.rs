@@ -166,14 +166,18 @@ fn an_undo_brings_the_one_layout_of_all_workspaces_back_from_each_of_them() {
     assert_eq!(sent, [PreferencesChange::SelectLayout(LayoutId::Tall)]);
 }
 
-#[test]
-fn an_undo_takes_back_the_change_that_was_saved_and_then_failed() {
+/// The notice of the change before it is gone: its button would undo another change.
+#[rstest::rstest]
+#[case::of_the_gap(false)]
+#[case::of_a_restore(true)]
+fn an_undo_takes_back_the_change_that_was_saved_and_then_failed(#[case] restore: bool) {
     let desk = Desk::public(DESK, Platform::Linux);
 
-    let [first, second, undone] = undo_a_change_that_failed_once_saved(desk);
+    let ([first, second, undone], offered) = undo_a_change_that_failed_once_saved(desk, restore);
 
-    assert_eq!(second, (true, 47));
+    assert!(second.0 && second.1 != first.1, "{second:?}");
     assert_eq!(undone, first);
+    assert!(!offered);
 }
 
 #[test]

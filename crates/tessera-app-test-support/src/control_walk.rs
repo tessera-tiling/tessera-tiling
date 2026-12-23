@@ -494,10 +494,11 @@ pub fn undo_from_another_workspace(desk: Desk, pick: PreferencesChange) -> Vec<P
 }
 
 /// Whether the focus follows the mouse, and the size of the gap: after the first was changed, after
-/// a change of the gap that was saved and then failed to move the windows, and after one undo.
-pub fn undo_a_change_that_failed_once_saved(desk: Desk) -> [(bool, u32); 3] {
+/// a change of the gap, or a restore of its page, that was saved and then failed to move the
+/// windows, and after one undo. The last value is whether a notice still offered an undo.
+pub fn undo_a_change_that_failed_once_saved(desk: Desk, restore: bool) -> ([(bool, u32); 3], bool) {
     let running = desk.set_up();
-    let mut b = Bench::open(&running, SectionId::Layouts);
+    let mut b = Bench::open(&running, SectionId::Spacing);
     let see = |b: &Bench| {
         let model = preferences_model(&b.app.borrow());
         (
@@ -512,14 +513,20 @@ pub fn undo_a_change_that_failed_once_saved(desk: Desk) -> [(bool, u32); 3] {
     let first = see(&b);
     let fault = &running.shared.faults.fail_geometry_connection;
     *fault.lock().unwrap() = true;
-    b.input(WindowInput::Submit(PreferencesChange::SetMargins(
-        uniform_margins(true, 47),
-    )));
+    b.sent.clear();
+    if restore {
+        assert!(press_restore(&mut b), "the page has something to restore");
+    } else {
+        let gap = PreferencesChange::SetMargins(uniform_margins(true, 47));
+        b.input(WindowInput::Submit(gap));
+    }
     *fault.lock().unwrap() = false;
-    assert!(b.sent.last().is_some_and(|(_, answer)| answer.is_err()));
+    assert!(b.sent.iter().any(|(_, answer)| answer.is_err()));
     let second = see(&b);
+    let offered = b.window.notices().toast();
+    let offered = offered.is_some_and(|notice| !notice.children.is_empty());
     b.input(WindowInput::Undo);
-    [first, second, see(&b)]
+    ([first, second, see(&b)], offered)
 }
 
 pub fn undo_preserves_unread_edit(desk: Desk) {
