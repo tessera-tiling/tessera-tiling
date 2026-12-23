@@ -302,3 +302,58 @@ fn painted_notice_icons(choice: tessera_ui::color_scheme::SchemeChoice) {
         assert!(peak >= 3.0, "{key} {choice:?}: {peak}");
     }
 }
+
+#[test]
+fn native_failure_announcements() {
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    model.tiling_enabled = true;
+    let held = Rc::new(RefCell::new(model.clone()));
+
+    let asked: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
+    let sent = Rc::clone(&asked);
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || held.borrow().clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(move |change| {
+            sent.borrow_mut().push(change.clone());
+            Err(ChangeFailure::NotSaved {
+                message: if sent.borrow().len() == 1 {
+                    "Disk full"
+                } else {
+                    "Volume read only"
+                }
+                .to_owned(),
+                detail: String::new(),
+            })
+        }),
+    );
+
+    adapter.activate_action(PREFERENCES_ACTION);
+    let window =
+        wait_until(APPEAR, process_window).expect("the preferences window appears in the session");
+    let switch = localizer.text("ui-header-tiling-switch");
+    let mut events = tessera_ui_test_support::conformance::NoticeEvents::listen();
+    for reason in ["Disk full", "Volume read only"] {
+        assert!(
+            wait_until(APPEAR, || toggle_named_switch(window, &switch)
+                .then_some(()))
+            .is_some(),
+            "the header switch toggles through UI Automation"
+        );
+
+        assert!(wait_until(APPEAR, || has_named_element(window, reason).then_some(())).is_some());
+        common::uia::pump_for(Duration::from_millis(800));
+        events.check(Some(reason));
+        // SAFETY: request repaint of the live preferences window.
+        unsafe {
+            let _ = windows::Win32::Graphics::Gdi::InvalidateRect(Some(window), None, false);
+        }
+        common::uia::pump_for(Duration::from_millis(600));
+        events.check(None);
+    }
+}

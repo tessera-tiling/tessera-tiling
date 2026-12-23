@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Observe the platform event stream from a separate accessibility client.
+use std::io::{BufRead, BufReader};
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
+
+/// A listener scoped to the process that opened the test window.
+pub struct NoticeEvents {
+    child: Child,
+    events: Receiver<String>,
+}
+impl Drop for NoticeEvents {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+impl NoticeEvents {
+    /// Wait for the OS to register the client before making an edit.
+    pub fn listen() -> Self {
+        #[cfg(target_os = "linux")]
+        let mut command = {
+            let mut command = Command::new("python3");
+            command.args([
+                "-u",
+                "-c",
+                r#"import gi, os
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi
+Atspi.init()
+def heard(event, *args):
+    if event.source.get_process_id() == int(os.environ["NOTICE_PID"]):
+        print(str(event.any_data).replace("\n", " "))
+listener = Atspi.EventListener.new(heard, None)
+assert listener.register("object:announcement")
+print("ready")
+Atspi.event_main()
+"#,
+            ]);
+            command
+        };
+        #[cfg(windows)]
+        let mut command = {
+            let mut command = Command::new("powershell.exe");
+            command.args(["-NoProfile","-NonInteractive","-Command",r#"
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+Add-Type -ReferencedAssemblies UIAutomationClient,UIAutomationTypes,WindowsBase -TypeDefinition @'
+using System;
+using System.Windows.Automation;
+public static class NoticeListener {
+    static int pid = int.Parse(Environment.GetEnvironmentVariable("NOTICE_PID"));
+    public static void Listen() {
+        Automation.AddAutomationEventHandler(AutomationElement.LiveRegionChangedEvent,
+            AutomationElement.RootElement, TreeScope.Subtree, Heard);
+    }
+    static void Heard(object sender, AutomationEventArgs args) {
+        try {
+            var current = ((AutomationElement)sender).Current;
+            if (current.ProcessId == pid) Console.WriteLine(current.Name.Replace("\n", " ").Replace("\r", " "));
+        } catch (ElementNotAvailableException) {}
+    }
+}
+'@
+[NoticeListener]::Listen()
+[Console]::WriteLine('ready')
+Start-Sleep -Seconds 120
+"#]);
+            command
+        };
+        let mut child = command
+            .env("NOTICE_PID", std::process::id().to_string())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("native accessibility client");
+        let stdout = child.stdout.take().expect("event pipe");
+        let (tx, events) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        let client = Self { child, events };
+        assert_eq!(
+            client
+                .events
+                .recv_timeout(Duration::from_secs(15))
+                .expect("accessibility listener ready"),
+            "ready"
+        );
+        client
+    }
+    /// Call after the native loop has drained each update.
+    pub fn check(&mut self, reason: Option<&str>) {
+        assert!(self.child.try_wait().expect("listener status").is_none());
+        let heard: Vec<_> = self.events.try_iter().collect();
+        if let Some(reason) = reason {
+            assert_eq!(heard.len(), 1, "{heard:?}");
+            assert!(heard[0].contains(reason), "{heard:?}");
+        } else {
+            assert!(heard.is_empty(), "{heard:?}");
+        }
+    }
+}

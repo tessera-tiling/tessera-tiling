@@ -128,3 +128,12 @@ fn failure_icon_contrast_in_both_schemes() {
         window.destroy();
     });
 }
+
+#[test]
+#[ignore = "needs a libadwaita display and AT-SPI"]
+fn native_failure_announcements() {
+    crate::support::synced(|| {
+        let (_adw, look, app) = style_session("AdwAnnouncement", "Failure");
+        tessera_ui_linux_test_support::gtk::error_banner::native_failure_announcements(&app, look);
+    });
+}

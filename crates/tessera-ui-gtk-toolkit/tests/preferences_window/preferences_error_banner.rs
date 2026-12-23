@@ -100,3 +100,15 @@ fn failure_icon_contrast_in_both_schemes() {
         window.destroy();
     });
 }
+
+#[test]
+#[ignore = "needs a GTK display and AT-SPI"]
+fn native_failure_announcements() {
+    gtk4::test_synced(|| {
+        let app = application("gtk-live");
+        tessera_ui_linux_test_support::gtk::error_banner::native_failure_announcements(
+            &app,
+            Rc::new(PlainLook),
+        );
+    });
+}

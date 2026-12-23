@@ -48,6 +48,45 @@ pub fn window_with_failed_save(
     look: Rc<dyn GtkLook>,
     width: i32,
 ) -> gtk4::ApplicationWindow {
+    refused_window(app, look, width, not_saved)
+}
+
+/// Count announcements sent on the accessibility bus by a failed edit and its replacement.
+pub fn native_failure_announcements(app: &gtk4::Application, look: Rc<dyn GtkLook>) {
+    let mut events = tessera_ui_test_support::conformance::NoticeEvents::listen();
+    let once = std::cell::Cell::new(false);
+    let window = refused_window(app, look, 1280, move || ChangeFailure::NotSaved {
+        message: if once.replace(true) {
+            "Volume read only"
+        } else {
+            "Disk full"
+        }
+        .to_owned(),
+        detail: String::new(),
+    });
+    events.check(Some("Disk full"));
+    window.queue_draw();
+    super::pump_for(std::time::Duration::from_millis(600));
+    events.check(None);
+    let root = window.upcast_ref::<gtk4::Widget>();
+    let tile: gtk4::CheckButton = find_named_as(root, "rules.mode-tile").expect("tile");
+    let float: gtk4::CheckButton = find_named_as(root, "rules.mode-float").expect("float");
+    if float.is_active() {
+        tile.set_active(true);
+    } else {
+        float.set_active(true);
+    }
+    super::pump_for(std::time::Duration::from_millis(800));
+    events.check(Some("Volume read only"));
+    window.destroy();
+}
+
+fn refused_window(
+    app: &gtk4::Application,
+    look: Rc<dyn GtkLook>,
+    width: i32,
+    failure: impl Fn() -> ChangeFailure + 'static,
+) -> gtk4::ApplicationWindow {
     let model = PreferencesModel::from_config(Settings::default(), &Localizer::with_locale("en"));
     let snapshot = model.clone();
     configure_application_with_look(
@@ -56,7 +95,7 @@ pub fn window_with_failed_save(
         model,
         PreferencesServices::new(
             Rc::new(move || snapshot.clone()),
-            Rc::new(|_: PreferencesChange| Err(not_saved())),
+            Rc::new(move |_: PreferencesChange| Err(failure())),
         ),
     );
     app.activate_action("preferences", None);

@@ -392,3 +392,8 @@ pub fn assert_notice_press(
     assert!(!input.current().activate());
     assert!(rx.try_recv().is_err());
 }
+
+#[cfg(any(target_os = "linux", windows))]
+mod notice_events;
+#[cfg(any(target_os = "linux", windows))]
+pub use notice_events::NoticeEvents;

@@ -510,6 +510,55 @@ mod native {
         }
     }
 
+    fn check_other_icons(window: &NSWindow, content: &NSView) {
+        use std::sync::Arc;
+        use tessera_ui::toolkit::{
+            component::{Level, Look, NodeKind, Symbol, TextRef, Tree, TreeNode},
+            id::{NodeId, Surface},
+            realize::{Placement, Realizer},
+        };
+        use tessera_ui_macos::peers::AppKitFactory;
+        for (key, level) in [
+            ("layout-suggestion", Level::Info),
+            ("information", Level::Info),
+            ("warning", Level::Warning),
+        ] {
+            let root = NodeId::root(Surface::Preferences);
+            let id = root.keyed("banner", key);
+            let line =
+                TreeNode::new(id.child("line"), NodeKind::Note).with_text(TextRef::verbatim(key));
+            let group = TreeNode::new(id.child("text"), NodeKind::Group).with_child(line);
+            let band = TreeNode::new(id.clone(), NodeKind::Banner)
+                .with_level(level)
+                .with_symbol(Symbol::Level(level))
+                .with_look(Look::StatusBanner)
+                .with_child(group);
+            let tree = Tree::new(TreeNode::new(root.clone(), NodeKind::Group).with_child(band))
+                .expect("banner tree");
+            let mut realizer = Realizer::new(AppKitFactory::new(
+                MainThreadMarker::new().expect("main thread"),
+                Arc::new(tessera_ui::UnsupportedOpener),
+                Rc::new(|_| {}),
+            ));
+            realizer
+                .realize(
+                    &tree,
+                    &DrawnValues::DEFAULT,
+                    &Localizer::with_locale("en"),
+                    Placement::Containers,
+                )
+                .expect("native banner");
+            let host = realizer.factory().view_of(&root).expect("group");
+            let view = realizer.factory().view_of(&id).expect("band");
+            host.setFrameSize(NSSize::new(460.0, 96.0));
+            content.addSubview(&host);
+            host.layoutSubtreeIfNeeded();
+            settle(window);
+            let _ = band_contrasts(&view);
+            host.removeFromSuperview();
+        }
+    }
+
     /// The failure band draws its text legibly on its fill, in the light and in the dark
     /// appearance: the fill and the ink follow the appearance the band is shown in, and no line
     /// is lost to the fill (WCAG AA for text, 4.5:1).
@@ -535,6 +584,7 @@ mod native {
                     &NSAppearance::appearanceNamed(name).expect("system appearance"),
                 ));
                 settle(&window);
+                check_other_icons(&window, &content);
                 for (what, open) in &bands {
                     let band = band_of(&content, open);
                     let lines = band_contrasts(&band);

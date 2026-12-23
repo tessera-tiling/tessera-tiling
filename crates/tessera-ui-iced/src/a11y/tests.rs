@@ -44,7 +44,7 @@ fn root() -> CoreId {
 }
 
 /// The painted items of the preferences surface for `nodes`.
-fn items(nodes: &[TreeNode]) -> Vec<Item> {
+pub(super) fn items(nodes: &[TreeNode]) -> Vec<Item> {
     let store = MirrorStore::new();
     for node in nodes {
         put(&store, node);
