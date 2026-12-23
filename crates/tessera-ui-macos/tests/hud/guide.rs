@@ -75,6 +75,14 @@ fn modifiers(w: &NSWindow, flags: Flags) {
 }
 
 pub fn run() {
+    // The panel takes keys and shows on the desktop, so a gate never opens it on its own.
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        tessera_backend_test_support::live_session::skip(
+            "shortcuts_panel",
+            "opens a window on the desktop of the logged-in person: TESSERA_DISPOSABLE_DESKTOP=1",
+        );
+        return;
+    }
     let app = NSApplication::sharedApplication(MainThreadMarker::new().unwrap());
     let high = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
     // SAFETY: immutable AppKit appearance names.
