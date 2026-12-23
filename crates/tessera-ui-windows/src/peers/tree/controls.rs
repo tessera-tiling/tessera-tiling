@@ -242,10 +242,46 @@ impl Painter<'_, '_> {
             .collect()
     }
 
+    pub(super) fn toggle_button(
+        &self,
+        node: &TreeNode,
+        checked: bool,
+        automation_id: NodeId,
+    ) -> windows_reactor::ToggleButton {
+        let id = node.id.clone();
+        let button = windows_reactor::ToggleButton::new()
+            .is_checked(checked)
+            .is_enabled(node.enabled)
+            .automation_id(automation_id.to_string())
+            .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node))
+            .on_is_checked_changed(
+                self.context
+                    .callback(move |_: Option<bool>| Message::Control(id.clone(), Edit::Press)),
+            );
+        match &self.focus_button {
+            Some((target, reference)) if *target == node.id => button.element_ref(*reference),
+            _ => button,
+        }
+    }
+
     /// A button with no text of its own draws its symbol's glyph and carries its name; with
     /// neither the button is an empty box.
     pub(super) fn button(&self, node: &TreeNode) -> View {
         let icon = node.text.is_none().then(|| glyph(node.symbol)).flatten();
+        if let Some(active) =
+            super::super::toggle_state(node.kind, self.segmented.get(), &node.state)
+        {
+            let button = self.toggle_button(node, active, node.id.clone());
+            return match icon {
+                Some(glyph) => button
+                    .content(FontIcon::new().glyph(glyph).foreground(accent_ink()))
+                    .into(),
+                None => button
+                    .content(TextBlock::new().text(self.text(node)))
+                    .into(),
+            };
+        }
         let button = Button::new()
             .style(button_style(node.prominent, icon.is_some()))
             .is_enabled(node.enabled)

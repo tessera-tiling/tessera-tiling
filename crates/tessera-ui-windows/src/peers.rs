@@ -319,3 +319,17 @@ fn broken_configuration_only_the_source_line_uses_a_fixed_pitch_font() {
 fn banner_font(look: tessera_ui::toolkit::component::Look) -> Option<&'static str> {
     (look == tessera_ui::toolkit::component::Look::Command).then_some("Consolas")
 }
+
+/// Preserve the button role. A preset chip outside a segment remains a press button.
+fn toggle_state(
+    kind: NodeKind,
+    segmented: bool,
+    state: &tessera_ui::toolkit::component::NodeState,
+) -> Option<bool> {
+    use tessera_ui::toolkit::component::NodeState;
+    match (kind, state) {
+        (NodeKind::Fold, NodeState::Checked(open)) => Some(*open),
+        (NodeKind::Chip, NodeState::Checked(active)) if segmented => Some(*active),
+        _ => None,
+    }
+}

@@ -163,10 +163,9 @@ impl Painter<'_, '_> {
     }
 
     pub(super) fn fold(&self, node: &TreeNode) -> View {
-        let open = matches!(node.state, NodeState::Checked(true));
-        let header = Button::new()
-            .automation_name(self.spoken(node))
-            .on_click(self.unit(&node.id, Edit::Press))
+        let open = super::super::toggle_state(node.kind, false, &node.state).unwrap_or_default();
+        let header = self
+            .toggle_button(node, open, node.id.child("toggle"))
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)
