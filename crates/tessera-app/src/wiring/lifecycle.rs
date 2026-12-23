@@ -362,6 +362,37 @@ mod accessors;
 mod commands;
 mod project;
 mod reload;
+
+fn workspace_ratios(
+    raw: Option<&tessera_config::RawValue>,
+    active: Option<u32>,
+) -> std::collections::BTreeMap<tessera_core::WorkspaceId, f64> {
+    use tessera_config::RawValue;
+    let Some(RawValue::Mapping(entries)) = raw else {
+        return Default::default();
+    };
+    entries
+        .iter()
+        .filter_map(|(key, value)| {
+            let number = key.parse::<u32>().ok()?;
+            if key.starts_with('+') || Some(number) == active {
+                return None;
+            }
+            let ratio = match value {
+                RawValue::Float(r) if r.is_finite() => *r,
+                // Integer sizes lie on or outside the ends of the unit interval.
+                RawValue::Integer(n) if *n <= 0 => 0.0,
+                RawValue::Integer(_) | RawValue::Unsigned(_) => 1.0,
+                _ => return None,
+            };
+            Some((
+                tessera_core::WorkspaceId::new(number),
+                tessera_core::commands::clamp_main_ratio(ratio),
+            ))
+        })
+        .collect()
+}
+
 fn load_topology_profiles(
     config: &tessera_config::AppConfig,
 ) -> tessera_core::model::TopologyProfileStore {
@@ -414,6 +445,7 @@ fn load_topology_profiles(
             tessera_core::model::TopologyProfile {
                 layout_memory,
                 workspace: workspace.map(tessera_core::WorkspaceId::new),
+                workspace_ratios: workspace_ratios(fields.get("workspace-ratios"), workspace),
                 main_pane_ratio,
                 gap,
                 scope,
