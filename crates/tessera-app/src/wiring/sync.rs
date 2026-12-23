@@ -565,27 +565,6 @@ impl App {
         }
         Ok(())
     }
-
-    fn take_remote(&mut self, key: &str, remote: RemoteValue<'_>) -> Result<(), SyncError> {
-        match remote {
-            RemoteValue::File(text) => {
-                if let Some(path) = self.put_synced_file(key, text)? {
-                    return Err(SyncError::NameTaken(path));
-                }
-            }
-            RemoteValue::Setting(value) => {
-                let path = self.store.path().to_path_buf();
-                if self.take_outside_edit()? {
-                    // The value in the file now was not listed when the user answered.
-                    return Err(ConfigError::ChangedDuringSave { path }.into());
-                }
-                self.store
-                    .import_shared(&BTreeMap::from([(key.to_owned(), value)]))?;
-            }
-        }
-        self.reload_config()?;
-        Ok(())
-    }
 }
 mod report;
 
