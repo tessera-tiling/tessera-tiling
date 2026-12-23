@@ -351,8 +351,6 @@ QQC2.ScrollView {
     Connections {
         target: Bus
         function onRefresh() { root.reload(); }
-        // The listener starts on the tick after the switch, or fails later.
-        function onSession() { root.reload(); }
         // The controller drew the page again (an edit, an answer, the follow of the session).
         function onRendered() { settings.render(); }
     }

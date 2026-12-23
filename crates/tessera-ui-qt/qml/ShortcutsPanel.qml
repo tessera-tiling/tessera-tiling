@@ -142,8 +142,6 @@ QQC2.ScrollView {
         target: Bus
         function onRefresh() { root.reload(); }
         function onRendered() { shortcuts.render(); }
-        // A window opened or closed on its own: the conflicts the page names are read again.
-        function onSession() { root.reload(); }
     }
 
     // One command: its name, the recorder, the menu, who holds its combination and why the last

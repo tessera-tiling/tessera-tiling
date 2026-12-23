@@ -132,8 +132,6 @@ QQC2.ScrollView {
         target: Bus
         function onRefresh() { root.reload(); }
         function onRendered() { areas.render(); }
-        // A window opened or closed on its own: the list of windows is read again.
-        function onSession() { root.reload(); }
     }
 
 

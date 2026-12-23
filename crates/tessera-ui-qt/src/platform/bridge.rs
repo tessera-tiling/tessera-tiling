@@ -438,10 +438,6 @@ pub mod qobject {
         #[qsignal]
         #[cxx_name = "languageChanged"]
         fn language_changed(self: Pin<&mut Bus>);
-        /// A window opened or closed on its own: the parts that list the session's windows read
-        /// them again. Nothing else reloads (no search is cleared, no row is rebuilt).
-        #[qsignal]
-        fn session(self: Pin<&mut Bus>);
         /// The window was asked for again.
         #[qsignal]
         fn present(self: Pin<&mut Bus>);
