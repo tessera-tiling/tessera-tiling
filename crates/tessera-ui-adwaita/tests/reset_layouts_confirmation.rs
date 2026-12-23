@@ -177,7 +177,7 @@ fn the_message_describes_the_confirmation_each_time_it_opens() {
         return;
     }
     let title = en("ui-reset-layouts-confirm-title");
-    each_look(|style, look| {
+    each_look(move |style, look| {
         let session = open(style, look, "described");
         let expected = if session.plain {
             Vec::new()
