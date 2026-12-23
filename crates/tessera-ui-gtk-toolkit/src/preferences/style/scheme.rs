@@ -362,6 +362,15 @@ mod scheme_contract_tests {
     }
 
     #[test]
+    fn the_inverse_high_contrast_theme_is_dark() {
+        assert_eq!(
+            theme_scheme(None, Some("HighContrastInverse")),
+            ColorScheme::Dark
+        );
+        assert_eq!(theme_scheme(None, Some("HighContrast")), ColorScheme::Light);
+    }
+
+    #[test]
     fn gtk_environment_appearance_defaults_safely_without_display() {
         let appearance = GtkEnvironmentAppearance;
         let _ = appearance.color_scheme();
