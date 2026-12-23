@@ -6,6 +6,8 @@
 //! The list itself stays in `AppConfig::extra`, so a save writes it back as
 //! the user wrote it; an invalid entry is reported and ignored, never removed.
 
+mod editor;
+pub use editor::{ProfileEdit, profile_yaml};
 use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
@@ -25,7 +27,7 @@ const OVERLAY_KEY_ID: &str = "error-profile-overlay-key";
 
 /// Why one `profiles` entry is ignored.
 #[derive(Debug, thiserror::Error)]
-enum ProfileError {
+pub enum ProfileError {
     #[error("name {0}")]
     Name(#[from] InvalidProfileName),
     #[error("duplicate name")]

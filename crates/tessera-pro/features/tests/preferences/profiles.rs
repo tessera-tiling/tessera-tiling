@@ -386,3 +386,350 @@ fn every_card_of_the_page_is_a_list_of_rows() {
         assert_eq!(card.look, Look::RowList, "{}", card.id);
     }
 }
+
+#[test]
+fn profiles_redraw_keeps_unsaved_name_and_cancel_returns_to_editor() {
+    registered();
+    let mut editor = state(licensed());
+    editor.handle_event(&page().child("list").child("new"), Edit::Press);
+    let name = page().keyed("sheet", "edit").child("name");
+    editor.handle_event(&name, Edit::Text("Mesa de reunião".into()));
+    editor.session_changed();
+    assert_eq!(
+        node(editor.dialog().unwrap(), &name).state,
+        NodeState::Text("Mesa de reunião".into())
+    );
+}
+
+#[test]
+fn profiles_editor_defaults_verdict_file_and_failed_save() {
+    use tessera_core::profiles::*;
+    use tessera_ui::preferences::ChangeFailure;
+    let model = with_profiles(licensed(), |p| {
+        p.rows.clear();
+        p.active = None;
+        p.facts = Some(tessera_app::ProfileFacts {
+            revision: "first".into(),
+            gap: 8,
+            padding: 2,
+            layouts: [("DP".into(), "tall".into())].into(),
+            applications: vec![],
+            context: ContextFacts {
+                outputs: Fact::Known(vec![ConnectedOutput {
+                    key: "DP".into(),
+                    connector: None,
+                }]),
+                local_time: Fact::Unknown(UnknownReason::NotYetObserved),
+                focused_app: Fact::Known(None),
+                network: Fact::Known(NetworkFacts {
+                    interface: Some("en0".into()),
+                    ssid: Fact::Known(Some("Home".into())),
+                }),
+            },
+        });
+    });
+    let mut editor = state(model);
+    let id = page().keyed("sheet", "edit");
+    assert!(node(editor.tree(), &page().child("list").child("new")).enabled);
+    editor.handle_event(&page().child("list").child("new"), Edit::Press);
+    assert!(!node(editor.dialog().unwrap(), &id.child("save")).enabled);
+    assert_eq!(
+        node(editor.dialog().unwrap(), &id.keyed("monitor", "DP")).state,
+        NodeState::Checked(true)
+    );
+    assert_eq!(
+        node(editor.dialog().unwrap(), &id.child("gap")).state,
+        NodeState::Text("8".into())
+    );
+    editor.handle_event(&id.child("name"), Edit::Text("Mesa".into()));
+    assert!(node(editor.dialog().unwrap(), &id.child("save")).enabled);
+    assert!(
+        node(editor.dialog().unwrap(), &id.child("verdict"))
+            .live
+            .is_some()
+    );
+    let changes = editor
+        .handle_event(&id.child("save"), Edit::Press)
+        .expect("a bound control");
+    let [PageEffect::Submit(change)] = changes.as_slice() else {
+        panic!("no save")
+    };
+    editor.change_answered(change, &Err(ChangeFailure::Rejected("stale".into())));
+    assert_eq!(
+        node(editor.dialog().unwrap(), &id.child("name")).state,
+        NodeState::Text("Mesa".into())
+    );
+    editor.handle_escape();
+    editor.handle_event(&page().child("file"), Edit::Press);
+    assert!(
+        !editor
+            .dialog()
+            .unwrap()
+            .nodes()
+            .any(|n| n.kind == NodeKind::TextField)
+    );
+}
+
+#[test]
+fn profiles_order_and_edit_are_locked_with_the_license() {
+    let tree = state(free()).tree().clone();
+    assert!(!node(&tree, &page().child("list").child("new")).enabled);
+    assert!(
+        !node(
+            &tree,
+            &page()
+                .child("list")
+                .child("card")
+                .keyed("actions", "0")
+                .keyed("edit", "0")
+        )
+        .enabled
+    );
+    assert!(
+        !node(
+            &tree,
+            &page()
+                .child("list")
+                .child("card")
+                .keyed("actions", "0")
+                .keyed("up", "0")
+        )
+        .enabled
+    );
+}
+
+#[test]
+fn profiles_network_matches_the_platform() {
+    use tessera_core::profiles::{Fact, NetworkFacts};
+    use tessera_pro::preferences::profiles_pane::network_offer;
+    use tessera_ui::Platform;
+    let net = Fact::Known(NetworkFacts {
+        interface: Some("en0".into()),
+        ssid: Fact::Known(Some("Home".into())),
+    });
+    assert_eq!(network_offer(Platform::Linux, &net), Some(("ssid", "Home")));
+    assert_eq!(
+        network_offer(Platform::MacOs, &net),
+        Some(("interface", "en0"))
+    );
+    assert_eq!(network_offer(Platform::Windows, &net), None);
+}
+
+fn editor_model() -> PreferencesModel {
+    with_profiles(licensed(), |p| {
+        p.entries = vec![
+            serde_json::json!({"name":"docked","when":{"outputs":{"connected-all":["DP"]}},"set":{"rules-disabled":["hand"],"window-margin-size":8}}),
+            serde_json::json!({"name":"broken","priority":140,"when":{"outputs":{"count-at-least":1}},"set":{"window-margin-size":7}}),
+        ];
+        p.indices = vec![0, 1];
+    })
+}
+
+#[test]
+fn profiles_discard_confirmation_keeps_handwritten_fields_and_unsaved_text() {
+    let mut page_state = state(editor_model());
+    let id = page().keyed("sheet", "edit");
+    page_state.handle_event(
+        &page()
+            .child("list")
+            .child("card")
+            .keyed("actions", "0")
+            .keyed("edit", "0"),
+        Edit::Press,
+    );
+    page_state.handle_event(&id.child("name"), Edit::Text("Nova mesa".into()));
+    page_state.handle_event(&id.child("delete"), Edit::Press);
+    assert!(
+        node(
+            page_state.dialog().unwrap(),
+            &page().keyed("sheet", "delete").child("confirm")
+        )
+        .enabled
+    );
+    page_state.handle_escape();
+    assert_eq!(
+        node(page_state.dialog().unwrap(), &id.child("name")).state,
+        NodeState::Text("Nova mesa".into())
+    );
+    assert!(
+        node(page_state.dialog().unwrap(), &id.child("kept"))
+            .text
+            .unwrap()
+            .resolve(&Localizer::with_locale("en"))
+            .contains("hand")
+    );
+    assert!(node(page_state.dialog().unwrap(), &id.child("save")).enabled);
+}
+
+#[test]
+fn profiles_reorder_refusal_leaves_the_original_order() {
+    let mut editor = state(with_profiles(editor_model(), |p| p.rows[1].error = None));
+    let changes = editor
+        .handle_event(
+            &page()
+                .child("list")
+                .child("card")
+                .keyed("actions", "0")
+                .keyed("down", "0"),
+            Edit::Press,
+        )
+        .expect("a bound control");
+    let [PageEffect::Submit(change)] = changes.as_slice() else {
+        panic!("move")
+    };
+    editor.change_answered(
+        change,
+        &Err(tessera_ui::preferences::ChangeFailure::Rejected(
+            "stale".into(),
+        )),
+    );
+    let rows: Vec<_> = editor
+        .tree()
+        .nodes()
+        .filter(|n| n.kind == NodeKind::ListRow)
+        .filter_map(|n| n.id.key("profile"))
+        .collect();
+    assert_eq!(rows, ["docked", "broken"]);
+    assert!(node(editor.tree(), &page().child("failure")).text.is_some());
+}
+
+#[test]
+fn profiles_new_is_searchable_and_fix_can_save() {
+    registered();
+    let model = editor_model();
+    assert!(
+        tessera_ui::preferences::navigation::build_search_index(&Localizer::with_locale("en"))
+            .offered(&model)
+            .entries()
+            .iter()
+            .any(|e| e.key == "profiles.new")
+    );
+    let mut editor = state(model);
+    editor.handle_event(
+        &page()
+            .child("list")
+            .child("card")
+            .keyed("actions", "1")
+            .keyed("edit", "1"),
+        Edit::Press,
+    );
+    assert!(
+        node(
+            editor.dialog().unwrap(),
+            &page().keyed("sheet", "edit").child("save")
+        )
+        .enabled
+    );
+}
+
+#[test]
+fn profiles_reasons_are_distinct_and_announced_beside_save() {
+    registered();
+    let mut editor = state(editor_model());
+    let id = page().keyed("sheet", "edit");
+    editor.handle_event(&page().child("list").child("new"), Edit::Press);
+    let check = |e: &ProfilesPageState, key: &str| {
+        let reason = node(e.dialog().unwrap(), &id.child("reason"));
+        assert_eq!(reason.text.unwrap().id, format!("ui-pe-{key}"));
+        assert!(!node(e.dialog().unwrap(), &id.child("save")).enabled);
+    };
+    check(&editor, "need-name");
+    for (text, key) in [
+        ("x".repeat(65), "long"),
+        ("Dócked".into(), "duplicate"),
+        ("Desk".into(), "need-when"),
+    ] {
+        editor.handle_event(&id.child("name"), Edit::Text(text));
+        check(&editor, key);
+    }
+    editor.handle_event(&id.child("time"), Edit::Toggle(true));
+    editor.handle_event(&id.child("to"), Edit::Text("00:00".into()));
+    check(&editor, "bad-time");
+    editor.handle_event(&id.child("to"), Edit::Text("03:00".into()));
+    for day in ["mon", "tue", "wed", "thu", "fri"] {
+        editor.handle_event(&id.keyed("day", day), Edit::Toggle(false));
+    }
+    check(&editor, "need-day");
+    editor.handle_event(&id.keyed("day", "sun"), Edit::Toggle(true));
+    editor.handle_event(&id.child("gap"), Edit::Text("101".into()));
+    check(&editor, "bad-px");
+    editor.handle_event(&id.child("gap-on"), Edit::Toggle(false));
+    check(&editor, "need-set");
+}
+
+#[test]
+fn profiles_handwritten_time_extension_survives_disabling_the_condition() {
+    let mut editor = state(with_profiles(editor_model(), |p| {
+        p.entries[0]["when"]["time"] =
+            serde_json::json!({"from":"08:00","to":"12:00","future-zone":"keep"});
+    }));
+    editor.handle_event(
+        &page()
+            .child("list")
+            .child("card")
+            .keyed("actions", "0")
+            .keyed("edit", "0"),
+        Edit::Press,
+    );
+    let id = page().keyed("sheet", "edit");
+    assert!(
+        node(editor.dialog().unwrap(), &id.child("kept"))
+            .text
+            .unwrap()
+            .resolve(&Localizer::with_locale("en"))
+            .contains("future-zone")
+    );
+    assert!(!node(editor.dialog().unwrap(), &id.child("time")).enabled);
+}
+
+#[test]
+fn profiles_sheet_and_order_use_the_window_contract_at_both_widths() {
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::layout::{Direction, Size, Viewport, solve};
+    use tessera_ui_test_support::test_support::TestTable;
+    let mut editor = state(editor_model());
+    editor.handle_event(&page().child("list").child("new"), Edit::Press);
+    let sheet = editor
+        .dialog()
+        .expect("the window keeps the sheet above the page");
+    assert_eq!(sheet.root().kind, NodeKind::Sheet);
+    for width in [430, 1120] {
+        let view = Viewport {
+            size: Size { width, height: 780 },
+            compact: width == 430,
+        };
+        for tree in [editor.tree(), sheet] {
+            let frames = solve(
+                tree,
+                &TestTable,
+                view,
+                Direction::Ltr,
+                &DrawnValues::for_design(tessera_ui::Design::MacOs),
+                |_, limit| Size {
+                    width: limit.min(90),
+                    height: 24,
+                },
+            );
+            for n in tree.realized_nodes(view.compact).filter(|n| {
+                matches!(
+                    n.kind,
+                    NodeKind::Button | NodeKind::TextField | NodeKind::Switch | NodeKind::Choice
+                )
+            }) {
+                assert!(n.accessible_name.is_some() || n.text.is_some(), "{}", n.id);
+                let frame = frames
+                    .iter()
+                    .find(|f| f.id == n.id)
+                    .expect("control laid out");
+                assert!(
+                    frame.rect.x + frame.rect.width <= width,
+                    "{} {:?}",
+                    n.id,
+                    frame.rect
+                );
+            }
+        }
+    }
+    editor.handle_escape();
+    assert!(editor.dialog().is_none());
+}

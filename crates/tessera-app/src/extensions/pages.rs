@@ -35,6 +35,14 @@ pub trait PageHost {
     /// The configuration in force, as read from its file.
     fn config(&self) -> &AppConfig;
     /// Why the profile in force is in force, once the follower has decided.
+    fn profile_facts(&self) -> ProfileFacts;
+    /// Writes one change against the revision shown when editing began.
+    fn save_profiles(
+        &mut self,
+        revision: &str,
+        edit: &tessera_config::ProfileEdit,
+    ) -> Result<(), AppError>;
+    /// Why the follower chose the active profile.
     fn profile_explanation(&self) -> Option<&Explanation>;
     /// The context profile in force, if any.
     fn active_profile(&self) -> Option<&ProfileName>;
@@ -200,4 +208,15 @@ impl PagePort for NoPages {
     ) -> Result<(), AppError> {
         Err(AppError::new(message_ids::COMMAND_UNAVAILABLE))
     }
+}
+
+/// The context of one page snapshot. The revision contains no configuration text.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ProfileFacts {
+    pub revision: String,
+    pub context: tessera_core::profiles::ContextFacts,
+    pub applications: Vec<tessera_core::ApplicationIdentity>,
+    pub layouts: BTreeMap<String, String>,
+    pub gap: u32,
+    pub padding: u32,
 }
