@@ -495,3 +495,49 @@ fn paused_focus_only_requests_the_neighbour(#[case] id: &str, #[case] x: i32, #[
     assert_eq!(fx.session.state().active_window(), Some(WindowId::new(2)));
     assert_eq!(fx.shared.take(), ["focus:2"]);
 }
+
+const REARRANGEMENTS: &[&str] = &[
+    "swap-cw",
+    "swap-ccw",
+    "swap-main",
+    "flip-bsp-split",
+    "equalize-splits",
+    "expand-main",
+    "shrink-main",
+    "increase-main",
+    "decrease-main",
+];
+
+#[test]
+fn resuming_uses_the_order_and_splits_chosen_while_paused() {
+    for &id in REARRANGEMENTS {
+        let mut fx = routes::on(Platform::Linux, id, false);
+        let output = fx.session.state().focused_output().unwrap();
+        press(&mut fx, id);
+        assert!(requested_frames(&fx.shared.take()).is_empty(), "{id}");
+        press(&mut fx, "enable-tiling");
+        let resumed = fx.session.state();
+        assert!(resumed.policy.tiling_enabled);
+        let order = match id {
+            "swap-cw" | "swap-main" => [2, 1, 4],
+            "swap-ccw" => [4, 2, 1],
+            _ => [1, 2, 4],
+        };
+        assert_eq!(
+            resumed.tiled_window_ids(output),
+            order.map(WindowId::new),
+            "{id}"
+        );
+
+        let mut tiled = routes::on(Platform::Linux, id, true);
+        let before = tiled.session.state().placements_for_output(output).unwrap();
+        press(&mut tiled, id);
+        let expected = tiled.session.state().placements_for_output(output).unwrap();
+        assert_ne!(expected, before, "{id}");
+        assert_eq!(
+            resumed.placements_for_output(output).unwrap(),
+            expected,
+            "{id}"
+        );
+    }
+}
