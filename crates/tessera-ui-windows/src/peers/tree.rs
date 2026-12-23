@@ -84,7 +84,7 @@ pub(crate) fn render(
     context: &ViewContext<'_, PreferencesWindow>,
     compact: bool,
 ) -> View {
-    render_focused(node, localizer, context, compact, None)
+    render_focused(node, localizer, context, compact, None, None)
 }
 
 /// Like [`render`], and the text field `focus` names takes the keyboard focus once it is on
@@ -95,9 +95,16 @@ pub(crate) fn render_focused(
     context: &ViewContext<'_, PreferencesWindow>,
     compact: bool,
     focus: Option<(NodeId, &ElementRef<TextBox>)>,
+    button: Option<(NodeId, &ElementRef)>,
 ) -> View {
     let room = WinUiTranslation::default().metric(Measure::PageColumnMaxWidth);
-    render_with_focus(node, localizer, context, (compact, room), focus, None)
+    render_with_focus(node, localizer, context, (compact, room), focus, button)
+}
+
+pub(crate) fn focus_in_tree(root: &TreeNode, requested: Option<&NodeId>) -> Option<NodeId> {
+    requested
+        .filter(|id| crate::preferences::window::contains_node(root, id))
+        .cloned()
 }
 
 /// Draws `node` and everything under it with UI Automation IDs and spoken names exposed on

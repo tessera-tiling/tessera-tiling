@@ -120,7 +120,14 @@ impl Painter<'_, '_> {
         if let Some(level) = node.heading {
             text = text.automation_heading_level(automation_heading(level));
         }
-        let text: View = with_heading_level(self.capped(text, node), node).into();
+        let text = with_heading_level(self.capped(text, node), node);
+        let text: View = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => text
+                .is_text_selection_enabled(true)
+                .element_ref(*reference)
+                .into(),
+            _ => text.is_text_selection_enabled(node.selectable).into(),
+        };
         // A help line under a radio stands in line with the radio's label.
         let text: View = match self.child_hint(node).note_inset {
             Some(inset) => Border::new()

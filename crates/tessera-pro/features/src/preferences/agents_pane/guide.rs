@@ -111,7 +111,9 @@ impl Client {
 fn windows_clients_take_the_console_path_as_one_argument() {
     let pane = AgentsPaneModel::of(
         Some(Platform::Windows),
-        Some(std::path::Path::new(r"\\?\C:\My Apps\Tessera\tessera-gui.exe")),
+        Some(std::path::Path::new(
+            r"\\?\C:\My Apps\Tessera\tessera-gui.exe",
+        )),
         None,
     );
     for (client, prefix) in [

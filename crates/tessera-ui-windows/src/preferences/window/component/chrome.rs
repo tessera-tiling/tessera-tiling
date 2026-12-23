@@ -368,6 +368,7 @@ impl PreferencesWindow {
                         context,
                         compact,
                         target.map(|target| (target, &focus)),
+                        None,
                     ))
                     .is_open(true)
                     .on_closed(
@@ -393,6 +394,17 @@ impl PreferencesWindow {
                 );
             }
             let generation = self.page_dialog_gen;
+            let item = ElementRef::new();
+            let host = self.app.host();
+            let requested = crate::peers::tree::focus_in_tree(dialog.root(), host.focused());
+            if requested.is_some() {
+                let reference = item.clone();
+                context.use_effect("sheet-focus", (generation, host.focus_seq()), move || {
+                    let _ = reference.request_focus();
+                    None
+                });
+            }
+            drop(host);
             children.push(KeyedView::new(
                 format!("page-dialog-{generation}"),
                 Border::new().grid_row(3).content_dialog(
@@ -404,6 +416,7 @@ impl PreferencesWindow {
                             context,
                             compact,
                             target.map(|target| (target, &focus)),
+                            requested.map(|id| (id, &item)),
                         ))
                         .is_open(true)
                         .on_closed(

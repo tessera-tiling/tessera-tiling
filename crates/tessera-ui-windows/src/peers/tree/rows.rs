@@ -138,6 +138,10 @@ impl Painter<'_, '_> {
                 .on_checked(self.context.callback(move |_: Option<bool>| {
                     Message::Control(id.clone(), Edit::Toggle(true))
                 }));
+        let button = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => button.element_ref(*reference),
+            _ => button,
+        };
         if node.children.is_empty() {
             return button.into();
         }
