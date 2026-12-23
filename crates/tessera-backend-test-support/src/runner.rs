@@ -5,8 +5,9 @@
 //! client need. One binary per host loop mode lists its cases here; `run_cases` runs each in a child
 //! process of its own (see [`run_cases`]), so a case owns a main thread and no case sees another's
 //! windows. The command line is the part of libtest's that `cargo test` and `cargo nextest` use:
-//! `--list`, `--exact` and name filters; `--ignored` and `--nocapture` reach the cases, which read
-//! the arguments themselves.
+//! `--list`, `--exact`, `--skip` and name filters; `--ignored` and `--nocapture` reach the cases, which read
+//! the arguments themselves. An option the runner does not know stops the run: a case that it should have
+//! left out could act on the session of the user.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::process::ExitCode;
@@ -23,10 +24,13 @@ pub struct Selection {
     pub list: bool,
     pub exact: bool,
     pub filters: Vec<String>,
+    pub skips: Vec<String>,
+    /// The first option the runner does not know, or one without its value.
+    pub unknown: Option<String>,
 }
 
 impl Selection {
-    /// Reads the arguments after the binary name; flags the runner does not need are accepted and ignored.
+    /// Reads the arguments after the binary name; the options of libtest that change no selection have no effect.
     #[must_use]
     pub fn parse<I: IntoIterator<Item = String>>(args: I) -> Self {
         let mut selection = Self::default();
@@ -35,11 +39,25 @@ impl Selection {
             match arg.as_str() {
                 "--list" => selection.list = true,
                 "--exact" => selection.exact = true,
-                // `--skip`, `--test-threads` and `--format` carry a value in the next argument.
-                "--skip" | "--test-threads" | "--format" | "--color" => {
+                "--skip" => match args.next() {
+                    Some(name) => selection.skips.push(name),
+                    None => selection.unknown = Some(arg),
+                },
+                // These carry a value in the next argument.
+                "--test-threads" | "--format" | "--color" => {
                     args.next();
                 }
-                flag if flag.starts_with("--") => {}
+                flag if flag.starts_with("--skip=") => {
+                    selection.skips.push(flag["--skip=".len()..].to_owned());
+                }
+                "--ignored" | "--include-ignored" | "--nocapture" | "--no-capture"
+                | "--show-output" | "--quiet" | "-q" => {}
+                flag if ["--test-threads=", "--format=", "--color="]
+                    .iter()
+                    .any(|known| flag.starts_with(known)) => {}
+                flag if flag.starts_with('-') => {
+                    selection.unknown.get_or_insert(arg);
+                }
                 _ => selection.filters.push(arg),
             }
         }
@@ -49,7 +67,8 @@ impl Selection {
     /// Whether the case `name` is selected.
     #[must_use]
     pub fn selects(&self, name: &str) -> bool {
-        self.filters.is_empty() || self.filters.iter().any(|filter| self.matches(filter, name))
+        (self.filters.is_empty() || self.filters.iter().any(|filter| self.matches(filter, name)))
+            && !self.skips.iter().any(|skip| self.matches(skip, name))
     }
 
     /// The filters that select none of `cases`: a case that runs sub-cases of its own narrows
@@ -88,8 +107,8 @@ const CHILD: &str = "TESSERA_RUNNER_CHILD";
 /// Seconds a case may run before the runner kills it; `TESSERA_RUNNER_CASE_TIMEOUT` overrides.
 const CASE_TIMEOUT_SECONDS: u64 = 180;
 
-/// Runs the selected `cases` and returns the process exit code: 1 when a case failed, else 3 when a
-/// case could not run (a missing precondition), else 0.
+/// Runs the selected `cases` and returns the process exit code: 2 for an option the runner does not
+/// know, 1 when a case failed, else 3 when a case could not run (a missing precondition), else 0.
 ///
 /// Each case runs in its own child process, the test binary run again with `--exact <case>`: an
 /// AppKit or Qt application is process-global state (windows, activation policy, run loop), so the
@@ -99,6 +118,10 @@ const CASE_TIMEOUT_SECONDS: u64 = 180;
 pub fn run_cases(binary: &str, cases: &[Case]) -> ExitCode {
     let _ = CASES.set(cases.iter().map(|(name, _)| *name).collect());
     let selection = Selection::parse(std::env::args().skip(1));
+    if let Some(option) = &selection.unknown {
+        eprintln!("{binary}: unknown option or missing value: {option}; no case was run");
+        return ExitCode::from(2);
+    }
     let selected: Vec<_> = cases
         .iter()
         .filter(|(name, _)| selection.selects(name))
@@ -215,6 +238,28 @@ mod tests {
         assert!(!parse(&["headings", "--exact"]).selects("a11y_headings_ax"));
         assert!(parse(&["a11y_headings_ax", "--exact"]).selects("a11y_headings_ax"));
         assert!(parse(&[]).selects("anything"));
+    }
+
+    #[test]
+    fn a_skipped_case_does_not_run() {
+        for args in [&["--skip", "accent"][..], &["--skip=accent"]] {
+            assert!(!parse(args).selects("accent_well_click"));
+            assert!(parse(args).selects("notices"));
+        }
+        assert!(!parse(&["accent", "--skip", "accent"]).selects("accent_well_click"));
+    }
+
+    #[test]
+    fn an_option_that_is_not_known_is_kept_for_the_refusal() {
+        for (args, unknown) in [
+            (&["--skipp", "accent"][..], Some("--skipp")),
+            (&["--shuffle"], Some("--shuffle")),
+            (&["--skip"], Some("--skip")),
+            (&["--list", "--format", "terse", "--ignored"], None),
+            (&["--exact", "a", "--nocapture", "--test-threads=1"], None),
+        ] {
+            assert_eq!(parse(args).unknown.as_deref(), unknown, "{args:?}");
+        }
     }
 
     #[test]
