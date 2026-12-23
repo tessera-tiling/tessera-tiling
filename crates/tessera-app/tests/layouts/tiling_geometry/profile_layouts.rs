@@ -76,13 +76,13 @@ impl Evening {
         assert_eq!(self.f.session.state().workspace.raw(), workspace);
     }
 
-    /// Each layout that the file has for `output` on `workspace` or on every one.
-    fn in_file(&mut self, workspace: u32, output: &str) -> BTreeSet<&'static str> {
+    /// Each layout that the file has for the monitor `key` on `workspace` or on every one.
+    fn in_file(&mut self, workspace: u32, key: &str) -> BTreeSet<&'static str> {
         self.wait(REMEMBERED_LAYOUT_SAVE_DELAY);
         let (config, _) = tessera_config::load_config(&self.f.config).unwrap();
         let of_workspace = config.workspace_output_layout_entries(workspace);
         let of_output = config.output_layout_entries();
-        [of_workspace.get(output), of_output.get(output)]
+        [of_workspace.get(key), of_output.get(key)]
             .into_iter()
             .flatten()
             .map(|entry| entry.layout.key())
@@ -115,7 +115,7 @@ impl Evening {
 #[case::each_workspace_remembers("")]
 #[case::one_layout_for_every_workspace("per-workspace-layouts: false\n")]
 fn a_choice_on_another_monitor_leaves_the_users_layout_in_the_file(#[case] memory: &str) {
-    let config = format!("{INDEPENDENT}{memory}tessera-output-layouts:\n  A: wide\n");
+    let config = format!("{INDEPENDENT}{memory}tessera-output-layouts:\n  port-a: wide\n");
     let mut evening = Evening::new(&config, "{ output-layouts: { A: column } }");
     assert_eq!(evening.shown("A"), LayoutId::Wide);
 
@@ -123,13 +123,13 @@ fn a_choice_on_another_monitor_leaves_the_users_layout_in_the_file(#[case] memor
     assert_eq!(evening.shown("A"), LayoutId::Column);
     evening.pick("B", LayoutId::Row);
     assert_eq!(evening.shown("A"), LayoutId::Column);
-    assert_eq!(evening.in_file(0, "A"), BTreeSet::from(["wide"]));
-    assert_eq!(evening.in_file(0, "B"), BTreeSet::from(["row"]));
+    assert_eq!(evening.in_file(0, "port-a"), BTreeSet::from(["wide"]));
+    assert_eq!(evening.in_file(0, "port-b"), BTreeSet::from(["row"]));
 
     evening.at(23);
     assert_eq!(evening.shown("A"), LayoutId::Wide);
     assert_eq!(evening.shown("B"), LayoutId::Row);
-    assert_eq!(evening.in_file(0, "A"), BTreeSet::from(["wide"]));
+    assert_eq!(evening.in_file(0, "port-a"), BTreeSet::from(["wide"]));
 
     evening.restart();
     assert_eq!(evening.shown("A"), LayoutId::Wide);
@@ -138,7 +138,7 @@ fn a_choice_on_another_monitor_leaves_the_users_layout_in_the_file(#[case] memor
 
 #[test]
 fn a_choice_on_the_monitor_of_the_profile_wins_and_stays() {
-    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  A: wide\n");
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  port-a: wide\n");
     let mut evening = Evening::new(&config, "{ output-layouts: { A: column } }");
     evening.at(19);
 
@@ -146,12 +146,12 @@ fn a_choice_on_the_monitor_of_the_profile_wins_and_stays() {
     assert_eq!(evening.shown("A"), LayoutId::Row);
     evening.at(23);
     assert_eq!(evening.shown("A"), LayoutId::Row);
-    assert_eq!(evening.in_file(0, "A"), BTreeSet::from(["row"]));
+    assert_eq!(evening.in_file(0, "port-a"), BTreeSet::from(["row"]));
 }
 
 #[test]
 fn the_main_pane_of_a_profiles_layout_ends_with_the_profile() {
-    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  A: wide\n");
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  port-a: wide\n");
     let mut evening = Evening::new(&config, "{ output-layouts: { A: column } }");
     evening.at(19);
 
@@ -163,7 +163,7 @@ fn the_main_pane_of_a_profiles_layout_ends_with_the_profile() {
             command: Box::new(Command::SetMainPaneRatio(0.7)),
         }))
         .unwrap();
-    assert_eq!(evening.in_file(0, "A"), BTreeSet::from(["wide"]));
+    assert_eq!(evening.in_file(0, "port-a"), BTreeSet::from(["wide"]));
     evening.at(23);
     let entry = evening.f.session.state().effective(Some(output));
     assert_eq!(entry.layout(), LayoutId::Wide);
@@ -172,7 +172,7 @@ fn the_main_pane_of_a_profiles_layout_ends_with_the_profile() {
 
 #[test]
 fn every_workspace_shows_the_layout_of_the_profile_and_gets_its_own_back() {
-    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  A: wide\n");
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  port-a: wide\n");
     let mut evening = Evening::new(&config, "{ output-layouts: { A: column } }");
     evening.go_to(1);
     evening.pick("A", LayoutId::Row);
@@ -185,8 +185,8 @@ fn every_workspace_shows_the_layout_of_the_profile_and_gets_its_own_back() {
         assert_eq!(evening.shown("A"), LayoutId::Column, "{workspace}");
     }
     evening.pick("B", LayoutId::Row);
-    assert!(!evening.in_file(0, "A").contains("column"));
-    assert!(!evening.in_file(1, "A").contains("column"));
+    assert!(!evening.in_file(0, "port-a").contains("column"));
+    assert!(!evening.in_file(1, "port-a").contains("column"));
 
     evening.at(23);
     assert_eq!(evening.shown("A"), LayoutId::Wide);
@@ -203,7 +203,7 @@ fn the_first_layout_of_a_profiles_cycle_is_not_remembered(#[case] memory: &str) 
     assert_eq!(evening.shown("A"), LayoutId::Wide);
 
     evening.pick("B", LayoutId::Row);
-    assert!(!evening.in_file(0, "A").contains("wide"));
+    assert!(!evening.in_file(0, "port-a").contains("wide"));
     evening.at(23);
     assert_eq!(evening.shown("A"), LayoutId::Tall);
     evening.restart();
@@ -239,7 +239,7 @@ fn a_set_of_monitors_keeps_the_space_of_the_user() {
 #[case::the_profile_ends_before_a_save_works(false)]
 fn a_choice_whose_save_failed_outlives_a_profile(#[case] save_works_under_the_profile: bool) {
     let config = format!(
-        "{INDEPENDENT}per-workspace-layouts: false\nwindow-margins: true\nwindow-margin-size: 5\ntessera-output-layouts:\n  A: tall\n"
+        "{INDEPENDENT}per-workspace-layouts: false\nwindow-margins: true\nwindow-margin-size: 5\ntessera-output-layouts:\n  port-a: tall\n"
     );
     let set = "{ window-margin-size: 20, output-layouts: { A: column } }";
     let mut evening = Evening::new(&config, set);
@@ -256,7 +256,7 @@ fn a_choice_whose_save_failed_outlives_a_profile(#[case] save_works_under_the_pr
         evening.wait(Duration::from_secs(60));
         let (saved, _) = tessera_config::load_config(&path).unwrap();
         assert_eq!(saved.window_margin_size, 10);
-        assert_eq!(saved.output_layouts().get("A"), Some(&LayoutId::Wide));
+        assert_eq!(saved.output_layouts().get("port-a"), Some(&LayoutId::Wide));
     };
 
     evening.at(19);
