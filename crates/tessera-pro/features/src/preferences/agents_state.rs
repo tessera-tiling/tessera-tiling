@@ -46,7 +46,7 @@ pub struct AgentsPageState {
     refused: bool,
     undone: bool,
     /// The connection snippet format the page shows.
-    connect_format: agents::ConnectFormat,
+    sheet: agents::connect::Sheet,
     /// Whether an integration change runs, so the buttons of its group are off.
     running: bool,
     /// How the last integration change ended.
@@ -87,7 +87,7 @@ impl AgentsPageState {
             removed: Default::default(),
             refused: false,
             undone: false,
-            connect_format: agents::ConnectFormat::default(),
+            sheet: agents::connect::Sheet::default(),
             running: false,
             outcome: None,
             refusals: BTreeMap::new(),
@@ -133,6 +133,15 @@ impl AgentsPageState {
 
     fn rebuild(&mut self) -> Result<(), RowsError> {
         let localizer = self.model.localizer();
+        if self.sheet.tree.is_some() {
+            if self.model.general.mcp_listener == tessera_ui::preferences::McpListenerState::Running
+            {
+                self.sheet.show(&self.model);
+            } else {
+                self.sheet.tree = None;
+                self.sheet.focus = None;
+            }
+        }
         let page = agents::neutral_page(&self.model, &localizer);
         let node = agents::page(
             &self.parent,
@@ -140,7 +149,6 @@ impl AgentsPageState {
             &self.model,
             &self.integration(),
             &self.folds,
-            self.connect_format,
             (self.refused, self.undone),
         )?;
         let mut node = shell::headed(node, agents::SECTION, &self.model, None);
@@ -161,6 +169,10 @@ impl AgentsPageState {
         self.rebuild()
     }
 
+    fn close_sheet(&mut self) -> Vec<PageEffect> {
+        self.sheet.close(&self.parent);
+        vec![PageEffect::Realize, PageEffect::CloseDialog]
+    }
     fn dispatch(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         if self.tree.get(node).is_some()
             && matches!(input, Edit::Press | Edit::Toggle(_))
@@ -173,17 +185,6 @@ impl AgentsPageState {
         }
         if let Some(effects) = self.integration_input(node) {
             return Some(effects);
-        }
-        if *node == agents::command_line_id(&self.parent).child("copy") {
-            return Some(self.copy());
-        }
-
-        if let Some(format) = node.key("format") {
-            self.connect_format = match format {
-                "json" => agents::ConnectFormat::Json,
-                _ => agents::ConnectFormat::Cli,
-            };
-            return Some(Vec::new());
         }
         if *node == agents::undo_id(&self.parent) {
             return Some(self.send(PreferencesChange::UndoLastAgentAction, None, Some(node)));
@@ -206,7 +207,7 @@ impl AgentsPageState {
     /// the clipboard and says that it is there.
     fn copy(&self) -> Vec<PageEffect> {
         vec![PageEffect::Settings(SettingsRequest::Copy(CopyRequest {
-            text: agents::connection(&self.model, self.connect_format),
+            text: self.sheet.text.clone(),
             confirmation: COPIED_MESSAGE,
         }))]
     }
@@ -402,6 +403,27 @@ impl PreferencesPage for AgentsPageState {
     }
 
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        self.sheet.focus = None;
+        if let Some(tree) = &self.sheet.tree {
+            tree.get(node)?;
+            match node.name() {
+                Some("close" | "done") => return Some(self.close_sheet()),
+                Some("copy") => return Some(self.copy()),
+                Some("client" | "format") => {
+                    self.sheet.choose(node);
+                    self.sheet.show(&self.model);
+                    return Some(vec![PageEffect::Realize]);
+                }
+                _ => return None,
+            }
+        }
+        if *node == agents::connect::button(&self.parent)
+            && self.tree.get(node).is_some()
+            && input == Edit::Press
+        {
+            self.sheet.show(&self.model);
+            return Some(vec![PageEffect::Realize]);
+        }
         let asked = self.dispatch(node, input)?;
         Some(match self.settled(node) {
             Ok(()) => {
@@ -435,7 +457,16 @@ impl PreferencesPage for AgentsPageState {
         }
     }
 
+    fn dialog(&self) -> Option<&Tree> {
+        self.sheet.tree.as_ref()
+    }
+    fn focus_return(&self) -> Option<NodeId> {
+        self.sheet.focus.clone()
+    }
     fn handle_escape(&mut self) -> Vec<PageEffect> {
+        if self.sheet.tree.is_some() {
+            return self.close_sheet();
+        }
         while let Some(node) = self.drafts.latest() {
             match self.escape(&node) {
                 Ok(Some(node)) => {

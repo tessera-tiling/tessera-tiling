@@ -255,51 +255,57 @@ fn turning_off_a_stored_on_without_pro_is_saved() {
 }
 
 #[test]
-fn the_copy_button_copies_the_command_in_the_format_shown() {
+fn connection_sheet() {
     let mut model = model("en", McpMode::Control, &[]);
     let pane = AgentsPaneModel {
-        program: "/Applications/Tessera.app/Contents/MacOS/tessera".to_owned(),
+        program: "/My Apps/tessera".into(),
     };
     set_page_state(&mut model, SECTION, &pane);
     let mut state = state_of(model);
-    let copy = agents::command_line_id(&content()).child("copy");
-    let shown = |state: &AgentsPageState| {
-        let command = agents::command_line_id(&content()).child("command");
-        state.tree().get(&command).map(|node| node.state.clone())
-    };
-    let copied = |effects: Vec<PageEffect>| {
-        effects.into_iter().find_map(|effect| match effect {
-            PageEffect::Settings(SettingsRequest::Copy(request)) => Some(request.text),
-            _ => None,
-        })
-    };
-    let cli = "/Applications/Tessera.app/Contents/MacOS/tessera mcp";
-    assert_eq!(shown(&state), Some(NodeState::Text(cli.to_owned())));
+    let button = agents::page_id(&content())
+        .keyed("group", "ui-mcp-permission-title")
+        .child("card")
+        .keyed("row", "connect")
+        .child("connect");
+    state.handle_event(&button, Edit::Press).unwrap();
     assert_eq!(
-        copied(
-            state
-                .handle_event(&copy, Edit::Press)
-                .expect("a bound control")
-        ),
-        Some(cli.to_owned())
+        state.focus_return().unwrap().key("client"),
+        Some("claude-code")
     );
-    let json = state
-        .tree()
-        .nodes()
-        .find(|node| node.id.key("format") == Some("json"))
-        .map(|node| node.id.clone())
-        .expect("the JSON format is offered");
-    state
-        .handle_event(&json, Edit::Press)
-        .expect("a bound control");
-    let json = copied(
-        state
-            .handle_event(&copy, Edit::Press)
-            .expect("a bound control"),
-    )
-    .expect("the copy is asked for");
-    assert_eq!(shown(&state), Some(NodeState::Text(json.clone())));
-    assert_eq!(server_of(&json), (pane.program, vec!["mcp".to_owned()]));
+    for key in ["claude-code", "codex", "claude-desktop", "other"] {
+        let id = state
+            .dialog()
+            .unwrap()
+            .nodes()
+            .find(|n| n.id.key("client") == Some(key))
+            .unwrap()
+            .id
+            .clone();
+        state.handle_event(&id, Edit::Press).unwrap();
+        let tree = state.dialog().unwrap();
+        assert!(!tree.nodes().any(|n| n.id.name() == Some("wait")));
+        assert_eq!(
+            tree.nodes().any(|n| n.id.name() == Some("check")),
+            matches!(key, "claude-code" | "codex")
+        );
+        let copy = tree
+            .nodes()
+            .find(|n| n.id.name() == Some("copy"))
+            .unwrap()
+            .id
+            .clone();
+        let command = tree
+            .nodes()
+            .find(|n| n.id.name() == Some("command"))
+            .unwrap();
+        assert!(command.selectable);
+        let shown = command.state.clone();
+        let effects = state.handle_event(&copy, Edit::Press).unwrap();
+        assert!(effects.iter().any(|e|matches!(e,PageEffect::Settings(SettingsRequest::Copy(request)) if shown==NodeState::Text(request.text.clone()))));
+    }
+    state.handle_escape();
+    assert!(state.dialog().is_none());
+    assert_eq!(state.focus_return(), Some(button));
 }
 
 /// The program and the arguments an agent application reads from the copied JSON.

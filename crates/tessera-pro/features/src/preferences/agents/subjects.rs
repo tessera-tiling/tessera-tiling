@@ -17,10 +17,10 @@ pub(crate) fn actions() -> Vec<Action<'static>> {
         .collect()
 }
 
-fn label(key: &'static str) -> TextRef {
+pub(super) fn label(key: &'static str) -> TextRef {
     TextRef::new(tessera_i18n::Message::from_bundle(key))
 }
-fn copy(row: &NodeId, title: TextRef, detail: TextRef, button: bool) -> TreeNode {
+pub(super) fn copy(row: &NodeId, title: TextRef, detail: TextRef, button: bool) -> TreeNode {
     let id = row.child("copy");
     TreeNode::new(id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {

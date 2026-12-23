@@ -18,6 +18,7 @@ use crate::access::{Access, ProFeature};
 use crate::i18n::ids as pro_ids;
 use tessera_i18n::Localizer;
 use tessera_i18n::ids;
+pub(crate) mod connect;
 pub(crate) mod subjects;
 use tessera_ui::extension::page_state;
 use tessera_ui::preferences::edit::ControlId;
@@ -31,11 +32,11 @@ use tessera_ui::preferences::{
     GeneralPaneModel, McpListenerState, McpToolRow, McpToolSelection, PreferencesModel,
 };
 use tessera_ui::toolkit::component::{
-    HeadingLevel, Level, Live, Look, NodeKind, NodeState, Role, Symbol, TextRef, TreeNode,
+    HeadingLevel, Level, Live, Look, NodeKind, NodeState, Role, TextRef, TreeNode,
 };
 use tessera_ui::toolkit::fold::FoldState;
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Span, Weight};
+use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Weight};
 use tessera_ui::toolkit::names::{Measure, Spacing, Text};
 use tessera_ui::view_model::{
     ControlGroup, ControlKind, IntegrationStrip, McpSectionState, PreferencesPage,
@@ -75,9 +76,6 @@ fn offered(model: &PreferencesModel) -> bool {
     super::access(model).access(ProFeature::Mcp) != Access::Unsupported
         && model.general.control_offered(ControlId::McpEnabled.id())
 }
-
-/// The control id of the command that connects an agent.
-const COMMAND: &str = "application.mcp-command";
 
 /// The neutral page of the section in `localizer`: its header and the controls of
 /// [`controls`]. A control the session cannot back (`GeneralPaneModel::unavailable`) is left
@@ -140,84 +138,23 @@ fn controls(model: &PreferencesModel, localizer: &Localizer) -> Vec<SectionContr
         switch.disabled_reason =
             (!switch_value).then(|| TextRef::new(ids::UI_FEATURE_GATE_REQUIRES_PRO));
     }
-    // The command is what the agent is configured with; the page declares its copy
-    // button (`ui-button-mcp-copy`, see `copy_beside_command`) beside it, as the About
-    // page declares its own.
-    let connect = if on && !locked {
-        vec![SectionControlDescriptor::catalog(
-            localizer,
-            COMMAND,
-            ControlKind::TextEntry,
-            false,
-            (
-                pro_ids::UI_LABEL_MCP_COMMAND,
-                pro_ids::UI_TOOLTIP_MCP_COMMAND,
-            ),
-            connection(model, ConnectFormat::Cli),
-        )]
-    } else {
-        vec![]
-    };
-
     let mut controls = if locked || general.mcp_listener == McpListenerState::Failed {
         vec![status]
     } else {
         vec![]
     };
+    let group = group(pro_ids::UI_MCP_PERMISSION_TITLE);
     controls.extend(
-        [
-            (group(pro_ids::UI_MCP_PERMISSION_TITLE), permission),
-            (group(pro_ids::UI_MCP_CONNECT_TITLE), connect),
-        ]
-        .into_iter()
-        .flat_map(|(group, rows)| {
-            rows.into_iter()
-                .map(move |control| control.in_group(&group))
-        }),
+        permission
+            .into_iter()
+            .map(|control| control.in_group(&group)),
     );
     controls
 }
 
-/// The catalog id of the group that holds the command that connects an agent.
-const CONNECT: tessera_i18n::Message = pro_ids::UI_MCP_CONNECT_TITLE;
-
-/// The catalog id of the title of the command.
-const LABEL: tessera_i18n::Message = pro_ids::UI_LABEL_MCP_COMMAND;
-
 /// The id of the page under `content`; every node of the page hangs from it.
 pub fn page_id(content: &NodeId) -> NodeId {
     content.keyed("page", SECTION.id())
-}
-
-/// The id of the row of the command under `content` that connects an agent.
-fn command_row(page: &NodeId) -> NodeId {
-    page.keyed("group", CONNECT.as_str())
-        .child("card")
-        .keyed("row", COMMAND)
-}
-
-/// The id of the line that holds the command and its copy button under `content`.
-pub fn command_line_id(content: &NodeId) -> NodeId {
-    command_row(&page_id(content)).child("line")
-}
-
-/// The connection snippet format selected in the Connect card.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum ConnectFormat {
-    /// The CLI command (`tessera mcp`).
-    #[default]
-    Cli,
-    /// The `mcpServers` JSON configuration snippet.
-    Json,
-}
-
-/// What the page shows and copies to connect an agent, in `format`.
-pub(super) fn connection(model: &PreferencesModel, format: ConnectFormat) -> String {
-    let pane: AgentsPaneModel = page_state(model, SECTION);
-    match format {
-        ConnectFormat::Cli => pane.cli(),
-        ConnectFormat::Json => pane.json(),
-    }
 }
 
 /// The id of the button that undoes the last agent action, under `content`.
@@ -285,7 +222,7 @@ pub(super) fn page(
     model: &PreferencesModel,
     integration: &IntegrationStrip,
     folds: &FoldState,
-    format: ConnectFormat,
+
     flags: (bool, bool),
 ) -> Result<TreeNode, RowsError> {
     let id = page_id(content);
@@ -324,9 +261,12 @@ pub(super) fn page(
                 )),
             );
         }
+        if model.general.mcp_listener == McpListenerState::Running {
+            connect::append(&id, &mut nodes);
+        }
         nodes.extend(subjects::rows(&id, model, folds, flags.0));
     }
-    copy_beside_command(&id, &mut nodes, model, format);
+
     let group = integration::group(&id, integration);
     let activity =
         (flags.1 || model.general.mcp_undo_count > 0).then(|| activity_card(content, flags.1));
@@ -391,91 +331,6 @@ fn strip_of_listener(page: &NodeId, nodes: &mut [TreeNode], state: &McpSectionSt
         strip.role = Role::Status;
     }
     *note = strip;
-}
-
-/// The command and its copy button on one line (`.codeline`), under the title and the line of
-/// the row of the command: the command is a read-only text the reader may select, in
-/// fixed-width type, and the button copies what the text holds. The line wraps, so the button
-/// drops under a command too long for the window.
-fn copy_beside_command(
-    page: &NodeId,
-    nodes: &mut [TreeNode],
-    model: &PreferencesModel,
-    format: ConnectFormat,
-) {
-    let Some(row) = find_mut(nodes, &command_row(page)) else {
-        return;
-    };
-    row.anchor = Some("agents.connect".into());
-    let Some(entry) = row.children.pop() else {
-        return;
-    };
-    // `.row.stack`: the title and its line (`.copy`, 2 points apart), then the command one
-    // stacked gap under them.
-    row.layout.axis = Axis::Vertical;
-    row.layout.align = Align::Stretch;
-    row.layout.title_gap = Some(Spacing::Help);
-    row.layout.gap = Some(Spacing::Tight);
-    let format_id = row.id.child("format");
-    // The name of the segments is for a screen reader only (`.segc[aria-label]`).
-    let selector = TreeNode::new(format_id.clone(), NodeKind::Group)
-        .with_look(Look::Segmented)
-        .with_accessible_name(TextRef::new(pro_ids::UI_MCP_CONNECT_FORMAT_LABEL))
-        .with_layout(LayoutSpec {
-            axis: Axis::Horizontal,
-            align: Align::Center,
-            gap: Some(Spacing::Tight),
-            lead: Some(Spacing::Stacked),
-            wrap: true,
-            compact: Compact::Wrap,
-            span: Span::Full,
-            ..LayoutSpec::of(NodeKind::Group)
-        })
-        .with_child(
-            TreeNode::new(format_id.keyed("format", "cli"), NodeKind::Chip)
-                .with_text(TextRef::new(pro_ids::UI_MCP_CONNECT_FORMAT_CLI))
-                .with_state(NodeState::Checked(format == ConnectFormat::Cli)),
-        )
-        .with_child(
-            TreeNode::new(format_id.keyed("format", "json"), NodeKind::Chip)
-                .with_text(TextRef::new(pro_ids::UI_MCP_CONNECT_FORMAT_JSON))
-                .with_state(NodeState::Checked(format == ConnectFormat::Json)),
-        );
-    let line = row.id.child("line");
-    let command = TreeNode::new(line.child("command"), NodeKind::Info)
-        .with_text(TextRef::new(LABEL))
-        .with_state(NodeState::Text(connection(model, format)))
-        .with_layout(LayoutSpec {
-            size: SizeRule::AtLeast(Measure::AgentCommandMinWidth),
-            text: Some(Text::Mono),
-            wrap: true,
-            ..LayoutSpec::of(NodeKind::Info)
-        })
-        .with_look(Look::Command)
-        .with_selectable(true)
-        .with_described_by(entry.described_by);
-    let command = match entry.anchor {
-        Some(anchor) => command.with_anchor(anchor),
-        None => command,
-    };
-    let copy = TreeNode::new(line.child("copy"), NodeKind::Button)
-        .with_text(TextRef::new(pro_ids::UI_BUTTON_MCP_COPY))
-        .with_symbol(Symbol::Copy);
-    row.children.push(selector);
-    row.children.push(
-        TreeNode::new(line, NodeKind::Group)
-            .with_layout(LayoutSpec {
-                axis: Axis::Horizontal,
-                align: Align::Center,
-                gap: Some(Spacing::Related),
-                lead: Some(Spacing::Related),
-                wrap: true,
-                compact: Compact::Wrap,
-                ..LayoutSpec::of(NodeKind::Group)
-            })
-            .with_child(command)
-            .with_child(copy),
-    );
 }
 
 /// The catalog id that describes the grant `name` of the Pro server (a tool, or a resource by
