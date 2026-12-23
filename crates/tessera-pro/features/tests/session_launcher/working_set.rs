@@ -325,7 +325,7 @@ fn scenario() -> Result<(), String> {
     {
         let class = app
             .backend()
-            .window_metadata(focus, None)
+            .window_metadata(focus)
             .expect("the focused window reads")
             .expect("the focused window is open")
             .class;
