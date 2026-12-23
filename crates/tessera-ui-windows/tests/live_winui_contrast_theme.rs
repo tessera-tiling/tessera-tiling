@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! An open Preferences window takes the colours of a contrast theme that the person turns on, and
+//! gives them back when it is turned off. The theme changes the whole desktop, so this needs a
+//! Windows desktop session of its own; run with `--ignored` on `vm-win`.
+#![cfg(windows)]
+
+mod common;
+
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::Duration;
+
+use common::uia::{bring_to_foreground, largest_live_named, process_window, wait_until, with_uia};
+use tessera_i18n::Localizer;
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
+use tessera_ui::preferences::{OpenWindows, PreferencesModel};
+use tessera_ui::{ActionBus, PreferencesHost};
+use tessera_ui_platform_windows::contrast_theme;
+use tessera_ui_windows::{Win32RuntimeAdapter, platform};
+use windows::Win32::Foundation::HWND;
+use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW, HIGHCONTRASTW_FLAGS};
+use windows::Win32::UI::WindowsAndMessaging::{
+    SPI_GETHIGHCONTRAST, SPI_SETHIGHCONTRAST, SPIF_SENDCHANGE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SystemParametersInfoW,
+};
+
+/// Windows draws the whole desktop again for a contrast theme.
+const APPEAR: Duration = Duration::from_secs(60);
+
+/// Turns the contrast theme on or off, as the shortcut of Windows does.
+fn set_contrast(on: bool) {
+    let mut setting = HIGHCONTRASTW {
+        cbSize: size_of::<HIGHCONTRASTW>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: both calls get a live `HIGHCONTRASTW` with its size set; the name of the scheme that
+    // the first one gives stays valid for the second.
+    unsafe {
+        SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            setting.cbSize,
+            Some((&raw mut setting).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+        .expect("the contrast setting can be read");
+        let flags = setting.dwFlags.0 & !HCF_HIGHCONTRASTON.0;
+        setting.dwFlags = HIGHCONTRASTW_FLAGS(flags | if on { HCF_HIGHCONTRASTON.0 } else { 0 });
+        SystemParametersInfoW(
+            SPI_SETHIGHCONTRAST,
+            setting.cbSize,
+            Some((&raw mut setting).cast()),
+            SPIF_SENDCHANGE,
+        )
+        .expect("the contrast setting can be written");
+    }
+}
+
+/// Turns the contrast theme off also when the test fails.
+struct ContrastOff;
+
+impl Drop for ContrastOff {
+    fn drop(&mut self) {
+        if contrast_theme().is_some() {
+            set_contrast(false);
+        }
+    }
+}
+
+/// How often each colour stands in the title of the page, as the screen shows it.
+fn title_colors(window: HWND, title: &str) -> Option<HashMap<u32, usize>> {
+    let area = with_uia(window, |automation, root| {
+        // SAFETY: plain query over the live UI Automation tree.
+        unsafe { largest_live_named(automation, root, title)?.CurrentBoundingRectangle() }
+    })?;
+    let mut colors = HashMap::new();
+    // SAFETY: reads pixels of the screen; the device context is released below.
+    unsafe {
+        let screen = GetDC(None);
+        for y in area.top..area.bottom {
+            for x in area.left..area.right.min(area.left + 200) {
+                *colors.entry(GetPixel(screen, x, y).0).or_default() += 1;
+            }
+        }
+        ReleaseDC(None, screen);
+    }
+    Some(colors)
+}
+
+fn ground(colors: &HashMap<u32, usize>) -> Option<u32> {
+    colors
+        .iter()
+        .max_by_key(|(_, count)| **count)
+        .map(|(color, _)| *color)
+}
+
+#[test]
+#[ignore = "live: changes the colours of the whole Windows desktop"]
+fn an_open_window_follows_a_contrast_theme_on_and_off() {
+    assert!(contrast_theme().is_none(), "the session starts without one");
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot = model.clone();
+    let adapter = Win32RuntimeAdapter::new();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Application));
+    let window = wait_until(APPEAR, process_window).expect("the preferences window appears");
+    bring_to_foreground(window);
+    let title = SectionId::Application.title(&localizer);
+    let before = wait_until(APPEAR, || {
+        title_colors(window, &title).filter(|colors| colors.len() > 2)
+    })
+    .expect("the page shows its title");
+
+    let _off = ContrastOff;
+    set_contrast(true);
+    let theme = wait_until(APPEAR, contrast_theme).expect("Windows turns the contrast theme on");
+    let mut seen = None;
+    let followed = wait_until(APPEAR, || {
+        let colors = title_colors(window, &title)?;
+        let done = ground(&colors) == Some(theme.window) && colors.contains_key(&theme.window_text);
+        seen = Some(colors);
+        done.then_some(())
+    });
+    assert!(
+        followed.is_some(),
+        "the title has the text colour on the window colour of {theme:x?}: {seen:x?}"
+    );
+
+    set_contrast(false);
+    wait_until(APPEAR, || contrast_theme().is_none().then_some(())).expect("Windows turns it off");
+    let mut seen = None;
+    let back = wait_until(APPEAR, || {
+        let colors = title_colors(window, &title)?;
+        let done = ground(&colors) == ground(&before);
+        seen = Some(colors);
+        done.then_some(())
+    });
+    assert!(
+        back.is_some(),
+        "the title has the colours of before: {before:x?}, now {seen:x?}"
+    );
+}
