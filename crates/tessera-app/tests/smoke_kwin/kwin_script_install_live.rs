@@ -147,6 +147,21 @@ fn kwin_script_install_live() {
         provider.apply(flow.confirm().unwrap()).unwrap()
     };
     let dir = tempfile::tempdir().unwrap();
+    // The 320x240 clients otherwise float below the default 500px threshold.
+    // Reserve both columns for them even when Preferences or other clients are open.
+    let config_dir = dir.path().join("config/tessera");
+    std::fs::create_dir_all(&config_dir).unwrap();
+    std::fs::write(
+        config_dir.join("tessera.yml"),
+        r#"float-small-windows: false
+layouts: [tall]
+floating-is-blacklist: false
+floating:
+  - id: "*"
+    window-titles: ["^install-[ab]$"]
+"#,
+    )
+    .unwrap();
     let mut daemon = Controller(
         tessera(
             env!("CARGO_BIN_EXE_tessera"),
