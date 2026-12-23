@@ -151,32 +151,6 @@ impl App {
         }
     }
 
-    /// Like [`App::load`] for the preferences window: a backend whose installable
-    /// component (the GNOME Shell extension) is missing opens as an unreachable session, with
-    /// no operation and no tiling, instead of refusing, so the reader can install it. The
-    /// daemon keeps [`App::load`]'s refusal.
-    pub fn load_for_preferences(
-        config_path: PathBuf,
-        locale: &str,
-        overrides: &ConfigOverrides,
-        env: StartupEnv,
-    ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
-        let trace = env.operation_trace.clone();
-        let (mut session, diagnostics) = Self::load_with_overrides_and_clock(
-            StartupConfigSource::Path {
-                path: config_path,
-                overrides,
-            },
-            locale,
-            &crate::platform::backend_registry()?,
-            Box::new(SystemClock),
-            true,
-            env,
-        )?;
-        session.start_operation_trace(trace);
-        Ok((session, diagnostics))
-    }
-
     pub(super) fn load_from_startup_config(
         startup: super::StartupConfig,
         locale: &str,
@@ -197,7 +171,7 @@ impl App {
         Ok((session, diagnostics))
     }
 
-    /// Like [`App::load_for_preferences`] with an explicit backend registry, for tests.
+    /// Loads a preferences session with an explicit backend registry for tests.
     pub fn load_for_preferences_with_registry(
         config_path: PathBuf,
         locale: &str,
