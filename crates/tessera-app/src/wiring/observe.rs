@@ -363,6 +363,16 @@ impl App {
             self.adopt_topology_profile(&new_topology_key);
             if let Some(profile) = self.topology_profiles.get(&new_topology_key) {
                 let scope = self.monitor_scope(profile);
+                // Updating policy creates live slots. Start from the global layout
+                // before that happens. A saved workspace layout still wins below.
+                let active = Some(self.state.workspace);
+                if changed_memory
+                    && per_workspace
+                    && self.state.stored_layout(active, None).is_none()
+                {
+                    self.state
+                        .store_layout(active, None, self.state.effective(None));
+                }
                 self.state.update_policy(|policy| policy.scope = scope);
             }
         }
@@ -408,7 +418,6 @@ impl App {
                 &new_topology_key,
                 active_profile,
             );
-            let visible = self.state.effective(None);
             if let Some(profile) = &mut restored {
                 let changed_memory = self.state.policy.layout_memory != profile.layout_memory;
                 let per_workspace =
@@ -419,6 +428,16 @@ impl App {
                         .edit_prefs(|prefs| prefs.per_workspace_layouts = per_workspace)?;
                 }
                 let scope = self.monitor_scope(profile);
+                // Updating policy creates live slots. Start from the global layout
+                // before that happens. A saved workspace layout still wins below.
+                let active = Some(self.state.workspace);
+                if changed_memory
+                    && per_workspace
+                    && self.state.stored_layout(active, None).is_none()
+                {
+                    self.state
+                        .store_layout(active, None, self.state.effective(None));
+                }
                 self.state.update_policy(|policy| {
                     policy.layout_memory = profile.layout_memory;
                     policy.scope = scope;
@@ -460,14 +479,7 @@ impl App {
                     if entry.is_none() && slot != active {
                         continue;
                     }
-                    let mut options = if let Some(entry) = entry {
-                        entry.user().options
-                    } else {
-                        // Changing memory can leave this workspace without a saved layout.
-                        self.state
-                            .store_layout(workspace, slot.output, visible.clone());
-                        visible.user().options
-                    };
+                    let mut options = entry.map(|entry| entry.user().options).unwrap_or_default();
                     options.main_pane_ratio = tessera_core::commands::clamp_main_ratio(ratio);
                     self.apply(Command::RestoreSlotOptions {
                         workspace,
