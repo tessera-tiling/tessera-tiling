@@ -1,9 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/tessera-*"]
+members = ["crates/tessera-*", "crates/tessera-pro/tessera-*"]
 default-members = ["crates/tessera-app"]
-# `pro/` is the closed Pro workspace; the public workspace never names it.
-exclude = ["pro"]
 # Select Tessera crates by name so Cargo skips local tool state under crates/.
 
 [workspace.lints.clippy]
@@ -33,6 +31,12 @@ rust-version = "1.100"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
+tessera-pro = { version = "0.1.0-alpha.4", path = "crates/tessera-pro" }
+tessera-license = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/tessera-license" }
+tessera-mcp = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/tessera-mcp" }
+tessera-protocol = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/tessera-protocol" }
+tessera-worker = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/tessera-worker", default-features = false }
+rmcp = { version = "=3.12.1", default-features = false }
 # Third-party crates that two or more workspace crates use, at the version
 # Cargo.lock holds. A crate inherits one with `name.workspace = true` (or
 # `{ workspace = true, features = [...] }`) and adds its own features there.
@@ -114,7 +118,7 @@ tessera-ui = { version = "0.1.0-alpha.4", path = "crates/tessera-ui" }
 tessera-ui-platform-freedesktop = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-platform-freedesktop" }
 tessera-backend-test-support = { version = "0.1.0-alpha.4", path = "crates/tessera-backend-test-support" }
 tessera-ui-test-support = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-test-support" }
-tessera-app = { version = "0.1.0-alpha.4", path = "crates/tessera-app" }
+tessera-app = { version = "0.1.0-alpha.4", path = "crates/tessera-app", default-features = false }
 tessera-app-build-support = { version = "0.1.0-alpha.4", path = "crates/tessera-app-build-support" }
 tessera-app-test-support = { version = "0.1.0-alpha.4", path = "crates/tessera-app-test-support" }
 tessera-ui-adwaita = { version = "0.1.0-alpha.4", path = "crates/tessera-ui-adwaita" }

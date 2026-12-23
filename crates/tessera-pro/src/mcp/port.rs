@@ -1,0 +1,183 @@
+//! The MCP listener of one session on a Unix socket, behind the core's listener port.
+
+use std::cell::RefCell;
+use std::time::Instant;
+
+use super::listener::{McpFollower, McpHost, McpHostError, stop_on_loss, tick_jobs};
+use crate::access::{Access, ProFeature};
+use tessera_app::control::PendingOps;
+use tessera_app::platform::LoopWaker;
+use tessera_app::runtime::wakeup::WakeUnavailable;
+use tessera_app::wiring::App;
+use tessera_app::{McpListenerPort, PageHost};
+use tessera_control::{SessionFacts, StateView};
+use tessera_i18n::Localizer;
+use tessera_mcp::port::SessionChangeTopic;
+use tessera_ui::hud::HudNotice;
+
+/// Cached per-app rule summary `(enabled, [(pattern, rule_ids)])` to avoid redundant broadcasts.
+type CachedRulesSummary = (bool, Vec<(String, Vec<String>)>);
+
+/// The listener the configuration asks for, and what it is observed to do.
+pub(super) struct McpPort {
+    /// What the listener needs to wake the loop; without one it cannot start
+    /// and the wake channel's error is what gets reported.
+    waker: Result<LoopWaker, WakeUnavailable>,
+    follower: McpFollower,
+    /// The session's access to MCP on the previous tick.
+    last_access: Option<Access>,
+    last_state: Option<StateView>,
+    last_rules: Option<CachedRulesSummary>,
+    last_config: Option<Option<serde_json::Value>>,
+}
+
+impl McpPort {
+    pub(super) fn new(waker: Result<LoopWaker, WakeUnavailable>) -> Self {
+        Self {
+            waker,
+            follower: McpFollower::default(),
+            last_access: None,
+            last_state: None,
+            last_rules: None,
+            last_config: None,
+        }
+    }
+}
+
+impl McpListenerPort for McpPort {
+    /// Starts, stops or re-policies the listener when the configuration
+    /// changed since the last tick (a reload, or the preferences), tells the
+    /// preferences what it observes and announces agents coming and going.
+    /// A missing waker (the wake channel failed) is a listener failure: the
+    /// session's backend already served it.
+    fn follow(
+        &mut self,
+        session: &RefCell<App>,
+        pending: &RefCell<PendingOps>,
+        localizer: &Localizer,
+        feedback: &mut Vec<HudNotice>,
+    ) {
+        let access: Access = session
+            .borrow()
+            .feature_gate(ProFeature::Mcp.feature())
+            .into();
+        if self.last_access == Some(Access::Available)
+            && access != Access::Available
+            && let session = session.borrow()
+            && let Err(error) = PageHost::require(&*session, ProFeature::Mcp.feature())
+            && let Some(host) = self.follower.take_host()
+        {
+            stop_on_loss(host, &mut pending.borrow_mut(), &session, &error);
+        }
+        self.last_access = Some(access);
+        if session.borrow_mut().take_mcp_retry_request() {
+            self.follower.retry();
+        }
+        let had_host = self.follower.host().is_some();
+        let waker = self.waker.clone();
+        let error = self
+            .follower
+            .follow(session.borrow().config(), access, localizer, |policy| {
+                let waker = require_waker(waker)?;
+                let runtime_dir = tessera_mcp::ipc::default_runtime_dir();
+                McpHost::start(runtime_dir.as_deref(), policy, waker)
+            });
+        let presentation_mode = session.borrow().state().presentation_mode;
+        if !presentation_mode {
+            feedback.extend(error.map(|error| error.render(localizer).into()));
+        }
+        if had_host && self.follower.host().is_none() {
+            pending.borrow_mut().fail_all(
+                &session.borrow(),
+                tessera_core::mcp::UnconfirmedReason::ConnectionClosed,
+            );
+        }
+        let failure = self.follower.failure().map(|error| error.render(localizer));
+        session
+            .borrow_mut()
+            .set_mcp_listener(self.follower.state(), failure);
+        if !presentation_mode && let Some(count) = self.follower.agent_notice(Instant::now()) {
+            feedback.push(HudNotice::new(
+                tessera_ui::HudMessage::McpAgentsChanged(count),
+                localizer,
+            ));
+        }
+    }
+
+    /// Runs the queued MCP jobs on the session, on this thread. A read
+    /// answers now; a mutation answers when a later reconcile confirms it.
+    fn run_jobs(&self, session: &RefCell<App>, pending: &RefCell<PendingOps>) {
+        if let Some(host) = self.follower.host() {
+            let mut pending = pending.borrow_mut();
+            let mut session = session.borrow_mut();
+            // The listener's own per-tick bound: what it refused as `busy`
+            // never reaches here, and a queue that refills while the session
+            // works is left for the next tick instead of holding this one.
+            let policy = host.policy();
+            let permits = |name: &str| policy.permits_name(name);
+            for job in tick_jobs(host.requests()) {
+                pending.submit(&mut session, &permits, job, Instant::now());
+            }
+        }
+    }
+
+    /// Publishes `SessionChangeTopic` notifications when session state,
+    /// rules, or config changed since the previous tick.
+    fn notify_changes(&mut self, session: &RefCell<App>) {
+        let Some(host) = self.follower.host() else {
+            self.last_state = None;
+            self.last_rules = None;
+            self.last_config = None;
+            return;
+        };
+        let session = session.borrow();
+        let state = StateView::new(session.state());
+        if let Some(prev) = &self.last_state
+            && *prev != state
+        {
+            host.notify_change(SessionChangeTopic::State);
+        }
+        self.last_state = Some(state);
+
+        let rules = (
+            session.floating_is_blacklist(),
+            session
+                .floating_rules()
+                .into_iter()
+                .map(|(id, titles)| (id.to_owned(), titles.to_vec()))
+                .collect::<Vec<_>>(),
+        );
+        if let Some(prev) = &self.last_rules
+            && *prev != rules
+        {
+            host.notify_change(SessionChangeTopic::Rules);
+        }
+        self.last_rules = Some(rules);
+
+        let config = session.preferences_json();
+        if let Some(prev) = &self.last_config
+            && *prev != config
+        {
+            host.notify_change(SessionChangeTopic::Config);
+        }
+        self.last_config = Some(config);
+    }
+}
+
+fn require_waker(waker: Result<LoopWaker, WakeUnavailable>) -> Result<LoopWaker, McpHostError> {
+    Ok(waker?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_wake_channel_stays_a_wake_error() {
+        let error = require_waker(Err(WakeUnavailable::Missing)).unwrap_err();
+        assert!(matches!(
+            error,
+            McpHostError::Wake(WakeUnavailable::Missing)
+        ));
+    }
+}

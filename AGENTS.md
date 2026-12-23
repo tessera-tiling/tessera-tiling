@@ -151,3 +151,5 @@ Conventional Commits, signed (`git commit -S`), staged by explicit path (`git ad
 ## Manual Notes
 
 Notes under this heading are written by humans and preserved on regeneration.
+
+The default build is the core. Official packages live below `crates/tessera-pro/`. Core packages must never depend on that folder, including test, build and target dependencies.

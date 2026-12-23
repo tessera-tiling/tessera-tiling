@@ -443,6 +443,7 @@ fn crate_dirs(crates: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<_> = fs::read_dir(crates)
         .expect("read crates directory")
         .map(|entry| entry.expect("directory entry").path())
+        .filter(|path| !crate_roles::in_pro(path, crates.parent().expect("workspace")))
         .filter(|path| path.join("Cargo.toml").is_file())
         .collect();
     dirs.sort();

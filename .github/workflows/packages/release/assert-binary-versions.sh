@@ -20,6 +20,7 @@ for package in "${packages[@]}"; do
   esac
   # Only the package that ships /usr/bin/tessera is run.
   [ -f "${root}/usr/bin/tessera" ] || continue
+  bash .github/workflows/packages/check-edition.sh official "${root}/usr/bin/tessera"
   reported_version="$("${root}/usr/bin/tessera" --version | awk '{print $NF}')"
   test "${reported_version}" = "${RELEASE_VERSION}" || {
     echo "${package} reports ${reported_version}, expected ${RELEASE_VERSION}" >&2

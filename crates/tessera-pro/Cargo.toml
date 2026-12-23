@@ -1,0 +1,87 @@
+[package]
+name = "tessera-pro"
+description = "Tessera Pro: the closed extension of the Tessera core."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Elastic-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+tessera-app.workspace = true
+tessera-backend.workspace = true
+tessera-config.workspace = true
+tessera-control.workspace = true
+tessera-core.workspace = true
+tessera-i18n.workspace = true
+tessera-license.workspace = true
+tessera-mcp.workspace = true
+tessera-protocol.workspace = true
+tessera-settings.workspace = true
+tessera-worker.workspace = true
+tessera-ui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tempfile.workspace = true
+# The MCP listener runs its server on a Tokio runtime of its own thread.
+tokio = { version = "1.54.1", features = ["sync", "time", "rt", "net", "macros"] }
+# The seat: the issuer over HTTPS and the platform credential stores.
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+keyring-core = "1.1.0"
+getrandom = "0.3"
+# Local weekday and wall time for `time` profile conditions (`profiles::context`).
+jiff = "1.1.1"
+
+[build-dependencies]
+fluent-syntax = "0.12.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-io-crypto-rust"] }
+# NetworkManager on the system bus and its signal streams for `network` profile conditions.
+zbus = "6.1.0"
+futures-lite = "2.6.1"
+# Resolves saved window sessions to installed desktop entries (`launcher`).
+freedesktop-desktop-entry = { version = "0.8.4", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
+# Primary network interface and its change notification for `network` profile conditions.
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFString", "CFDictionary", "CFRunLoop", "CFArray"] }
+objc2-system-configuration = { version = "0.3.2", default-features = false, features = ["std", "SCDynamicStore"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = { version = "1.1.0", default-features = false }
+
+[dev-dependencies]
+tessera-app-test-support.workspace = true
+tessera-ui-test-support.workspace = true
+tessera-backend-test-support.workspace = true
+rstest.workspace = true
+# The custom-layout tests run the real JavaScript engine.
+tessera-worker = { workspace = true, features = ["sidecar"] }
+ed25519-dalek = "3.0.0"
+base64 = "0.23.1"
+tracing-subscriber.workspace = true
+fluent-syntax = "0.12.0"
+
+# The test support drives `MockAxClient` on every host, as in `tessera-app`.
+tessera-backend-macos = { workspace = true, features = ["test-doubles"] }
+
+# The test support uses the GNOME Shell extension doubles on Linux.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
+# The live restore waits on the backend's wake descriptor.
+rustix = { workspace = true, features = ["event"] }
+
+[[test]]
+name = "smoke_macos_live_restore"
+path = "tests/smoke_macos_live_restore.rs"
+harness = false
+# Tier 4: `cargo test` skips it; run it with `--test smoke_macos_live_restore` in a logged-in session.
+test = false

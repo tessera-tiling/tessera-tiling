@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PATTERNS = ["*.rs", "*.qml", "*.js", "*.py", "*.sh", "*.ps1", "*.cjs", "*.swift"]
 # The private tree keeps its own licence; vendored third-party code keeps its upstream notices.
 EXCLUDED = [
-    ":!pro",
+    ":!crates/tessera-pro",
     ":!crates/tessera-ui-platform-windows/vendor",
 ]
 GPL2_DIRS = ("crates/tessera-backend-gnome/extension/", "crates/tessera-backend-kwin/script/")
