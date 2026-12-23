@@ -6,7 +6,8 @@ use super::profile_picks::follow_profiles_at;
 use super::*;
 
 /// The windows and the settings of a session where all monitors share `tall`. The profile, from
-/// 18:00 to 23:00, gives A the layout `wide`.
+/// 18:00 to 23:00, gives A the layout `wide`. The session starts with these monitors, because a
+/// profile waits after a monitor change, and with a licence that a reload finds again.
 fn session(areas: bool, monitors: usize) -> Fixture {
     let config = base(areas, false)
         .replace("independent-layouts-per-output: false\n", "")
@@ -16,10 +17,13 @@ fn session(areas: bool, monitors: usize) -> Fixture {
     let both = beside_b(&fx, 0, false);
     let desk = if monitors == 1 { without_b(both) } else { both };
     *fx.shared.inventory.lock().unwrap() = Some(desk);
-    start(&mut fx.session);
-    fx.session.with_feature_access(pro());
+    fx.session = restart(&fx);
     fx.write_scheduled_save();
     fx
+}
+
+fn profile(fx: &Fixture) -> Option<&str> {
+    fx.session.active_profile().map(|profile| profile.as_str())
 }
 
 /// The layout on each monitor.
@@ -63,6 +67,7 @@ fn the_layout_shows_only_while_the_profile_is_active(
     assert_eq!(layouts(&fx), after);
 
     let wall = follow_profiles_at(&mut fx, 19);
+    assert_eq!(profile(&fx), Some("evening"));
     assert_eq!(layouts(&fx), during);
     assert_ne!(frames(&fx, "A"), before);
     assert_eq!(
@@ -87,7 +92,6 @@ fn a_restart_during_the_profile_keeps_the_layout_of_the_user(#[values(false, tru
     let saved = text(&fx);
     follow_profiles_at(&mut fx, 19);
     fx.session = restart(&fx);
-    fx.session.with_feature_access(pro());
 
     let wall = follow_profiles_at(&mut fx, 19);
     assert_eq!(layouts(&fx), [Wide, Tall]);
@@ -110,13 +114,16 @@ fn a_layout_chosen_during_the_profile_is_the_one_of_all_monitors(
     fx.handle(pick).unwrap();
     assert_eq!(layouts(&fx), [Column, Column]);
     fx.handle(Input::Reload).unwrap();
+    assert_eq!(profile(&fx), Some("evening"));
     assert_eq!(layouts(&fx), [Column, Column]);
 
     wall.set(at(12));
     fx.handle(Input::Tick).unwrap();
+    assert_eq!(profile(&fx), None);
     assert_eq!(layouts(&fx), [Column, Column]);
     wall.set(at(19));
     fx.handle(Input::Tick).unwrap();
+    assert_eq!(profile(&fx), Some("evening"));
     assert_eq!(layouts(&fx), [Wide, Column]);
     fx.write_scheduled_save();
     fx.session = restart(&fx);
@@ -160,8 +167,6 @@ fn the_layout_follows_the_choice_between_one_layout_and_one_for_each_monitor() {
 #[test]
 fn a_script_for_all_monitors_waits_beneath_the_layout_of_the_profile() {
     let mut fx = session(false, 2);
-    fx.session = restart(&fx);
-    fx.session.with_feature_access(pro());
     fx.handle(Input::Action("select-custom-spiral".into()))
         .unwrap();
     let script = |fx: &Fixture, monitor| {
