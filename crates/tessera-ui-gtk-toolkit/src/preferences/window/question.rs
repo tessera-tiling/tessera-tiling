@@ -168,20 +168,6 @@ impl Question {
         });
         let default = default.and_then(|id| self.realizer.borrow().native(&id));
         let focus = focus.or(default.clone());
-        let speech = (root_node.kind == NodeKind::Question).then(|| {
-            let words = std::iter::once(&root_node)
-                .chain(
-                    root_node
-                        .children
-                        .iter()
-                        .filter(|node| node.id == escape_target),
-                )
-                .filter_map(|node| node.text.as_ref())
-                .map(|text| text.resolve(&spoken).to_string())
-                .collect::<Vec<_>>()
-                .join(" ");
-            move |target: &gtk4::Widget| crate::platform::announce(target, &words)
-        });
         let mounted = || {
             self.realizer.borrow_mut().mounted();
         };
@@ -190,12 +176,7 @@ impl Question {
             if let Some(default) = &default {
                 native.set_default_widget(default);
             }
-            present_dialog(
-                || native.present(&parent_widget),
-                mounted,
-                focus.as_ref(),
-                speech,
-            );
+            present_dialog(|| native.present(&parent_widget), mounted, focus.as_ref());
             return;
         }
         let (Some(window), Some(parent)) = (window, parent) else {
@@ -206,7 +187,7 @@ impl Question {
         window.set_transient_for(Some(parent));
         self.wire(&window);
         window.set_default_widget(default.as_ref());
-        present_dialog(|| window.present(), mounted, focus.as_ref(), speech);
+        present_dialog(|| window.present(), mounted, focus.as_ref());
     }
 
     /// The question ends without a reader's answer (nothing to show it on): the cancel button is
@@ -279,20 +260,29 @@ impl Question {
     }
 }
 
-/// Both looks present first and keep the same initial focus. The focused
-/// button can join the accessibility tree later, during the native map.
+/// Both looks present first and keep the same initial focus.
+///
+/// A native dialog can map its buttons only when its animation starts. GTK tells a screen reader
+/// nothing about a widget that takes the focus before that, and the question opens in silence.
+/// So a button that was not mapped takes the focus once more on its map.
 pub(super) fn present_dialog(
     present: impl FnOnce(),
     mounted: impl FnOnce(),
     focus: Option<&gtk4::Widget>,
-    speech: Option<impl FnOnce(&gtk4::Widget) + 'static>,
 ) {
     present();
     mounted();
-    if let Some(target) = focus {
-        target.grab_focus();
-        if let Some(speak) = speech {
-            crate::platform::when_mapped(target, speak);
-        }
+    let Some(target) = focus else { return };
+    let early = !target.is_mapped();
+    target.grab_focus();
+    if early {
+        crate::platform::when_mapped(target, |target| {
+            if target.is_focus()
+                && let Some(root) = target.root()
+            {
+                root.set_focus(None::<&gtk4::Widget>);
+                target.grab_focus();
+            }
+        });
     }
 }
