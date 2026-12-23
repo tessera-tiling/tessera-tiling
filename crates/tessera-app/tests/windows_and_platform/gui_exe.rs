@@ -87,3 +87,23 @@ fn the_gui_only_message_is_localized() {
     assert_ne!(portuguese, message_ids::GUI_EXE_GUI_ONLY.as_str());
     assert_ne!(english, portuguese);
 }
+
+#[test]
+fn notice_activation_requires_the_complete_windows_command() {
+    let [marker, embedding] = NOTICE_ACTIVATION;
+    for words in [
+        vec![marker],
+        vec![embedding, marker],
+        vec![marker, "-embedding"],
+        vec![marker, "--nope"],
+        vec![marker, embedding, "--nope"],
+        vec![marker, embedding, "--autostart"],
+    ] {
+        let args = user_arguments(
+            Some(Platform::Windows),
+            words.iter().map(ToString::to_string),
+        );
+        assert_eq!(args, words);
+        assert!(parse_args(args).is_err(), "accepted {words:?}");
+    }
+}

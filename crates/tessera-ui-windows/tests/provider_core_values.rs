@@ -1447,3 +1447,142 @@ fn page_notice_looks_and_values() {
         0,
     );
 }
+
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn assert_shortcut_states() {
+    use tessera_ui::preferences::pages::shortcuts::{bases_toggle_id, chip_id, page_id};
+    use windows::Win32::UI::Accessibility::{
+        IUIAutomationTogglePattern, ToggleState_Off, ToggleState_On, UIA_AutomationIdPropertyId,
+        UIA_TogglePatternId,
+    };
+    use windows::core::Interface;
+
+    let _window = common::uia::live_window();
+    let open = open_live(tessera_ui::SectionId::Shortcuts);
+    let page = page_id(&tessera_ui::preferences::pages::dialogs::window_id().child("content"));
+    let ids = [
+        chip_id(&page, "primary"),
+        chip_id(&page, "all"),
+        bases_toggle_id(&page),
+    ];
+    let read = |press: Option<usize>| {
+        with_uia(open.1, |automation, root| {
+            let mut states = Vec::new();
+            // SAFETY: each pattern belongs to the live window on this UIA thread.
+            unsafe {
+                for (index, id) in ids.iter().enumerate() {
+                    let condition = automation.CreatePropertyCondition(
+                        UIA_AutomationIdPropertyId,
+                        &VARIANT::from(id.to_string().as_str()),
+                    )?;
+                    let element = root.FindFirst(TreeScope_Descendants, &condition)?;
+                    let toggle = element
+                        .GetCurrentPattern(UIA_TogglePatternId)?
+                        .cast::<IUIAutomationTogglePattern>()?;
+                    states.push(toggle.CurrentToggleState()?);
+                    if press == Some(index) {
+                        toggle.Toggle()?;
+                        break;
+                    }
+                }
+            }
+            Ok(states)
+        })
+    };
+    let on = ToggleState_On;
+    let off = ToggleState_Off;
+    for (press, expected) in [
+        (None, [on, off, off]),
+        (Some(1), [off, on, off]),
+        (Some(0), [on, off, off]),
+        // WinUI clears a pressed toggle; the chosen segment must come back.
+        (Some(0), [on, off, off]),
+        (Some(2), [on, off, on]),
+        (Some(2), [on, off, off]),
+    ] {
+        if press.is_some() {
+            read(press).expect("one press");
+        }
+        wait_until(APPEAR, || {
+            (read(None)?.as_slice() == expected).then_some(())
+        })
+        .expect("the chosen filter and the bases fold follow the page");
+    }
+    destroy_live(Some(open));
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn layouts_list_and_card_start_together_in_german() {
+    assert_layout_tops("de");
+}
+
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn layouts_list_and_card_start_together_in_english() {
+    assert_layout_tops("en");
+}
+
+fn assert_layout_tops(locale: &str) {
+    use std::rc::Rc;
+    use tessera_ui::preferences::pages::{layouts, layouts_state::LayoutsPageState};
+    use tessera_ui::view_model::{PreferencesDraft, UiModel};
+    use tessera_ui_windows::WinUiProfile;
+    use windows::Win32::UI::Accessibility::UIA_AutomationIdPropertyId;
+    use windows::Win32::UI::WindowsAndMessaging::{SWP_NOMOVE, SWP_NOZORDER, SetWindowPos};
+
+    let _window = common::uia::live_window();
+    let content = tessera_ui::preferences::pages::dialogs::window_id().child("content");
+    let page = layouts::page_id(&content);
+    let ui = UiModel::for_locale(locale);
+    let model = ui.preferences.clone();
+    let draft = PreferencesDraft::from_model(ui);
+    let state = LayoutsPageState::<WinUiProfile>::new(
+        content,
+        Rc::new(Localizer::with_locale(locale)),
+        Box::new(move || draft.clone()),
+    )
+    .expect("layouts");
+    let _owner = platform::open_trees(&model, vec![state.tree().clone()]).expect("open layouts");
+    let window = wait_until(APPEAR, process_window).expect("window");
+    // SAFETY: resize only the live window owned by this test.
+    unsafe {
+        SetWindowPos(
+            window,
+            None,
+            0,
+            0,
+            common::uia::px(window, 1120),
+            common::uia::px(window, 760),
+            SWP_NOMOVE | SWP_NOZORDER,
+        )
+        .expect("set the reference window size");
+    }
+    common::uia::pump_for(Duration::from_millis(250));
+    let (list, card) = wait_until(APPEAR, || {
+        with_uia(window, |automation, root| {
+            // SAFETY: read the rectangles of two descendants on the UIA thread.
+            let bounds = |id: NodeId| unsafe {
+                let condition = automation.CreatePropertyCondition(
+                    UIA_AutomationIdPropertyId,
+                    &VARIANT::from(id.to_string().as_str()),
+                )?;
+                root.FindFirst(TreeScope_Descendants, &condition)?
+                    .CurrentBoundingRectangle()
+            };
+            Ok((
+                bounds(layouts::gallery_id(&page))?,
+                bounds(layouts::detail_id(&page))?,
+            ))
+        })
+        .filter(|(list, card)| {
+            list.right > list.left && card.left >= list.right && card.right > card.left
+        })
+    })
+    .expect("two visible columns");
+    assert!(
+        list.top.abs_diff(card.top) <= 1,
+        "list {list:?}, card {card:?}"
+    );
+}
