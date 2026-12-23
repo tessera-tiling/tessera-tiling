@@ -254,6 +254,35 @@ impl App {
         }
     }
 
+    /// Preview and apply the same undo. A pick can have displaced a profile layout
+    /// which the user has since edited or deleted.
+    pub(crate) fn undo_for_current_profile(
+        &self,
+        snapshot: &tessera_control::ArrangementSnapshot,
+    ) -> tessera_control::ArrangementSnapshot {
+        let mut undo = snapshot.clone();
+        let layouts = self.store.profile_layouts();
+        for (slot, (before, left)) in &mut undo.entries {
+            if !before.shows_profile_layout() || left.shows_profile_layout() {
+                continue;
+            }
+            let active = match slot.output {
+                Some(output) => self
+                    .translator
+                    .output_keys()
+                    .get(&output)
+                    .and_then(|key| layouts.get(&key.key))
+                    .copied(),
+                None => self.store.profile_cycle_layout(),
+            };
+            *before = match active {
+                Some(layout) => before.clone().with_profile_layout(layout),
+                None => before.user().clone(),
+            };
+        }
+        undo
+    }
+
     /// Undoes an agent action, on the workspaces and monitors where it changed something, and
     /// saves the result: unlike a projection, the undo is a choice of the user.
     pub(crate) fn restore_arrangement(

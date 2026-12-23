@@ -343,6 +343,10 @@ impl App {
                 }
             }
         }
+        if self.store.profile() != active.as_ref() {
+            self.monitors.profile_choices.clear();
+            self.state.end_profile_layouts();
+        }
         self.store.set_profile(active);
         // The file holds the edit: a failure to arrange the windows now is no failure to save.
         if let Err(error) = self
