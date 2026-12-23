@@ -1795,6 +1795,13 @@
       "description": "Map of output connector names to layout keys for persistent assignments.",
       "type": "object"
     },
+    "tessera-outputs-on-every-workspace": {
+      "description": "Outputs that show the same windows on every workspace, written by Tessera. It belongs to this computer and is never synced.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "tessera-workspace-layouts": {
       "additionalProperties": {
         "description": "Layout of a workspace: a layout key, or a mapping that also carries its layout options and per-output layouts",

@@ -23,7 +23,7 @@ Layouts remembered per output and per global workspace, stored in an extension o
 
 ### Working In This Directory
 - A malformed extension is reported and left in the file; edits go through `encode.rs` so unknown content is preserved.
-- Extension keys are constants in `lib.rs` (`WORKSPACE_LAYOUTS_KEY`, `OUTPUT_LAYOUTS_KEY`, `DESKTOPS_KEY`).
+- Extension keys are constants in `lib.rs` (`WORKSPACE_LAYOUTS_KEY`, `OUTPUT_LAYOUTS_KEY`, `DESKTOPS_KEY`, `SPANNING_OUTPUTS_KEY`).
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-config --test workspaces` (`workspace_layouts.rs`, `output_layouts.rs`, `bsp_splits_persistence.rs`) and `--test persistence` (`malformed_layout.rs`).

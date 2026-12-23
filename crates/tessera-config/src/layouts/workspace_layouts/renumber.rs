@@ -7,19 +7,16 @@ use super::bsp::stored_lists;
 use super::decode::workspace_entry_from_raw;
 use super::encode::promoted_field;
 use super::{ENTRY_BSP_FLIPPED_FIELD, ENTRY_BSP_SPLITS_FIELD, ENTRY_OUTPUTS_FIELD};
-use crate::{AppConfig, RawValue};
+use crate::{AppConfig, RawValue, SPANNING_OUTPUTS_KEY};
 
 impl AppConfig {
     /// Moves what is stored for each workspace of `moved` (old number to new number). What was
     /// stored under a number that another workspace takes belonged to a removed one and goes.
-    /// The outputs `spanning` names show the same windows on every workspace: what is stored for
-    /// them stays with the number `first`. Returns whether something changed.
-    pub fn renumber_workspaces(
-        &mut self,
-        moved: &BTreeMap<u32, u32>,
-        first: u32,
-        spanning: &[&str],
-    ) -> bool {
+    /// The outputs last seen with the same windows on every workspace keep what is stored for them
+    /// with the number `first`. Returns whether something changed.
+    pub fn renumber_workspaces(&mut self, moved: &BTreeMap<u32, u32>, first: u32) -> bool {
+        let spanning = self.spanning_outputs();
+        let spanning = &spanning.iter().map(String::as_str).collect::<Vec<_>>();
         let mut changed = false;
         let shown = self.active_layout().or(self.layouts.first().copied());
         for entries in self.workspace_maps_mut() {
@@ -40,6 +37,46 @@ impl AppConfig {
             changed |= *entries != before;
         }
         changed
+    }
+
+    /// The storage keys of the outputs that showed the same windows on every workspace when they
+    /// were last seen.
+    fn spanning_outputs(&self) -> Vec<String> {
+        let Some(RawValue::Sequence(listed)) = self.extra.get(SPANNING_OUTPUTS_KEY) else {
+            return Vec::new();
+        };
+        let keys = listed.iter().filter_map(|output| match output {
+            RawValue::String(output) => Some(output.clone()),
+            _ => None,
+        });
+        keys.collect()
+    }
+
+    /// Stores for each output of `seen` whether it shows the same windows on every workspace. An
+    /// output that is not in `seen` keeps what is stored. Returns whether something changed.
+    pub fn remember_spanning_outputs(&mut self, seen: &BTreeMap<&str, bool>) -> bool {
+        let before = match self.extra.get(SPANNING_OUTPUTS_KEY) {
+            None => Vec::new(),
+            Some(RawValue::Sequence(listed)) => listed.clone(),
+            // A value the user wrote by hand stays as it is.
+            Some(_) => return false,
+        };
+        let mut listed = before.clone();
+        listed.retain(|output| {
+            !matches!(output, RawValue::String(output) if seen.get(output.as_str()) == Some(&false))
+        });
+        for (output, _) in seen.iter().filter(|(_, spans)| **spans) {
+            let output = RawValue::String((*output).to_owned());
+            if !listed.contains(&output) {
+                listed.push(output);
+            }
+        }
+        if listed == before {
+            return false;
+        }
+        self.extra
+            .insert(SPANNING_OUTPUTS_KEY.to_owned(), RawValue::Sequence(listed));
+        true
     }
 }
 

@@ -735,7 +735,7 @@ fn entries_follow_their_workspace_and_a_removed_one_leaves_nothing() {
     let path = dir.path().join("tessera.yml");
     std::fs::write(&path, "tessera-workspace-layouts:\n  \"0\": tall\n  \"1\": wide\n  \"2\": column\n  \"9\": grid\ntessera-output-layouts:\n  \"*\":\n    layout: bsp\n    bsp-splits:\n      0/A: [600]\n      1/A: [700]\n      2/A: [800]\n").unwrap();
     let (mut config, _) = load_config(&path).unwrap();
-    assert!(config.renumber_workspaces(&std::collections::BTreeMap::from([(2, 1)]), 0, &[]));
+    assert!(config.renumber_workspaces(&std::collections::BTreeMap::from([(2, 1)]), 0));
     let layouts: Vec<_> = config
         .workspace_layouts()
         .into_iter()
@@ -749,7 +749,7 @@ fn entries_follow_their_workspace_and_a_removed_one_leaves_nothing() {
             (1, "A".to_owned(), vec![800])
         ]
     );
-    assert!(!config.renumber_workspaces(&std::collections::BTreeMap::new(), 0, &[]));
+    assert!(!config.renumber_workspaces(&std::collections::BTreeMap::new(), 0));
 }
 
 /// B shows the same windows on every workspace, so what it holds stays with the first number.
@@ -760,7 +760,8 @@ fn an_output_on_every_workspace_keeps_what_the_first_one_held() {
     std::fs::write(&path, "tessera-workspace-layouts:\n  \"0\":\n    layout: tall\n    outputs: { A: grid, B: column }\n    bsp-splits: { \"A\": [600], \"B\": [610], \"B:column\": [300, 700], \"BB\": [620] }\n    bsp-flipped: { \"B\": [true] }\n  \"1\": wide\n  \"2\":\n    layout: bsp\n    outputs: { B: tall }\ntessera-output-layouts:\n  \"*\":\n    layout: bsp\n    bsp-splits:\n      0/A: [600]\n      0/B: [610]\n      1/A: [700]\n      1/B: [710]\n      2/B: [810]\n").unwrap();
     let (mut config, _) = load_config(&path).unwrap();
     let moved = std::collections::BTreeMap::from([(1, 0), (2, 1)]);
-    assert!(config.renumber_workspaces(&moved, 0, &["B"]));
+    assert!(config.remember_spanning_outputs(&[("B", true)].into()));
+    assert!(config.renumber_workspaces(&moved, 0));
 
     let layouts = config.workspace_layouts();
     assert_eq!(layouts, [(0, LayoutId::Wide), (1, LayoutId::Bsp)].into());
@@ -798,7 +799,8 @@ fn an_output_on_every_workspace_keeps_its_layout_when_the_new_first_one_has_no_e
         let yaml = format!("layouts: [wide, tall]\ntessera-workspace-layouts:\n{entry}");
         std::fs::write(&path, yaml).unwrap();
         let (mut config, _) = load_config(&path).unwrap();
-        assert!(config.renumber_workspaces(&[(1, 0)].into(), 0, &["B"]));
+        assert!(config.remember_spanning_outputs(&[("B", true)].into()));
+        assert!(config.renumber_workspaces(&[(1, 0)].into(), 0));
         config
     };
 
@@ -813,6 +815,31 @@ fn an_output_on_every_workspace_keeps_its_layout_when_the_new_first_one_has_no_e
         .into()
     );
     assert!(renumbered("A: grid").workspace_layouts().is_empty());
+}
+
+/// An output that is not connected keeps what was last seen, also in the file.
+#[test]
+fn the_outputs_on_every_workspace_are_remembered_until_they_are_seen_otherwise() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let key = tessera_config::SPANNING_OUTPUTS_KEY;
+    std::fs::write(&path, format!("{key}: [A, B]\n")).unwrap();
+    let (mut config, diagnostics) = load_config(&path).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert!(!config.remember_spanning_outputs(&[("B", true)].into()));
+    assert!(config.remember_spanning_outputs(&[("B", false), ("C", true)].into()));
+    save_config(&path, &config).unwrap();
+    let (mut config, _) = load_config(&path).unwrap();
+    let listed = |outputs: &[&str]| {
+        let outputs = outputs.iter().map(|output| (*output).to_owned());
+        RawValue::Sequence(outputs.map(RawValue::String).collect())
+    };
+    assert_eq!(config.extra[key], listed(&["A", "C"]));
+
+    let own = RawValue::String("mine".to_owned());
+    config.extra.insert(key.to_owned(), own.clone());
+    assert!(!config.remember_spanning_outputs(&[("B", true)].into()));
+    assert_eq!(config.extra[key], own);
 }
 
 #[test]
@@ -844,8 +871,13 @@ fn the_desktops_of_a_computer_never_reach_the_shared_folder() {
     let mut config = AppConfig::default();
     config.remember_desktops(&[("desktop-a".to_owned(), 1)].into());
     config.set_workspace_layout(1, LayoutId::Wide).unwrap();
+    config.remember_spanning_outputs(&[("A", true)].into());
     let shared = tessera_config::sync::shared_keys(path, &config).unwrap();
-    for key in [tessera_config::DESKTOPS_KEY, WORKSPACE_LAYOUTS_KEY] {
+    for key in [
+        tessera_config::DESKTOPS_KEY,
+        tessera_config::SPANNING_OUTPUTS_KEY,
+        WORKSPACE_LAYOUTS_KEY,
+    ] {
         assert!(!shared.contains_key(key), "{key}");
     }
     let sent = "tessera-desktops: {desktop-b: 1}\ntessera-workspace-layouts: {\"1\": tall}\n";
