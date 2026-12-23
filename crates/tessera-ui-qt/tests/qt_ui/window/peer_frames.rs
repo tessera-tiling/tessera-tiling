@@ -12,6 +12,7 @@ use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe};
 use std::collections::HashMap;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::OpenWindows;
+use tessera_ui::preferences::navigation::SECTIONS;
 use tessera_ui::preferences::pages::settings_state::sections;
 use tessera_ui::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
 use tessera_ui::{Platform, SectionId};
@@ -342,9 +343,9 @@ crate::support::qt_tests! {
         };
         for width in SWEPT_WIDTHS {
             assert!(open.root.set_text("preferences", "fixedWidth", &width.to_string()));
-            for section in sections() {
-                open.show(*section);
-                check(format!("{section:?} at {width}"));
+            for section in SECTIONS {
+                open.show(section.id);
+                check(format!("{:?} at {width}", section.id));
             }
             open.show(SectionId::Session);
             assert!(open.root.emit("areas-window-10", "toggled"), "the window is listed");
