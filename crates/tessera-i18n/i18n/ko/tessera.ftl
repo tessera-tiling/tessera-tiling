@@ -351,6 +351,7 @@ error-ui-main-pane-ratio-invalid = 주 영역 크기는 { $min }에서 { $max } 
 error-ui-small-window-threshold-invalid = 작은 창 기준값은 { $min }에서 { $max } 사이의 정수만 사용할 수 있습니다.
 error-ui-shortcut-accelerator-invalid = 단축키에는 조합 키와 일반 키가 필요합니다. 예: <Alt>space
 error-ui-window-rule-invalid = 창 규칙은 쉼표로 구분한, 비어 있지 않은 패턴이어야 합니다.
+error-ui-accent-color-invalid = 색상은 #336699처럼 #과 16진수 여섯 자리로 입력합니다.
 
 ui-layout-tall = 주 영역 왼쪽
 ui-layout-tall-right = 주 영역 오른쪽

@@ -516,13 +516,11 @@ crate::support::qt_tests! {
             .edit(|model| model.general.screen_padding.top += 4)
             .open();
         open.show(SectionId::Spacing);
-        let row = "settings-row-spacing.padding-top";
-        let field = format!("{row}-field");
-        let unit = open.text(&format!("{row}-unit"), "text");
-        assert!(!unit.is_empty());
+        let field = "settings-row-spacing.padding-top-field";
+        let unit = open.state.text("ui-unit-pixels");
         let said = [
-            open.root.accessible_name(&field).unwrap_or_default(),
-            open.root.accessible_description(&field).unwrap_or_default(),
+            open.root.accessible_name(field).unwrap_or_default(),
+            open.root.accessible_description(field).unwrap_or_default(),
         ];
         assert!(said.iter().any(|text| text.contains(&unit)), "{said:?} does not say {unit:?}");
     }

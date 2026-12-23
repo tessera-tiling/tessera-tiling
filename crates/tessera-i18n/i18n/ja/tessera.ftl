@@ -351,6 +351,7 @@ error-ui-main-pane-ratio-invalid = メインペインの比率には { $min } �
 error-ui-small-window-threshold-invalid = 小さいウィンドウのしきい値には { $min } から { $max } までの整数を指定できます。
 error-ui-shortcut-accelerator-invalid = ショートカットには、<Alt>space のように修飾キーとキーが必要です。
 error-ui-window-rule-invalid = ウィンドウルールは、空でないパターンをコンマ区切りで指定します。
+error-ui-accent-color-invalid = 色は #336699 のように、# と 6 桁の 16 進数で指定します。
 
 ui-layout-tall = メイン左
 ui-layout-tall-right = メイン右

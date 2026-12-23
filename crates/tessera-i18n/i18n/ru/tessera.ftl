@@ -354,6 +354,7 @@ error-ui-main-pane-ratio-invalid = Доля главной области при
 error-ui-small-window-threshold-invalid = Порог для маленьких окон принимает целые числа от { $min } до { $max }.
 error-ui-shortcut-accelerator-invalid = Сочетание клавиш должно содержать клавишу-модификатор и клавишу, например <Alt>space.
 error-ui-window-rule-invalid = Правила для окон — непустые шаблоны через запятую.
+error-ui-accent-color-invalid = Цвет — это # и шесть шестнадцатеричных цифр, например #336699.
 
 ui-layout-tall = Основная слева
 ui-layout-tall-right = Основная справа

@@ -828,6 +828,7 @@ Item {
             descriptionProbeNodeId: cell.descriptionProbeId
             controlNodeId: cell.described ? cell.control.id : ""
             unitNodeId: cell.described && cell.unit ? cell.unit.id : ""
+            spokenName: cell.unit ? label : (cell.control.accessibleName || label)
             Accessible.name: label
             Accessible.description: cell.failed ? statusMessage : cell.spoken
 
@@ -977,10 +978,7 @@ Item {
                                     border.color: Ui.accentColor
                                 }
                                 Accessible.name: text
-                                onClicked: {
-                                    checked = Qt.binding(() => chip ? chip.checked === true : false);
-                                    cell.controller.press(chip.id);
-                                }
+                                onClicked: cell.controller.press(chip.id)
                             }
                         }
                     }

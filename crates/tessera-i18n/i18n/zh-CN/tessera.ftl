@@ -351,6 +351,7 @@ error-ui-main-pane-ratio-invalid = 主窗格比例只接受 { $min } 到 { $max 
 error-ui-small-window-threshold-invalid = 小窗口阈值只接受 { $min } 到 { $max } 之间的整数。
 error-ui-shortcut-accelerator-invalid = 快捷键需要一个修饰键和一个按键，例如 <Alt>space。
 error-ui-window-rule-invalid = 窗口规则是以逗号分隔的非空模式。
+error-ui-accent-color-invalid = 颜色由 # 和六位十六进制数字组成，例如 #336699。
 
 ui-layout-tall = 主区在左
 ui-layout-tall-right = 主区在右

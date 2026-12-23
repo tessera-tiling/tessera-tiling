@@ -352,6 +352,7 @@ error-ui-main-pane-ratio-invalid = El tamaño del panel principal acepta número
 error-ui-small-window-threshold-invalid = El umbral de ventanas pequeñas acepta números enteros de { $min } a { $max }.
 error-ui-shortcut-accelerator-invalid = Los atajos necesitan un modificador y una tecla, como <Alt>space.
 error-ui-window-rule-invalid = Las reglas de ventanas son patrones no vacíos separados por comas.
+error-ui-accent-color-invalid = Los colores son un # y seis dígitos hexadecimales, como #336699.
 
 ui-layout-tall = Principal a la izquierda
 ui-layout-tall-right = Principal a la derecha
