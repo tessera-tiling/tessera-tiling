@@ -338,3 +338,28 @@ fn a_file_that_stays_away_was_removed_by_the_user() {
     store.reload().unwrap();
     assert_eq!(store.config, AppConfig::default());
 }
+
+/// A file that is gone, or that a full disk left blank, is no edit of the user.
+#[rstest::rstest]
+#[case::gone(None)]
+#[case::empty(Some(""))]
+#[case::blank(Some("\n \n"))]
+fn a_save_over_a_lost_file_writes_every_setting_back(#[case] left: Option<&str>) {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, "layouts:\n  - tall\nwindow-max-count: 3\n").unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    match left {
+        Some(text) => std::fs::write(&path, text).unwrap(),
+        None => std::fs::remove_file(&path).unwrap(),
+    }
+    assert!(!store.edited_outside().unwrap());
+
+    store
+        .update_prefs(|prefs| prefs.focus_follows_mouse = true)
+        .unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("window-max-count: 3"), "{text}");
+    assert!(text.contains("focus-follows-mouse: true"), "{text}");
+}

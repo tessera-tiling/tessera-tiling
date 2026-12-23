@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use tessera_config::persistence::{
-    SaveRequest, SavedSession, SessionSave, read_present_config_text, save_with,
+    SaveRequest, SavedSession, SessionSave, is_lost, read_present_config_text, save_with,
 };
 use tessera_config::sync::apply_shared;
 use tessera_config::{
@@ -148,9 +148,9 @@ impl ConfigStore {
         &self.file_config
     }
 
-    /// Whether there was no file when the session last read it.
+    /// Whether the file was gone or blank when the session last read it.
     pub(super) fn file_is_missing(&self) -> bool {
-        self.file_text.is_none()
+        is_lost(self.file_text.as_deref())
     }
 
     /// The text of the file now. One the session knew is waited for before it counts as removed.
@@ -159,11 +159,11 @@ impl ConfigStore {
     }
 
     /// Whether somebody edited the file since the session read or wrote it. A file that is
-    /// gone is no edit: the next write brings it back whole.
+    /// gone or blank is no edit: the next write brings it back whole.
     pub(super) fn edited_outside(&mut self) -> std::io::Result<bool> {
         let text = self.present_text()?;
-        if text.is_none() {
-            self.file_text = None;
+        if is_lost(text.as_deref()) {
+            self.file_text.clone_from(&text);
         }
         Ok(text != self.file_text)
     }
