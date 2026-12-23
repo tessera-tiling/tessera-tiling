@@ -541,6 +541,19 @@ fn a_key_cap_takes_the_drawn_key_cap_padding_radius_and_bottom_border() {
 }
 
 #[test]
+fn a_rule_row_returns_focus_to_its_edit_button() {
+    let row = NodeId::root(Surface::Preferences).keyed("row", "1");
+    let edit = row.child("edit");
+    let tree = TreeNode::new(row.clone(), NodeKind::ListRow)
+        .with_look(Look::RuleRow)
+        .with_child(
+            TreeNode::new(row.child("remove"), NodeKind::Button).with_symbol(Symbol::Remove),
+        )
+        .with_child(TreeNode::new(edit.clone(), NodeKind::Button).with_symbol(Symbol::Edit));
+    assert_eq!(focus_in_tree(&tree, Some(&row)), Some(edit));
+}
+
+#[test]
 fn sheet_focus_is_scoped_to_the_open_tree() {
     let root = NodeId::root(Surface::Preferences);
     let card = root.child("clients").keyed("client", "selected");
