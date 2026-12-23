@@ -108,7 +108,6 @@ FocusScope {
                         displayText: Ui.text(choice)
                         Accessible.name: displayText
                         model: choice ? choice.options.map(option => option.text) : []
-                        currentIndex: -1
                         onActivated: index => dialog.controller.choose(choice.id, index)
                     }
                     QQC2.Button {
@@ -302,7 +301,7 @@ FocusScope {
                         enabled: choice ? choice.enabled : false
                         Accessible.name: Ui.text(choice)
                         model: choice ? choice.options.map(option => option.text) : []
-                        currentIndex: choice ? (choice.selected ?? -1) : -1
+                        selected: choice ? (choice.selected ?? -1) : -1
                         onActivated: index => dialog.controller.choose(choice.id, index)
                     }
                 }

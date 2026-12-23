@@ -187,7 +187,7 @@ Item {
                             Layout.fillWidth: true
                             Accessible.name: cell.choice ? (cell.choice.accessibleName ?? Ui.text(cell.choice)) : ""
                             model: cell.choice ? cell.choice.options.map(option => option.text) : []
-                            currentIndex: cell.choice ? (cell.choice.selected ?? -1) : -1
+                            selected: cell.choice ? (cell.choice.selected ?? -1) : -1
                             onActivated: index => group.controller.choose(cell.choice.id, index)
                         }
                     }

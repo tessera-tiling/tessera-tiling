@@ -237,7 +237,7 @@ QQC2.ItemDelegate {
             visible: card.layoutChoice !== null
             Accessible.name: card.layoutChoice ? card.layoutChoice.text : ""
             model: card.layoutChoice ? card.layoutChoice.options.map(option => option.text) : []
-            currentIndex: card.layoutChoice ? (card.layoutChoice.selected ?? -1) : -1
+            selected: card.layoutChoice ? (card.layoutChoice.selected ?? -1) : -1
             onActivated: index => card.controller.choose(card.layoutChoice.id, index)
         }
     }

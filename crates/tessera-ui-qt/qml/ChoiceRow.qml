@@ -17,6 +17,7 @@ FieldRow {
 
     property alias model: box.model
     property alias textRole: box.textRole
+    property alias selected: box.selected
     property alias currentIndex: box.currentIndex
     // The help of the option the box shows; empty draws no label.
     property string help: ""

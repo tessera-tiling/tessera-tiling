@@ -513,11 +513,7 @@ QQC2.ScrollView {
                         // A sentence names the command, else the text the box shows.
                         Accessible.name: row.more && row.more.accessibleName ? row.more.accessibleName : displayText
                         model: row.more ? row.more.options.map(option => option.text) : []
-                        currentIndex: -1
-                        onActivated: index => {
-                            root.choose(row.more.id, index);
-                            currentIndex = -1;
-                        }
+                        onActivated: index => root.choose(row.more.id, index)
                     }
             }
         }

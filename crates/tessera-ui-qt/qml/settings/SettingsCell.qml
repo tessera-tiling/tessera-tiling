@@ -921,7 +921,10 @@ Item {
                                     border.color: Ui.accentColor
                                 }
                                 Accessible.name: text
-                                onClicked: cell.controller.press(chip.id)
+                                onClicked: {
+                                    checked = Qt.binding(() => chip ? chip.checked === true : false);
+                                    cell.controller.press(chip.id);
+                                }
                             }
                         }
                     }
@@ -988,14 +991,11 @@ Item {
             enabled: cell.choice.enabled
             textRole: "text"
             model: cell.choice.options.map(option => ({ text: option.text }))
-            currentIndex: cell.choice.selected ?? -1
+            selected: cell.choice.selected ?? -1
             Accessible.name: label
             Accessible.description: cell.spoken
 
-            onActivated: position => {
-                cell.controller.choose(cell.choice.id, position);
-                currentIndex = Qt.binding(() => cell.choice.selected ?? -1);
-            }
+            onActivated: position => cell.controller.choose(cell.choice.id, position)
         }
     }
 
@@ -1020,10 +1020,7 @@ Item {
             // The scope of the tools sits in a box of its own.
             boxed: cell.node.boxed === true
 
-            onChosen: position => {
-                cell.controller.toggle(Ui.part(cell.options[position], "radio").id, true);
-                selected = Qt.binding(() => cell.options.findIndex(option => Ui.part(option, "radio").checked === true));
-            }
+            onChosen: position => cell.controller.toggle(Ui.part(cell.options[position], "radio").id, true)
 
             Loader {
                 parent: row.footerHost

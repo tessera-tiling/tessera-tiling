@@ -185,12 +185,9 @@ Item {
             enabled: view.node.enabled
             textRole: "text"
             model: view.node.options.map(option => ({ text: option.text }))
-            currentIndex: view.node.selected ?? -1
+            selected: view.node.selected ?? -1
             Accessible.name: label
-            onActivated: position => {
-                view.controller.choose(view.node.id, position);
-                currentIndex = Qt.binding(() => view.node.selected ?? -1);
-            }
+            onActivated: position => view.controller.choose(view.node.id, position)
         }
     }
 

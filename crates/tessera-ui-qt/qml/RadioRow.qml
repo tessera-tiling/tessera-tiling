@@ -4,7 +4,7 @@
 // (the rules page's default for the other windows). As `.row.stack`, its title
 // is bold above the options, each option with its own help under it. The page's row model owns
 // the choice: `chosen` reports a click, and what the row then holds comes back through
-// `selected`, which puts a refused choice back.
+// `selected`.
 import app.tesseratiling.tessera
 import QtQuick
 import QtQuick.Controls as QQC2
@@ -44,6 +44,14 @@ Item {
     readonly property Item footerHost: footer
 
     signal chosen(int position)
+
+    // The options show what the row holds until it takes the choice, so a refused one leaves the
+    // earlier option marked.
+    function choose(position) {
+        for (let i = 0; i < repeater.count; ++i)
+            repeater.itemAt(i).checked = Qt.binding(() => i === root.selected);
+        chosen(position);
+    }
 
     readonly property alias hovered: hover.hovered
 
@@ -104,22 +112,12 @@ Item {
             id: group
         }
 
-        // The radio button inside a FormRadioDelegate is a control of its own to a screen
-        // reader: it takes the name of the delegate.
-        function nameButtonsInside(item, delegate) {
-            for (const child of item.children) {
-                if (child.indicator !== undefined)
-                    child.Accessible.name = Qt.binding(() => delegate.text);
-                else
-                    nameButtonsInside(child, delegate);
-            }
-        }
-
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Translation.values.spacingOptionColumn
 
         Repeater {
+            id: repeater
             model: root.options
 
             FormCard.FormRadioDelegate {
@@ -136,7 +134,6 @@ Item {
                 text: modelData
                 description: root.descriptions[index] ?? ""
                 Accessible.name: text
-                Component.onCompleted: column.nameButtonsInside(contentItem, option)
                 checked: index === root.selected
 
                 // Kirigami's own row leaves no gap after the indicator and hangs the help under
@@ -158,50 +155,35 @@ Item {
                             id: line
 
                             width: parent.width
-                            implicitHeight: Math.max(Translation.values.measureMinTarget, button.implicitHeight, textLabel.implicitHeight)
+                            implicitHeight: Math.max(Translation.values.measureMinTarget, ring.implicitHeight, textLabel.implicitHeight)
 
-                            QQC2.RadioButton {
-                                id: button
+                            // Drawn by hand: the style's ring vanishes on the dark surface. The
+                            // option itself is the button, so this only shows its state.
+                            Rectangle {
+                                id: ring
 
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
-                                focusPolicy: Qt.NoFocus
-                                padding: 0
-                                spacing: Translation.spacingNone
-                                contentItem: null
-                                // Drawn by hand: the style's ring vanishes on the dark surface.
-                                indicator: Rectangle {
-                                    implicitWidth: Translation.iconSmall
-                                    implicitHeight: Translation.iconSmall
+                                implicitWidth: Translation.iconSmall
+                                implicitHeight: Translation.iconSmall
+                                radius: width / 2
+                                color: "transparent"
+                                border.width: Translation.values.measureCardBorder
+                                border.color: option.checked ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityDescription)
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: parent.width / 2
+                                    height: width
                                     radius: width / 2
-                                    color: "transparent"
-                                    border.width: Translation.values.measureCardBorder
-                                    border.color: button.checked ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityDescription)
-                                    Rectangle {
-                                        anchors.centerIn: parent
-                                        width: parent.width / 2
-                                        height: width
-                                        radius: width / 2
-                                        color: Kirigami.Theme.highlightColor
-                                        visible: button.checked
-                                    }
-                                }
-                                implicitWidth: indicator.implicitWidth
-                                implicitHeight: indicator.implicitHeight
-                                enabled: option.enabled
-                                checked: option.checked
-                                onToggled: option.toggled()
-                                onClicked: option.clicked()
-                                onCheckedChanged: {
-                                    option.checked = checked;
-                                    checked = Qt.binding(() => option.checked);
+                                    color: Kirigami.Theme.highlightColor
+                                    visible: option.checked
                                 }
                             }
 
                             QQC2.Label {
                                 id: textLabel
 
-                                anchors.left: button.right
+                                anchors.left: ring.right
                                 anchors.leftMargin: Translation.values.spacingSymbol
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
@@ -216,7 +198,7 @@ Item {
                             readonly property string nodeId: (Ui.part(option.part, "help") ?? Ui.part(option.part, "hint"))?.id ?? ""
                             id: descriptionLabel
 
-                            x: button.width + Translation.values.spacingSymbol
+                            x: ring.width + Translation.values.spacingSymbol
                             width: parent.width - x
                             topPadding: Translation.values.spacingHelp
                             visible: option.description !== ""
@@ -233,7 +215,7 @@ Item {
                 readonly property real optionPixelSize: fontSize(textLabel.font)
                 function fontSize(f) { return f.pixelSize > 0 ? f.pixelSize : f.pointSize; }
                 // The ring's colour, and the accent a checked option must wear.
-                readonly property color indicatorColor: button.indicator.border.color
+                readonly property color indicatorColor: ring.border.color
                 readonly property color accentColor: Kirigami.Theme.highlightColor
                 readonly property real helpGap: description === "" ? 0 : descriptionLabel.y - line.height
                 // What the option's own parts add up to, for the tests: its line, the gap, the help.
@@ -243,13 +225,7 @@ Item {
                 // A choice, however it is made (a click, a key, assistive technology).
                 onCheckedChanged: {
                     if (checked && index !== root.selected)
-                        root.chosen(index);
-                }
-
-                onClicked: {
-                    // A click replaces the binding: put the row's own state back, so a refused
-                    // choice shows as refused.
-                    checked = Qt.binding(() => index === root.selected);
+                        root.choose(index);
                 }
             }
         }
