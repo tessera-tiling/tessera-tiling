@@ -370,7 +370,6 @@ impl App {
 
     /// Builds the window when none is on screen and brings it to the front.
     fn present(&self) {
-        // Ordering a window front takes it out of the Dock with the page it holds.
         let open = self
             .with_prefs(|prefs| prefs.window.is_open())
             .unwrap_or(false);
@@ -378,6 +377,10 @@ impl App {
             self.build_window(None);
         }
         self.with_prefs(|prefs| {
+            // A window in the Dock comes back with the page it holds.
+            if prefs.window.is_miniaturized() {
+                prefs.window.native().deminiaturize(None);
+            }
             if self.presentation.get().activates() {
                 prefs.window.show_in_front();
             } else {
