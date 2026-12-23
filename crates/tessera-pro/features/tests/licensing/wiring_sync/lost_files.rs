@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! A settings file, a synced folder or a file name that is gone from one computer without the
 //! user removing it: the other computers keep what they have, and it comes back.
 use super::*;
