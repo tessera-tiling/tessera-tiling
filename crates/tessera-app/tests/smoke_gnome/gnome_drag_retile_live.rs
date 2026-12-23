@@ -148,6 +148,7 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
     if !test_env::require_profile("gnome_drag_retile_live", &["gnome-wayland"]) {
         return;
     }
+    let _shell = gnome_live::ShellState::observe();
     let (dir, config) = scratch();
     assert_fixture_ready();
 
@@ -161,6 +162,7 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
         dir.display()
     );
 
+    let mut pointer = Pointer::on_the_first_monitor(&dir);
     let titles = ["tessera-retile-a", "tessera-retile-b"];
     let _windows = [
         Client::spawn(&[], &dir, titles[0]),
@@ -224,7 +226,6 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
 
     // 1) Drag A and release where no other window is under the pointer (inside A's own half, so
     // not over B): A must be back in its planned cell, and B must not move.
-    let mut pointer = Pointer::start(&dir);
     let log_path = dir.join("tessera.log");
     let mark = std::fs::metadata(&log_path).unwrap().len();
     pointer.drag(
@@ -276,6 +277,7 @@ fn a_window_dragged_on_the_second_monitor_swaps_there_and_goes_to_the_first() {
     if !test_env::require_profile("gnome_drag_retile_live", &["gnome-wayland"]) {
         return;
     }
+    let _shell = gnome_live::ShellState::observe();
     let (dir, config) = scratch();
     assert_fixture_ready();
     let (mut observer, _epoch) = connect_observer(&socket());
