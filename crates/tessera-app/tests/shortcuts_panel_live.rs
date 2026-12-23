@@ -32,7 +32,7 @@ fn capture(dir: &Path, step: &str, session: &mut Session) -> Vec<u8> {
             "missing painted state {}",
             file.display()
         );
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::park_timeout(Duration::from_millis(200));
     }
 }
 
@@ -61,8 +61,9 @@ fn shortcuts_panel_live() {
         )
     };
     let mut session = start();
-    #[cfg(target_os = "macos")]
-    capture(&root, "before-permission", &mut session);
+    if std::env::consts::OS == "macos" {
+        capture(&root, "before-permission", &mut session);
+    }
     let notice = capture(&root, "notice", &mut session);
     let menu = capture(&root, "menu", &mut session);
     assert_ne!(notice, menu);
@@ -88,7 +89,7 @@ fn shortcuts_panel_live() {
     let until = Instant::now() + Duration::from_secs(90);
     while session.0.try_wait().unwrap().is_none() {
         assert!(Instant::now() < until, "quit from tray while guide is open");
-        std::thread::sleep(Duration::from_millis(200));
+        std::thread::park_timeout(Duration::from_millis(200));
     }
     let mut second = start();
     let restarted = capture(&root, "second-start", &mut second);
