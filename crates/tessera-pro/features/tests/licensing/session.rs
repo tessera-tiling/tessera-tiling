@@ -10,7 +10,7 @@ use tessera_app::wiring::{App, StartupEnv, SystemClock};
 use tessera_app_test_support::extension::FakeLicense;
 use tessera_app_test_support::harness::{Factory, pro};
 use tessera_backend::BackendRegistry;
-use tessera_core::sync::folder::{SyncFolder, SyncFolderError, is_windows_name};
+use tessera_core::sync::folder::{FileNames, SyncFolder, SyncFolderError};
 use tessera_pro::access::{FeatureAccess, ProFeature};
 
 thread_local! {
@@ -20,13 +20,18 @@ thread_local! {
     pub static WINDOWS_NAMES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// The sync folder on disk, which tells [`PUBLISHED`] of each publish; `true` with the file names of
-/// Windows only.
-struct WatchedFolder(Box<dyn SyncFolder>, bool);
+/// The sync folder on disk, which tells [`PUBLISHED`] of each publish, on a computer with these file
+/// names.
+struct WatchedFolder(Box<dyn SyncFolder>, FileNames);
 
 fn watched_folder(folder: &Path, machine: &str) -> Option<Box<dyn SyncFolder>> {
     let folder = tessera_pro::sync_folder::open(folder, machine)?;
-    Some(Box::new(WatchedFolder(folder, WINDOWS_NAMES.get())))
+    let names = if WINDOWS_NAMES.get() {
+        FileNames::Windows
+    } else {
+        folder.file_names()
+    };
+    Some(Box::new(WatchedFolder(folder, names)))
 }
 
 impl SyncFolder for WatchedFolder {
@@ -39,8 +44,8 @@ impl SyncFolder for WatchedFolder {
         self.0.read(machine, path)
     }
 
-    fn has_place(&self, path: &str) -> bool {
-        self.0.has_place(path) && (!self.1 || is_windows_name(path))
+    fn file_names(&self) -> FileNames {
+        self.1
     }
 
     fn is_one_place(

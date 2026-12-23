@@ -36,6 +36,13 @@ const SESSION_EVENT_EXCEPTION: (&str, &str) = (
     "std::env::var_os(\"TESSERA_FULLSCREEN_LIVE\").is_none()",
 );
 
+/// Where no production code asks for the system: the platform layer of `tessera-app` gives the answer
+/// as a value, so that a test on any system can give another one.
+const WITHOUT_A_SYSTEM: [&str; 2] = [
+    "crates/tessera-core/src/",
+    "crates/tessera-app/src/wiring/sync",
+];
+
 /// The crate directory at run time: Nextest remaps it to the guest checkout, so a
 /// relocated replay reads the guest instead of the build host path.
 fn manifest_dir() -> PathBuf {
@@ -211,15 +218,17 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
                         .map(|(cfg, _)| cfg)
                 })
             {
-                if attribute
-                    .split(|c: char| !c.is_alphanumeric() && c != '_')
-                    .any(|word| matches!(word, "target_os" | "unix" | "windows" | "target_family"))
-                {
+                if names_a_system(attribute) {
                     bump(&mut out, &format!("os-gate:{rel}"));
                 }
             }
         }
         let test_from = first_test_line(&rel, &lines);
+        if WITHOUT_A_SYSTEM.iter().any(|place| rel.starts_with(place)) {
+            for _ in 0..platform_conditions(&lines[..test_from]) {
+                bump(&mut out, &format!("platform-condition:{rel}"));
+            }
+        }
         for _ in 0..session_events(&rel, &text, test_from) {
             bump(&mut out, &format!("session-event:{rel}"));
         }
@@ -266,6 +275,47 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
         }
     }
     out
+}
+
+/// Whether a condition of `cfg` names a system.
+fn names_a_system(condition: &str) -> bool {
+    condition
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .any(|word| matches!(word, "target_os" | "unix" | "windows" | "target_family"))
+}
+
+/// How many lines, not comments, decide by the system of the build.
+fn platform_conditions(lines: &[&str]) -> usize {
+    let decides = |line: &&&str| {
+        let condition = ["cfg!(", "cfg(", "cfg_attr("]
+            .iter()
+            .find_map(|start| line.split_once(start));
+        !line.trim_start().starts_with("//")
+            && (condition.is_some_and(|(_, condition)| names_a_system(condition))
+                || line.contains("consts::OS")
+                || line.contains("consts::FAMILY"))
+    };
+    lines.iter().filter(decides).count()
+}
+
+#[test]
+fn a_decision_by_the_system_is_found_outside_comments() {
+    for line in [
+        "    !cfg!(windows) || is_windows_name(path)",
+        "const LONGEST: usize = if cfg!(windows) { 150 } else { 255 };",
+        "#[cfg(not(unix))]",
+        "#[cfg_attr(target_os = \"macos\", allow(dead_code))]",
+        "    match std::env::consts::OS {",
+    ] {
+        assert_eq!(platform_conditions(&[line]), 1, "{line}");
+    }
+    for line in [
+        "// `cfg!(windows)` is asked elsewhere.",
+        "#[cfg(test)]",
+        "    is_windows_name(path)",
+    ] {
+        assert_eq!(platform_conditions(&[line]), 0, "{line}");
+    }
 }
 
 /// Dev-only `*-test-support` crates export the harnesses and the live-session guards that print `UNRUN:`; only production `src/` and the tests are held to the gates.

@@ -114,7 +114,7 @@ impl App {
     /// Where the synced file `name` is on this machine, when it has a place.
     pub(super) fn synced_path(&self, name: &str) -> Option<PathBuf> {
         let (dir, name) = self.synced_place(name)?;
-        file_in(&dir, name)
+        file_in(&dir, name, self.sync.file_names())
     }
 
     /// Writes the synced file `name`, or removes it without a `text`. A machine without
@@ -128,13 +128,14 @@ impl App {
         let Some((dir, name)) = self.synced_place(name) else {
             return Ok(None);
         };
-        let file = place(&dir, name)?;
+        let names = self.sync.file_names();
+        let file = place(&dir, name, names)?;
         if is_there(&file) && !is_listed(&file).map_err(file_error(&file))? {
             return Ok(text.map(|_| file));
         }
         match text {
-            Some(text) => write_in(&dir, name, text.as_bytes())?,
-            None => remove_in(&dir, name)?,
+            Some(text) => write_in(&dir, name, names, text.as_bytes())?,
+            None => remove_in(&dir, name, names)?,
         }
         Ok(None)
     }
@@ -206,6 +207,7 @@ impl App {
             texts: BTreeMap::from([(SHARED_FILE.to_owned(), shared)]),
             ..LocalFiles::default()
         };
+        let system = self.sync.file_names();
         for (prefix, dir) in self.synced_folders() {
             let recorded = || base.files.keys().filter(|name| name.starts_with(prefix));
             let Some(dir) = dir else {
@@ -252,7 +254,7 @@ impl App {
             // unless the new name is synced too: then it was renamed.
             let listed: Vec<String> = files.texts.keys().map(|name| name.to_lowercase()).collect();
             for name in recorded() {
-                let Some(path) = file_in(&dir, &name[prefix.len()..]) else {
+                let Some(path) = file_in(&dir, &name[prefix.len()..], system) else {
                     continue;
                 };
                 if !base.displaced.contains(name)
@@ -266,7 +268,7 @@ impl App {
             }
             let placed: Vec<_> = recorded()
                 .filter(|name| !base.displaced.contains(*name))
-                .filter_map(|name| file_in(&dir, &name[prefix.len()..]))
+                .filter_map(|name| file_in(&dir, &name[prefix.len()..], system))
                 .collect();
             if base.restoring.contains(prefix)
                 || files.is_replaced(prefix, base) && !placed.iter().all(|path| is_there(path))

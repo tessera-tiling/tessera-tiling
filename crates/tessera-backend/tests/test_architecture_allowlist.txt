@@ -61,6 +61,9 @@ os-gate:crates/tessera-app/tests/smoke_xfwm4_gui.rs 15
 os-gate:crates/tessera-app/tests/windows_and_platform/platform_backend_selection.rs 3
 os-gate:crates/tessera-app/tests/windows_and_platform.rs 8
 
+# 2026-12-23: the owner of a folder is asked through an API that only Unix has.
+platform-condition:crates/tessera-core/src/process_folders.rs 2
+
 # Integration programs per package. Remove allowances when the count reaches zero.
 programs:tessera-app 24
 programs:tessera-backend 7
