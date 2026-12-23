@@ -15,9 +15,10 @@ use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::pages::settings_state::SettingsState;
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::toolkit::component::{NodeKind, Tree};
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::view_model::{PreferencesDraft, UiModel};
-use tessera_ui::{ActionBus, PreferencesHost};
+use tessera_ui::{ActionBus, Design, PreferencesHost};
 use tessera_ui_windows::platform;
 use tessera_ui_windows::{Win32RuntimeAdapter, WinUiProfile};
 use windows::Win32::Foundation::RECT;
@@ -122,6 +123,12 @@ fn a_banner_button_is_ordinary_and_ends_the_bar_unstretched() {
         let _ = SetForegroundWindow(window);
     }
 
+    let values = DrawnValues::for_design(Design::Windows).banner;
+    // SAFETY: this is the same live preferences window measured below.
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) };
+    assert_ne!(dpi, 0);
+    let inset = (values.padding_inline + values.border_width) * dpi;
+    let inset = i32::try_from((inset + 48) / 96).unwrap();
     for banner in &declared {
         let mut last = None;
         let painted = common::uia::scroll_until(window, APPEAR, |automation, root| {
@@ -140,8 +147,8 @@ fn a_banner_button_is_ordinary_and_ends_the_bar_unstretched() {
 
         let (bar, button) = (seen.bar, seen.button);
         assert!(
-            (bar.right - button.right).abs() <= EDGE_SLACK,
-            "`{}` ends the bar: bar {bar:?}, button {button:?}",
+            (bar.right - inset - button.right).abs() <= EDGE_SLACK,
+            "`{}` ends the content at inset {inset}: bar {bar:?}, button {button:?}",
             banner.button
         );
         assert!(
