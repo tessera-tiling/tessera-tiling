@@ -2,9 +2,11 @@
 use crate::support;
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::{AppLifecycle, Timers};
 use tessera_ui_qt::QtRuntime;
+use tessera_ui_qt::platform::shim;
 
 crate::support::qt_tests! {
     fn a_trigger_runs_on_the_ui_thread_and_after_the_loop_does_nothing() {
@@ -56,10 +58,52 @@ crate::support::qt_tests! {
         drop(registration);
         let quitter = Rc::clone(&runtime);
         runtime.once_after(
-            std::time::Duration::from_millis(100),
+            Duration::from_millis(100),
             Box::new(move || quitter.quit()),
         );
         runtime.run(&[]);
         assert_eq!(late.get(), 0, "a queued wake after unregistering ran");
+    }
+
+    /// The first page refuses each close of its window, also after it was put away. A stop of the
+    /// program ends the loop all the same.
+    fn a_quit_ends_the_loop_while_the_first_page_refuses_to_close() {
+        if let Some(reason) = support::unrun_reason() {
+            reason.skip("wake_trigger");
+            return;
+        }
+        let Ok(runtime) = QtRuntime::new("en", SchemeChoice::System) else {
+            support::skip_test("wake_trigger", "Qt could not start offscreen");
+            return;
+        };
+        let runtime = Rc::new(runtime);
+        let page = shim::load("qrc:/qt/qml/app/tesseratiling/tessera/qml/WelcomeWindow.qml")
+            .expect("the first page loads");
+        for step in ["present", "dismiss"] {
+            assert!(page.invoke(step), "{step}");
+            support::settle();
+            let quitter = Rc::clone(&runtime);
+            runtime.once_after(Duration::from_millis(100), Box::new(move || quitter.quit()));
+            // Without this a refused quit would hold the test: with its window gone, Qt lets it end.
+            let ended = Rc::new(Cell::new(false));
+            let stuck = Rc::new(Cell::new(false));
+            let (over, held, quitter) = (Rc::clone(&ended), Rc::clone(&stuck), Rc::clone(&runtime));
+            runtime.once_after(
+                Duration::from_secs(5),
+                Box::new(move || {
+                    if !over.get() {
+                        held.set(true);
+                        page.invoke("deleteLater");
+                        shim::flush_deferred_deletes();
+                        quitter.quit();
+                    }
+                }),
+            );
+            assert_eq!(runtime.run(&[]), 0);
+            ended.set(true);
+            assert!(!stuck.get(), "after {step} the first page kept the program running");
+        }
+        page.invoke("deleteLater");
+        shim::flush_deferred_deletes();
     }
 }
