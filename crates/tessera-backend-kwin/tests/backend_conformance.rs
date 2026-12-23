@@ -474,7 +474,7 @@ fn the_kwin_backend_passes_the_backend_contract() {
 /// at the quit, or comes during it, gets its refusal before the connection closes.
 #[test]
 fn a_quit_refuses_the_open_poll_before_it_leaves_the_bus() {
-    let _bus = PrivateBus::start();
+    crate::test_env::private_session_bus(env!("CARGO_CRATE_NAME"));
     let adapter = KWinWaylandAdapter::with_client(Arc::new(KWinIpcClient::with_origin(
         Timeouts::default(),
         Arc::new(AdmitOwnerOrigin),
