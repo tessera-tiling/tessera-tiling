@@ -453,25 +453,24 @@ fn test_set_rules_save_failure_rolls_back_configuration() {
 }
 
 #[test]
-fn test_set_padding_save_failure_rolls_back_configuration() {
+fn a_padding_whose_save_failed_stays_and_the_next_save_writes_it() {
     let unique_dir = tempfile::tempdir().unwrap();
     let config_path = unique_dir.path().join("tessera.yml");
     std::fs::write(&config_path, "layouts: [tall]\nscreen_padding: 4\n").unwrap();
     let (mut session, _) = load_headless_session(config_path.clone(), "en")
         .unwrap_or_else(|error| panic!("the headless backend cannot be opened: {error}"));
-    let confirmed = session.config().clone();
     std::fs::remove_file(&config_path).unwrap();
     std::fs::create_dir(&config_path).unwrap();
 
     let result = apply_change(&mut session, PreferencesChange::SetPadding(25));
     assert!(result.is_err(), "saving over a directory must fail");
-    assert_eq!(
-        session.config(),
-        &confirmed,
-        "failed save must restore the confirmed configuration"
-    );
+    assert_eq!(session.config().screen_padding_top, 25);
+    assert_eq!(session.state().policy.screen_padding.insets.top, 25);
 
     std::fs::remove_dir(&config_path).unwrap();
+    apply_change(&mut session, PreferencesChange::SetWindowMaxCount(4)).unwrap();
+    let (saved, _) = tessera_config::load_config(&config_path).unwrap();
+    assert_eq!((saved.screen_padding_top, saved.window_max_count), (25, 4));
 }
 
 #[test]
@@ -1274,13 +1273,11 @@ fn toggling_window_margins_off_saves_false_without_resetting_the_size() {
 }
 
 #[test]
-fn a_floating_polarity_that_cannot_be_saved_is_rolled_back() {
+fn a_floating_polarity_whose_save_failed_stays() {
     let (mut session, config_path, _dir) = yaml_session(
-        "polarity_rollback",
+        "polarity_kept",
         "layouts: [tall]\nfloating: [one]\nfloating-is-blacklist: false\n",
     );
-    let confirmed = session.config().clone();
-    let confirmed_state = session.state().clone();
     std::fs::remove_file(&config_path).unwrap();
     std::fs::create_dir(&config_path).unwrap();
 
@@ -1290,8 +1287,7 @@ fn a_floating_polarity_that_cannot_be_saved_is_rolled_back() {
     );
 
     assert!(result.is_err(), "saving over a directory must fail");
-    assert_eq!(session.config(), &confirmed, "the polarity must roll back");
-    assert_eq!(session.state(), &confirmed_state);
+    assert!(session.config().floating_is_blacklist);
     std::fs::remove_dir(&config_path).unwrap();
 }
 

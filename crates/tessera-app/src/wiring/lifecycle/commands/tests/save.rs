@@ -293,15 +293,27 @@ fn a_profile_switch_drops_no_change_whose_save_failed() {
     );
 }
 
-/// The settings window reports the failure and keeps the change on the screen.
+/// The settings window reports the failure, and the session keeps the change, as the notice says.
+/// The user can take it back while no save works.
 #[test]
 fn a_reload_drops_no_change_of_the_window_whose_save_failed() {
     let (_dir, config, mut session) = session(PER_WORKSPACE);
     let text = fs::read_to_string(&config).unwrap();
     block(&config);
-    let change = tessera_ui::PreferencesChange::SetWindowMaxCount(3);
-    assert!(session.handle(Input::Preferences(change)).result.is_err());
-    assert_eq!(session.store.config.window_max_count, 3);
+    let notice = session
+        .localizer()
+        .text(crate::message_ids::CONFIG_SAVE_OPEN);
+    for (step, count) in [3, 0, 3].into_iter().enumerate() {
+        let change = tessera_ui::PreferencesChange::SetWindowMaxCount(count);
+        let error = session.handle(Input::Preferences(change)).result;
+        let error = error.expect_err("no save works");
+        session.report_write_failure(&error);
+        assert_eq!(session.store.config.window_max_count, count);
+        assert_eq!(session.state.policy.window_max_count, count as usize);
+        let notices = session.handle(Input::Tick).feedback;
+        let notices: Vec<_> = notices.into_iter().map(|told| told.text).collect();
+        assert_eq!(notices, vec![notice.clone(); usize::from(step == 0)]);
+    }
     fs::remove_dir(&config).unwrap();
     fs::write(&config, text).unwrap();
 

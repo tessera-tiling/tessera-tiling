@@ -18,9 +18,7 @@ pub(super) fn set_workspace_assignments(
             enabled: row.enabled,
         })
         .collect::<Vec<_>>();
-    session.store.config.set_window_workspaces(&rules);
-    session.save()?;
-    Ok(None)
+    save_assignments(session, &rules)
 }
 
 /// Drops the `index`-th assignment and keeps every other row as it is: the

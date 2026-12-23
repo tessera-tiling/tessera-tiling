@@ -54,6 +54,8 @@ pub(super) struct ConfigStore {
     malformed_reported: bool,
     pub(super) last_write_failure: Option<String>,
     successful_saves: Cell<u64>,
+    /// Changes the session kept although their save failed.
+    kept_changes: u64,
     /// A save wrote a file that was missing or empty, until the session takes it
     /// ([`Self::take_brought_back`]).
     brought_back: bool,
@@ -93,6 +95,7 @@ impl ConfigStore {
             malformed_reported: false,
             last_write_failure: None,
             successful_saves: Cell::new(0),
+            kept_changes: 0,
             brought_back: false,
             unsynced: None,
             flush_directory: crate::platform::flush_directory,
@@ -411,8 +414,15 @@ impl ConfigStore {
         self.save_due = Some(self.save_due.map_or(due, |open| open.min(due)));
     }
 
-    /// Schedules a failed save again while the session holds a change that the file lacks.
+    /// How many changes the session kept although their save failed ([`Self::retry_save`]).
+    pub(super) fn kept_changes(&self) -> u64 {
+        self.kept_changes
+    }
+
+    /// Notes that the session keeps a change whose save failed, and schedules that save again
+    /// while the session holds a change that the file lacks.
     pub(super) fn retry_save(&mut self, now: Instant) {
+        self.kept_changes = self.kept_changes.wrapping_add(1);
         if self.config != self.layered(&self.file_config) {
             self.save_due.get_or_insert(now + SAVE_RETRY_DELAY);
         }
