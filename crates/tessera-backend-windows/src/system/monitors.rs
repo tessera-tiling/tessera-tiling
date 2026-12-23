@@ -73,7 +73,7 @@ pub(super) fn monitor_record(monitor: HMONITOR) -> Result<MonitorInfoRecord, Win
     let display = target.as_ref().and_then(open_display);
     let display = display.as_ref();
     Ok(MonitorInfoRecord {
-        identity: display.and_then(monitor_identity),
+        edid: display.and_then(edid),
         monitor_id: monitor.0 as usize as u64,
         name: String::from_utf16_lossy(&info.szDevice[..name_len]),
         friendly_name: target.as_ref().and_then(friendly_name),
@@ -106,11 +106,9 @@ fn open_display(target: &DISPLAYCONFIG_TARGET_DEVICE_NAME) -> Option<DisplayMoni
         .ok()
 }
 
-fn monitor_identity(monitor: &DisplayMonitor) -> Option<tessera_backend::EdidIdentity> {
-    let bytes = monitor
-        .GetDescriptor(DisplayMonitorDescriptorKind::Edid)
-        .ok()?;
-    tessera_backend::parse_edid(&bytes)
+fn edid(monitor: &DisplayMonitor) -> Option<tessera_backend::Redacted<Vec<u8>>> {
+    let bytes = monitor.GetDescriptor(DisplayMonitorDescriptorKind::Edid);
+    Some(tessera_backend::Redacted(bytes.ok()?.to_vec()))
 }
 
 /// The monitor's physical size in whole millimetres.

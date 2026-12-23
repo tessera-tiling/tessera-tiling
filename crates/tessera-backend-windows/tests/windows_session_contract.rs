@@ -41,7 +41,7 @@ fn setup_test_session() -> (
 
     // Insert primary monitor
     client.insert_monitor(MonitorInfoRecord {
-        identity: None,
+        edid: None,
         monitor_id: 1,
         name: "DISPLAY1".into(),
         friendly_name: None,
@@ -1104,7 +1104,7 @@ fn setup_144_dpi_session() -> (Arc<FakeWin32Client>, WindowsUser32Session<FakeWi
     let client = Arc::new(FakeWin32Client::new());
     let session = WindowsUser32Session::new(client.clone(), Arc::new(FakeClock::default()));
     client.insert_monitor(MonitorInfoRecord {
-        identity: None,
+        edid: None,
         monitor_id: 1,
         name: "DISPLAY1".into(),
         friendly_name: None,
@@ -1249,7 +1249,7 @@ fn a_geometry_request_at_144_dpi_is_converted_to_physical_pixels_once() {
 
 fn dpi_monitor(id: u64, name: &str, rect: RawRect, dpi: u32, primary: bool) -> MonitorInfoRecord {
     MonitorInfoRecord {
-        identity: None,
+        edid: None,
         monitor_id: id,
         name: name.into(),
         friendly_name: None,
@@ -2320,7 +2320,7 @@ fn an_elevated_fullscreen_request_is_not_applied() {
 
 fn named_monitor(device: &str, friendly: Option<&str>) -> MonitorInfoRecord {
     MonitorInfoRecord {
-        identity: None,
+        edid: None,
         friendly_name: friendly.map(str::to_owned),
         ..dpi_monitor(1, device, RawRect::new(0, 0, 1920, 1080), 96, true)
     }

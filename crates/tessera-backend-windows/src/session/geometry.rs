@@ -147,7 +147,11 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
 
 pub(super) fn output_info(p: &PlacedMonitor) -> OutputInfo {
     OutputInfo {
-        identity: p.monitor.identity.clone(),
+        identity: p
+            .monitor
+            .edid
+            .as_ref()
+            .and_then(|edid| tessera_backend::parse_edid(&edid.0)),
         physical_size: match (p.monitor.size_mm, p.logical_frame(), p.monitor.scale()) {
             (Some((width_mm, height_mm)), Ok(frame), Ok(scale)) => {
                 physical_size_from_report(frame, scale, width_mm, height_mm)
