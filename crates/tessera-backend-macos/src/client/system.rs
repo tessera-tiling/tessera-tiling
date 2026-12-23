@@ -572,6 +572,15 @@ mod tests {
     }
 
     #[test]
+    fn quiet_probe_refuses_writes_before_checking_accessibility() {
+        let client = super::SystemAxClient::default().with_only_app("app.probe");
+        assert!(matches!(
+            client.authorize_write(),
+            Err(crate::AxError::ActionUnsupported)
+        ));
+    }
+
+    #[test]
     fn quiet_probe_has_no_desktop_or_pointer_until_given_a_host_window() {
         use super::{AxClient, SystemAxClient};
         let client = SystemAxClient::default().with_only_app("app.probe");
