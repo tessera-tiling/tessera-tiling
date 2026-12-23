@@ -332,6 +332,44 @@ fn ten_failed_ticks_stop_every_arrangement_route() {
     routes(&mut app, "error-window-stopped", || {});
 }
 
+/// The wait for a monitor would put windows back before the restart, which a stopped session
+/// refuses.
+#[test]
+fn a_session_stopped_while_a_monitor_returns_can_restart() {
+    use std::sync::Arc;
+    use tessera_app_test_support::harness::{Factory, SCREEN_A, Shared, rect, snapshot};
+    let shared = Arc::new(Shared::default());
+    let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "layouts: [tall]\n").unwrap();
+    *shared.inventory.lock().unwrap() = Some(snapshot());
+    let mut app = scripted_session(path, factory);
+    let clock = tessera_backend_test_support::FakeClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    app.handle(Input::Start).result.unwrap();
+    let mut back = snapshot();
+    back.windows[2].output = Some(SCREEN_A);
+    back.windows[2].frame = rect(15, 15, 300, 300);
+    let mut away = back.clone();
+    away.outputs.pop();
+    for inventory in [snapshot(), snapshot(), away, back] {
+        *shared.inventory.lock().unwrap() = Some(inventory);
+        let changed = tessera_backend::BackendEvent::OutputsChanged;
+        shared.events.lock().unwrap().push(changed);
+        app.handle(Input::Tick).result.unwrap();
+        if !app.monitors.held() {
+            clock.advance(std::time::Duration::from_secs(2));
+        }
+    }
+    assert!(app.monitors.held(), "the monitor returned a moment ago");
+    app.stop_arranging();
+    app.handle(Input::Tray(TrayAction::Relaunch))
+        .result
+        .unwrap();
+    assert!(app.relaunch_requested());
+}
+
 #[test]
 fn broken_configuration_one_recovery_notice_for_each_switch_position() {
     use tessera_backend_test_support::FakeClock;
