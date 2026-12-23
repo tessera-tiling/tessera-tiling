@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use tessera_core::geometry::Rect;
 use tessera_core::layout::{Placement, WindowId};
 use tessera_worker::CustomLayoutService;

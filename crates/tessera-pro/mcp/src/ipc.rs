@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! User-only Unix socket substrate for the daemon's MCP listener.
 //!
 //! Security model: the parent directory is `0700` and owned by the daemon's

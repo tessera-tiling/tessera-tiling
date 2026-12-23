@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The sync folder on disk: `<folder>/Tessera/machines/<machine-id>/`. Each file
 //! is written under a temporary dot name readers ignore, flushed and renamed into
 //! place; the manifest goes last. A symlink inside `Tessera/` is refused, never

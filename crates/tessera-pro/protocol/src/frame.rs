@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The worker sidecar frame contract: the limits and the `io::Error` mapping over the shared
 //! length-prefixed codec of `tessera-frame`.
 

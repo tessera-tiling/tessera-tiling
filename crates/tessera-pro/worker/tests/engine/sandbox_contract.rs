@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The QuickJS sandbox exposes no ambient host globals (process, filesystem,
 //! network or module loaders) to layout scripts.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Unit tests of the sidecar client.
 
 use super::*;

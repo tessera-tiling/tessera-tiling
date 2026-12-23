@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Custom layouts driven through the session's commands, tray and licence.
 
 use std::sync::{Arc, Mutex};

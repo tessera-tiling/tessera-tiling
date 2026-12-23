@@ -13,7 +13,7 @@ Helper scripts for pre-commit hooks, architecture-boundary lints and third-party
 | `pre-commit-test-scoped.sh` | Runs `cargo nextest run --profile tier3` for the staged crates, or the whole workspace when `Cargo.toml` or `Cargo.lock` is staged |
 | `tessera_lints.py` | Architecture lints over `crates/`: R1 no `Result<_, String>` in production `src`, R2 platform `cfg` allowlist, R3 environment reads only through the `tessera-app` platform seam or a toolkit's own variables |
 | `mutants_ratchet.py` | `check` or `update` of the missed-mutant ratchet `.cargo/mutants-missed.txt` from the `missed.txt`/`timeout.txt` of a `cargo mutants` run |
-| `spdx-headers.py` | Adds the missing SPDX licence line to every public source file (GPL-2.0-or-later in the GNOME extension and KWin script, GPL-3.0-or-later elsewhere; skips `crates/tessera-pro/` and the vendored Windows bindings), or lists them with `--check` |
+| `spdx-headers.py` | Adds the missing SPDX licence line to every public source file (GPL-2.0-or-later in the GNOME extension and KWin script, Elastic-2.0 in `crates/tessera-pro/`, GPL-3.0-or-later elsewhere; skips the vendored Windows bindings), or lists them with `--check`; also fails on a header of the wrong side of `crates/tessera-pro/` and on a changed text of the Elastic License there |
 | `third-party-licenses.sh` | Regenerates `THIRD_PARTY_LICENSES.txt` with the pinned `cargo-about` (0.9.3), or verifies it with `--check` |
 
 ## For AI Agents

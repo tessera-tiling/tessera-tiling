@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Scripts validation parity: what the neutral model really offers for scripts.
 //!
 //! The neutral preferences model has no `Scripts` section (the sections are

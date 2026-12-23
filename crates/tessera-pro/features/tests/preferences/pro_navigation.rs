@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Pro section in the core navigation: its key pictogram, and its caption and label read
 //! again in each language, and the search rows of the licence status.
 
