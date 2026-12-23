@@ -314,16 +314,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn missing_windows_are_available_even_on_a_silent_step() {
-        let lines = "Editor — missing\nMail — unavailable";
-        let mut card = view("Work", Some(lines));
-        card.speak = false;
-        let tree = card.accessibility();
-        assert_eq!(tree.nodes[0].1.description(), Some(lines));
-        assert_eq!(tree.nodes[0].1.live(), None);
-    }
-
-    #[test]
     fn progress_keeps_the_cancel_button_when_detail_appears() {
         use iced::advanced::widget::{Tree, tree};
         use std::rc::Rc;
@@ -343,7 +333,7 @@ mod tests {
         assert_eq!(after.nodes[0].1.children(), &[before.nodes[1].0]);
     }
 
-    fn view(title: &str, detail: Option<&str>) -> HudView {
+    pub(super) fn view(title: &str, detail: Option<&str>) -> HudView {
         HudView {
             labels: vec![],
             speak: true,
