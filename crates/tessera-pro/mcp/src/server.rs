@@ -96,6 +96,13 @@ impl TesseraServer {
         }
     }
 
+    fn identify(&self, context: &RequestContext<RoleServer>) {
+        if let Some(client) = context.client_info() {
+            self.connection
+                .join(client.title.as_deref().unwrap_or_default(), &client.name);
+        }
+    }
+
     pub fn with_log(mut self, log: &crate::agent_log::AgentLog) -> Self {
         self.connection = log.connection();
         self
@@ -329,10 +336,7 @@ impl ServerHandler for TesseraServer {
         if !self.admitted(ToolClass::Read) {
             return Err(Self::rejected(RejectCode::RateLimited));
         }
-        if let Some(client) = subscription.request_context().client_info() {
-            self.connection
-                .join(client.title.as_deref().unwrap_or_default(), &client.name);
-        }
+        self.identify(subscription.request_context());
         let mut offered = self.policy.offered_tools();
         let tools = subscription.accepted().tools_list_changed == Some(true);
         let watched = subscription
@@ -368,7 +372,8 @@ impl ServerHandler for TesseraServer {
     /// The protocol keep-alive. It is a request like any other: it spends a
     /// read token, so it cannot outpace the budget, and it marks the
     /// connection live.
-    async fn ping(&self, _context: RequestContext<RoleServer>) -> Result<(), McpError> {
+    async fn ping(&self, context: RequestContext<RoleServer>) -> Result<(), McpError> {
+        self.identify(&context);
         if self.admitted(ToolClass::Read) {
             Ok(())
         } else {
@@ -379,8 +384,9 @@ impl ServerHandler for TesseraServer {
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, McpError> {
+        self.identify(&context);
         if !self.admitted(ToolClass::Read) {
             return Err(Self::rejected(RejectCode::RateLimited));
         }
@@ -417,8 +423,9 @@ impl ServerHandler for TesseraServer {
     async fn call_tool(
         &self,
         request: CallToolRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, McpError> {
+        self.identify(&context);
         self.call_tool_audited(request).await
     }
 
@@ -427,8 +434,9 @@ impl ServerHandler for TesseraServer {
     async fn on_custom_request(
         &self,
         request: CustomRequest,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<CustomResult, McpError> {
+        self.identify(&context);
         if !self.take(ToolClass::Read) {
             return Err(Self::rejected(RejectCode::RateLimited));
         }
@@ -452,8 +460,9 @@ impl ServerHandler for TesseraServer {
     async fn list_skills(
         &self,
         request: Option<PaginatedRequestParams>,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ListSkillsResult, McpError> {
+        self.identify(&context);
         self.skills_request(|catalog| {
             catalog.list(request.as_ref().and_then(|p| p.cursor.as_deref()))
         })
@@ -462,24 +471,27 @@ impl ServerHandler for TesseraServer {
     async fn get_skill(
         &self,
         request: GetSkillRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<GetSkillResult, McpError> {
+        self.identify(&context);
         self.skills_request(|catalog| catalog.get(&request.uri))
     }
 
     async fn read_resource_directory(
         &self,
         request: ReadResourceDirectoryRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ListResourcesResult, McpError> {
+        self.identify(&context);
         self.skills_request(|catalog| catalog.read_directory(&request.uri))
     }
 
     async fn list_resources(
         &self,
         _request: Option<PaginatedRequestParams>,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ListResourcesResult, McpError> {
+        self.identify(&context);
         if !self.admitted(ToolClass::Read) {
             return Err(Self::rejected(RejectCode::RateLimited));
         }
@@ -497,8 +509,9 @@ impl ServerHandler for TesseraServer {
     async fn read_resource(
         &self,
         request: ReadResourceRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ReadResourceResponse, McpError> {
+        self.identify(&context);
         self.read_resource_audited(request).await
     }
 
@@ -508,6 +521,7 @@ impl ServerHandler for TesseraServer {
         request: SubscribeRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<(), McpError> {
+        self.identify(&context);
         self.subscribe_resource_audited(request, &context.peer)
     }
 
@@ -515,8 +529,9 @@ impl ServerHandler for TesseraServer {
     async fn unsubscribe(
         &self,
         request: UnsubscribeRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<(), McpError> {
+        self.identify(&context);
         self.unsubscribe_resource_audited(request)
     }
 }

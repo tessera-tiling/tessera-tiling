@@ -48,12 +48,13 @@ pub struct Connection {
     name: OnceLock<String>,
 }
 fn clean(s: &str) -> String {
-    s.chars()
-        .filter(|c| !c.is_control())
-        .take(64)
-        .collect::<String>()
-        .trim()
-        .to_owned()
+    use tessera_core::text::sanitize_text;
+    let name = sanitize_text(s, 64);
+    if name.chars().count() > 64 {
+        sanitize_text(s, 63).trim().to_owned()
+    } else {
+        name.trim().to_owned()
+    }
 }
 impl Connection {
     pub(crate) fn join(&self, title: &str, id: &str) {
@@ -73,7 +74,7 @@ impl Connection {
     }
     pub(crate) fn touch(&self) {
         if let Some(name) = self.name.get() {
-            self.log.update(|s| s.touch(name));
+            self.log.lock().touch(name);
         }
     }
 }
@@ -146,6 +147,24 @@ impl Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn agent_log_reads_do_not_wake_every_window() {
+        let log = AgentLog::new(|| panic!("unexpected wake"));
+        let c = log.connection();
+        c.name.set("reader".into()).unwrap();
+        c.touch();
+        assert_eq!(log.snapshot().agents[0].name, "reader");
+        // No active registration for this isolated read.
+        let mut c = c;
+        c.name.take();
+    }
+    #[test]
+    fn agents_display_safe_names() {
+        assert_eq!(clean(" A\n\u{202e}B\u{2028}\u{200b}C "), "ABC");
+        assert_eq!(clean(&"a".repeat(64)), "a".repeat(64));
+        let prefix = "x".repeat(62);
+        assert_eq!(clean(&format!("{prefix}e\u{301}abc")), format!("{prefix}…"));
+    }
     #[test]
     fn agents_keep_only_fifty_known_calls() {
         let log = AgentLog::default();

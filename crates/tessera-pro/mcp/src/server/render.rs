@@ -34,19 +34,8 @@ pub const AUDIT_TARGET: &str = "tessera::mcp::audit";
 
 pub(super) const JSON_MIME: &str = "application/json";
 
-/// `confirmed`/`no_change`/... for mutations, `ok` for reads, `rejected` for errors.
-fn outcome_label(result: &CallToolResult) -> &str {
-    result
-        .structured_content
-        .as_ref()
-        .and_then(|body| body.get("outcome"))
-        .and_then(Value::as_str)
-        .unwrap_or(if result.is_error == Some(true) {
-            "rejected"
-        } else {
-            "ok"
-        })
-}
+mod outcome;
+use outcome::outcome_label;
 
 fn rejected(code: RejectCode, detail: Option<String>) -> CallToolResult {
     CallToolResult::structured_error(to_json(&Outcome::Rejected { code, detail }))
@@ -382,28 +371,6 @@ impl TesseraServer {
         )
     }
 
-    /// One line per call: who, which tool, how it ended. Never the arguments,
-    /// never a title (CONVENTIONS: logs carry ids, not user text).
-    pub(super) fn audit_tool(&self, tool: &str, outcome: &str, started: Instant) {
-        tracing::info!(
-            target: AUDIT_TARGET,
-            tool = %tool,
-            outcome = %outcome,
-            pid = self.peer_pid.unwrap_or(0),
-            duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        );
-    }
-
-    pub(super) fn audit_resource(&self, resource: &str, outcome: &str, started: Instant) {
-        tracing::info!(
-            target: AUDIT_TARGET,
-            resource = %resource,
-            outcome = %outcome,
-            pid = self.peer_pid.unwrap_or(0),
-            duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        );
-    }
-
     /// `tools/call`: rate limit, policy, the port, and one audit line however
     /// it ends.
     pub(super) async fn call_tool_audited(
@@ -432,6 +399,7 @@ impl TesseraServer {
         };
         let policy = self.policy.get();
         let number = self.connection.number();
+        let mut uncertain = false;
         let result = if policy.permits(spec) {
             let arguments = Value::Object(request.arguments.unwrap_or_default());
             match spec.build(&arguments) {
@@ -440,18 +408,29 @@ impl TesseraServer {
                 {
                     rejected(RejectCode::PolicyDenied, None)
                 }
-                Ok(request) => render(
-                    self.port
+                Ok(request) => {
+                    let response = self
+                        .port
                         .call_numbered(spec, request, CONFIRM_DEADLINE, number)
-                        .await,
-                ),
+                        .await;
+                    uncertain =
+                        spec.class != ToolClass::Read && matches!(response, Response::Unavailable);
+                    render(response)
+                }
                 Err(error) => rejected(RejectCode::InvalidArgument, Some(error.0)),
             }
         } else {
             rejected(RejectCode::PolicyDenied, None)
         };
-        self.connection
-            .record(number, spec.name, outcome_label(&result));
+        self.connection.record(
+            number,
+            spec.name,
+            if uncertain {
+                "unconfirmed"
+            } else {
+                outcome_label(&result)
+            },
+        );
         self.audit_tool(spec.name, outcome_label(&result), started);
         Ok(result.into())
     }
