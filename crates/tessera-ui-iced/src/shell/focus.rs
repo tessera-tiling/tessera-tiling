@@ -277,4 +277,42 @@ mod tests {
             assert!(!panes.dismiss_menu(&Message::Escape));
         }
     }
+
+    #[test]
+    fn reader_follows_the_menu_mark_and_returns_to_the_button() {
+        let item = choice("more", &["Restore", "Disable"], None);
+        let id = item.id.clone();
+        let mut panes = crate::shell::Panes::default();
+        let window = window::Id::unique();
+        panes.show(1, None, iced::Size::new(430., 600.), false, vec![item]);
+        panes.opened(1, window);
+        let scene = panes.scenes.get_mut(&1).unwrap();
+        scene.focus = Some(id.clone());
+        let closed = scene.tree();
+        assert_eq!(closed.focus, a11y::node_id(&id));
+        a11y::adapter::expect(window, closed.clone());
+        let snapshot = || a11y::adapter::initial_tree(window).unwrap();
+
+        let _ = scene.key(window, Named::Enter, false);
+        let open = snapshot();
+        let (menu, list) = open
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == accesskit::Role::Menu)
+            .unwrap();
+        assert!(open.nodes[0].1.children().contains(menu));
+        let actions = list.children();
+        assert_eq!(actions.len(), 2);
+        for (action, label) in actions.iter().zip(["Restore", "Disable"]) {
+            let (_, node) = open.nodes.iter().find(|(id, _)| id == action).unwrap();
+            assert_eq!(node.role(), accesskit::Role::MenuItem);
+            assert_eq!(node.label(), Some(label));
+        }
+        assert_eq!(open.focus, actions[0]);
+        let _ = scene.key(window, Named::ArrowDown, false);
+        assert_eq!(snapshot().focus, actions[1]);
+        assert!(panes.dismiss_menu(&Message::Escape));
+        assert_eq!(snapshot(), closed);
+        a11y::adapter::detach(window);
+    }
 }
