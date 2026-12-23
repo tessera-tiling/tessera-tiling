@@ -493,3 +493,18 @@ impl PageRenderer for PageView {
         self.refresh_control(node);
     }
 }
+
+fn editor_dialog(page: &dyn PreferencesPage) -> Option<&Tree> {
+    if page.section() == SectionId::Rules {
+        page.dialog()
+    } else {
+        None
+    }
+}
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        editor_dialog(page).map(|tree| tree.root().clone())
+    });
+}

@@ -7,7 +7,7 @@ impl PageView {
     /// The editor sheet follows the dialog the page holds: it opens with it and closes when the
     /// page has none.
     pub(super) fn follow_editor(&self, editor: &Editor, page: &dyn PreferencesPage) {
-        let Some(dialog) = page.dialog() else {
+        let Some(dialog) = editor_dialog(page) else {
             editor.open.set(false);
             if let Some(sheet) = editor.sheet.borrow().as_ref() {
                 sheet.close();

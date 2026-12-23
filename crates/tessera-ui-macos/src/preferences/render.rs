@@ -190,7 +190,7 @@ impl PageView {
         tree: Tree,
     ) -> Result<(), RealizeError> {
         self.page = page.tree().root().id.clone();
-        let tree = self.tree_of(page, tree);
+        let tree = Self::tree_of(page, tree);
         self.render_tree(&tree)?;
         if self.section == SectionId::Rules {
             self.follow_editor(page.dialog());
@@ -198,8 +198,8 @@ impl PageView {
         Ok(())
     }
 
-    fn tree_of(&self, page: &dyn PreferencesPage, banded: Tree) -> Tree {
-        if !wrapped(self.section) {
+    fn tree_of(page: &dyn PreferencesPage, banded: Tree) -> Tree {
+        if !wrapped(page.section()) {
             return banded;
         }
         let mut content = TreeNode::new(content_id(), NodeKind::Group);
@@ -566,4 +566,14 @@ pub fn page_for_test(
         page,
         keep: view,
     }
+}
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        PageView::tree_of(page, page.tree().clone())
+            .nodes()
+            .find(|n| n.kind == NodeKind::Sheet)
+            .cloned()
+    });
 }

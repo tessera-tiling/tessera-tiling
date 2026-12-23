@@ -14,15 +14,28 @@ use tessera_ui::view_model::McpSectionState;
 /// The node of the page or of the open question that `id` names.
 pub(crate) fn find(app: &QtApp, id: &str) -> Option<NodeId> {
     let controller = app.controller();
+    find_in(
+        &controller.finished_page()?,
+        controller
+            .question()
+            .or_else(|| controller.page().and_then(editor_dialog)),
+        id,
+    )
+}
+
+fn editor_dialog(
+    _page: &dyn tessera_ui::preferences::pages::driver::PreferencesPage,
+) -> Option<&Tree> {
+    None
+}
+
+fn find_in(page: &Tree, dialog: Option<&Tree>, id: &str) -> Option<NodeId> {
     let named = |tree: &Tree| {
         tree.nodes()
             .find(|node| node.id.to_string() == id)
             .map(|node| node.id.clone())
     };
-    controller
-        .finished_page()
-        .and_then(|tree| named(&tree))
-        .or_else(|| controller.question().and_then(named))
+    named(page).or_else(|| dialog.and_then(named))
 }
 
 /// The trees as QML draws them, with what a node does not carry: the strokes of a Mouse
@@ -59,4 +72,17 @@ pub(crate) fn actions(tree: &Tree, localizer: &Localizer) -> Map<String, Value> 
         }
     }
     said
+}
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        let sheet = page.dialog()?.root();
+        find_in(
+            page.tree(),
+            editor_dialog(page),
+            &sheet.id.child("close").to_string(),
+        )?;
+        Some(sheet.clone())
+    });
 }
