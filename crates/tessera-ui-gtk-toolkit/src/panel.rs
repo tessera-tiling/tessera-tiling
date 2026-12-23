@@ -78,9 +78,14 @@ impl Guide {
 fn hex(color: [u8; 3]) -> String {
     tessera_ui::accent::to_hex(color)
 }
+/// Logical tree consumed by the panel renderer.
+pub fn guide_tree(panel: &Panel, contrast: Option<Contrast>) -> tessera_ui::panel::Scene {
+    panel.scene_in(&[], contrast)
+}
+
 impl PanelSurface for Guide {
     fn show(&mut self, panel: &Panel) {
-        let scene = panel.scene_in(&[], Contrast::asked_by(&GtkEnvironmentAppearance));
+        let scene = guide_tree(panel, Contrast::asked_by(&GtkEnvironmentAppearance));
         if let Some((earlier, styles)) = &mut self.shown
             && scene.recolors(earlier)
         {

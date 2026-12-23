@@ -110,6 +110,10 @@ fn place(window: window::Id, canvas: &GuideScene, area: Option<Rect>, scale: f32
         .chain(origin.map_or_else(Task::none, |at| window::move_to(window, at)))
 }
 
+pub(crate) fn guide_tree(panel: &Panel) -> GuideScene {
+    panel.scene(&[])
+}
+
 pub(super) fn apply_guide(
     state: &mut State,
     placed: Option<Placed>,
@@ -121,7 +125,7 @@ pub(super) fn apply_guide(
             window::close(g.id)
         });
     };
-    let canvas = panel.scene(&[]);
+    let canvas = guide_tree(&panel);
     let tree = a11y::guide(
         &panel.title,
         &canvas,

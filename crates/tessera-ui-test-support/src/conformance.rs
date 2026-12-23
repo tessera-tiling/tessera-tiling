@@ -33,7 +33,7 @@ pub use announcements::RecordedAnnouncements;
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
 pub use disabled_reason::{ReasonRow, ReasonStep, ShownReason, assert_disabled_reason_conforms};
-pub use guide::{check_guide_dump, guide_dump};
+pub use guide::{assert_guide, check_guide_dump, guide_dump};
 pub use hud::{ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline};
 pub use invariants::{
     LayoutInvariant, LayoutViolation, assert_layout_invariants, layout_violations,
@@ -355,6 +355,7 @@ impl TrayHost for NoopRuntime {
 /// A panel peer for testing the poll-loop controller without a desktop.
 #[derive(Clone, Default)]
 pub struct GuidePeer {
+    pub panels: Rc<std::cell::RefCell<Vec<tessera_ui::panel::Panel>>>,
     pub scenes: std::rc::Rc<std::cell::RefCell<Vec<tessera_ui::panel::Scene>>>,
     pub closed: std::rc::Rc<std::cell::Cell<usize>>,
     pub events:
@@ -362,6 +363,7 @@ pub struct GuidePeer {
 }
 impl tessera_ui::panel::PanelSurface for GuidePeer {
     fn show(&mut self, panel: &tessera_ui::panel::Panel) {
+        self.panels.borrow_mut().push(panel.clone());
         self.scenes.borrow_mut().push(panel.scene(&[]));
     }
     fn close(&mut self) {

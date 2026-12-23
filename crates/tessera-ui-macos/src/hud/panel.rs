@@ -103,13 +103,18 @@ impl Guide {
         }
     }
 }
+/// Logical tree consumed by the panel renderer.
+pub fn guide_tree(panel: &Panel, contrast: Option<Contrast>) -> tessera_ui::panel::Scene {
+    panel.scene_in(&[], contrast)
+}
+
 impl PanelSurface for Guide {
     fn place_within(&mut self, area: Rect) {
         self.area = Some(area);
     }
     fn show(&mut self, panel: &Panel) {
         let mtm = self.window.mtm();
-        let scene = panel.scene_in(&[], Contrast::asked_by(&AppKitEnvironmentAppearance));
+        let scene = guide_tree(panel, Contrast::asked_by(&AppKitEnvironmentAppearance));
         if let Some((earlier, fields)) = &mut self.shown
             && scene.recolors(earlier)
         {

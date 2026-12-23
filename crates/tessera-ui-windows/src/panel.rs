@@ -43,14 +43,19 @@ impl Guide {
         Self(Arc::default(), None)
     }
 }
+/// Logical tree consumed by the panel renderer.
+pub fn guide_tree(panel: &Panel, contrast: Option<Contrast>) -> tessera_ui::panel::Scene {
+    panel.scene_in(&[], contrast)
+}
+
 impl PanelSurface for Guide {
     fn place_within(&mut self, area: Rect) {
         self.1 = Some(area);
     }
     fn show(&mut self, panel: &Panel) {
         let input = Input {
-            scene: panel.scene_in(
-                &[],
+            scene: guide_tree(
+                panel,
                 tessera_ui_platform_windows::contrast_theme().map(contrast),
             ),
             title: panel.title.clone(),
