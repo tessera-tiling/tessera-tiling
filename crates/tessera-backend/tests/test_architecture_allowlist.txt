@@ -21,7 +21,7 @@ os-gate:crates/tessera-app/tests/kde_and_x11.rs 1
 os-gate:crates/tessera-app/tests/layouts/tiling_geometry.rs 1
 os-gate:crates/tessera-app/tests/layouts/workspace_layouts/persistence.rs 2
 os-gate:crates/tessera-app/tests/lifecycle/config.rs 1
-os-gate:crates/tessera-app/tests/lifecycle/fullscreen_listed_live.rs 6
+os-gate:crates/tessera-app/tests/lifecycle/fullscreen_listed_live.rs 4
 os-gate:crates/tessera-app/tests/lifecycle/main.rs 3
 os-gate:crates/tessera-app/tests/lifecycle/platform_dirs/migration.rs 29
 os-gate:crates/tessera-app/tests/lifecycle/platform_macos.rs 1

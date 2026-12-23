@@ -62,8 +62,8 @@ fn a_window_in_system_full_screen_is_listed_full_screen_live() {
     let (mut session, _) =
         App::load_with_registry(config, "en", &registry).expect("the live session loads");
 
-    let mut client =
-        super::live_client::spawn(dir.path(), TITLE, true).expect("full-screen client");
+    let mut client = tessera_app_test_support::live_client::spawn(dir.path(), TITLE, true)
+        .expect("full-screen client");
 
     let deadline = Instant::now() + DEADLINE;
     let (state, rows) = loop {

@@ -29,16 +29,11 @@ fn check_recovery() -> Result<(), (&'static str, String)> {
     let bad = b"layouts: [tall]\nwindow-max-count: ]";
     std::fs::write(&path, bad).unwrap();
     let titles = ["left", "right"].map(|side| format!("paused-{}-{side}", std::process::id()));
-    #[cfg(any(target_os = "linux", windows))]
-    let _clients = titles
-        .iter()
-        .map(|title| super::live_client::spawn(dir.path(), title, false))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| ("window client", error.to_string()))?;
-    #[cfg(target_os = "macos")]
-    let mut clients = tessera_backend_test_support::own_windows::OwnWindows::default();
-    #[cfg(target_os = "macos")]
-    clients.open(&titles.each_ref().map(String::as_str));
+    let _clients = tessera_app_test_support::live_client::open(
+        dir.path(),
+        &titles.each_ref().map(String::as_str),
+    )
+    .map_err(|error| ("window client", error.to_string()))?;
 
     let (mut app, _) =
         App::load_with_registry(path.clone(), "en", &registry).unwrap_or_else(|error| {

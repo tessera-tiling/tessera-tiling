@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+//! Windows that a live test opens for itself, one implementation for each system.
+
+#[cfg(any(target_os = "linux", windows))]
 use std::process::{Child, Command, Stdio};
-pub(super) struct Client(pub(super) Child);
+
+/// The process of one window. Dropping it closes the window.
+#[cfg(any(target_os = "linux", windows))]
+pub struct Client(pub Child);
+
+#[cfg(any(target_os = "linux", windows))]
 impl Drop for Client {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -8,12 +16,9 @@ impl Drop for Client {
     }
 }
 
+/// Opens a GTK window; with `fullscreen` it asks for full screen, as F11 of an application does.
 #[cfg(target_os = "linux")]
-pub(super) fn spawn(
-    dir: &std::path::Path,
-    title: &str,
-    fullscreen: bool,
-) -> std::io::Result<Client> {
+pub fn spawn(dir: &std::path::Path, title: &str, fullscreen: bool) -> std::io::Result<Client> {
     let script = dir.join(format!("{title}.py"));
     std::fs::write(
         &script,
@@ -49,12 +54,9 @@ app.run([])
         .map(Client)
 }
 
+/// Opens a window; with `fullscreen` it is borderless and covers its monitor.
 #[cfg(windows)]
-pub(super) fn spawn(
-    _dir: &std::path::Path,
-    title: &str,
-    fullscreen: bool,
-) -> std::io::Result<Client> {
+pub fn spawn(_dir: &std::path::Path, title: &str, fullscreen: bool) -> std::io::Result<Client> {
     let style = if fullscreen {
         "$f.FormBorderStyle = 'None'; $f.WindowState = 'Maximized'"
     } else {
@@ -70,4 +72,24 @@ pub(super) fn spawn(
         .stdout(Stdio::null())
         .spawn()
         .map(Client)
+}
+
+/// Opens one window for each of `titles`. Dropping the answer closes them.
+#[cfg(any(target_os = "linux", windows))]
+pub fn open(dir: &std::path::Path, titles: &[&str]) -> std::io::Result<Vec<Client>> {
+    titles
+        .iter()
+        .map(|title| spawn(dir, title, false))
+        .collect()
+}
+
+/// Opens one window for each of `titles`. Dropping the answer closes them.
+#[cfg(target_os = "macos")]
+pub fn open(
+    _dir: &std::path::Path,
+    titles: &[&str],
+) -> std::io::Result<tessera_backend_test_support::own_windows::OwnWindows> {
+    let mut windows = tessera_backend_test_support::own_windows::OwnWindows::default();
+    windows.open(titles);
+    Ok(windows)
 }
