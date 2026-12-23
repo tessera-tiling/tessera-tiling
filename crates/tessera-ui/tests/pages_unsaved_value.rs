@@ -610,6 +610,53 @@ fn a_side_the_session_changed_meanwhile_is_not_asked_again() {
 }
 
 #[test]
+fn a_value_taken_back_with_escape_is_not_asked_again() {
+    let mut window = on_the_sides();
+    window.answer = not_saved();
+    give_side(&mut window, ControlId::PaddingTop, 10);
+    assert!(window.offers_the_retry());
+
+    window.input(WindowInput::Escape);
+
+    assert!(!window.offers_the_retry(), "the page shows the file again");
+}
+
+#[test]
+fn a_side_taken_back_with_escape_leaves_the_other_side_in_the_retry() {
+    let mut window = on_the_sides();
+    window.answer = not_saved();
+    give_side(&mut window, ControlId::PaddingTop, 10);
+    give_side(&mut window, ControlId::PaddingLeft, 5);
+    window.input(WindowInput::Escape);
+    window.answer = Ok(());
+
+    window.edit(RETRY, 0, Edit::Press);
+
+    let held = window.held.borrow().general.screen_padding;
+    assert_eq!(
+        (held.top, held.right, held.bottom, held.left),
+        (10, 2, 0, 0)
+    );
+    assert!(!window.offers_the_retry());
+}
+
+#[test]
+fn one_distance_taken_back_with_its_switch_is_not_asked_again() {
+    let mut window = on_the_sides();
+    window.answer = not_saved();
+    give_one_distance(&mut window);
+    assert!(window.offers_the_retry());
+
+    let content = NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content");
+    let node = tessera_ui::preferences::pages::spacing::sides_id(&content);
+    window.input(WindowInput::Edit(node, Edit::Toggle(true)));
+
+    assert!(!window.offers_the_retry());
+}
+
+#[test]
 fn a_size_is_not_asked_again_once_the_margins_are_off() {
     let mut window = on_the_sides();
     window.held.borrow_mut().general.window_margins = true;
