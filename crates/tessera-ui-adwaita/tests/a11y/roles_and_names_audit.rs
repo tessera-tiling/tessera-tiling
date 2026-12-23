@@ -421,22 +421,22 @@ fn audit_both_locales() {
 
     let (en, window_en) = audit("en");
 
-    // Verify layout preview AccessibleRole::Img while the English window is open. Decorative
-    // glyphs (the custom-layouts group's marks) are drawing areas too, hidden as Presentation.
-    let mut preview = None;
+    // The name of the layout stands beside its preview, so the core marks the picture decorative.
+    let mut previews = Vec::new();
     walk(&section_page(&window_en, "layouts"), &mut |widget| {
-        if preview.is_none()
-            && let Some(area) = widget.downcast_ref::<gtk4::DrawingArea>()
-            && area.accessible_role() != gtk4::AccessibleRole::Presentation
-        {
-            preview = Some(area.clone());
+        if widget.has_css_class("tessera-preview") {
+            previews.push(widget.accessible_role());
         }
     });
-    let preview = preview.expect("the Layouts section builds its preview drawing area");
-    assert_eq!(
-        preview.accessible_role(),
-        gtk4::AccessibleRole::Img,
-        "the layout preview exposes AccessibleRole::Img"
+    assert!(
+        !previews.is_empty(),
+        "the Layouts section builds its preview drawing area"
+    );
+    assert!(
+        previews
+            .iter()
+            .all(|role| *role == gtk4::AccessibleRole::Presentation),
+        "a layout preview is decoration: {previews:?}"
     );
     window_en.close();
     while glib::MainContext::default().iteration(false) {}
