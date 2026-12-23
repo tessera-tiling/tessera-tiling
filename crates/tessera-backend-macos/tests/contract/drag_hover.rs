@@ -754,11 +754,12 @@ fn only_a_tracked_click_surviving_the_drag_grace_is_reported() {
 
     let (client, session, clock, id) = drag_rig();
     let click = BackendEvent::WindowClicked(id);
-    for (press, change, expected) in [
-        (AxNotification::LeftButtonDown(Some((100, 20))), None, false),
-        (AxNotification::LeftButtonDownOn(id, (100, 20)), None, true),
+    for (press, (point, tracked, change, expected)) in (1..).zip([
+        ((100, 20), false, None, false),
+        ((100, 20), true, None, true),
         (
-            AxNotification::LeftButtonDownOn(id, (100, 20)),
+            (100, 20),
+            true,
             Some(AxNotification::WindowMoved(
                 id,
                 Rect::new(10, 0, 900, 1000).unwrap(),
@@ -766,15 +767,19 @@ fn only_a_tracked_click_surviving_the_drag_grace_is_reported() {
             false,
         ),
         (
-            AxNotification::LeftButtonDownOn(id, (909, 400)),
+            (909, 400),
+            true,
             Some(AxNotification::WindowResized(
                 id,
                 Rect::new(10, 0, 800, 1000).unwrap(),
             )),
             false,
         ),
-    ] {
-        client.emit(press);
+    ]) {
+        client.emit(AxNotification::LeftButtonDown(Some(point)));
+        if tracked {
+            client.emit(hit_answer(press, id));
+        }
         assert!(!session.events().unwrap().contains(&click));
         client.emit(AxNotification::LeftButtonUp);
         assert!(!session.events().unwrap().contains(&click));
