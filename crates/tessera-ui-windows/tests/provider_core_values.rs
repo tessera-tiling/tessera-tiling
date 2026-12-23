@@ -1600,9 +1600,10 @@ fn assert_layout_tops(locale: &str) {
         .expect("set the reference window size");
     }
     common::uia::pump_for(Duration::from_millis(250));
-    let (list, card) = wait_until(APPEAR, || {
+    let split = state.tree().get(&layouts::split_id(&page)).expect("split");
+    let (list, card, title, hint) = wait_until(APPEAR, || {
         with_uia(window, |automation, root| {
-            // SAFETY: read the rectangles of two descendants on the UIA thread.
+            // SAFETY: read the rectangles of the shared row and its two bodies on the UIA thread.
             let bounds = |id: NodeId| unsafe {
                 let condition = automation.CreatePropertyCondition(
                     UIA_AutomationIdPropertyId,
@@ -1614,13 +1615,24 @@ fn assert_layout_tops(locale: &str) {
             Ok((
                 bounds(layouts::gallery_id(&page))?,
                 bounds(layouts::detail_id(&page))?,
+                bounds(split.children[0].children[0].id.clone())?,
+                bounds(split.children[1].children[0].id.clone())?,
             ))
         })
-        .filter(|(list, card)| {
-            list.right > list.left && card.left >= list.right && card.right > card.left
+        .filter(|(list, card, title, hint)| {
+            title.bottom > title.top
+                && hint.bottom > hint.top
+                && list.right > list.left
+                && card.left >= list.right
+                && card.right > card.left
         })
     })
     .expect("two visible columns");
+    eprintln!("{locale}: list {list:?}, card {card:?}, title {title:?}, hint {hint:?}");
+    assert!(
+        (title.bottom - title.top).abs_diff(hint.bottom - hint.top) <= 1,
+        "title {title:?}, hint {hint:?}"
+    );
     assert!(
         list.top.abs_diff(card.top) <= 1,
         "list {list:?}, card {card:?}"
