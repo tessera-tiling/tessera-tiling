@@ -475,7 +475,7 @@ impl App {
         self.store.refuse_while_broken()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         if !link.has_place(key) {
-            return Err(SyncError::NameRefused(key.into()));
+            return Err(SyncError::NoConflict(key.to_owned()));
         }
         let file = link.conflict_file(key);
         let record: ConflictRecord =

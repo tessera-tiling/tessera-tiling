@@ -136,7 +136,7 @@ pub fn is_windows_name(path: &str) -> bool {
         base.as_str(),
         "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
     );
-    let is_refused = |c| c < ' ' || r#"<>:"\|?*"#.contains(c);
+    let is_refused = |c: char| c < ' ' || r#"<>:"\|?*"#.contains(c);
     !(is_port || is_device || name.contains(is_refused) || name.ends_with(['.', ' ']))
 }
 
