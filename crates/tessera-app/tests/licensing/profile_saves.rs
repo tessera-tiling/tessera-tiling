@@ -7,6 +7,7 @@ use std::fs;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use tessera_app::PageHost;
 use tessera_app::wiring::{App, Input, preferences_model, tray_model};
 use tessera_app_test_support::harness::session::session_with_config;
 use tessera_app_test_support::harness::{block_saves, pro};
@@ -317,9 +318,41 @@ fn an_unsaved_side_and_the_side_of_a_profile_leave_each_other_alone() {
     );
 }
 
+/// A profile that sets the same limit covers a window limit whose save failed: the session looks
+/// like the file with its profile. The reset still sees the open limit and keeps it.
+#[test]
+fn a_reset_keeps_an_unsaved_setting_that_the_profile_covers() {
+    let text = EVENING.replace("    set:\n", "    set:\n      window-max-count: 3\n");
+    let (dir, mut app) = session_with_config(&text);
+    app.with_feature_access(pro());
+    let path = dir.path().join("tessera.yml");
+    let reset = |app: &mut App| {
+        app.handle(Input::Preferences(PreferencesChange::ResetLayouts))
+            .result
+    };
+
+    let file = fs::read(&path).unwrap();
+    block_saves(&path);
+    app.handle(Input::Preferences(PreferencesChange::SetWindowMaxCount(3)))
+        .result
+        .unwrap_err();
+    PageHost::use_profile(&mut app, Some("evening")).unwrap();
+    assert!(reset(&mut app).unwrap_err().is_config_save());
+
+    fs::remove_dir(&path).unwrap();
+    fs::write(&path, file).unwrap();
+    reset(&mut app).unwrap();
+    PageHost::use_profile(&mut app, None).unwrap();
+    assert_eq!(app.config().window_max_count, 3);
+    let (saved, _) = tessera_config::load_config(&path).unwrap();
+    assert_eq!(
+        saved.window_max_count, 3,
+        "in the file, outside the profile"
+    );
+}
+
 #[test]
 fn profile_page_facts_use_base_and_reject_stale_revision() {
-    use tessera_app::PageHost;
     use tessera_config::ProfileEdit;
     let (dir, mut app, _) = evening_session();
     PageHost::use_profile(&mut app, Some("evening")).unwrap();
@@ -345,7 +378,6 @@ fn profile_page_facts_use_base_and_reject_stale_revision() {
 /// The file took the edit; only the arrangement of the windows failed after it.
 #[test]
 fn a_saved_profile_edit_is_not_reported_as_unsaved() {
-    use tessera_app::PageHost;
     use tessera_config::ProfileEdit;
     let mut fx = tessera_app_test_support::harness::fixture(EVENING);
     fx.session
