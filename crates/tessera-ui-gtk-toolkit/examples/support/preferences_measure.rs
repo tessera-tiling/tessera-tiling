@@ -62,6 +62,12 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
             .map(|label| label.text().to_string())
             .or_else(|| {
                 widget
+                    .downcast_ref::<gtk4::Window>()
+                    .and_then(|window| window.title())
+                    .map(Into::into)
+            })
+            .or_else(|| {
+                widget
                     .downcast_ref::<gtk4::Button>()
                     .and_then(|button| button.label())
                     .map(Into::into)
