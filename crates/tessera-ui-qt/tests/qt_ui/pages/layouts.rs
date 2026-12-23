@@ -112,7 +112,8 @@ crate::support::qt_tests! {
             let [_, _, width, height] = rect(&name);
             assert!(width > 0.0 && height > 0.0, "{name} has an area");
             assert_eq!(window.text(&name, "visible"), "true", "{name}");
-            assert_eq!(window.text(&name, "text"), window.state.text(label), "{name}");
+            let expected = if button == "dismiss" { "×".to_owned() } else { window.state.text(label) };
+            assert_eq!(window.text(&name, "text"), expected, "{name}");
         }
         keep_both_schemes(window.root, "layouts-suggestion");
     }

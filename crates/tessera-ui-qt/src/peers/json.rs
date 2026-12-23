@@ -308,6 +308,15 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
 
     let (card, chip) = (drawn.card, drawn.chip);
     json!({
+        "notice": {
+            "radius": drawn.banner.radius,
+            "width": drawn.banner.border_width,
+            "fill": f64::from(drawn.notice_fill_percent) / 100.0,
+            "outline": f64::from(drawn.notice_outline_percent) / 100.0,
+            "block": drawn.banner.padding_block,
+            "inlinePad": drawn.banner.padding_inline,
+            "gap": drawn.banner_icon_gap,
+        },
         "card": {
             "radius": card.radius,
             "borderWidth": card.border_width,

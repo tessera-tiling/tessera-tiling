@@ -391,19 +391,14 @@ QQC2.ScrollView {
         }
     }
 
-    // A button of the suggestion: the part of the band called `part`, as an item that names its
-    // node.
-    component SuggestionAction: Kirigami.Action {
-        id: answer
+    component SuggestionAction: QQC2.Button {
         required property string part
         readonly property var node: Ui.part(root.suggestion, part)
+        readonly property string nodeId: node?.id ?? ""
+        objectName: "layouts-suggestion-" + part
         text: Ui.text(node)
-        onTriggered: root.press(node.id)
-        displayComponent: QQC2.Button {
-            objectName: "layouts-suggestion-" + answer.part
-            readonly property string nodeId: answer.node ? answer.node.id : ""
-            action: answer
-        }
+        Accessible.name: node?.accessibleName || text
+        onClicked: root.press(nodeId)
     }
 
     ColumnLayout {
@@ -424,20 +419,63 @@ QQC2.ScrollView {
             Accessible.name: text
         }
 
-        Kirigami.InlineMessage {
-            objectName: "layouts-suggestion"
-            readonly property string nodeId: root.suggestion ? root.suggestion.id : ""
+        Rectangle {
+            id: offer
+            readonly property var metrics: root.drawn?.notice
+            readonly property color tone: Kirigami.Theme.highlightColor
+            radius: metrics?.radius ?? 0
+            color: Qt.tint(Kirigami.Theme.backgroundColor, Qt.alpha(tone, metrics?.fill ?? 0))
+            border.width: metrics?.width ?? 0
+            border.color: Qt.alpha(tone, metrics?.outline ?? 0)
+            implicitHeight: offerContent.implicitHeight + 2 * (metrics?.block ?? 0)
             Layout.fillWidth: true
             Layout.minimumWidth: 0
+            objectName: "layouts-suggestion"
+            readonly property string nodeId: root.suggestion?.id ?? ""
+            readonly property string text: root.suggestion?.accessibleName ?? ""
+            readonly property var picture: Ui.part(root.suggestion, "preview")
+            readonly property var lines: Ui.parts(Ui.part(root.suggestion, "text"), "line")
             visible: root.suggestion !== null
-            type: Kirigami.MessageType.Information
-            text: root.suggestion ? (root.suggestion.accessibleName ?? "") : ""
             Accessible.role: Accessible.StatusBar
             Accessible.name: text
-            actions: [
-                SuggestionAction { part: "action" },
-                SuggestionAction { part: "dismiss" }
-            ]
+            GridLayout {
+                id: offerContent
+                anchors.centerIn: parent
+                width: Math.max(0, parent.width - 2 * (offer.metrics?.inlinePad ?? 0))
+                columns: width < 2 * Translation.measureDescriptionMaxWidth / 3 ? 1 : 3
+                columnSpacing: offer.metrics?.gap ?? 0
+                Image {
+                    objectName: "layouts-suggestion-preview"
+                    source: offer.picture ? root.previewSource(offer.picture.key, root.model, root.dark) : ""
+                    Layout.preferredWidth: offer.picture?.preview?.capWidth ?? 0
+                    Layout.preferredHeight: width * (offer.picture?.preview?.aspect ?? 0)
+                    sourceSize.width: width
+                    Accessible.ignored: true
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Repeater {
+                        model: offer.lines
+                        QQC2.Label {
+                            required property var modelData
+                            required property int index
+                            readonly property string nodeId: modelData.id
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            wrapMode: Text.Wrap
+                            text: Ui.text(modelData)
+                            font.weight: index === 0 ? Font.DemiBold : Font.Normal
+                            color: index === 0 ? Kirigami.Theme.textColor : Ui.mutedText
+                            Accessible.ignored: true
+                        }
+                    }
+                }
+                RowLayout {
+                    SuggestionAction { part: "action" }
+                    SuggestionAction { part: "dismiss" }
+                }
+            }
         }
 
         // The cycle: a title, the list of the cycle in one column and the card of the layout

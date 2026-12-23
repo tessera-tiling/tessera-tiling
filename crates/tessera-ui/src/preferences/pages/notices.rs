@@ -242,7 +242,7 @@ pub(super) fn layout_suggestion_band(
     };
     let picture = super::previews::thumbnail_preview(
         &id,
-        "layout",
+        layout.key(),
         layout,
         &crate::toolkit::drawn::DrawnValues::DEFAULT,
         width,
