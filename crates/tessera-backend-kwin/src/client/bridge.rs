@@ -35,6 +35,8 @@ pub struct KwinBridgeClient {
     pub(crate) ipc: Arc<KWinIpcClient>,
     pub(crate) desktops: Arc<Mutex<Option<DesktopsSeen>>>,
     pub(crate) held: Arc<Mutex<HeldDrags>>,
+    /// The session whose drags `held` names; the script counts its window ids anew in each.
+    pub(crate) held_epoch: u64,
     pub(crate) hotkeys: Arc<BridgeEventRouter>,
     pub(crate) inspect_pages: Option<Vec<KWinSnapshotPage>>,
     pub(crate) snapshot_walk_started: Option<(u64, Instant)>,
@@ -49,9 +51,14 @@ impl CompositorBridgeClient for KwinBridgeClient {
     }
 
     fn drain_events(&mut self) -> Result<Vec<BackendEvent>, BackendError> {
+        // Read before the drain: every event drained now is of this session or a later one.
+        let current = self.ipc.epoch();
         let slots = self.ipc.drain_slots();
         let mut out = Vec::with_capacity(slots.len());
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if std::mem::replace(&mut self.held_epoch, current) != current {
+            held.clear();
+        }
         let epoch = session_epoch(self.ipc.epoch());
 
         for slot in slots {
