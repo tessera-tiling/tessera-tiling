@@ -11,6 +11,18 @@ use tessera_ui::toolkit::recorder::{
 };
 use tessera_ui_platform_windows::{Win32KeyCaptureTranslator, Win32KeyEvent};
 
+pub(crate) enum RecorderInteraction<'a> {
+    Control(&'a NodeId),
+    FieldFocus(bool),
+    LostFocus(&'a NodeId),
+}
+
+impl RecorderInteraction<'_> {
+    pub(crate) fn cancellation(&self, _active: &NodeId) -> Option<Edit> {
+        None
+    }
+}
+
 /// The recorder being recorded and its capture.
 #[derive(Debug, Default)]
 pub(crate) struct RecorderCapture(Option<(NodeId, ShortcutCaptureMachine)>);
@@ -68,6 +80,34 @@ mod tests {
     use tessera_ui::preferences::chord::ChordMods;
     use tessera_ui::toolkit::id::Surface;
     use tessera_ui_test_support::assert_eq;
+
+    #[test]
+    fn another_control_or_field_focus_cancels_without_saving_on_both_pages() {
+        for page in ["sessions", "shortcuts"] {
+            let root = NodeId::root(Surface::Preferences).child(page);
+            let active = root.child("recorder");
+            let button = root.child("rename");
+            assert_eq!(
+                RecorderInteraction::Control(&button).cancellation(&active),
+                Some(Edit::Toggle(false))
+            );
+            assert_eq!(
+                RecorderInteraction::FieldFocus(true).cancellation(&active),
+                Some(Edit::Toggle(false))
+            );
+            assert_eq!(
+                RecorderInteraction::LostFocus(&active).cancellation(&active),
+                Some(Edit::Toggle(false))
+            );
+            for interaction in [
+                RecorderInteraction::Control(&active),
+                RecorderInteraction::FieldFocus(false),
+                RecorderInteraction::LostFocus(&button),
+            ] {
+                assert_eq!(interaction.cancellation(&active), None);
+            }
+        }
+    }
 
     const TAB: u32 = 0x09;
     const ESCAPE: u32 = 0x1B;
