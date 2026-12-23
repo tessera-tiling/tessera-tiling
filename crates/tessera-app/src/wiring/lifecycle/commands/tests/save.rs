@@ -395,3 +395,36 @@ fn a_change_whose_save_failed_in_a_stopped_session_goes_back() {
     assert_eq!(session.store.save_due(), None);
     assert!(!session.store.failed_change_is_open());
 }
+
+#[test]
+fn the_idle_retry_refreshes_preferences_after_the_setting_is_already_in_force() {
+    use tessera_ui::SessionChange;
+
+    let (_dir, config, mut session) = session(PER_WORKSPACE);
+    let clock = FakeClock::new();
+    session.set_clock(Box::new(clock.clone()));
+    let original = fs::read(&config).unwrap();
+    let refreshed = |app: &mut App| {
+        app.take_preferences_changes()
+            .contains(SessionChange::Values)
+    };
+    let _ = session.take_preferences_changes();
+
+    block(&config);
+    session
+        .handle(Input::Command(Command::DisableTiling))
+        .result
+        .unwrap();
+    assert!(session.store.last_write_failure.is_some());
+    assert!(refreshed(&mut session));
+    assert!(!refreshed(&mut session));
+
+    fs::remove_dir(&config).unwrap();
+    fs::write(&config, original).unwrap();
+    clock.advance(std::time::Duration::from_secs(60));
+    session.handle(Input::Tick).result.unwrap();
+    assert!(!load_config(&config).unwrap().0.tiling_enabled);
+    assert!(session.store.last_write_failure.is_none());
+    assert!(refreshed(&mut session));
+    assert!(!refreshed(&mut session));
+}
