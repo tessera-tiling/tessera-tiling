@@ -408,6 +408,10 @@ fn a_control_that_is_off_says_why() {
                             }
                             _ => return None,
                         };
+                        // GTK publishes the initial pressed state in GtkToggleButton::realize.
+                        if state == AccessibleState::Pressed {
+                            widget.realize();
+                        }
                         let on = [true, false]
                             .into_iter()
                             .find(|value| accessible_state_is(&widget, state, *value))?;
