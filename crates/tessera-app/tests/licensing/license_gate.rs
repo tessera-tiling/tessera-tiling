@@ -258,7 +258,7 @@ fn only_projections_and_access_transitions_consult_the_grant_snapshot() {
             let lines: Vec<_> = source.lines().collect();
             for (line, hidden) in lines.iter().zip(test_only_lines(&lines)) {
                 assert!(
-                    hidden || !line.contains(".features.shows("),
+                    hidden || !line.contains(".features") && !line.contains("FeatureSet"),
                     "{}",
                     file.display()
                 );

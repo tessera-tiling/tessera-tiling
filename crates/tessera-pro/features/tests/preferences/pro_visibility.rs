@@ -55,6 +55,16 @@ fn pro_pages_follow_grants_and_the_sessions_folder(#[case] folder: bool) {
         for &feature in ProFeature::ALL {
             assert_eq!(model.features.shows(Some(feature.feature())), active);
         }
+        let index = tessera_ui::build_search_index(&tessera_i18n::Localizer::with_locale("en"))
+            .offered(&model);
+        for section in SECTIONS {
+            assert_eq!(
+                !index.entries_for(section.id).is_empty(),
+                section.id.offered(&model),
+                "{:?}",
+                section.id
+            );
+        }
         if !active {
             continue;
         }
