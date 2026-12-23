@@ -1496,6 +1496,8 @@ fn assert_shortcut_states() {
         (None, [on, off, off]),
         (Some(1), [off, on, off]),
         (Some(0), [on, off, off]),
+        // WinUI clears a pressed toggle; the chosen segment must come back.
+        (Some(0), [on, off, off]),
         (Some(2), [on, off, on]),
         (Some(2), [on, off, off]),
     ] {
