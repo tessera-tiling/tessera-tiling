@@ -493,7 +493,7 @@ fn the_xfce_spacing_gap_is_clean_after_narrowing() {
         let gap = capture(left + 8, bottom + 1, width, 8);
         let background = &gap[gap.len() - 3..];
         assert!(background.iter().all(|&channel| channel > 153));
-        for (index, pixel) in gap.chunks_exact(3).enumerate() {
+        for (index, pixel) in gap.as_chunks::<3>().0.iter().enumerate() {
             assert_eq!(pixel, background, "ink in the gap at pixel {index}");
         }
 
