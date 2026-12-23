@@ -49,8 +49,11 @@ Window {
         shown = JSON.parse(content);
         card.layoutNow();
         visible = true;
-        hideTimer.interval = milliseconds;
-        hideTimer.restart();
+        hideTimer.stop();
+        if (milliseconds >= 0) {
+            hideTimer.interval = milliseconds;
+            hideTimer.start();
+        }
     }
 
     // Takes the card away at once.
@@ -59,27 +62,23 @@ Window {
         visible = false;
     }
 
-    // The card was pressed: it goes away and its action runs.
-    function press() {
-        dismiss();
-        ShellActions.activateNotice(false);
+    function clickButton(label, unused) {
+        for (let i = 0; i < card.buttons.count; ++i) {
+            const button = card.buttons.itemAt(i);
+            if (button.text === label) {
+                button.click();
+                return;
+            }
+        }
     }
+
+    property string buttonLabels: "[]"
+    property bool speak: true
 
     objectName: "hud"
     title: TextCatalog.tr("hud-window-title")
     property string pointerMode: ""
-    MouseArea {
-        anchors.centerIn: parent
-        width: card.width
-        height: card.height
-        z: 1
-        enabled: hud.pointerMode === "button"
-        onClicked: function(mouse) {
-            hud.dismiss();
-            ShellActions.activateNotice(mouse.x >= width / 2);
-        }
-    }
-    flags: (pointerMode === "button" ? 0 : Qt.WindowTransparentForInput) | Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | Qt.WindowDoesNotAcceptFocus
+    flags: (pointerMode === "button" ? 0 : Qt.WindowTransparentForInput) | Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | (pointerMode === "button" ? 0 : Qt.WindowDoesNotAcceptFocus)
     color: "transparent"
     width: Math.ceil(card.width + 2 * shadowRoom)
     height: Math.ceil(card.height + 2 * shadowRoom)
@@ -99,5 +98,11 @@ Window {
         detail: hud.shown.detail
         summary: hud.shown.summary
         frames: hud.shown.frames
+        announces: hud.speak
+        labels: JSON.parse(hud.buttonLabels)
+        onActivated: index => {
+            hud.dismiss();
+            ShellActions.activateNotice(index);
+        }
     }
 }

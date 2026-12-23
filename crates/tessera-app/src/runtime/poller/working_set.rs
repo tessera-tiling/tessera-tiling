@@ -53,9 +53,10 @@ impl WorkingSetSurface {
             return;
         }
         let Some(area) = app.hud_area() else { return };
+        let first = self.visible.is_none();
         let shown = self.visible.get_or_insert_with(|| {
             let surface = application.hud().create_hud(
-                Duration::from_secs(65),
+                Duration::MAX,
                 Arc::new(tessera_i18n::Localizer::with_locale(
                     app.localizer().locale(),
                 )),
@@ -79,7 +80,9 @@ impl WorkingSetSurface {
             }
         });
         shown.surface.place_within(area);
-        shown.surface.show(&card.tree());
+        let mut presentation = card.clone();
+        presentation.speak = card.close.is_some() || shown.card.close.is_some() || first;
+        shown.surface.show(&presentation.tree());
         if let Some(window) = shown.surface.placement().window() {
             app.place_hud(window);
         }

@@ -20,23 +20,6 @@ use tessera_ui::toolkit::names::ColorSpec;
 
 use crate::shell::HudView;
 
-pub(crate) fn press_targets<M: Clone + 'static>(
-    card: Element<'static, M>,
-    message: impl Fn(bool) -> M,
-) -> Element<'static, M> {
-    use iced::widget::{mouse_area, space, stack};
-    let half = |right| {
-        mouse_area(space().width(Length::Fill).height(Length::Fill)).on_press(message(right))
-    };
-    stack![
-        card,
-        row![half(false), half(true)]
-            .width(Length::Fill)
-            .height(Length::Fill)
-    ]
-    .into()
-}
-
 /// How wide one character of body text is, as a share of its size.
 const CHAR_ADVANCE: f64 = 0.55;
 /// How tall one line of text is, as a share of its size.
@@ -84,6 +67,10 @@ pub(crate) fn card_geometry(view: &HudView, work: Rect) -> Option<Rect> {
         Some(detail) => title.height + card.spacing + detail.height,
         None => title.height,
     };
+    let width = view.labels.iter().fold(width, |w, label| {
+        w.max(measure(label, card.title_font_size, first.text_room).width + 32)
+    });
+    let height = height + view.labels.len() as u32 * (card.spacing + card.title_font_size * 2 + 12);
     fit_card(card, work, thumbnail, Some((width, height))).card
 }
 
@@ -98,7 +85,11 @@ fn card_alpha(card: HudCard, age: Duration) -> f32 {
 
 /// The card as widgets: title and detail stacked beside the thumbnail, all on
 /// the card's own look. `age` drives the fade-in the card declares.
-pub(crate) fn card_element<M: 'static>(view: &HudView, age: Duration) -> Element<'static, M> {
+pub(crate) fn card_element<M: Clone + 'static>(
+    view: &HudView,
+    age: Duration,
+    press: impl Fn(usize) -> M,
+) -> Element<'static, M> {
     let card = view.card;
     let alpha = card_alpha(card, age);
 
@@ -117,6 +108,18 @@ pub(crate) fn card_element<M: 'static>(view: &HudView, age: Duration) -> Element
                 .size(card.detail_font_size)
                 .color(color(card.detail, alpha))
                 .font(font(card.detail_font_weight)),
+        );
+    }
+    for (index, label) in view.labels.iter().enumerate() {
+        let style = if view.focus == Some(index) {
+            iced::widget::button::primary
+        } else {
+            iced::widget::button::secondary
+        };
+        lines = lines.push(
+            iced::widget::button(text(label.clone()).size(card.title_font_size))
+                .style(style)
+                .on_press(press(index)),
         );
     }
     let mut content: Element<'static, M> = lines.width(Length::Fill).into();
@@ -298,6 +301,100 @@ impl Tiles {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum CardInput {
+    Next(bool),
+    Press,
+    Focus(usize),
+    Click(usize),
+}
+
+pub(crate) fn key(event: iced::Event) -> Option<CardInput> {
+    use iced::keyboard::{Event, Key, key::Named};
+    let iced::Event::Keyboard(Event::KeyPressed {
+        key: Key::Named(key),
+        modifiers,
+        ..
+    }) = event
+    else {
+        return None;
+    };
+    match key {
+        Named::Tab => Some(CardInput::Next(modifiers.shift())),
+        Named::Space | Named::Enter => Some(CardInput::Press),
+        _ => None,
+    }
+}
+
+impl HudView {
+    pub(crate) fn accessibility(&self) -> accesskit::TreeUpdate {
+        use crate::a11y::ROOT;
+        use accesskit::{Action, Node, NodeId, Role, TreeId, TreeInfo, TreeUpdate};
+        let mut root = Node::new(Role::Window);
+        root.set_label(self.title.clone());
+        if self.speak {
+            root.set_live(accesskit::Live::Polite);
+        }
+        let mut nodes = Vec::new();
+        for (index, label) in self.labels.iter().enumerate() {
+            let mut button = Node::new(Role::Button);
+            button.set_label(label.clone());
+            button.add_action(Action::Click);
+            button.add_action(Action::Focus);
+            nodes.push((NodeId(index as u64 + 1), button));
+        }
+        root.set_children(nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>());
+        nodes.insert(0, (ROOT, root));
+        TreeUpdate {
+            nodes,
+            tree: Some(TreeInfo::new(ROOT)),
+            tree_id: TreeId::ROOT,
+            focus: self.focus.map_or(ROOT, |i| NodeId(i as u64 + 1)),
+        }
+    }
+
+    pub(crate) fn input(&mut self, window: iced::window::Id, input: CardInput) {
+        let count = self.labels.len();
+        if count == 0 {
+            return;
+        }
+        match input {
+            CardInput::Next(back) => {
+                self.focus = Some(match self.focus {
+                    Some(i) if back => (i + count - 1) % count,
+                    Some(i) => (i + 1) % count,
+                    None if back => count - 1,
+                    None => 0,
+                })
+            }
+            CardInput::Focus(i) if i < count => self.focus = Some(i),
+            CardInput::Click(i) => {
+                self.press.activate_button(i);
+                return;
+            }
+            CardInput::Press => {
+                if let Some(i) = self.focus {
+                    self.press.activate_button(i);
+                }
+                return;
+            }
+            _ => return,
+        }
+        crate::a11y::adapter::update_focused(window, self.accessibility());
+    }
+    pub(crate) fn request(&mut self, window: iced::window::Id, request: accesskit::ActionRequest) {
+        let Some(index) = request.target_node.0.checked_sub(1) else {
+            return;
+        };
+        let input = match request.action {
+            accesskit::Action::Focus => CardInput::Focus(index as usize),
+            accesskit::Action::Click => CardInput::Click(index as usize),
+            _ => return,
+        };
+        self.input(window, input);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use tessera_ui::hud::HUD_CARD;
@@ -306,6 +403,9 @@ mod tests {
 
     fn view(title: &str, detail: Option<&str>) -> HudView {
         HudView {
+            labels: vec![],
+            speak: true,
+            focus: None,
             press: Default::default(),
             title: title.to_string(),
             detail: detail.map(str::to_string),
@@ -338,7 +438,7 @@ mod tests {
             }),
             ..view("Main on left", Some("Work"))
         };
-        let mut card: Element<'_, ()> = card_element(&view, Duration::from_secs(1));
+        let mut card: Element<'_, ()> = card_element(&view, Duration::from_secs(1), |_| ());
         let mut tree = Tree::new(&card);
         let node = card.as_widget_mut().layout(
             &mut tree,

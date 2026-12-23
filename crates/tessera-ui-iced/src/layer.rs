@@ -34,7 +34,8 @@ const NAMESPACE: &str = "tessera-hud";
 #[to_layer_message(multi)]
 #[derive(Clone, Debug)]
 enum Message {
-    Press(window::Id, tessera_ui::hud::HudPress, bool),
+    Press(window::Id, tessera_ui::hud::HudPress, usize),
+    CardKey(window::Id, hud_draw::CardInput),
     Sized(window::Id, iced::Size),
     Held(iced::keyboard::Modifiers),
     GuideKey(crate::shell::guide::GuideKey),
@@ -73,6 +74,9 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
         Subscription::batch([
             time::every(TICK).map(|_| Message::Tick),
             window::resize_events().map(|(id, size)| Message::Sized(id, size)),
+            iced::event::listen_with(|event, _, window| {
+                crate::hud_draw::key(event).map(|key| Message::CardKey(window, key))
+            }),
             iced::keyboard::listen().filter_map(|event| match event {
                 iced::keyboard::Event::ModifiersChanged(m) => Some(Message::Held(m)),
                 iced::keyboard::Event::KeyPressed {
@@ -125,9 +129,19 @@ fn overlay_settings() -> NewLayerShellSettings {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
-    if let Message::Press(window, press, right) = message {
+    if let Message::CardKey(window, input) = message {
+        if let Some(slot) = state
+            .windows
+            .get(&window)
+            .and_then(|id| state.slots.get_mut(id))
+        {
+            slot.view.input(window, input);
+        }
+        return Task::none();
+    }
+    if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
-            && press.activate_side(right)
+            && press.activate_button(index)
         {
             return apply(state, HudCommand::Destroy(id)).unwrap_or_else(Task::none);
         }
@@ -220,12 +234,33 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                 }
             }
             Queued::Quit => tasks.push(iced::exit()),
-            Queued::Cmd(command) => tasks.extend(apply(state, command)),
+            Queued::Cmd(command) => {
+                let show = if let HudCommand::Show(id, _) = &command {
+                    Some((*id, state.slots.contains_key(id)))
+                } else {
+                    None
+                };
+                tasks.extend(apply(state, command));
+                if let Some((id, existing)) = show
+                    && let Some(slot) = state.slots.get(&id)
+                {
+                    let tree = slot.view.accessibility();
+                    if existing {
+                        crate::a11y::adapter::update(slot.window, tree);
+                    } else {
+                        crate::a11y::adapter::attach_surface(slot.window, tree, Arc::clone(shared));
+                    }
+                }
+            }
             // The layer-shell daemon hosts the HUD only: a window needs the preferences process
             // of the two-process design (add-iced-preferences-window, task 1.4). Never silent.
             Queued::Pane(command) => eprintln!("{}", refused_pane(&command)),
-            // Only the panel has an adapter here.
-            Queued::Action(_, request) => {
+            Queued::Action(window, request) if state.windows.contains_key(&window) => {
+                if let Some(slot) = state.slots.get_mut(&state.windows[&window]) {
+                    slot.view.request(window, request);
+                }
+            }
+            Queued::Action(window, request) => {
                 if state.guide.as_ref().is_some_and(|g| {
                     crate::a11y::guide_press(&g.canvas, request.target_node, request.action)
                 }) {
@@ -256,7 +291,11 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
                 slot.shown = now;
                 return slot.size.map(|_| input_region(slot));
             }
-            let (window, task) = Message::layershell_open(overlay_settings());
+            let mut settings = overlay_settings();
+            if view.press.enabled() {
+                settings.keyboard_interactivity = KeyboardInteractivity::OnDemand;
+            }
+            let (window, task) = Message::layershell_open(settings);
             state.windows.insert(window, id);
             state.slots.insert(
                 id,
@@ -272,11 +311,12 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
         }
         HudCommand::Destroy(id) => {
             let slot = state.slots.remove(&id)?;
+            crate::a11y::adapter::detach(slot.window);
             state.windows.remove(&slot.window);
             Some(Task::done(Message::RemoveWindow(slot.window)))
         }
         HudCommand::SetTimeout(id, timeout) => {
-            state.slots.get_mut(&id)?.deadline = Some(Instant::now() + timeout);
+            state.slots.get_mut(&id)?.deadline = Instant::now().checked_add(timeout);
             None
         }
         // The layer surface places itself on its output; the core gives `Surface` no origin.
@@ -329,16 +369,11 @@ fn card_in(
     let Some(rect) = fitted else {
         return text("").into();
     };
-    let placed = container(hud_draw::card_element(card, age))
-        .width(rect.width() as f32)
-        .height(rect.height() as f32);
-    let placed: Element<'static, Message> = if card.press.enabled() {
-        hud_draw::press_targets(placed.into(), |right| {
-            Message::Press(window, card.press.clone(), right)
-        })
-    } else {
-        placed.into()
-    };
+    let placed = container(hud_draw::card_element(card, age, |index| {
+        Message::Press(window, card.press.clone(), index)
+    }))
+    .width(rect.width() as f32)
+    .height(rect.height() as f32);
     container(placed)
         .padding(Padding {
             top: rect.y().max(0) as f32,
@@ -390,6 +425,9 @@ mod tests {
     #[test]
     fn show_opens_one_surface_per_card_and_destroy_closes_it() {
         let view = HudView {
+            labels: vec![],
+            speak: true,
+            focus: None,
             press: Default::default(),
             title: "Layout one".to_string(),
             detail: None,

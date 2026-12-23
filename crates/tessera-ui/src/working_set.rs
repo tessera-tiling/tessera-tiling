@@ -14,9 +14,6 @@ pub struct Card {
     pub speak: bool,
 }
 impl Card {
-    pub fn announce(previous: Option<usize>, placed: usize, total: usize, done: bool) -> bool {
-        done || previous.is_none_or(|old| old * 10 / total.max(1) != placed * 10 / total.max(1))
-    }
     fn title(l: &Localizer, name: &str, placed: usize, total: usize) -> String {
         l.text_with_pairs(
             ids::UI_WORKING_PROGRESS,
@@ -95,36 +92,26 @@ pub enum CardEvent {
 }
 
 impl Card {
-    /// Partial results put Retry on the left and Close on the right.
     pub fn tree(&self) -> crate::toolkit::component::Tree {
-        use crate::hud::{Hud, HudNotice, NoticeAction};
+        use crate::hud::{HudNotice, NoticeAction};
         use crate::toolkit::component::TextRef;
         let mut notice = HudNotice::from(self.title.clone());
         for line in &self.lines {
             notice = notice.with_line(line);
         }
-        if let (Some(retry), Some(close)) = (&self.action, &self.close) {
-            notice = notice.with_line(&format!("← {retry}     {close} →"));
-            return crate::toolkit::hud::split_hud(
-                &notice,
-                crate::tray::TrayAction::SessionCard(CardEvent::Retry),
-                crate::tray::TrayAction::SessionCard(CardEvent::Close),
-            );
-        }
-        if let Some(label) = self.action.as_ref().or(self.close.as_ref()) {
-            let event = if self.close.is_some() {
-                CardEvent::Close
-            } else {
-                CardEvent::Cancel
-            };
-            notice.actions = Some((
-                NoticeAction {
-                    label: TextRef::verbatim(label.clone()),
-                    action: crate::tray::TrayAction::SessionCard(event),
-                },
-                None,
-            ));
-        }
-        Hud::tree(&notice)
+        let button = |label: &String, event| NoticeAction {
+            label: TextRef::verbatim(label.clone()),
+            action: crate::tray::TrayAction::SessionCard(event),
+        };
+        notice.actions = match (&self.action, &self.close) {
+            (Some(retry), Some(close)) => Some((
+                button(retry, CardEvent::Retry),
+                Some(button(close, CardEvent::Close)),
+            )),
+            (Some(cancel), None) => Some((button(cancel, CardEvent::Cancel), None)),
+            (None, Some(close)) => Some((button(close, CardEvent::Close), None)),
+            _ => None,
+        };
+        crate::toolkit::hud::build(&notice, self.speak)
     }
 }

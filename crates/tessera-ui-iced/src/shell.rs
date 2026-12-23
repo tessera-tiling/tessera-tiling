@@ -33,6 +33,9 @@ pub(crate) const TICK: Duration = Duration::from_millis(30);
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
 pub(crate) struct HudView {
+    pub(crate) labels: Vec<String>,
+    pub(crate) speak: bool,
+    pub(crate) focus: Option<usize>,
     pub(crate) press: tessera_ui::hud::HudPress,
     pub(crate) title: String,
     pub(crate) detail: Option<String>,
@@ -101,7 +104,8 @@ pub(crate) enum Queued {
 
 #[derive(Clone, Debug)]
 enum Message {
-    Press(window::Id, tessera_ui::hud::HudPress, bool),
+    Press(window::Id, tessera_ui::hud::HudPress, usize),
+    CardKey(window::Id, hud_draw::CardInput),
     GuideKey(guide::GuideKey),
     Held(iced::keyboard::Modifiers),
     ChangeKeys,
@@ -305,9 +309,19 @@ fn window_theme(state: &State, window: window::Id) -> Option<iced::Theme> {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
-    if let Message::Press(window, press, right) = message {
+    if let Message::CardKey(window, input) = message {
+        if let Some(slot) = state
+            .windows
+            .get(&window)
+            .and_then(|id| state.slots.get_mut(id))
+        {
+            slot.view.input(window, input);
+        }
+        return Task::none();
+    }
+    if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
-            && press.activate_side(right)
+            && press.activate_button(index)
         {
             return apply(state, HudCommand::Destroy(id)).unwrap_or_else(Task::none);
         }
@@ -415,6 +429,19 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         return Task::none();
     }
     if let Message::Opened(window) = message {
+        if let Some(slot) = state
+            .windows
+            .get(&window)
+            .and_then(|id| state.slots.get(id))
+        {
+            state.dressed = platform::dress_hud_window(slot.view.press.enabled());
+            a11y::adapter::expect(window, slot.view.accessibility());
+            let shared = Arc::clone(shared);
+            return window::run(window, move |handle| {
+                a11y::adapter::attach(handle, window, shared)
+            })
+            .map(|()| Message::Sink);
+        }
         // Only the HUD is dressed see-through and click-through; a painted window keeps its
         // frame and its focus.
         if !state.panes.windows.contains_key(&window) {
@@ -448,6 +475,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                     a11y::guide_press(&g.canvas, request.target_node, request.action)
                 }) {
                     tasks.push(update(state, Message::ChangeKeys, shared));
+                }
+            }
+            Queued::Action(window, request) if state.windows.contains_key(&window) => {
+                if let Some(slot) = state.slots.get_mut(&state.windows[&window]) {
+                    slot.view.request(window, request);
                 }
             }
             Queued::Action(window, request) => {
@@ -494,6 +526,9 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
                 shown: now,
                 deadline: None,
             });
+            if let Some(window) = slot.window {
+                a11y::adapter::update(window, view.accessibility());
+            }
             slot.view = *view;
             slot.shown = now;
             Some(place(state, id))
@@ -501,12 +536,13 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
         HudCommand::Destroy(id) => {
             let slot = state.slots.remove(&id)?;
             let window = slot.window?;
+            crate::a11y::adapter::detach(window);
             state.windows.remove(&window);
             Some(window::close(window))
         }
         HudCommand::SetTimeout(id, timeout) => {
             let slot = state.slots.get_mut(&id)?;
-            slot.deadline = Some(Instant::now() + timeout);
+            slot.deadline = Instant::now().checked_add(timeout);
             None
         }
         HudCommand::PlaceWithin(id, area) => {
@@ -546,14 +582,9 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     else {
         return iced::widget::text("").into();
     };
-    let card = hud_draw::card_element(&slot.view, slot.shown.elapsed());
-    if slot.view.press.enabled() {
-        hud_draw::press_targets(card, |right| {
-            Message::Press(window, slot.view.press.clone(), right)
-        })
-    } else {
-        card
-    }
+    hud_draw::card_element(&slot.view, slot.shown.elapsed(), |index| {
+        Message::Press(window, slot.view.press.clone(), index)
+    })
 }
 
 #[cfg(test)]

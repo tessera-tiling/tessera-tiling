@@ -95,7 +95,14 @@ impl HudSurface for Win32HudSurface {
             use crate::shell;
             let Some(card) = plan_show(
                 &parts,
-                name,
+                (
+                    if tree.root().live.is_some() {
+                        name
+                    } else {
+                        self.layer.localizer.text("hud-window-title")
+                    },
+                    press.labels(&self.layer.localizer),
+                ),
                 &self.layer.localizer,
                 &self
                     .layer

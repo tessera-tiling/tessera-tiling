@@ -22,7 +22,7 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::MONITORINFOF_PRIMARY;
 use windows::core::BOOL;
 use windows_reactor::{
-    Border, Color, Component, ComponentContext, ComponentTimer, CornerRadius, EncodedImage,
+    Border, Button, Color, Component, ComponentContext, ComponentTimer, CornerRadius, EncodedImage,
     FontWeight, HorizontalAlignment, Image, KeyedView, Orientation, StackPanel, Stretch, TextBlock,
     Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
 };
@@ -43,7 +43,7 @@ pub(crate) struct HudShow {
     contrast: Option<ContrastTheme>,
     /// The card on the desktop: left, top, width, height in device pixels.
     bounds: (i32, i32, i32, i32),
-    middle_dip: f64,
+    buttons: Vec<String>,
     timeout: Duration,
     /// Tells two cards apart: a window compares inputs by it. The caller counts the cards.
     pub(crate) seq: u64,
@@ -75,13 +75,14 @@ fn picture_scheme(contrast: Option<ContrastTheme>) -> ColorScheme {
 /// area (the surface picks no screen of its own) or the core finds the card does not fit.
 pub(crate) fn plan_show(
     parts: &HudParts<'_>,
-    name: String,
+    content: (String, Vec<String>),
     localizer: &Localizer,
     drawn: &DrawnValues,
     contrast: Option<ContrastTheme>,
     area: Option<Rect>,
     timeout: Duration,
 ) -> Option<HudShow> {
+    let (name, buttons) = content;
     let card = drawn.hud;
     let say = |node: &tessera_ui::toolkit::component::TreeNode| {
         node.text
@@ -124,10 +125,19 @@ pub(crate) fn plan_show(
     let (detail_w, detail_h) = detail
         .as_deref()
         .map_or((0, 0), |text| estimate(text, card.detail_font_size));
+    let button_width = buttons
+        .iter()
+        .map(|label| estimate(label, card.title_font_size).0 + 40)
+        .max()
+        .unwrap_or(0);
+    let button_height = buttons.len() as i32 * 40;
     let frame = stage.card(
         &card,
         thumbnail.is_some(),
-        (title_w.max(detail_w), title_h + detail_h),
+        (
+            title_w.max(detail_w).max(button_width),
+            title_h + detail_h + button_height,
+        ),
     )?;
     Some(HudShow {
         name,
@@ -136,10 +146,7 @@ pub(crate) fn plan_show(
         thumbnail,
         card,
         contrast,
-        middle_dip: f64::from(crate::util::to_logical(
-            (frame.right - frame.left) as u32,
-            stage.dpi,
-        )) / 2.0,
+        buttons,
         bounds: (
             frame.left,
             frame.top,
@@ -327,19 +334,19 @@ fn brush(color: HudColor) -> Color {
 }
 
 /// The timer that closes the window when the card's time is up; an empty input has none.
-fn expiry(input: &HudInput, context: &ComponentContext<HudWindow>) -> ComponentTimer {
+fn expiry(input: &HudInput, context: &ComponentContext<HudWindow>) -> Option<ComponentTimer> {
     let timeout = input
         .0
         .as_ref()
         .map_or(Duration::from_millis(1), |show| show.timeout);
-    context.set_timeout(timeout, Message::Expired)
+    (timeout != Duration::MAX).then(|| context.set_timeout(timeout, Message::Expired))
 }
 
 /// The window of one card.
 pub(crate) struct HudWindow {
     shown: Option<Arc<HudShow>>,
     /// The time left on the card; dropping it cancels the close.
-    _timer: ComponentTimer,
+    _timer: Option<ComponentTimer>,
     /// Applies the card's alpha right after the window opens.
     _present: ComponentTimer,
 }
@@ -349,7 +356,7 @@ pub(crate) enum Message {
     Expired,
     /// The card's window is open: compose it with the latest alpha.
     Present,
-    Press(u64, bool),
+    Press(u64, usize),
 }
 
 impl Component for HudWindow {
@@ -376,10 +383,10 @@ impl Component for HudWindow {
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
         match message {
-            Message::Press(seq, right) => {
+            Message::Press(seq, index) => {
                 if let Some(show) = &self.shown
                     && show.seq == seq
-                    && show.press.activate_side(right)
+                    && show.press.activate_button(index)
                 {
                     let _ = context.close_window();
                 }
@@ -395,7 +402,7 @@ impl Component for HudWindow {
                             GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE,
                             WS_EX_TRANSPARENT,
                         };
-                        // SAFETY: the handle belongs to this process's overlay. Preserve no-activate on both paths.
+                        // SAFETY: the handle belongs to this process's overlay. Allow user activation only after the passive initial map.
                         unsafe {
                             let style =
                                 GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE.0 as isize;
@@ -404,7 +411,7 @@ impl Component for HudWindow {
                                 hwnd,
                                 GWL_EXSTYLE,
                                 if show.press.enabled() {
-                                    style & !mask
+                                    style & !mask & !(WS_EX_NOACTIVATE.0 as isize)
                                 } else {
                                     style | mask
                                 },
@@ -457,6 +464,16 @@ impl Component for HudWindow {
                     .foreground(brush(detail)),
             ));
         }
+        let seq = show.seq;
+        for (index, label) in show.buttons.iter().enumerate() {
+            lines.push(KeyedView::new(
+                format!("action-{index}"),
+                Button::new()
+                    .automation_name(label)
+                    .content(TextBlock::new().text(label.clone()))
+                    .on_click(context.callback(move |()| Message::Press(seq, index))),
+            ));
+        }
         let mut row = vec![];
         if let Some(svg) = &show.thumbnail {
             row.push(KeyedView::new(
@@ -475,14 +492,7 @@ impl Component for HudWindow {
                 .vertical_alignment(VerticalAlignment::Center)
                 .keyed_children(lines),
         ));
-        let seq = show.seq;
-        let middle = show.middle_dip;
         Border::new()
-            .on_pointer_pressed(context.callback(
-                move |point: windows_reactor::PointerEventInfo| {
-                    Message::Press(seq, point.x >= middle)
-                },
-            ))
             .horizontal_alignment(HorizontalAlignment::Stretch)
             .vertical_alignment(VerticalAlignment::Stretch)
             .corner_radius(CornerRadius::uniform(f64::from(card.radius)))

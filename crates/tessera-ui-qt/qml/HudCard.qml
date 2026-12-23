@@ -5,10 +5,14 @@
 // is a property set from the card the core declares (`DrawnValues.hud`); this file holds none of
 // its own.
 import QtQuick
+import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
 
 Kirigami.ShadowedRectangle {
     id: card
+    property var labels: []
+    signal activated(int index)
+    property alias buttons: buttonList
 
     // The line the card shows, in bold.
     property string message: ""
@@ -66,6 +70,7 @@ Kirigami.ShadowedRectangle {
     function layoutNow() {
         titleText.forceLayout();
         detailText.forceLayout();
+        actions.forceLayout();
         lines.forceLayout();
         row.forceLayout();
     }
@@ -164,6 +169,22 @@ Kirigami.ShadowedRectangle {
                 font.weight: card.detailWeight
                 // The alert above already says the whole line.
                 Accessible.ignored: true
+            }
+            Column {
+                id: actions
+                objectName: card.namePrefix + "actions"
+                Repeater {
+                    id: buttonList
+                    model: card.labels
+                    Controls.Button {
+                        required property string modelData
+                        required property int index
+                        text: modelData
+                        Accessible.name: modelData
+                        activeFocusOnTab: true
+                        onClicked: card.activated(index)
+                    }
+                }
             }
         }
     }

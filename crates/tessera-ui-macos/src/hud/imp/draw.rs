@@ -103,7 +103,9 @@ pub(super) fn center_text_block(view: &NSView) {
     if let Some(stack) = view.downcast_ref::<NSStackView>() {
         let mut fields: Vec<Retained<NSView>> = Vec::new();
         for child in stack.arrangedSubviews().iter() {
-            if child.downcast_ref::<NSTextField>().is_some() {
+            if child.downcast_ref::<NSTextField>().is_some()
+                || child.downcast_ref::<objc2_app_kit::NSButton>().is_some()
+            {
                 fields.push(child.clone());
             }
         }
@@ -132,6 +134,9 @@ pub(super) fn text_block(view: &NSView) -> (f64, f64) {
                 // The stack lays a line out by its alignment rect, not its frame.
                 let own = label.alignmentRectForFrame(label.bounds());
                 found.push(label.convertRect_toView(own, Some(root)));
+            }
+            if child.downcast_ref::<objc2_app_kit::NSButton>().is_some() {
+                found.push(child.convertRect_toView(child.bounds(), Some(root)));
             }
             lines(root, &child, found);
         }
