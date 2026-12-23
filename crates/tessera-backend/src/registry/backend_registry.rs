@@ -149,13 +149,6 @@ impl BackendRegistry {
             })
     }
 
-    /// Live permission gate of `backend`, when it declares one.
-    pub fn permission_gate_for(&self, backend: BackendSlug) -> Option<&dyn PermissionGate> {
-        self.factories
-            .iter()
-            .find(|factory| factory.id() == backend)
-            .and_then(|factory| factory.permission_gate())
-    }
     /// The live permission state of the first factory in selection order.
     ///
     /// The registry is expected to contain the factories that can serve the current session.
