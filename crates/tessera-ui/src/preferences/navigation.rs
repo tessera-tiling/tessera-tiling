@@ -515,6 +515,10 @@ fn always_offered(_: &super::PreferencesModel) -> bool {
     true
 }
 
+/// The page a new Preferences window opens on: Areas and windows, whatever row it is in the
+/// sidebar.
+pub const OPENING_PAGE: SectionId = SectionId::Session;
+
 /// Keep the selected page whenever possible, otherwise stay in its group.
 pub(super) fn resolve(wanted: SectionId, model: &super::PreferencesModel) -> SectionId {
     if wanted.offered(model) {
@@ -524,5 +528,5 @@ pub(super) fn resolve(wanted: SectionId, model: &super::PreferencesModel) -> Sec
         .iter()
         .copied()
         .find(|section| section.group() == wanted.group() && section.offered(model))
-        .unwrap_or(super::pages::shell_state::OPENING_PAGE)
+        .unwrap_or(OPENING_PAGE)
 }
