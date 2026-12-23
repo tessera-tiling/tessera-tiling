@@ -202,6 +202,13 @@ impl WindowController {
                     {
                         self.invalidate_folder_choice();
                     }
+                    if effects.is_empty()
+                        && self.page.as_ref().is_some_and(|page| {
+                            page.follows() == crate::preferences::pages::driver::Follow::Listener
+                        })
+                    {
+                        return;
+                    }
                     self.run(effects, host);
                     host.apply(WindowCommand::Render);
                 }

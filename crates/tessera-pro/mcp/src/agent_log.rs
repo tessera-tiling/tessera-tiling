@@ -1,56 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! Session-only display data. Names are self-reported.
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn agents_keep_only_fifty_known_calls() {
-        let log = AgentLog::default();
-        let peer = log.connection();
-        peer.join("A", "");
-        for _ in 0..51 {
-            peer.record(peer.number(), "list_windows", "rejected");
-        }
-        let view = log.snapshot();
-        assert_eq!(view.actions.len(), 50);
-        let Action {
-            number,
-            agent,
-            permission,
-            result,
-            at: _,
-        } = &view.actions[0];
-        assert_eq!(
-            (*number, agent.as_str(), *permission, *result),
-            (51, "A", "list_windows", ActionResult::Refused)
-        );
-        assert_eq!(view.actions[49].number, 2);
-    }
-    #[test]
-    fn agents_reconnect_and_share_a_name() {
-        let log = AgentLog::default();
-        let a = log.connection();
-        let b = log.connection();
-        a.join("A\n", "other");
-        b.join("", "A");
-        drop(a);
-        assert_eq!(log.snapshot().agents.len(), 1);
-        assert!(log.snapshot().agents[0].connected);
-        drop(b);
-        assert!(!log.snapshot().agents[0].connected);
-        let c = log.connection();
-        c.join("", "A");
-        for i in 0..6 {
-            log.connection().join("", &i.to_string());
-        }
-        let view = log.snapshot();
-        assert_eq!(view.agents.len(), 4);
-        assert_eq!(view.agents[0].name, "A");
-        assert_eq!(clean(&"界".repeat(80)).chars().count(), 64);
-    }
-}
-
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 use tessera_core::mcp::activity::{Agent, AgentActivity};
@@ -190,5 +140,72 @@ impl Connection {
             );
             s.view.actions.truncate(50);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn agents_keep_only_fifty_known_calls() {
+        let log = AgentLog::default();
+        let peer = log.connection();
+        peer.join("A", "");
+        for _ in 0..51 {
+            peer.record(peer.number(), "list_windows", "rejected");
+        }
+        let view = log.snapshot();
+        assert_eq!(view.actions.len(), 50);
+        let Action {
+            number,
+            agent,
+            permission,
+            result,
+            at: _,
+        } = &view.actions[0];
+        assert_eq!(
+            (*number, agent.as_str(), *permission, *result),
+            (51, "A", "list_windows", ActionResult::Refused)
+        );
+        assert_eq!(view.actions[49].number, 2);
+    }
+    #[test]
+    fn agents_unnamed_and_all_results() {
+        let log = AgentLog::default();
+        let c = log.connection();
+        c.join("\n", "");
+        assert_eq!(log.snapshot().agents[0].name, "");
+        for (label, expected) in [
+            ("ok", ActionResult::Done),
+            ("confirmed", ActionResult::Done),
+            ("no_change", ActionResult::NoChange),
+            ("unconfirmed", ActionResult::Unconfirmed),
+            ("rate_limited", ActionResult::Refused),
+        ] {
+            c.record(c.number(), "list_windows", label);
+            assert_eq!(log.snapshot().actions[0].result, expected);
+        }
+    }
+    #[test]
+    fn agents_reconnect_and_share_a_name() {
+        let log = AgentLog::default();
+        let a = log.connection();
+        let b = log.connection();
+        a.join("A\n", "other");
+        b.join("", "A");
+        drop(a);
+        assert_eq!(log.snapshot().agents.len(), 1);
+        assert!(log.snapshot().agents[0].connected);
+        drop(b);
+        assert!(!log.snapshot().agents[0].connected);
+        let c = log.connection();
+        c.join("", "A");
+        for i in 0..6 {
+            log.connection().join("", &i.to_string());
+        }
+        let view = log.snapshot();
+        assert_eq!(view.agents.len(), 4);
+        assert_eq!(view.agents[0].name, "A");
+        assert_eq!(clean(&"界".repeat(80)).chars().count(), 64);
     }
 }

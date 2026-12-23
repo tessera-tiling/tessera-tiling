@@ -121,7 +121,9 @@ impl AgentsPageState {
 
     /// Reads the session again: a value it could not write stays while its setting does.
     fn read_session(&mut self) {
-        let now = (self.snapshot)();
+        self.apply_snapshot((self.snapshot)());
+    }
+    fn apply_snapshot(&mut self, now: PreferencesModel) {
         self.unsaved.follow(&self.saved, &now);
         if self.model.general.agent_undo != now.general.agent_undo
             && matches!(
@@ -509,8 +511,12 @@ impl PreferencesPage for AgentsPageState {
     /// The session changed on its own: the tree follows its confirmed model. The change
     /// running behind the integration strip is kept as it is.
     fn session_changed(&mut self) -> Vec<PageEffect> {
+        let now = (self.snapshot)();
+        if now == self.saved {
+            return Vec::new();
+        }
         self.sheet.focus = None;
-        self.read_session();
+        self.apply_snapshot(now);
         realized(self.rebuild())
     }
 

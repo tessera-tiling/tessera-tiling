@@ -97,6 +97,7 @@ pub fn wanted_policy(config: &AppConfig, localizer: &Localizer) -> Option<Policy
 
 /// The running listener.
 pub struct McpHost {
+    log: tessera_mcp::agent_log::AgentLog,
     /// Carries how long the connections may finish writing before they are cut.
     stop: Option<oneshot::Sender<Duration>>,
     thread: Option<JoinHandle<()>>,
@@ -190,7 +191,7 @@ impl McpHost {
         let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
         let changed = Arc::new(AgentsChanged::default());
         let announcing = Agents {
-            log,
+            log: log.clone(),
             slots: Arc::clone(&slots),
             changed: Arc::clone(&changed),
         };
@@ -198,6 +199,7 @@ impl McpHost {
             .name("tessera-mcp".into())
             .spawn(move || run(listener, port, shared, stopped, check, announcing, opts))?;
         Ok(Self {
+            log,
             stop: Some(stop),
             thread: Some(thread),
             policy,
@@ -209,6 +211,9 @@ impl McpHost {
         })
     }
 
+    pub fn activity(&self) -> tessera_core::mcp::activity::AgentActivity {
+        self.log.snapshot()
+    }
     /// Returns the broadcast sender used to publish session change topics.
     pub fn events(&self) -> &broadcast::Sender<SessionChangeTopic> {
         &self.events

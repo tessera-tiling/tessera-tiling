@@ -606,3 +606,38 @@ fn agents_activity_sheet_stays_open() {
     state.handle_escape();
     assert_eq!(state.focus_return(), Some(see));
 }
+
+#[test]
+fn agents_open_guide_follows_a_new_handshake_once() {
+    use std::cell::RefCell;
+    let snapshot = Rc::new(RefCell::new(model("en", McpMode::ReadOnly, &[])));
+    let read = Rc::clone(&snapshot);
+    let mut state =
+        AgentsPageState::new(content(), Rc::new(move || read.borrow().clone())).unwrap();
+    let connect = state
+        .tree()
+        .nodes()
+        .find(|n| n.id.key("row") == Some("connect") && n.kind == NodeKind::Button)
+        .unwrap()
+        .id
+        .clone();
+    state.handle_event(&connect, Edit::Press).unwrap();
+    assert!(state.session_changed().is_empty());
+    snapshot.borrow_mut().general.agent_activity.joins = 1;
+    snapshot.borrow_mut().general.agent_activity.latest = "Client".into();
+    assert!(!state.session_changed().is_empty());
+    let wait = state
+        .dialog()
+        .unwrap()
+        .nodes()
+        .find(|n| n.id.name() == Some("wait"))
+        .unwrap();
+    assert!(
+        wait.text
+            .as_ref()
+            .unwrap()
+            .resolve(&Localizer::with_locale("en"))
+            .contains("Client")
+    );
+    assert!(state.focus_return().is_none());
+}
