@@ -106,3 +106,21 @@ impl Client {
         }
     }
 }
+
+#[test]
+fn windows_clients_take_the_console_path_as_one_argument() {
+    let pane = AgentsPaneModel::of(
+        Some(Platform::Windows),
+        Some(std::path::Path::new(r"\\?\C:\My Apps\Tessera\tessera-gui.exe")),
+        None,
+    );
+    for (client, prefix) in [
+        (Client::Claude, "claude mcp add --scope user tessera"),
+        (Client::Codex, "codex mcp add tessera"),
+    ] {
+        assert_eq!(
+            client.guide(&pane, Platform::Windows, false).text,
+            format!(r#"{prefix} "C:\My Apps\Tessera\tessera.exe" mcp"#)
+        );
+    }
+}
