@@ -502,3 +502,66 @@ impl SectionContribution for AgentsSection {
         Ok(Box::new(AgentsPageState::new(content, snapshot)?))
     }
 }
+
+#[cfg(test)]
+mod integration_tests {
+    use super::*;
+    use tessera_ui::integration::{
+        IntegrationAction, IntegrationError, IntegrationFault, IntegrationHandle,
+        IntegrationOutcome, IntegrationState,
+    };
+    use tessera_ui::toolkit::id::Surface;
+
+    #[test]
+    fn integration_failure_disappears_only_for_an_install_that_connects() {
+        let parent = NodeId::root(Surface::Preferences);
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let model = PreferencesModel::new(&localizer);
+        let state = Rc::new(std::cell::RefCell::new(IntegrationState::Installed));
+        let current = Rc::clone(&state);
+        let snapshot = Rc::new(move || {
+            let mut model = model.clone();
+            model.debug.integration = Some(IntegrationHandle::new(
+                tessera_ui_test_support::test_support::FakeIntegration::new(
+                    current.borrow().clone(),
+                ),
+            ));
+            model
+        });
+        let mut page = AgentsPageState::new(parent, snapshot).expect("agents page");
+        let id = integration::result_id(&page.tree().root().id);
+        let failure = Err(IntegrationError {
+            fault: IntegrationFault::Files,
+            detail: "read only".into(),
+        });
+        let assert_reason = |page: &AgentsPageState| {
+            let note = page.tree().get(&id).expect("the failure is visible");
+            assert_eq!(note.level, Level::Failure);
+            assert!(matches!(&note.state, NodeState::Text(text) if text.contains("read only")));
+        };
+        for result in [
+            failure.clone(),
+            Ok(IntegrationOutcome::Installed {
+                enable_failure: Some("read only".into()),
+            }),
+        ] {
+            *state.borrow_mut() = IntegrationState::Installed;
+            page.session_changed();
+            page.integration_started();
+            page.integration_finished(IntegrationAction::Install, &result);
+            assert_reason(&page);
+            *state.borrow_mut() = IntegrationState::Connected;
+            page.session_changed();
+            assert!(page.tree().get(&id).is_none());
+            *state.borrow_mut() = IntegrationState::Installed;
+            page.session_changed();
+            assert!(page.tree().get(&id).is_none());
+        }
+        *state.borrow_mut() = IntegrationState::Connected;
+        page.session_changed();
+        page.integration_started();
+        page.integration_finished(IntegrationAction::Remove, &failure);
+        page.session_changed();
+        assert_reason(&page);
+    }
+}
