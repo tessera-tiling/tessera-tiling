@@ -1151,3 +1151,61 @@ fn an_old_entry_of_an_unknown_desktop_stays_in_the_file(
     let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
     assert_eq!(saved.workspace_layouts().get(&1), Some(&Wide));
 }
+
+/// B is unplugged on one workspace and returns on another one: each workspace keeps the main area
+/// it had, in the session and after a restart.
+#[rstest]
+fn a_monitor_that_returns_on_another_workspace_keeps_the_main_area_of_each(
+    #[values(true, false)] independent: bool,
+    #[values(true, false)] restarts: bool,
+    #[values(true, false)] windows_return: bool,
+) {
+    let config = format!(
+        "{}return-windows-with-monitor: {windows_return}\n",
+        base(true, independent)
+    );
+    let mut fx = started(&config, 0, false);
+    for (workspace, layout, ratio) in [(0, Column, 0.7), (1, Wide, 0.62)] {
+        let desk = beside_b(&fx, workspace, false);
+        plug(&mut fx, desk);
+        for name in ["A", "B"] {
+            let output = output_id(&fx.session, name);
+            for command in [
+                Command::SelectLayout(layout),
+                Command::SetMainPaneRatio(ratio),
+            ] {
+                let command = Box::new(command);
+                fx.handle(Input::Command(Command::OnOutput { output, command }))
+                    .unwrap();
+            }
+        }
+    }
+    let mut clock = fx.manual_clock();
+    let on = |fx: &mut Fixture, clock: &ManualClock, active, with_b: bool| -> Vec<String> {
+        let mut desk = beside_b(fx, active, false);
+        if !with_b {
+            desk.outputs.retain(|output| output.output != SCREEN_B);
+            for window in &mut desk.windows {
+                window.output = Some(SCREEN_A);
+            }
+        }
+        plug(fx, desk);
+        // The return waits until the monitors are quiet.
+        for _ in 0..6 {
+            clock.advance(std::time::Duration::from_secs(1));
+            fx.handle(Input::Tick).unwrap();
+        }
+        let lines = seen(&fx.session).into_iter();
+        lines.filter(|line| !line.contains("frames")).collect()
+    };
+    let before = [on(&mut fx, &clock, 1, true), on(&mut fx, &clock, 0, true)];
+    on(&mut fx, &clock, 0, false);
+    on(&mut fx, &clock, 1, false);
+    if restarts {
+        fx.write_scheduled_save();
+        fx.session = restart(&fx);
+        clock = fx.manual_clock();
+    }
+    let after = [on(&mut fx, &clock, 1, true), on(&mut fx, &clock, 0, true)];
+    assert_eq!(after, before);
+}

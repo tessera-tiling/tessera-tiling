@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{LayoutMemory, OutputKey, TilingScope};
+use super::{LayoutMemory, OutputKey, TilingScope, WorkspaceId, renumber::renumbered};
 
 /// Canonical, order-independent key for a set of connected [`OutputKey`]s.
 #[derive(
@@ -36,6 +36,9 @@ impl TopologyKey {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TopologyProfile {
     pub layout_memory: LayoutMemory,
+    /// The workspace `main_pane_ratio` belongs to. `None` with [`LayoutMemory::Global`], and when
+    /// it is not known any more.
+    pub workspace: Option<WorkspaceId>,
     pub main_pane_ratio: f64,
     pub gap: u32,
     pub scope: TilingScope,
@@ -74,6 +77,17 @@ impl TopologyProfileStore {
     /// Iterates over all stored `(TopologyKey, TopologyProfile)` pairs.
     pub fn iter(&self) -> impl Iterator<Item = (&TopologyKey, &TopologyProfile)> {
         self.profiles.iter()
+    }
+
+    /// Follows the workspaces whose number changed. Returns whether a profile changed.
+    pub fn renumber_workspaces(&mut self, moved: &BTreeMap<WorkspaceId, WorkspaceId>) -> bool {
+        let mut changed = false;
+        for profile in self.profiles.values_mut() {
+            let new = profile.workspace.and_then(|old| renumbered(moved, old));
+            changed |= new != profile.workspace;
+            profile.workspace = new;
+        }
+        changed
     }
 
     /// Saves `active_profile` under `previous` and returns the stored profile for `current`, if any.
@@ -126,12 +140,14 @@ mod tests {
 
         let laptop_profile = TopologyProfile {
             layout_memory: LayoutMemory::PerWorkspace,
+            workspace: Some(WorkspaceId::new(1)),
             main_pane_ratio: 0.55,
             gap: 8,
             scope: TilingScope::AllOutputs,
         };
         let docked_profile = TopologyProfile {
             layout_memory: LayoutMemory::Global,
+            workspace: None,
             main_pane_ratio: 0.65,
             gap: 16,
             scope: TilingScope::AllOutputs,
@@ -141,6 +157,31 @@ mod tests {
         let restored = store.on_outputs_changed(&laptop, &docked, laptop_profile.clone());
         assert_eq!(restored, Some(docked_profile));
         assert_eq!(store.get(&laptop), Some(&laptop_profile));
+    }
+
+    #[test]
+    fn a_profile_follows_the_number_of_its_workspace_and_forgets_a_removed_one() {
+        let key = TopologyKey::from_outputs([OutputKey::new("eDP-1")]);
+        let on = |workspace| TopologyProfile {
+            layout_memory: LayoutMemory::PerWorkspace,
+            workspace: Some(WorkspaceId::new(workspace)),
+            main_pane_ratio: 0.7,
+            gap: 8,
+            scope: TilingScope::AllOutputs,
+        };
+        // Workspace 0 was removed: 1 and 2 are 0 and 1 now.
+        let moved =
+            [(1, 0), (2, 1)].map(|(old, new)| (WorkspaceId::new(old), WorkspaceId::new(new)));
+        for (old, new) in [(0, None), (1, Some(0)), (2, Some(1))] {
+            let mut store = TopologyProfileStore::default();
+            store.save(key.clone(), on(old));
+            assert!(store.renumber_workspaces(&BTreeMap::from(moved)));
+            assert_eq!(
+                store.get(&key).unwrap().workspace,
+                new.map(WorkspaceId::new),
+                "workspace {old}"
+            );
+        }
     }
 }
 

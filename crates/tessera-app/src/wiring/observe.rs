@@ -358,6 +358,7 @@ impl App {
         {
             let active_profile = tessera_core::model::TopologyProfile {
                 layout_memory: self.state.policy.layout_memory,
+                workspace: self.state.layout_slot(None).workspace,
                 main_pane_ratio: self.state.effective(None).options.main_pane_ratio,
                 gap: self.store.config.window_margin_size,
                 scope: self.state.policy.scope,
@@ -373,21 +374,23 @@ impl App {
                     policy.layout_memory = profile.layout_memory;
                     policy.scope = profile.scope;
                 });
-                let slot = self.state.layout_slot(None);
-                let mut options = self
-                    .state
-                    .layouts()
-                    .get(&slot)
-                    .cloned()
-                    .unwrap_or_default()
-                    .options;
-                options.main_pane_ratio =
-                    tessera_core::commands::clamp_main_ratio(profile.main_pane_ratio);
-                self.apply(Command::RestoreSlotOptions {
-                    workspace: slot.workspace,
-                    output: slot.output,
-                    options,
-                })?;
+                // Each workspace keeps its own ratio: only the one it was read from gets it back.
+                let mut slot = self.state.layout_slot(None);
+                slot.workspace = profile.workspace;
+                let per_workspace =
+                    profile.layout_memory == tessera_core::LayoutMemory::PerWorkspace;
+                if per_workspace == slot.workspace.is_some()
+                    && let Some(entry) = self.state.layouts().get(&slot)
+                {
+                    let mut options = entry.options.clone();
+                    options.main_pane_ratio =
+                        tessera_core::commands::clamp_main_ratio(profile.main_pane_ratio);
+                    self.apply(Command::RestoreSlotOptions {
+                        workspace: slot.workspace,
+                        output: slot.output,
+                        options,
+                    })?;
+                }
                 self.store.config.window_margin_size = profile.gap;
                 self.state
                     .update_policy(|policy| policy.window_frame_margins.size = profile.gap);
@@ -397,7 +400,7 @@ impl App {
         self.current_topology_key = Some(new_topology_key);
         Ok(())
     }
-    fn persist_topology_profiles(&mut self) {
+    pub(super) fn persist_topology_profiles(&mut self) {
         let mut map = std::collections::BTreeMap::new();
         for (key, profile) in self.topology_profiles.iter() {
             let layout_memory = match profile.layout_memory {
@@ -408,7 +411,7 @@ impl App {
                 tessera_core::TilingScope::AllOutputs => "all-outputs",
                 tessera_core::TilingScope::Output(_) => "output",
             };
-            let fields = std::collections::BTreeMap::from([
+            let mut fields = std::collections::BTreeMap::from([
                 (
                     "layout-memory".to_owned(),
                     tessera_config::RawValue::String(layout_memory.to_owned()),
@@ -426,6 +429,10 @@ impl App {
                     tessera_config::RawValue::String(scope.to_owned()),
                 ),
             ]);
+            if let Some(workspace) = profile.workspace {
+                let number = tessera_config::RawValue::Unsigned(workspace.raw().into());
+                fields.insert("workspace".to_owned(), number);
+            }
             map.insert(
                 key.as_storage_id(),
                 tessera_config::RawValue::Mapping(fields),
