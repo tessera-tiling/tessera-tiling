@@ -39,6 +39,10 @@ pub(super) fn apply(
             )?;
             Ok(None)
         }
+        PreferencesChange::ShowShortcuts => {
+            dispatch(session, Command::ShowShortcuts)?;
+            Ok(None)
+        }
         PreferencesChange::Relaunch => {
             dispatch(session, Command::Relaunch)?;
             Ok(None)
@@ -82,9 +86,7 @@ pub(super) fn apply(
         }
         PreferencesChange::SetWindowMaxCount(count) => {
             session.store.config.window_max_count = count;
-            session.save()?;
-            session.project(ProjectionCause::PreferenceChange)?;
-            Ok(None)
+            save_and_project(session)
         }
         PreferencesChange::SetNewWindowsToMain(val) => {
             session

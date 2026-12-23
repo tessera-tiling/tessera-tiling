@@ -47,21 +47,18 @@ impl App {
         stored: Vec<(u32, String, T)>,
         include: impl Fn(OutputId) -> bool,
     ) -> Vec<((CoreWorkspaceId, OutputId), Option<LayoutId>, T)> {
-        let mut entries: Vec<_> = stored
+        stored
             .into_iter()
             .filter_map(|(index, key, list)| {
                 let (name, layout) = match key.rsplit_once(':') {
                     Some((name, layout)) => (name, Some(LayoutId::from_key(layout)?)),
                     None => (key.as_str(), None),
                 };
-                let (output, legacy) = self.output_of_key(name)?;
+                let output = self.output_of_key(name)?;
                 let area = (CoreWorkspaceId::new(index), output);
-                include(output).then_some((legacy, (area, layout, list)))
+                include(output).then_some((area, layout, list))
             })
-            .collect();
-        // Legacy keys first: the entry under the current key wins when both exist.
-        entries.sort_by_key(|(legacy, _)| !legacy);
-        entries.into_iter().map(|(_, entry)| entry).collect()
+            .collect()
     }
 
     /// Writes the splits of the areas of the connected monitors, in the entry of each workspace
@@ -72,23 +69,24 @@ impl App {
         let shared = self.state.effective(None).layout();
         let mut changed = false;
         for ((workspace, output), area) in &self.state.areas {
-            let Some(key) = self.translator.output_keys().get(output) else {
+            let Some(names) = self.translator.output_keys().get(output) else {
                 continue;
             };
-            let (key, workspace) = (&key.key, workspace.raw());
+            let (key, older) = (&names.key, &names.names[1..]);
+            let workspace = workspace.raw();
             let tree = area.bsp.as_ref();
-            let positions = tree.map(|tree| (key.clone(), tree.stored_ratios()));
-            let lines = area
-                .weights
-                .iter()
-                .map(|(layout, weights)| (format!("{key}:{}", layout.key()), weights.as_slice()));
-            for (key, ratios) in positions.into_iter().chain(lines) {
+            let positions = tree.map(|tree| (key.clone(), older.to_vec(), tree.stored_ratios()));
+            let lines = area.weights.iter().map(|(layout, weights)| {
+                let of = |name: &String| format!("{name}:{}", layout.key());
+                (of(key), older.iter().map(of).collect(), weights.as_slice())
+            });
+            for (key, older, ratios) in positions.into_iter().chain(lines) {
                 changed |= self.store.layout_changed(
                     |config| {
                         if per_workspace {
-                            config.set_bsp_splits(workspace, &key, ratios)
+                            config.set_bsp_splits(workspace, &key, &older, ratios)
                         } else {
-                            config.set_every_output_splits(shared, workspace, &key, ratios)
+                            config.set_every_output_splits(shared, workspace, &key, &older, ratios)
                         }
                     },
                     &self.localizer,
@@ -98,12 +96,13 @@ impl App {
                 changed |= self.store.layout_changed(
                     |config| {
                         if per_workspace {
-                            config.set_bsp_flips(workspace, key, tree.stored_flips())
+                            config.set_bsp_flips(workspace, key, older, tree.stored_flips())
                         } else {
                             config.set_every_output_flips(
                                 shared,
                                 workspace,
                                 key,
+                                older,
                                 tree.stored_flips(),
                             )
                         }

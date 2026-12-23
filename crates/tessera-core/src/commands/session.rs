@@ -126,7 +126,16 @@ pub(super) fn set_tiling(
     let enabled = enabled.unwrap_or(!state.policy.tiling_enabled);
     state.update_policy(|policy| policy.tiling_enabled = enabled);
     let mut effects = vec![Effect::SetTilingEnabled { enabled }];
-    effects.extend(frame_effects(state, &state.tiled_outputs())?);
+    if enabled {
+        for output in state.tiled_outputs() {
+            effects.extend(
+                windows_to_minimize_for_output(state, output)
+                    .into_iter()
+                    .map(|window| Effect::MinimizeWindow { window }),
+            );
+            effects.push(Effect::Retile { output });
+        }
+    }
     Ok(effects)
 }
 

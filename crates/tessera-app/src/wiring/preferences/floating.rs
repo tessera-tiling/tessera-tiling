@@ -217,11 +217,11 @@ fn restore_rule(
 
 fn set_blacklist(session: &mut App, val: bool) -> Result<Option<Announcement>, AppError> {
     session.store.config.floating_is_blacklist = val;
-    session.save()?;
-    release_all_deferred(session);
-    session.observe_backend()?;
-    session.retile_all(RelayoutCause::Preferences)?;
-    Ok(None)
+    save_and_apply(session, |session| {
+        release_all_deferred(session);
+        session.observe_backend()?;
+        session.retile_all(RelayoutCause::Preferences)
+    })
 }
 
 mod rule_edits;

@@ -230,3 +230,14 @@ fn the_relaunch_entry_and_its_action_are_offered() {
         "the Shortcuts row follows the menu bar"
     );
 }
+
+#[test]
+fn shortcuts_entry_spells_punctuation_for_each_host() {
+    let s = crate::tray::TrayShortcut::parse("<Alt><Shift>slash").unwrap();
+    assert_eq!(
+        super::key_equivalent(&s).unwrap().key,
+        super::PlanKey::Char('/')
+    );
+    assert_eq!(s.dbusmenu_keys(), ["Alt", "Shift", "slash"]);
+    assert_eq!(s.qt_menu_keys(), ["Alt", "Shift", "/"]);
+}

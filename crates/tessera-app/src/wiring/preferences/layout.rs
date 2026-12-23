@@ -208,7 +208,7 @@ fn set_workspace_layout(
     // keeps: with the memory global it remembers nothing, so the key
     // is never written. A value the file cannot hold is not saved
     // and not reported as applied: the layout is in force for this run, but
-    // the user is told it will not survive.
+    // the user is told it will not survive. The same holds for a failed save.
     let mut unsaved = None;
     if let Some(saved) = session.state.workspace_layout(id) {
         match session
@@ -216,7 +216,7 @@ fn set_workspace_layout(
             .config
             .set_workspace_layout(workspace, saved.shared.layout)
         {
-            Ok(_) => session.save()?,
+            Ok(_) => unsaved = session.save().err(),
             Err(malformed) => unsaved = Some(AppError::malformed_layout(&malformed)),
         }
     }
@@ -296,7 +296,8 @@ pub(in crate::wiring) fn set_workspace_output_layout(
         session.store.config.set_output_layout(&key, layout, None)
     };
     saved.map_err(|malformed| AppError::malformed_layout(&malformed))?;
-    session.save()?;
+    // The session keeps the pick when this save fails, so the monitor follows it all the same.
+    let written = session.save();
     session.layout_suggestions.mark_explicit(&key);
     // The pick is for this monitor alone: the core command gives the monitor an independent
     // arrangement entry of its own and retiles only it. Narrowing the scope or storing the
@@ -313,6 +314,7 @@ pub(in crate::wiring) fn set_workspace_output_layout(
     // The entry above names the layout only, and a pick of the layout in force changes no
     // slot, so the command saves nothing: the main pane goes back into the file here.
     session.persist_workspace_layout(area);
+    written?;
     if follows {
         return Ok(layout_announcement(session, layout));
     }

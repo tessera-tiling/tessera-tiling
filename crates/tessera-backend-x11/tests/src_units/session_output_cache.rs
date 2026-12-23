@@ -14,7 +14,7 @@ use tessera_backend::OutputId;
 use tessera_backend_x11::session_internals::{
     SessionInner, changes_outputs, read_cached_monitors, read_cached_rotations,
 };
-use tessera_backend_x11::xfwm4::randr::{MonitorGeometry, ObservedMonitor, identity_for_output};
+use tessera_backend_x11::xfwm4::randr::{MonitorGeometry, ObservedMonitor};
 use tessera_core::geometry::Rotation;
 
 const ROOT: u32 = 0x1a2;
@@ -28,7 +28,7 @@ const ROOT_RECT: tessera_core::geometry::Rect =
 
 fn monitor(name: &str) -> ObservedMonitor {
     ObservedMonitor {
-        identity: identity_for_output(name, name, None),
+        edid: None,
         name: name.to_owned(),
         primary: true,
         geometry: MonitorGeometry {

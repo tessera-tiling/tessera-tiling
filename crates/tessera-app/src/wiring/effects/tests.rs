@@ -40,15 +40,15 @@ fn a_shortcut_toggle_reports_a_failed_save() {
     let backup_dir = dir.path().join("tessera-backup");
     std::fs::rename(&config_dir, &backup_dir).unwrap();
     std::fs::write(&config_dir, b"blocked").unwrap();
-    let expected = session.localizer().text(message_ids::CONFIG_SAVE);
+    let expected = session.localizer().text(message_ids::CONFIG_SAVE_OPEN);
 
     for (command, count) in [
         (Command::ToggleTiling, 1),
         (Command::ToggleNewWindowsToMain, 0),
     ] {
-        let applied = session.execute(command.clone());
-        let feedback = session.drain_feedback();
-        assert_eq!(applied, Ok(()), "{command:?}");
+        let handled = session.handle(crate::wiring::Input::Command(command.clone()));
+        let feedback = handled.feedback;
+        assert!(handled.result.is_ok(), "{command:?}");
         assert_eq!(
             feedback
                 .iter()

@@ -18,17 +18,12 @@ pub struct Monitors {
     pub outputs: Vec<OutputId>,
 }
 impl Monitors {
-    pub fn new<'a>(rows: impl IntoIterator<Item = (OutputId, &'a str, &'a str, i32, i32)>) -> Self {
+    /// Each monitor with its key, which equal monitors share, and its position, which tells equal
+    /// monitors apart.
+    pub fn new(rows: impl IntoIterator<Item = (OutputId, String, i32, i32)>) -> Self {
         let mut rows: Vec<_> = rows
             .into_iter()
-            .map(|(out, port, id, x, y)| {
-                let key = if id.trim().is_empty() {
-                    format!("port:{port}")
-                } else {
-                    format!("display:{id}")
-                };
-                (key, x, y, out)
-            })
+            .map(|(out, key, x, y)| (key, x, y, out))
             .collect();
         rows.sort();
         let (keys, outputs) = rows.into_iter().map(|(key, _, _, out)| (key, out)).unzip();

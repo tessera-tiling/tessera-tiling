@@ -26,10 +26,10 @@ use crate::error::BackendError;
 use crate::events::BackendEvent;
 use crate::facets::{
     ApplicationName, DecorationFacet, GeometryRequest, GeometrySubmit, GlobalHotkeyRegister,
-    GlobalHotkeyUnregister, OutputEnumeration, OutputGeometry, OutputId, OutputStorageKey,
-    PickerFacet, PointerPosition, Snapshot, WindowAbove, WindowBackground, WindowFocusRead,
-    WindowFocusRequest, WindowFullscreen, WindowMaximize, WindowMinimize, WindowSizeLimitsRead,
-    WindowSticky, WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
+    GlobalHotkeyUnregister, OutputEnumeration, OutputGeometry, OutputId, PickerFacet,
+    PointerPosition, Snapshot, WindowAbove, WindowBackground, WindowFocusRead, WindowFocusRequest,
+    WindowFullscreen, WindowMaximize, WindowMinimize, WindowSizeLimitsRead, WindowSticky,
+    WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
 };
 use crate::inspection::InspectionFacet;
 ///
@@ -118,11 +118,11 @@ pub trait SessionDriver {
         None
     }
 
-    /// The key under which files that outlive the session record `output`, when the adapter
-    /// has an identity steadier than its output id and name.
+    /// What the system calls `output`, and the keys that earlier builds wrote for it.
     ///
-    /// `None` keeps the output's name as the key (a connector name is usually stable).
-    fn output_storage_key(&self, _output: OutputId) -> Option<OutputStorageKey> {
+    /// `None`: the handle is the connector, or the name of an output without one
+    /// ([`OutputHandle::of`](crate::OutputHandle::of)).
+    fn output_handle(&self, _output: OutputId) -> Option<crate::OutputHandle> {
         None
     }
 

@@ -296,6 +296,7 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
         | Look::BannerDetail
         | Look::BannerTitle
         | Look::StatusBanner
+        | Look::StatusLine
         | Look::Boxed
         | Look::CycleRow
         | Look::MatrixRow

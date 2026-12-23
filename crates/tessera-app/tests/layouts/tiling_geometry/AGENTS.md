@@ -12,7 +12,7 @@ Tiling geometry through the session: layout math, conciliation, convergence, mou
 | `audit_layout_math.rs, areas_move.rs, work_area_pipeline.rs, malformed_layout_report.rs` | Layout math, area moves, work-area pipeline, malformed layouts. |
 | `conciliation_*.rs, frame_conciliation_and_suppression_invariants.rs, geometry_convergence.rs, geometry_diagnostics.rs, size_limit_convergence.rs, minimum_size_floor.rs` | Conciliation and convergence. |
 | `mouse_resize*.rs` | Mouse resize. |
-| `monitor_hotplug_and_work_area_reconcile.rs, topology_changes.rs, unmaximize_policy.rs` | Topology and policy. |
+| `monitor_hotplug_and_work_area_reconcile.rs, monitor_names.rs, topology_changes.rs, unmaximize_policy.rs` | Topology and policy. |
 | `workspace_*.rs` | Workspace assignment, metadata relayout and return failure. |
 | `drop_on_monitor.rs` | A window dropped with the pointer belongs to the monitor under the pointer. |
 

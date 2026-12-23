@@ -15,7 +15,7 @@ use tessera_core::geometry::Point;
 use crate::fake_script;
 use crate::origin;
 
-use fake_script::{Script, answer, page, serve_on_bus};
+use fake_script::{answer, page, serve_on_bus};
 use origin::AdmitOwnerOrigin;
 
 fn adapter() -> KWinWaylandAdapter {
@@ -32,7 +32,7 @@ fn the_pointer_is_the_one_the_first_page_carries_read_with_one_exchange() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     assert!(
         adapter
@@ -67,7 +67,7 @@ fn a_page_without_a_position_is_unavailable_never_a_made_up_point() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("the session");
     let facet = driver.pointer_position().expect("the facet is announced");

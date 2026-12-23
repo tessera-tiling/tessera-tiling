@@ -107,6 +107,13 @@ impl App {
         if labels_changed {
             self.record_preferences_change(SessionChange::Outputs);
         }
+        self.follow_monitor_names();
+        // Before anything is saved: the layouts of another monitor must not go under a new key.
+        let mut late: std::collections::BTreeSet<_> = unseen
+            .into_iter()
+            .filter_map(|output| self.translator.output_id(output))
+            .collect();
+        self.forget_changed_monitors(&mut late);
 
         let ignore_menu_bar = self
             .store
@@ -182,9 +189,12 @@ impl App {
         let mut refreshed =
             self.refresh_windows(&snapshot, &outputs, fallback_output, &previous_order);
         self.hold_unsatisfied_outputs(&mut refreshed, &outputs);
-        let observed_active = snapshot
-            .active_window
-            .filter(|active| refreshed.iter().any(|window| window.id() == *active));
+        // A keyboard grab by the guide can leave the desktop without an active
+        // client. Keep the former target only while the session still holds it.
+        let listed = |active: &WindowId| refreshed.iter().any(|window| window.id() == *active);
+        let observed_active = self
+            .guide_focus(snapshot.active_window.filter(listed))
+            .filter(listed);
 
         if self.observed_once {
             let old_map: HashMap<_, _> = self
@@ -280,7 +290,7 @@ impl App {
         let target_before = self.state.resolve_scope(None).ok();
         let custom_layouts = self.state.custom_layout_keys();
         let moved = self.translator.renumbered_workspaces(&snapshot);
-        self.follow_renumbered_workspaces(&moved);
+        let renumbered = self.follow_renumbered_workspaces(&moved);
         // Which one was removed is not known without names, so no recorded number is certain.
         if count_known
             && snapshot.workspace_keys.is_empty()
@@ -289,7 +299,10 @@ impl App {
             self.monitors.forget_workspaces();
         }
         self.remember_workspace_numbers();
-        self.restore_late_workspaces(&workspaces)?;
+        // The observation goes on: the changed monitors are not told a second time.
+        if let Err(error) = self.restore_late_workspaces(&workspaces) {
+            crate::runtime::hud_controller::report(&self.localizer, &error);
+        }
         let delta = self.state.observe(change);
         self.remember_spanning_monitors();
         self.finish_restores();
@@ -297,15 +310,20 @@ impl App {
         if self.state.resolve_scope(None).ok() != target_before {
             self.record_preferences_change(SessionChange::Values);
         }
+        if self.output_layouts_unseeded && !self.translator.output_keys().is_empty() {
+            self.restore_output_layouts();
+        }
         if self.workspace_layouts_unseeded && self.state.workspace_count().is_some() {
             self.seed_workspace_layouts()?;
             self.resume_custom_layouts();
         }
-        let late = unseen
-            .into_iter()
-            .filter_map(|output| self.translator.output_id(output))
-            .collect();
         self.restore_late_monitors(&late)?;
+        self.persist_renamed_monitors();
+        if renumbered {
+            // A monitor that showed the shared layout of a removed workspace has its own now.
+            self.persist_workspace_layouts();
+            self.schedule_save();
+        }
         if self.state.custom_layout_keys() != custom_layouts {
             self.resume_custom_layouts();
         }
@@ -353,41 +371,53 @@ impl App {
         new_topology_key: tessera_core::model::TopologyKey,
     ) -> Result<(), AppError> {
         if self.observed_once
-            && let Some(prev_key) = self.current_topology_key.as_ref()
-            && prev_key != &new_topology_key
+            && let Some(prev_key) = self.current_topology_key.clone()
+            && prev_key != new_topology_key
         {
             let active_profile = tessera_core::model::TopologyProfile {
                 layout_memory: self.state.policy.layout_memory,
-                main_pane_ratio: self.state.effective(None).options.main_pane_ratio,
+                workspace: self.state.layout_slot(None).workspace,
+                main_pane_ratio: Some(self.state.effective(None).options.main_pane_ratio),
                 gap: self.store.config.window_margin_size,
                 scope: self.state.policy.scope,
             };
-            let restored = self.topology_profiles.on_outputs_changed(
-                prev_key,
+            self.adopt_topology_profile(&new_topology_key);
+            let mut restored = self.topology_profiles.on_outputs_changed(
+                &prev_key,
                 &new_topology_key,
                 active_profile,
             );
-            self.persist_topology_profiles();
-            if let Some(profile) = restored {
+            if let Some(profile) = &mut restored {
                 self.state.update_policy(|policy| {
                     policy.layout_memory = profile.layout_memory;
                     policy.scope = profile.scope;
                 });
-                let slot = self.state.layout_slot(None);
-                let mut options = self
-                    .state
-                    .layouts()
-                    .get(&slot)
-                    .cloned()
-                    .unwrap_or_default()
-                    .options;
-                options.main_pane_ratio =
-                    tessera_core::commands::clamp_main_ratio(profile.main_pane_ratio);
-                self.apply(Command::RestoreSlotOptions {
-                    workspace: slot.workspace,
-                    output: slot.output,
-                    options,
-                })?;
+                if profile.workspace.is_none() {
+                    profile.workspace = self.workspace_of_an_old_ratio(profile.main_pane_ratio);
+                    self.topology_profiles
+                        .save(new_topology_key.clone(), profile.clone());
+                }
+            }
+            self.persist_topology_profiles();
+            if let Some(profile) = restored {
+                // Each workspace keeps its own ratio: only the one it was read from gets it back.
+                let active = self.state.layout_slot(None);
+                let mut slot = active;
+                slot.workspace = profile.workspace;
+                let known = slot == active || self.state.layouts().contains_key(&slot);
+                if slot.workspace.is_some() == active.workspace.is_some()
+                    && known
+                    && let Some(ratio) = profile.main_pane_ratio
+                {
+                    let entry = self.state.layouts().get(&slot).cloned();
+                    let mut options = entry.unwrap_or_default().options;
+                    options.main_pane_ratio = tessera_core::commands::clamp_main_ratio(ratio);
+                    self.apply(Command::RestoreSlotOptions {
+                        workspace: slot.workspace,
+                        output: slot.output,
+                        options,
+                    })?;
+                }
                 self.store.config.window_margin_size = profile.gap;
                 self.state
                     .update_policy(|policy| policy.window_frame_margins.size = profile.gap);
@@ -397,7 +427,25 @@ impl App {
         self.current_topology_key = Some(new_topology_key);
         Ok(())
     }
-    fn persist_topology_profiles(&mut self) {
+
+    /// The workspace of a ratio saved without one: the only one that has this ratio, else the
+    /// active one. `None` when all workspaces share a layout.
+    fn workspace_of_an_old_ratio(&self, ratio: Option<f64>) -> Option<tessera_core::WorkspaceId> {
+        let active = self.state.layout_slot(None);
+        active.workspace?;
+        let ratio = ratio?;
+        let mut owners = self.state.layouts().iter().filter(|(slot, entry)| {
+            slot.output == active.output
+                && slot.workspace.is_some()
+                && (entry.options.main_pane_ratio - ratio).abs() < 1e-9
+        });
+        match (owners.next(), owners.next()) {
+            (Some((only, _)), None) => only.workspace,
+            _ => active.workspace,
+        }
+    }
+
+    pub(super) fn persist_topology_profiles(&mut self) {
         let mut map = std::collections::BTreeMap::new();
         for (key, profile) in self.topology_profiles.iter() {
             let layout_memory = match profile.layout_memory {
@@ -408,14 +456,10 @@ impl App {
                 tessera_core::TilingScope::AllOutputs => "all-outputs",
                 tessera_core::TilingScope::Output(_) => "output",
             };
-            let fields = std::collections::BTreeMap::from([
+            let mut fields = std::collections::BTreeMap::from([
                 (
                     "layout-memory".to_owned(),
                     tessera_config::RawValue::String(layout_memory.to_owned()),
-                ),
-                (
-                    "main-pane-ratio".to_owned(),
-                    tessera_config::RawValue::Float(profile.main_pane_ratio),
                 ),
                 (
                     "gap".to_owned(),
@@ -426,6 +470,14 @@ impl App {
                     tessera_config::RawValue::String(scope.to_owned()),
                 ),
             ]);
+            if let Some(ratio) = profile.main_pane_ratio {
+                let ratio = tessera_config::RawValue::Float(ratio);
+                fields.insert("main-pane-ratio".to_owned(), ratio);
+            }
+            if let Some(workspace) = profile.workspace {
+                let number = tessera_config::RawValue::Unsigned(workspace.raw().into());
+                fields.insert("workspace".to_owned(), number);
+            }
             map.insert(
                 key.as_storage_id(),
                 tessera_config::RawValue::Mapping(fields),
@@ -443,7 +495,7 @@ mod outputs;
 #[cfg(test)]
 mod tests;
 mod translator;
-pub(in crate::wiring) use translator::ObservationTranslator;
+pub(in crate::wiring) use translator::{MonitorChange, ObservationTranslator};
 mod windows;
 #[cfg(test)]
 use windows::hold_planned_outputs;

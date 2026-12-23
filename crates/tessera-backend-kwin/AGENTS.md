@@ -51,7 +51,7 @@ Integration is strictly opt-in. The user explicitly installs and enables the KWi
 
 ## Must not
 
-- Install, enable, unload, or write the KWin script, or modify KDE compositor configuration (`kwinrc`, `kwriteconfig6`, `qdbus`). Consent and installation belong to `tessera-app`.
+- Install, enable, disable or remove the integration without an explicit request confirmed in the application or command line. Only the installer may change desktop settings.
 - Evaluate arbitrary JavaScript strings, run shell commands, or accept filesystem paths over D-Bus.
 - Admit a `Hello`, `Poll`, or `Push` from a D-Bus peer that is not proven to own `org.kde.KWin`.
 - Claim `OperationResult::Applied` without a confirmed `Observation` from the active session epoch, or replay a timed-out command.

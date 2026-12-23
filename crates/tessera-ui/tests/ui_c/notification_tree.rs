@@ -91,3 +91,22 @@ fn notice_buttons_are_ordered_and_only_the_first_is_on_the_card() {
         }
     }
 }
+
+#[test]
+fn problem_notice_opens_about() {
+    use tessera_ui::preferences::{
+        PreferencesModel,
+        navigation::SectionId,
+        problems::{Problem, notice},
+    };
+    let l = tessera_i18n::Localizer::with_locale("en");
+    let model = PreferencesModel::new(&l);
+    let problem = notice(&model, &[Problem::Save], false, false, false, &l);
+    let (button, second) = problem.actions.unwrap();
+    assert!(second.is_none());
+    assert_eq!(
+        button.action,
+        tessera_ui::tray::TrayAction::OpenPage(SectionId::About)
+    );
+    assert_eq!(button.label.resolve(&l), "View issues");
+}

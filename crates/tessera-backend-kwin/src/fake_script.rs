@@ -20,7 +20,6 @@ use tessera_backend_bridge::WindowStateDto;
 use tessera_backend_bridge::{WireRect, WireScale};
 use tessera_core::geometry::Rect;
 
-/// Every test claims the same well-known name on the same bus, so they take turns.
 /// The bridge transport over `client`, as the session driver gets it: the window and workspace
 /// commands of a test go through it.
 pub fn transport(client: &std::sync::Arc<crate::KWinIpcClient>) -> crate::client::KwinBridgeClient {
@@ -54,71 +53,24 @@ impl Drop for OnBus {
     }
 }
 
-async fn wait_name_released(name: &'static str, timeout: Duration) -> bool {
-    let Ok(conn) = zbus::Connection::session().await else {
-        return false;
-    };
-    let Ok(dbus) = zbus::fdo::DBusProxy::new(&conn).await else {
-        return false;
-    };
-    let Ok(mut changes) = dbus
-        .receive_name_owner_changed_with_args(&[(0, name)])
-        .await
-    else {
-        return false;
-    };
-    let Ok(bus_name) = zbus::names::BusName::try_from(name) else {
-        return false;
-    };
-    if !dbus.name_has_owner(bus_name).await.unwrap_or(true) {
-        return true;
-    }
-    futures_lite::future::or(
-        async {
-            while let Some(signal) = futures_lite::StreamExt::next(&mut changes).await {
-                if let Ok(args) = signal.args()
-                    && args.new_owner().is_none()
-                {
-                    return true;
-                }
-            }
-            false
-        },
-        async {
-            async_io::Timer::after(timeout).await;
-            false
-        },
-    )
-    .await
-}
+/// Another connection owns this well-known name; the caller decides what that means for its test.
+#[derive(Debug)]
+pub struct Occupied(pub &'static str);
 
-/// Serves the daemon side on the session bus, waiting for this process's previous test to
-/// release the name.
+/// Serves the daemon on this test's private bus.
 pub fn claim_bus(
-    serve: impl Fn(zbus::connection::Builder<'static>) -> Result<zbus::Connection, KWinIpcError>,
-) -> OnBus {
+    serve: impl FnOnce(zbus::connection::Builder<'static>) -> Result<zbus::Connection, KWinIpcError>,
+) -> Result<OnBus, Occupied> {
     let turn = BUS.lock().unwrap_or_else(PoisonError::into_inner);
-    let mut attempts = 0;
-    let service = loop {
-        let builder = zbus::connection::Builder::session();
-        match serve(builder) {
-            Ok(service) => break service,
-            Err(KWinIpcError::NameTaken)
-                if attempts < 20
-                    && futures_lite::future::block_on(wait_name_released(
-                        BUS_NAME,
-                        Duration::from_secs(20),
-                    )) =>
-            {
-                attempts += 1;
-            }
-            Err(error) => panic!("serving {BUS_NAME}: {error}"),
-        }
+    let service = match serve(zbus::connection::Builder::session()) {
+        Ok(service) => service,
+        Err(KWinIpcError::NameTaken) => return Err(Occupied(BUS_NAME)),
+        Err(error) => panic!("serving {BUS_NAME}: {error}"),
     };
-    OnBus {
+    Ok(OnBus {
         service: Some(service),
         _turn: turn,
-    }
+    })
 }
 
 /// What KWin's `callDBus` is to the real script: one blocking call per frame.
@@ -127,29 +79,22 @@ pub struct Script(pub zbus::Connection);
 
 impl Script {
     /// A connection that owns `org.kde.KWin`, the way KWin's `callDBus` sends from its own
-    /// connection. Retries while the previous test's connection releases the name.
-    pub fn connect() -> Self {
-        let connection = futures_lite::future::block_on(async {
-            for _ in 0..20 {
-                match zbus::connection::Builder::session()
-                    .method_timeout(Duration::from_secs(10))
-                    .name(KWIN_NAME)
-                    .build()
-                    .await
-                {
-                    Ok(connection) => return connection,
-                    Err(zbus::Error::NameTaken) => {
-                        assert!(
-                            wait_name_released(KWIN_NAME, Duration::from_secs(20)).await,
-                            "claim {KWIN_NAME}: the name never freed up"
-                        );
-                    }
-                    Err(error) => panic!("claim {KWIN_NAME}: {error}"),
-                }
+    /// connection. A collision leaves the original owner in place.
+    pub fn connect() -> Result<Self, Occupied> {
+        futures_lite::future::block_on(async {
+            match zbus::connection::Builder::session()
+                .method_timeout(Duration::from_secs(10))
+                .allow_name_replacements(false)
+                .replace_existing_names(false)
+                .name(KWIN_NAME)
+                .build()
+                .await
+            {
+                Ok(connection) => Ok(Self(connection)),
+                Err(zbus::Error::NameTaken) => Err(Occupied(KWIN_NAME)),
+                Err(error) => panic!("claim {KWIN_NAME}: {error}"),
             }
-            panic!("claim {KWIN_NAME}: the name never freed up");
-        });
-        Self(connection)
+        })
     }
 
     /// A connection with its own unique bus name that owns no well-known name: the non-KWin
@@ -311,7 +256,6 @@ pub fn page(
         total_pages,
         windows,
         outputs: vec![KWinOutputDto {
-            identity: None,
             id: 1,
             name: "DP-1".to_owned(),
             geometry: Some(WireRect::new(0, 0, 1920, 1080)),

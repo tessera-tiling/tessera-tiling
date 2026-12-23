@@ -154,6 +154,7 @@ impl App {
     /// `select_custom_layout` with its retile left in the queue: what it refuses, it refuses
     /// before anything changes.
     pub(super) fn choose_custom_layout(&mut self, key: &str) -> Result<(), AppError> {
+        self.store.allow_arrangement()?;
         self.require(Feature::CUSTOM_LAYOUTS)?;
         let layout = self.layouts.load(key, &self.localizer)?;
         self.adopt_custom_layout(layout)?;

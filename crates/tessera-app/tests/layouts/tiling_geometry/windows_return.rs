@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::common::*;
+use super::monitor;
 use std::time::Duration;
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
 use tessera_core::commands::Command;
@@ -167,6 +168,51 @@ fn restart(hidden: Option<tessera_core::observed::Observed<Vec<WindowId>>>) {
     assert!(!path.exists());
 }
 
+/// The notice says that no window was moved, and the file can turn the return off.
+#[test]
+fn a_monitor_that_returns_while_the_file_is_broken_moves_and_records_nothing() {
+    let (mut f, clock) = desk("layouts: [tall]\n");
+    // The next run knows a window by its application and its place.
+    for id in 1..=3 {
+        let metadata = app_metadata("app", "App", "private");
+        let mut all = f.shared.metadata.lock().unwrap();
+        all.insert(WindowId::new(id), metadata);
+    }
+    report(&mut f, snapshot());
+    let path = f.config.with_file_name("monitor-arrangements.json");
+    let text = std::fs::read_to_string(&f.config).unwrap();
+    f.session.handle(Input::Shutdown).result.unwrap();
+    let recorded = std::fs::read(&path).unwrap();
+    std::fs::write(&f.config, "layouts: ]\n").unwrap();
+    *f.shared.inventory.lock().unwrap() = Some(snapshot());
+    f.session = reopen(&f.config, &f.shared);
+    f.session.set_clock(Box::new(clock.clone()));
+    f.session.handle(Input::Start).result.unwrap();
+    f.shared.take();
+    for s in [snapshot(), away(), displaced(), displaced(), displaced()] {
+        report(&mut f, s);
+        clock.advance(Duration::from_secs(2));
+        f.session.handle(Input::Tick).result.unwrap();
+    }
+    let sent = f.shared.take();
+    assert!(requested_frames(&sent).is_empty(), "{sent:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), recorded);
+    f.session.handle(Input::Shutdown).result.unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), recorded, "after the quit");
+
+    *f.shared.inventory.lock().unwrap() = Some(snapshot());
+    f.session = reopen(&f.config, &f.shared);
+    f.session.set_clock(Box::new(clock.clone()));
+    f.session.handle(Input::Start).result.unwrap();
+    std::fs::write(&f.config, text).unwrap();
+    f.session.handle(Input::Reload).result.unwrap();
+    report(&mut f, away());
+    report(&mut f, displaced());
+    clock.advance(Duration::from_secs(2));
+    f.session.handle(Input::Tick).result.unwrap();
+    assert!(returned(&f), "the corrected file returns windows again");
+}
+
 #[test]
 fn blocked_windows_wait_across_a_second_flicker() {
     for maximized in [true, false] {
@@ -280,7 +326,7 @@ fn user_drop_wins_and_pointer_resize_cannot_end_the_hold() {
 fn a_late_identity_at_start_and_after_docking_never_requests_a_frame() {
     let (mut f, clock) = desk("layouts: [tall]\n");
     let mut s = snapshot();
-    s.outputs[1].identity = tessera_backend::MonitorIdentity::new("ABC", "dock", "1");
+    s.outputs[1].identity = monitor(1, 1);
     let changed = |f: &mut Fixture, s: Snapshot| {
         *f.shared.inventory.lock().unwrap() = Some(s);
         f.session.handle(Input::Tick).result.unwrap();
@@ -561,7 +607,14 @@ fn a_long_session_returns_windows_when_the_system_does_not_say_which_are_closed(
     returns_after(300, unknown());
 }
 
-/// Two monitors that share a storage key must not stop tiling.
+fn handle(handle: &str, older_keys: &[&str]) -> tessera_backend::OutputHandle {
+    tessera_backend::OutputHandle {
+        handle: handle.into(),
+        older_keys: older_keys.iter().map(|key| (*key).into()).collect(),
+    }
+}
+
+/// Two monitors with the same handle must not stop tiling.
 fn second_monitor(config: &str, keys: [&str; 2]) {
     let mut one = snapshot();
     one.outputs.pop();
@@ -569,10 +622,10 @@ fn second_monitor(config: &str, keys: [&str; 2]) {
     let mut f = fixture_with(config, Some(one));
     for (out, key) in [SCREEN_A, SCREEN_B].into_iter().zip(keys) {
         f.shared
-            .storage_keys
+            .handles
             .lock()
             .unwrap()
-            .insert(out, key.into());
+            .insert(out, handle(key, &[]));
     }
     *f.shared.apply_frames.lock().unwrap() = true;
     f.session = reopen(&f.config, &f.shared);
@@ -672,7 +725,7 @@ fn quit_leaves_a_returned_floating_window_on_its_monitor() {
 fn equal_monitors_are_told_apart_by_position() {
     let twin = |mut s: Snapshot| {
         for o in &mut s.outputs {
-            o.identity = tessera_backend::MonitorIdentity::new("ABC", "twin", "");
+            o.identity = monitor(2, 0);
         }
         s
     };

@@ -309,7 +309,7 @@ fn the_handshake_list_is_every_command_and_main_js_dispatches_each() {
 
 /// The script that 1.0.0-alpha.1 to alpha.7 and 1.0.0-beta.1 install, byte for byte as
 /// `tessera-kwin-package` of beta.1 writes it. Those releases ship the same file.
-const RELEASED_MAIN_JS: &[u8] = include_bytes!("released/main-protocol-7.js");
+pub(crate) const RELEASED_MAIN_JS: &[u8] = include_bytes!("released/main-protocol-7.js");
 
 /// An update of Tessera leaves the script of the user in place. Every message of the released
 /// script still decodes, every command of this build is one it dispatches, and it names no monitor.
@@ -336,7 +336,6 @@ fn the_script_of_the_released_versions_still_speaks_with_this_build() {
     };
     assert_eq!(page.windows.len(), 1);
     assert_eq!(page.outputs.len(), 2);
-    assert!(page.outputs.iter().all(|output| output.identity.is_none()));
 }
 
 /// A script of a later release may say more: what this build does not know is ignored.

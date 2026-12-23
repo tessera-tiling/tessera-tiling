@@ -131,7 +131,6 @@ fn speaks_with_this_build(release: &str) {
         .expect("a snapshot page");
     assert_eq!(page.windows.len(), 1);
     assert!(!page.outputs.is_empty());
-    assert!(page.outputs.iter().all(|output| output.identity.is_none()));
     assert!(
         answers.contains(&GnomeResponse::OperationOutcome(OperationReply::Applied {
             operation_id: 1,

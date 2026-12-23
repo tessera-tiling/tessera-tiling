@@ -108,6 +108,11 @@ impl NaturalSizes {
         }
     }
 
+    /// `window` was already tiled by an earlier run: `size` is the one it had before that.
+    fn restore(&mut self, window: WindowId, size: (u32, u32)) {
+        self.entries.insert(window, Entry { size, frozen: true });
+    }
+
     /// Forgets the windows the inventory no longer shows, keeping the frozen
     /// size of the ones that left, in case they come back.
     pub fn retain_alive(&mut self, alive: &HashSet<WindowId>) {
@@ -205,5 +210,17 @@ impl Session {
     /// later. A window the inventory never showed has no size to freeze.
     pub fn freeze_natural_size(&mut self, window: WindowId) {
         self.natural_sizes.freeze(window);
+    }
+
+    /// The size `window` had before Tessera tiled it; `None` for one that never was a tile.
+    pub fn frozen_natural_size(&self, window: WindowId) -> Option<(u32, u32)> {
+        let entry = self.natural_sizes.entries.get(&window)?;
+        entry.frozen.then_some(entry.size)
+    }
+
+    /// `window` still has the tile of an earlier run of Tessera: `size` is the one it had before
+    /// that, so `float-small-windows` judges it.
+    pub fn restore_natural_size(&mut self, window: WindowId, size: (u32, u32)) {
+        self.natural_sizes.restore(window, size);
     }
 }
