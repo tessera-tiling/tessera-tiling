@@ -22,7 +22,29 @@ fn desk(a: Option<EdidIdentity>, b: Option<EdidIdentity>) -> Snapshot {
     desk
 }
 
-fn report(f: &mut Fixture, desk: Snapshot) {
+/// A session on `desk`. The fake desktop places every window as Tessera asks, so no window seems
+/// to refuse its size.
+fn open(config: &str, desk: Snapshot) -> Fixture {
+    let mut f = fixture_with(config, Some(desk));
+    *f.shared.apply_frames.lock().unwrap() = true;
+    f.session.handle(Input::Start).result.unwrap();
+    f
+}
+
+fn restart(f: &mut Fixture) {
+    f.session = reopen(&f.config, &f.shared);
+    f.session.handle(Input::Start).result.unwrap();
+}
+
+fn report(f: &mut Fixture, mut desk: Snapshot) {
+    let before = f.shared.inventory.lock().unwrap().take().unwrap();
+    for window in &mut desk.windows {
+        if let Some(before) = before.window(window.window)
+            && before.output == window.output
+        {
+            (window.frame, window.client) = (before.frame, before.client);
+        }
+    }
     *f.shared.inventory.lock().unwrap() = Some(desk);
     f.shared
         .events
@@ -38,17 +60,30 @@ fn layout_on(f: &Fixture, output: &str) -> LayoutId {
 }
 
 fn pick(f: &mut Fixture, output: &str, layout: LayoutId) {
+    choose(f, output, layout).unwrap();
+}
+
+fn choose(f: &mut Fixture, output: &str, layout: LayoutId) -> Result<(), tessera_app::AppError> {
     let output = output_id(&f.session, output);
-    f.handle(Input::Command(Command::OnOutput {
+    let answer = f.handle(Input::Command(Command::OnOutput {
         output,
         command: Box::new(Command::SelectLayout(layout)),
-    }))
-    .unwrap();
+    }));
+    answer.map(drop)
+}
+
+/// Lets the save delay pass on the one clock of the test.
+fn save_when_due(f: &mut Fixture) {
+    let known = f.shared.clock.lock().unwrap().clone();
+    let clock = known.unwrap_or_else(|| f.manual_clock());
+    f.session.set_clock(Box::new(clock.clone()));
+    clock.advance(tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);
+    f.tick();
 }
 
 /// The layout that the file has under each of `keys`.
 fn stored<const N: usize>(f: &mut Fixture, keys: [&str; N]) -> [Option<LayoutId>; N] {
-    f.write_scheduled_save();
+    save_when_due(f);
     let (config, _) = tessera_config::load_config(&f.config).unwrap();
     keys.map(|key| config.output_layouts().get(key).copied())
 }
@@ -56,7 +91,7 @@ fn stored<const N: usize>(f: &mut Fixture, keys: [&str; N]) -> [Option<LayoutId>
 #[test]
 fn a_choice_goes_under_the_new_key_and_the_old_entry_stays() {
     let config = format!("{INDEPENDENT}tessera-output-layouts:\n  A: column\n");
-    let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
+    let mut f = open(&config, desk(monitor(1, 7), None));
     assert_eq!(layout_on(&f, "A"), LayoutId::Column);
 
     pick(&mut f, "A", LayoutId::Wide);
@@ -65,14 +100,14 @@ fn a_choice_goes_under_the_new_key_and_the_old_entry_stays() {
         [Some(LayoutId::Wide), Some(LayoutId::Column)]
     );
 
-    f.session = reopen(&f.config, &f.shared);
+    restart(&mut f);
     assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
 }
 
 #[test]
 fn an_edid_that_arrives_late_brings_the_saved_layout_of_the_monitor() {
     let config = format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: column\n");
-    let mut f = fixture_with(&config, Some(desk(None, None)));
+    let mut f = open(&config, desk(None, None));
     assert_eq!(layout_on(&f, "A"), LayoutId::Tall);
 
     report(&mut f, desk(monitor(1, 7), None));
@@ -84,7 +119,7 @@ fn an_edid_that_arrives_late_brings_the_saved_layout_of_the_monitor() {
 fn another_monitor_on_the_same_port_shows_its_own_layout() {
     let config =
         format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: column\n  {SECOND}: wide\n");
-    let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
+    let mut f = open(&config, desk(monitor(1, 7), None));
     assert_eq!(layout_on(&f, "A"), LayoutId::Column);
 
     report(&mut f, desk(monitor(2, 8), None));
@@ -101,9 +136,9 @@ fn an_edid_that_arrives_late_is_no_other_set_of_monitors() {
     let sets = format!(
         "topology-profiles:\n  {FIRST}+port-b: {{ gap: 40, layout-memory: global, scope: active-output }}\n"
     );
-    let mut f = fixture_with(
+    let mut f = open(
         &format!("{INDEPENDENT}window-margin-size: 6\n{sets}"),
-        Some(desk(None, None)),
+        desk(None, None),
     );
     let policy = |f: &Fixture| {
         let policy = &f.session.state().policy;
@@ -140,7 +175,7 @@ fn a_monitor_that_comes_back_to_its_port_shows_the_layout_chosen_on_the_other_on
         desk
     };
     let config = format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: column\n");
-    let mut f = fixture_with(&config, Some(alone(1)));
+    let mut f = open(&config, alone(1));
     assert_eq!(layout_on(&f, "A"), LayoutId::Column);
 
     report(&mut f, alone(0));
@@ -157,7 +192,7 @@ fn a_monitor_that_comes_back_to_its_port_shows_the_layout_chosen_on_the_other_on
 #[test]
 fn an_equal_monitor_that_connects_changes_the_key_and_not_the_layout() {
     let config = format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: column\n");
-    let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
+    let mut f = open(&config, desk(monitor(1, 7), None));
     pick(&mut f, "A", LayoutId::Wide);
 
     report(&mut f, desk(monitor(1, 7), monitor(1, 7)));
@@ -167,7 +202,7 @@ fn an_equal_monitor_that_connects_changes_the_key_and_not_the_layout() {
         [Some(LayoutId::Wide)]
     );
 
-    f.session = reopen(&f.config, &f.shared);
+    restart(&mut f);
     assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
 }
 
@@ -178,7 +213,7 @@ fn an_old_entry_never_wins_while_an_equal_monitor_comes_and_goes() {
     let both = || desk(monitor(1, 7), monitor(1, 7));
     let with_port = format!("{FIRST}-a");
     let config = format!("{INDEPENDENT}tessera-output-layouts:\n  A: column\n");
-    let mut f = fixture_with(&config, Some(alone()));
+    let mut f = open(&config, alone());
     pick(&mut f, "A", LayoutId::Wide);
 
     report(&mut f, both());
@@ -199,7 +234,7 @@ fn an_old_entry_never_wins_while_an_equal_monitor_comes_and_goes() {
 
     for desk in [both(), alone()] {
         *f.shared.inventory.lock().unwrap() = Some(desk);
-        f.session = reopen(&f.config, &f.shared);
+        restart(&mut f);
         assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
     }
 }
@@ -208,7 +243,7 @@ fn an_old_entry_never_wins_while_an_equal_monitor_comes_and_goes() {
 #[test]
 fn an_edit_of_the_old_entry_wins_over_the_value_read_from_it_before() {
     let file = |layout: &str| format!("{INDEPENDENT}tessera-output-layouts:\n  A: {layout}\n");
-    let mut f = fixture_with(&file("column"), Some(desk(monitor(1, 7), None)));
+    let mut f = open(&file("column"), desk(monitor(1, 7), None));
     assert_eq!(layout_on(&f, "A"), LayoutId::Column);
 
     std::fs::write(&f.config, file("wide")).unwrap();
@@ -220,15 +255,15 @@ fn an_edit_of_the_old_entry_wins_over_the_value_read_from_it_before() {
 #[test]
 fn a_broken_file_is_left_alone_when_an_equal_monitor_connects() {
     let config = format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: column\n");
-    let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
+    let mut f = open(&config, desk(monitor(1, 7), None));
     pick(&mut f, "A", LayoutId::Wide);
-    f.write_scheduled_save();
+    save_when_due(&mut f);
     let good = std::fs::read_to_string(&f.config).unwrap();
     let broken = "layouts: ]\n";
     std::fs::write(&f.config, broken).unwrap();
 
     report(&mut f, desk(monitor(1, 7), monitor(1, 7)));
-    f.write_scheduled_save();
+    save_when_due(&mut f);
     assert_eq!(std::fs::read_to_string(&f.config).unwrap(), broken);
     assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
 
@@ -248,7 +283,7 @@ fn a_profile_that_names_the_port_gives_the_monitor_back_its_own_layout() {
     let config = format!(
         "{INDEPENDENT}per-workspace-layouts: false\ntessera-output-layouts:\n  {FIRST}: wide\n{profile}"
     );
-    let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
+    let mut f = open(&config, desk(monitor(1, 7), None));
     let clock = std::sync::Arc::new(FakeWallClock::default());
     let monday = |hour| {
         Fact::Known(LocalTime {
@@ -285,12 +320,12 @@ fn another_monitor_keeps_its_splits_when_a_workspace_gets_another_number() {
         "{INDEPENDENT}tessera-workspace-layouts:\n  \"1\":\n    layout: bsp\n    outputs: {{ {FIRST}: bsp, {SECOND}: bsp }}\n    bsp-splits: {{ {FIRST}: [300], {SECOND}: [700] }}\n"
     );
     let first = named(desk(monitor(1, 7), None), ["old", "home", "last"]);
-    let mut f = fixture_with(&config, Some(first));
+    let mut f = open(&config, first);
     report(
         &mut f,
         named(desk(monitor(2, 8), None), ["home", "last", "old"]),
     );
-    f.write_scheduled_save();
+    save_when_due(&mut f);
     let (saved, _) = tessera_config::load_config(&f.config).unwrap();
     let splits = saved.bsp_splits(0);
     assert_eq!(splits.get(SECOND), Some(&vec![700]), "{splits:?}");
@@ -361,7 +396,7 @@ fn follow(seed: u64) {
     let mut shown: [Option<Shown>; 2] = [None, None];
     let mut away = std::collections::BTreeMap::new();
     let mut steps = vec![format!("seed {seed}: start {ports:?}")];
-    let mut f = fixture_with(INDEPENDENT, Some(see(ports, swapped)));
+    let mut f = open(INDEPENDENT, see(ports, swapped));
     for _ in 0..12 {
         let before = ports;
         match below(8) {
@@ -380,15 +415,16 @@ fn follow(seed: u64) {
                 report(&mut f, see(ports, swapped));
             }
             5 => {
-                f.write_scheduled_save();
-                f.session = reopen(&f.config, &f.shared);
+                save_when_due(&mut f);
+                restart(&mut f);
                 shown = shown.map(|it| it.filter(|it| it.chosen));
             }
             _ => {
                 let port = below(2) as usize;
                 if ports[port].is_some() {
                     let layout = LAYOUTS[below(4) as usize];
-                    pick(&mut f, ["A", "B"][port], layout);
+                    let chosen = choose(&mut f, ["A", "B"][port], layout);
+                    assert!(chosen.is_ok(), "port {port}: {chosen:?} {steps:#?}");
                     shown[port] = Some(Shown {
                         layout,
                         chosen: true,

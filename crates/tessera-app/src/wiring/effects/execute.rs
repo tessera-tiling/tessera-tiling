@@ -119,6 +119,12 @@ impl App {
             self.frames.owe(RelayoutCause::OutputGeometry);
             return Ok(());
         }
+        // Queued while the output was connected.
+        if let Effect::Retile { output } | Effect::ApplyFrames { output, .. } = &effect
+            && self.state.output(*output).is_none()
+        {
+            return Ok(());
+        }
         match effect {
             Effect::ApplyFrames { output, placements } => {
                 let scratchpad = placements.len() == 1
