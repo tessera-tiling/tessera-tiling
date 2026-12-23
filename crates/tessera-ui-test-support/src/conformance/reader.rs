@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Reader observations, independent of geometry and of the provider's widget cache.
 use super::disabled_reason::controls;
-use super::sweep::{SessionState, session_in, window_tree};
+use super::sweep::{SessionState, swept_session, window_tree};
 use crate::Platform;
 use crate::preferences::navigation::SECTIONS;
 use crate::preferences::pages::notices::{state::NoticesState, with_band};
@@ -94,7 +94,7 @@ pub fn assert_reader_conforms<P: Profile, R: std::fmt::Debug + PartialEq, Read>(
     };
     for section in SECTIONS.iter().map(|section| section.id) {
         for &variant in SessionState::of(section) {
-            let tree = window_tree::<P>(section, variant, session_in(variant, platform));
+            let tree = window_tree::<P>(section, variant, swept_session(variant, platform));
             check(&tree, &format!("{section:?} {variant:?}"));
         }
         let page = |off| {
@@ -145,7 +145,11 @@ pub fn assert_shortcut_states<P: Profile>(
         SessionState::ShortcutsBasesOpen,
         SessionState::Fresh,
     ] {
-        let tree = window_tree::<P>(SectionId::Shortcuts, variant, session_in(variant, platform));
+        let tree = window_tree::<P>(
+            SectionId::Shortcuts,
+            variant,
+            swept_session(variant, platform),
+        );
         let shown = show(&tree);
         for node in tree.realized_nodes(false) {
             let expected = state(node);

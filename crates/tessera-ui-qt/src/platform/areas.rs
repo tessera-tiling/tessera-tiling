@@ -87,6 +87,8 @@ impl qobject::AreasController {
             "notice": app.page_notice(),
             "dialog": app.question_json(),
         });
+        // QML answers new data at once and can call back.
+        drop(controller);
         self.set_data(QString::from(data.to_string()));
     }
 

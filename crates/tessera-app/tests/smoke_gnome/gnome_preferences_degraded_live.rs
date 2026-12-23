@@ -98,7 +98,8 @@ fn preferences_open_without_the_extension_and_the_daemon_waits() {
             env!("CARGO_TARGET_TMPDIR"),
             &config,
         )
-        .args(["--preferences", "--log"])
+        // With the decision about tiling given: the question of a first start would open instead.
+        .args(["--preferences", "--tiling-enabled", "--log"])
         .stdout(Stdio::from(log.try_clone().unwrap()))
         .stderr(Stdio::from(log))
         .spawn()

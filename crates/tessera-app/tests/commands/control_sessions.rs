@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 use tessera_app::control::ControlJob;
 use tessera_app::control::PendingOps;
 use tessera_app::wiring::{App, StartupEnv, SystemClock};
+use tessera_app_test_support::assert_eq;
+use tessera_app_test_support::harness::Factory;
 use tessera_app_test_support::launcher::FakeLauncher;
-use tessera_app_test_support::{ISOLATED_FACTORY, assert_eq};
 use tessera_backend::BackendRegistry;
 use tessera_control::{CONFIRM_DEADLINE, Request, Response};
 
@@ -23,10 +24,11 @@ use tessera_core::saved_session::{
 use tessera_i18n::ids;
 use tokio::sync::oneshot;
 
+/// A session on a desktop with its monitors and no open window.
 fn session(dir: &Path, sessions_dir: Option<PathBuf>, launcher: Rc<FakeLauncher>) -> App {
     let config = dir.join("tessera.yml");
     std::fs::write(&config, "layouts:\n  - tall\n").unwrap();
-    let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
+    let registry = BackendRegistry::new().register(Factory::without_windows());
     App::load_with_registry_and_env(
         config,
         "en",
@@ -337,7 +339,7 @@ fn a_contributed_tray_entry_sits_before_the_window_entries_only_while_granted() 
     let (mut session, _) = App::load_with_registry_and_env(
         config,
         "en",
-        &BackendRegistry::new().register(&ISOLATED_FACTORY),
+        &BackendRegistry::new().register(Factory::without_windows()),
         Box::new(SystemClock),
         StartupEnv {
             extensions,

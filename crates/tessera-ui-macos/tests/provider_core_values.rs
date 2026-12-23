@@ -161,6 +161,7 @@ fn row_text(table: &NSTableView, row: isize) -> String {
 }
 
 fn main() {
+    common::keep_the_focus();
     tessera_ui_test_support::conformance::assert_undo_conforms::<tessera_ui_macos::AppKitProfile>();
     tessera_ui_test_support::conformance::assert_page_notices(
         &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::MacOs),
@@ -374,6 +375,7 @@ fn main() {
         "a_control_that_is_off_says_why",
         || a_control_that_is_off_says_why(mtm)
     ));
+    assert!(common::the_keys_stayed());
 }
 
 /// The permissions page once the grant stands, with windows organized or not.

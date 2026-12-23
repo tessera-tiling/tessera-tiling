@@ -151,6 +151,25 @@ fn escape_closes_the_question_then_clears_search_then_closes_the_window() {
     assert!(!window.is_open());
 }
 
+/// A window follows the focus the controller holds: it must be the one the question gives back.
+#[test]
+fn the_focus_a_question_gives_back_is_the_focus_the_window_holds() {
+    let (mut window, mut host) = opened();
+    window.handle(WindowInput::SectionPicked(other_section()), &mut host);
+    let back = nav_item_id(OPENING_PAGE);
+    assert_ne!(window.carried().focus, Some(back.clone()));
+    window.handle(
+        WindowInput::Ask {
+            request: DialogRequest::ResetLayouts,
+            focus_return: Some(back.clone()),
+        },
+        &mut host,
+    );
+    window.handle(WindowInput::Escape, &mut host);
+    assert_eq!(host.last(), Some(&WindowCommand::Focus(back.clone())));
+    assert_eq!(window.carried().focus, Some(back));
+}
+
 #[test]
 fn questions_are_asked_one_at_a_time() {
     let (mut window, mut host) = opened();
@@ -443,16 +462,9 @@ mod with_pages {
         let input = inbox.borrow_mut().pop().expect("the refusal was posted");
         host.clear();
         window.handle(input, &mut host);
-        assert!(window.notices().band().is_some(), "the refusal is surfaced");
-        assert!(
-            window.notices().toast().is_none(),
-            "no restore success notice"
-        );
-        assert!(
-            !host
-                .iter()
-                .any(|command| matches!(command, WindowCommand::ShowToast(_)))
-        );
+        assert!(window.notices().band().is_none(), "no setting is unsaved");
+        let said = window.notices().toast().and_then(|toast| toast.text);
+        assert_eq!(said, Some(TextRef::verbatim("restore refused")));
     }
     use crate::preferences::pages::page_set::PageSet;
     use crate::preferences::{PreferencesModel, WindowSession};

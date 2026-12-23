@@ -247,8 +247,8 @@ impl Drop for Preferences {
 }
 
 /// Puts the appearance `choice` names in force: the platform theme is asked for its palette in
-/// that appearance (never a palette of our own), then the accent is resolved in the scheme
-/// that palette shows.
+/// that appearance (the core's colours when it has none), then the accent is resolved in the
+/// scheme that palette shows.
 pub(super) fn apply_scheme(choice: SchemeChoice) {
     shim::apply_scheme(choice);
     apply_user_accent();

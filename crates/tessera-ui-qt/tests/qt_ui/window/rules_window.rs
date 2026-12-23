@@ -10,13 +10,14 @@
 //!   field and the field focused.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe};
+use crate::support::fixtures::{OpenWindow, Probe, wait_until_still};
 use std::rc::Rc;
 use tessera_settings::FloatingBundle;
 use tessera_ui::SectionId;
-use tessera_ui::preferences::{OpenWindows, RulesState};
+use tessera_ui::preferences::{OpenWindows, RulesState, WorkspaceAssignmentRow};
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::names::Spacing;
+use tessera_ui_test_support::conformance::{SWEPT_WIDTHS, SessionState, swept_session};
 
 const KEY_Z: i32 = 0x5a;
 
@@ -140,7 +141,145 @@ fn node_text(open: &OpenWindow, suffix: &str) -> Option<String> {
     walk(&data["tree"], suffix).or_else(|| walk(&data["dialog"], suffix))
 }
 
+/// Every pair of `names` where the second starts above the end of the first.
+fn covered(open: &OpenWindow, at: &str, names: &[&str]) -> Vec<String> {
+    let rect = |name: &str| {
+        open.root
+            .item_rect(name)
+            .unwrap_or_else(|| panic!("{at}: {name} is in the window"))
+    };
+    names
+        .windows(2)
+        .filter_map(|pair| {
+            let ([_, top, _, height], below) = (rect(pair[0]), rect(pair[1])[1]);
+            let end = top + height;
+            (below < end - 1.0).then(|| {
+                format!(
+                    "{at}: {} starts at {below}, {} ends at {end}",
+                    pair[1], pair[0]
+                )
+            })
+        })
+        .collect()
+}
+
+/// The rows of the two lists whose last button stands outside them, or that leave their list.
+fn rows_out_of_their_line(open: &OpenWindow, width: u32) -> Vec<String> {
+    let rect = |name: String| {
+        open.root
+            .item_rect(&name)
+            .unwrap_or_else(|| panic!("{name} is drawn"))
+    };
+    let inside = |part: [f64; 4], whole: [f64; 4]| {
+        part[0] + part[2] <= whole[0] + whole[2] + 1.0
+            && part[1] + part[3] <= whole[1] + whole[3] + 1.0
+    };
+    [("areas", 2), ("exceptions", 3)]
+        .iter()
+        .flat_map(|(list, rows)| (0..*rows).map(move |row| (list, row)))
+        .filter_map(|(list, row)| {
+            let line = rect(format!("rules-{list}-line-{row}"));
+            let button = rect(format!("rules-{list}-remove-{row}"));
+            let card = rect(format!("rules-{list}-list"));
+            (!inside(button, line) || !inside(line, card)).then(|| {
+                format!("at {width}: {list} {row}: button {button:?}, row {line:?}, list {card:?}")
+            })
+        })
+        .collect()
+}
+
 crate::support::qt_tests! {
+    /// How to change the order is drawn once, with its key caps, and read as one sentence.
+    fn the_way_to_order_the_rules_is_said_once() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Rules);
+        assert!(support::until(|| open.root.type_of("rules-areas-hint").is_some()));
+        support::settle();
+        let caps = [("alt", String::new()), ("up", String::new()), ("down", String::new())];
+        let sentence = open.app().localizer().text_with_pairs("ui-rules-order-hint", &caps);
+        let start = sentence.split(',').next().expect("the first words of the sentence");
+        let dump = open.root.tree_dump().expect("the window's tree");
+        // The box of the hint carries its whole text as a property and draws none.
+        let drawn: Vec<&str> = dump
+            .lines()
+            .filter(|line| !line.split('\t').nth(1).unwrap_or_default().contains("Flow"))
+            .filter_map(|line| line.split('\t').nth(7))
+            .filter(|text| text.contains(start))
+            .collect();
+        assert_eq!(drawn.len(), 1, "{start:?} is drawn as {drawn:?}");
+        let spoken = open.root.accessible_name("rules-areas-hint-more").unwrap_or_default();
+        assert!(spoken.contains(start), "a reader hears {spoken:?}");
+    }
+
+    /// A long sentence wraps in the narrow window: its words before the key caps are not cut.
+    fn the_way_to_order_the_rules_wraps_in_the_narrow_window() {
+        let open = OpenWindow::builder().locale("de").open();
+        assert!(open.root.set_text("preferences", "fixedWidth", "430"));
+        open.show(SectionId::Rules);
+        wait_until_still(open.root);
+        let words = "rules-areas-hint-words";
+        let (wants, room) = (
+            open.number(words, "implicitWidth"),
+            open.number("rules-areas-hint", "width"),
+        );
+        assert!(wants > room, "the words need only {wants} px of {room}: the test proves nothing");
+        let width = open.number(words, "width");
+        assert!(width <= room, "the words are {width} px wide in a line of {room}");
+        assert!(open.number(words, "lineCount") > 1.0);
+    }
+
+    /// The one workspace rule says under its words why it cannot move.
+    fn the_only_workspace_rule_says_why_it_does_not_move() {
+        let open = OpenWindow::builder()
+            .edit(|model| {
+                model.workspace_assignment_rows = vec![WorkspaceAssignmentRow {
+                    id: "org.x".to_owned(),
+                    window_titles: Vec::new(),
+                    workspace: 0,
+                    enabled: true,
+                }];
+            })
+            .open();
+        open.show(SectionId::Rules);
+        let line = "rules-areas-only-0";
+        assert_eq!(open.root.text_of(line, "visible").as_deref(), Some("true"));
+        assert_eq!(open.text(line, "text"), open.state.text("ui-rules-only-rule"));
+    }
+
+    /// The core knows nothing of the open editor nor of the line that says what the last input
+    /// did: the page tells it their room. A row of a list holds its buttons.
+    fn no_part_of_the_rules_page_covers_the_next_one() {
+        let mut wrong = Vec::new();
+        for width in SWEPT_WIDTHS {
+            let (model, windows) = swept_session(SessionState::Populated, tessera_ui::Platform::Linux);
+            let open = OpenWindow::builder()
+                .locale("en")
+                .model(model)
+                .windows(OpenWindows::Listed(windows))
+                .open();
+            assert!(open.root.set_text("preferences", "fixedWidth", &width.to_string()));
+            open.show(SectionId::Rules);
+            let mut at_rest = |found: &dyn Fn() -> Vec<String>| {
+                wait_until_still(open.root);
+                wrong.extend(found());
+            };
+            at_rest(&|| rows_out_of_their_line(&open, width));
+            at_rest(&|| covered(&open, &format!("at {width}"), &["rules-tester", "rules-areas", "rules-exceptions", "rules-others"]));
+
+            open.click("rules-new", "the page offers a new rule");
+            let at = format!("editor at {width}");
+            at_rest(&|| covered(&open, &at, &["rules-tester", "rules-editor", "rules-areas"]));
+            at_rest(&|| covered(&open, &at, &["rules-save", "rules-areas"]));
+            assert!(open.root.emit("rules-editor", "rejected"), "Escape closes the editor");
+            support::settle();
+
+            open.click("rules-exceptions-remove-0", "a rule can be removed");
+            assert_eq!(open.text("rules-announcement", "visible"), "true");
+            at_rest(&|| covered(&open, &format!("removed at {width}"), &["rules-announcement", "rules-tester"]));
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
     /// The pointer of the probe reaches the button as the user's does: it reads the pointer over it,
     /// then the button held down.
     fn the_new_rule_button_reads_the_pointer_and_the_press() {

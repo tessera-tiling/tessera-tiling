@@ -42,7 +42,7 @@ mod wake_trigger;
 
 #[cfg(target_os = "macos")]
 fn main() -> std::process::ExitCode {
-    tessera_backend_test_support::runner::run_cases(
+    common::run_cases(
         "native_loop",
         &[
             ("appkit_loop_readable", appkit_loop_readable::run),

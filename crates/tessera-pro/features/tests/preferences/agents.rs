@@ -5,9 +5,6 @@
 
 use std::rc::Rc;
 use tessera_core::mcp::activity::{Action, ActionResult, AgentUndo};
-
-use tessera_app::wiring::Input;
-use tessera_app_test_support::harness::session::session_with_config;
 use tessera_i18n::Localizer;
 use tessera_pro::access::{FeatureAccess, ProStatus};
 use tessera_pro::preferences::agents::{self, SECTION};
@@ -699,7 +696,10 @@ fn agents_undo_names_only_the_matching_call() {
 #[cfg(unix)]
 #[test]
 fn agents_failed_save_never_grants_control_and_still_revokes_it() {
+    use tessera_app::wiring::Input;
+    use tessera_app_test_support::harness::session::session_with_config;
     use tessera_pro::mcp::listener::policy_from_config;
+
     for (before, after) in [
         ("control", McpMode::ReadOnly),
         ("read-only", McpMode::Control),

@@ -182,9 +182,20 @@ impl App {
     /// Restores the configured layout selection and tiles every output again
     /// (`PreferencesChange::ResetLayouts`, once the prompt was confirmed) from the
     /// file as it is on disk now, read the way a reload reads it. An unreadable or
-    /// invalid file is the error and leaves the running state as it was; the file
-    /// is never written.
+    /// invalid file is the error and leaves the running state as it was. The reset itself
+    /// writes nothing: only a save that is still open goes into the file first. When that save
+    /// fails and holds more than layouts, its error is the answer, because the reread would drop
+    /// the other settings.
     pub(in crate::wiring) fn reset_layouts(&mut self) -> Result<(), AppError> {
+        let now = self.clock.now();
+        if let Err(error) = self.store.flush_scheduled_save(now, true) {
+            if self.store.a_setting_is_open() {
+                self.store.retry_save(now);
+                return Err(error);
+            }
+            // The reset takes the open layouts back; they stay open if the file does not load.
+            self.store.schedule_save(now);
+        }
         // The file's read warnings go where a reload sends them.
         for diagnostic in self.store.reload()? {
             report_diagnostic(&self.localizer, &diagnostic);

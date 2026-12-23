@@ -151,7 +151,7 @@ QtObject {
         case "section(shortcuts)": return "app.tesseratiling.Tessera-shortcuts-symbolic";
         case "section(mouse)": return "app.tesseratiling.Tessera-mouse-symbolic";
         case "section(about)": return "app.tesseratiling.Tessera-about-symbolic";
-        default: return name.startsWith("icon:") ? name.slice(5) : "";
+        default: return name?.startsWith("icon:") ? name.slice(5) : "";
         }
     }
 

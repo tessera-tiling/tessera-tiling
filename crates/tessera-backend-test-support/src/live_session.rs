@@ -86,6 +86,18 @@ pub fn unrun(test: &str, tool: &str, reason: &str) {
     exit_unrun(test, tool, reason);
 }
 
+/// A test that takes the focus or the keyboard, or puts a tile in the Dock: prints the `UNRUN` line and exits 3 before
+/// it opens anything, unless `TESSERA_DISPOSABLE_DESKTOP=1` says that nobody works on this desktop.
+pub fn needs_disposable_desktop(test: &str) {
+    if std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() != Ok("1") {
+        exit_unrun(
+            test,
+            "TESSERA_DISPOSABLE_DESKTOP=1",
+            "a person can work on this desktop",
+        );
+    }
+}
+
 /// Like [`unrun`], usable in a match arm that must not return.
 pub fn exit_unrun(test: &str, tool: &str, reason: &str) -> ! {
     skip(test, &format!("{reason} (needs {tool})"));

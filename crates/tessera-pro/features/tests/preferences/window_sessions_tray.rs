@@ -5,8 +5,8 @@ use std::rc::Rc;
 
 use tessera_app::Extensions;
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock, preferences_model, tray_model};
-use tessera_app_test_support::ISOLATED_FACTORY;
 use tessera_app_test_support::extension::FakeLicense;
+use tessera_app_test_support::harness::Factory;
 use tessera_app_test_support::launcher::FakeLauncher;
 use tessera_backend::BackendRegistry;
 
@@ -84,7 +84,7 @@ fn session_with_gimp_missing(config: &str) -> (tempfile::TempDir, App, Rc<FakeLa
     let (app, _) = App::load_with_registry_and_env(
         file,
         "en",
-        &BackendRegistry::new().register(&ISOLATED_FACTORY),
+        &BackendRegistry::new().register(Factory::without_windows()),
         Box::new(SystemClock),
         StartupEnv {
             sessions_dir: Some(sessions),

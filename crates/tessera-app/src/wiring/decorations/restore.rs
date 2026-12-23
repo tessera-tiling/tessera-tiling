@@ -76,18 +76,18 @@ impl App {
                 break;
             }
             self.clock.pause(EXIT_RESTORE_POLL);
-            if let Ok(snapshot) = self.backend.snapshot() {
-                self.capture(&snapshot);
+            let snapshot = self.backend.snapshot().ok();
+            if let Some(snapshot) = &snapshot {
+                self.capture(snapshot);
             }
             let ready: Vec<usize> = waiting
                 .into_iter()
                 .filter(|index| {
                     is_stale(&results[*index])
-                        || self
-                            .state
-                            .window(windows[*index])
-                            .and_then(|w| w.observed.extents)
-                            .is_some_and(|e| e != tessera_core::geometry::Insets::default())
+                        || snapshot
+                            .as_ref()
+                            .and_then(|read| read.window(windows[*index])?.extents)
+                            .is_some_and(|e| e != tessera_backend::FrameExtents::default())
                 })
                 .collect();
             if ready.is_empty() {

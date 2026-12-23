@@ -113,6 +113,8 @@ impl qobject::RulesController {
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
             "orderHint": app.order_hint_json(),
         });
+        // QML answers new data at once and can call back.
+        drop(controller);
         self.set_data(QString::from(data.to_string()));
     }
 

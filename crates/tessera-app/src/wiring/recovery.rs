@@ -7,6 +7,9 @@ use tessera_core::conciliation::OrderWait;
 use tessera_core::observed::{ObsSeq, Window, matching_frame};
 use tessera_ui::hud::{HudNotice, RestoreOutcome};
 
+/// How long a put-back waits for the window manager to show the places it ordered.
+const PLACED_WITHIN: Duration = Duration::from_millis(500);
+
 #[derive(Default)]
 pub(super) struct Recovery {
     path: Option<PathBuf>,
@@ -214,6 +217,38 @@ impl App {
             }
             !moved
         });
+    }
+
+    /// Waits, bounded, until each window that the put-back ordered shows its place. A window that
+    /// the user holds in a drag follows later and is not waited for.
+    pub(super) fn confirm_restored(&self) -> Result<(), AppError> {
+        if self.monitors.held() {
+            return Ok(());
+        }
+        let held = self.held_windows();
+        let until = self.clock.now() + PLACED_WITHIN;
+        loop {
+            let placed = match self.backend.snapshot() {
+                Ok(snapshot) => self.recovery.watches.iter().all(|(id, (_, target))| {
+                    held.contains(id)
+                        || snapshot
+                            .window(*id)
+                            .is_none_or(|window| window.frame == *target)
+                }),
+                Err(BackendError::NoInventory) => true,
+                Err(error) => {
+                    tracing::debug!(%error, event = "PutBackNotRead");
+                    false
+                }
+            };
+            if placed {
+                return Ok(());
+            }
+            if self.clock.now() >= until {
+                return Err(AppError::new(crate::message_ids::WINDOWS_NOT_BACK));
+            }
+            self.clock.pause(Duration::from_millis(10));
+        }
     }
 
     pub(super) fn restore_notice(&self, outcome: Option<RestoreOutcome>) -> HudNotice {

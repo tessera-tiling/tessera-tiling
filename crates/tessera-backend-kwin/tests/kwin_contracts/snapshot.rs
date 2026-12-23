@@ -891,6 +891,42 @@ fn a_window_on_an_unlisted_output_has_none_and_zero_workspaces_still_means_one()
     assert_eq!(snapshot.workspaces, [WorkspaceId::new(0)]);
 }
 
+/// A script that starts again during a drag never reports its end, and gives the ids of its
+/// windows to others.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_script_that_starts_again_releases_the_window_a_drag_was_holding() {
+    let adapter = admitting_adapter();
+    let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
+        return;
+    };
+    let script = crate::fake_script::connect_script();
+    let driver = adapter.open_inspection().expect("inspection driver");
+    let tick = |epoch: u64| {
+        let reading = answer(&script, epoch, 1, move |_| {
+            KWinResponse::SnapshotPage(page(epoch, 0, 1, vec![window(42)]))
+        });
+        driver.tick().expect("a connected tick");
+        reading.join().expect("script thread ends");
+    };
+    let epoch = script.open();
+    let started = KWinEvent::WindowDragStarted {
+        seq: 1,
+        epoch,
+        window_id: 42,
+        window_type: tessera_backend_bridge::WireWindowType::Normal,
+        frame: Some(WireRect::new(10, 20, 300, 200)),
+    };
+    assert_eq!(script.push(&KWinPush::Event(started)), KWinReply::Accepted);
+    tick(epoch);
+    assert_eq!(driver.held_windows(), HashSet::from([WindowId::new(42)]));
+
+    let again = script.open();
+    assert_ne!(again, epoch);
+    tick(again);
+    assert!(driver.held_windows().is_empty());
+}
+
 /// A move the user drives with the pointer is reported as a drag, and the window stays held from
 /// its start to its end, so a geometry request never fights the user's hand.
 #[test]
@@ -932,8 +968,28 @@ fn kwin_holds_a_window_under_pointer_drag() {
     );
     assert_eq!(driver.held_windows(), HashSet::from([target]));
 
-    let finished = KWinEvent::WindowDragFinished {
+    let moved = KWinEvent::WindowFrameChanged {
         seq: 2,
+        epoch,
+        window_id: 42,
+        window_type: tessera_backend_bridge::WireWindowType::Normal,
+        frame: Some(WireRect::new(30, 40, 300, 200)),
+    };
+    assert_eq!(script.push(&KWinPush::Event(moved)), KWinReply::Accepted);
+    let step = answer(&script, epoch, 1, one_window);
+    let held = driver.tick().expect("the tick of a step succeeds");
+    step.join().expect("script thread ends");
+    assert_eq!(
+        held.events,
+        vec![BackendEvent::WindowDragged {
+            window: target,
+            frame: rect(30, 40, 300, 200),
+        }],
+        "a step of a held window is no change to arrange"
+    );
+
+    let finished = KWinEvent::WindowDragFinished {
+        seq: 3,
         epoch,
         window_id: 42,
         window_type: tessera_backend_bridge::WireWindowType::Normal,

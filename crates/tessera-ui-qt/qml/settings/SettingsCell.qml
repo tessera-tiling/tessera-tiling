@@ -95,7 +95,6 @@ Item {
             }
             Flow {
                 Layout.fillWidth: true
-                implicitHeight: childrenRect.height
                 Repeater {
                     model: Ui.part(cell.node, "level").children
                     QQC2.Button {
@@ -164,7 +163,7 @@ Item {
 
     objectName: kind === "row" || kind === "status" ? "settings-item-" + anchor : (kind === "spacing" ? "settings-item-spacing" : "")
     Layout.fillWidth: true
-    implicitHeight: kind === "heading" ? (chosen ? Translation.values.measureGroupTitleBand : 0) : (slotLoader.item ? slotLoader.item.implicitHeight : 0)
+    implicitHeight: kind === "heading" ? (chosen ? Math.ceil(Ui.groupTitleLine + Translation.spacingTitleBelow) : 0) : (slotLoader.item ? slotLoader.item.implicitHeight : 0)
     visible: chosen !== null
 
     // Escape on a control: sent to the page with no node. The page drops its latest draft; an
@@ -403,19 +402,28 @@ Item {
     Component {
         id: foldPart
 
-        FormDelegateCollapsible {
+        // The node is the header and the rows under it: the header takes the top of its room.
+        Item {
             readonly property string nodeId: cell.node?.id ?? ""
-            objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "")
-            label: Ui.text(cell.node)
-            summary: Ui.text(Ui.part(cell.node, "badge"))
-            collapsed: cell.node ? cell.node.checked !== true : true
-            selfToggle: false
-            onClicked: cell.controller.press(cell.node.id)
+            implicitWidth: header.implicitWidth
+            implicitHeight: header.implicitHeight
 
-            ColumnLayout {
-                Repeater {
-                    model: cell.tools.length
-                    delegate: toolDelegate
+            FormDelegateCollapsible {
+                id: header
+                objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "")
+                width: parent.width
+                height: collapsed ? parent.height : implicitHeight
+                label: Ui.text(cell.node)
+                summary: Ui.text(Ui.part(cell.node, "badge"))
+                collapsed: cell.node ? cell.node.checked !== true : true
+                selfToggle: false
+                onClicked: cell.controller.press(cell.node.id)
+
+                ColumnLayout {
+                    Repeater {
+                        model: cell.tools.length
+                        delegate: toolDelegate
+                    }
                 }
             }
         }

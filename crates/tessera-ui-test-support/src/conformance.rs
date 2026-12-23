@@ -57,8 +57,8 @@ pub use rows::{
 };
 pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
-    dump_swept_page, node_dump, order_violations, patched_violations, sweep, transitions,
-    welcome_sweep, welcome_window_tree,
+    dump_swept_page, node_dump, order_violations, patched_violations, sweep, swept_session,
+    transitions, welcome_sweep, welcome_window_tree,
 };
 pub use undo::assert_undo_conforms;
 pub use window::{

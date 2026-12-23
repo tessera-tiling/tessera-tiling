@@ -150,7 +150,7 @@ pub fn sweep<P: Profile>(platform: Platform) -> impl Iterator<Item = SweptPage> 
                         state,
                         scheme,
                         viewport: viewport(width),
-                        tree: window_tree::<P>(section.id, state, session_in(state, platform)),
+                        tree: window_tree::<P>(section.id, state, swept_session(state, platform)),
                     })
                 })
             })
@@ -328,7 +328,7 @@ fn populated_session(
 }
 
 /// The session of `state` on `platform` and its open windows.
-pub(super) fn session_in(
+pub fn swept_session(
     state: SessionState,
     platform: Platform,
 ) -> (PreferencesModel, Vec<OpenWindowRow>) {
