@@ -53,6 +53,10 @@ pub struct ProfileRow {
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ProfilesPaneModel {
     pub rows: Vec<ProfileRow>,
+    pub facts: Option<tessera_app::ProfileFacts>,
+    pub entries: Vec<serde_json::Value>,
+    pub indices: Vec<usize>,
+    pub verdicts: Vec<tessera_core::profiles::Verdict>,
     /// The profile in force, `None` when the base configuration applies.
     pub active: Option<String>,
     /// The reader chose the profile; the conditions do not.
@@ -68,6 +72,10 @@ pub struct ProfilesPaneModel {
 pub enum ProfileChange {
     /// Uses the named profile until the reader chooses again; `None` is Automatic.
     Use(Option<String>),
+    Edit {
+        revision: String,
+        edit: tessera_config::ProfileEdit,
+    },
 }
 
 /// The Profiles page as the session in `host` shows it: each valid profile with the keys it
@@ -75,6 +83,24 @@ pub enum ProfileChange {
 #[must_use]
 pub fn pane(host: &dyn PageHost) -> ProfilesPaneModel {
     let (profiles, diagnostics) = host.config().profiles();
+    let facts = host.profile_facts();
+    let entries = host.config().profile_entries();
+    let mut indices = host.config().profile_order();
+    let invalid: Vec<_> = (0..entries.len())
+        .filter(|i| !indices.contains(i))
+        .collect();
+    indices.extend(invalid);
+    let mut profiles = profiles;
+    profiles.sort_by_key(|p| std::cmp::Reverse(p.priority));
+    let rules: Vec<_> = profiles
+        .iter()
+        .map(|p| tessera_core::profiles::ProfileRule {
+            name: &p.name,
+            priority: p.priority,
+            when: &p.when,
+        })
+        .collect();
+    let verdicts = tessera_core::profiles::verdicts(&rules, &facts.context, host.active_profile());
     let mut rows: Vec<ProfileRow> = profiles
         .iter()
         .map(|profile| ProfileRow {
@@ -114,6 +140,10 @@ pub fn pane(host: &dyn PageHost) -> ProfilesPaneModel {
     unknown.dedup();
     ProfilesPaneModel {
         rows,
+        facts: Some(facts),
+        entries,
+        indices,
+        verdicts,
         active: host.active_profile().map(|name| name.as_str().to_owned()),
         manual: host.manual_profile().is_some(),
         reason: match explanation.map(|explanation| explanation.reason) {
@@ -134,6 +164,7 @@ pub fn pane(host: &dyn PageHost) -> ProfilesPaneModel {
 /// The choice was refused, or switching to it failed.
 pub fn apply(host: &mut dyn PageHost, change: ProfileChange) -> Result<(), AppError> {
     match change {
+        ProfileChange::Edit { revision, edit } => host.save_profiles(&revision, &edit),
         ProfileChange::Use(name) => host.use_profile(name.as_deref()),
     }
 }
@@ -185,4 +216,42 @@ fn overlay_keys(overlay: &ProfileOverlay) -> Vec<String> {
         .filter(|(_, present)| *present)
         .map(|(key, _)| key.as_str().to_owned())
         .collect()
+}
+
+/// Network conditions the local system can supply without a permission prompt.
+pub fn network_offer(
+    platform: tessera_ui::Platform,
+    network: &tessera_core::profiles::Fact<tessera_core::profiles::NetworkFacts>,
+) -> Option<(&'static str, &str)> {
+    use tessera_core::profiles::Fact;
+    use tessera_ui::Platform;
+    let Fact::Known(net) = network else {
+        return None;
+    };
+    match platform {
+        Platform::MacOs => Some(("interface", net.interface.as_deref()?)),
+        Platform::Linux => match &net.ssid {
+            Fact::Known(Some(s)) => Some(("ssid", s)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+impl ProfilesPaneModel {
+    pub(super) fn config(&self) -> tessera_config::AppConfig {
+        let mut config = tessera_config::AppConfig::default();
+        if let Ok(raw) = serde_json::from_value(serde_json::Value::Array(self.entries.clone())) {
+            config
+                .extra
+                .insert(tessera_config::PROFILES_KEY.into(), raw);
+        }
+        config
+    }
+    pub(super) fn revision(&self) -> String {
+        self.facts
+            .as_ref()
+            .map(|f| f.revision.clone())
+            .unwrap_or_default()
+    }
 }

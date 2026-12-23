@@ -14,6 +14,7 @@ pub mod agents_state;
 pub mod pages;
 pub mod pro;
 pub mod pro_state;
+pub(crate) mod profile_editor;
 pub mod profiles;
 pub mod profiles_pane;
 pub mod profiles_state;

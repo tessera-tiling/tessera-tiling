@@ -3,7 +3,7 @@
 //! "Use now" button, and the button that opens the configuration folder. Without Pro every
 //! control is off and the Pro gate leads the page, its button opening the Pro page.
 //!
-//! The profiles are written in the configuration file; the page only shows them and chooses one.
+//! The editor and confirmation belong to the open window.
 
 use crate::access::{Access, ProFeature};
 use crate::i18n::ids as pro_ids;
@@ -44,6 +44,7 @@ pub const SECTION: SectionId = SectionId::Contributed(ContributedSection::of(&DE
 
 /// The Profiles rows: the Automatic switch and the list whose rows each use a profile now.
 const ANCHORS: &[SearchAnchor] = &[
+    SearchAnchor::control("profiles.new", pro_ids::UI_PE_NEW, &[]),
     SearchAnchor::control(
         "profiles.automatic",
         crate::i18n::ids::UI_PROFILES_AUTOMATIC,
@@ -189,8 +190,8 @@ fn automatic(page: &NodeId, profiles: &ProfilesPaneModel, available: bool) -> Tr
     )
 }
 
-fn profile_row(page: &NodeId, profile: &ProfileRow, available: bool) -> TreeNode {
-    let row = row_id(page, &profile.name);
+fn profile_row(page: &NodeId, profile: &ProfileRow, key: &str, available: bool) -> TreeNode {
+    let row = row_id(page, key);
     // The prototype puts priority and changes on one line. An invalid profile shows only the error.
     let meta = profile.error.is_none().then(|| {
         TreeNode::new(row.child("description"), NodeKind::Note).with_text(
@@ -201,6 +202,7 @@ fn profile_row(page: &NodeId, profile: &ProfileRow, available: bool) -> TreeNode
     });
     TreeNode::new(row.clone(), NodeKind::ListRow)
         .with_layout(LINE_ROW)
+        .with_reorderable(available && profile.error.is_none())
         .with_text(TextRef::verbatim(profile.name.clone()))
         .with_children(meta)
         .with_children(profile.error.as_ref().map(|reason| {
@@ -213,7 +215,7 @@ fn profile_row(page: &NodeId, profile: &ProfileRow, available: bool) -> TreeNode
         }))
         // An invalid profile never activates: its row says why and offers nothing.
         .with_children(profile.error.is_none().then(|| {
-            TreeNode::new(use_id(page, &profile.name), NodeKind::Button)
+            TreeNode::new(use_id(page, key), NodeKind::Button)
                 .with_text(TextRef::new(pro_ids::UI_PROFILES_USE_NOW))
                 .with_enabled(available)
                 .with_disabled_reason(locked_reason(available))
@@ -234,15 +236,79 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel, available: bool) -> TreeNod
                 .with_text(TextRef::new(pro_ids::UI_PROFILES_DESCRIPTION))
                 .with_layout(LayoutSpec::description()),
         );
+    let node = node.with_child(
+        TreeNode::new(id.child("new"), NodeKind::Button)
+            .with_text(TextRef::new(pro_ids::UI_PE_NEW))
+            .with_anchor("profiles.new")
+            .with_enabled(available),
+    );
     if profiles.rows.is_empty() {
-        return node;
+        return node.with_child(
+            TreeNode::new(id.child("empty"), NodeKind::Note)
+                .with_text(TextRef::new(pro_ids::UI_PE_EMPTY)),
+        );
     }
     node.with_child(card_at(
         id.child("card"),
         profiles
             .rows
             .iter()
-            .map(|profile| profile_row(page, profile, available))
+            .enumerate()
+            .flat_map(|(i, profile)| {
+                let valid = profile.error.is_none();
+                let key = row_key(profiles, i);
+                let mut parts = vec![profile_row(page, profile, &key, available)];
+                if let Some(v) = profiles.verdicts.get(i) {
+                    let manual = profiles.manual && profiles.active.as_ref() == Some(&profile.name);
+                    parts.push(
+                        TreeNode::new(
+                            id.child("card").keyed("verdict", i.to_string()),
+                            NodeKind::Note,
+                        )
+                        .with_text(super::profile_editor::verdict(v, manual))
+                        .with_live(Live::Polite),
+                    );
+                }
+                let action = |key: &'static str, title, enabled| {
+                    TreeNode::new(
+                        id.child("card")
+                            .keyed("actions", i.to_string())
+                            .keyed(key, i.to_string()),
+                        NodeKind::Button,
+                    )
+                    .with_text(TextRef::new(title))
+                    .with_accessible_name(TextRef::lines([
+                        TextRef::new(title),
+                        TextRef::verbatim(profile.name.clone()),
+                    ]))
+                    .with_enabled(available && enabled)
+                };
+                let mut buttons = vec![action(
+                    "edit",
+                    if valid {
+                        pro_ids::UI_PE_EDIT
+                    } else {
+                        pro_ids::UI_PE_FIX
+                    },
+                    true,
+                )];
+                if valid {
+                    buttons.push(action("up", pro_ids::UI_PE_UP, i > 0));
+                    buttons.push(action(
+                        "down",
+                        pro_ids::UI_PE_DOWN,
+                        profiles.rows.get(i + 1).is_some_and(|r| r.error.is_none()),
+                    ));
+                }
+                parts.push(
+                    group(
+                        id.child("card").keyed("actions", i.to_string()),
+                        Spacing::Heading,
+                    )
+                    .with_children(buttons),
+                );
+                parts
+            })
             .collect(),
     ))
 }
@@ -273,8 +339,19 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
             status(&id, profiles),
             automatic(&id, profiles, available),
             list(&id, profiles, available),
+            TreeNode::new(id.child("file"), NodeKind::Button)
+                .with_text(TextRef::new(pro_ids::UI_PE_FILE)),
             TreeNode::new(open_config_id(&id), NodeKind::Button)
                 .with_text(TextRef::new(ids::UI_PREFERENCES_OPEN_CONFIG_FOLDER)),
         ]);
     shell::headed(page, SECTION, model, None)
+}
+
+pub(super) fn row_key(model: &ProfilesPaneModel, i: usize) -> String {
+    let name = &model.rows[i].name;
+    if name.is_empty() || model.rows[..i].iter().any(|p| p.name == *name) {
+        format!("invalid:{i}")
+    } else {
+        name.clone()
+    }
 }

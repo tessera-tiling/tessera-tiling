@@ -63,3 +63,48 @@ fn without_pro_or_for_an_unknown_name_the_choice_is_refused() {
     );
     assert_eq!(session.active_profile(), None);
 }
+
+#[test]
+fn profiles_save_preserves_manual_identity_and_base_until_delete() {
+    use tessera_app::PageHost;
+    use tessera_config::ProfileEdit;
+    let (_dir, mut session) = session_with_access(PROFILES, pro());
+    session.install_context_profiles(Box::new(tessera_pro::profiles::ProfileFollower::new(
+        std::sync::Arc::new(tessera_pro::profiles::SystemWallClock),
+        None,
+    )));
+    PageHost::use_profile(&mut session, Some("docked")).unwrap();
+    let rev = session.profile_facts().revision;
+    session
+        .save_profiles(
+            &rev,
+            &ProfileEdit::Save {
+                index: Some(0),
+                fields: serde_json::json!({"name":"desk"}),
+            },
+        )
+        .unwrap();
+    assert_eq!(session.manual_profile().unwrap().as_str(), "desk");
+    assert_eq!(session.active_profile().unwrap().as_str(), "desk");
+    let rev = session.profile_facts().revision;
+    session
+        .save_profiles(&rev, &ProfileEdit::Delete { index: 0 })
+        .unwrap();
+    assert!(session.manual_profile().is_none());
+}
+#[test]
+fn profiles_refuse_stale_and_unwritable_file_without_mutating_session() {
+    use tessera_app::PageHost;
+    let (dir, mut session) = session_with_access(PROFILES, pro());
+    let path = dir.path().join("tessera.yml");
+    let rev = session.profile_facts().revision;
+    let other = PROFILES.replace("docked", "remote");
+    std::fs::write(&path, &other).unwrap();
+    let delete = tessera_config::ProfileEdit::Delete { index: 0 };
+    assert!(session.save_profiles(&rev, &delete).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), other);
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(session.save_profiles(&rev, &delete).is_err());
+    assert_eq!(session.config().profiles().0[0].name.as_str(), "docked");
+}
