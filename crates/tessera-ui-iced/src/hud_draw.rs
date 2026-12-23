@@ -333,6 +333,40 @@ mod tests {
         assert_eq!(after.nodes[0].1.children(), &[before.nodes[1].0]);
     }
 
+    /// Text that wraps into more lines than usual never takes the height of the last button.
+    #[test]
+    fn wide_letters_leave_every_button_its_height() {
+        use iced::advanced::layout::{self, Layout};
+        use iced::advanced::renderer::Headless as _;
+        use iced::advanced::widget::Tree;
+
+        let renderer = iced::futures::executor::block_on(iced::Renderer::new(
+            crate::surface_draw::FONT,
+            iced::Pixels(16.0),
+            Some("tiny-skia"),
+        ))
+        .expect("tiny-skia lays out without a display");
+        let words = "WWWWW ".repeat(20);
+        let mut card = view(&words, Some(&words));
+        card.labels = vec!["Try again".into(), "Cancel".into()];
+        let work = Rect::new(0, 0, 1280, 720).expect("rect");
+        let rect = card_geometry(&card, work).expect("the card fits");
+        let mut element: Element<'_, ()> = card_element(&card, Duration::ZERO, |_| ());
+        let mut tree = Tree::new(&element);
+        let size = Size::new(rect.width() as f32, rect.height() as f32);
+        let node = element.as_widget_mut().layout(
+            &mut tree,
+            &renderer,
+            &layout::Limits::new(Size::ZERO, size),
+        );
+        let layout = Layout::new(&node);
+        for button in layout.child(0).children().skip(1) {
+            let bounds = button.bounds();
+            let full = (HUD_CARD.title_font_size * 2 + 12) as f32;
+            assert!((bounds.height - full).abs() < 0.5, "{bounds:?} in {size:?}");
+        }
+    }
+
     pub(super) fn view(title: &str, detail: Option<&str>) -> HudView {
         HudView {
             labels: vec![],
