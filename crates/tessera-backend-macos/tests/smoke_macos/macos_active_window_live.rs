@@ -69,8 +69,11 @@ fn only_the_frontmost_apps_focused_window_is_active() {
 }
 
 #[test]
-#[ignore = "requires a signed Accessibility session and a disposable window"]
+#[ignore = "needs Accessibility trust and a desktop where nobody works"]
 fn explicit_focus_restores_a_minimized_window() {
+    tessera_backend_test_support::live_session::needs_disposable_desktop(
+        "explicit_focus_restores_a_minimized_window",
+    );
     use std::sync::Arc;
     use tessera_backend::facets::WindowFocusRequest;
     use tessera_backend_macos::MacOsAxSession;
