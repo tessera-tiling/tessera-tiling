@@ -133,6 +133,7 @@ impl HudNotice {
                 title: Some(title.resolve(localizer)),
                 detail: Some(detail.resolve(localizer)),
                 actions: None,
+                unasked: false,
                 layout: None,
                 refs: NoticeRefs {
                     summary,

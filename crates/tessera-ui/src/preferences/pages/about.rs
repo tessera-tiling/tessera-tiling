@@ -94,8 +94,14 @@ pub(super) fn build(
                     version_text(ids::UI_NEW_VERSION_AVAILABLE, version),
                     version_text(ids::UI_NEW_VERSION_CARD, env!("CARGO_PKG_VERSION")),
                 ],
-                Some(TextRef::new(ids::UI_BUTTON_NEW_VERSION_NOTES)),
-            ),
+                None,
+            )
+            .with_child(action_button(
+                bindings,
+                &id,
+                Action::NewVersionNotes,
+                TextRef::new(ids::UI_BUTTON_NEW_VERSION_NOTES),
+            )),
         );
     }
     let page = TreeNode::new(id.clone(), NodeKind::Group)

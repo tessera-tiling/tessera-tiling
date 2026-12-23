@@ -354,7 +354,8 @@ impl PreferencesChange {
     pub const fn holds_no_value(&self) -> bool {
         matches!(
             self,
-            Self::OpenConfigFile
+            Self::CheckNewVersion
+                | Self::OpenConfigFile
                 | Self::RetryConfiguration
                 | Self::SaveNow
                 | Self::ReevaluateWindows
