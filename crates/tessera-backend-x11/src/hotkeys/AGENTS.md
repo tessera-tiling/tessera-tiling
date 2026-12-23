@@ -16,7 +16,7 @@ Parts of the shortcut facet declared in `../hotkeys.rs`.
 ## For AI Agents
 
 ### Working In This Directory
-A grab never takes an XFCE chord. Do not block the session loop on `xfconf-query`.
+A grab never takes an XFCE chord: the inventory names it, and when the inventory cannot be read the X server refuses the chord that another client holds. Do not block the session loop on `xfconf-query`.
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-backend-x11 --lib --test src_units`

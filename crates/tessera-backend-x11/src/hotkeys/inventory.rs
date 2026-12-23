@@ -23,8 +23,8 @@ where
 /// Upstream xfwm4-4.20.0 loads window manager bindings via `xfce_shortcuts_provider_new("xfwm4")`
 /// (`src/settings.c:1098`), which binds customized shortcuts under `/xfwm4/custom/`
 /// (`src/settings.c:567-570`, `:533`, `:405-410`, `:449-468`), while desktop application commands
-/// reside in `/commands/custom/`. A failed read is an error, never an empty inventory: an empty
-/// inventory would hide every occupied chord.
+/// reside in `/commands/custom/`. A failed read is an error, never an empty inventory: the worker
+/// logs it and leaves it to the X server to refuse the occupied chords.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct XfconfQueryInventory;
 
