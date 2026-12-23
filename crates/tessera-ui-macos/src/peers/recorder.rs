@@ -42,6 +42,13 @@ use tessera_ui_tables::macos::font_size;
 
 mod display;
 
+/// The Shortcuts row starts from its separate Change button. The sheet field
+/// already records, so only a page row without that button starts on press.
+pub(crate) fn recorder_press(id: &NodeId) -> Option<Edit> {
+    (id.key("row").is_some() && id.key("page") != Some(tessera_ui::SectionId::Shortcuts.id()))
+        .then_some(Edit::Toggle(true))
+}
+
 /// The recorder of one shortcut: the caps of its combination in one control that records the
 /// next combination when it is pressed. The keys of a recording in flight stay in the control
 /// and the combination goes to the state as one [`Edit::Text`]; a recording that
@@ -149,10 +156,12 @@ define_class!(
             path.stroke();
         }
 
-        // Pressing the button records nothing: the row draws what its node declares, and the
-        // recording starts on the sheet its "Change" button opens.
         #[unsafe(method(record:))]
-        fn record(&self, _sender: &AnyObject) {}
+        fn record(&self, _sender: &AnyObject) {
+            if let Some(input) = recorder_press(&self.ivars().id) {
+                self.report(input);
+            }
+        }
 
         // Command chords reach the views before the menu bar and the key view loop.
         #[unsafe(method(performKeyEquivalent:))]

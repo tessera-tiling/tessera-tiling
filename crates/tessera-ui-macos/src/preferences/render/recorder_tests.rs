@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
+use tessera_ui::preferences::pages::shortcuts::recorder_id;
 
 #[test]
 fn session_recorder_sheet_targets_the_contributed_row() {
-    let id = content_id()
-        .keyed("page", "window-sessions")
-        .keyed("row", "Morning")
-        .child("controls")
-        .child("recorder");
+    let id = tessera_ui_test_support::conformance::session_recorder::SessionRow::id();
     let row = TreeNode::new(id.clone(), NodeKind::ShortcutRecorder)
         .with_subject(TextRef::verbatim("Morning"))
         .with_recording(true);
     let (target, _) = recording_of(&row).expect("the recording opens a sheet");
     let sheet = dialogs::question_id(&dialogs::window_id(), "shortcuts-change");
-    assert_eq!(
-        stand_in(&RefCell::new(Some(target)), &sheet.child("recorder")),
-        id
+    let active = RefCell::new(Some(target));
+    assert_eq!(stand_in(&active, &sheet.child("recorder")), id);
+    let cancel = stand_in(&active, &sheet.child(dialogs::CANCEL_KEY));
+    assert!(
+        matches!(cancel_recording(&cancel), WindowInput::Edit(node, Edit::Toggle(false)) if node == id)
+    );
+    let page = shortcuts_page(&content_id());
+    let shortcut = recorder_id(&page, "Morning");
+    let button = row_id(&page, "Morning").child("controls").child("cancel");
+    assert!(
+        matches!(cancel_recording(&shortcut), WindowInput::Edit(node, Edit::Press) if node == button)
     );
 }
 

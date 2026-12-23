@@ -3,6 +3,7 @@
 //! iced is unsupported because its recorder cannot receive keys.
 
 use tessera_ui::preferences::edit::Edit;
+use tessera_ui::preferences::pages::recorder::{RecordingEdit, record};
 use tessera_ui::toolkit::component::{NodeKind, NodeState, TextRef, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 
@@ -33,7 +34,7 @@ pub fn assert_session_recorder(mut drive: impl FnMut(Gesture) -> (bool, String))
 /// A minimal contributed page for adapters that exercise the peers directly.
 #[derive(Default)]
 pub struct SessionRow {
-    recording: bool,
+    recording: Option<String>,
     held: String,
 }
 
@@ -44,6 +45,8 @@ impl SessionRow {
             .child("window")
             .child("content")
             .keyed("page", "window-sessions")
+            .child("sessions")
+            .child("card")
             .keyed("row", "Morning")
             .child("controls")
             .child("recorder")
@@ -55,24 +58,21 @@ impl SessionRow {
             .with_text(TextRef::verbatim("Set shortcut"))
             .with_subject(TextRef::verbatim("Morning"))
             .with_state(NodeState::Text(self.held.clone()))
-            .with_recording(self.recording)
+            .with_recording(self.recording.is_some())
     }
 
     pub fn receive(&mut self, id: &NodeId, input: Edit) {
         assert_eq!(id, &Self::id());
-        match input {
-            Edit::Toggle(on) => self.recording = on,
-            Edit::Text(text) => {
-                assert!(self.recording);
-                self.held = text;
-                self.recording = false;
-            }
-            other => panic!("unexpected recorder input {other:?}"),
+        if matches!(input, Edit::Text(_)) {
+            assert!(self.recording.is_some());
+        }
+        if let RecordingEdit::Accepted(text) = record(&mut self.recording, "Morning", input) {
+            self.held = text;
         }
     }
 
     #[must_use]
     pub fn observed(&self) -> (bool, String) {
-        (self.recording, self.held.clone())
+        (self.recording.is_some(), self.held.clone())
     }
 }

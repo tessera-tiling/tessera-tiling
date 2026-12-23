@@ -24,9 +24,7 @@ use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::dialogs;
 use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage, active_sheet};
-use tessera_ui::preferences::pages::shortcuts::{
-    page_id as shortcuts_page, recorder_id, row_id, search_id,
-};
+use tessera_ui::preferences::pages::shortcuts::{page_id as shortcuts_page, row_id, search_id};
 use tessera_ui::preferences::pages::state::Escape;
 use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::toolkit::component::{Level, NodeKind, TextArg, TextRef, Tree, TreeNode};
@@ -61,9 +59,9 @@ fn wrapped(section: SectionId) -> bool {
     )
 }
 
-/// The sheet that carries a recording of the Shortcuts page.
+/// The sheet that carries a recording of a page row.
 struct Sheet {
-    cmd: String,
+    target: NodeId,
     /// Keeps the peers of the sheet alive.
     _body: Realizer<AppKitFactory>,
     window: Retained<NSWindow>,
@@ -84,8 +82,8 @@ pub(crate) struct PageView {
     hung: Vec<Retained<NSLayoutConstraint>>,
     /// Set while the peers are brought to a tree: what they report then is the program's own doing.
     realizing: Rc<Cell<bool>>,
-    /// The command whose recording the sheet of the Shortcuts page holds, for the stand-in.
-    recording: Rc<RefCell<Option<String>>>,
+    /// The page recorder represented by the sheet.
+    recording: Rc<RefCell<Option<NodeId>>>,
     sheet: Option<Sheet>,
     /// The sheet currently attached to the window.
     editor_id: Option<NodeId>,
@@ -113,7 +111,7 @@ impl PageView {
         mtm: MainThreadMarker,
     ) -> Self {
         let realizing = Rc::new(Cell::new(false));
-        let recording: Rc<RefCell<Option<String>>> = Rc::default();
+        let recording: Rc<RefCell<Option<NodeId>>> = Rc::default();
         let events: EventSink = {
             let (post, realizing, recording) = (
                 Rc::clone(post),
@@ -126,7 +124,12 @@ impl PageView {
                 }
                 match event {
                     UiEvent::Control { node, input } => {
-                        post(WindowInput::Edit(stand_in(&recording, &node), input));
+                        let target = stand_in(&recording, &node);
+                        if input == Edit::Press && node != target {
+                            post(cancel_recording(&target));
+                        } else {
+                            post(WindowInput::Edit(target, input));
+                        }
                     }
                     UiEvent::Reorder { node, arrow } => post(WindowInput::Reorder { node, arrow }),
                     UiEvent::Drop { node, onto } => post(WindowInput::Drop { node, onto }),
@@ -457,31 +460,34 @@ pub(crate) fn sheet_of(body: &Realizer<AppKitFactory>) -> Option<Retained<NSWind
     })
 }
 
-/// The node of the page the sheet's stand-in `node` draws: the field of the sheet takes the keys
-/// of the row's recorder and its cancel ends the recording, at the real row ids the state routes.
-fn stand_in(recording: &RefCell<Option<String>>, node: &NodeId) -> NodeId {
-    let Some(cmd) = recording.borrow().clone() else {
-        return node.clone();
-    };
+/// The sheet stands in for the exact recorder declared by the page.
+fn stand_in(recording: &RefCell<Option<NodeId>>, node: &NodeId) -> NodeId {
     let question = dialogs::question_id(&dialogs::window_id(), "shortcuts-change");
-    let page = shortcuts_page(&content_id());
-    if *node == question.child("recorder") {
-        recorder_id(&page, &cmd)
-    } else if *node == question.child(dialogs::CANCEL_KEY) {
-        row_id(&page, &cmd).child("controls").child("cancel")
-    } else {
-        node.clone()
+    if (*node == question.child("recorder") || *node == question.child(dialogs::CANCEL_KEY))
+        && let Some(target) = recording.borrow().as_ref()
+    {
+        return target.clone();
     }
+    node.clone()
 }
 
-/// The command the core records now — its row's recorder declares the recording — and the name
-/// of that row, as the sheet's question names it.
-fn recording_of(node: &TreeNode) -> Option<(String, TextRef)> {
-    if node.recording
-        && let Some(command) = node.id.key("row")
+fn cancel_recording(target: &NodeId) -> WindowInput {
+    let page = shortcuts_page(&content_id());
+    if target.is_under(&page)
+        && let Some(command) = target.key("row")
     {
+        return WindowInput::Edit(
+            row_id(&page, command).child("controls").child("cancel"),
+            Edit::Press,
+        );
+    }
+    WindowInput::Edit(target.clone(), Edit::Toggle(false))
+}
+
+fn recording_of(node: &TreeNode) -> Option<(NodeId, TextRef)> {
+    if node.kind == NodeKind::ShortcutRecorder && node.recording {
         return Some((
-            command.to_owned(),
+            node.id.clone(),
             node.subject.clone().or_else(|| node.text.clone())?,
         ));
     }

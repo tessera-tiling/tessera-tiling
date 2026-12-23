@@ -10,10 +10,11 @@ use tessera_ui::extension::{SectionContribution, contributed_change, contributed
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
+use tessera_ui::preferences::pages::recorder::{RecordingEdit, record};
 use tessera_ui::preferences::pages::rows::RowsError;
 use tessera_ui::preferences::pages::unsaved::UnsavedInputs;
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
-use tessera_ui::toolkit::component::Tree;
+use tessera_ui::toolkit::component::{Level, Live, NodeKind, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
 
 use super::window_sessions::{self as page, SessionsDraft};
@@ -37,6 +38,7 @@ pub struct WindowSessionsPageState {
     saved: PreferencesModel,
     unsaved: UnsavedInputs,
     draft: SessionsDraft,
+    refusal: Option<TextRef>,
     tree: Tree,
 }
 
@@ -46,26 +48,40 @@ impl WindowSessionsPageState {
     pub fn new(parent: NodeId, snapshot: Rc<dyn Fn() -> PreferencesModel>) -> Self {
         let draft = SessionsDraft::default();
         let saved = snapshot();
-        let tree = Self::build(&parent, &saved, &draft);
+        let tree = Self::build(&parent, &saved, &draft, None);
         Self {
             parent,
             snapshot,
             saved,
             unsaved: UnsavedInputs::default(),
             draft,
+            refusal: None,
             tree,
         }
     }
 
-    fn build(parent: &NodeId, model: &PreferencesModel, draft: &SessionsDraft) -> Tree {
-        Tree::new(page::page(parent, model, draft))
-            .expect("the window sessions page ids are unique")
+    fn build(
+        parent: &NodeId,
+        model: &PreferencesModel,
+        draft: &SessionsDraft,
+        refusal: Option<TextRef>,
+    ) -> Tree {
+        let mut root = page::page(parent, model, draft);
+        if let Some(reason) = refusal {
+            root.children.push(
+                TreeNode::new(root.id.child("shortcut-refusal"), NodeKind::Note)
+                    .with_text(reason)
+                    .with_level(Level::Failure)
+                    .with_live(Live::Polite),
+            );
+        }
+        Tree::new(root).expect("the window sessions page ids are unique")
     }
 
     fn rebuild(&mut self) -> Vec<WindowSessionsEffect> {
         let mut model = (self.snapshot)();
         self.unsaved.apply(&mut model);
-        self.tree = Self::build(&self.parent, &model, &self.draft);
+        self.tree = Self::build(&self.parent, &model, &self.draft, self.refusal.clone());
         vec![WindowSessionsEffect::Realize]
     }
 
@@ -101,6 +117,26 @@ impl WindowSessionsPageState {
         let sessions = &pane.sessions;
         let of = |button| page::session_of(&id, node, sessions, button).map(str::to_owned);
         let change = |change| vec![WindowSessionsEffect::Change(change)];
+        if matches!(input, Edit::Toggle(_) | Edit::Text(_))
+            && let Some(name) = of(page::key_id)
+        {
+            match record(&mut self.draft.recording, &name, input) {
+                RecordingEdit::Unchanged => {
+                    return Some(Vec::new());
+                }
+                RecordingEdit::Toggled => self.refusal = None,
+                RecordingEdit::Refused(reason) => self.refusal = Some(reason),
+                RecordingEdit::Accepted(keys) => {
+                    self.refusal = None;
+                    self.rebuild();
+                    return Some(change(sessions_change(&WindowSessionChange::Shortcut {
+                        name,
+                        keys,
+                    })));
+                }
+            }
+            return Some(self.rebuild());
+        }
         Some(match input {
             Edit::Press => {
                 if let Some(name) = of(page::delete_id) {
@@ -189,12 +225,6 @@ impl WindowSessionsPageState {
                 Vec::new()
             }
             Edit::Text(text) => {
-                if let Some(name) = of(page::key_id) {
-                    return Some(change(sessions_change(&WindowSessionChange::Shortcut {
-                        name,
-                        keys: text,
-                    })));
-                }
                 if let Some((from, typed)) = self.draft.renaming.as_mut()
                     && *node == page::rename_field_id(&id, from)
                 {
@@ -275,8 +305,19 @@ impl PreferencesPage for WindowSessionsPageState {
         Self::handle_event(self, node, input).map(Self::page_effects)
     }
 
+    fn leave(&mut self) {
+        if self.draft.recording.take().is_some() {
+            self.refusal = None;
+            self.rebuild();
+        }
+    }
+
     /// Closes an open Rename field or a waiting Delete confirmation first.
     fn handle_escape(&mut self) -> Vec<PageEffect> {
+        if self.draft.recording.take().is_some() {
+            self.refusal = None;
+            return Self::page_effects(self.rebuild());
+        }
         let renaming = self.draft.renaming.take().is_some();
         let deleting = self.draft.deleting.take().is_some();
         if self.draft.picks.take().is_none() && !renaming && !deleting {
