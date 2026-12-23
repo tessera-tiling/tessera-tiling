@@ -117,7 +117,11 @@ fn restored_floating(path: &Path, existing: &str, encoded: &str, source: &str) -
     if rules(source)? != rules(encoded)? {
         return None;
     }
-    let text = catch_unwind(|| with_list_of(existing, source, "floating")).ok()??;
+    // Replay the removal without an undo source. Only the floating lines must still match.
+    let (mut removed, _) = decode_config(source, path).ok()?;
+    removed.floating = decode_config(existing, path).ok()?.0.floating;
+    let expected = carry_over(path, source, &encode_config(path, &removed).ok()?, None).ok()?;
+    let text = catch_unwind(|| with_list_of(existing, source, &expected, "floating")).ok()??;
     (rules(&text) == rules(source)).then_some(text)
 }
 
