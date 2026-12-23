@@ -74,6 +74,7 @@ ui-pro-status-licensed = Лицензия выдана: { $name }
 ui-pro-status-licensed-generic = Лицензировано
 ui-pro-key-activate = Активировать
 ui-pro-remove-confirm = Удалить лицензию с этого компьютера
+ui-pro-remove-effect = Страницы Pro исчезнут, а их функции остановятся. Ничего не удаляется.
 ui-pro-buy = Купить Pro
 ui-pro-recover = Восстановить ключ
 cli-profile-list-empty = В конфигурации не задано ни одного профиля.

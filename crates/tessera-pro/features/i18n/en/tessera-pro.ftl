@@ -74,6 +74,7 @@ ui-pro-status-licensed = Licensed to { $name }
 ui-pro-status-licensed-generic = Licensed
 ui-pro-key-activate = Activate
 ui-pro-remove-confirm = Remove the license from this computer
+ui-pro-remove-effect = The Pro pages go away and their features stop. Nothing is deleted.
 ui-pro-buy = Buy Tessera Pro
 ui-pro-recover = Recover key
 cli-profile-list-empty = No profiles are defined in the configuration.

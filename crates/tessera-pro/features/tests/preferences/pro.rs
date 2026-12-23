@@ -192,6 +192,7 @@ fn remove_asks_for_confirmation_before_the_change() {
     let page = page_id();
     let mut page_state = state(licensed(Some("Ana")));
     assert!(node(page_state.tree(), &pro::remove_confirm_id(&page)).is_none());
+    assert!(!has_text(page_state.tree(), ids::UI_PRO_REMOVE_EFFECT));
     assert_eq!(
         page_state
             .handle_event(&pro::remove_id(&page), Edit::Press)
@@ -199,6 +200,7 @@ fn remove_asks_for_confirmation_before_the_change() {
         [ProEffect::Realize]
     );
     assert!(node(page_state.tree(), &pro::remove_confirm_id(&page)).is_some());
+    assert!(has_text(page_state.tree(), ids::UI_PRO_REMOVE_EFFECT));
     assert_eq!(
         page_state
             .handle_event(&pro::remove_confirm_id(&page), Edit::Press)

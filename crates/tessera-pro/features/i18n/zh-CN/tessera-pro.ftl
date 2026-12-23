@@ -74,6 +74,7 @@ ui-pro-status-licensed = 授权给 { $name }
 ui-pro-status-licensed-generic = 已授权
 ui-pro-key-activate = 激活
 ui-pro-remove-confirm = 从此计算机移除许可证
+ui-pro-remove-effect = Pro 页面将消失，其功能将停止。不会删除任何数据。
 ui-pro-buy = 购买 Pro
 ui-pro-recover = 找回密钥
 cli-profile-list-empty = 配置中未定义任何配置方案。
