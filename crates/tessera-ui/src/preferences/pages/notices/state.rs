@@ -14,7 +14,7 @@ use super::{Failure, failure_band, layout_suggestion_band, toast};
 use crate::preferences::edit::Edit;
 use crate::preferences::pages::unsaved::TakenBack;
 use crate::preferences::window_controller::values::{
-    asked_over, in_force, same_setting, same_target,
+    asked_over, in_force, same_setting, same_target, update_pending_sides,
 };
 use crate::preferences::{
     ChangeFailure, PreferencesChange, PreferencesModel, SessionTerms, preference_control_id,
@@ -287,20 +287,7 @@ impl NoticesState {
             .filter_map(|mut failure| {
                 let awaiting = failure.retry == WriteRetry::AwaitingModel;
                 if matches!(failure.change, PreferencesChange::SetPaddingSides { .. }) {
-                    let sides = |m: &PreferencesModel| {
-                        let p = m.general.screen_padding;
-                        [p.top, p.right, p.bottom, p.left]
-                    };
-                    for ((pending, old), new) in failure
-                        .padding
-                        .iter_mut()
-                        .zip(sides(before))
-                        .zip(sides(now))
-                    {
-                        if old != new {
-                            *pending = awaiting;
-                        }
-                    }
+                    update_pending_sides(&mut failure.padding, before, now, awaiting);
                 }
                 if awaiting {
                     failure.retry = if in_force(&failure.change, before, now) {
