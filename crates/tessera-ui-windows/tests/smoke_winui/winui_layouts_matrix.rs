@@ -393,6 +393,23 @@ fn the_license_fold_opens_below_an_unchanged_header() {
             tessera_ui::plugin::notify_scheme(choice);
             wait_until(TIMEOUT, || seek(window, &toggle))
                 .unwrap_or_else(|| panic!("{what}: the license header is on screen"));
+            let [invoke, toggle_pattern, expand] = with_uia(window, |automation, root| {
+                use windows::Win32::UI::Accessibility::{
+                    UIA_ExpandCollapsePatternId, UIA_InvokePatternId, UIA_TogglePatternId,
+                };
+                let header = common::uia::named_element(automation, root, &toggle)?;
+                // SAFETY: query the same live header without activating it.
+                Ok([
+                    UIA_InvokePatternId,
+                    UIA_TogglePatternId,
+                    UIA_ExpandCollapsePatternId,
+                ]
+                .map(|id| unsafe { header.GetCurrentPattern(id).is_ok() }))
+            })
+            .unwrap_or_else(|| panic!("{what}: read the license header patterns"));
+            eprintln!(
+                "{what}: license header Invoke={invoke} Toggle={toggle_pattern} ExpandCollapse={expand}"
+            );
             if has_named_element(window, &summary) {
                 // A fold left open by the previous round closes first.
                 assert!(invoke_named(window, &toggle), "{what}: close the fold");
