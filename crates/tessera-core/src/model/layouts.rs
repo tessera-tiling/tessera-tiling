@@ -41,8 +41,12 @@ impl Session {
         before: &std::collections::BTreeMap<LayoutSlot, SlotLayout>,
     ) {
         for (slot, entry) in before {
-            if entry.picked_over_profile {
-                self.layouts.insert(*slot, entry.clone());
+            if entry.picked_over_profile
+                && let Some(projected) = self.layouts.get_mut(slot)
+            {
+                // The file supplies the selection and options. Only the precedence survives.
+                *projected = projected.user().clone();
+                projected.picked_over_profile = true;
             }
         }
     }
