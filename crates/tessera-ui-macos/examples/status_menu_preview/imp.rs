@@ -16,8 +16,8 @@
 //! on-screen notice, and writes what AppKit shows of each as the prototype parity gate reads it,
 //! `<cell>.state.json`.
 //!
-//! `TESSERA_PREVIEW_QUIET=1` with it opens no menu, because an open menu takes the keyboard: those
-//! cells get a reason in place of a state.
+//! `TESSERA_PREVIEW_QUIET=1` with it puts no item in the menu bar and opens no menu: those cells get
+//! a reason in place of a state.
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -572,16 +572,7 @@ fn run(mtm: MainThreadMarker, out: &Path) {
         };
         app.setAppearance(NSAppearance::appearanceNamed(name).as_deref());
         for state in &states {
-            let model = model(state, &locale);
-            let tree = tray_menu(&model);
-            backend
-                .publish(model.icon(), &tree, &localizer)
-                .unwrap_or_else(|error| fail(&format!("publish: {error:?}")));
-            if real() || state == "no-tray" {
-                // Let the menu bar place the item before its frame is read.
-                wait(2.0);
-            }
-            if quiet_run() && state != "no-tray" {
+            if quiet_run() {
                 let cells: &[_] = match state.as_str() {
                     "normal" => &[
                         ("areas", "11-bandeja-menu"),
@@ -592,13 +583,23 @@ fn run(mtm: MainThreadMarker, out: &Path) {
                         ("bandeja", "13-bandeja-submenu-ajuda"),
                     ],
                     "off" => &[("bandeja", "13-bandeja-organizacao-desativada")],
+                    "no-tray" => &[("bandeja", "13-bandeja-sem-area-de-bandeja")],
                     _ => &[("bandeja", "13-bandeja-permissao-pendente")],
                 };
                 for (page, cell) in cells {
-                    let reason = "{\"reason\":\"A quiet run opens no menu\"}\n";
+                    let reason = "{\"reason\":\"A quiet run puts nothing in the menu bar\"}\n";
                     write_state(page, theme, cell, reason);
                 }
                 continue;
+            }
+            let model = model(state, &locale);
+            let tree = tray_menu(&model);
+            backend
+                .publish(model.icon(), &tree, &localizer)
+                .unwrap_or_else(|error| fail(&format!("publish: {error:?}")));
+            if real() || state == "no-tray" {
+                // Let the menu bar place the item before its frame is read.
+                wait(2.0);
             }
             if state == "no-tray" {
                 photograph_no_tray(mtm, &backend, out, theme);

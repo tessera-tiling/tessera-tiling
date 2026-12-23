@@ -6,8 +6,8 @@
 //! autostart and AI-agent edits in memory, see `keep`). `TESSERA_PREVIEW_PAGE=<id>` opens a
 //! page; `TESSERA_PREVIEW_SIZE=<w>x<h>` sets the content size of the window.
 //!
-//! `TESSERA_PREVIEW_QUIET=1` keeps every window unseen and the keyboard with the person at the
-//! Mac; the dump is the one of a window with the focus.
+//! `TESSERA_PREVIEW_QUIET=1` keeps every window unseen, and the keyboard and the clipboard with the
+//! person at the Mac; the dump is the one of a window with the focus.
 //! `TESSERA_PREVIEW_FOCUS=<text>` puts the keyboard focus on the first button with that title.
 //! `TESSERA_PREVIEW_TEXT_SCALE=<percent>` grows the body text (150, 200).
 //! `TESSERA_PREVIEW_STATE=<name>` brings the window to one state of the capture table (see
@@ -54,7 +54,7 @@ use tessera_ui::preferences::{
 use tessera_ui::{
     ActionBus, AppLifecycle, ChangeFailure, PREFERENCES_ACTION, PreferencesHost, SectionId, Timers,
 };
-use tessera_ui_macos::AppKitRuntimeAdapter;
+use tessera_ui_macos::{AppKitRuntimeAdapter, PasteboardTarget};
 use tessera_ui_test_support::test_support::extension::PreviewExtension;
 
 /// Reports each visible scroll view (document height, viewport height, scroll offset
@@ -1015,7 +1015,11 @@ pub(crate) fn main(extension: PreviewExtension) {
     let preferences = Rc::new(RefCell::new(model));
     let initial = preferences.borrow().clone();
     let windows = Rc::new(RefCell::new(sample_windows(&tag)));
-    let runtime = Rc::new(AppKitRuntimeAdapter::new());
+    let runtime = Rc::new(AppKitRuntimeAdapter::with_pasteboard(if quiet() {
+        PasteboardTarget::Named("app.tesseratiling.Smoke.quiet".to_owned())
+    } else {
+        PasteboardTarget::General
+    }));
     if let Some(width) = std::env::var("TESSERA_PREVIEW_WORK_AREA_WIDTH")
         .ok()
         .and_then(|width| width.parse().ok())

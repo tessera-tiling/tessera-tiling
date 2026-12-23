@@ -17,13 +17,19 @@
 # and narrow at a 430 pt work area.
 # TESSERA_CAPTURE_DUMP_STATES supplies space-separated <checklist cell>:<preview state>
 # pairs to capture and dump in light and dark in the same signed bundle.
-# TESSERA_CAPTURE_QUIET=1 (with TESSERA_CAPTURE_DUMP): dumps only, for a Mac a person works at. No
+# TESSERA_CAPTURE_QUIET=1 (with TESSERA_CAPTURE_DUMP and TESSERA_CAPTURE_PAGES, without state names):
+#   dumps only, for a Mac a person works at. The clipboard and the menu bar stay as they are. No
 #   window is seen, takes the keyboard or comes to the front, and no picture is taken, so no Screen
 #   Recording grant is needed. The cells that need an active window or an open menu get a reason.
 set -euo pipefail
 exe=${1:?usage: capture.sh <binary> <out dir> [state ...]}
 out=${2:?usage: capture.sh <binary> <out dir> [state ...]}
 shift 2
+if [ -n "${TESSERA_CAPTURE_QUIET:-}" ] &&
+    { [ -z "${TESSERA_CAPTURE_DUMP:-}" ] || [ -z "${TESSERA_CAPTURE_PAGES:-}" ] || [ $# -gt 0 ]; }; then
+    echo "capture.sh: a quiet run takes no picture: it needs TESSERA_CAPTURE_DUMP and TESSERA_CAPTURE_PAGES, and no state names" >&2
+    exit 2
+fi
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
 target=$(dirname "$exe")/../..
 if [ -z "${TESSERA_CAPTURE_LOCKED:-}" ]; then
