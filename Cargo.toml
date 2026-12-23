@@ -47,7 +47,7 @@ tessera-license = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/licens
 tessera-mcp = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/mcp" }
 tessera-protocol = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/protocol" }
 tessera-worker = { version = "0.1.0-alpha.4", path = "crates/tessera-pro/worker", default-features = false }
-rmcp = { version = "=3.12.1", default-features = false }
+rmcp = { version = "=3.16.0", default-features = false }
 # Third-party crates that two or more workspace crates use, at the version
 # Cargo.lock holds. A crate inherits one with `name.workspace = true` (or
 # `{ workspace = true, features = [...] }`) and adds its own features there.
