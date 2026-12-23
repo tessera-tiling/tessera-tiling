@@ -1228,13 +1228,15 @@ fn without_b(mut desk: tessera_backend::Snapshot) -> tessera_backend::Snapshot {
     desk
 }
 
+/// The sizes of the user, which the layout of a profile can cover.
 fn ratios(fx: &Fixture) -> [Option<f64>; 2] {
     [0, 1].map(|workspace| {
         let layouts = fx.session.state().layouts().iter();
         let own = layouts.filter(|(slot, _)| {
             slot.workspace == Some(WorkspaceId::new(workspace)) && slot.output.is_none()
         });
-        own.map(|(_, entry)| entry.options.main_pane_ratio).next()
+        own.map(|(_, entry)| entry.user().options.main_pane_ratio)
+            .next()
     })
 }
 
