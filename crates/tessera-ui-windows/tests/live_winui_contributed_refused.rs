@@ -313,9 +313,14 @@ fn tab_walk() {
                         tessera_ui_test_support::test_support::tab_walk::PageVisit::default();
                     let mut seen: Vec<IUIAutomationElement> = Vec::new();
                     loop {
+                        let before = automation.GetFocusedElement()?;
                         tab(window, reverse);
-                        std::thread::sleep(Duration::from_millis(100));
-                        let focus = automation.GetFocusedElement()?;
+                        let focus = wait_until(Duration::from_secs(10), || {
+                            let current = automation.GetFocusedElement().ok()?;
+                            let same = automation.CompareElements(&before, &current).ok()?;
+                            (!same.as_bool()).then_some(current)
+                        })
+                        .expect("Tab must move keyboard focus");
                         assert_eq!(focus.CurrentProcessId()?, root.CurrentProcessId()?);
                         if automation.CompareElements(&row, &focus)?.as_bool() {
                             assert!(

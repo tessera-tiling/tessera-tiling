@@ -106,16 +106,38 @@ fn steps(localizer: &Localizer) -> Vec<Step> {
     ]
 }
 
+/// A worker retries only after the daemon has dispatched another timer event.
+/// A rendezvous channel discards stale ticks and never blocks the UI thread.
+#[cfg(not(target_os = "macos"))]
+struct Dispatch(std::sync::mpsc::Receiver<()>);
+
+#[cfg(not(target_os = "macos"))]
+impl Dispatch {
+    fn new(runtime: &IcedRuntime) -> Self {
+        use std::sync::mpsc::{TrySendError, sync_channel};
+        let (send, receive) = sync_channel(0);
+        runtime.every(
+            POLL,
+            Box::new(move || !matches!(send.try_send(()), Err(TrySendError::Disconnected(())))),
+        );
+        Self(receive)
+    }
+
+    fn wait(&self, deadline: Instant) -> bool {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        !remaining.is_zero() && self.0.recv_timeout(remaining).is_ok()
+    }
+}
+
 /// Runs the steps in order on the calling thread and returns the verdict.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
-fn drive<C: Client>(client: &C, steps: &[Step]) -> i32 {
+#[cfg(not(target_os = "macos"))]
+fn drive<C: Client>(client: &C, steps: &[Step], dispatch: &Dispatch) -> i32 {
     for step in steps {
         let deadline = Instant::now() + STEP;
         while !step.attempt(client) {
-            if Instant::now() > deadline {
+            if !dispatch.wait(deadline) {
                 return fail(client, step);
             }
-            std::thread::sleep(POLL);
         }
         println!("PASS a11y_live: {}", step.describe());
     }
@@ -143,8 +165,14 @@ fn fail<C: Client>(client: &C, step: &Step) -> i32 {
 }
 
 fn main() -> ExitCode {
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(240));
+    let (_running, done) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        if !matches!(
+            done.recv_timeout(Duration::from_secs(240)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        ) {
+            return;
+        }
         println!("FAIL a11y_live: the check did not finish in time");
         std::process::exit(1);
     });
@@ -206,9 +234,10 @@ fn main() -> ExitCode {
     }
     #[cfg(target_os = "linux")]
     {
+        let dispatch = Dispatch::new(&runtime);
         let worker = std::thread::spawn(move || match walk {
-            Some(pages) => client.drive_walk(&pages),
-            None => drive(&client, &steps),
+            Some(pages) => client.drive_walk(&pages, &dispatch),
+            None => drive(&client, &steps, &dispatch),
         });
         platform::run(&runtime, worker)
     }
@@ -245,6 +274,7 @@ mod platform {
         was_enabled: bool,
     }
 
+    #[derive(PartialEq, Eq)]
     pub struct Node {
         dest: String,
         path: OwnedObjectPath,
@@ -476,7 +506,7 @@ mod platform {
                 .collect()
         }
 
-        fn walk_tabs(&self, pages: &[Page]) -> Result<(), String> {
+        fn walk_tabs(&self, pages: &[Page], dispatch: &super::Dispatch) -> Result<(), String> {
             use std::process::Command;
             use std::time::Instant;
             let deadline = Instant::now() + super::STEP;
@@ -485,10 +515,9 @@ mod platform {
                 if !pages.is_empty() && tabs.len() == pages.len() {
                     break tabs;
                 }
-                if Instant::now() > deadline {
+                if !dispatch.wait(deadline) {
                     return Err(format!("expected {} tabs, got {}", pages.len(), tabs.len()));
                 }
-                std::thread::sleep(super::POLL);
             };
             for page in pages {
                 let slug = page.slug;
@@ -502,10 +531,9 @@ mod platform {
                 let deadline = Instant::now() + super::STEP;
                 while !self.state(tab, 23) {
                     // ATSPI_STATE_SELECTED
-                    if Instant::now() > deadline {
+                    if !dispatch.wait(deadline) {
                         return Err(format!("{slug}: section not selected"));
                     }
-                    std::thread::sleep(super::POLL);
                 }
                 // First reach navigation from wherever opening left focus.
                 for (key, initial) in [("Tab", true), ("Tab", false), ("shift+Tab", false)] {
@@ -522,6 +550,12 @@ mod platform {
                         {
                             return Err(format!("{slug}: focus left the test window"));
                         }
+                        let focused = || {
+                            self.nodes().into_iter().find(|item| {
+                                self.state(&item.handle, 12) // ATSPI_STATE_FOCUSED
+                            })
+                        };
+                        let before = focused().map(|item| item.handle);
                         if !Command::new("xdotool")
                             .args(["key", "--clearmodifiers", key])
                             .status()
@@ -529,12 +563,17 @@ mod platform {
                         {
                             return Err(format!("{slug}: failed to send {key}"));
                         }
-                        std::thread::sleep(std::time::Duration::from_millis(80));
-                        let focus = self
-                            .nodes()
-                            .into_iter()
-                            .find(|item| self.state(&item.handle, 12)) // ATSPI_STATE_FOCUSED
-                            .ok_or_else(|| format!("{slug}: no focused control after {key}"))?;
+                        let deadline = Instant::now() + super::STEP;
+                        let focus = loop {
+                            if let Some(item) = focused()
+                                && Some(&item.handle) != before.as_ref()
+                            {
+                                break item;
+                            }
+                            if !dispatch.wait(deadline) {
+                                return Err(format!("{slug}: focus did not move after {key}"));
+                            }
+                        };
                         if tabs
                             .iter()
                             .any(|t| t.dest == focus.handle.dest && t.path == focus.handle.path)
@@ -560,8 +599,8 @@ mod platform {
     }
 
     impl Atspi {
-        pub fn drive_walk(&self, pages: &[Page]) -> i32 {
-            let result = self.walk_tabs(pages);
+        pub fn drive_walk(&self, pages: &[Page], dispatch: &super::Dispatch) -> i32 {
+            let result = self.walk_tabs(pages, dispatch);
             self.finish();
             if let Err(error) = result {
                 eprintln!("FAIL tab walk: {error}");
@@ -746,9 +785,10 @@ mod platform {
         }
     }
 
-    pub fn start(_: &Rc<IcedRuntime>, _: Pending, steps: Vec<Step>) {
+    pub fn start(runtime: &Rc<IcedRuntime>, _: Pending, steps: Vec<Step>) {
+        let dispatch = super::Dispatch::new(runtime);
         std::thread::spawn(move || match uia() {
-            Ok(client) => std::process::exit(drive(&client, &steps)),
+            Ok(client) => std::process::exit(drive(&client, &steps, &dispatch)),
             Err(reason) => {
                 println!("UNRUN a11y_live: {reason}");
                 std::process::exit(3);
