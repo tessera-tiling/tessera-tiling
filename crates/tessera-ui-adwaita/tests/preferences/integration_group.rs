@@ -145,8 +145,10 @@ fn integration_consent_install_and_remove_in_adwaita() {
             .emit_clicked();
         settle();
         answer(&window, "Remove");
-        settle_until("absent state", || {
+        settle_until("Remove disappears and Install is ready", || {
             button(&page, "debug.integration-remove").is_none()
+                && button(&page, "debug.integration-install")
+                    .is_some_and(|install| install.is_mapped() && install.is_sensitive())
         });
         assert_eq!(fake.applied.load(Ordering::SeqCst), 2);
         assert!(texts().contains(&localizer.text("ui-integration-state-absent")));
