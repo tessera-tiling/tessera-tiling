@@ -3,7 +3,7 @@
 //! desktop. The node-addressed handlers (`toggle_fold`, `on_event`) are in the About
 //! page builder (`preferences/pages/about.rs`), which owns the ids of the page.
 
-use crate::integration::{IntegrationAction, IntegrationJob, IntegrationResult};
+use crate::integration::{IntegrationAction, IntegrationJob, IntegrationResult, IntegrationState};
 use crate::preferences::{
     HiddenControlRow, PreferencesModel, debug_summary, diagnostic_snapshot_state, hidden_controls,
 };
@@ -130,7 +130,7 @@ impl AboutField {
 pub struct AboutState {
     model: PreferencesModel,
     localizer: Rc<Localizer>,
-    pub(crate) change: crate::preferences::pages::integration::Change,
+    pub(crate) change: IntegrationChange,
     /// The folds of the page: whether each shows its body. The value is the core's, and it
     /// survives the rebuild of the tree.
     pub(crate) folds: FoldState,
@@ -356,5 +356,26 @@ impl AboutState {
             }
         }
         lines.join("\n")
+    }
+}
+
+/// The same pending change and last result back both presentations.
+#[derive(Default)]
+pub(crate) struct IntegrationChange {
+    pub(crate) running: bool,
+    pub(crate) original: Option<IntegrationState>,
+    pub(crate) result: Option<crate::IntegrationResult>,
+    pub(crate) flow: crate::IntegrationFlow,
+}
+
+impl IntegrationChange {
+    pub(crate) fn start(&mut self) {
+        self.running = true;
+        self.result = None;
+    }
+    pub(crate) fn finish(&mut self, result: &crate::IntegrationResult) {
+        self.flow.finish();
+        self.running = false;
+        self.result = Some(result.clone());
     }
 }

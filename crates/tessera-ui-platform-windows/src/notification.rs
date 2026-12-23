@@ -133,10 +133,8 @@ fn notice_xml_and_invocation_agree_on_the_button_and_body() {
 }
 
 type Buttons = Vec<(String, tessera_ui::tray::TrayAction)>;
-#[cfg(any(windows, test))]
 type Pending = std::collections::HashMap<String, (Buttons, tessera_ui::tray::TrayActionCallback)>;
 
-#[cfg(any(windows, test))]
 fn invoked(
     pending: &mut Pending,
     argument: &str,
