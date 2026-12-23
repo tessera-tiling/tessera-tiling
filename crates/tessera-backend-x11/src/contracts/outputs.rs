@@ -204,12 +204,12 @@ impl Xfwm4Session {
             .map(|monitor| OutputInfo {
                 output: monitor.id(),
                 physical_size: monitor.physical_size(),
-                identity: monitor.edid,
                 // The RandR output name is the connector the X server exposes.
                 name: tessera_backend::EdidIdentity::name_on_screen(
                     monitor.edid.as_ref(),
                     &monitor.name,
                 ),
+                identity: monitor.edid,
                 connector: Some(monitor.name),
                 frame: Rect::new(
                     monitor.geometry.x,

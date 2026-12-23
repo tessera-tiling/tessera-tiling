@@ -144,7 +144,7 @@ pub struct GnomeIpcClient {
     /// The id of the latest indicator command; each one takes a fresh id.
     indicator_operation: u64,
     /// Where the kernel lists the ports: Mutter gives no EDID number.
-    kernel_ports: std::path::PathBuf,
+    pub(crate) kernel_ports: std::path::PathBuf,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
