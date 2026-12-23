@@ -293,6 +293,7 @@ fn welcome_press_off_names_the_tray_or_gives_a_button() {
 fn welcome_press_failed_save_survives_following_ticks() {
     for press in [WelcomePress::Arrange, WelcomePress::NotNow] {
         let (mut fx, _) = setup();
+        let clock = fx.manual_clock();
         std::fs::write(fx.config.with_file_name("first-arrangement-notice"), "").unwrap();
         fx.session.handle(Input::Start).result.unwrap();
         block_saves(&fx.config);
@@ -301,6 +302,8 @@ fn welcome_press_failed_save_survives_following_ticks() {
             .handle(Input::Preferences(PreferencesChange::PressWelcome(press)));
         answer.result.unwrap();
         let mut notices = answer.feedback;
+        // A failed save that no answer names waits for the notice that follows the start.
+        clock.advance(tessera_core::timing::START_NOTICE_WAIT);
         for _ in 0..3 {
             notices.extend(fx.session.handle(Input::Tick).feedback);
         }
