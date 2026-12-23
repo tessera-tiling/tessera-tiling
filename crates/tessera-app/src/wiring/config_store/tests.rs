@@ -454,6 +454,30 @@ fn broken_configuration_permission_denied_on_a_regular_file() {
     assert_eq!(std::fs::read(path).unwrap(), bytes);
 }
 
+/// An import takes the settings of the file, so it waits until an open change is in there.
+#[test]
+fn an_import_waits_for_a_save_that_is_still_open() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, "window-margin-size: 5\n").unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    let now = std::time::Instant::now();
+    store.config.window_max_count = 3;
+    store.schedule_save(now);
+    let gap = BTreeMap::from([(
+        "window-margin-size".to_owned(),
+        Some(tessera_config::RawValue::Integer(20)),
+    )]);
+
+    assert!(store.import_shared(&gap).is_err());
+    assert_eq!(store.config.window_max_count, 3);
+
+    store.flush_scheduled_save(now, true).unwrap();
+    store.import_shared(&gap).unwrap();
+    assert_eq!(store.config.window_max_count, 3);
+    assert_eq!(store.config.window_margin_size, 20);
+}
+
 #[test]
 fn a_broken_file_is_not_a_missing_one() {
     let directory = tempfile::tempdir().unwrap();
