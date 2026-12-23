@@ -152,6 +152,10 @@ pub fn finish(results: &[bool]) {
 /// of `hud`. The caller placed the card on a screen.
 pub fn assert_notice_press(mtm: MainThreadMarker, hud: &dyn tessera_ui::HudSurface) {
     use objc2_app_kit::NSPanel;
+    use tessera_ui::toolkit::layout::TranslationTable;
+    let least = tessera_ui_tables::macos::AppKitTable
+        .metric(tessera_ui::toolkit::names::Measure::MinTarget)
+        .into();
     let panel = || {
         shown_windows(mtm)
             .into_iter()
@@ -168,6 +172,11 @@ pub fn assert_notice_press(mtm: MainThreadMarker, hud: &dyn tessera_ui::HudSurfa
         assert!(
             button.acceptsFirstMouse(None),
             "AppKit gives the click on {label:?} to nobody"
+        );
+        let size = button.frame().size;
+        assert!(
+            size.width >= least && size.height >= least,
+            "the button {label:?} is smaller than a target may be: {size:?}"
         );
         // SAFETY: only the test panel's own button is invoked on the main thread.
         unsafe { button.performClick(None) };
