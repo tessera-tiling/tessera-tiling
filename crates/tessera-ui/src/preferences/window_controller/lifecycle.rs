@@ -39,7 +39,9 @@ impl WindowController {
     pub(super) fn closed(&mut self) {
         self.open = false;
         self.history = history::History::default();
-        self.waiting.clear();
+        // Their answers belong to this window, so the next one does not hear them.
+        self.expired
+            .extend(self.waiting.drain(..).map(|(_, change)| change));
         self.edited.clear();
         self.page_sheet = false;
         self.questions.clear();
