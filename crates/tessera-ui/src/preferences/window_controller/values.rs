@@ -198,6 +198,13 @@ controls! {m;
 }
 
 impl Setting {
+    /// Whether the value belongs to the area in use, so another area has another one.
+    pub(super) fn is_of_the_area_in_use(&self) -> bool {
+        matches!(
+            self,
+            Self::Control(K::TilingLayout | K::MainPaneRatio | K::MainPaneCount) | Self::Output(..)
+        )
+    }
     pub(super) fn value_of(&self, m: &Model) -> Option<C> {
         let governed = match self {
             Self::Cycle | Self::Area(..) | Self::Output(..) => Some(K::TilingLayout.id()),
