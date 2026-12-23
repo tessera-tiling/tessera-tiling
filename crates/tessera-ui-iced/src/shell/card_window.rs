@@ -23,7 +23,7 @@ pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Messa
                 deadline: None,
             });
             if let Some(window) = slot.window {
-                crate::a11y::adapter::update(window, view.accessibility());
+                crate::a11y::adapter::update_card(window, view.accessibility());
             }
             slot.view = *view;
             slot.shown = now;

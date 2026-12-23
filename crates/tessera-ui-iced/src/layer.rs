@@ -232,7 +232,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                 {
                     let tree = slot.view.accessibility();
                     if existing {
-                        crate::a11y::adapter::update(slot.window, tree);
+                        crate::a11y::adapter::update_card(slot.window, tree);
                     } else {
                         crate::a11y::adapter::attach_surface(slot.window, tree, Arc::clone(shared));
                     }
