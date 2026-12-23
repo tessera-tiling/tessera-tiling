@@ -442,6 +442,8 @@ fn every_action_from_menu_and_command(
                 | (TrayAction::ResetLayouts, Reply::ConfirmResetLayouts) => true,
                 (TrayAction::CopyReport, Reply::CopyReport(text)) => !text.is_empty(),
                 (TrayAction::OpenPage(a), Reply::OpenPage(b)) => a == b,
+                // The desk has no profile, so the automatic choice is already in force.
+                (TrayAction::UseProfile(None), Reply::Applied) => true,
                 _ => false,
             };
             assert!(correct, "tray {entry:?}: {reply:?}");

@@ -158,6 +158,8 @@ pub fn on_with(
         if let Some((x, y)) = origin {
             let frame = rect(x, y, 1000, 800);
             inventory.outputs[1].frame = Some(frame);
+            // The load read the area of the monitor at its first place.
+            fx.shared.own_work_areas.lock().unwrap().clear();
             inventory.windows[2].frame = frame;
             inventory.windows[2].client = frame;
             inventory.screen = rect(
@@ -254,7 +256,10 @@ pub fn effect(fx: &Fixture) -> String {
             model.main_pane_ratio_percent,
             model.general.new_windows_to_main,
             model.general.window_max_count,
-            fx.session.relaunch_requested(),
+            (
+                fx.session.relaunch_requested(),
+                fx.session.panel_requested(),
+            ),
             desktop.active_window,
             (
                 desktop.workspace,
