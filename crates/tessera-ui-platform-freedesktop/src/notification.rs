@@ -138,8 +138,9 @@ impl SystemNotificationBackend {
 /// Whether the server draws the action of a press on the text as a button too, which would have no
 /// label. The one of Xfce does, and a press on the text only closes its notice
 /// (xfce4-notifyd 0.9.7, `xfce-notify-window.c`). No capability tells it.
-fn draws_the_default_action() -> bool {
-    notify_rust::get_server_information().is_ok_and(|server| server.name == "Xfce Notify Daemon")
+fn draws_the_default_action() -> Result<bool, NotificationError> {
+    let server = notify_rust::get_server_information().map_err(delivery_failed)?;
+    Ok(server.name == "Xfce Notify Daemon")
 }
 
 impl NativeNotificationBackend for SystemNotificationBackend {
@@ -165,6 +166,9 @@ impl NativeNotificationBackend for SystemNotificationBackend {
                 .notification(tree, localizer, self.body_markup())
                 .ok_or(NotificationError::UnsupportedPlatform)?;
             let buttons = tessera_ui::toolkit::tray::notification_actions(tree, localizer);
+            if !buttons.is_empty() && self.actions.get().is_none() {
+                return Err(delivery_failed("the server does not say what it can do"));
+            }
             let interactive = !buttons.is_empty() && self.actions.get() == Some(&true);
             if !interactive {
                 return card.show().map(drop).map_err(delivery_failed);
@@ -172,7 +176,7 @@ impl NativeNotificationBackend for SystemNotificationBackend {
             card.timeout(notify_rust::Timeout::Milliseconds(
                 self.times.action_timeout_ms,
             ));
-            let takes_the_text = !draws_the_default_action();
+            let takes_the_text = !draws_the_default_action()?;
             if takes_the_text {
                 card.action("default", "");
             }

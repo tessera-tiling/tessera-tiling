@@ -63,16 +63,24 @@ struct FakeDaemon {
     times: Arc<Mutex<Vec<i32>>>,
     /// The programs that got a false answer. With it, the server answers a program after that.
     answered: Option<Mutex<Receiver<String>>>,
+    /// The question it answers with an error.
+    refuses: Option<&'static str>,
+}
+
+impl FakeDaemon {
+    fn answer<T>(&self, question: &str, answer: T) -> zbus::fdo::Result<T> {
+        if self.refuses == Some(question) {
+            return Err(zbus::fdo::Error::Failed(question.to_owned()));
+        }
+        Ok(answer)
+    }
 }
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
 impl FakeDaemon {
-    fn get_capabilities(&self) -> Vec<String> {
-        if self.actions {
-            vec!["actions".into()]
-        } else {
-            vec!["body".into()]
-        }
+    fn get_capabilities(&self) -> zbus::fdo::Result<Vec<String>> {
+        let capability = if self.actions { "actions" } else { "body" };
+        self.answer("GetCapabilities", vec![capability.into()])
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -114,8 +122,9 @@ impl FakeDaemon {
 
     fn close_notification(&self, _id: u32) {}
 
-    fn get_server_information(&self) -> (String, String, String, String) {
-        (self.name.into(), "tessera".into(), "0".into(), "1.2".into())
+    fn get_server_information(&self) -> zbus::fdo::Result<(String, String, String, String)> {
+        let server = (self.name.into(), "tessera".into(), "0".into(), "1.2".into());
+        self.answer("GetServerInformation", server)
     }
 }
 
@@ -263,6 +272,7 @@ fn system_notifications_reach_an_in_test_daemon() {
                 count: 0,
                 times: Arc::clone(&times),
                 answered: None,
+                refuses: None,
             },
         );
 
@@ -332,6 +342,7 @@ fn fake_daemon(name: &'static str) -> FakeDaemon {
         count: 0,
         times: Arc::default(),
         answered: None,
+        refuses: None,
     }
 }
 
@@ -470,6 +481,31 @@ fn xfce_gets_no_button_without_a_label() {
     });
 }
 
+/// Without the answer nobody knows how the server shows the buttons.
+#[test]
+fn a_notice_with_buttons_goes_to_the_card_when_the_server_does_not_describe_itself() {
+    on_a_private_bus(
+        "a_notice_with_buttons_goes_to_the_card_when_the_server_does_not_describe_itself",
+        |address| {
+            for question in ["GetCapabilities", "GetServerInformation"] {
+                let times = Arc::new(Mutex::new(Vec::new()));
+                let _server = server(
+                    address,
+                    FakeDaemon {
+                        refuses: Some(question),
+                        times: Arc::clone(&times),
+                        ..fake_daemon("tessera-test")
+                    },
+                );
+                let sent = system_notification_provider(&DrawnValues::DEFAULT)
+                    .try_deliver("Tessera", &notice_with_buttons());
+                assert!(sent.is_err(), "{question}: the notice goes to the card");
+                assert_eq!(*times.lock().unwrap(), [0; 0], "{question}: only there");
+            }
+        },
+    );
+}
+
 /// Answers `Notify` of each new program before the server does, and then presses the button.
 /// With `owner`, it also answers the question who the server is. It names each program to `answered`.
 fn answer_in_place_of_the_server(owner: bool, answered: Sender<String>) {
@@ -516,7 +552,7 @@ fn a_program_that_answers_first_is_not_the_server() {
     on_a_private_bus(
         "a_program_that_answers_first_is_not_the_server",
         |address| {
-            for owner in [false, true] {
+            for owner in [true, false] {
                 let (answers, answered) = channel();
                 let _server = server(
                     address,
