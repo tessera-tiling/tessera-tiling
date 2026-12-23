@@ -6475,6 +6475,7 @@ dependencies = [
  "tessera-ui-tables",
  "tessera-ui-test-support",
  "tracing",
+ "tracing-subscriber",
  "windows 0.101.0",
  "windows-reactor-pre",
 ]
