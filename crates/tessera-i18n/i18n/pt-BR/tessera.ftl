@@ -1368,6 +1368,7 @@ ui-integration-confirm-install = Instalar
 ui-integration-confirm-remove = Remover
 ui-integration-cancel = Cancelar
 ui-integration-working = Aplicando a alteração…
+ui-control-unavailable-mouse-resize = Este sistema não permite ajustar a divisão ao arrastar uma borda.
 ui-control-unavailable-unreachable = O Tessera não alcança o gerenciador de janelas nesta sessão.
 ui-mouse-native-tiling-title = Organização nativa do macOS
 ui-mouse-native-tiling-warning = Desligue a organização de janelas do próprio macOS (Ajustes do Sistema → Mesa e Dock → Janelas: organizar ao arrastar até a borda, ⌥-arrastar e Stage Manager). Senão o sistema redimensiona a janela solta e o Tessera a devolve ao seu espaço.

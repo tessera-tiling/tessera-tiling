@@ -1393,6 +1393,7 @@ ui-integration-confirm-install = Установить
 ui-integration-confirm-remove = Удалить
 ui-integration-cancel = Отмена
 ui-integration-working = Применение изменения…
+ui-control-unavailable-mouse-resize = В этой системе нельзя менять разделение, перетаскивая границу.
 ui-control-unavailable-unreachable = В этом сеансе Tessera не может связаться с оконным менеджером.
 ui-mouse-native-tiling-title = Встроенное упорядочение окон macOS
 ui-mouse-native-tiling-warning = Отключите собственное упорядочение окон macOS (Системные настройки → Рабочий стол и Dock → Окна: размещение у края, размещение с Option и Stage Manager). Иначе система изменит размер отпущенного окна, а Tessera вернёт его на своё место.

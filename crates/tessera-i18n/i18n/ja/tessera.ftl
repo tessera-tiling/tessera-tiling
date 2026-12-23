@@ -1339,6 +1339,7 @@ ui-integration-confirm-install = インストール
 ui-integration-confirm-remove = 削除
 ui-integration-cancel = キャンセル
 ui-integration-working = 変更を適用しています…
+ui-control-unavailable-mouse-resize = このシステムでは、境界をドラッグして分割を調整することはできません。
 ui-control-unavailable-unreachable = このセッションでは Tessera はウィンドウマネージャーに接続できません。
 ui-mouse-native-tiling-title = macOS 標準のウィンドウ整列
 ui-mouse-native-tiling-warning = macOS 標準のウィンドウ整列機能（システム設定 → デスクトップと Dock → ウィンドウ：画面の端への整列、Option キーを押しながらのドラッグ、ステージマネージャ）をオフにしてください。オンのままだと、離したウィンドウをシステムがリサイズし、Tessera が元のスロットへ戻します。

@@ -370,6 +370,11 @@ impl BackendSession {
         self.driver.lists_every_window()
     }
 
+    /// Whether the adapter can distinguish a mouse resize from other frame changes.
+    pub fn reports_mouse_resize(&self) -> bool {
+        self.driver.reports_mouse_resize()
+    }
+
     /// Whether the system tiles a window by itself after a drag, so the
     /// caller holds a drop while the system places the window.
     pub fn native_drag_tiling(&self) -> bool {

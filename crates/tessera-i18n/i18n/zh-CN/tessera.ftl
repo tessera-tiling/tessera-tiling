@@ -1339,6 +1339,7 @@ ui-integration-confirm-install = 安装
 ui-integration-confirm-remove = 移除
 ui-integration-cancel = 取消
 ui-integration-working = 正在应用更改…
+ui-control-unavailable-mouse-resize = 此系统不支持通过拖动边框调整分割。
 ui-control-unavailable-unreachable = 在此会话中，Tessera 无法连接窗口管理器。
 ui-mouse-native-tiling-title = macOS 原生窗口平铺
 ui-mouse-native-tiling-warning = 请关闭 macOS 自带的窗口平铺（系统设置 → 桌面与程序坞 → 窗口：拖到边缘平铺、按住 Option 拖动平铺以及台前调度）。否则系统会在您松开窗口后调整其大小，Tessera 又会把它放回原位。

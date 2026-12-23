@@ -1339,6 +1339,7 @@ ui-integration-confirm-install = 설치
 ui-integration-confirm-remove = 제거
 ui-integration-cancel = 취소
 ui-integration-working = 변경을 적용하는 중…
+ui-control-unavailable-mouse-resize = 이 시스템에서는 가장자리를 끌어 분할을 조정할 수 없습니다.
 ui-control-unavailable-unreachable = 이 세션에서는 Tessera가 창 관리자에 연결할 수 없습니다.
 ui-mouse-native-tiling-title = macOS 기본 창 정렬
 ui-mouse-native-tiling-warning = macOS 자체 창 정렬(시스템 설정 → 데스크탑 및 Dock → 윈도우: 가장자리 정렬, Option 드래그 정렬, 스테이지 매니저)을 끄세요. 그렇지 않으면 놓은 창의 크기를 시스템이 바꾸고 Tessera가 다시 제자리로 돌려놓습니다.
