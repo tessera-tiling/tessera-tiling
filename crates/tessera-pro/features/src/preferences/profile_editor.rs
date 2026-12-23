@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! A single window owns the original snapshot and the mutable form separately.
 use super::profiles_pane::{ProfilesPaneModel, network_offer};
 use crate::i18n::ids::*;
