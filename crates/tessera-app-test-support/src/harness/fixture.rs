@@ -79,7 +79,7 @@ pub fn reopen(config: &std::path::Path, shared: &Arc<Shared>) -> App {
     // the documented shape of the compiled-in registry.
     let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(shared))));
     let registry = BackendRegistry::new().register(factory);
-    let mut session = load_licensed(config.to_path_buf(), "en", &registry);
+    let mut session = load_on(config.to_path_buf(), "en", &registry, None, pro());
     session.with_feature_access(pro());
     session
 }
@@ -194,7 +194,7 @@ fn build_fixture(
 
     *shared.inventory.lock().unwrap() = inventory;
     let registry = BackendRegistry::new().register(factory);
-    let mut session = load_on(config.clone(), locale, &registry, platform);
+    let mut session = load_on(config.clone(), locale, &registry, platform, free());
     session.with_feature_access(pro());
     shared.take();
 
@@ -222,7 +222,7 @@ pub(crate) fn load_licensed(
     locale: &str,
     registry: &BackendRegistry,
 ) -> App {
-    load_on(config, locale, registry, None)
+    load_on(config, locale, registry, None, free())
 }
 
 fn load_on(
@@ -230,6 +230,7 @@ fn load_on(
     locale: &str,
     registry: &BackendRegistry,
     platform: Option<tessera_ui::Platform>,
+    licence: tessera_app::LicenseState,
 ) -> App {
     let monitor_arrangements = Some(config.with_file_name("monitor-arrangements.json"));
     let first_frames = Some(config.with_file_name("first-frames.json"));
@@ -244,7 +245,7 @@ fn load_on(
             first_frames,
             platform: platform.or(env.platform),
             extensions: tessera_app::Extensions::none()
-                .with_license(crate::extension::FakeLicense(free()))
+                .with_license(crate::extension::FakeLicense(licence))
                 .with_mcp_tools(["list_windows", "list_outputs"].map(|name| {
                     tessera_ui::preferences::McpToolRow {
                         name: name.to_owned(),
