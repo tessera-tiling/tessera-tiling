@@ -179,6 +179,31 @@ fn choosing_a_profile_makes_it_the_one_in_force_and_automatic_lets_go() {
 }
 
 #[test]
+fn a_restart_starts_with_the_automatic_choice() {
+    let (dir, mut session) = session_with_config(DOCKED);
+    let start = |session: &mut App| {
+        let clock = Arc::new(FakeWallClock::default());
+        clock.set(monday(12));
+        session.install_context_profiles(Box::new(FakeContextProfiles::new(clock)));
+        session.with_feature_access(pro());
+        tick(session);
+    };
+    start(&mut session);
+    let path = dir.path().join("tessera.yml");
+    let before = fs::read_to_string(&path).unwrap();
+    for choice in [Some("docked"), None] {
+        choose(&mut session, choice);
+        session.save().expect("save");
+        let saved = fs::read_to_string(&path).unwrap();
+        assert_eq!(saved, before, "the choice is for the running session");
+        let (_later_dir, mut later) = session_with_config(&saved);
+        start(&mut later);
+        assert_eq!(active(&later), None);
+        assert_eq!(tray_model(&later).profiles.unwrap().manual, None);
+    }
+}
+
+#[test]
 fn the_tray_shows_the_profile_chosen_from_it() {
     let (_dir, mut session) = session_with_config(DOCKED);
     let clock = Arc::new(FakeWallClock::default());
