@@ -446,7 +446,7 @@ mod native {
 
     /// The pixels of `band`, the fill it is drawn on (a point clear of its text and bar) and, for
     /// each label under it, the pixel of the label's frame furthest in contrast from that fill.
-    fn band_contrasts(band: &NSView) -> Vec<(String, f64)> {
+    fn band_contrasts(what: &str, band: &NSView) -> Vec<(String, f64)> {
         let bounds = band.bounds();
         let bitmap = band
             .bitmapImageRepForCachingDisplayInRect(bounds)
@@ -498,11 +498,11 @@ mod native {
             if let Some(field) = label.downcast_ref::<NSTextField>() {
                 found.push((field.stringValue().to_string(), best));
             } else {
-                assert!(best >= 3.0, "failure icon contrast is {best}:1");
+                assert!(best >= 3.0, "{what}: the icon contrast is {best:.2}:1");
                 icon_seen = true;
             }
         }
-        assert!(icon_seen, "missing failure icon");
+        assert!(icon_seen, "{what}: the icon is missing");
         found
     }
 
@@ -522,10 +522,11 @@ mod native {
         }
     }
 
-    fn check_other_icons(window: &NSWindow, content: &NSView) {
+    fn check_other_icons(theme: &str, window: &NSWindow, content: &NSView) {
         use std::sync::Arc;
+        use tessera_ui::preferences::pages::notices::banner;
         use tessera_ui::toolkit::{
-            component::{Level, Look, NodeKind, Symbol, TextRef, Tree, TreeNode},
+            component::{Level, NodeKind, TextRef, Tree, TreeNode},
             id::{NodeId, Surface},
             realize::{Placement, Realizer},
         };
@@ -536,16 +537,10 @@ mod native {
             ("warning", Level::Warning),
         ] {
             let root = NodeId::root(Surface::Preferences);
-            let id = root.keyed("banner", key);
-            let text = id.child("text");
-            let line =
-                TreeNode::new(text.child("line"), NodeKind::Note).with_text(TextRef::verbatim(key));
-            let group = TreeNode::new(text, NodeKind::Group).with_child(line);
-            let band = TreeNode::new(id.clone(), NodeKind::Banner)
-                .with_level(level)
-                .with_symbol(Symbol::Level(level))
-                .with_look(Look::StatusBanner)
-                .with_child(group);
+            let words = [TextRef::verbatim(key)];
+            // With an action the core boxes a banner of every level, as it does in the product.
+            let band = banner(&root, key, level, words, Some(TextRef::verbatim("action")));
+            let id = band.id.clone();
             let tree = Tree::new(TreeNode::new(root.clone(), NodeKind::Group).with_child(band))
                 .expect("banner tree");
             let mut realizer = Realizer::new(AppKitFactory::new(
@@ -567,7 +562,7 @@ mod native {
             content.addSubview(&host);
             host.layoutSubtreeIfNeeded();
             settle(window);
-            let _ = band_contrasts(&view);
+            let _ = band_contrasts(&format!("{key} in {theme}"), &view);
             host.removeFromSuperview();
         }
     }
@@ -590,17 +585,19 @@ mod native {
                 (NSAppearanceNameDarkAqua, "dark"),
             ]
         };
-        let original = window.appearance();
+        // The theme of Tessera is the appearance of the app, and the accent is picked from it.
+        let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
+        let original = app.appearance();
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             for (name, theme) in themes {
-                window.setAppearance(Some(
+                app.setAppearance(Some(
                     &NSAppearance::appearanceNamed(name).expect("system appearance"),
                 ));
                 settle(&window);
-                check_other_icons(&window, &content);
+                check_other_icons(theme, &window, &content);
                 for (what, open) in &bands {
                     let band = band_of(&content, open);
-                    let lines = band_contrasts(&band);
+                    let lines = band_contrasts(&format!("{what} in {theme}"), &band);
                     assert!(!lines.is_empty(), "{what}: the band has text");
                     for (text, ratio) in lines {
                         assert!(
@@ -611,7 +608,7 @@ mod native {
                 }
             }
         }));
-        window.setAppearance(original.as_deref());
+        app.setAppearance(original.as_deref());
         if let Err(payload) = result {
             std::panic::resume_unwind(payload);
         }
