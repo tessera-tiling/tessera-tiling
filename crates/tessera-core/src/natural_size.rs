@@ -3,8 +3,8 @@
 //! has before Tessera orders it geometry, and the decoration verdict of one
 //! window. Neither rule reads a clock.
 
+use crate::observed::WindowOwner;
 use std::collections::{BTreeMap, HashSet, VecDeque};
-use std::sync::Arc;
 
 use crate::layout::WindowId;
 use crate::{OutputId, Session, Window};
@@ -48,7 +48,7 @@ struct Entry {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct NaturalSizes {
     /// Last known application of each live or frozen window, through metadata gaps.
-    classes: BTreeMap<WindowId, Arc<str>>,
+    owners: BTreeMap<WindowId, WindowOwner>,
     /// The windows the inventory shows.
     entries: BTreeMap<WindowId, Entry>,
     /// The frozen sizes of the windows that left the inventory, oldest first.
@@ -58,24 +58,23 @@ pub struct NaturalSizes {
 impl NaturalSizes {
     /// A missing name alone never breaks continuity.
     pub fn replaced(&self, window: &Window) -> bool {
-        let class = &window.observed.identity.class;
-        !class.is_empty()
-            && self
-                .classes
-                .get(&window.id())
-                .is_some_and(|old| old != class)
+        let identity = &window.observed.identity;
+        self.owners
+            .get(&window.id())
+            .is_some_and(|old| old.replaced(&identity.class, &identity.executable))
     }
 
     pub(crate) fn bind(&mut self, window: &Window) -> bool {
         let id = window.id();
-        let replaced = self.replaced(window);
+        let identity = &window.observed.identity;
+        let replaced = self
+            .owners
+            .entry(id)
+            .or_default()
+            .observe(&identity.class, &identity.executable);
         if replaced {
             self.entries.remove(&id);
             let _ = self.take_departed(id);
-        }
-        let class = &window.observed.identity.class;
-        if !class.is_empty() {
-            self.classes.insert(id, Arc::clone(class));
         }
         replaced
     }
@@ -115,7 +114,7 @@ impl NaturalSizes {
         let Self {
             entries,
             departed,
-            classes,
+            owners,
         } = self;
         entries.retain(|window, entry| {
             let shown = alive.contains(window);
@@ -127,7 +126,7 @@ impl NaturalSizes {
         while departed.len() > DEPARTED_LIMIT {
             departed.pop_front();
         }
-        classes.retain(|id, _| alive.contains(id) || departed.iter().any(|(old, _)| old == id));
+        owners.retain(|id, _| alive.contains(id) || departed.iter().any(|(old, _)| old == id));
     }
 
     /// The frozen size of `window` if it left the inventory and is back.

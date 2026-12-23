@@ -10,7 +10,7 @@ use tessera_core::{
         TopologyKey,
         arrangement::{Arrangement, Monitors},
     },
-    observed::matching_frame,
+    observed::{WindowOwner, matching_frame},
     profiles::Trigger,
 };
 
@@ -30,6 +30,7 @@ pub(super) struct MonitorReturn {
     path: Option<PathBuf>,
     data: Archive,
     slots: BTreeMap<WindowId, WindowId>,
+    applications: BTreeMap<WindowId, WindowOwner>,
     waiting: BTreeSet<WindowId>,
     identities: BTreeMap<String, String>,
     monitors: Option<Monitors>,
@@ -141,15 +142,18 @@ impl MonitorReturn {
                 });
             }
         }
-        // The system gives the number of a closed window to a new one, maybe of another application.
-        self.slots.retain(|id, slot| {
-            let (Some(w), Some((name, _))) = (state.windows.get(id), self.data.entries.get(slot))
-            else {
-                return true;
-            };
-            let class: &str = w.observed.identity.class.as_ref();
-            name.is_empty() || class.is_empty() || name == class
-        });
+        // The archive holds only classes. Executables live as long as the binding.
+        for (&id, w) in &state.windows {
+            let identity = &w.observed.identity;
+            if self
+                .applications
+                .entry(id)
+                .or_default()
+                .observe(&identity.class, &identity.executable)
+            {
+                self.slots.remove(&id);
+            }
+        }
         self.owners.retain(|id, _| self.slots.contains_key(id));
         for (&id, w) in &state.windows {
             if self.slots.contains_key(&id) {
@@ -209,6 +213,8 @@ impl MonitorReturn {
                 self.dirty = true;
             }
         }
+        self.applications
+            .retain(|id, _| self.slots.contains_key(id));
     }
     /// Forgets every entry that belongs to no window and waits for none.
     fn drop_unused_entries(&mut self) {
