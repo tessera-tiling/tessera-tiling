@@ -271,10 +271,12 @@ pub(super) fn retain_revocations(
             .collect()
     };
     let offered = session.extensions().mcp_tools();
+    // Reject the invalid list independently of the mode revocation.
     if kept
         .iter()
         .any(|name| !old.contains(name) && !offered.iter().any(|tool| tool.name == *name))
     {
+        let _ = session.store.edit_prefs(|p| p.mcp_mode = effective);
         return;
     }
     let disjoint = !tools.is_empty() && kept.is_empty();
