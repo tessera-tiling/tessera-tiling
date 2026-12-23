@@ -23,6 +23,7 @@ mod common;
 
 #[test]
 fn the_new_rule_dialog_focuses_the_application_field() {
+    let _live = crate::common::uia::live_window();
     let localizer = Localizer::with_locale("en");
     let new_rule = localizer.text("ui-rules-new");
     let field = localizer.text("ui-label-assignment-id");
@@ -117,6 +118,7 @@ fn application_value(window: windows::Win32::Foundation::HWND, field: &str) -> O
 /// changes nothing, and closing the editor mid-pick cancels it without touching the field.
 #[test]
 fn pick_by_click_fills_the_application_and_returns_focus() {
+    let _live = crate::common::uia::live_window();
     let localizer = Localizer::with_locale("en");
     let new_rule = localizer.text("ui-rules-new");
     let field = localizer.text("ui-label-assignment-id");

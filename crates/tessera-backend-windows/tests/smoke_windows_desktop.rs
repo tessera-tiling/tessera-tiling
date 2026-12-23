@@ -74,6 +74,7 @@ fn evidence(line: impl std::fmt::Display) {
 /// The client first: it fixes the process to per-monitor DPI awareness, which the fixture
 /// windows must be created under.
 fn live() -> (Arc<SystemWin32Client>, Session) {
+    windows_live::wait_for_clear_desktop();
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let client = Arc::new(SystemWin32Client::new(Arc::clone(&clock)).expect("the client starts"));
     let session = WindowsUser32Session::new(Arc::clone(&client), clock);
@@ -1205,4 +1206,28 @@ try {
         !opened_during_banner,
         "fixture opened during a notification"
     );
+}
+
+#[test]
+fn only_visible_shell_banners_delay_startup_for_at_most_thirty_seconds() {
+    use windows_live::{Readiness, is_banner, readiness};
+
+    let class = "Windows.UI.Core.CoreWindow";
+    let image = r"C:\Windows\SystemApps\ShellExperienceHost.EXE";
+    assert!(is_banner(true, 0, class, image));
+    assert!(!is_banner(false, 0, class, image));
+    assert!(!is_banner(true, 2, class, image));
+    assert!(!is_banner(true, 0, "Other", image));
+    assert!(!is_banner(true, 0, class, "OtherShellExperienceHost.exe"));
+
+    let limit = Duration::from_secs(30);
+    let last = Duration::from_millis(1);
+    assert_eq!(readiness(false, Duration::ZERO), Readiness::Ready);
+    assert_eq!(
+        readiness(true, Duration::ZERO),
+        Readiness::Wait(Duration::from_millis(100))
+    );
+    assert_eq!(readiness(true, limit - last), Readiness::Wait(last));
+    assert_eq!(readiness(true, limit), Readiness::TimedOut);
+    assert_eq!(readiness(false, limit), Readiness::Ready);
 }

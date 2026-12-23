@@ -154,6 +154,7 @@ fn ground(colors: &HashMap<u32, usize>) -> Option<u32> {
 #[test]
 #[ignore = "live: changes the colours of the whole Windows desktop"]
 fn an_open_window_follows_a_contrast_theme_on_and_off() {
+    let _live = crate::common::uia::live_window();
     assert!(contrast_theme().is_none(), "the session starts without one");
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
