@@ -107,6 +107,12 @@ pub fn fake_panel_id(page: &NodeId) -> NodeId {
     page.child("panel")
 }
 
+/// The button that opens the sheet of the fake page.
+#[must_use]
+pub fn fake_connect_id(page: &NodeId) -> NodeId {
+    fake_panel_id(page).child("connect")
+}
+
 /// The text field of the fake page.
 #[must_use]
 pub fn fake_entry_id(page: &NodeId) -> NodeId {
@@ -165,7 +171,7 @@ pub fn fake_page(
     let id = fake_page_id(content);
     let panel = TreeNode::new(fake_panel_id(&id), NodeKind::Group)
         .with_child(
-            TreeNode::new(id.child("connect"), NodeKind::Button)
+            TreeNode::new(fake_connect_id(&id), NodeKind::Button)
                 .with_text(TextRef::verbatim(CONNECT))
                 .with_anchor("fake.connect"),
         )
@@ -307,7 +313,7 @@ impl PreferencesPage for FakePage {
         let page = fake_page_id(&self.content);
         self.back = false;
         Some(match input {
-            Edit::Press if *node == page.child("connect") => {
+            Edit::Press if *node == fake_connect_id(&page) => {
                 use tessera_ui::preferences::pages::dialogs::{sheet, sheet_id};
                 let id = sheet_id(&page, "guide");
                 let mut cards = CARDS
@@ -384,7 +390,7 @@ impl PreferencesPage for FakePage {
     }
     fn focus_return(&self) -> Option<NodeId> {
         if self.back {
-            return Some(fake_page_id(&self.content).child("connect"));
+            return Some(fake_connect_id(&fake_page_id(&self.content)));
         }
         self.refusal
             .is_some()

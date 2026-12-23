@@ -181,14 +181,14 @@ crate::support::qt_tests! {
             use tessera_ui::preferences::pages::dialogs::sheet_id;
             let sheet=sheet_id(&page(),"guide");
             check_connection_sheet(|text|{
-                let id=if text==CONNECT {page().child("connect")}else{sheet.child("done")};
+                let id=if text==CONNECT {page().child("panel").child("connect")}else{sheet.child("done")};
                 open.click(&id.to_string(),text);
                 assert!(support::until(||drawn(&open,&sheet.child("done").to_string())==(text==CONNECT)));
             },|text|{
                 let id=if text==DONE{sheet.child("done")}else{sheet.keyed("card",CARDS.iter().position(|t|*t==text).unwrap().to_string())}.to_string();
                 drawn(&open,&id) && open.text(&id,"text")==text
             });
-            assert!(support::until(|| open.text(&page().child("connect").to_string(),"activeFocus") == "true"));
+            assert!(support::until(|| open.text(&page().child("panel").child("connect").to_string(),"activeFocus") == "true"));
             assert_eq!(open.text(&node(fake_entry_id),"text"), CARDS[0]);
             assert!(!drawn(&open, &node(fake_reason_id)), "{locale}");
         }
