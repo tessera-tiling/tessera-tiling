@@ -28,7 +28,11 @@ impl App {
                 Vec::new()
             }
             ProjectionCause::Reload | ProjectionCause::ProfileSwitch => {
-                self.project_configuration()?
+                let diagnostics = self.project_configuration()?;
+                if cause == ProjectionCause::Reload && self.store.overlay().is_some() {
+                    self.state.restore_profile_picks(&layouts_before);
+                }
+                diagnostics
             }
             ProjectionCause::ResetLayouts => {
                 self.state.reconcile_rules(&self.store.rule_set());
@@ -214,8 +218,7 @@ impl App {
         let can_tile = self.may_tile();
         let initial = initial_layout(&self.store.profile_base());
         apply_config(&mut self.state, &self.store.config, initial, can_tile)?;
-        let shown = initial_layout(&self.store.config);
-        if let Some(layout) = shown.filter(|_| shown != initial)
+        if let Some(layout) = self.store.profile_cycle_layout()
             && let Ok(scope) = self.state.resolve_scope(None)
         {
             let entry = self.state.slot_mut(scope.slot.output);
