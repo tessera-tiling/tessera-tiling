@@ -8,8 +8,8 @@ use tessera_ui::toolkit::names::{Color, Text};
 
 use super::chrome::*;
 use super::{
-    CHIP_CLASS, DARK_CLASS, GnomeHig, LINE_OPACITY_HIGH, SECONDARY_OPACITY,
-    SECONDARY_OPACITY_HIGH, SEPARATOR_OPACITY, SMALL_MUTED_OPACITY, TOAST_CLASS,
+    CHIP_CLASS, DARK_CLASS, GnomeHig, LINE_OPACITY_HIGH, SECONDARY_OPACITY, SECONDARY_OPACITY_HIGH,
+    SEPARATOR_OPACITY, SMALL_MUTED_OPACITY, TOAST_CLASS,
 };
 
 /// The outline of a layout card, which the selection draws in the accent.
