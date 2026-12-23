@@ -6,6 +6,7 @@ use std::io::Write;
 use std::rc::Rc;
 
 use tessera_app::Feature;
+use tessera_app::FeatureGate;
 use tessera_app::{
     AppError, CliContribution, CommandHandler, DaemonService, LicenseChange, LicensePort,
 };
@@ -13,7 +14,6 @@ use tessera_core::gate::{CommandGate, GateDecision, GateRefusal};
 use tessera_core::{Command, CoreError, Effect, Session};
 use tessera_i18n::ids;
 use tessera_ui::Platform;
-use tessera_ui::extension::FeatureGate;
 
 /// Claims the commands equal to one of its own and runs them without effect.
 pub struct FakeHandler(pub Vec<Command>);
@@ -153,5 +153,27 @@ impl tessera_app::TrayContribution for FakeTrayEntry {
                 ),
             ),
         ]
+    }
+}
+
+/// A page port that detects even a discarded state request without a grant.
+pub struct FakePagePort;
+impl tessera_app::PagePort for FakePagePort {
+    fn state(
+        &self,
+        section: tessera_ui::preferences::navigation::SectionId,
+        host: &dyn tessera_app::PageHost,
+    ) -> Option<serde_json::Value> {
+        assert_eq!(host.gate(Feature("fake-extension")), FeatureGate::Available);
+        Some(serde_json::Value::String(section.id().into()))
+    }
+
+    fn apply(
+        &self,
+        _: &mut dyn tessera_app::PageHost,
+        _: tessera_ui::preferences::navigation::SectionId,
+        _: serde_json::Value,
+    ) -> Result<(), AppError> {
+        unreachable!("the visibility test sends no changes")
     }
 }

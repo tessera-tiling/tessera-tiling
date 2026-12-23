@@ -35,11 +35,11 @@ fn session(dir: &Path, sessions_dir: Option<PathBuf>, launcher: Rc<FakeLauncher>
         StartupEnv {
             sessions_dir,
             launcher,
-            extensions: tessera_app::Extensions::none()
-                .with_tray(tessera_app_test_support::extension::FakeTrayEntry)
-                .with_license(tessera_app_test_support::extension::FakeLicense(
-                    tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Locked),
+            extensions: tessera_app::Extensions::none().with_license(
+                tessera_app_test_support::extension::FakeLicense(tessera_app::uniform_state(
+                    tessera_app::FeatureGate::Locked,
                 )),
+            ),
             ..StartupEnv::hermetic()
         },
     )
@@ -49,7 +49,7 @@ fn session(dir: &Path, sessions_dir: Option<PathBuf>, launcher: Rc<FakeLauncher>
 
 fn pro(session: &mut App) {
     session.with_feature_access(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Available,
+        tessera_app::FeatureGate::Available,
     ));
 }
 
@@ -216,9 +216,7 @@ fn a_free_session_lists_and_deletes_but_does_not_save() {
             replace: false,
         }),
     );
-    session.with_feature_access(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Locked,
-    ));
+    session.with_feature_access(tessera_app::uniform_state(tessera_app::FeatureGate::Locked));
 
     let refused = ask(
         &mut session,
@@ -318,10 +316,43 @@ fn a_contributed_tray_entry_sits_before_the_window_entries_only_while_granted() 
     use tessera_app::wiring::tray_model;
     use tessera_ui::tray::TrayAction;
     let dir = tempfile::tempdir().unwrap();
-    let mut session = session(dir.path(), None, Rc::default());
+    use tessera_app_test_support::extension::{FakeLicense, FakePagePort, FakeTrayEntry};
+    use tessera_ui_test_support::test_support::extension::{
+        FAKE_SECTION, FAKE_SECTIONS, FakeSection,
+    };
+    let config = dir.path().join("tessera.yml");
+    std::fs::write(&config, "layouts: [tall]\n").unwrap();
+    let extensions = tessera_app::Extensions::none()
+        .with_sections(
+            &FAKE_SECTIONS,
+            [std::sync::Arc::new(FakeSection)
+                as std::sync::Arc<
+                    dyn tessera_ui::extension::SectionContribution,
+                >],
+        )
+        .with_pages(FakePagePort)
+        .with_tray(FakeTrayEntry)
+        .with_license(FakeLicense(tessera_app_test_support::harness::free()));
+    let (mut session, _) = App::load_with_registry_and_env(
+        config,
+        "en",
+        &BackendRegistry::new().register(&ISOLATED_FACTORY),
+        Box::new(SystemClock),
+        StartupEnv {
+            extensions,
+            ..StartupEnv::hermetic()
+        },
+    )
+    .unwrap();
+    assert!(
+        tessera_app::wiring::preferences_model(&session)
+            .pages
+            .is_empty()
+    );
     let free = tray_model(&session);
     assert!(free.entries.is_empty() && free.profiles.is_none() && free.custom_layouts.is_empty());
     pro(&mut session);
+    assert!(FAKE_SECTION.offered(&tessera_app::wiring::preferences_model(&session)));
     let extended = tessera_ui::toolkit::tray::tray_menu(&tray_model(&session));
     let menu = extended.root();
     let keys: Vec<String> = menu

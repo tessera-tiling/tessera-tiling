@@ -531,18 +531,13 @@ fn a_page_that_fits_is_no_taller_than_the_window() {
     }
 }
 
-use tessera_ui::extension::FeatureGate;
 use tessera_ui_test_support::adapters::FakeSystemAppearance;
 use tessera_ui_test_support::conformance::{RealizedAccent, assert_accent_refresh_conforms};
 
-fn pro_host(
-    sink: Rc<RefCell<Vec<Item>>>,
-    paints: Rc<std::cell::Cell<u32>>,
-    gate: FeatureGate,
-) -> Host {
+fn pro_host(sink: Rc<RefCell<Vec<Item>>>, paints: Rc<std::cell::Cell<u32>>, gate: bool) -> Host {
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
-    model.features = (gate == tessera_ui::extension::FeatureGate::Available)
+    model.features = gate
         .then_some(tessera_ui::extension::Feature::CUSTOM_LAYOUTS)
         .into_iter()
         .collect();
@@ -643,7 +638,7 @@ fn a_system_accent_change_repaints_the_open_page() {
     }
     let sink = Rc::new(RefCell::new(Vec::new()));
     let paints = Rc::new(std::cell::Cell::new(0u32));
-    let host = pro_host(Rc::clone(&sink), paints, FeatureGate::Available);
+    let host = pro_host(Rc::clone(&sink), paints, true);
     let host = Rc::new(RefCell::new(host));
     listen_for_accent_changes(&host);
     let source = FakeSystemAppearance::watching(Some([0x35, 0x84, 0xe4]));
@@ -855,4 +850,29 @@ fn failure_band_permissions_button_opens_the_permissions_page() {
     band.press();
     assert_eq!(band.host.state.section(), None);
     assert_eq!(*band.sent.borrow(), [FailureBand::CHANGE]);
+}
+
+#[test]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    use tessera_ui_test_support::test_support::extension::{FAKE_SECTION, register_fake_extension};
+    let _pages = register_fake_extension();
+    let mut host = pro_host(Rc::default(), Rc::default(), false);
+    let snapshot = Rc::new(RefCell::new((host.session.snapshot_provider)()));
+    let current = snapshot.clone();
+    host.session.snapshot_provider = Rc::new(move || current.borrow().clone());
+    host.open(SectionId::Session);
+    for visible in [false, true, false] {
+        {
+            let mut model = snapshot.borrow_mut();
+            model
+                .pages
+                .insert(FAKE_SECTION.id().into(), Default::default());
+            model.features = visible
+                .then_some(tessera_ui::extension::Feature("fake-extension"))
+                .into_iter()
+                .collect();
+        }
+        host.handle_input(WindowInput::ModelChanged);
+        assert_eq!(host.sections().contains(&FAKE_SECTION), visible);
+    }
 }
