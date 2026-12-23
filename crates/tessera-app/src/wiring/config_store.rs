@@ -13,7 +13,8 @@ use tessera_config::persistence::{
 };
 use tessera_config::sync::apply_shared;
 use tessera_config::{
-    AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MalformedExtension, RawValue,
+    AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MalformedExtension, MonitorNames,
+    RawValue, overlay_for_monitors,
 };
 use tessera_core::profiles::ProfileName;
 use tessera_core::rules::WindowRuleSet;
@@ -72,6 +73,9 @@ pub(super) struct ConfigStore {
     /// The active profile, layered between the file and the overrides. Its
     /// values govern the run but are never written.
     profile: Option<ProfileName>,
+    /// The names of the connected monitors. The configuration in effect has the entry of each one
+    /// under its key; the file gets it there with the next save.
+    monitors: Vec<MonitorNames>,
 }
 
 pub(super) mod fault;
@@ -140,6 +144,7 @@ impl ConfigStore {
             pause: Box::new(std::thread::sleep),
             floating_undo: None,
             profile: None,
+            monitors: Vec::new(),
         };
         Ok((store, diagnostics))
     }
@@ -167,7 +172,7 @@ impl ConfigStore {
         self.fault = None;
         self.candidate = None;
         self.file_config = file_config;
-        self.config = self.layered(&self.file_config);
+        self.config = self.layered();
         self.file_warnings = if file_text.is_some() {
             diagnostics.clone()
         } else {
@@ -180,22 +185,30 @@ impl ConfigStore {
     }
 
     /// The active profile's overlay, read from the file as it is now; `None`
-    /// when no profile is active or the file no longer declares it.
+    /// when no profile is active or the file no longer declares it. It names each connected
+    /// monitor by its key.
     pub(super) fn overlay(&self) -> Option<ProfileOverlay> {
         let name = self.profile.as_ref()?;
         let (profiles, _) = self.file_config.profiles();
         profiles
             .into_iter()
             .find(|profile| &profile.name == name)
-            .map(|profile| profile.set)
+            .map(|profile| overlay_for_monitors(profile.set, &self.monitors))
     }
 
-    /// `base` with the active profile and then the overrides applied.
-    fn layered(&self, base: &AppConfig) -> AppConfig {
-        let mut config = match self.overlay() {
-            Some(overlay) => base.with_profile(&overlay),
-            None => base.clone(),
-        };
+    /// The configuration of the file with the entry of each connected monitor under its key.
+    fn base(&self) -> AppConfig {
+        let mut base = self.file_config.clone();
+        base.adopt_monitor_names(&self.monitors);
+        base
+    }
+
+    /// The file with the active profile and then the overrides applied.
+    fn layered(&self) -> AppConfig {
+        let mut config = self.base();
+        if let Some(overlay) = self.overlay() {
+            config = config.with_profile(&overlay);
+        }
         config.apply_overrides(&self.overrides);
         config.tiling_enabled &= self.fault.is_none();
         config
@@ -211,7 +224,31 @@ impl ConfigStore {
     /// scheduled save first.
     pub(super) fn set_profile(&mut self, profile: Option<ProfileName>) {
         self.profile = profile;
-        self.config = self.layered(&self.file_config);
+        self.config = self.layered();
+    }
+
+    /// Takes the names of the connected monitors and reads the entry of each one under its key.
+    /// With an active profile, a waiting save is written first, because its values are under the
+    /// earlier names. Returns whether the names changed.
+    pub(super) fn set_monitors(
+        &mut self,
+        monitors: Vec<MonitorNames>,
+        now: Instant,
+    ) -> Result<bool, AppError> {
+        if self.monitors == monitors {
+            return Ok(false);
+        }
+        let saved = match self.profile {
+            Some(_) => self.flush_scheduled_save(now, true),
+            None => Ok(()),
+        };
+        self.monitors = monitors;
+        if self.profile.is_some() {
+            self.config = self.layered();
+        } else {
+            self.config.adopt_monitor_names(&self.monitors);
+        }
+        saved.map(|()| true)
     }
 
     /// The settings the user saved: the file's, without the active profile and the overrides.
@@ -266,7 +303,7 @@ impl ConfigStore {
             text,
             unsynced,
         });
-        self.config = self.layered(&self.file_config);
+        self.config = self.layered();
         Ok(())
     }
 
@@ -352,9 +389,10 @@ impl ConfigStore {
         // Another program may be replacing the file: a save now would put a new one in its place.
         // An error shows again in the save, which reports it.
         let _ = self.present_text();
+        self.config.keep_entries_with_handle(&self.monitors);
         // The profile's values stay out of the file like the overrides do.
         let config = match self.overlay() {
-            Some(overlay) => self.config.without_profile(&overlay, &self.file_config),
+            Some(overlay) => self.config.without_profile(&overlay, &self.base()),
             None => self.config.clone(),
         };
         let saved = SessionSave {
@@ -381,7 +419,8 @@ impl ConfigStore {
             .map(|(_, d)| d)
             .unwrap_or_default();
         self.file_config = saved.document;
-        if let Some(config) = saved.adopted {
+        if let Some(mut config) = saved.adopted {
+            config.adopt_monitor_names(&self.monitors);
             // shortcut: a profiled value the session changed is lost when an
             // outside edit is merged in the same save; keep it if users hit it.
             self.config = match self.overlay() {

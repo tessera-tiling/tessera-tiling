@@ -107,6 +107,7 @@ impl App {
         if labels_changed {
             self.record_preferences_change(SessionChange::Outputs);
         }
+        self.follow_monitor_names();
 
         let ignore_menu_bar = self
             .store
@@ -307,11 +308,13 @@ impl App {
             self.seed_workspace_layouts()?;
             self.resume_custom_layouts();
         }
-        let late = unseen
+        let mut late = unseen
             .into_iter()
             .filter_map(|output| self.translator.output_id(output))
             .collect();
+        self.forget_changed_monitors(&mut late);
         self.restore_late_monitors(&late)?;
+        self.persist_renamed_monitors();
         if self.state.custom_layout_keys() != custom_layouts {
             self.resume_custom_layouts();
         }
@@ -359,8 +362,8 @@ impl App {
         new_topology_key: tessera_core::model::TopologyKey,
     ) -> Result<(), AppError> {
         if self.observed_once
-            && let Some(prev_key) = self.current_topology_key.as_ref()
-            && prev_key != &new_topology_key
+            && let Some(prev_key) = self.current_topology_key.clone()
+            && prev_key != new_topology_key
         {
             let active_profile = tessera_core::model::TopologyProfile {
                 layout_memory: self.state.policy.layout_memory,
@@ -369,8 +372,9 @@ impl App {
                 gap: self.store.config.window_margin_size,
                 scope: self.state.policy.scope,
             };
+            self.adopt_topology_profile(&new_topology_key);
             let mut restored = self.topology_profiles.on_outputs_changed(
-                prev_key,
+                &prev_key,
                 &new_topology_key,
                 active_profile,
             );
@@ -482,7 +486,7 @@ mod outputs;
 #[cfg(test)]
 mod tests;
 mod translator;
-pub(in crate::wiring) use translator::ObservationTranslator;
+pub(in crate::wiring) use translator::{MonitorChange, ObservationTranslator};
 mod windows;
 #[cfg(test)]
 use windows::hold_planned_outputs;

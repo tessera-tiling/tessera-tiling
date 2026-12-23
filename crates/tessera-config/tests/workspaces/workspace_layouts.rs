@@ -455,8 +455,9 @@ fn a_malformed_bsp_splits_field_is_reported_kept_and_not_replaced() {
         let text = format!(
             "tessera-workspace-layouts:\n  \"1\":\n    layout: bsp\n    bsp-splits: {malformed}\n"
         );
-        let (changed, diagnostics, before, after) =
-            through_setter(&text, |config| config.set_bsp_splits(1, "HDMI-1", &[700]));
+        let (changed, diagnostics, before, after) = through_setter(&text, |config| {
+            config.set_bsp_splits(1, "HDMI-1", &[], &[700])
+        });
         assert!(
             diagnostics
                 .iter()
@@ -478,8 +479,9 @@ fn a_malformed_bsp_splits_field_is_reported_kept_and_not_replaced() {
 #[test]
 fn a_malformed_bsp_splits_field_is_reported_when_forgetting_too() {
     let text = "tessera-workspace-layouts:\n  \"1\":\n    layout: bsp\n    bsp-splits: grid\n";
-    let (changed, _, before, after) =
-        through_setter(text, |config| config.set_bsp_splits(1, "HDMI-1", &[500]));
+    let (changed, _, before, after) = through_setter(text, |config| {
+        config.set_bsp_splits(1, "HDMI-1", &[], &[500])
+    });
     assert_eq!(changed, Err(WORKSPACE_MALFORMED));
     assert_eq!(after, before);
 }
@@ -505,8 +507,9 @@ fn a_malformed_workspace_value_is_reported_by_every_setter_and_kept() {
         assert_eq!(changed, Err(WORKSPACE_MALFORMED), "{text}");
         assert_eq!(after, before, "{text}");
         for ratios in [&[700][..], &[500][..]] {
-            let (changed, _, before, after) =
-                through_setter(text, |config| config.set_bsp_splits(1, "HDMI-1", ratios));
+            let (changed, _, before, after) = through_setter(text, |config| {
+                config.set_bsp_splits(1, "HDMI-1", &[], ratios)
+            });
             assert_eq!(changed, Err(WORKSPACE_MALFORMED), "{text} {ratios:?}");
             assert_eq!(after, before, "{text} {ratios:?}");
         }
@@ -523,7 +526,7 @@ fn a_malformed_workspace_value_is_reported_by_every_setter_and_kept() {
 #[test]
 fn an_absent_workspace_value_is_no_change_not_an_error() {
     let mut config = AppConfig::default();
-    assert_eq!(config.set_bsp_splits(1, "HDMI-1", &[700]), Ok(false));
+    assert_eq!(config.set_bsp_splits(1, "HDMI-1", &[], &[700]), Ok(false));
     assert_eq!(
         config.set_workspace_output_layout_entry(
             1,

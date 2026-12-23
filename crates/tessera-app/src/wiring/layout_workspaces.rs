@@ -67,7 +67,9 @@ impl App {
     /// one of them is unplugged.
     pub(super) fn remember_spanning_monitors(&mut self) {
         let keys = self.translator.output_keys().iter();
+        // A name of two equal monitors follows the first one.
         let seen = keys
+            .rev()
             .flat_map(|(output, key)| {
                 let spans = self.state.spans_workspaces(*output);
                 let names = key.names.iter();

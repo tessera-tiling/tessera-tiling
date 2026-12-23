@@ -30,8 +30,7 @@ fn at(day: Weekday, hour: u8, min: u8) -> LocalTime {
 
 fn output(key: &str) -> ConnectedOutput {
     ConnectedOutput {
-        key: key.to_owned(),
-        connector: None,
+        names: vec![key.to_owned()],
     }
 }
 
@@ -84,14 +83,13 @@ mod conditions {
     use super::*;
 
     #[test]
-    fn outputs_match_by_storage_key_or_connector_name() {
+    fn outputs_match_by_every_name() {
         let mut facts = facts();
         facts.outputs = Fact::Known(vec![
             output("eDP-1"),
             ConnectedOutput {
                 // An output storage key fixture, not a secret.
-                key: "dell-u2720q-ABC".to_owned(), // gitleaks:allow
-                connector: Some("DP-1".to_owned()),
+                names: vec!["dell-u2720q-ABC".to_owned(), "DP-1".to_owned()], // gitleaks:allow
             },
         ]);
         for (condition, expected) in [

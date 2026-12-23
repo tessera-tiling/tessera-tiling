@@ -121,7 +121,9 @@ impl AppConfig {
     /// they are kept as they are and the error is returned, until the user
     /// fixes the file. Passing only default splits forgets readable ones.
     /// Splits that are all at the default are not stored, so an untouched
-    /// tree leaves the file as it was. The workspace needs a valid entry
+    /// tree leaves the file as it was; only while the file has a readable list
+    /// under one of the `older` keys of the output they are, because that list
+    /// would come back at the next start. The workspace needs a valid entry
     /// first; without one nothing is stored and `Ok(false)` is returned.
     /// Otherwise returns whether the stored document changed. A stored value
     /// that cannot hold the splits (the key, the workspace entry or its
@@ -131,12 +133,13 @@ impl AppConfig {
         &mut self,
         workspace: u32,
         output: &str,
+        older: &[String],
         ratios: &[u16],
     ) -> Result<bool, MalformedExtension> {
         let Some((current, layout)) = workspace_entry_mut(&mut self.extra, workspace)? else {
             return Ok(false);
         };
-        store_splits(current, layout, output, ratios)
+        store_splits(current, layout, (output, older), ratios)
     }
 
     /// Records the flipped BSP splits of one output inside a workspace, by the rules of
@@ -145,12 +148,13 @@ impl AppConfig {
         &mut self,
         workspace: u32,
         output: &str,
+        older: &[String],
         flips: &[bool],
     ) -> Result<bool, MalformedExtension> {
         let Some((current, layout)) = workspace_entry_mut(&mut self.extra, workspace)? else {
             return Ok(false);
         };
-        store_flips(current, layout, output, flips)
+        store_flips(current, layout, (output, older), flips)
     }
 }
 
@@ -174,12 +178,11 @@ pub(super) fn stored_lists<T>(
 pub(super) fn store_splits(
     current: &mut RawValue,
     layout: LayoutId,
-    output: &str,
+    (output, older): (&str, &[String]),
     ratios: &[u16],
 ) -> Result<bool, MalformedExtension> {
-    let value = ratios
-        .iter()
-        .any(|milli| *milli != DEFAULT_SPLIT_RATIO)
+    let chosen = ratios.iter().any(|milli| *milli != DEFAULT_SPLIT_RATIO);
+    let value = (chosen || has_list(current, ENTRY_BSP_SPLITS_FIELD, older, raw_split_ratios))
         .then(|| {
             let items = ratios
                 .iter()
@@ -200,12 +203,12 @@ pub(super) fn store_splits(
 pub(super) fn store_flips(
     current: &mut RawValue,
     layout: LayoutId,
-    output: &str,
+    (output, older): (&str, &[String]),
     flips: &[bool],
 ) -> Result<bool, MalformedExtension> {
-    let value = flips
-        .contains(&true)
-        .then(|| RawValue::Sequence(flips.iter().copied().map(RawValue::Bool).collect()));
+    let value = (flips.contains(&true)
+        || has_list(current, ENTRY_BSP_FLIPPED_FIELD, older, raw_flips))
+    .then(|| RawValue::Sequence(flips.iter().copied().map(RawValue::Bool).collect()));
     let readable = |stored: &RawValue| raw_flips(output, stored).is_some();
     store_list(
         current,
@@ -214,6 +217,19 @@ pub(super) fn store_flips(
         value,
         readable,
     )
+}
+
+/// Whether `field` of the entry `current` has a readable list under one of `keys`.
+fn has_list<T>(
+    current: &RawValue,
+    field: &str,
+    keys: &[String],
+    read: impl Fn(&str, &RawValue) -> Option<T>,
+) -> bool {
+    let RawValue::Mapping(fields) = current else {
+        return false;
+    };
+    stored_lists(Some(fields), field, read).any(|(key, _)| keys.contains(&key))
 }
 
 /// Writes `value` at `field` and `output` of the entry `current`; `None` forgets what is there.

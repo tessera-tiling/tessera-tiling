@@ -2,7 +2,7 @@
 //! Translates backend snapshots and invalidation events into core
 //! [`ObservedChange`] values and owns the `BackendOutputId -> OutputId` map.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use tessera_backend::facets::OutputGeometry;
@@ -10,12 +10,13 @@ use tessera_backend::facets::normalize::{
     NormalizedOutputGeometry, OutputProvenance, normalize_output_geometry,
 };
 use tessera_backend::{
-    BackendSession, ObservationStage, OutputId as BackendOutputId, OutputInfo, OutputStorageKey,
-    Snapshot, WorkAreaSource,
+    BackendSession, EdidIdentity, ObservationStage, OutputId as BackendOutputId, OutputInfo,
+    OutputStorageKey, Snapshot, WorkAreaSource,
 };
 use tessera_core::geometry::{CoordinateSpace, Insets, RationalScale, Rect};
 use tessera_core::handle::SessionEpoch;
 use tessera_core::layout::WindowId;
+use tessera_core::model::TopologyKey;
 use tessera_core::observed::{
     Observed, ObservedChange, ObservedSnapshot, ObservedWindow, Output, ParentRelation, Unobserved,
     Window, WindowIdentity, WindowMembership, Workspace,
@@ -28,6 +29,43 @@ use crate::wiring::Diagnostics;
 use crate::wiring::observe::outputs::{
     OutputIdentitySpaceExhausted, distinct_labels, reconcile_output_ids,
 };
+
+/// What happened to a known output since it was last listed, when something did.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::wiring) enum MonitorChange {
+    /// The same monitor has another key, because an equal one came or went.
+    Renamed,
+    /// The same monitor has an EDID now, or has none now.
+    Facts,
+    /// Another monitor.
+    Other,
+}
+
+/// The last monitor seen on an output, also while the output is away.
+#[derive(Debug)]
+struct KnownMonitor {
+    key: String,
+    handle: String,
+    /// The last EDID, also while the system gives none.
+    identity: Option<EdidIdentity>,
+    has_edid: bool,
+}
+
+impl KnownMonitor {
+    fn change(&self, now: &Self) -> Option<MonitorChange> {
+        let other = match (&self.identity, &now.identity) {
+            (Some(before), Some(now)) => before.key() != now.key(),
+            _ => false,
+        };
+        if other || self.handle != now.handle {
+            Some(MonitorChange::Other)
+        } else if self.has_edid != now.has_edid {
+            Some(MonitorChange::Facts)
+        } else {
+            (self.key != now.key).then_some(MonitorChange::Renamed)
+        }
+    }
+}
 
 /// Translates backend state into protocol-neutral [`ObservedChange`] values.
 ///
@@ -50,6 +88,14 @@ pub(in crate::wiring) struct ObservationTranslator {
     last_known: BTreeMap<BackendOutputId, (Option<Rect>, NormalizedOutputGeometry)>,
     /// The output each window was last attributed to.
     window_outputs: BTreeMap<WindowId, OutputId>,
+    monitors: BTreeMap<OutputId, KnownMonitor>,
+    /// What the last translation found on the outputs that it lists.
+    changes: BTreeMap<OutputId, MonitorChange>,
+    /// The earlier and the present key of each output that kept its monitor.
+    renamed: Vec<(String, String)>,
+    /// The last set of outputs that was not empty, with its key.
+    set: Option<(BTreeSet<OutputId>, TopologyKey)>,
+    renamed_set: Option<TopologyKey>,
 }
 
 impl ObservationTranslator {
@@ -79,6 +125,67 @@ impl ObservationTranslator {
     /// platform exposes one have an entry.
     pub(in crate::wiring) fn output_connectors(&self) -> &BTreeMap<OutputId, String> {
         &self.output_connectors
+    }
+
+    /// What changed on the outputs of the last translation.
+    pub(in crate::wiring) fn monitor_changes(&self) -> &BTreeMap<OutputId, MonitorChange> {
+        &self.changes
+    }
+
+    /// The earlier and the present key of each output that kept its monitor.
+    pub(in crate::wiring) fn renamed_monitors(&self) -> &[(String, String)] {
+        &self.renamed
+    }
+
+    /// The earlier and the present key of the set of monitors, when the same monitors are
+    /// connected under another name.
+    pub(in crate::wiring) fn renamed_set(&self) -> Option<(&TopologyKey, &TopologyKey)> {
+        Some((self.renamed_set.as_ref()?, &self.set.as_ref()?.1))
+    }
+
+    /// What names the monitor on `output` on every system and port, as far as that is known:
+    /// equal monitors have the same name here.
+    pub(in crate::wiring) fn monitor_identity(&self, output: OutputId) -> Option<String> {
+        let known = self.monitors.get(&output)?;
+        Some(
+            known
+                .identity
+                .as_ref()
+                .map_or_else(|| known.key.clone(), EdidIdentity::key),
+        )
+    }
+
+    /// Compares the monitors of `now` with the last ones on the same outputs.
+    fn follow_monitors(&mut self, now: BTreeMap<OutputId, KnownMonitor>) {
+        self.changes.clear();
+        self.renamed.clear();
+        let set: BTreeSet<OutputId> = now.keys().copied().collect();
+        let key = TopologyKey::from_outputs(now.values().map(|it| OutputKey::new(&it.key)));
+        for (output, mut monitor) in now {
+            if let Some(before) = self.monitors.remove(&output) {
+                let change = before.change(&monitor);
+                self.changes.extend(change.map(|change| (output, change)));
+                if change != Some(MonitorChange::Other) {
+                    monitor.identity = monitor.identity.or(before.identity);
+                    if before.key != monitor.key {
+                        self.renamed.push((before.key, monitor.key.clone()));
+                    }
+                }
+            }
+            self.monitors.insert(output, monitor);
+        }
+        self.renamed_set = None;
+        if set.is_empty() {
+            return;
+        }
+        let before = self.set.replace((set.clone(), key.clone()));
+        if let Some((outputs, before)) = before
+            && outputs == set
+            && before != key
+            && !self.changes.values().any(|it| *it == MonitorChange::Other)
+        {
+            self.renamed_set = Some(before);
+        }
     }
 
     pub(in crate::wiring) fn workspace_names(&self) -> &[String] {
@@ -112,6 +219,7 @@ impl ObservationTranslator {
         let mut output_names = BTreeMap::new();
         let mut output_connectors = BTreeMap::new();
         let mut output_keys = BTreeMap::new();
+        let mut monitors = BTreeMap::new();
         let mut outputs = Vec::with_capacity(connected.len());
 
         for output in &connected {
@@ -135,6 +243,15 @@ impl ObservationTranslator {
                         with_handle: None,
                     });
             let key = OutputKey::new(storage_key.key.clone());
+            monitors.insert(
+                core_id,
+                KnownMonitor {
+                    key: storage_key.key.clone(),
+                    handle: backend.output_handle(output).handle,
+                    identity: output.identity.clone(),
+                    has_edid: output.identity.is_some(),
+                },
+            );
             output_keys.insert(core_id, storage_key);
 
             let (normalized, failure) = match &geometry {
@@ -197,6 +314,7 @@ impl ObservationTranslator {
         self.output_names = output_names;
         self.output_connectors = output_connectors;
         self.output_keys = output_keys;
+        self.follow_monitors(monitors);
         self.workspace_names = snapshot.workspace_names.clone();
         self.topology = topology;
 

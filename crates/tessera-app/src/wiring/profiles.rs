@@ -60,8 +60,12 @@ impl App {
             .output_keys()
             .iter()
             .map(|(output, storage)| ConnectedOutput {
-                key: storage.key.clone(),
-                connector: connectors.get(output).cloned(),
+                names: storage
+                    .names
+                    .iter()
+                    .chain(connectors.get(output))
+                    .cloned()
+                    .collect(),
             })
             .collect();
         let focused_app = self

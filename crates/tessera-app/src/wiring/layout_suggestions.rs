@@ -76,6 +76,24 @@ impl LayoutSuggestions {
         }
     }
 
+    /// Adds the dismissals that the configuration has under the present keys.
+    pub(in crate::wiring) fn learn_dismissed(&mut self, stored: BTreeSet<(String, OutputClass)>) {
+        self.dismissed.extend(stored);
+    }
+
+    /// Keeps what the session knows about an output that has the key `now` in place of `before`.
+    pub(in crate::wiring) fn rename(&mut self, before: &str, now: &str) {
+        if let Some(class) = self.classes.remove(before) {
+            self.classes.insert(now.to_owned(), class);
+        }
+        if let Some(suggestion) = self.pending.remove(before) {
+            self.pending.insert(now.to_owned(), suggestion);
+        }
+        if self.explicit.remove(before) {
+            self.explicit.insert(now.to_owned());
+        }
+    }
+
     /// Updates the suggestions from the connected outputs.
     ///
     /// A suggestion is considered when an output is seen for the first time
@@ -396,12 +414,11 @@ impl App {
     /// inside any workspace's entry.
     fn remembers_layout(&self, key: &tessera_backend::OutputStorageKey) -> bool {
         let config = &self.store.config;
-        let names = &key.names;
-        let outputs = config.output_layouts();
-        names.iter().any(|name| outputs.contains_key(name))
+        config.output_layouts().contains_key(&key.key)
             || config.workspace_layouts().keys().any(|workspace| {
-                let entries = config.workspace_output_layout_entries(*workspace);
-                names.iter().any(|name| entries.contains_key(name))
+                config
+                    .workspace_output_layout_entries(*workspace)
+                    .contains_key(&key.key)
             })
     }
 
