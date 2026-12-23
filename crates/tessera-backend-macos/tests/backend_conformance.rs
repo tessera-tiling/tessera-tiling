@@ -20,7 +20,7 @@ use tessera_backend_macos::mock::{MockAxClient, ax_window};
 use tessera_backend_macos::{AxNotification, MacOsAxFactory, MacOsAxSession};
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
-    Check, ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
+    ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
 };
@@ -171,6 +171,7 @@ fn display(uuid: &str, x: i32, rotation: Rotation) -> AxDisplaySnapshot {
         scale: Ok(RationalScale::ONE),
         builtin: false,
         rotation: Ok(rotation),
+        edid_numbers: tessera_backend::Redacted::default(),
         uuid: Some(uuid.to_owned()),
     }
 }
@@ -192,11 +193,7 @@ impl ConformanceHarness for MacOsHarness {
     }
 
     fn waivers(&self) -> Vec<Waiver> {
-        vec![Waiver {
-            check: Check::MonitorKeys,
-            since: "2026-12-23",
-            reason: "the adapter does not read the three EDID numbers of CoreGraphics",
-        }]
+        Vec::new()
     }
 
     fn inject(&self, fault: Fault) -> Injection {
@@ -277,7 +274,10 @@ impl ConformanceHarness for MacOsHarness {
             .step_by(1920)
             .zip(DISPLAYS)
             .zip(connected)
-            .map(|((x, uuid), _)| display(uuid, x, Rotation::Normal))
+            .map(|((x, uuid), monitor)| AxDisplaySnapshot {
+                edid_numbers: tessera_backend::Redacted(monitor.numbers),
+                ..display(uuid, x, Rotation::Normal)
+            })
             .collect();
         listed_monitors(session_over(displays))
     }

@@ -86,6 +86,7 @@ pub(crate) fn display(
         scale: Ok(tessera_core::geometry::RationalScale::ONE),
         builtin,
         rotation: Ok(tessera_core::geometry::Rotation::Normal),
+        edid_numbers: tessera_backend::Redacted::default(),
         uuid: uuid.map(str::to_owned),
     }
 }

@@ -39,6 +39,7 @@ fn display(key: &str, x: i32, width: u32, height: u32) -> AxDisplaySnapshot {
         scale: Ok(RationalScale::ONE),
         builtin: false,
         rotation: Ok(Rotation::Normal),
+        edid_numbers: tessera_backend::Redacted::default(),
         uuid: Some(key.to_owned()),
     }
 }

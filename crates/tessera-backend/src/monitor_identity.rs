@@ -9,6 +9,17 @@ use std::num::NonZeroU32;
 
 use crate::facets::{OutputInfo, OutputStorageKey};
 
+/// What a system gives about the EDID of a monitor. It can hold a serial number, so a log line
+/// shows only that there is a value.
+#[derive(Clone, Copy, Default, Eq, PartialEq)]
+pub struct Redacted<T>(pub T);
+
+impl<T> std::fmt::Debug for Redacted<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("[redacted]")
+    }
+}
+
 /// What the EDID says about a monitor. The numbers are equal on every system, so the key has no
 /// text of the system in it.
 #[derive(Clone, Eq, PartialEq)]
