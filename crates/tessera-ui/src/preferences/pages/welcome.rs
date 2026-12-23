@@ -60,13 +60,17 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
         command::TOGGLE_FLOAT,
         command::TOGGLE_TILING,
     ]
-    .map(|cmd| {
+    .into_iter()
+    .filter_map(|cmd| {
         let label = crate::preferences::commands::command_label(cmd, &l);
         let chord = key(model, cmd);
+        if chord.is_empty() {
+            return None;
+        }
         let text = TextRef::verbatim(format!("{label}   {chord}"));
         let mut row = TreeNode::new(keys.child(cmd), Kind::Info).with_text(text.clone());
         row.accessible_name = Some(text);
-        row
+        Some(row)
     });
     let all = key(model, command::SHOW_SHORTCUTS);
     let mut body = TreeNode::new(root.clone(), Kind::SecondarySurface)
@@ -128,6 +132,17 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
 pub enum Action {
     Change(crate::preferences::PreferencesChange),
     Permissions,
+}
+
+/// The primary action may be unavailable while reconnecting or awaiting login.
+pub fn initial_focus(footer: &TreeNode) -> &NodeId {
+    &footer
+        .children
+        .iter()
+        .rev()
+        .find(|button| button.enabled)
+        .expect("Not now is always available")
+        .id
 }
 
 pub fn main_button() -> NodeId {

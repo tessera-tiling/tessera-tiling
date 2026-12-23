@@ -2,7 +2,7 @@
 use super::PrefsController;
 use crate::peers::AppKitFactory;
 use objc2::{MainThreadMarker, Message, rc::Retained};
-use objc2_app_kit::{NSScreen, NSWindow};
+use objc2_app_kit::{NSButton, NSScreen, NSWindow};
 use std::{rc::Rc, sync::Arc};
 use tessera_ui::preferences::{
     PreferencesChange as Change, WelcomePress, pages::state::Escape, welcome,
@@ -113,7 +113,11 @@ impl PrefsController {
         }
         if open && let Some(shown) = slot.as_ref() {
             shown.window.makeKeyAndOrderFront(None);
-            if let Some(main) = shown.body.factory().view_of(&welcome::main_button()) {
+            let footer = tree.root().children.last().expect("welcome footer");
+            if let Some(main) = shown.body.factory().view_of(welcome::initial_focus(footer)) {
+                if let Some(button) = main.downcast_ref::<NSButton>() {
+                    button.setKeyEquivalent(&objc2_foundation::NSString::from_str("\r"));
+                }
                 shown.window.makeFirstResponder(Some(&main));
             }
         }
