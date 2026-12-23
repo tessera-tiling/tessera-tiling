@@ -498,27 +498,23 @@ mod native {
         window.close();
     }
 
-    /// A refused edit shows the failure band with the bar its node declares at its start.
-    fn the_failure_band_draws_the_declared_bar() {
+    /// A refused edit shows the failure band without a side bar.
+    fn the_failure_band_has_no_side_bar() {
         let refuse = Rc::new(Cell::new(true));
         let adapter = session(Rc::clone(&refuse));
         let window = present(&adapter, SectionId::Application);
         flip(&window);
         let content = window.contentView().expect("the window has content");
-        let width = f64::from(AppKitTable.metric(Measure::BannerBar));
         let bar = find(&content, &|view| {
             view.layer()
                 // SAFETY: the sublayers of a view's own layer, read on the main thread.
                 .and_then(|layer| unsafe { layer.sublayers() })
                 .is_some_and(|subs| {
-                    subs.iter().any(|sub| {
-                        sub.name().is_some_and(|n| n.to_string() == "bar")
-                            && (sub.frame().size.width - width).abs() < 0.5
-                            && sub.frame().origin.x == 0.0
-                    })
+                    subs.iter()
+                        .any(|sub| sub.name().is_some_and(|n| n.to_string() == "bar"))
                 })
         });
-        assert!(bar.is_some(), "the band draws no {width} pt bar");
+        assert!(bar.is_none(), "unexpected side bar");
         let retry = button(
             &content,
             &Localizer::with_locale("en").text("ui-feedback-retry"),
@@ -708,8 +704,8 @@ mod native {
                 the_failure_toast_stays_inside_a_narrow_window,
             ),
             (
-                "the_failure_band_draws_the_declared_bar",
-                the_failure_band_draws_the_declared_bar,
+                "the_failure_band_has_no_side_bar",
+                the_failure_band_has_no_side_bar,
             ),
             (
                 "a_failure_note_is_red_and_the_lines_under_a_band_title_are_muted",
