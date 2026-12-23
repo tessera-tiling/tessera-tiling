@@ -1681,8 +1681,8 @@ fn global_monitor_sizes_stay_beneath_the_profile_layout() {
     );
 }
 
-#[test]
-fn docking_keeps_memory_and_gap_local_with_sync_enabled() {
+#[rstest]
+fn docking_keeps_memory_and_gap_local_with_sync_enabled(#[values(false, true)] refuse_save: bool) {
     use tessera_config::sync_state::{SyncSettings, SyncState};
     use tessera_core::sync::snapshot::SHARED_FILE;
 
@@ -1731,6 +1731,24 @@ fn docking_keeps_memory_and_gap_local_with_sync_enabled() {
     let before = published();
     assert_eq!(before[0].0, Some(RawValue::Bool(true)));
     assert_eq!(fx.session.config().window_margin_size, 8);
+    if refuse_save {
+        // A directory refuses atomic replacement even when the test can bypass permissions.
+        let snapshot = state.base_dir().join("snapshot.json");
+        std::fs::remove_file(&snapshot).unwrap();
+        std::fs::create_dir(snapshot).unwrap();
+        let clock = fx.manual_clock();
+        monitor_set(&mut fx, &clock, 1, true);
+        assert_eq!(
+            fx.session.state().policy.layout_memory,
+            LayoutMemory::Global
+        );
+        assert_eq!(
+            fx.session.state().effective(None).options.main_pane_ratio,
+            0.7
+        );
+        assert_eq!(fx.session.config().window_margin_size, 12);
+        return;
+    }
     let clock = fx.manual_clock();
     monitor_set(&mut fx, &clock, 1, true);
     clock.advance(std::time::Duration::from_secs(65));
