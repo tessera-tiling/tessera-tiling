@@ -15,6 +15,25 @@ fn first_start_keeps_both_frames_until_answered() {
         let windows = ["welcome-a", "welcome-b"]
             .map(|title| x11_session::map_titled_window(&display, title).unwrap());
         first_start::check(dir.path(), scenario, || {
+            if scenario == "login" {
+                use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+                let atom = conn
+                    .intern_atom(true, b"_NET_FRAME_EXTENTS")
+                    .unwrap()
+                    .reply()
+                    .unwrap()
+                    .atom;
+                for window in &windows {
+                    let reply = conn
+                        .get_property(false, window.id(), atom, AtomEnum::CARDINAL, 0, 4)
+                        .unwrap()
+                        .reply()
+                        .unwrap();
+                    let edges: Vec<_> = reply.value32().unwrap().collect();
+                    assert_eq!(edges.len(), 4);
+                    assert!(edges[2] > edges[3], "missing Xfce title bar: {edges:?}");
+                }
+            }
             windows
                 .each_ref()
                 .map(|window| x11_session::read_visible_frame(&conn, root, window.id()).unwrap())

@@ -64,7 +64,7 @@ public class FirstStartFrame {
 }
 '@
 try {
-    foreach ($case in 'later','arrange','command','override') {
+    foreach ($case in 'close','later','arrange','command','override') {
         $env:XDG_CONFIG_HOME = Join-Path $Dir $case
         New-Item -ItemType Directory -Path $env:XDG_CONFIG_HOME | Out-Null
         $marker = Join-Path $env:XDG_CONFIG_HOME 'tessera\welcome-pending'
@@ -104,20 +104,27 @@ try {
                 if (!($names -match "^$row\s+\S")) { throw "Missing shortcut $row" }
             }
         }
-        Set-LoginBox ($case -eq 'arrange')
+        $wantLogin = $case -eq 'arrange'
+        if ($case -eq 'close') {
+            Set-LoginBox (!$loginBefore)
+            $wantLogin = [bool]$loginBefore
+            (Welcome).GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+        } else {
+            Set-LoginBox $wantLogin
+        }
         if ($case -eq 'command') {
             $command = Start-Process $App -ArgumentList 'do','enable-tiling' -PassThru -Wait
             if ($command.ExitCode -ne 0) { throw 'Enable failed' }
-        } else {
+        } elseif ($case -ne 'close') {
             $label = if ($case -eq 'later') { 'Not now' } else { 'Arrange my windows' }
             (Control $label).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
         }
         Wait-Until { !(Test-Path $marker) -and !(Welcome) }
-        $expected = if ($case -eq 'later') { 'false' } else { 'true' }
+        $expected = if ($case -in 'later','close') { 'false' } else { 'true' }
         if ((Get-Content $settings -Raw) -notmatch "tiling-enabled: $expected") { throw 'Decision missing' }
-        if ([bool](LoginValue) -ne ($case -eq 'arrange')) { throw 'Wrong login state' }
-        if ($case -eq 'later') {
-            if (!(Frames-Still)) { throw 'Not now moved windows' }
+        if ([bool](LoginValue) -ne $wantLogin) { throw 'Wrong login state' }
+        if ($expected -eq 'false') {
+            if (!(Frames-Still)) { throw 'Declining moved windows' }
             Stop-TestController
             $daemon = Start-Process $App -PassThru
             Start-Sleep -Seconds 5

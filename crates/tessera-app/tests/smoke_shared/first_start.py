@@ -64,6 +64,11 @@ def check():
         return enabled
     if not all(name in controls for name in ("Open Tessera when I log in", "Not now", "Arrange my windows")):
         return False
+    if step == "close":
+        if not welcome[0].get_state_set().contains(Atspi.StateType.ACTIVE):
+            return False
+        assert Atspi.generate_keyboard_event(0xff1b, "", Atspi.KeySynthType.SYM)
+        return True
     if step == "show":
         for label in ("Cycle layout forward", "Focus next window", "Swap with main window",
                       "Float or organize the window", "Enable or disable window organization"):

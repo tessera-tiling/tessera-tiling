@@ -86,7 +86,8 @@ impl Drop for LoginGuard {
     }
 }
 
-pub(super) const SCENARIOS: [&str; 5] = ["later", "arrange", "command", "override", "login"];
+pub(super) const SCENARIOS: [&str; 6] =
+    ["close", "later", "arrange", "command", "override", "login"];
 
 pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) {
     let initial = LoginGuard(login());
@@ -145,6 +146,10 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
         }
         assert_eq!(login(), was_on);
         match scenario {
+            "close" => {
+                controller.ui(if was_on { "off" } else { "on" });
+                controller.ui("close");
+            }
             "later" => {
                 drop(controller);
                 assert!(marker.exists());
@@ -181,13 +186,16 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
         }
         until(|| !marker.exists());
         controller.ui("absent");
-        let enabled = scenario != "later";
+        let enabled = matches!(scenario, "command" | "arrange");
         assert!(
             std::fs::read_to_string(&config)
                 .unwrap()
                 .contains(&format!("tiling-enabled: {enabled}"))
         );
-        assert_eq!(login(), scenario == "arrange");
+        assert_eq!(
+            login(),
+            scenario == "arrange" || (scenario == "close" && was_on)
+        );
         if enabled {
             until(|| frames().iter().zip(before).all(|(now, then)| *now != then));
             let [a, b] = frames();
