@@ -90,6 +90,10 @@ pub fn press(fx: &mut Fixture, id: &str) -> Vec<String> {
 /// desktop then reports the window that took the focus, as a real one does.
 pub fn event(fx: &mut Fixture, event: BackendEvent) -> Vec<String> {
     fx.shared.events.lock().unwrap().push(event);
+    settle_action(fx)
+}
+
+pub fn settle_action(fx: &mut Fixture) -> Vec<String> {
     let mut shown = Vec::new();
     for _ in 0..3 {
         let handled = fx.session.handle(Input::Tick);
@@ -201,7 +205,11 @@ pub fn effect(fx: &Fixture) -> String {
     format!(
         "{:?}",
         (
-            model.tiling_enabled,
+            (
+                &fx.session.state().policy,
+                model.tiling_enabled,
+                model.mouse.focus_follows_mouse
+            ),
             model.selected_layout,
             model.arrangement,
             model.scope,
@@ -219,4 +227,28 @@ pub fn effect(fx: &Fixture) -> String {
                 .collect::<Vec<_>>()
         )
     )
+}
+
+/// Each verified exception names its fixing change. Check both directions so
+/// the exception expires as soon as the change lands.
+#[derive(Default)]
+pub struct Faults(std::collections::BTreeSet<String>);
+impl Faults {
+    pub fn record(&mut self, route: &str, id: &str) {
+        self.0.insert(format!("{route} {id}"));
+    }
+    pub fn check(self, routes: &[&str], platform: tessera_ui::Platform, enabled: bool) {
+        const KNOWN: &[(&str, tessera_ui::Platform, bool, &str)] = &[];
+        let expected: std::collections::BTreeSet<_> = KNOWN
+            .iter()
+            .filter(|(fix, p, on, entry)| {
+                assert!(fix.starts_with("fix-"));
+                *p == platform
+                    && *on == enabled
+                    && routes.contains(&entry.split_whitespace().next().unwrap())
+            })
+            .map(|(_, _, _, entry)| entry.to_string())
+            .collect();
+        assert_eq!(self.0, expected, "{platform:?} tiling={enabled} {KNOWN:?}");
+    }
 }

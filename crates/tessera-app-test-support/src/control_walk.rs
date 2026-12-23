@@ -532,6 +532,8 @@ pub fn undo_preserves_unread_edit(desk: Desk) {
 pub fn saved_action(desk: Desk, id: &str, control: ControlId) {
     let section = if control == ControlId::Tiling {
         SectionId::Application
+    } else if control == ControlId::FocusFollowsMouse {
+        SectionId::Mouse
     } else {
         SectionId::Layouts
     };
@@ -541,6 +543,7 @@ pub fn saved_action(desk: Desk, id: &str, control: ControlId) {
         let m = b.model();
         match control {
             ControlId::Tiling => m.tiling_enabled.to_string(),
+            ControlId::FocusFollowsMouse => m.mouse.focus_follows_mouse.to_string(),
             ControlId::NewWindowsToMain => m.general.new_windows_to_main.to_string(),
             ControlId::MaxCount => m.general.window_max_count.to_string(),
             _ => panic!("{id}: unhandled setting"),

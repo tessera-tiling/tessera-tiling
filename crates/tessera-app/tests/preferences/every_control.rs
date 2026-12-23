@@ -146,6 +146,7 @@ fn every_action_saved_setting(
 ) {
     for (id, control) in [
         ("toggle-tiling", ControlId::Tiling),
+        ("toggle-focus-follows-mouse", ControlId::FocusFollowsMouse),
         ("toggle-new-windows-to-main", ControlId::NewWindowsToMain),
         ("increase-window-max-count", ControlId::MaxCount),
     ] {

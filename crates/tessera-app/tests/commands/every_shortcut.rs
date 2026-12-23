@@ -218,19 +218,16 @@ fn every_action_by_key(
     #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
     #[values(true, false)] enabled: bool,
 ) {
-    let mut silent = Vec::new();
+    let mut faults = routes::Faults::default();
     for id in tessera_core::actions::action_ids() {
         let mut fx = routes::on(platform, &id, enabled);
         let before = routes::effect(&fx);
         let feedback = press(&mut fx, &id);
         if routes::effect(&fx) == before && fx.shared.take().is_empty() && feedback.is_empty() {
-            silent.push(id);
+            faults.record("key", &id);
         }
     }
-    assert!(
-        silent.is_empty(),
-        "key {platform:?} tiling={enabled}: {silent:?}"
-    );
+    faults.check(&["key"], platform, enabled);
 }
 
 #[rstest]
@@ -239,12 +236,11 @@ fn every_action_from_menu_and_command(
     #[values(true, false)] enabled: bool,
 ) {
     use tessera_app::wiring::Reply;
+    let mut faults = routes::Faults::default();
     let drive = |id: &str, input: Input| {
         let mut fx = routes::on(platform, id, enabled);
         let result = fx.session.handle(input).result;
-        for _ in 0..3 {
-            fx.tick();
-        }
+        routes::settle_action(&mut fx);
         (routes::effect(&fx), result)
     };
     let by_key = |id: &str| {
@@ -254,7 +250,9 @@ fn every_action_from_menu_and_command(
     };
     for id in tessera_core::actions::action_ids() {
         let (actual, answer) = drive(&id, Input::Action(routes::cli(&id)));
-        assert_eq!(actual, by_key(&id), "do {id} tiling={enabled}: {answer:?}");
+        if actual != by_key(&id) || (answer.is_err() && !has_no_target(&id)) {
+            faults.record("do", &id);
+        }
     }
     for id in tessera_core::actions::RUNTIME_ACTION_IDS {
         let (_, answer) = drive(id, Input::Action(routes::cli(id)));
@@ -265,11 +263,9 @@ fn every_action_from_menu_and_command(
         let (actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
         let reply = reply.unwrap_or_else(|e| panic!("tray {entry:?}: {e}"));
         if let Some(id) = key {
-            assert_eq!(
-                actual,
-                by_key(id),
-                "tray {entry:?} vs {id} tiling={enabled}"
-            );
+            if actual != by_key(id) {
+                faults.record("tray", id);
+            }
         } else {
             let correct = match (&entry, &reply) {
                 (TrayAction::OpenPreferences, Reply::OpenPage(_))
@@ -283,4 +279,5 @@ fn every_action_from_menu_and_command(
             assert!(correct, "tray {entry:?}: {reply:?}");
         }
     }
+    faults.check(&["do", "tray"], platform, enabled);
 }

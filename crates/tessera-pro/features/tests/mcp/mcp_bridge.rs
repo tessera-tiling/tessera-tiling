@@ -167,6 +167,7 @@ fn every_action_through_the_tool(
     #[values(true, false)] enabled: bool,
 ) {
     use tessera_app_test_support::control_walk::actions;
+    let mut faults = actions::Faults::default();
     for spec in registry() {
         let name = spec.name;
         let (args, key) = action_sample(name, enabled);
@@ -184,16 +185,16 @@ fn every_action_through_the_tool(
             &fx.session,
             start + CONFIRM_DEADLINE + Duration::from_secs(1),
         );
+        actions::settle_action(&mut fx);
         let reply = answer.try_recv().unwrap_or_else(|e| panic!("{name}: {e}"));
         assert!(!matches!(reply, Response::Unavailable), "{name}");
         if let Some(id) = key {
             let mut reference = actions::on(platform, id, enabled);
             actions::press(&mut reference, id);
-            assert_eq!(
-                actions::effect(&fx),
-                actions::effect(&reference),
-                "{name} vs {id}, tiling={enabled}: {reply:?}"
-            );
+            if actions::effect(&fx) != actions::effect(&reference) {
+                faults.record("tool", name);
+            }
         }
     }
+    faults.check(&["tool"], platform, enabled);
 }
