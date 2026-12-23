@@ -1908,3 +1908,5 @@ fn docking_keeps_memory_and_gap_local_with_sync_enabled(#[values(false, true)] r
         assert_eq!(published()[0].0, Some(RawValue::Bool(per_workspace)));
     }
 }
+
+mod profile_picks;
