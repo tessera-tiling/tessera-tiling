@@ -175,20 +175,23 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
     };
     assert_eq!(result, Ok(()), "log {}", logged());
     assert_eq!(model.main_pane_count, target);
-    let wanted = format!("main-pane-count: {target}");
-    let deadline = Instant::now() + WATCHDOG;
-    loop {
-        let saved = std::fs::read_to_string(config.join("tessera.yml")).expect("the config");
-        if saved.contains(&wanted) {
-            break;
+    let wait_for_save = |target| {
+        let wanted = format!("main-pane-count: {target}");
+        let deadline = Instant::now() + WATCHDOG;
+        loop {
+            let saved = std::fs::read_to_string(&file).expect("the config");
+            if saved.contains(&wanted) {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the change never reached the configuration file: {saved}; log {}",
+                logged()
+            );
+            std::thread::yield_now();
         }
-        assert!(
-            Instant::now() < deadline,
-            "the change never reached the configuration file: {saved}; log {}",
-            logged()
-        );
-        std::thread::yield_now();
-    }
+    };
+    wait_for_save(target);
 
     // The other window hears it.
     // (Earlier pushes of the unchanged model may arrive first: the session also pushes when it
@@ -202,11 +205,27 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
         }
     }
 
+    // Queue another push before shutdown, without consuming it.
+    let last = if target == 2 { 3 } else { 2 };
+    window.send(&ClientMessage::Apply(PreferencesChange::SetMainPaneCount(
+        last,
+    )));
+    wait_for_save(last);
+    assert!(
+        !listener
+            .reader
+            .fill_buf()
+            .expect("a pending push")
+            .is_empty()
+    );
+
     // The session ends with the controller.
     let _ = daemon.0.kill();
     let _ = daemon.0.wait();
+    let pending = listener.line();
+    eprintln!("last read: {pending:?}");
     assert!(
-        listener.line().is_none(),
+        pending.is_none(),
         "the connection closes when the controller exits"
     );
 }
