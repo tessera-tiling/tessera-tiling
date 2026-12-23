@@ -187,7 +187,7 @@ pub(crate) struct ControlPort {
     receiver: Option<Receiver<ControlJob>>,
     stop: Arc<AtomicBool>,
     /// Whether the main loop has not taken its first turn yet.
-    starting: Arc<AtomicBool>,
+    pub(crate) starting: Arc<AtomicBool>,
     /// Set by an `open_preferences` request: a second start asked this instance to show Preferences.
     preferences: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -226,7 +226,7 @@ impl ControlPort {
         Self::open(runtime_dir, waker, false)
     }
 
-    fn open(runtime_dir: &Path, waker: LoopWaker, starting: bool) -> Self {
+    pub(crate) fn open(runtime_dir: &Path, waker: LoopWaker, starting: bool) -> Self {
         let starting = Arc::new(AtomicBool::new(starting));
         let (sender, receiver) = sync_channel(QUEUE_CAPACITY);
         let stop = Arc::new(AtomicBool::new(false));
