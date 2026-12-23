@@ -504,7 +504,10 @@ fn the_harmless_shortcut_is_the_one_that_shows_the_layout() {
     assert_eq!(chord.key, "i");
 
     let mut bindings = config.bindings().expect("bindings");
-    bindings.commands.remove("display-current-layout");
+    bindings.commands.insert(
+        "display-current-layout".to_owned(),
+        tessera_settings::shortcuts::CommandBinding::Disabled,
+    );
     config.set_bindings(&bindings).expect("bindings");
     assert!(App::harmless_shortcut(&config).is_none());
 }
