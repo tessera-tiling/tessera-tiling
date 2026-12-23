@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The state machine of the AI agents page: the model the page draws, the screen state the
 //! model does not carry (the open folds, the connect format, the integration change that runs)
 //! and the tree built from both. A row edit asks the session through the core edit rules; a

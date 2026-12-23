@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Preferences sections of Pro, contributed to the core window.
 
 use std::sync::Arc;
@@ -15,6 +16,18 @@ pub mod agents;
 pub mod agents_pane;
 pub mod agents_state;
 pub mod pages;
+
+/// The pages of [`SECTIONS`].
+#[must_use]
+pub fn pages() -> Vec<Arc<dyn SectionContribution>> {
+    vec![
+        Arc::new(pro_state::ProSection),
+        Arc::new(sync_state::SyncSection),
+        Arc::new(agents_state::AgentsSection),
+        Arc::new(window_sessions_state::WindowSessionsSection),
+        Arc::new(profiles_state::ProfilesSection),
+    ]
+}
 pub mod pro;
 pub mod pro_state;
 pub mod profiles;
@@ -77,18 +90,6 @@ pub const ICONS: IconBundle = IconBundle {
         },
     ],
 };
-
-/// The pages of [`SECTIONS`].
-#[must_use]
-pub fn pages() -> Vec<Arc<dyn SectionContribution>> {
-    vec![
-        Arc::new(pro_state::ProSection),
-        Arc::new(sync_state::SyncSection),
-        Arc::new(agents_state::AgentsSection),
-        Arc::new(window_sessions_state::WindowSessionsSection),
-        Arc::new(profiles_state::ProfilesSection),
-    ]
-}
 
 /// A [`group_card`] whose rows are a list on a card, not a form.
 fn list_card(id: NodeId, title: Option<TextRef>, rows: Vec<TreeNode>) -> TreeNode {

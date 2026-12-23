@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 

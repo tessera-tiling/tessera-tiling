@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Sync page of the Preferences window: the folder the shared settings go through, this
 //! machine's label, the status of the last export and import, the machines seen and the keys
 //! that changed on two machines at once.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The seat: activation, renewal and release against a fake issuer, and the
 //! lease that lets a verified key grant Pro.
 

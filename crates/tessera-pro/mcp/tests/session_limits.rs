@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use crate::common;
 // A same-user peer must not hold a connection slot without asking for
 // anything, and must not drain the budget other connections need.

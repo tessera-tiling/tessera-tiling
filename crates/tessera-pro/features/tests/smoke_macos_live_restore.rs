@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! macOS, live: a restore launches the application a saved session names and places its window.
 //! `harness = false`: AppKit display reads answer only on the process main thread, so the
 //! scenario shared with the libtest suite runs from this `main`.

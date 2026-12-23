@@ -1,7 +1,7 @@
 ---
 name: tessera-layout-authoring
 description: Write, install and debug a custom JavaScript layout for Tessera's sandboxed QuickJS layout worker, and see its effect through the Tessera MCP read tools.
-license: LicenseRef-Tessera-EULA
+license: Elastic-2.0
 ---
 
 # Tessera layout authoring

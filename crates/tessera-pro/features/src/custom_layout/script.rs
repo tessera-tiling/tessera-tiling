@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Custom-layout scripts: the files the user ships and the one owning an output.
 
 use std::io::Read;

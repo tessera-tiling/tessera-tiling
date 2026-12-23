@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The launchers a window-session restore starts missing applications with.
 
 #[cfg(target_os = "linux")]

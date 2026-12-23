@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The WinUI 3 preferences preview with the Pro pages; a no-op off Windows.
 
 #[cfg(windows)]

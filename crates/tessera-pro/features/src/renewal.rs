@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The daemon side of the seat: it runs every request to the issuer in the background, one at
 //! a time. It renews the lease a week after it was issued, retries a failed renewal with a
 //! growing pause, re-reads the licence when the lease ends, and moves the trusted-time floor

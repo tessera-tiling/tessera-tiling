@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 // Tessera example layout: "Two Columns".
 //
 // Contract: `layout()` custom-layout contract (upstream tag v0.24.3)

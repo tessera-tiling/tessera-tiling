@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Every Pro catalog exposes the Fluent messages and variables of the English one.
 
 use std::collections::{BTreeMap, BTreeSet};

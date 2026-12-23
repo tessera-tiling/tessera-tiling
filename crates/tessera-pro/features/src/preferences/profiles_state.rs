@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The state machine of the Profiles page: what each input asks the session for. The page keeps
 //! no draft; the profile in force is the session's, read again after every answer.
 
