@@ -246,4 +246,69 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn without_increase_contrast_every_scene_value_matches_the_original() {
+        use tessera_ui::panel::Cell;
+
+        let mut panel = panel();
+        for held in [Default::default(), panel.bands[0].chord] {
+            panel.held = held;
+            assert_eq!(
+                panel_scene(&panel, &IncreaseContrast(false)),
+                panel.scene(&[])
+            );
+        }
+
+        // Freeze a small scene from 4a7379c8 independently of today's palette and layout.
+        panel.toggle.clear();
+        panel.bands.clear();
+        let label = |x, y, width, text: &str| Cell {
+            x,
+            y,
+            width,
+            height: 28,
+            radius: 0,
+            fill: None,
+            line: None,
+            ink: [250, 250, 252],
+            size: 13,
+            text: text.into(),
+            name: text.into(),
+            edit: false,
+        };
+        let original = Scene {
+            width: 1120,
+            height: 108,
+            cells: vec![
+                Cell {
+                    height: 108,
+                    radius: 22,
+                    fill: Some([28, 28, 31]),
+                    ..label(0, 0, 1120, "")
+                },
+                Cell {
+                    size: 20,
+                    ..label(24, 16, 340, &panel.title)
+                },
+                Cell {
+                    radius: 8,
+                    fill: Some([66, 66, 72]),
+                    name: String::new(),
+                    ..label(24, 62, 43, "Esc")
+                },
+                Cell {
+                    ink: [193, 193, 200],
+                    ..label(72, 62, 280, &panel.close)
+                },
+                Cell {
+                    radius: 8,
+                    fill: Some([64, 64, 70]),
+                    edit: true,
+                    ..label(850, 62, 246, &panel.change)
+                },
+            ],
+        };
+        assert_eq!(panel_scene(&panel, &IncreaseContrast(false)), original);
+    }
 }
