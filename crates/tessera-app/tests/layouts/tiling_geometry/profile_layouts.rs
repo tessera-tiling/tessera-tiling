@@ -74,6 +74,7 @@ impl Evening {
     fn agent(&mut self, ops: &mut PendingOps, request: AgentRequest) -> Response {
         let (reply, mut answer) = tokio::sync::oneshot::channel();
         let job = ControlJob {
+            number: None,
             request: Request::Agent(request),
             deadline: CONFIRM_DEADLINE,
             reply,
