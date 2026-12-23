@@ -169,6 +169,7 @@ ui-window-sessions-name-help = Kleinbuchstaben, Ziffern und Bindestriche.
 ui-window-sessions-launch-missing-help = Startet beim Wiederherstellen installierte Anwendungen, die nicht laufen.
 ui-window-sessions-saved-heading = Gespeicherte Sitzungen
 ui-window-sessions-empty = Keine gespeicherten Sitzungen
+ui-window-sessions-misnamed = Nicht aufgeführte Dateien: { $files }. Der Name einer Sitzung darf nur Kleinbuchstaben von a bis z, Ziffern und Bindestriche enthalten und höchstens 64 Zeichen lang sein.
 ui-window-sessions-delete-confirm = Die Sitzung „{ $name }“ wird gelöscht. Anwendungen und Fenster bleiben unverändert.
 ui-window-sessions-entries = { $count ->
     [one] { $count } Fenster

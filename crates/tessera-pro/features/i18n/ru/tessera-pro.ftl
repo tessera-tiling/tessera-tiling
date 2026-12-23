@@ -171,6 +171,7 @@ ui-window-sessions-name-help = Строчные буквы, цифры и деф
 ui-window-sessions-launch-missing-help = При восстановлении запускает установленные приложения, которые не открыты.
 ui-window-sessions-saved-heading = Сохранённые сеансы
 ui-window-sessions-empty = Нет сохранённых сеансов
+ui-window-sessions-misnamed = Файлы не показаны в списке: { $files }. Имя сеанса может содержать только строчные буквы от a до z, цифры и дефисы, не более 64 символов.
 ui-window-sessions-delete-confirm = Сеанс «{ $name }» будет удалён. Приложения и окна не изменятся.
 ui-window-sessions-entries = { $count ->
     [one] { $count } окно

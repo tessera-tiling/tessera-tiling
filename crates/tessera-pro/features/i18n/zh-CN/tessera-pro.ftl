@@ -166,6 +166,7 @@ ui-window-sessions-name-help = 小写字母、数字和连字符。
 ui-window-sessions-launch-missing-help = 恢复时，启动已安装但未运行的应用。
 ui-window-sessions-saved-heading = 已保存的会话
 ui-window-sessions-empty = 没有已保存的会话
+ui-window-sessions-misnamed = 未列出的文件：{ $files }。会话名称只能包含小写字母 a 到 z、数字和连字符，最多 64 个字符。
 ui-window-sessions-delete-confirm = 将删除会话“{ $name }”。应用和窗口不会改变。
 ui-window-sessions-entries = { $count } 个窗口
 ui-window-sessions-saved-at = { $entries } · 保存于 { $date }

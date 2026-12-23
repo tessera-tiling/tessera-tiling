@@ -169,6 +169,7 @@ ui-window-sessions-name-help = Lowercase letters, digits and hyphens.
 ui-window-sessions-launch-missing-help = When restoring, opens installed applications that are not running.
 ui-window-sessions-saved-heading = Saved sessions
 ui-window-sessions-empty = No saved sessions
+ui-window-sessions-misnamed = Files not listed: { $files }. A session name can have only the lowercase letters a to z, digits and hyphens, and at most 64 characters.
 ui-window-sessions-delete-confirm = The session “{ $name }” will be deleted. Applications and windows do not change.
 ui-window-sessions-entries = { $count ->
     [one] { $count } window

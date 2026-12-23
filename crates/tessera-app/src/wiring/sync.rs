@@ -296,12 +296,17 @@ impl SyncLink {
         write_atomic(&self.state.base_dir().join(BASE_FILE), &bytes)
     }
 
+    /// The conflicts, one for each key: a copy of a conflict file under another name is none.
     fn conflicts(&self) -> Vec<ConflictRecord> {
         let Ok(entries) = std::fs::read_dir(self.state.conflicts_dir()) else {
             return Vec::new();
         };
         let mut records: Vec<ConflictRecord> = entries
-            .filter_map(|entry| read_json(&entry.ok()?.path()))
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                read_json(&path)
+                    .filter(|record: &ConflictRecord| self.conflict_file(&record.key) == path)
+            })
             .collect();
         records.sort_by(|a, b| a.key.cmp(&b.key));
         records

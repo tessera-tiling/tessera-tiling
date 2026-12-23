@@ -122,6 +122,8 @@ pub trait PageHost {
 pub struct WindowSessionFacts {
     /// The sessions that read, in the order the folder lists them.
     pub saved: Vec<SavedSession>,
+    /// The files of the folder that no session can be called, so `saved` leaves them out.
+    pub misnamed_files: Vec<String>,
     /// Whether a restore runs.
     pub restoring: bool,
     /// The last restore that ended: its session and, per saved entry, the application and

@@ -166,6 +166,7 @@ ui-window-sessions-name-help = 소문자, 숫자, 하이픈.
 ui-window-sessions-launch-missing-help = 복원할 때 설치되어 있지만 실행 중이 아닌 앱을 실행합니다.
 ui-window-sessions-saved-heading = 저장한 세션
 ui-window-sessions-empty = 저장한 세션 없음
+ui-window-sessions-misnamed = 목록에 없는 파일: { $files }. 세션 이름에는 소문자 a~z, 숫자, 하이픈만 사용할 수 있으며 최대 64자입니다.
 ui-window-sessions-delete-confirm = 세션 “{ $name }”을(를) 삭제합니다. 앱과 창은 바뀌지 않습니다.
 ui-window-sessions-entries = 창 { $count }개
 ui-window-sessions-saved-at = { $entries } · { $date }에 저장됨
