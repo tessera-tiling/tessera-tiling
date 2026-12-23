@@ -21,7 +21,7 @@ use tessera_backend::{
 };
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
-    ConformanceHarness, Injection, OpenedSession, OutputTransition, Population, ReservedEdge,
+    ConformanceHarness, Injection, OpenedSession, OutputTransition, Population, ReservedEdge, Role,
     Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts, run,
 };
 use tessera_backend_test_support::contract::monitors::NativeMonitor;
@@ -75,6 +75,13 @@ const SIZE_LIMITS: WindowSizeLimits = WindowSizeLimits {
 };
 /// The frame of the model's only output.
 const OUTPUT_FRAME: (i32, i32, u32, u32) = (0, 0, 1920, 1080);
+
+fn minimized_window() -> WindowId {
+    populated()
+        .1
+        .window(Role::Minimized)
+        .expect("minimized fixture window")
+}
 
 /// The synthetic session `driver` exposes, with what the model holds natively right now.
 fn reference_fixture(driver: &ContractDriver) -> ContractFixture {
@@ -244,6 +251,7 @@ enum Fault {
     /// Answers `Applied` with the exact frame, but the window never moves.
     GeometryAppliedNotObserved,
     FocusNoOp,
+    FocusLeavesMinimized,
     /// Answers `Applied` for a vanished window and does nothing.
     FocusAcceptsGoneWindow,
     FocusWarpRaisesUnsupported,
@@ -327,6 +335,7 @@ struct ContractDriver {
     /// The managed window's maximized and minimized states, which its requests change.
     maximized: Cell<bool>,
     iconic: Cell<bool>,
+    restored: Cell<bool>,
     /// The stacking state the platform shows, which the requests change.
     above: Cell<bool>,
     background: Cell<Option<[u8; 3]>>,
@@ -359,6 +368,7 @@ impl ContractDriver {
             sticky: Cell::new(false),
             maximized: Cell::new(false),
             iconic: Cell::new(false),
+            restored: Cell::new(false),
             above: Cell::new(false),
             background: Cell::new(None),
             focused: Cell::new(None),
@@ -487,7 +497,15 @@ impl SessionDriver for ContractDriver {
             windows.push(managed);
         }
         // The population of the conformance kit, around the managed window.
-        let populated = populated().0;
+        let mut populated = populated().0;
+        if self.restored.get() {
+            let target = minimized_window();
+            for info in &mut populated.windows {
+                if info.window == target {
+                    info.state.iconic = Observed::Known(false);
+                }
+            }
+        }
         windows.extend(
             populated
                 .windows
@@ -770,6 +788,11 @@ impl WindowFocusRequest for ContractDriver {
             observed: FocusOutcome::Executed { window },
             at: Instant::now(),
         });
+        if window == minimized_window() {
+            self.focused.set(Some(window));
+            self.restored.set(self.fault != Fault::FocusLeavesMinimized);
+            return executed;
+        }
         if window != WINDOW {
             // The lie: the vanished window is "focused" and nothing happens.
             return if self.fault == Fault::FocusAcceptsGoneWindow {
@@ -1234,6 +1257,7 @@ const FAULT_CASES: &[(Fault, &str)] = &[
         Fault::Answers(BackendOperation::WindowFocusRead, Answer::Unsupported),
         "focus.read-failed",
     ),
+    (Fault::FocusLeavesMinimized, "focus.minimized-not-restored"),
     (Fault::FocusNoOp, "focus.focus-not-observed"),
     (
         Fault::Answers(BackendOperation::WindowFocusRequest, Answer::Denied),
