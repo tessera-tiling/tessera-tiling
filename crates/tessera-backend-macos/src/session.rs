@@ -400,21 +400,6 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
             .map(|d| d.output_id)
     }
 
-    /// The display UUID; the key older builds wrote was `Display <CGDirectDisplayID>`.
-    fn output_storage_key(&self, output: OutputId) -> Option<tessera_backend::OutputStorageKey> {
-        let display = self
-            .cached_or_query_displays()
-            .ok()?
-            .into_iter()
-            .find(|d| d.output_id == output)?;
-        let key = display.uuid?;
-        Some(tessera_backend::OutputStorageKey {
-            names: vec![key.clone(), format!("Display {}", output.raw())],
-            key,
-            with_handle: None,
-        })
-    }
-
     /// The display UUID, or the localized name of a display without one. Earlier builds also
     /// wrote `Display <CGDirectDisplayID>`, a number that can mean another display after a
     /// restart, and the localized name, which equal displays share.

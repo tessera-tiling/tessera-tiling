@@ -180,32 +180,6 @@ fn no_builtin_display_means_no_builtin_output() {
     assert_eq!(MacOsAxSession::new(client).builtin_output(), None);
 }
 
-#[test]
-fn the_storage_key_is_the_display_uuid_and_the_old_display_id_key_is_a_legacy_alias() {
-    use tessera_backend::registry::SessionDriver;
-    let internal = display(
-        "internal",
-        Rect::new(0, 0, 1512, 982).unwrap(),
-        true,
-        Some("37D8832A-2D66-02CA-B9F7-8F30A301B230"),
-    );
-    let id = internal.output_id;
-    let no_uuid = display("odd", Rect::new(0, 0, 100, 100).unwrap(), false, None);
-    let odd = no_uuid.output_id;
-    let client = Arc::new(MockAxClient::default());
-    client.set_displays(vec![internal, no_uuid]);
-    let session = MacOsAxSession::new(client);
-    let key = session.output_storage_key(id).expect("a key");
-    // A display UUID fixture, not a secret.
-    assert_eq!(key.key, "37D8832A-2D66-02CA-B9F7-8F30A301B230"); // gitleaks:allow
-    assert_eq!(
-        key.names,
-        [key.key.clone(), format!("Display {}", id.raw())]
-    );
-    // Without a UUID the output keeps its name as the key rather than a made-up identity.
-    assert_eq!(session.output_storage_key(odd), None);
-}
-
 /// The keys that earlier builds wrote are still read, after the UUID.
 #[test]
 fn the_handle_is_the_display_uuid_with_the_older_keys_beside_it() {

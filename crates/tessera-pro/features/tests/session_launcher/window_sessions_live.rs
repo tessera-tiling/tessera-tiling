@@ -121,11 +121,15 @@ pub fn restore_launches_the_saved_application_and_places_its_window() {
         .expect("the session integrations");
     let registry = tessera_app::platform::backend_registry().expect("a backend for this session");
     let probe = registry.select(None).expect("the session backend opens");
-    // A saved session names an output by its storage key, as a save writes it (macOS: the display UUID).
-    let first = probe.snapshot().expect("the session reads").outputs[0].clone();
-    let output = probe
-        .output_storage_key(first.output)
-        .map_or(first.name, |storage| storage.key);
+    // A saved session names an output by its storage key, as a save writes it .
+    let outputs = probe.snapshot().expect("the session reads").outputs;
+    let handles: Vec<_> = outputs
+        .iter()
+        .map(|output| (output, probe.output_handle(output)))
+        .collect();
+    let output = tessera_backend::output_storage_keys(&handles)
+        .swap_remove(0)
+        .key;
     let field = probe.primary_identity_field();
     drop(probe);
     let Some((launcher, value)) = launcher_and_app_value(dir.path()) else {

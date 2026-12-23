@@ -21,10 +21,10 @@ use crate::error::{BackendError, unsupported};
 use crate::events::BackendEvent;
 use crate::facets::{
     ApplicationName, DecorationFacet, GeometryRequest, GeometrySubmit, GlobalHotkeyRegister,
-    GlobalHotkeyUnregister, OutputEnumeration, OutputGeometry, OutputId, OutputStorageKey,
-    PickerFacet, PointerPosition, Snapshot, WindowAbove, WindowBackground, WindowFocusRead,
-    WindowFocusRequest, WindowFullscreen, WindowMaximize, WindowMinimize, WindowSizeLimitsRead,
-    WindowSticky, WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
+    GlobalHotkeyUnregister, OutputEnumeration, OutputGeometry, OutputId, PickerFacet,
+    PointerPosition, Snapshot, WindowAbove, WindowBackground, WindowFocusRead, WindowFocusRequest,
+    WindowFullscreen, WindowMaximize, WindowMinimize, WindowSizeLimitsRead, WindowSticky,
+    WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
 };
 use crate::inspection::InspectionFacet;
 use crate::registry::{BackendSlug, Probe};
@@ -330,11 +330,6 @@ impl BackendSession {
     /// depends on the distinction.
     pub fn builtin_output(&self) -> Option<OutputId> {
         self.driver.builtin_output()
-    }
-
-    /// See [`SessionDriver::output_storage_key`].
-    pub fn output_storage_key(&self, output: OutputId) -> Option<OutputStorageKey> {
-        self.driver.output_storage_key(output)
     }
 
     /// See [`SessionDriver::output_handle`]; an output of an adapter that gives none has the one

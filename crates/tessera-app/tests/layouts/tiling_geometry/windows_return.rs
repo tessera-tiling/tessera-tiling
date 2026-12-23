@@ -600,7 +600,14 @@ fn a_long_session_returns_windows_when_the_system_does_not_say_which_are_closed(
     returns_after(300, unknown());
 }
 
-/// Two monitors that share a storage key must not stop tiling.
+fn handle(handle: &str, older_keys: &[&str]) -> tessera_backend::OutputHandle {
+    tessera_backend::OutputHandle {
+        handle: handle.into(),
+        older_keys: older_keys.iter().map(|key| (*key).into()).collect(),
+    }
+}
+
+/// Two monitors with the same handle must not stop tiling.
 fn second_monitor(config: &str, keys: [&str; 2]) {
     let mut one = snapshot();
     one.outputs.pop();
@@ -608,10 +615,10 @@ fn second_monitor(config: &str, keys: [&str; 2]) {
     let mut f = fixture_with(config, Some(one));
     for (out, key) in [SCREEN_A, SCREEN_B].into_iter().zip(keys) {
         f.shared
-            .storage_keys
+            .handles
             .lock()
             .unwrap()
-            .insert(out, key.into());
+            .insert(out, handle(key, &[]));
     }
     *f.shared.apply_frames.lock().unwrap() = true;
     f.session = reopen(&f.config, &f.shared);

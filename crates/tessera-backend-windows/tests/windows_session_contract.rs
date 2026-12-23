@@ -2358,11 +2358,6 @@ fn an_output_is_named_by_its_display_and_stored_by_its_device() {
 
     assert_eq!(output.name, "DELL U2720Q");
     assert_eq!(output.output, OutputId::from_stable_key(r"\\.\DISPLAY1"));
-    let key = session
-        .output_storage_key(output.output)
-        .expect("a stored output keeps its device name");
-    assert_eq!(key.key, r"\\.\DISPLAY1");
-    assert_eq!(key.names, [key.key.clone()]);
     let handle = session.output_handle(output.output).expect("a handle");
     assert_eq!(handle.handle, r"\\.\DISPLAY1");
     assert!(handle.older_keys.is_empty());
@@ -2377,7 +2372,9 @@ fn an_output_without_a_display_name_is_named_by_its_device_alone() {
 
     assert_eq!(output.name, "DISPLAY2");
     assert_eq!(
-        session.output_storage_key(output.output).map(|key| key.key),
+        session
+            .output_handle(output.output)
+            .map(|handle| handle.handle),
         Some(r"\\.\DISPLAY2".to_owned())
     );
 }

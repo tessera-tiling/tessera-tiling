@@ -79,13 +79,8 @@ impl SessionDriver for Driver {
         *self.0.builtin_output.lock().unwrap()
     }
 
-    fn output_storage_key(&self, output: OutputId) -> Option<tessera_backend::OutputStorageKey> {
-        let key = self.0.storage_keys.lock().unwrap().get(&output).cloned()?;
-        Some(tessera_backend::OutputStorageKey {
-            names: vec![key.clone()],
-            key,
-            with_handle: None,
-        })
+    fn output_handle(&self, output: OutputId) -> Option<tessera_backend::OutputHandle> {
+        self.0.handles.lock().unwrap().get(&output).cloned()
     }
 
     fn restore_workspace_ids(

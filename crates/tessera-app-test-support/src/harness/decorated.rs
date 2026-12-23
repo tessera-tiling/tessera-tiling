@@ -255,10 +255,6 @@ impl SessionDriver for Decorated {
         self.inner.builtin_output()
     }
 
-    fn output_storage_key(&self, output: OutputId) -> Option<tessera_backend::OutputStorageKey> {
-        self.inner.output_storage_key(output)
-    }
-
     fn output_handle(&self, output: OutputId) -> Option<tessera_backend::OutputHandle> {
         self.inner.output_handle(output)
     }
@@ -363,7 +359,7 @@ impl SessionDriver for Decorated {
 /// * `snapshot`, `window_metadata`, `session_operations`: that one method;
 /// * `tick`: the wrapped driver's own `tick()` and `tick_fresh()`; leave it out when the wrapper
 ///   overrides `snapshot`, so the trait default reads through that override;
-/// * `observation`: `events`, `builtin_output`, `output_storage_key`, `output_handle`,
+/// * `observation`: `events`, `builtin_output`, `output_handle`,
 ///   `screen_space`, `held_windows`, `native_drag_tiling`, `wake_fd` and `next_deadline`.
 ///
 /// `wrapped` stays with the caller: a decorator may refuse to hand out the
@@ -413,13 +409,6 @@ macro_rules! forward_session {
 
         fn builtin_output(&self) -> Option<tessera_backend::OutputId> {
             self.$inner.builtin_output()
-        }
-
-        fn output_storage_key(
-            &self,
-            output: tessera_backend::OutputId,
-        ) -> Option<tessera_backend::OutputStorageKey> {
-            self.$inner.output_storage_key(output)
         }
 
         fn output_handle(

@@ -39,6 +39,20 @@ impl App {
         }
     }
 
+    /// The key of the connected monitor that has `name`, now or in an earlier build. The first one
+    /// on the screen has a name that equal monitors share.
+    pub(super) fn monitor_key(&self, name: &str) -> Option<&str> {
+        let keys = self.translator.output_keys();
+        let outputs = self.state.outputs.iter();
+        let keys: Vec<_> = outputs.filter_map(|output| keys.get(&output.id)).collect();
+        let own = keys.iter().find(|key| key.key == name);
+        own.or_else(|| {
+            keys.iter()
+                .find(|key| key.names.iter().any(|own| own == name))
+        })
+        .map(|key| key.key.as_str())
+    }
+
     /// Forgets the layouts of each output whose monitor or EDID changed, and adds it to `late`,
     /// so its entries are read from the configuration before one is written under its new key.
     pub(super) fn forget_changed_monitors(&mut self, late: &mut BTreeSet<OutputId>) {

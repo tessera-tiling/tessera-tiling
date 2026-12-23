@@ -454,9 +454,12 @@ impl App {
             .collect()
     }
 
-    /// Applies the output's pending suggestion through the per-output layout
-    /// pick. Returns whether there was one to apply.
-    pub fn accept_layout_suggestion(&mut self, key: &str) -> Result<bool, AppError> {
+    /// Applies the pending suggestion of the output that has `name` through the per-output
+    /// layout pick. Returns whether there was one to apply.
+    pub fn accept_layout_suggestion(&mut self, name: &str) -> Result<bool, AppError> {
+        let Some(key) = self.monitor_key(name).map(str::to_owned) else {
+            return Ok(false);
+        };
         let Some(id) = self
             .translator
             .output_keys()
@@ -468,7 +471,7 @@ impl App {
         let Some(label) = self.translator.output_names().get(&id).cloned() else {
             return Ok(false);
         };
-        let Some(suggestion) = self.layout_suggestions.accept(key) else {
+        let Some(suggestion) = self.layout_suggestions.accept(&key) else {
             return Ok(false);
         };
         let workspace = self.state.workspace.raw();
@@ -476,11 +479,14 @@ impl App {
         Ok(true)
     }
 
-    /// Dismisses the output's pending suggestion for its class and stores
+    /// Dismisses the pending suggestion of the output that has `name` for its class and stores
     /// the dismissal. Returns whether there was one.
-    pub fn dismiss_layout_suggestion(&mut self, key: &str) -> Result<bool, AppError> {
+    pub fn dismiss_layout_suggestion(&mut self, name: &str) -> Result<bool, AppError> {
+        let Some(key) = self.monitor_key(name).map(str::to_owned) else {
+            return Ok(false);
+        };
         self.layout_suggestions.dismiss_stored(
-            key,
+            &key,
             &mut SessionContext {
                 clock: &*self.clock,
                 store: &mut self.store,

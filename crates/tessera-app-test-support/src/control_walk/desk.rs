@@ -77,10 +77,14 @@ impl Desk {
                 .push(window(id, output, rect(x, 100, 600, 600)));
         }
         *shared.inventory.lock().unwrap() = Some(desktop);
-        *shared.storage_keys.lock().unwrap() = [
+        *shared.handles.lock().unwrap() = [
             (SCREEN_A, "11111111-AAAA-4AAA-8AAA-111111111111".to_owned()),
             (SCREEN_B, "22222222-BBBB-4BBB-8BBB-222222222222".to_owned()),
         ]
+        .map(|(output, handle)| {
+            let older_keys = Vec::new();
+            (output, tessera_backend::OutputHandle { handle, older_keys })
+        })
         .into();
         Running {
             desk: self,

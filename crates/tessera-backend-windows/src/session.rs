@@ -184,21 +184,6 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
         Some(self)
     }
 
-    /// The device name (`\\.\DISPLAY1`): the output's name now shows the display's own
-    /// name, and saved choices stay keyed by the device.
-    fn output_storage_key(
-        &self,
-        output: tessera_backend::facets::OutputId,
-    ) -> Option<tessera_backend::OutputStorageKey> {
-        let layout = self.desktop_layout().ok()?;
-        let placed = layout.placed().iter().find(|p| p.output == output)?;
-        Some(tessera_backend::OutputStorageKey {
-            key: placed.monitor.name.clone(),
-            names: vec![placed.monitor.name.clone()],
-            with_handle: None,
-        })
-    }
-
     /// The device name (`\\.\DISPLAY1`), which every earlier build wrote as the key.
     fn output_handle(
         &self,

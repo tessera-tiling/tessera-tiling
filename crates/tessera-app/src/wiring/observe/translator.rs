@@ -222,7 +222,13 @@ impl ObservationTranslator {
         let mut monitors = BTreeMap::new();
         let mut outputs = Vec::with_capacity(connected.len());
 
-        for output in &connected {
+        let handles: Vec<_> = connected
+            .iter()
+            .map(|output| (*output, backend.output_handle(output)))
+            .collect();
+        let storage_keys = tessera_backend::output_storage_keys(&handles);
+
+        for ((output, handle), storage_key) in handles.into_iter().zip(storage_keys) {
             let core_id = output_ids[&output.output];
             let localized_name = tessera_ui::preferences::monitor_display_name(
                 localizer,
@@ -234,20 +240,12 @@ impl ObservationTranslator {
                 output_connectors.insert(core_id, connector.clone());
             }
 
-            let storage_key =
-                backend
-                    .output_storage_key(output.output)
-                    .unwrap_or(OutputStorageKey {
-                        key: output.name.clone(),
-                        names: vec![output.name.clone()],
-                        with_handle: None,
-                    });
             let key = OutputKey::new(storage_key.key.clone());
             monitors.insert(
                 core_id,
                 KnownMonitor {
                     key: storage_key.key.clone(),
-                    handle: backend.output_handle(output).handle,
+                    handle: handle.handle,
                     identity: output.identity.clone(),
                     has_edid: output.identity.is_some(),
                 },
