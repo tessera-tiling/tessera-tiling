@@ -283,17 +283,19 @@ fn the_autostart_control_is_unavailable_only_inside_the_flatpak_sandbox() {
     }
 }
 
-/// The Agents page is hidden on Windows only, whatever host runs the test.
 #[test]
-fn the_agents_rows_are_unavailable_on_windows_only() {
+fn no_desktop_disables_the_agents_rows() {
     use tessera_ui::Platform;
     let (_dir, session) = session_with_config("");
     let en = tessera_i18n::Localizer::with_locale("en");
     let agents = ["application.mcp-enabled", "application.mcp-mode"];
     let on = |platform| unavailable_controls(&session.backend, &en, false, platform);
-    let windows = on(Some(Platform::Windows));
-    assert!(agents.iter().all(|&id| windows.contains_key(id)));
-    for platform in [None, Some(Platform::Linux), Some(Platform::MacOs)] {
+    for platform in [
+        None,
+        Some(Platform::Windows),
+        Some(Platform::Linux),
+        Some(Platform::MacOs),
+    ] {
         let rows = on(platform);
         assert!(
             agents.iter().all(|&id| !rows.contains_key(id)),
