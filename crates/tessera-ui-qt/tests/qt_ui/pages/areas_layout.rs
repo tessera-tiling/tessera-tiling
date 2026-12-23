@@ -611,7 +611,9 @@ crate::support::qt_tests! {
             ("areas-card-caption-0", "areas-card-layout-0"),
         ] {
             let space = under(above, below);
-            assert!((space - gap).abs() <= 1.0, "{space} px between {above} and {below}, not {gap}");
+            let places = ["preview", "head", "caption", "layout"]
+                .map(|part| (part, root.item_rect(&format!("areas-card-{part}-0"))));
+            assert!((space - gap).abs() <= 1.0, "{space} px between {above} and {below}, not {gap}: {places:?}");
         }
         assert_eq!(root.number("areas-card-layout-0", "height"), 32.0);
         assert_eq!(
