@@ -388,6 +388,7 @@ fn profiles_order_after_create_move_delete_and_reload() {
 }
 
 mod comments_and_repairs {
+    use super::save_config;
     use serde_json::json;
     use tessera_config::ProfileEdit;
 
@@ -512,10 +513,52 @@ profiles:
             assert!(saved.text().contains("name: cafe"), "{}", saved.text());
         }
     }
+    /// Moves the first entry to the end, because a repaired one takes the last rank.
     #[test]
-    fn fix_repairs_an_entry_with_an_unknown_field() {
-        let (mut c, _) = crate::support::TempConfig::with("profiles:\n  - name: a\n    future: 1\n    when: { network: { ssid: x } }\n    set: { window-margin-size: 1 }\n").load();
-        let r = c.set_profiles(&ProfileEdit::Save { index: Some(0), fields: json!({"name":"a","when":{"network":{"ssid":"y"}},"set":{"window-margin-size":7}}) });
-        assert!(r.is_ok(), "{r:?}");
+    fn a_repaired_entry_keeps_its_unknown_fields_as_comments() {
+        let text = "\
+profiles:
+  # OFFICE
+  - name: office # tail
+    future: [1, two]
+    when:
+      network: { ssid: x, bssid: aa }
+    set:
+      window-margn-size: 4 # typing error
+      window-margin-size: 1
+  # TRAIN
+  - name: train
+    when: { network: { ssid: z } }
+    set: { window-margin-size: 2 }
+";
+        let edit = ProfileEdit::Save {
+            index: Some(0),
+            fields: json!({"when":{"network":{"ssid":"y"}},"set":{"window-margin-size":7}}),
+        };
+        let saved = super::super::saved_by_a_session(text, |c| {
+            c.set_profiles(&edit).unwrap();
+        });
+        let text = saved.text();
+        let above = "  # OFFICE\n  # future: [1,\"two\"]\n  # when.network.bssid: \"aa\"\n  \
+                     # set.window-margn-size: 4\n  - name: office # tail\n";
+        assert!(text.contains(above), "{text}");
+        let (read, _) = crate::support::TempConfig::with(&text).load();
+        let (profiles, errors) = read.profiles();
+        assert_eq!((profiles.len(), errors.len()), (2, 0), "{text}");
+    }
+    /// A list on one line has no place for the comment.
+    #[test]
+    fn a_save_that_would_lose_an_unknown_field_is_refused() {
+        let text = "profiles: [{ name: a, future: 1, set: { window-margin-size: 1 } }]\n";
+        let file = crate::support::TempConfig::with(text);
+        let (mut config, _) = file.load();
+        config
+            .set_profiles(&ProfileEdit::Save {
+                index: Some(0),
+                fields: json!({"set":{"window-margin-size":7}}),
+            })
+            .unwrap();
+        assert!(save_config(&file.path, &config).is_err());
+        assert_eq!(std::fs::read_to_string(&file.path).unwrap(), text);
     }
 }

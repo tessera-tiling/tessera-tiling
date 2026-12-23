@@ -60,28 +60,44 @@ fn patch(target: &mut Value, fields: &Value, path: &str) -> Result<(), ProfileEr
     Ok(())
 }
 
-/// Removes the fields that no profile has. An entry with one of them is never in force, and the
-/// page cannot show it, so the save of a repaired entry must not keep it.
-fn drop_unknown(entry: &mut Value) {
+/// Takes the fields that no profile has out of `entry`, each with the path to it. An entry with one
+/// of them is never in force, and the page cannot show it, so a saved entry must not hold it: the
+/// store writes it as a comment.
+pub(crate) fn take_unknown(entry: &mut Value) -> Vec<(String, Value)> {
+    const MAPS: [(&[&str], &[&str]); 6] = [
+        (&[], &["name", "priority", "when", "set"]),
+        (&["when"], &["outputs", "time", "focused-app", "network"]),
+        (
+            &["when", "outputs"],
+            &[
+                "connected-all",
+                "connected-any",
+                "count-at-least",
+                "count-at-most",
+            ],
+        ),
+        (&["when", "time"], &["days", "from", "to"]),
+        (&["when", "focused-app"], &["field", "pattern"]),
+        (&["when", "network"], &["ssid", "interface"]),
+    ];
+    let mut taken = Vec::new();
     let mut keep = |path: &[&str], known: &dyn Fn(&str) -> bool| {
         let map = path.iter().try_fold(&mut *entry, |v, key| v.get_mut(*key));
         if let Some(map) = map.and_then(Value::as_object_mut) {
-            map.retain(|key, _| known(key));
+            map.retain(|key, value| {
+                let keeps = known(key);
+                if !keeps {
+                    taken.push(([path, &[key.as_str()]].concat().join("."), value.take()));
+                }
+                keeps
+            });
         }
     };
-    keep(&[], &|key| {
-        matches!(key, "name" | "priority" | "when" | "set")
-    });
-    keep(&["when"], &|key| {
-        matches!(key, "outputs" | "time" | "focused-app" | "network")
-    });
-    keep(&["when", "outputs"], &|key| {
-        matches!(
-            key,
-            "connected-all" | "connected-any" | "count-at-least" | "count-at-most"
-        )
-    });
+    for (path, known) in MAPS {
+        keep(path, &|key| known.contains(&key));
+    }
     keep(&["set"], &|key| OverlayKey::parse(key).is_ok());
+    taken
 }
 
 impl AppConfig {
@@ -157,7 +173,7 @@ impl AppConfig {
                 }
                 let entry = entries.get_mut(i).ok_or_else(invalid)?;
                 patch(entry, fields, "")?;
-                drop_unknown(entry);
+                take_unknown(entry);
                 if !order.contains(&i) {
                     entry["priority"] = 0.into();
                     if index.is_none() {

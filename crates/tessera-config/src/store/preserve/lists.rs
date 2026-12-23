@@ -31,6 +31,58 @@ pub(super) fn align(existing: &str, held: &Entries, wanted: &Entries) -> (String
     (text, held)
 }
 
+/// The fields that no profile has and that `wanted` leaves out, each as a comment line with the
+/// position of its profile. A person wrote them, perhaps with a typing error, so none may vanish.
+pub(super) fn dropped_fields(held: &Entries, wanted: &Entries) -> Vec<(usize, String)> {
+    let (Some(RawValue::Sequence(held)), Some(RawValue::Sequence(wanted))) = (
+        held.get(crate::PROFILES_KEY),
+        wanted.get(crate::PROFILES_KEY),
+    ) else {
+        return Vec::new();
+    };
+    if held.len() != wanted.len() {
+        return Vec::new();
+    }
+    let unknown = |entry: &RawValue| {
+        serde_json::to_value(entry)
+            .map(|mut entry| crate::profiles::take_unknown(&mut entry))
+            .unwrap_or_default()
+    };
+    let mut dropped = Vec::new();
+    for (at, (have, want)) in held.iter().zip(wanted).enumerate() {
+        if have != want {
+            let kept = unknown(want);
+            let gone = unknown(have)
+                .into_iter()
+                .filter(|field| !kept.contains(field));
+            dropped.extend(gone.map(|(path, value)| (at, format!("# {path}: {value}"))));
+        }
+    }
+    dropped
+}
+
+/// `text` with each of `notes` right above its profile. `None` when a profile does not have whole
+/// lines of its own.
+pub(super) fn with_notes(text: String, notes: &[(usize, String)]) -> Option<String> {
+    if notes.is_empty() {
+        return Some(text);
+    }
+    let root = YamlFile::from_str(&text).ok()?.document()?.as_mapping()?;
+    let list = root
+        .get_sequence(crate::PROFILES_KEY)
+        .filter(|list| !list.is_flow_style())?;
+    let entries = lines_of(&list, &text)?;
+    let break_ = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out = text.clone();
+    for (at, note) in notes.iter().rev() {
+        let dash = entries.get(*at)?.dash;
+        let line = &text[dash..];
+        let indent = &line[..line.find('-')?];
+        out.insert_str(dash, &format!("{indent}{note}{break_}"));
+    }
+    Some(out)
+}
+
 /// `text` with the lines of the list `key` as `source` has them.
 pub(super) fn with_list_of(text: &str, source: &str, key: &str) -> Option<String> {
     let lines = |text: &str| {
@@ -128,11 +180,16 @@ fn pair(held: &[RawValue], wanted: &[RawValue]) -> Vec<Option<usize>> {
         })
         .collect();
     // Before the likeness: a new profile can share its priority with the old place of another one.
+    // Two rules can have one name, for windows with different titles.
     for (at, want) in wanted.iter().enumerate() {
         if order[at].is_none()
             && let Some(called) = name(want)
-            && let Some(from) =
-                (0..held.len()).find(|from| free[*from] && name(&held[*from]) == Some(called))
+            && let Some(from) = (0..held.len())
+                .filter(|from| free[*from] && name(&held[*from]) == Some(called))
+                .max_by_key(|from| {
+                    let like = likeness(&held[*from], want);
+                    (like, *from == at, std::cmp::Reverse(*from))
+                })
         {
             free[from] = false;
             order[at] = Some(from);
