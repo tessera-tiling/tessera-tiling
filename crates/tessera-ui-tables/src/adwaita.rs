@@ -288,9 +288,11 @@ impl Libadwaita {
         let toast = &drawn.toast;
         let scheme = |scope: &str, values: &SchemeValues| {
             format!(
-                "{scope} toast {{ color: {}; background-color: {}; }}\n",
+                "{scope} toast {{ color: {}; background-color: {}; }}\n\
+                 {scope} toast.tessera-failure {{ background-color: {}; }}\n",
                 GnomeHig::spec_theme_css(values.toast.text),
                 GnomeHig::spec_theme_css(values.toast_fill(Level::Info)),
+                GnomeHig::spec_theme_css(values.toast_fill(Level::Failure)),
             )
         };
         // The title of an `AdwToast` is a `label.heading`: the ink of the headings must not win here.
@@ -298,6 +300,7 @@ impl Libadwaita {
             "window.tessera-adw toast {{ border-radius: {}px; padding: {}px {}px {}px {}px; \
              margin: 0 0 {}px; min-height: 0; box-shadow: 0 {}px {}px rgba({}, {}, {}, {}); }}\n\
              window.tessera-adw toast label, window.tessera-adw toast label.heading {{ color: inherit; margin: 0; font-size: {}%; min-height: {}em; }}\n\
+             window.tessera-adw toast.tessera-failure button:not(.circular) {{ color: inherit; background: none; }}\n\
              window.tessera-adw toast button.circular {{ min-width: 0; min-height: 0; margin: 0; \
              padding: 0; opacity: 0; -gtk-icon-size: 0; }}\n\
              {}{}",

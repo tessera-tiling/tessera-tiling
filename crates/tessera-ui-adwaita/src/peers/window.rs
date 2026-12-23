@@ -260,7 +260,8 @@ impl AdwFactory {
         let notice = Rc::new(RefCell::new(Notice {
             anchor,
             title: node.text.clone().unwrap_or_default(),
-            urgent: node.level == Level::Failure,
+            failure: node.level == Level::Failure,
+            watch: None,
             action: None,
             live: true,
             pending: false,

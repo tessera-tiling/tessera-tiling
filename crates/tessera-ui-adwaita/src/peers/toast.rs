@@ -12,7 +12,8 @@ pub(super) struct Notice {
     /// What the toast hangs from; the overlay is the window's, found from here.
     pub(super) anchor: glib::WeakRef<gtk4::Widget>,
     pub(super) title: String,
-    pub(super) urgent: bool,
+    pub(super) failure: bool,
+    pub(super) watch: Option<ToastWatch>,
     /// The caption of the button, and what pressing it reports.
     pub(super) action: Option<ToastButton>,
     /// The node is in the tree: a toast of a node that left is never shown.
@@ -28,6 +29,49 @@ pub(super) struct Notice {
 }
 
 pub(super) type Shared = Rc<RefCell<Notice>>;
+
+/// The overlay creates a fresh widget when a queued toast resumes. Match the
+/// native handle, since even identical titles can have different levels.
+pub(super) struct ToastWatch(gtk4::gio::ListModel, Option<glib::SignalHandlerId>);
+
+impl Drop for ToastWatch {
+    fn drop(&mut self) {
+        if let Some(handler) = self.1.take() {
+            self.0.disconnect(handler);
+        }
+    }
+}
+
+fn style_toast(notice: &Notice, children: &gtk4::gio::ListModel) {
+    let Some(toast) = &notice.toast else { return };
+    let widgets = (0..children.n_items())
+        .filter_map(|index| children.item(index).and_downcast::<gtk4::Widget>());
+    for widget in widgets {
+        if widget.type_().name() == "AdwToastWidget"
+            && widget.has_property("toast")
+            && widget.property::<Option<glib::Object>>("toast").as_ref() == Some(toast)
+        {
+            if notice.failure {
+                widget.add_css_class("tessera-failure");
+            } else {
+                widget.remove_css_class("tessera-failure");
+            }
+        }
+    }
+}
+
+fn watch_toasts(overlay: &gtk4::Widget, notice: &Shared) -> ToastWatch {
+    let children = overlay.observe_children();
+    let weak = Rc::downgrade(notice);
+    let handler = children.connect_items_changed(move |model, _, _, added| {
+        if added > 0
+            && let Some(notice) = weak.upgrade()
+        {
+            style_toast(&notice.borrow(), model);
+        }
+    });
+    ToastWatch(children, Some(handler))
+}
 
 /// Asks for the toast once the main loop is idle: the text and the button of one toast come
 /// from two nodes the tree makes one after the other, and the toast shows them together.
@@ -92,10 +136,10 @@ pub(super) fn present(notice: &Shared, adw: &Adw) {
     };
     // A toast the notice showed before is replaced, not queued behind.
     dismiss(notice, adw);
-    let (title, urgent, action) = {
+    let (title, failure, action) = {
         let mut now = notice.borrow_mut();
         now.pending = false;
-        (now.title.clone(), now.urgent, now.action.clone())
+        (now.title.clone(), now.failure, now.action.clone())
     };
     let peer = action.as_ref().and_then(|(_, _, peer)| peer.clone());
     let action = action.map(|(label, send, _)| {
@@ -107,9 +151,13 @@ pub(super) fn present(notice: &Shared, adw: &Adw) {
         action
             .as_ref()
             .map(|(label, press)| (label.as_str(), Rc::clone(press))),
-        urgent || action.is_some(),
+        failure || action.is_some(),
     );
-    notice.borrow_mut().toast = Some(toast.clone());
+    {
+        let mut now = notice.borrow_mut();
+        now.toast = Some(toast.clone());
+        now.watch = Some(watch_toasts(&overlay, notice));
+    }
     leave_escape_to_window(&overlay);
     adw.add_toast(&overlay, &toast);
     if let (Some(peer), Some((label, _))) = (peer, action) {
@@ -190,7 +238,13 @@ impl Peer for OverlayToast {
             let mut now = self.notice.borrow_mut();
             let changed = now.title != title;
             now.title = title;
-            now.urgent = node.level == Level::Failure;
+            let failure = node.level == Level::Failure;
+            if now.failure != failure {
+                now.failure = failure;
+                if let Some(ToastWatch(children, _)) = &now.watch {
+                    style_toast(&now, children);
+                }
+            }
             changed || now.toast.is_none()
         };
         if show {
@@ -208,6 +262,7 @@ impl Peer for OverlayToast {
         {
             let mut now = self.notice.borrow_mut();
             now.live = false;
+            now.watch = None;
             now.pending = false;
         }
         dismiss(&self.notice, &self.adw);
