@@ -189,10 +189,12 @@ fn the_message_describes_the_confirmation_each_time_it_opens() {
             settle();
             assert!(dialog(&session).is_some(), "the confirmation is open");
             let tree = tree_when(std::time::Duration::from_secs(10), settle, |tree| {
-                tree.with_role("alert").iter().any(|it| it.name == title)
+                tree.with_role("alert dialog")
+                    .iter()
+                    .any(|it| it.name == title)
             })
             .unwrap_or_else(|error| panic!("{style}, {opening} opening: {error}"));
-            let alerts = tree.with_role("alert");
+            let alerts = tree.with_role("alert dialog");
             let alert = alerts.iter().find(|it| it.name == title).expect("found");
             let texts: Vec<String> = alert
                 .related(RELATION_DESCRIBED_BY)
