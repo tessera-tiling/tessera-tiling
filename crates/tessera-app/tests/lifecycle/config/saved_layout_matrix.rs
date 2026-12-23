@@ -1679,3 +1679,65 @@ fn global_monitor_sizes_stay_beneath_the_profile_layout() {
         0.7
     );
 }
+
+#[test]
+fn docking_keeps_memory_and_gap_local_with_sync_enabled() {
+    use tessera_config::sync_state::{SyncSettings, SyncState};
+    use tessera_core::sync::snapshot::SHARED_FILE;
+
+    let mut fx = laptop_with_dock_settings(", layout-memory: global");
+    let dir = tempfile::tempdir().unwrap();
+    let state = SyncState::open(dir.path()).unwrap();
+    state.machine_id(|| Ok([0xab; 16])).unwrap();
+    state
+        .save_settings(&SyncSettings {
+            folder: Some(dir.path().to_path_buf()),
+            machine_label: "laptop".to_owned(),
+            enabled: true,
+        })
+        .unwrap();
+    let load = |fx: &Fixture| {
+        let factory: &'static Factory = Box::leak(Box::new(Factory(fx.shared.clone())));
+        let (mut app, _) = App::load_with_registry_and_env(
+            fx.config.clone(),
+            "en",
+            &BackendRegistry::new().register(factory),
+            Box::new(SystemClock),
+            StartupEnv {
+                extensions: tessera_app::Extensions::none()
+                    .with_license(FakeLicense(pro()))
+                    .with_sync_folder(|_, id| {
+                        Some(Box::new(tessera_app_test_support::FakeSyncFolder::new(id)))
+                    }),
+                ..StartupEnv::hermetic()
+            },
+        )
+        .unwrap();
+        app.with_feature_access(pro());
+        app.open_sync(Some(dir.path().to_path_buf()));
+        start(&mut app);
+        app
+    };
+    let published = || {
+        let bytes = std::fs::read(state.base_dir().join("snapshot.json")).unwrap();
+        let base: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        let text = base["files"][SHARED_FILE].as_str().unwrap();
+        let keys = tessera_config::sync::decode_shared(text, dir.path()).unwrap();
+        ["per-workspace-layouts", "window-margin-size"]
+            .map(|key| (keys.get(key).cloned(), base["exported"][key].clone()))
+    };
+    fx.session = load(&fx);
+    let before = published();
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    clock.advance(std::time::Duration::from_secs(65));
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(
+        fx.session.state().policy.layout_memory,
+        LayoutMemory::Global
+    );
+    assert_eq!(fx.session.config().window_margin_size, 12);
+    assert_eq!(published(), before);
+    fx.session = load(&fx);
+    assert_eq!(published(), before);
+}
