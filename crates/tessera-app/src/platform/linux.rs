@@ -209,7 +209,7 @@ fn serve_kwin(facts: &SessionFacts<'_>, language: &crate::ProcessLanguage) -> Re
             }
             other => AppError::backend_start(other),
         })?;
-    reload_script(connection.clone());
+    wake_script(connection.clone());
     let _ = PROCESS.served_kwin.set(connection);
     // The script retries its `Hello` after `HELLO_BACKOFF_MIN_MS`; wait through that retry but
     // stay below systemd's startup timeout.
@@ -217,14 +217,11 @@ fn serve_kwin(facts: &SessionFacts<'_>, language: &crate::ProcessLanguage) -> Re
     Ok(())
 }
 
-/// Loads the script again beside the start, so a compositor that does not answer never holds it.
-fn reload_script(bus: zbus::Connection) {
-    let Some(home) = data_home() else {
-        return;
-    };
+/// Wakes the script beside the start, so a compositor that does not answer never holds it.
+fn wake_script(bus: zbus::Connection) {
     std::thread::spawn(move || {
-        if let Err(error) = tessera_backend_kwin::script_reload::reload_loaded_script(&bus, &home) {
-            tracing::debug!(%error, "the KWin script was not loaded again");
+        if let Err(error) = tessera_backend_kwin::script_wake::wake_script(&bus) {
+            tracing::debug!(%error, "the KWin script was not woken");
         }
     });
 }
