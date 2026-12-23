@@ -26,12 +26,12 @@ impl Drop for Running {
     }
 }
 
-fn until(mut ready: impl FnMut() -> bool) {
+fn until(step: &str, mut ready: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(30);
     while !ready() {
         assert!(
             Instant::now() < deadline,
-            "first-start transition timed out"
+            "first-start transition timed out: {step}"
         );
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -131,9 +131,11 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
             "login" => start(&["--autostart"]),
             _ => start(&[]),
         };
-        until(|| marker.is_file());
+        until("the marker is written", || marker.is_file());
         if scenario == "override" {
-            until(|| frames().iter().zip(before).all(|(now, then)| *now != then));
+            until("both windows are arranged", || {
+                frames().iter().zip(before).all(|(now, then)| *now != then)
+            });
             controller.ui("absent");
             drop(controller);
             let tiled = frames();
@@ -162,6 +164,8 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
             "close" => {
                 controller.ui(if was_on { "off" } else { "on" });
                 controller.ui("close");
+                // Tells a key that never reached the window from an answer that was not kept.
+                controller.ui("absent");
             }
             "later" => {
                 drop(controller);
@@ -169,7 +173,7 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
                 controller = start(&[]);
                 controller.ui("show");
                 let mut second = start(&[]);
-                until(|| {
+                until("the second start ends", || {
                     second
                         .0
                         .try_wait()
@@ -197,7 +201,7 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
             "login" => return,
             _ => unreachable!(),
         }
-        until(|| !marker.exists());
+        until("the answer removes the marker", || !marker.exists());
         controller.ui("absent");
         let enabled = matches!(scenario, "command" | "arrange");
         assert!(
@@ -210,7 +214,9 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
             scenario == "arrange" || (scenario == "close" && was_on)
         );
         if enabled {
-            until(|| frames().iter().zip(before).all(|(now, then)| *now != then));
+            until("both windows are arranged", || {
+                frames().iter().zip(before).all(|(now, then)| *now != then)
+            });
             let [a, b] = frames();
             assert_ne!(a, b);
             if scenario == "arrange" {

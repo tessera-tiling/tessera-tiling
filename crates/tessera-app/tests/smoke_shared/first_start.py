@@ -56,6 +56,8 @@ def check():
         if window.get_state_set().contains(Atspi.StateType.SHOWING)
     ]
     welcome = [w for w in windows if w.get_name() == "Welcome to Tessera"]
+    seen[:] = [(w.get_name(), w.get_state_set().contains(Atspi.StateType.ACTIVE),
+                [n.get_name() for n in descendants(w) if n.get_name()]) for w in windows]
     if step == "absent":
         return not welcome
     assert len(welcome) <= 1
@@ -102,6 +104,7 @@ def check():
     return True
 
 
+seen = []
 deadline = time.monotonic() + 20
 while True:
     try:
@@ -110,5 +113,5 @@ while True:
     except GLib.Error:
         # A child may disappear while the window refreshes.
         pass
-    assert time.monotonic() < deadline, step
+    assert time.monotonic() < deadline, f"{step}: windows (name, active, controls) {seen}"
     time.sleep(0.1)
