@@ -1841,3 +1841,37 @@ fn set_bindings_exchanges_two_commands_in_one_write() {
         assert_eq!(loaded.bindings().unwrap().commands, table.commands);
     }
 }
+
+#[test]
+fn a_refused_minimum_answers_the_page_without_a_second_notification() {
+    let fx = common::fixture_with(
+        "layouts: [tall]\nfloat-small-windows: false\n",
+        Some(one_output_with_windows(
+            common::rect(0, 0, 1000, 800),
+            &[common::rect(10, 10, 600, 600); 3],
+        )),
+    );
+    let session = Rc::new(RefCell::new(common::reopen(&fx.config, &fx.shared)));
+    let recorder = Rc::new(common::Recorder::default());
+    let notifier =
+        Notifier::with_strategies(NotificationStyle::Hud, recorder.clone(), recorder.clone());
+    let on_change = preferences_on_change(
+        Rc::clone(&session),
+        Rc::default(),
+        Rc::new(RefCell::new(notifier)),
+        Rc::new(Cell::new("en")),
+        tessera_i18n::LocaleEnv::new(Some("en"), &[]),
+    );
+    let before = std::fs::read(&fx.config).unwrap();
+    let failure = on_change(PreferencesChange::SetWindowMinimumWidth(600)).unwrap_err();
+    let ChangeFailure::Rejected(text) = failure else {
+        panic!("the page must reject the edit");
+    };
+    assert!(
+        text.contains("minimum window size in the preferences"),
+        "{text}"
+    );
+    assert!(recorder.0.borrow().is_empty());
+    assert_eq!(session.borrow().config().window_minimum_width, 0);
+    assert_eq!(std::fs::read(&fx.config).unwrap(), before);
+}
