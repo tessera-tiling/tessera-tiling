@@ -203,6 +203,9 @@ fn a_script_pick_survives_reload_until_the_next_profile(
     fx.handle(Input::Tick).unwrap();
     assert!(fx.session.custom_layout_of(Some(a)).is_none());
     assert_eq!(fx.session.state().effective(Some(a)).layout(), Column);
+    fx.handle(Input::Reload).unwrap();
+    assert!(fx.session.custom_layout_of(Some(a)).is_none());
+    assert_eq!(fx.session.state().effective(Some(a)).layout(), Column);
 }
 
 #[test]
