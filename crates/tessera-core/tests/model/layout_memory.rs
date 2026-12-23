@@ -576,6 +576,10 @@ fn a_script_over_the_layout_of_a_profile_falls_back_to_the_layout_of_the_user() 
     assert!(!entry.shows_profile_layout());
     assert_eq!(entry.layout(), LayoutId::Wide);
 
+    // Until the profile switches the choice wins.
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    assert_eq!(state.custom_layout_key(Some(A)), Some("mine"));
+    state.end_profile_layouts();
     show_profile_layout(&mut state, A, LayoutId::Column);
     assert_eq!(state.custom_layout_key(Some(A)), None);
     state.forget_custom_layout("mine");
