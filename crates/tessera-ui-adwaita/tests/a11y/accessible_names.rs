@@ -430,8 +430,9 @@ fn the_about_mark_is_hidden_from_assistive_technology() {
                     .parent()
                     .and_then(|over| over.first_child())
                     .expect("the icon lies over the picture");
-                assert!(
-                    support::accessible_hidden_is(&picture, true),
+                assert_eq!(
+                    picture.accessible_role(),
+                    gtk4::AccessibleRole::Presentation,
                     "the {style} mark is hidden from assistive technology"
                 );
             }
