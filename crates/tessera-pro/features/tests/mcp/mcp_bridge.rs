@@ -156,6 +156,29 @@ fn action_sample(name: &str, enabled: bool) -> (serde_json::Value, Option<&'stat
     }
 }
 
+fn tool_fixture(fx: &mut Fixture, platform: tessera_ui::Platform) {
+    use tessera_app::wiring::{App, StartupEnv, SystemClock};
+    let factory = Box::leak(Box::new(Factory(fx.shared.clone())));
+    let registry = tessera_backend::BackendRegistry::new().register(factory);
+    let env = StartupEnv {
+        platform: Some(platform),
+        extensions: tessera_app::Extensions::none()
+            .with_license(tessera_app_test_support::extension::FakeLicense(free()))
+            .with_handler(tessera_pro::presets::PresetHandler),
+        ..StartupEnv::hermetic()
+    };
+    fx.session = App::load_with_registry_and_env(
+        fx.config.clone(),
+        "en",
+        &registry,
+        Box::new(SystemClock),
+        env,
+    )
+    .unwrap()
+    .0;
+    fx.session.with_feature_access(pro());
+}
+
 #[rstest::rstest]
 fn every_action_through_the_tool(
     #[values(
@@ -168,14 +191,48 @@ fn every_action_through_the_tool(
 ) {
     use tessera_app_test_support::control_walk::actions;
     let mut faults = actions::Faults::default();
+    assert!(!registry().is_empty());
     for spec in registry() {
         let name = spec.name;
         let (args, key) = action_sample(name, enabled);
         let request = spec
             .build(&args)
             .unwrap_or_else(|e| panic!("{name}: {e:?}"));
-        let mut fx = actions::on(platform, key.unwrap_or_default(), enabled);
+        let mut fx = actions::on_with(platform, key.unwrap_or_default(), enabled, |fx| {
+            tool_fixture(fx, platform)
+        });
+        if name == "select_custom_layout" {
+            fx.session.install_custom_layouts(Box::new(
+                tessera_app_test_support::FakeCustomLayouts::with_scripts(&[(
+                    "spiral",
+                    "function layout() {}",
+                )]),
+            ));
+        }
+        if name == "apply_preset" {
+            fx.handle(Input::Command(Command::SavePreset("work".into())))
+                .unwrap();
+            actions::press(&mut fx, "cycle-layout");
+        }
         let mut ops = PendingOps::default();
+        if name == "restore_last_arrangement" {
+            let seed = tessera_mcp::tools::tool("set_tiling").unwrap();
+            let mut answer = submit_as(
+                &mut fx,
+                &mut ops,
+                seed.build(&serde_json::json!({"enabled":!enabled}))
+                    .unwrap(),
+                Some(seed),
+                Instant::now(),
+            );
+            tick(&mut fx, &mut ops, Instant::now() + CONFIRM_DEADLINE);
+            assert!(matches!(
+                outcome(answer.try_recv().unwrap()),
+                Outcome::Confirmed { .. }
+            ));
+        }
+        let before = actions::effect(&fx);
+        fx.shared.take();
         let start = Instant::now();
         let mut answer = submit_as(&mut fx, &mut ops, request, Some(spec), start);
         for offset in [1, 2, 3] {
@@ -187,7 +244,36 @@ fn every_action_through_the_tool(
         );
         actions::settle_action(&mut fx);
         let reply = answer.try_recv().unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert!(!matches!(reply, Response::Unavailable), "{name}");
+        assert!(
+            !matches!(
+                &reply,
+                Response::Unavailable | Response::Busy | Response::Refused(_)
+            ),
+            "{name}: {reply:?}"
+        );
+        if key.is_none() && spec.class == ToolClass::Mutate {
+            let result = outcome(reply);
+            assert!(
+                matches!(
+                    result,
+                    Outcome::Confirmed { .. } | Outcome::Unconfirmed { .. }
+                ),
+                "{name}: {result:?}"
+            );
+            match name {
+                "save_preset" => assert!(fx.session.state().presets.get("work").is_some()),
+                "select_custom_layout" => assert_eq!(
+                    fx.session
+                        .custom_layout_of(fx.session.state().command_output())
+                        .map(|l| l.key.as_str()),
+                    Some("spiral")
+                ),
+                "restore_last_arrangement" => {
+                    assert_eq!(fx.session.state().policy.tiling_enabled, enabled)
+                }
+                _ => assert_ne!(actions::effect(&fx), before, "{name}"),
+            }
+        }
         if let Some(id) = key {
             let mut reference = actions::on(platform, id, enabled);
             actions::press(&mut reference, id);
