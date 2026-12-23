@@ -130,6 +130,7 @@ macro_rules! controls {
                 | C::OpenConfigFolder
                 | C::TestNotification
                 | C::UndoLastAgentAction
+                | C::ShowShortcuts
                 | C::OpenNotificationSettings
                 | C::OpenAutostartSettings
                 | C::ResetLayouts
@@ -142,6 +143,9 @@ macro_rules! controls {
                 | C::ActivateLicense(_)
                 | C::RemoveLicense
                 | C::DeactivateSeat
+                | C::WelcomeShown
+                | C::SetWelcomeStartAtLogin(_)
+                | C::PressWelcome(_)
                 | C::Contributed { .. } => vec![],
             }
         }

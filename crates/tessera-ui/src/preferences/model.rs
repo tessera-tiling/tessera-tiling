@@ -116,6 +116,8 @@ pub struct PreferencesModel {
     #[serde(default)]
     pub stopped: bool,
 
+    #[serde(default)]
+    pub welcome: Option<super::Welcome>,
     pub application: ApplicationPaneModel,
     pub general: GeneralPaneModel,
     pub layouts: LayoutsPaneModel,
@@ -592,6 +594,7 @@ impl PreferencesModel {
             workspace_assignment_rows: Vec::new(),
             layout_suggestions: Vec::new(),
             drawn: DrawnValues::DEFAULT,
+            welcome: None,
         }
     }
 }

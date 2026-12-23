@@ -78,6 +78,8 @@ pub const HUD_IDS: &[&str] = &[
     "hud-reorganized-blocked",
     "hud-permission-revoked",
     "hud-permission-granted",
+    "hud-first-arrangement",
+    "hud-tiling-left-off",
     "hud-shortcut-needs-accessibility",
     "hud-focus-follows-mouse-on",
     "hud-focus-follows-mouse-off",

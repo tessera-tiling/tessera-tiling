@@ -15,7 +15,6 @@ use std::rc::Rc;
 
 use tessera_i18n::{BASE_KEYS, Localizer};
 
-use super::super::dialogs::{CheatSheetEntry, DialogRequest};
 use super::{
     BASES_ANCHOR, Bindings, Message, SEARCH_ANCHOR, anchor_command, base_key_anchor, base_key_id,
     bound_page, chip_id, command_anchor, command_text, filter_key, keycap_titles_on, page_id,
@@ -61,7 +60,6 @@ pub struct ShortcutsPageState {
     announcement: Option<TextRef>,
     reserved: ReservedChord,
     focus_return: Option<NodeId>,
-    dialog: Option<DialogRequest>,
     registering: bool,
 }
 
@@ -88,7 +86,6 @@ impl ShortcutsPageState {
             announcement: None,
             reserved: Box::new(|_| false),
             focus_return: None,
-            dialog: None,
             registering: false,
         }
     }
@@ -124,12 +121,6 @@ impl ShortcutsPageState {
     /// where it is.
     pub const fn focus_return(&self) -> Option<&NodeId> {
         self.focus_return.as_ref()
-    }
-
-    /// What the last input asks the window to open: the shortcuts cheat sheet, after the
-    /// "Cheat sheet" header button was pressed.
-    pub const fn dialog_request(&self) -> Option<&DialogRequest> {
-        self.dialog.as_ref()
     }
 
     /// The commands and the model, read from the session again. The filter, the search and
@@ -203,7 +194,6 @@ impl ShortcutsPageState {
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
         self.announcement = None;
         self.focus_return = None;
-        self.dialog = None;
         let offered = self.tree.get(node).is_some_and(|node| node.enabled);
         let asked = if offered {
             self.dispatch(node, input)

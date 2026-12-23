@@ -118,10 +118,10 @@ fn autostart_row_mut(nodes: &mut [TreeNode]) -> Option<&mut TreeNode> {
     })
 }
 
-/// The autostart approval-required notice, rendered as a warning banner with a prominent action.
+/// The autostart approval-required notice, rendered as a warning banner with an ordinary action.
 fn autostart_approval_in_row(autostart: &mut TreeNode, open: &SectionControlDescriptor) {
     let group = autostart.id.keyed("row", &open.id);
-    let mut banner = super::notices::banner(
+    let banner = super::notices::banner(
         &group,
         "autostart-approval",
         Level::Warning,
@@ -137,7 +137,6 @@ fn autostart_approval_in_row(autostart: &mut TreeNode, open: &SectionControlDesc
         .iter_mut()
         .find(|child| child.kind == NodeKind::Button)
     {
-        button.prominent = true;
         button.read_only = true;
     }
     autostart
@@ -146,12 +145,12 @@ fn autostart_approval_in_row(autostart: &mut TreeNode, open: &SectionControlDesc
 }
 
 /// The look saved: a status banner under the look row says it takes effect at the next start and
-/// offers a prominent button that restarts now.
+/// offers an ordinary button that restarts now.
 fn relaunch_in_look(look: &mut TreeNode, relaunch: &SectionControlDescriptor) {
     // The group takes the id of the row it replaces, so the events of the button still name
     // the control they edit.
     let group = look.id.keyed("row", &relaunch.id);
-    let mut banner = super::notices::banner(
+    let banner = super::notices::banner(
         &group,
         "relaunch",
         Level::Info,
@@ -163,7 +162,6 @@ fn relaunch_in_look(look: &mut TreeNode, relaunch: &SectionControlDescriptor) {
         .iter_mut()
         .find(|child| child.kind == NodeKind::Button)
     {
-        button.prominent = true;
         button.read_only = true;
     }
     look.children
@@ -195,7 +193,7 @@ fn test_of_notice<P: Profile>(
         .with_children(parts))
 }
 
-/// What the system allows, rendered as a status banner with a prominent button to open system
+/// What the system allows, rendered as a status banner with an ordinary button to open system
 /// notification settings: the banner stands in the row of a card (`.list.form > .row`), and the
 /// group has no heading.
 fn access_group(
@@ -224,14 +222,13 @@ fn access_group(
             tessera_i18n::ids::UI_BUTTON_OPEN_NOTIFICATION_SETTINGS,
         )),
     );
-    // `.banner.info`: the brand bar and a title in the level's colour over smaller details.
+    // `.banner.info`: a neutral title over smaller details.
     super::notices::band_shape(&mut banner, true);
     if let Some(button) = banner
         .children
         .iter_mut()
         .find(|child| child.kind == NodeKind::Button)
     {
-        button.prominent = true;
         button.read_only = true;
     }
     // `.list.form > .row`: the banner stands in the row of a card, the row padding itself.

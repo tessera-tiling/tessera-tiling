@@ -15,6 +15,9 @@ use crate::{ChangeFailure, HudSurface, NotificationStrategy, PreferencesChange, 
 
 /// Builds the HUD.
 pub trait HudHost {
+    fn create_panel(&self) -> Option<Box<dyn crate::panel::PanelSurface>> {
+        None
+    }
     /// Builds the HUD; its texts are worded by `localizer`, and its card is drawn with `drawn`,
     /// the active drawn values the composition root holds.
     fn create_hud(

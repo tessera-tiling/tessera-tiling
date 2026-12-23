@@ -31,7 +31,7 @@ The one place for platform `cfg`, process-environment reads and OS seams of the 
 | `legacy_config.rs` | Legacy configuration move and launch notices (`migrate_legacy_config`, `present_fatal`, `notice_transient_location`). |
 | `files.rs` | File access that differs by OS (`open_regular_file`, `flush_directory`). |
 | `sync_folder.rs` | `validate_sync_folder` (the folder the user chose: absolute, an existing writable directory, outside Tessera's own folders) and `machine_id_bits` (128 random bits for the machine id). The folder mechanism on disk is in the Pro extension. |
-| `gnome.rs` | GNOME Shell glue: `GnomeIntegration` (extension install behind `IntegrationProvider`) and `GnomeShellIndicator` (the extension's indicator channel). |
+| `gnome.rs` | GNOME Shell glue: `DesktopIntegration` (desktop installers behind `IntegrationProvider`) and `GnomeShellIndicator` (the extension's indicator channel). |
 | `linux.rs, macos.rs, windows.rs, other.rs` | One file per OS: backend, UI and autostart choice. |
 
 ## Subdirectories

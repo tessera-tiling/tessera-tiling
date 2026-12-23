@@ -32,6 +32,7 @@ impl App {
     /// with no collisions.
     pub(super) fn register_shortcuts(&mut self) -> Result<Vec<BindingCollision>, AppError> {
         let previous = self.shortcuts.registration.clone();
+        self.shortcuts.pending = false;
         let registered = self.request_shortcut_registration();
         self.shortcuts.registration = match &registered {
             Ok(Some(collisions)) => Some(collisions.clone()),
@@ -41,7 +42,7 @@ impl App {
         registered.map(Option::unwrap_or_default)
     }
 
-    fn request_shortcut_registration(&self) -> Result<Option<Vec<BindingCollision>>, AppError> {
+    fn request_shortcut_registration(&mut self) -> Result<Option<Vec<BindingCollision>>, AppError> {
         let bindings = self.configured_shortcuts()?;
         let facet = self
             .backend
@@ -54,7 +55,10 @@ impl App {
             // The conflict inventory is read on the backend's worker thread:
             // the registration is confirmed by the next tick, which reports
             // the collisions then.
-            OperationResult::PendingConfirmation { .. } => Ok(None),
+            OperationResult::PendingConfirmation { .. } => {
+                self.shortcuts.pending = true;
+                Ok(None)
+            }
             result => Ok(Some(
                 applied_shortcut_result("register", result)?.into_collisions(),
             )),

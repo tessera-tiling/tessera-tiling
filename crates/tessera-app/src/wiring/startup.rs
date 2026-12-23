@@ -107,6 +107,12 @@ pub fn run_mode_with_ui(
     run_mode_with_ui_config(mode, ui, application, startup, crate::Extensions::none())
 }
 
+fn wait_without_window(mode: crate::StartupMode, wait: impl FnOnce()) {
+    if !mode.presents_preferences_on_start() {
+        wait();
+    }
+}
+
 pub(crate) fn run_mode_with_ui_config(
     mode: crate::StartupMode,
     ui: UiChoice,
@@ -144,6 +150,7 @@ pub(crate) fn run_mode_with_ui_config(
     let language = crate::ProcessLanguage::default();
     language.follow_switches();
     crate::platform::serve_integrations(&language)?;
+    wait_without_window(mode, crate::platform::wait_for_integrations);
 
     // Capture the launch path while this executable still exists. After a
     // package update or rebuild, /proc/self/exe may name a deleted inode. A relaunch
@@ -157,7 +164,10 @@ pub(crate) fn run_mode_with_ui_config(
     let localizer = loaded.localizer;
     let locale = localizer.locale();
     let mut startup_feedback = loaded.startup_feedback;
-    let session = loaded.session;
+    let mut session = loaded.session;
+    if !open_preferences {
+        session.wait_for_welcome_at_login();
+    }
     startup_feedback.extend(recovery_feedback(
         &session,
         open_preferences,
@@ -334,7 +344,7 @@ struct LoadedSession {
     startup_feedback: Vec<HudNotice>,
 }
 
-mod first_run_autostart;
+pub(super) mod first_start;
 mod preferences_window;
 mod ui_bridge;
 use ui_bridge::ui_provider_messages;

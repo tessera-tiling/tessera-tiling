@@ -19,7 +19,7 @@ const SCRIPT: &str = "tessera-kwin-wayland";
 const HOLD: Duration = Duration::from_secs(300);
 
 /// One `gdbus call` to KWin; its stdout.
-fn kwin(path: &str, method: &str, args: &[&str]) -> String {
+pub(super) fn kwin(path: &str, method: &str, args: &[&str]) -> String {
     let out = Command::new("gdbus")
         .args([
             "call",
@@ -38,7 +38,7 @@ fn kwin(path: &str, method: &str, args: &[&str]) -> String {
 
 /// What the daemon says its connected script announces, through its read-only
 /// `InspectOperations`; `None` while no daemon serves the endpoint.
-fn announced(connection: &zbus::Connection) -> Option<Vec<String>> {
+pub(super) fn announced(connection: &zbus::Connection) -> Option<Vec<String>> {
     let reply = futures_lite::future::block_on(connection.call_method(
         Some(BUS_NAME),
         OBJECT_PATH,

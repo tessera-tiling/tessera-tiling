@@ -85,6 +85,7 @@ impl qobject::AreasController {
             "tree": node_json(&factory, tree.root()),
             "drawn": factory.drawn().map_or(Value::Null, |drawn| drawn_json(&drawn)),
             "notice": app.page_notice(),
+            "dialog": app.question_json(),
         });
         self.set_data(QString::from(data.to_string()));
     }
@@ -92,12 +93,7 @@ impl qobject::AreasController {
     fn act(self: Pin<&mut Self>, id: &QString, edit: Edit) {
         let Some(app) = bridge::app() else { return };
         let id = id.to_string();
-        let node = app
-            .controller()
-            .page()
-            .filter(|page| page.section() == SectionId::Session)
-            .and_then(|page| page.tree().nodes().find(|node| node.id.to_string() == id))
-            .map(|node| node.id.clone());
+        let node = crate::preferences::pages::settings::find(&app, &id);
         if let Some(node) = node {
             app.post(WindowInput::Edit(node, edit));
             self.render();

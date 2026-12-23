@@ -171,7 +171,7 @@ pub(super) fn health_card(
             align: Align::Stretch,
             gap: Some(Spacing::Tight),
             pad: Some(Spacing::Related),
-            bar: Some(Measure::BannerBar),
+            bar: Some(Measure::HealthBar),
             // A card of the strip (`.health-strip`: `repeat(4, 1fr)`) is only as wide as the
             // gallery's: four share the line in the wide window, two in the narrow one.
             size: SizeRule::AtLeast(Measure::GalleryCardMinWidth),

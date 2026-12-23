@@ -26,6 +26,7 @@ pub enum TrayAction {
     SelectCustomLayout(String),
     /// Open the Preferences window where the reader left off.
     OpenPreferences,
+    OpenWelcome,
     /// Open the Preferences window on this page; one already open comes
     /// forward on it.
     OpenPage(SectionId),
@@ -37,6 +38,7 @@ pub enum TrayAction {
     Reevaluate,
     RestoreWindowPositions,
     ArrangeAgain,
+    ShowShortcuts,
     /// Copy the diagnostic report to the clipboard.
     CopyReport,
     /// Ask to reset the runtime layout assignments to the configuration; the
@@ -241,6 +243,8 @@ impl TrayMenuItem {
 /// Model encapsulating the runtime state necessary to generate the tray menu.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrayMenuModel {
+    pub waiting_for_answer: bool,
+    pub integration: Option<crate::IntegrationStatus>,
     /// Whether global tiling is currently enabled.
     pub tiling_enabled: bool,
     /// The currently active layout on the focused output.
@@ -252,6 +256,7 @@ pub struct TrayMenuModel {
     pub toggle_shortcut: Option<TrayShortcut>,
     /// The configured key combination of "Reorganize windows now"; `None`
     /// when that command is unbound. A disabled entry keeps the hint.
+    pub panel_shortcut: Option<TrayShortcut>,
     pub reevaluate_shortcut: Option<TrayShortcut>,
     /// The optional shortcut for returning windows to their original positions.
     pub restore_shortcut: Option<TrayShortcut>,
@@ -328,11 +333,14 @@ impl TrayMenuModel {
             layout_cycle.push(active_layout);
         }
         Self {
+            integration: None,
+            waiting_for_answer: false,
             tiling_enabled,
             active_layout,
             layout_cycle,
             toggle_shortcut: None,
             restore_shortcut: None,
+            panel_shortcut: None,
             reevaluate_shortcut: None,
             layout_shortcuts: Vec::new(),
             permission_missing: false,
@@ -357,6 +365,10 @@ impl TrayMenuModel {
 
     /// The same model with the shortcut hint of "Reorganize windows now" set.
     #[must_use]
+    pub fn with_panel_shortcut(mut self, shortcut: Option<TrayShortcut>) -> Self {
+        self.panel_shortcut = shortcut;
+        self
+    }
     pub fn with_reevaluate_shortcut(mut self, shortcut: Option<TrayShortcut>) -> Self {
         self.reevaluate_shortcut = shortcut;
         self

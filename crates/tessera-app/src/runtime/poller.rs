@@ -333,6 +333,7 @@ pub(crate) fn install(context: PollContext) {
         .extensions()
         .mcp_listener(mcp_waker.clone());
     let mut state = TickState {
+        panel: Default::default(),
         session,
         app_notifier,
         application,

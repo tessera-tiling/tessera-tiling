@@ -130,7 +130,10 @@ impl HudNotice {
             detail: None,
             layout: message.layout(),
             actions: None,
-            unasked: false,
+            unasked: matches!(
+                message,
+                HudMessage::TilingLeftOff | HudMessage::FirstArrangement { .. }
+            ),
             refs: NoticeRefs {
                 summary,
                 title: None,

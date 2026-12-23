@@ -18,7 +18,7 @@ use crate::toolkit::id::NodeId;
 
 use super::shell::page_head_id;
 use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule, Weight};
-use crate::toolkit::names::{Measure, Spacing, Text};
+use crate::toolkit::names::{Spacing, Text};
 use state::NoticesState;
 
 pub mod state;
@@ -59,9 +59,7 @@ pub fn toast(
         .with_children(action)
 }
 
-/// A banner `key` under `parent`: one note per line, then a button for `action` when there
-/// is one. It leads with the glyph of its `level` and draws the bar of that level at its start
-/// (`.banner`'s inset strip); the button stands beside the lines.
+/// A page notice or a quiet state with an optional action.
 pub fn banner(
     parent: &NodeId,
     key: &str,
@@ -93,11 +91,20 @@ pub(super) fn banner_row(
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(rows);
+    let boxed = matches!(level, Level::Failure | Level::Warning)
+        || (level == Level::Info && action.is_some());
     let action = action.map(|action| action_button(&id, action));
     // A failure is an alert (`.banner.error[role=alert]`); any other banner is not told.
     let mut banner = TreeNode::new(id, NodeKind::Banner)
         .with_level(level)
-        .with_look(Look::StatusBanner);
+        .with_look(if boxed {
+            Look::StatusBanner
+        } else {
+            Look::StatusLine
+        });
+    if !boxed {
+        banner.role = crate::toolkit::component::Role::Status;
+    }
     banner.live = (level == Level::Failure).then_some(Live::Assertive);
     banner
         .with_symbol(Symbol::Level(level))
@@ -105,9 +112,8 @@ pub(super) fn banner_row(
             axis: Axis::Horizontal,
             align: Align::Center,
             gap: Some(Spacing::Related),
-            pad: Some(Spacing::Related),
+            pad: boxed.then_some(Spacing::Related),
             text: None,
-            bar: Some(Measure::BannerBar),
             ..LayoutSpec::of(NodeKind::Banner)
         })
         .with_child(text)
@@ -124,17 +130,14 @@ pub struct Failure {
     pub retry: TextRef,
 }
 
-/// A banner shaped as a band: the row stacks when the window is narrow and, with a `title`, the
-/// first line is the title in the level's colour and the rest are details under it.
+/// Stack actions on narrow pages and distinguish a title from its details.
 pub(super) fn band_shape(band: &mut TreeNode, title: bool) {
     band.layout.lead = Some(Spacing::BAND_LEAD);
     band.layout.compact = Compact::Stack;
-    let level = band.level;
     if title && let Some((title, details)) = band.children[0].children.split_first_mut() {
         title.heading = Some(HeadingLevel::Three);
-        title.level = level;
         title.layout.text = Some(Text::Body);
-        title.layout.weight = Weight::Bold;
+        title.layout.weight = Weight::Semibold;
         title.look = Look::BannerTitle;
         for detail in details {
             detail.layout.text = Some(Text::Caption);
@@ -159,6 +162,8 @@ pub fn pro_gate(
         [title, text],
         Some(TextRef::new(tessera_i18n::ids::UI_FEATURE_GATE_OPEN_PRO)),
     );
+    gate.look = Look::StatusLine;
+    gate.layout.pad = None;
     gate.symbol = Some(Symbol::StatusDenied);
     gate.role = crate::toolkit::component::Role::Status;
     if let Some(action) = gate.children.last_mut() {
@@ -185,37 +190,60 @@ pub fn failure_band(parent: &NodeId, failure: &Failure) -> TreeNode {
     band
 }
 
-/// The pending layout suggestion as a band: the output and the layout it suits, the button that
-/// applies it and a dismiss button with a text label.
+/// A decorative preview, monitor-specific explanation and two actions.
 pub(super) fn layout_suggestion_band(
     parent: &NodeId,
-    output: &str,
+    row: &crate::preferences::LayoutSuggestionRow,
     layout: tessera_core::layout::LayoutId,
 ) -> TreeNode {
     use crate::toolkit::component::TextArg;
     let id = parent.keyed("banner", "layout-suggestion");
     let line = TextRef::new(tessera_i18n::ids::UI_LAYOUTS_SUGGESTION)
-        .arg("output", TextArg::Data(output.to_owned()))
+        .arg("output", TextArg::Data(row.name.clone()))
         .arg(
             "layout",
             TextArg::Text(TextRef::new(crate::preferences::labels::layout_message(
                 layout,
             ))),
         );
+    use tessera_core::layout::OutputClass;
+    use tessera_i18n::ids::*;
+    let reason = match row.class {
+        OutputClass::Portrait => TextRef::new(UI_LAYOUTS_REASON_PORTRAIT),
+        OutputClass::Ultrawide => TextRef::new(UI_LAYOUTS_REASON_ULTRAWIDE),
+        OutputClass::SuperUltrawide => TextRef::new(UI_LAYOUTS_REASON_SUPER_ULTRAWIDE),
+        OutputClass::Large => TextRef::new(if row.measured {
+            UI_LAYOUTS_REASON_LARGE
+        } else {
+            UI_LAYOUTS_REASON_ESTIMATED
+        })
+        .arg("width", TextArg::Count(i64::from(row.width_mm))),
+        OutputClass::Standard => unreachable!("standard monitors have no suggestion"),
+    };
     let mut band = banner_row(
         id.clone(),
         Level::Info,
-        [line],
-        Some(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_SUGGESTION_APPLY)),
+        [line, reason],
+        Some(TextRef::new(UI_LAYOUTS_SUGGESTION_APPLY)),
     );
     band.children.push(
-        TreeNode::new(id.child("dismiss"), NodeKind::Button).with_text(TextRef::new(
-            tessera_i18n::ids::UI_LAYOUTS_SUGGESTION_DISMISS,
-        )),
+        TreeNode::new(id.child("dismiss"), NodeKind::Button)
+            .with_text(TextRef::verbatim("×"))
+            .with_accessible_name(TextRef::new(UI_LAYOUTS_SUGGESTION_DISMISS)),
     );
     band.role = crate::toolkit::component::Role::Status;
     band.live = Some(Live::Polite);
-    band_shape(&mut band, false);
+    band_shape(&mut band, true);
+    band.symbol = None;
+    let drawn = &crate::toolkit::drawn::DrawnValues::DEFAULT;
+    let portrait = row.class == OutputClass::Portrait;
+    let width = if portrait { 40.0 } else { 72.0 };
+    let mut picture = super::previews::thumbnail_preview(&id, layout.key(), layout, drawn, width)
+        .with_decorative(true);
+    if portrait && let Some(frame) = &mut picture.preview {
+        frame.aspect = drawn.areas.tall_aspect;
+    }
+    band.children.insert(0, picture);
     band
 }
 

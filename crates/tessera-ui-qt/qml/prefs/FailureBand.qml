@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // FailureBand.qml
-// One failure of the window: the native error message, its text the lines of the core's band
-// (title, then details), the line of the file it quotes and its buttons as the actions.
+// One failure of the window, drawn as the band of the core: its icon, its lines (title, then
+// details), the line of the file it quotes and its buttons under them.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import app.tesseratiling.tessera
 
-Kirigami.InlineMessage {
+Rectangle {
     id: message
 
     // Which band of the window this is, in the order of the core.
@@ -18,38 +19,88 @@ Kirigami.InlineMessage {
     readonly property var first: message.band?.buttons[0] ?? null
     readonly property var second: message.band?.buttons[1] ?? null
     readonly property string name: message.place === 0 ? "feedback" : "feedback-" + message.place
+    readonly property string text: message.band?.text ?? ""
+    readonly property var metrics: message.rows.drawn ? JSON.parse(message.rows.drawn).notice : null
+    readonly property color tone: Kirigami.Theme.negativeTextColor
 
     objectName: message.name
     Layout.fillWidth: true
     Layout.minimumWidth: 0
+    implicitHeight: content.implicitHeight + 2 * (message.metrics?.block ?? 0)
     visible: !message.panelOpen && message.band !== null
-    type: Kirigami.MessageType.Error
-    text: message.band?.text ?? ""
+    radius: message.metrics?.radius ?? 0
+    color: Qt.tint(Kirigami.Theme.backgroundColor, Qt.alpha(message.tone, message.metrics?.fill ?? 0))
+    border.width: message.metrics?.width ?? 0
+    border.color: Qt.alpha(message.tone, message.metrics?.outline ?? 0)
     Accessible.role: Accessible.AlertMessage
     Accessible.name: message.text
-    actions: [
-        Kirigami.Action {
-            objectName: message.name + "-retry"
-            text: message.first?.label ?? ""
-            enabled: message.first?.enabled ?? false
-            onTriggered: message.rows.pressBand(message.place, 0)
-        },
-        Kirigami.Action {
-            objectName: message.name + "-second"
-            text: message.second?.label ?? ""
-            visible: message.second !== null
-            enabled: message.second?.enabled ?? false
-            onTriggered: message.rows.pressBand(message.place, 1)
-        }
-    ]
 
-    QQC2.Label {
-        objectName: message.name + "-code"
-        visible: text !== ""
-        text: message.band?.code ?? ""
-        textFormat: Text.PlainText
-        font: Kirigami.Theme.fixedWidthFont
-        wrapMode: Text.WrapAnywhere
-        Accessible.name: text
+    RowLayout {
+        id: content
+
+        anchors.centerIn: parent
+        width: Math.max(0, parent.width - 2 * (message.metrics?.inlinePad ?? 0))
+        spacing: message.metrics?.gap ?? 0
+
+        Kirigami.Icon {
+            source: "dialog-error"
+            color: message.tone
+            isMask: true
+            Accessible.ignored: true
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+
+            Repeater {
+                model: message.band?.lines ?? []
+
+                QQC2.Label {
+                    required property var modelData
+                    required property int index
+                    readonly property string nodeId: modelData[0]
+
+                    objectName: message.name + "-line-" + index
+                    text: modelData[1]
+                    color: modelData[2] ? Kirigami.Theme.textColor : Ui.mutedText
+                    font.weight: modelData[2] ? Font.DemiBold : Font.Normal
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                    Accessible.ignored: true
+                }
+            }
+
+            QQC2.Label {
+                objectName: message.name + "-code"
+                visible: text !== ""
+                text: message.band?.code ?? ""
+                textFormat: Text.PlainText
+                font: Kirigami.Theme.fixedWidthFont
+                wrapMode: Text.WrapAnywhere
+                Layout.fillWidth: true
+                Accessible.name: text
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                spacing: message.metrics?.gap ?? 0
+
+                QQC2.Button {
+                    objectName: message.name + "-retry"
+                    text: message.first?.label ?? ""
+                    visible: text !== ""
+                    enabled: message.first?.enabled ?? false
+                    onClicked: message.rows.pressBand(message.place, 0)
+                }
+
+                QQC2.Button {
+                    objectName: message.name + "-second"
+                    text: message.second?.label ?? ""
+                    visible: message.second !== null
+                    enabled: message.second?.enabled ?? false
+                    onClicked: message.rows.pressBand(message.place, 1)
+                }
+            }
+        }
     }
 }

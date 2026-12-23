@@ -23,7 +23,8 @@ pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
     crate::message_ids::BACKEND_EXPERIMENTAL;
 
 /// Builds the start-at-login provider of a session; its errors speak the given locale.
-pub type AutostartSource = fn(&'static str) -> Result<Box<dyn AutostartProvider>, AppError>;
+pub type AutostartSource =
+    std::rc::Rc<dyn Fn(&'static str) -> Result<Box<dyn AutostartProvider>, AppError>>;
 
 /// What a session can do to the computer outside its windows.
 pub struct HostServices {
@@ -39,11 +40,11 @@ impl HostServices {
     /// Refuses every request, so the session leaves the computer as it is.
     pub fn unsupported() -> Self {
         Self {
-            autostart: |_| {
+            autostart: std::rc::Rc::new(|_| {
                 Ok(Box::new(UnsupportedAutostartProvider::new(
                     std::env::consts::OS,
                 )))
-            },
+            }),
             opener: std::rc::Rc::new(tessera_ui::UnsupportedOpener),
             open_notification_settings: || Err(tessera_ui::NotificationError::UnsupportedPlatform),
         }
@@ -56,6 +57,7 @@ impl HostServices {
 ///
 /// Pattern: none; a plain value.
 pub struct StartupEnv {
+    pub first_question: bool,
     /// The login autostart state; `Unavailable` when the platform cannot say.
     pub autostart: AutostartState,
     /// What the session can do to the computer.
@@ -85,6 +87,7 @@ impl StartupEnv {
     /// headless test starts with.
     pub fn hermetic() -> Self {
         Self {
+            first_question: false,
             autostart: AutostartState::Disabled,
             host: HostServices::unsupported(),
             operation_trace: None,
@@ -151,37 +154,10 @@ impl App {
         }
     }
 
-    /// Like [`App::load`] for the preferences window: a backend whose installable
-    /// component (the GNOME Shell extension) is missing opens as an unreachable session, with
-    /// no operation and no tiling, instead of refusing, so the reader can install it. The
-    /// daemon keeps [`App::load`]'s refusal.
-    pub fn load_for_preferences(
-        config_path: PathBuf,
-        locale: &str,
-        overrides: &ConfigOverrides,
-        env: StartupEnv,
-    ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
-        let trace = env.operation_trace.clone();
-        let (mut session, diagnostics) = Self::load_with_overrides_and_clock(
-            StartupConfigSource::Path {
-                path: config_path,
-                overrides,
-            },
-            locale,
-            &crate::platform::backend_registry()?,
-            Box::new(SystemClock),
-            true,
-            env,
-        )?;
-        session.start_operation_trace(trace);
-        Ok((session, diagnostics))
-    }
-
     pub(super) fn load_from_startup_config(
         startup: super::StartupConfig,
         locale: &str,
         registry: &BackendRegistry,
-        preferences_only: bool,
         env: StartupEnv,
     ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
         let trace = env.operation_trace.clone();
@@ -190,30 +166,10 @@ impl App {
             locale,
             registry,
             Box::new(SystemClock),
-            preferences_only,
             env,
         )?;
         session.start_operation_trace(trace);
         Ok((session, diagnostics))
-    }
-
-    /// Like [`App::load_for_preferences`] with an explicit backend registry, for tests.
-    pub fn load_for_preferences_with_registry(
-        config_path: PathBuf,
-        locale: &str,
-        registry: &BackendRegistry,
-    ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
-        Self::load_with_overrides_and_clock(
-            StartupConfigSource::Path {
-                path: config_path,
-                overrides: &ConfigOverrides::default(),
-            },
-            locale,
-            registry,
-            Box::new(SystemClock),
-            true,
-            StartupEnv::hermetic(),
-        )
     }
 
     /// Like [`App::load`], with an explicit backend registry and
@@ -238,7 +194,6 @@ impl App {
             locale,
             registry,
             Box::new(SystemClock),
-            false,
             env,
         )
     }
@@ -248,7 +203,6 @@ impl App {
         locale: &str,
         registry: &BackendRegistry,
         clock: Box<dyn Clock>,
-        preferences_only: bool,
         env: StartupEnv,
     ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
         let (store, mut diagnostics) = match source {
@@ -258,8 +212,7 @@ impl App {
         // A provider may open below the tiling minimum: selection
         // then degrades to diagnostic mode instead of failing, and tiling stays
         // off. The operations it lacks are reported by the Debug tab.
-        let backend =
-            Self::select_backend(registry, preferences_only, &Localizer::with_locale(locale))?;
+        let backend = Self::select_backend(registry, &Localizer::with_locale(locale))?;
         if backend.support_tier().is_experimental() {
             tracing::info!(
                 "{}",
@@ -285,6 +238,7 @@ impl App {
             diagnostics: Diagnostics::default(),
             observed_once: false,
             workspace_layouts_unseeded: false,
+            output_layouts_unseeded: false,
             space_change_announcement_owed: false,
             translator: observe::ObservationTranslator::default(),
             preferences_changes: SessionChanges::default(),
@@ -296,6 +250,13 @@ impl App {
             discovered_layouts: Vec::new(),
             failed_layouts: BTreeMap::new(),
             process_requests: BTreeSet::new(),
+            first_question: env.first_question,
+            welcome_login: true,
+            welcome_failures: Vec::new(),
+            login_pending: false,
+            welcome_requested: false,
+            revisiting: false,
+            welcome_visible: false,
             host: {
                 let state = env.autostart;
                 if let AutostartState::Unavailable { reason } = &state {
@@ -373,7 +334,6 @@ impl App {
             locale,
             registry,
             clock,
-            false,
             env,
         )
     }

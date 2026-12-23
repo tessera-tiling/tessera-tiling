@@ -70,6 +70,7 @@ fn classify(command: &Command) -> Parity {
         ),
         Command::Relaunch
         | Command::RestoreWindowPositions
+        | Command::ShowShortcuts
         | Command::DisplayLayoutHud
         | Command::CustomLayoutCommand(_) => Excluded(SHORTCUT),
         Command::IncreaseMainPaneCount

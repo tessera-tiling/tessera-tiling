@@ -96,9 +96,17 @@ impl QtApp {
                 .filter(|part| part.kind == NodeKind::Group)
                 .flat_map(|group| &group.children)
                 .partition(|line| line.look == tessera_ui::toolkit::component::Look::Command);
-            let lines: Vec<String> = lines.into_iter().filter_map(said).collect();
+            let lines: Vec<_> = lines
+                .into_iter()
+                .filter_map(|line| Some((line.id.to_string(), said(line)?, line.heading.is_some())))
+                .collect();
             Band {
-                text: lines.join("\n"),
+                text: lines
+                    .iter()
+                    .map(|(_, text, _)| text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                lines,
                 code: code.into_iter().find_map(said).unwrap_or_default(),
                 buttons: band
                     .children

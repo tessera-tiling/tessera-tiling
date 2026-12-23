@@ -84,9 +84,7 @@ impl App {
         // writes the per-layout options memory, which `LayoutMemory` selects.
         self.sync_layout_memory()?;
         self.observe_backend()?;
-        let can_tile = !self.store.stopped
-            && self.store.fault.is_none()
-            && self.missing_tiling_operations().is_empty();
+        let can_tile = self.may_tile();
         apply_config(&mut self.state, &self.store.config, can_tile)?;
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
@@ -201,9 +199,7 @@ impl App {
     pub(super) fn project_config(&mut self) -> Result<(), AppError> {
         // Go through the reducer so the restored selection and an interactive
         // one share a single mutation path.
-        let can_tile = !self.store.stopped
-            && self.store.fault.is_none()
-            && self.missing_tiling_operations().is_empty();
+        let can_tile = self.may_tile();
         apply_config(&mut self.state, &self.store.config, can_tile)
     }
 

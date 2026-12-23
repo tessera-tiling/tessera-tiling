@@ -804,3 +804,37 @@ fn the_list_of_search_hits_hangs_under_the_search_box() {
         })
     );
 }
+
+#[test]
+fn integration_band_pauses_the_header_without_resume() {
+    use tessera_i18n::ids as m;
+    use tessera_ui::preferences::pages::shell::{ShellOptions, paused_resume_id, shell_with};
+    use tessera_ui::toolkit::component::TextRef;
+    for tiling in [false, true] {
+        let tree = shell_with(
+            |_| true,
+            SectionId::Session,
+            Some(tiling),
+            &ShellOptions {
+                integration_reason: Some(m::UI_INTEGRATION_SCRIPT_MISSING),
+                ..Default::default()
+            },
+        );
+        let switch = tree
+            .get(&window_header().keyed("row", "application.tiling"))
+            .unwrap();
+        assert!(!switch.enabled);
+        assert_eq!(switch.state, NodeState::Checked(false));
+        assert_eq!(
+            switch.disabled_reason,
+            Some(TextRef::new(m::UI_INTEGRATION_SCRIPT_MISSING))
+        );
+        assert!(tree.get(&paused_resume_id()).is_none());
+        assert_eq!(
+            tree.get(&window_header().child("organization"))
+                .unwrap()
+                .text,
+            Some(TextRef::new(m::UI_INTEGRATION_PAUSED))
+        );
+    }
+}

@@ -16,8 +16,7 @@ fn session_uses_the_config_read_for_provider_selection() {
     std::fs::write(&path, "window-margins: false\n").unwrap();
     let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
     let (session, _) =
-        App::load_from_startup_config(startup, "en", &registry, false, StartupEnv::hermetic())
-            .unwrap();
+        App::load_from_startup_config(startup, "en", &registry, StartupEnv::hermetic()).unwrap();
 
     assert!(session.config().window_margins);
 }
@@ -510,4 +509,32 @@ fn a_bad_command_line_value_does_not_blame_a_correct_file() {
         load("window-max-count: ]\n").unwrap(),
         "this file is broken"
     );
+}
+
+#[test]
+fn integration_changes_refresh_values_once_even_with_tiling_off() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("config.yml");
+    std::fs::write(&path, "tiling-enabled: false\n").unwrap();
+    let registry = BackendRegistry::new().register(&ISOLATED_FACTORY);
+    let (mut app, _) = App::load_with_registry(path, "en", &registry).unwrap();
+    app.take_preferences_changes();
+    for (reached, waiting) in [
+        (false, false),
+        (true, false),
+        (false, false),
+        (false, true),
+        (false, false),
+    ] {
+        for changed in [true, false] {
+            app.compare_integration_values(reached, waiting);
+            assert_eq!(
+                app.preferences_changes
+                    .take()
+                    .contains(SessionChange::Values),
+                changed
+            );
+            assert!(!app.state.policy.tiling_enabled);
+        }
+    }
 }

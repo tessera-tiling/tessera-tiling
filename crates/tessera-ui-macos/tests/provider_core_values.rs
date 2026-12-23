@@ -162,6 +162,11 @@ fn row_text(table: &NSTableView, row: isize) -> String {
 
 fn main() {
     tessera_ui_test_support::conformance::assert_undo_conforms::<tessera_ui_macos::AppKitProfile>();
+    tessera_ui_test_support::conformance::assert_page_notices(
+        &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::MacOs),
+        0,
+        0,
+    );
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
     NSApplication::sharedApplication(mtm)
         .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
@@ -171,6 +176,7 @@ fn main() {
         "the_provider_repeats_no_value_the_core_decides",
         || {
             let localizer = Localizer::with_locale("en");
+            welcome_window_returns_the_core_button_and_checkbox_events();
             let mut trees = reference_trees();
             trees.extend(tessera_ui_test_support::conformance::problem_trees());
             // The panel of the HUD and the notification of the system are no views of the factory,
@@ -184,6 +190,21 @@ fn main() {
                     *tree = Tree::new(menu).expect("the menu without its text is a tree");
                 }
             }
+            let mut model = tessera_ui::preferences::PreferencesModel::from_config(
+                tessera_settings::Settings::default(),
+                &localizer,
+            );
+            model.welcome = Some(tessera_ui::preferences::Welcome {
+                start_at_login: Some(true),
+                can_arrange: true,
+                needs_permission: false,
+            });
+            trees.push(
+                tessera_ui::toolkit::component::Tree::new(
+                    tessera_ui::preferences::welcome::tree(&model).unwrap(),
+                )
+                .unwrap(),
+            );
             trees.push(control_and_rule_form_tree());
             trees.push(contributed_page_tree());
             trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
@@ -1394,5 +1415,25 @@ fn a_control_that_is_off_says_why(mtm: MainThreadMarker) {
                 })
                 .collect()
         },
+    );
+}
+fn welcome_window_returns_the_core_button_and_checkbox_events() {
+    use tessera_ui::preferences::{PreferencesChange, Welcome, WelcomePress, welcome};
+    let state = Welcome {
+        start_at_login: Some(true),
+        can_arrange: true,
+        needs_permission: false,
+    };
+    assert_eq!(
+        welcome::event(state, &welcome::id().child("login"), Edit::Toggle(false)),
+        Some(welcome::Action::Change(
+            PreferencesChange::SetWelcomeStartAtLogin(false)
+        ))
+    );
+    assert_eq!(
+        welcome::event(state, &welcome::main_button(), Edit::Press),
+        Some(welcome::Action::Change(PreferencesChange::PressWelcome(
+            WelcomePress::Arrange
+        )))
     );
 }

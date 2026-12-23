@@ -48,6 +48,7 @@ use windows_reactor::{
 };
 
 mod chrome;
+mod welcome;
 
 mod messages;
 mod search_box;
@@ -126,6 +127,8 @@ pub(crate) struct PendingEffects {
 pub(crate) struct PreferencesWindow {
     held_notice: Option<(NodeId, bool, bool)>,
     field_focus: bool,
+    secondary: bool,
+    welcome: bool,
     app: Rc<WinUiApp>,
     pending: Rc<PendingEffects>,
     timers: Vec<(TimerId, ComponentTimer)>,
@@ -154,7 +157,7 @@ pub(crate) struct PreferencesWindow {
 
 impl Drop for PreferencesWindow {
     fn drop(&mut self) {
-        let mut bridge = LIVE
+        let mut bridge = bridge_for(self.secondary)
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         bridge.completion = None;
@@ -236,7 +239,7 @@ impl Component for PreferencesWindow {
     fn create(input: &WinUiInit, context: &ComponentContext<Self>) -> Self {
         let completion = context.completion();
         let queued_asks = {
-            let mut bridge = LIVE
+            let mut bridge = bridge_for(input.model.welcome.is_some())
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             bridge.completion = Some(completion.clone());
@@ -313,11 +316,19 @@ impl Component for PreferencesWindow {
             input.channel.clone(),
             platform,
         );
-        app.offer_layout_suggestion();
+        if input.model.welcome.is_none() {
+            app.offer_layout_suggestion();
+        }
         app.post(WindowInput::Open {
             page: Some(input.first_page.id().to_owned()),
         });
+        let welcome = input.model.welcome.is_some();
+        if welcome {
+            app.submit(PreferencesChange::WelcomeShown);
+        }
         let mut window = Self {
+            secondary: welcome,
+            welcome,
             app,
             held_notice: None,
             field_focus: false,
@@ -348,6 +359,10 @@ impl Component for PreferencesWindow {
     fn input_changed(&mut self, input: &WinUiInit, context: &ComponentContext<Self>) {
         guarded_winui("winui input", (), || {
             self.custom_trees = input.custom_trees.clone();
+            self.welcome = input.model.welcome.is_some();
+            if self.welcome {
+                self.app.submit(PreferencesChange::WelcomeShown);
+            }
             self.app.open_page(
                 input.first_page,
                 input.model.clone(),
@@ -362,6 +377,10 @@ impl Component for PreferencesWindow {
         // The reactor aborts the process on a panic: nothing unwinds into it.
         guarded_winui("winui update", (), || {
             self.handle_message(message);
+            if self.welcome && self.app.model().welcome.is_none() {
+                self.welcome = false;
+                self.pending.close.set(true);
+            }
             self.drain_effects(context);
         });
     }
@@ -389,7 +408,7 @@ impl PreferencesWindow {
             self.timers.push((id, timer));
         }
         if self.pending.present.replace(false) {
-            if let Some(hwnd) = preferences_window() {
+            if let Some(hwnd) = crate::platform::window::surface_window(self.secondary) {
                 // SAFETY: `hwnd` is this process's live preferences window.
                 let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
             }
@@ -400,7 +419,7 @@ impl PreferencesWindow {
             if let Some(ask) = self.external_ask.take() {
                 let _ = ask.reply.send(ask.question.cancel.0);
             }
-            if let Some(hwnd) = preferences_window() {
+            if let Some(hwnd) = crate::platform::window::surface_window(self.secondary) {
                 match tessera_ui_platform_windows::shell::lifetime::current().on_close() {
                     tessera_ui_platform_windows::shell::lifetime::Close::Hide => {
                         // SAFETY: `hwnd` is this process's live preferences window.

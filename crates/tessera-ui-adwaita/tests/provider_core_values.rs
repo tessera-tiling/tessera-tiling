@@ -47,9 +47,11 @@ fn the_provider_repeats_no_value_the_core_decides() {
         let localizer = Localizer::with_locale("en");
         let mut trees = reference_trees();
         trees.extend(tessera_ui_test_support::conformance::problem_trees());
+        trees.push(tessera_ui_test_support::conformance::welcome_window_tree());
         trees.push(control_and_rule_form_tree());
         trees.push(contributed_page_tree());
         trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
+        trees.push(tessera_ui_test_support::conformance::integration_page_tree());
         trees.push(layout_suggestion_page_tree::<tessera_ui_adwaita::AdwProfile>());
         let mut provided = Vec::new();
 
@@ -429,4 +431,13 @@ fn a_control_that_is_off_says_why() {
             },
         );
     });
+}
+
+#[test]
+fn page_notice_looks_and_values() {
+    tessera_ui_test_support::conformance::assert_page_notices(
+        &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Gnome),
+        0,
+        0,
+    );
 }

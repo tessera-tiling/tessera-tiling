@@ -687,3 +687,14 @@ fn a_tick_switches_to_the_language_a_reload_inside_the_session_read() {
         "the same language rebuilds nothing"
     );
 }
+
+#[test]
+fn only_controller_start_waits_for_integration() {
+    use crate::StartupMode::{Controller, Preferences, PreferencesWindow};
+    for mode in [Preferences, PreferencesWindow(None)] {
+        wait_without_window(mode, || panic!("interactive start blocked"));
+    }
+    let mut waited = false;
+    wait_without_window(Controller, || waited = true);
+    assert!(waited);
+}

@@ -135,7 +135,8 @@ impl WindowChrome for PlainChrome {
             parts.tiling.as_ref().map(|tiling| tiling.enabled),
             &ShellOptions {
                 pause_reason: parts.tiling.as_ref().and_then(|state| state.pause_reason),
-                ..Default::default()
+                integration_reason: parts.tiling.as_ref().and_then(|t| (t.integration_reason)()),
+                ..ShellOptions::default()
             },
         );
         let nodes = ShellNodes::of(&tree);
@@ -314,6 +315,7 @@ impl WindowChrome for PlainChrome {
         {
             keep_state_text(label, tiling);
             let offered: Vec<SectionId> = sections.clone();
+            let reason = Rc::clone(&tiling.integration_reason);
             follow_tiling(
                 tiling,
                 &shell_realizer,
@@ -325,7 +327,8 @@ impl WindowChrome for PlainChrome {
                         Some(on),
                         &ShellOptions {
                             pause_reason,
-                            ..Default::default()
+                            integration_reason: reason(),
+                            ..ShellOptions::default()
                         },
                     )
                 },

@@ -404,6 +404,12 @@ impl DebugPaneModel {
     /// Whether the session reaches a window manager at all: false only when a backend is
     /// reported and claims no operation (the extension is absent), so the controls that act
     /// through it are shown disabled. A session that reports no backend is not judged.
+    pub fn integration_reason(&self) -> Option<tessera_i18n::Message> {
+        if self.window_manager_reachable() {
+            return None;
+        }
+        Some(self.integration.as_ref()?.status().reason())
+    }
     pub fn window_manager_reachable(&self) -> bool {
         self.backend.as_ref().is_none_or(|backend| {
             backend

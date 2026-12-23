@@ -15,25 +15,19 @@ use std::rc::Rc;
 use tessera_ui::preferences::AboutState;
 use tessera_ui::preferences::WindowSession;
 use tessera_ui::preferences::edit::Edit;
-use tessera_ui::preferences::navigation::{
-    NavigationSearch, SectionId, build_search_index, search_node,
-};
+use tessera_ui::preferences::navigation::{SectionId, search_node};
 use tessera_ui::preferences::pages::about::Action as AboutAction;
 use tessera_ui::preferences::pages::driver::{PageDriver, PreferencesPage};
 use tessera_ui::preferences::pages::nav;
 use tessera_ui::preferences::pages::page_set::PageSet;
-use tessera_ui::preferences::pages::shell::{
-    ShellOptions, ShellSearch, section_badges, shell_with,
-};
 use tessera_ui::preferences::window_controller::{
     WindowCommand, WindowController, WindowHost, WindowInput,
 };
-use tessera_ui::toolkit::component::{Level, NodeKind, Symbol, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::component::{Level, NodeKind, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::event::UiEvent;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{Direction, Size, Viewport, WindowSpec};
-use tessera_ui::tray::TrayShortcut;
 use tessera_ui::{Confirmed, IntegrationJob, PreferencesChange};
 use tessera_ui_tables::iced::IcedTable;
 
@@ -45,6 +39,8 @@ use crate::view;
 use crate::window_state::WindowState;
 
 mod measure;
+mod shell;
+mod welcome;
 pub(crate) use measure::{measure, on_one_line, one_line, shaped};
 
 /// The node the preferences pane carries.
@@ -97,6 +93,7 @@ pub(crate) type After = Box<dyn FnOnce()>;
 type Inbox = Rc<RefCell<VecDeque<WindowInput>>>;
 
 pub(crate) struct Host {
+    welcome: welcome::Welcome,
     session: WindowSession,
     controller: WindowController,
     state: WindowState,
@@ -146,6 +143,7 @@ impl Host {
         .with_inbox(post);
         let sheet_store = MirrorStore::new();
         Self {
+            welcome: Default::default(),
             driver: PageDriver::new(IcedFactory::new(store.clone()), drawn, session.spoken()),
             store,
             controller,
@@ -171,6 +169,7 @@ impl Host {
     /// Opens the window on `section`, or shows that page in the open window: the controller builds
     /// the page and the window draws it.
     pub(crate) fn open(&mut self, section: SectionId) {
+        self.welcome = Default::default();
         self.handle_input(WindowInput::Open {
             page: Some(section.id().to_owned()),
         });
@@ -193,6 +192,9 @@ impl Host {
 
     /// Realizes the page at the frames the solver gives and paints the window.
     pub(crate) fn redraw(&mut self) {
+        if self.welcome.active {
+            return self.draw_welcome();
+        }
         let Some(page) = self.controller.finished_page() else {
             return;
         };
@@ -276,46 +278,6 @@ impl Host {
         (self.paint)(items, self.size, self.dark.get());
     }
 
-    /// The shell the core declares around the page: the header with the organization switch,
-    /// the sidebar with its search, captions, rows and badges, and the compact selector.
-    fn shell_tree(&self) -> Tree {
-        let model = (self.session.snapshot_provider)();
-        let localizer = self.session.spoken();
-        let mut query = NavigationSearch::default();
-        query.set_query(self.controller.search());
-        let index = build_search_index(&localizer).offered(&model);
-        let options = ShellOptions {
-            pause_reason: model.pause_reason(),
-            badges: section_badges(&model),
-            search: TrayShortcut::parse("<Control>k").map(|shortcut| ShellSearch {
-                query: &query,
-                index: &index,
-                shortcut,
-            }),
-            ..ShellOptions::default()
-        };
-        shell_with(
-            |section| section.offered(&model),
-            self.controller.shown(),
-            Some(model.tiling_enabled),
-            &options,
-        )
-    }
-
-    /// The sections the sidebar lists, top to bottom, as the shell declares them.
-    fn sections(&self) -> Vec<SectionId> {
-        let shell = self.shell_tree();
-        shell
-            .get(&nav::list_id())
-            .into_iter()
-            .flat_map(|list| &list.children)
-            .filter_map(|row| match (row.kind, row.symbol) {
-                (NodeKind::NavItem, Some(Symbol::Section(section))) => Some(section),
-                _ => None,
-            })
-            .collect()
-    }
-
     /// What the reader did: a section or a search, else the controller routes it.
     pub(crate) fn event(&mut self, event: UiEvent) {
         let (node, input) = match event {
@@ -325,6 +287,9 @@ impl Host {
             }
             _ => return,
         };
+        if self.welcome.active {
+            return self.welcome_event(&node, input);
+        }
         let picked = match &input {
             Edit::Press => nav::section_of(&node),
             Edit::Choice(at) if node == nav::selector_id() => self.sections().get(*at).copied(),
@@ -381,8 +346,10 @@ impl Host {
     /// question of the core is open.
     fn sync_sheet(&mut self) {
         let tree = self
-            .controller
-            .question()
+            .welcome
+            .question
+            .as_ref()
+            .or_else(|| self.controller.question())
             .or_else(|| self.controller.page().and_then(PreferencesPage::dialog));
         let dark = self.dark.get();
         match tree {
@@ -423,6 +390,9 @@ impl Host {
 
     /// The periodic tick: a running integration change, and anything a callback asked since.
     pub(crate) fn tick(&mut self) {
+        if self.welcome.active && self.welcome.install.poll() {
+            self.redraw();
+        }
         if let Some(result) = self.job.as_ref().and_then(IntegrationJob::poll) {
             self.job = None;
             self.inbox
@@ -434,6 +404,9 @@ impl Host {
 
     /// The reader closed the question's window (or the rule editor's): the question's cancel.
     pub(crate) fn dialog_closed(&mut self) {
+        if self.welcome.active {
+            return self.dismiss_welcome();
+        }
         if self.controller.question().is_some() {
             self.handle_input(WindowInput::QuestionClosed);
         } else {
@@ -443,6 +416,9 @@ impl Host {
 
     /// The reader closed the window: the page goes, the next open builds a fresh one.
     pub(crate) fn closed(&mut self) {
+        if self.welcome.active {
+            return self.dismiss_welcome();
+        }
         self.handle_input(WindowInput::Closed);
     }
 
@@ -457,11 +433,17 @@ impl Host {
 
     /// Escape on the page; a page with nothing to drop closes the window.
     pub(crate) fn escape(&mut self) {
+        if self.welcome.active {
+            return self.dismiss_welcome();
+        }
         self.handle_input(WindowInput::Escape);
     }
 
     /// The session changed outside the window: the controller has the page read it again.
     pub(crate) fn session_changed(&mut self) {
+        if self.welcome.active {
+            return self.redraw();
+        }
         self.handle_input(WindowInput::ModelChanged);
     }
 

@@ -53,6 +53,8 @@ fn named(text: &str) -> gtk4::Widget {
 fn tiling() -> tessera_ui_gtk_toolkit::preferences::TilingState {
     tessera_ui_gtk_toolkit::preferences::TilingState {
         pause_reason: None,
+        waiting_for_answer: Rc::new(|| false),
+        integration_reason: Rc::new(|| None),
         enabled: false,
         toggle: Rc::new(|_| {}),
         follow: Rc::new(|_| {}),

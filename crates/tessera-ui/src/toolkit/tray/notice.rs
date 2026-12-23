@@ -42,6 +42,12 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
         HudMessage::LayoutSuggestion { output, .. } => {
             text.arg("output", TextArg::Data(output.to_owned()))
         }
+        HudMessage::FirstArrangement { key } if !key.is_empty() => TextRef::lines([
+            text,
+            TextRef::new(tessera_i18n::ids::UI_WELCOME_ALL),
+            TextRef::verbatim(key),
+        ]),
+        HudMessage::TilingLeftOff | HudMessage::FirstArrangement { .. } => text,
         HudMessage::ShortcutNeedsAccessibility { path } => {
             text.arg("path", TextArg::Data(path.to_owned()))
         }

@@ -170,7 +170,9 @@ fn tree(model: &PreferencesModel) -> Tree {
         Some(model.tiling_enabled),
         &ShellOptions {
             pause_reason: model.pause_reason(),
-            ..Default::default()
+            waiting_for_answer: model.welcome.is_some(),
+            integration_reason: model.debug.integration_reason(),
+            ..ShellOptions::default()
         },
     )
 }

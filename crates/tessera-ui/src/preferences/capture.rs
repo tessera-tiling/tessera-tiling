@@ -544,3 +544,17 @@ fn broken_configuration(model: &mut PreferencesModel) {
         reason: "Use a whole number without a unit.".into(),
     });
 }
+
+/// Reference session without an answering integration. Its provider can never write files.
+pub fn missing_integration(model: &mut PreferencesModel) {
+    model.debug.backend = Some(crate::preferences::BackendFacts::default());
+    model.debug.integration = Some(crate::IntegrationHandle::new(std::sync::Arc::new(
+        crate::integration::wire::Detached {
+            status: crate::IntegrationStatus {
+                kind: crate::IntegrationKind::script(),
+                state: crate::IntegrationState::Absent,
+                location: "~/.local/share/kwin/scripts/tessera-kwin-wayland".into(),
+            },
+        },
+    )));
+}

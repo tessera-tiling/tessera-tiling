@@ -23,10 +23,22 @@ impl qobject::ShellActions {
         QString::from(report.as_str())
     }
 
-    /// Whether the session organizes windows now (the header's switch).
-    pub fn tiling_available(&self) -> bool {
-        app().is_some_and(|app| app.model().pause_reason().is_none())
+    /// Why the header's switch cannot be used now; empty when it can.
+    pub fn tiling_reason(&self) -> QString {
+        QString::from(
+            &app()
+                .and_then(|app| {
+                    let model = app.model();
+                    model
+                        .pause_reason()
+                        .or_else(|| model.debug.integration_reason())
+                        .map(|reason| reason.text(&app.localizer()))
+                })
+                .unwrap_or_default(),
+        )
     }
+
+    /// Whether the session organizes windows now (the header's switch).
     pub fn tiling_enabled(&self) -> bool {
         app().is_some_and(|app| app.model().tiling_enabled)
     }

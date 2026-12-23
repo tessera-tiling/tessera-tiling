@@ -390,6 +390,7 @@ impl qobject::RowsModel {
                 });
                 serde_json::json!({
                     "text": band.text,
+                    "lines": band.lines,
                     "code": band.code,
                     "buttons": buttons.collect::<Vec<_>>(),
                 })

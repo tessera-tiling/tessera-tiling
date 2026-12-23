@@ -140,14 +140,14 @@ error-app-unavailable-ewmh-atoms = EWMH アトムを読み取れませんでし�
 error-app-unavailable-wm-check-absent = EWMH 対応のウィンドウマネージャーが動作していません
 error-app-unavailable-wrong-wm = ウィンドウマネージャーは { $found } です。{ $expected } ではありません
 error-app-unavailable-wm-query-failed = ウィンドウマネージャーの名前を読み取れませんでした: { $detail }
-error-app-unavailable-gnome-extension = GNOME Shell の Wayland 連携拡張機能が存在しないか、接続されていません。`tessera gnome-extension install` でインストールし、ログアウトして再ログインしてから、Tessera をもう一度起動してください
+error-app-unavailable-gnome-extension = GNOME との連携機能がありません。`tessera gnome-extension install` でインストールしてください。その後、ログアウトして再度ログインしてください
 error-app-unavailable-gnome-extension-incompatible = GNOME Shell の Wayland 連携拡張機能に互換性がありません: { $detail }
 error-app-unavailable-gnome-extension-unverified = GNOME Shell の Wayland 連携拡張機能を検証できません: { $detail }
 error-app-gnome-extension-drifted = インストール済みの GNOME Shell 拡張機能が Tessera に同梱のコピーと異なります: { $detail }
 error-app-gnome-extension-missing = インストール済みの GNOME Shell 拡張機能が見つからないため、同梱のコピーと比較できません: { $detail }
 error-app-gnome-extension-unreadable = インストール済みの GNOME Shell 拡張機能を読み取れません: { $detail }
 error-app-unavailable-gnome-extension-refused-peer = GNOME Shell の Wayland 連携拡張機能がこのプロセスをコントローラーとして拒否しました: { $detail }
-error-app-unavailable-kwin-script = KWin の Wayland 連携スクリプトが存在しないか、接続されていません。`tessera kwin-script install` でインストールし、ログアウトして再ログインしてから、Tessera をもう一度起動してください
+error-app-unavailable-kwin-script = KDE Plasma との連携機能がありません。`tessera kwin-script install` でインストールしてください
 error-app-unavailable-kwin-script-incompatible = KWin の Wayland 連携スクリプトに互換性がありません: { $detail }
 error-app-unavailable-kwin-peer-unverified = KWin 連携の呼び出し元が KWin であると確認できません: { $detail }
 error-app-unavailable-missing-operation = ウィンドウの整理に必要な { $operation } 操作がセッションにありません
@@ -1280,12 +1280,12 @@ ui-rule-editor-cancel = キャンセル
 
 # --- tessera gnome-extension: opt-in install/remove of the GNOME Shell extension ---
 
-cli-gnome-ext-consent-install = GNOME Shell 用の Tessera 拡張機能を { $path } にインストールしますか？ この拡張機能により、Tessera は GNOME Wayland 上のウィンドウの一覧取得、フォーカス、移動、サイズ変更を行えます。GNOME に有効化を依頼します。それ以外は何も変更しません。続行しますか？ [y/N]
+cli-gnome-ext-consent-install = GNOME Shell 用の Tessera 拡張機能を { $path } にインストールしますか？ GNOME Wayland 上で Tessera がウィンドウの一覧取得、フォーカス、移動、サイズ変更を行えるようになります。Tessera は GNOME の拡張機能の一覧 (enabled-extensions) でこの拡張機能を有効にします。自動配置が有効な場合は、動作を始めるとすぐにウィンドウが整列します。ほかには何も変更されません。続行しますか？ [y/N]
 cli-gnome-ext-consent-remove = Tessera 拡張機能を無効にして { $path } を削除しますか？ Tessera は GNOME Wayland 上のウィンドウを管理しなくなります。続行しますか？ [y/N]
 cli-gnome-ext-declined = 何も変更されませんでした。
 cli-gnome-ext-installed = Tessera 拡張機能を { $path } にインストールしました。
-cli-gnome-ext-enabled = GNOME が拡張機能を有効にしました。接続するには Tessera をもう一度起動してください。
-cli-gnome-ext-enable-pending = GNOME はまだ拡張機能を読み込んでいません ({ $detail })。ログアウトして再ログインしてから、次を実行してください: gnome-extensions enable { $uuid }
+cli-gnome-ext-enabled = インストールして有効にしました。
+cli-gnome-ext-enable-pending = GNOME が有効にしませんでした ({ $detail })。GNOME の拡張機能の設定で有効にするか、次を実行してください: gnome-extensions enable { $uuid }
 cli-gnome-ext-removed = Tessera 拡張機能を { $path } から削除しました。実行中の GNOME Shell から取り外すには、ログアウトして再ログインしてください。
 cli-gnome-ext-not-installed = Tessera 拡張機能はインストールされていません ({ $path })。
 cli-gnome-ext-status-current = Tessera 拡張機能はインストール済みで、この Tessera のビルドと一致しています ({ $path })。
@@ -1296,7 +1296,7 @@ error-app-gnome-extension-needs-consent = GNOME Shell 拡張機能の変更に�
 error-app-gnome-extension-failed = GNOME Shell 拡張機能を変更できませんでした
 
 # --- tessera kwin-script: opt-in install/remove of the KWin script ---
-cli-kwin-script-consent-install = KDE Plasma Wayland 用の Tessera KWin スクリプトを { $path } にインストールしますか？このスクリプトにより、Tessera は KDE Plasma Wayland 上のウィンドウの一覧取得、フォーカス、移動、サイズ変更を行えます。次回ログイン時に Plasma が読み込みます。それ以外は何も変更しません。続行しますか？ [y/N]
+cli-kwin-script-consent-install = KWin 用の Tessera スクリプトを { $path } にインストールしますか？ KDE Plasma Wayland 上で Tessera がウィンドウの一覧取得、フォーカス、移動、サイズ変更を行えるようになります。Tessera は KWin の設定 (kwinrc) でこのスクリプトを有効にします。自動配置が有効な場合は、その直後にウィンドウが整列します。ほかには何も変更されません。続行しますか？ [y/N]
 cli-kwin-script-consent-remove = Tessera KWin スクリプトを無効にして { $path } を削除しますか？ Tessera は KDE Plasma Wayland 上のウィンドウを管理しなくなります。続行しますか？ [y/N]
 cli-kwin-script-declined = 何も変更されませんでした。
 cli-kwin-script-installed = Tessera KWin スクリプトを { $path } にインストールしました。
@@ -1313,7 +1313,7 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] 提案なし、モニターの接続時または形状の変化時にのみ提案します
     }
 cli-layout-suggest-applied = { $output } に { $layout } を適用しました
-cli-kwin-script-restart-note = KWin がスクリプトを読み込むには、ログアウトして再ログイン（または Plasma の再起動）してから、Tessera をもう一度起動してください。
+cli-kwin-script-enabled = インストールして有効にしました。
 cli-kwin-script-removed = Tessera KWin スクリプトを { $path } から削除しました。
 cli-kwin-script-not-installed = Tessera KWin スクリプトはインストールされていません ({ $path })。
 cli-kwin-script-status-current = Tessera KWin スクリプトはインストール済みで、この Tessera ビルドと一致しています ({ $path })。
@@ -1327,29 +1327,32 @@ ui-section-integration = ウィンドウマネージャー連携
 ui-integration-gnome-title = GNOME Shell 拡張機能
 ui-integration-gnome-description = GNOME Wayland 上で Tessera がウィンドウの一覧取得、フォーカス、移動、サイズ変更を行えるようにします。ご依頼があったときだけインストールされます。
 ui-integration-state-absent = インストールされていません。
-ui-integration-state-installed = インストール済み。GNOME Shell が拡張機能を読み込むには、ログアウトして再度ログインしてください。
+ui-integration-state-installed = 連携機能が無効です。
 ui-integration-state-outdated = インストール済みですが、別のバージョンの Tessera のものです。更新すると、別のポートに接続したモニターへウィンドウが戻るなど、すべての機能が使えます。
-ui-integration-state-unreadable = インストールされている拡張機能を読み取れませんでした（{ $detail }）。
+ui-integration-state-unreadable = インストールされている連携機能を読み取れませんでした ({ $detail })。
 ui-integration-state-connected = インストール済みで、接続されています。
-ui-integration-action-install = 拡張機能をインストール…
-ui-integration-action-update = 拡張機能を更新…
-ui-integration-action-remove = 拡張機能を削除…
-ui-integration-consent-install = GNOME Shell 用の Tessera 拡張機能を { $path } にインストールしますか？ GNOME Wayland 上で Tessera がウィンドウの一覧取得、フォーカス、移動、サイズ変更を行えるようになり、GNOME に有効化が依頼されます。ほかには何も変更されません。
-ui-integration-consent-remove = Tessera 拡張機能を無効にして { $path } を削除しますか？ Tessera は GNOME Wayland 上でウィンドウを管理しなくなります。
+ui-integration-action-install = インストール…
+ui-integration-action-update = 更新…
+ui-integration-action-remove = 削除…
+ui-integration-consent-install = GNOME Shell 用の Tessera 拡張機能を { $path } にインストールしますか？ GNOME Wayland 上で Tessera がウィンドウの一覧取得、フォーカス、移動、サイズ変更を行えるようになります。Tessera は GNOME の拡張機能の一覧 (enabled-extensions) でこの拡張機能を有効にします。自動配置が有効な場合は、動作を始めるとすぐにウィンドウが整列します。ほかには何も変更されません。
+ui-integration-consent-remove = Tessera 拡張機能を無効にして { $path } を削除しますか？ Tessera は GNOME Wayland 上でウィンドウを整列しなくなります。
 ui-integration-confirm-install = インストール
 ui-integration-confirm-remove = 削除
 ui-integration-cancel = キャンセル
 ui-integration-working = 変更を適用しています…
-ui-control-unavailable-unreachable = Tessera はまだウィンドウマネージャーに接続できません。「情報と診断」ページで拡張機能をインストールし、ログアウトして再度ログインしてください。
+ui-control-unavailable-unreachable = このセッションでは Tessera はウィンドウマネージャーに接続できません。
 ui-mouse-native-tiling-title = macOS 標準のウィンドウ整列
 ui-mouse-native-tiling-warning = macOS 標準のウィンドウ整列機能（システム設定 → デスクトップと Dock → ウィンドウ：画面の端への整列、Option キーを押しながらのドラッグ、ステージマネージャ）をオフにしてください。オンのままだと、離したウィンドウをシステムがリサイズし、Tessera が元のスロットへ戻します。
-ui-integration-result-installed = 拡張機能をインストールしました。GNOME Shell が読み込むには、ログアウトして再度ログインしてください。
-ui-integration-result-installed-unenabled = 拡張機能をインストールしましたが、GNOME はまだ有効にできませんでした（{ $detail }）。ログアウトして再度ログインし、GNOME の拡張機能の設定で有効にしてください。
-ui-integration-result-removed = 拡張機能を削除しました。実行中の GNOME Shell から外すには、ログアウトして再度ログインしてください。
-ui-integration-result-removed-warning = 拡張機能を削除しましたが、後片付けの手順が完了しませんでした（{ $detail }）。GNOME の拡張機能の設定を確認してから、ログアウトして再度ログインしてください。
-ui-integration-error-data-directory = 拡張機能を変更できませんでした。データディレクトリが見つかりません（{ $detail }）。
-ui-integration-error-files = 拡張機能のファイルを変更できませんでした（{ $detail }）。
-ui-integration-error-interrupted = 変更は完了前に中断されました。ここに表示される拡張機能の状態を確認してください。
+ui-integration-result-installed = インストールしました。有効にするには、ログアウトして再度ログインしてください。
+ui-integration-result-installed-unenabled = インストールしましたが、GNOME が有効にしませんでした ({ $detail })。GNOME の拡張機能の設定で有効にしてください。
+ui-integration-script-result-unenabled = インストールしましたが、KWin が有効にしませんでした ({ $detail })。システム設定の「KWin スクリプト」ページで有効にしてください。
+ui-integration-result-removed = 削除しました。実行中の GNOME Shell から外すには、ログアウトして再度ログインしてください。
+ui-integration-script-result-removed = 削除しました。KWin はスクリプトを実行しなくなりました。
+ui-integration-result-removed-warning = 削除しましたが、後片付けの手順が完了しませんでした ({ $detail })。GNOME の拡張機能の設定を確認してください。
+ui-integration-script-result-removed-warning = 削除しましたが、後片付けの手順が完了しませんでした ({ $detail })。システム設定の「KWin スクリプト」ページを確認してください。
+ui-integration-error-data-directory = 連携機能を変更できませんでした。データディレクトリが見つかりません ({ $detail })。
+ui-integration-error-files = 連携機能のファイルを変更できませんでした ({ $detail })。
+ui-integration-error-interrupted = 変更は完了前に中断されました。ここに表示される状態を確認してください。
 
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = ウィンドウを整理中
@@ -1726,9 +1729,8 @@ ui-layouts-cli-title = JS スタジオ
 ui-layouts-cli-description = ターミナルからレイアウトスクリプトを作成、検証、監視します。
 ui-layouts-cli-copied = コマンドをクリップボードにコピーしました。
 ui-shortcuts-cheat-sheet = チートシート
-ui-shortcuts-cheat-sheet-title = キーボードショートカット
 ui-shortcuts-cheat-sheet-copy = Markdown をコピー
-ui-shortcuts-cheat-sheet-copied = チートシートをクリップボードにコピーしました。
+ui-shortcuts-cheat-sheet-copied = ショートカットをクリップボードにコピーしました。
 
 
 
@@ -1748,8 +1750,13 @@ ui-custom-layout-not-restored-without-pro = カスタムレイアウトを復元
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = { $output } に提案するレイアウト：{ $layout }
-ui-layouts-suggestion-apply = 適用
+ui-layouts-suggestion = { $output } で { $layout } を試す
+ui-layouts-suggestion-apply = 使う
+ui-layouts-reason-portrait = モニターは縦向きです。
+ui-layouts-reason-ultrawide = ウルトラワイドモニターです。
+ui-layouts-reason-super-ultrawide = スーパーウルトラワイドモニターです。
+ui-layouts-reason-large = 大型モニターです（{ $width } mm）。
+ui-layouts-reason-estimated = 大型モニターです（約 { $width } mm）。
 ui-layouts-suggestion-dismiss = 閉じる
 ui-layouts-suggestions-switch = モニターごとにレイアウトを提案
 ui-layouts-suggestions-switch-help = モニターが接続されるか形が変わったとき、合うレイアウトを提案します。適用するまで何も変わりません。
@@ -1898,3 +1905,102 @@ ui-problem-registered = ショートカットを登録しました。
 ui-problem-read = エラーなく再読み込みしました。
 ui-problem-arranged = ウィンドウを配置しました。
 ui-problem-no-answer = 応答が間に合わないウィンドウがありました。ウィンドウの位置は変わっていません。
+
+ui-integration-action-enable = 有効にする…
+ui-integration-retry = 再試行…
+ui-integration-result-on = インストールして有効にしました。
+ui-integration-script-title = KWin スクリプト (KDE Plasma)
+ui-integration-script-description = KDE Plasma Wayland 上で Tessera がウィンドウの一覧取得、フォーカス、移動、サイズ変更を行えるようにします。ご依頼があったときだけインストールされます。
+ui-integration-script-missing = KDE Plasma との連携機能がありません
+ui-integration-script-question-install = KDE Plasma との連携機能をインストールしますか？
+ui-integration-script-question-remove = KDE Plasma との連携機能を削除しますか？
+ui-integration-script-old = KDE Plasma との連携機能がこのバージョンの Tessera と一致しません
+ui-integration-script-off = KDE Plasma との連携機能が無効です
+ui-integration-script-waiting = KWin の応答を待っています。
+ui-integration-script-consent-install = KWin 用の Tessera スクリプトを { $path } にインストールしますか？ KDE Plasma Wayland 上で Tessera がウィンドウの一覧取得、フォーカス、移動、サイズ変更を行えるようになります。Tessera は KWin の設定 (kwinrc) でこのスクリプトを有効にします。自動配置が有効な場合は、その直後にウィンドウが整列します。ほかには何も変更されません。
+ui-integration-shell-missing = GNOME との連携機能がありません
+ui-integration-shell-question-install = GNOME との連携機能をインストールしますか？
+ui-integration-shell-question-remove = GNOME との連携機能を削除しますか？
+ui-integration-shell-old = GNOME との連携機能がこのバージョンの Tessera と一致しません
+ui-integration-shell-off = GNOME との連携機能が無効です
+ui-integration-shell-waiting = GNOME Shell の応答を待っています。
+ui-integration-script-consent-remove = KWin 用の Tessera スクリプトを無効にして { $path } を削除しますか？ Tessera は KDE Plasma Wayland 上でウィンドウを整列しなくなります。
+cli-kwin-script-enable-failed = KWin が有効にしませんでした ({ $detail })。システム設定の「KWin スクリプト」ページで有効にしてください。
+cli-kwin-script-cleanup-warning = 後片付けの手順を完了できませんでした ({ $detail })。システム設定の「KWin スクリプト」ページを確認してください。
+cli-gnome-ext-next-login = 有効にするには、ログアウトして再度ログインしてください。
+ui-control-unavailable-integration = Tessera はまだウィンドウマネージャーに接続できません。不足しているものは「エリアとウィンドウ」ページで確認できます。
+ui-integration-paused = ウィンドウ整理は一時停止中です。
+cli-kwin-script-next-login = 有効にするには、ログアウトして再度ログインしてください。
+ui-integration-missing-detail = 連携機能がないため、Tessera はウィンドウを移動できません。
+ui-integration-old-detail = インストールされているバージョンでは、Tessera はウィンドウを移動できません。
+ui-integration-off-detail = 連携機能が無効なため、Tessera はウィンドウを移動できません。
+ui-integration-installing = 連携機能をインストール中…
+ui-integration-updating = 連携機能を更新中…
+ui-integration-enabling = 連携機能を有効化中…
+ui-integration-install-failed = 連携機能をインストールできませんでした
+ui-integration-update-failed = 連携機能を更新できませんでした
+ui-integration-enable-failed = 連携機能を有効にできませんでした
+ui-integration-tray-install = 連携機能をインストール…
+ui-integration-tray-update = 連携機能を更新…
+ui-integration-tray-enable = 連携機能を有効にする…
+ui-integration-confirm-update = 更新
+ui-integration-confirm-enable = 有効にする
+
+ui-command-show-shortcuts = ショートカットを画面に表示
+ui-tray-shortcuts = ショートカット一覧
+ui-panel-hold = 押しながら入力
+ui-panel-toggle = 開閉
+ui-panel-close = 閉じる
+ui-panel-change = ショートカットを変更…
+ui-panel-active = 使用中
+ui-panel-title = ショートカット
+ui-panel-layouts = レイアウト
+ui-panel-windows = ウィンドウ
+ui-panel-monitors = モニター
+ui-panel-areas = モニターとワークスペース
+ui-panel-line-size = メインペイン: 縮小 · 拡大
+ui-panel-line-count = メインのウィンドウ: 増やす · 減らす
+ui-panel-line-focus = フォーカス: 前 · 次
+ui-panel-line-swap = 入れ替え: 前 · 次
+ui-panel-line-focus-main = メインをフォーカス
+ui-panel-line-swap-main = メインと入れ替え
+ui-panel-line-float = フローティングまたは整列
+ui-panel-line-tiling = 自動配置のオン/オフ
+ui-panel-line-focus-side = フォーカス: 前 · 次
+ui-panel-line-focus-number = { $count ->
+        [2] モニター { $first } または { $last } をフォーカス
+       *[other] モニター { $first }～{ $last } をフォーカス
+    }
+ui-panel-line-move-side = 移動: 前 · 次
+ui-panel-line-move-number = { $count ->
+        [2] モニター { $first } または { $last } へ移動
+       *[other] モニター { $first }～{ $last } へ移動
+    }
+ui-panel-line-area-side = 隣のワークスペースへ移動
+ui-panel-line-area-number = { $count ->
+        [2] ワークスペース { $first } または { $last } へ移動
+       *[other] ワークスペース { $first }～{ $last } へ移動
+    }
+
+
+
+ui-welcome-title = Tessera へようこそ
+ui-welcome-intro = Tessera は開いているウインドウが重ならないように並べます。
+ui-welcome-five = 最初に覚えるショートカット 5 つ
+ui-welcome-all = すべてのショートカット
+ui-welcome-login = ログイン時に Tessera を開く
+ui-welcome-arrange = ウインドウを並べる
+ui-welcome-later = 今はしない
+ui-welcome-permission = 許可する…
+ui-welcome-missing = アクセシビリティの許可がありません
+ui-welcome-connecting = ウィンドウマネージャーの応答を待っています。
+ui-welcome-wait = 回答を待っています
+ui-welcome-granted = ウインドウはまだ移動していません。Tessera は回答を待っています。
+hud-tiling-left-off = Tessera は起動中で、整列はオフです
+hud-first-arrangement = ウインドウを並べました
+ui-welcome-tray = トレイの Tessera メニュー
+ui-welcome-menu = メニューバーの Tessera メニュー
+ui-welcome-tooltip = Tessera はウィンドウを整列する前に回答を待っています
+ui-welcome-unavailable = ログイン時の起動は利用できません。
+ui-welcome-relogin = ログアウトしてから再度ログインして有効にします。次に Tessera を開いてウィンドウを整列します。
+ui-welcome-open = ようこそ画面を開く

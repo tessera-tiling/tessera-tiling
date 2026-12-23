@@ -59,6 +59,7 @@ use tessera_core::geometry::translate_frame;
 enum ProcessRequest {
     /// Set by `Effect::Relaunch`; honoured by [`run_mode_with_ui`] once the loop has quit.
     Relaunch,
+    ShowShortcuts,
     /// Set by the About page's "Quit Tessera"; honoured by the poll loop like the tray's Quit.
     Quit,
     /// Set by the agents page's undo button; the poll loop restores the last arrangement.
@@ -83,6 +84,9 @@ struct McpFacts {
 
 /// The session's values an open preferences window shows.
 struct PreferencesSeen {
+    welcome: Option<tessera_ui::preferences::Welcome>,
+    reached: bool,
+    waiting: bool,
     workspace: CoreWorkspaceId,
     policy: Arc<tessera_core::Policy>,
     layouts: BTreeMap<tessera_core::model::LayoutAddress, tessera_core::model::SlotLayout>,
@@ -130,6 +134,7 @@ pub struct App {
     /// The saved workspace layouts wait for a workspace count: the start read none (a
     /// compositor script that connects after the daemon).
     workspace_layouts_unseeded: bool,
+    output_layouts_unseeded: bool,
     /// A Space switch the backend reported as a change of its one workspace (macOS): its
     /// layout announcement waits for the inventory read after it, which says whether the
     /// focused window went fullscreen.
@@ -162,6 +167,13 @@ pub struct App {
     /// What the platform last verified about start-at-login, kept so the poll does
     /// not call systemctl again; `Unavailable` when it could not be read.
     host: Host,
+    first_question: bool,
+    login_pending: bool,
+    welcome_requested: bool,
+    revisiting: bool,
+    welcome_visible: bool,
+    welcome_login: bool,
+    welcome_failures: Vec<String>,
     /// The last tray registration result, independent of the icon visibility preference.
     tray_availability: tessera_ui::tray::TrayAvailability,
     /// The workspace the user is scheduled to be brought back to, when a throw
@@ -290,6 +302,10 @@ impl UiBinding {
 /// The global shortcut registration of a session.
 #[derive(Default)]
 struct ShortcutState {
+    panel_waker: Option<crate::platform::LoopWaker>,
+    returning_focus: Option<(WindowId, Instant)>,
+    pending: bool,
+    notice_decided: bool,
     /// What the last registration reported: `None` when no registration
     /// succeeded (never ran, unsupported, denied, failed), the collisions of
     /// the grabs in force otherwise. The Shortcuts section shows them beside
@@ -488,6 +504,7 @@ pub use preferences::model::{
 
 mod profiles;
 
+mod panel;
 mod shortcuts;
 use shortcuts::{
     apply_command_shortcut_change, apply_modifier_group_change, apply_shortcut_change,

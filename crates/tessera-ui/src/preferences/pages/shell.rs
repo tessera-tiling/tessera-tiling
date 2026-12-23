@@ -66,7 +66,7 @@ pub fn headed(
     mut page: TreeNode,
     section: SectionId,
     model: &PreferencesModel,
-    action: Option<TreeNode>,
+    action: impl IntoIterator<Item = TreeNode>,
 ) -> TreeNode {
     let line = page_head_line(&page.id);
     let title = TreeNode::new(page_head_id(&page.id).child("title"), NodeKind::Info)
@@ -163,6 +163,8 @@ pub struct ShellOptions<'a> {
     /// Header state when the organization switch cannot act.
     pub pause_reason: Option<tessera_i18n::Message>,
 
+    pub waiting_for_answer: bool,
+    pub integration_reason: Option<tessera_i18n::Message>,
     /// The neutral permission-page capability, absent until the page is listed; `Some` carries
     /// whether that available page is open. The row and caption follow the sections.
     pub permission: Option<bool>,
@@ -190,6 +192,8 @@ pub struct ShellOptions<'a> {
 impl Default for ShellOptions<'_> {
     fn default() -> Self {
         Self {
+            waiting_for_answer: false,
+            integration_reason: None,
             permission: None,
             pause_reason: None,
             search: None,
@@ -316,9 +320,11 @@ pub fn shell_with(
     let permission =
         missing.then(|| TextRef::new(tessera_i18n::ids::UI_HEADER_TILING_SWITCH_PERMISSION));
     let pause_reason = options.pause_reason.filter(|_| !missing);
-    let reason = permission
-        .clone()
-        .or_else(|| pause_reason.map(TextRef::new));
+    let reason = permission.clone().or_else(|| {
+        pause_reason
+            .or(options.integration_reason)
+            .map(TextRef::new)
+    });
     let header_node = node(&header, NodeKind::Header, title_id)
         .with_layout(LayoutSpec {
             text_align: options.title_align,
@@ -335,14 +341,30 @@ pub fn shell_with(
                         NodeKind::Switch,
                         tessera_i18n::ids::UI_HEADER_TILING_SWITCH,
                     );
-                    switch.accessible_name = permission;
+                    switch.accessible_name =
+                        permission.or_else(|| options.integration_reason.map(TextRef::new));
                     [
-                        pause_reason.map_or_else(
-                            || organization_line(&header, tiling, unreadable, missing),
-                            |reason| paused_line(&header, reason),
-                        ),
+                        if let Some(reason) = pause_reason {
+                            paused_line(&header, reason)
+                        } else if options.waiting_for_answer {
+                            node(
+                                &header.child("organization"),
+                                NodeKind::Info,
+                                tessera_i18n::ids::UI_WELCOME_WAIT,
+                            )
+                        } else if options.integration_reason.is_some() {
+                            node(
+                                &header.child("organization"),
+                                NodeKind::Info,
+                                tessera_i18n::ids::UI_INTEGRATION_PAUSED,
+                            )
+                        } else {
+                            organization_line(&header, tiling, unreadable, missing)
+                        },
                         switch
-                            .with_state(NodeState::Checked(tiling && !missing))
+                            .with_state(NodeState::Checked(
+                                tiling && !missing && options.integration_reason.is_none(),
+                            ))
                             .with_enabled(reason.is_none())
                             .with_disabled_reason(reason)
                             .with_anchor(ControlId::Tiling.id())
@@ -478,7 +500,7 @@ pub fn shell_with(
         });
 
     let content = window.child("content");
-    let held = missing || options.pause_reason.is_some();
+    let held = missing || options.pause_reason.is_some() || options.integration_reason.is_some();
     let paused_banner = (tiling == Some(false) && !held).then(|| {
         let mut banner = super::notices::banner(
             &content,

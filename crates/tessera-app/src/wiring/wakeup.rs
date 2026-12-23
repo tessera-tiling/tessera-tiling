@@ -40,6 +40,7 @@ impl App {
         [
             self.backend.next_deadline(),
             self.monitors.wait_deadline(),
+            crate::platform::integration_deadline(),
             if self.monitors.held() {
                 None
             } else {

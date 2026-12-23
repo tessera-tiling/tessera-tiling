@@ -27,6 +27,9 @@ pub use failure::*;
 /// preserved YAML value, which may hold a float.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum PreferencesChange {
+    WelcomeShown,
+    SetWelcomeStartAtLogin(bool),
+    PressWelcome(super::WelcomePress),
     OpenPreferences,
     SelectLayout(LayoutId),
     /// A layout or main pane `change` for the monitor `output`, the one whose values the page
@@ -223,6 +226,7 @@ pub enum PreferencesChange {
     ResetLayouts,
     /// Requests the same controller relaunch as the tray.
     Relaunch,
+    ShowShortcuts,
     /// Requests the same clean exit as the tray's "Quit Tessera".
     Quit,
     SetEnablesLayoutHud(bool),
@@ -363,7 +367,7 @@ impl PreferencesChange {
     /// The match has no wildcard: a new variant must say which side it is on.
     pub fn writes_preference(&self) -> bool {
         match self {
-            Self::OpenCustomLayoutsFolder
+            Self::WelcomeShown | Self::SetWelcomeStartAtLogin(_) | Self::PressWelcome(_) | Self::OpenCustomLayoutsFolder
             | Self::OpenConfigFolder | Self::OpenConfigFile | Self::RetryConfiguration
             | Self::OpenLogFolder | Self::SaveNow | Self::ReevaluateWindows | Self::ReloadConfiguration | Self::RegisterShortcuts
             | Self::TestNotification
@@ -371,7 +375,7 @@ impl PreferencesChange {
             | Self::OpenNotificationSettings
             | Self::OpenAutostartSettings
             | Self::ResetLayouts
-            | Self::Relaunch
+            | Self::ShowShortcuts | Self::Relaunch
             | Self::Quit
             | Self::ActivateLicense(_)
             | Self::RemoveLicense

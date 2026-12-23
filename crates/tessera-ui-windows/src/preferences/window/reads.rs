@@ -99,6 +99,7 @@ impl WinUiApp {
         let index = self.search_index.borrow();
         let options = ShellOptions {
             pause_reason: model.pause_reason(),
+            waiting_for_answer: model.welcome.is_some(),
             badges: section_badges(&model),
             search: TrayShortcut::parse("<Control>k").map(|shortcut| ShellSearch {
                 query: &query,

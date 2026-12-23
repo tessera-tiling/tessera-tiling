@@ -58,7 +58,8 @@ pub(super) struct Bench {
 pub(super) fn leaves_the_process(change: &PreferencesChange) -> bool {
     matches!(
         change,
-        PreferencesChange::SetAutostart(_)
+        PreferencesChange::PressWelcome(_)
+            | PreferencesChange::SetAutostart(_)
             | PreferencesChange::OpenAutostartSettings
             | PreferencesChange::OpenConfigFolder
             | PreferencesChange::OpenConfigFile
@@ -159,8 +160,15 @@ impl Bench {
                         } else {
                             (self.on_change)(change.clone())
                         };
+                        if matches!(change, PreferencesChange::ShowShortcuts) {
+                            assert!(self.app.borrow().panel_requested());
+                        }
                         self.sent.push((change.clone(), answer.clone()));
                         inputs.push(WindowInput::ChangeAnswered(change, answer));
+                    }
+                    WindowCommand::Copy(text) => {
+                        assert!(!text.is_empty());
+                        self.asked.push(WindowCommand::Copy(text));
                     }
                     WindowCommand::Render
                     | WindowCommand::Refresh(_)

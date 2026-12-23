@@ -61,55 +61,8 @@ fn layout_name(layout: LayoutId) -> TextArg {
     TextArg::Text(TextRef::new(layout_message(layout)))
 }
 
-/// Whether windows are being organized, worded for the status line and the tooltip.
-fn state_name(tiling_enabled: bool) -> TextArg {
-    TextArg::Text(TextRef::new(if tiling_enabled {
-        tessera_i18n::ids::UI_TRAY_STATE_ON
-    } else {
-        tessera_i18n::ids::UI_TRAY_STATE_OFF
-    }))
-}
-
-/// The state and the active layout worded by `message_id`.
-fn state_text(model: &TrayMenuModel, message: tessera_i18n::Message) -> TextRef {
-    TextRef::new(message)
-        .arg("state", state_name(model.tiling_enabled))
-        .arg("layout", layout_name(model.active_layout))
-}
-
-/// The first, inert line of the menu; a missing grant replaces it with its reason.
-fn status_line(model: &TrayMenuModel) -> TextRef {
-    if model.stopped {
-        return TextRef::new(tessera_i18n::ids::UI_CONFIG_TRAY_STOPPED);
-    }
-    if !model.permission_missing
-        && let Some(text) = &model.configuration_broken
-    {
-        return TextRef::verbatim(text);
-    }
-    if model.permission_missing {
-        TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION)
-    } else {
-        state_text(model, tessera_i18n::ids::UI_TRAY_STATE_LINE)
-    }
-}
-
-/// The text of the tray icon itself, which the menu hangs from.
-fn tooltip(model: &TrayMenuModel) -> TextRef {
-    if model.stopped {
-        return TextRef::new(tessera_i18n::ids::UI_CONFIG_TRAY_STOPPED);
-    }
-    if !model.permission_missing
-        && let Some(text) = &model.configuration_broken
-    {
-        return TextRef::verbatim(text);
-    }
-    if model.permission_missing {
-        TextRef::new(tessera_i18n::ids::UI_TRAY_TOOLTIP_PERMISSION)
-    } else {
-        state_text(model, tessera_i18n::ids::UI_TRAY_TOOLTIP)
-    }
-}
+mod status;
+use status::{status_line, tooltip};
 
 /// The place a layout applies to: the name the user gave it, or the number of the workspace.
 fn place_name(place: &TrayLayoutPlace) -> TextArg {
@@ -190,7 +143,8 @@ fn layout_menu(menu: &NodeId, model: &TrayMenuModel, thumbnail: &Miniature) -> T
         });
 
     entry(id.clone(), text)
-        .with_enabled(!model.permission_missing)
+        .with_enabled(!model.permission_missing && model.integration.is_none())
+        .with_disabled_reason(model.integration.as_ref().map(|s| TextRef::new(s.reason())))
         .with_choices(options.chain(customs))
         .with_children(pro_route)
 }
@@ -272,7 +226,8 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
     let id = NodeId::root(Surface::Tray).child("menu");
     // Organizing off unchecks "Arrange windows" and leaves nothing to reorganize; the other
     // entries stay usable. A missing grant stops the layout entries, and "Arrange windows" never reads as on without it.
-    let arranging = model.tiling_enabled && !model.permission_missing;
+    let arranging =
+        model.tiling_enabled && !model.permission_missing && model.integration.is_none();
     // The layout in force, built once here: the panel indicator draws its thumbnail from the
     // menu root, and the entry that stands for the layout shows the same one.
     let thumbnail = Miniature {
@@ -287,7 +242,11 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
     let (text, action) = if model.permission_missing {
         (
             tessera_i18n::ids::UI_TRAY_GIVE_PERMISSION,
-            TrayAction::OpenPermissions,
+            if model.waiting_for_answer {
+                TrayAction::OpenWelcome
+            } else {
+                TrayAction::OpenPermissions
+            },
         )
     } else {
         (
@@ -297,7 +256,25 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
     };
     let organize = acting(id.child("organize"), TextRef::new(text), action)
         .with_state(NodeState::Checked(arranging));
-    let organize = if model.permission_missing {
+    let organize = if let Some(status) = &model.integration {
+        acting(
+            id.child("organize"),
+            TextRef::new(match status.state {
+                crate::IntegrationState::Outdated => tessera_i18n::ids::UI_INTEGRATION_TRAY_UPDATE,
+                crate::IntegrationState::Installed => tessera_i18n::ids::UI_INTEGRATION_TRAY_ENABLE,
+                crate::IntegrationState::Waiting | crate::IntegrationState::Connected => {
+                    status.reason()
+                }
+                _ => tessera_i18n::ids::UI_INTEGRATION_TRAY_INSTALL,
+            }),
+            if model.waiting_for_answer {
+                TrayAction::OpenWelcome
+            } else {
+                TrayAction::OpenPage(crate::preferences::navigation::SectionId::Session)
+            },
+        )
+        .with_attention(TextRef::new(status.reason()))
+    } else if model.permission_missing {
         organize
             .with_attention(TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION))
             .with_symbol(Symbol::Warning)
@@ -310,7 +287,8 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
             TextRef::new(tessera_i18n::ids::UI_COMMAND_REEVALUATE_WINDOWS),
             TrayAction::Reevaluate,
         )
-        .with_enabled(arranging),
+        .with_enabled(arranging)
+        .with_disabled_reason(model.integration.as_ref().map(|s| TextRef::new(s.reason()))),
         model.reevaluate_shortcut.as_ref(),
     );
 
@@ -344,6 +322,14 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
                 .flat_map(|contribution| contribution.entries(&id, model)),
         )
         .with_child(separator(id.child("separator-windows")))
+        .with_child(hinted(
+            acting(
+                id.child("shortcuts"),
+                TextRef::new(tessera_i18n::ids::UI_TRAY_SHORTCUTS),
+                TrayAction::ShowShortcuts,
+            ),
+            model.panel_shortcut.as_ref(),
+        ))
         .with_child(acting(
             id.child("preferences"),
             TextRef::new(tessera_i18n::ids::UI_TRAY_PREFERENCES),
@@ -459,142 +445,4 @@ fn item(node: &TreeNode, localizer: &Localizer) -> TrayMenuItem {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tessera_core::layout::LayoutId;
-
-    #[test]
-    fn a_missing_permission_marks_the_items_that_need_the_user_with_the_warning_glyph() {
-        let tree = tray_menu(
-            &TrayMenuModel::new(true, LayoutId::Grid, vec![LayoutId::Grid])
-                .with_permission_missing(true),
-        );
-        let organize = tree
-            .root()
-            .children
-            .iter()
-            .find(|child| child.attention.is_some())
-            .expect("the organize item asks for attention");
-        assert_eq!(organize.symbol, Some(Symbol::Warning));
-        assert_eq!(tree.root().symbol, Some(Symbol::Warning));
-    }
-
-    /// The layout submenu of a menu that knows one custom layout, `spiral`, under `gate`.
-    fn layout_submenu(gate: FeatureGate) -> TreeNode {
-        let tree =
-            tray_menu(
-                &TrayMenuModel::new(true, LayoutId::Grid, vec![LayoutId::Grid])
-                    .with_custom_layouts(vec!["spiral".to_owned()], None, gate),
-            );
-        tree.root()
-            .children
-            .iter()
-            .find(|child| child.id.to_string().ends_with("/layout"))
-            .expect("the menu has the layout submenu")
-            .clone()
-    }
-
-    fn opens_pro(node: &TreeNode) -> bool {
-        node.action == SectionId::by_slug("pro").map(TrayAction::OpenPage)
-    }
-
-    #[test]
-    fn on_an_unknown_platform_no_custom_layout_is_listed() {
-        let submenu = layout_submenu(FeatureGate::Unsupported);
-        assert!(
-            !submenu
-                .children
-                .iter()
-                .any(|child| child.text == Some(TextRef::verbatim("spiral")) || opens_pro(child)),
-            "{:?}",
-            submenu.children
-        );
-    }
-
-    #[test]
-    fn a_licensed_custom_layout_is_chosen_from_the_menu() {
-        let submenu = layout_submenu(FeatureGate::Available);
-        let spiral = submenu
-            .children
-            .iter()
-            .find(|child| child.text == Some(TextRef::verbatim("spiral")))
-            .expect("listed");
-        assert!(spiral.enabled);
-        assert_eq!(
-            spiral.action,
-            Some(TrayAction::SelectCustomLayout("spiral".to_owned()))
-        );
-        assert!(!submenu.children.iter().any(opens_pro));
-    }
-}
-
-#[test]
-fn broken_configuration_tray_exposes_the_file_and_keeps_restore_available() {
-    let mut model = TrayMenuModel::new(false, tessera_core::layout::LayoutId::Grid, vec![]);
-    model.configuration_broken = Some("line 14".into());
-    let tree = tray_menu(&model);
-    let items = tray_items(&tree, &Localizer::with_locale("en"));
-    assert_eq!(items[0].label, "line 14");
-    assert_eq!(items[1].action, Some(TrayAction::OpenConfigFile));
-    assert!(
-        items
-            .iter()
-            .any(|i| i.action == Some(TrayAction::RestoreWindowPositions) && i.enabled)
-    );
-    assert!(
-        !items
-            .iter()
-            .any(|i| i.action == Some(TrayAction::ToggleTiling) && i.enabled)
-    );
-    model.permission_missing = true;
-    assert_ne!(
-        tray_items(&tray_menu(&model), &Localizer::with_locale("en"))[0].label,
-        "line 14"
-    );
-}
-
-#[test]
-fn broken_configuration_tray_and_stopped_with_or_without_permission() {
-    let l = Localizer::with_locale("en");
-    for stopped in [false, true] {
-        for permission in [false, true] {
-            for broken in [false, true] {
-                let mut model =
-                    TrayMenuModel::new(false, tessera_core::layout::LayoutId::Grid, vec![]);
-                model.stopped = stopped;
-                model.permission_missing = permission;
-                model.configuration_broken = broken.then(|| "line 14".into());
-                let tree = tray_menu(&model);
-                let items = tray_items(&tree, &l);
-                assert_eq!(
-                    items
-                        .iter()
-                        .any(|i| i.action == Some(TrayAction::OpenConfigFile) && i.enabled),
-                    broken
-                );
-                assert_eq!(
-                    tree.root().attention.is_some(),
-                    stopped || permission || broken
-                );
-                if stopped {
-                    assert_eq!(items[0].label, l.text("ui-config-tray-stopped"));
-                    assert!(
-                        tree.nodes()
-                            .any(|n| n.action == Some(TrayAction::Relaunch) && n.enabled)
-                    );
-                    assert!(
-                        !tree
-                            .nodes()
-                            .any(|n| n.action == Some(TrayAction::RestoreWindowPositions)
-                                && n.enabled)
-                    );
-                } else if permission {
-                    assert_eq!(
-                        items[0].label,
-                        l.text(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION)
-                    );
-                }
-            }
-        }
-    }
-}
+mod tests;
