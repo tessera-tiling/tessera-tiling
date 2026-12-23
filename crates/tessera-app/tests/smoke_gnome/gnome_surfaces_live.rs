@@ -368,6 +368,17 @@ fn assert_stays_centred(listed: &[Rect]) {
     }
 }
 
+/// Where the Shell shows the HUD, once it has a size. Tessera does not manage the HUD, so only the
+/// inspection lists it.
+fn hud_frame(observer: &mut GnomeIpcClient) -> Option<Rect> {
+    let windows = observer.fetch_inspection().ok()?.windows;
+    let hud = windows
+        .into_iter()
+        .find(|window| window.title.as_deref() == Some("Tessera HUD"))?
+        .frame;
+    Rect::new(hud.x, hud.y, hud.width, hud.height)
+}
+
 /// Whether the controller owns its application id on the private session bus: the point from
 /// which `--preferences` forwards to it instead of becoming the primary instance.
 fn controller_owns_the_bus() -> bool {
@@ -572,14 +583,8 @@ fn preferences_and_the_layout_hud_open_over_the_gnome_adapter() {
             cycle_layout();
             next_cycle = Instant::now() + Duration::from_millis(1500);
         }
-        if let Ok(snapshot) = observer.fetch_snapshot()
-            && let Some(info) = snapshot.windows.iter().find(|info| {
-                observer
-                    .window_metadata(info.window)
-                    .is_some_and(|m| m.title == "Tessera HUD")
-            })
-        {
-            break info.clone();
+        if let Some(frame) = hud_frame(&mut observer) {
+            break frame;
         }
         if Instant::now() > deadline {
             let log = std::fs::read_to_string(dir.join("tessera.log")).unwrap_or_default();
@@ -589,22 +594,9 @@ fn preferences_and_the_layout_hud_open_over_the_gnome_adapter() {
     };
     let hud_seen = Instant::now();
     assert!(
-        hud.frame.width() > 50 && hud.frame.height() > 20 && frame_is_on_an_output(hud.frame),
-        "the HUD is a small window inside the outputs: {:?}",
-        hud.frame
+        hud.width() > 50 && hud.height() > 20 && frame_is_on_an_output(hud),
+        "the HUD is a small window inside the outputs: {hud:?}"
     );
-    let hud_frame = |observer: &mut GnomeIpcClient| -> Option<Rect> {
-        let snapshot = observer.fetch_snapshot().ok()?;
-        snapshot
-            .windows
-            .iter()
-            .find(|info| {
-                observer
-                    .window_metadata(info.window)
-                    .is_some_and(|m| m.title == "Tessera HUD")
-            })
-            .map(|info| info.frame)
-    };
     let hud_is_listed = |observer: &mut GnomeIpcClient| hud_frame(observer).is_some();
     // Capture while the HUD is on screen, with no announcement in between, then take a reference
     // after the Shell stops listing it. The frame compared is the one the Shell lists throughout
@@ -617,7 +609,7 @@ fn preferences_and_the_layout_hud_open_over_the_gnome_adapter() {
     let with_hud = captures.join("3-layout-hud.png");
     let mut attempt = 0;
     // Every frame the Shell lists for the HUD, the first one included.
-    let mut listed = vec![hud.frame];
+    let mut listed = vec![hud];
     let mut appeared = hud_seen;
     // The fade-in the card appears with, from the declared card plus a margin for the frame that
     // draws its last step: the capture shows the settled card, not a frame of the fade.
@@ -636,8 +628,7 @@ fn preferences_and_the_layout_hud_open_over_the_gnome_adapter() {
             && seen.iter().all(|frame| *frame == Some(settled))
         {
             eprintln!(
-                "layout HUD: listed as {:?} when it appeared, {settled:?} during the capture",
-                hud.frame
+                "layout HUD: listed as {hud:?} when it appeared, {settled:?} during the capture"
             );
             eprintln!(
                 "layout HUD: capture finished {:?} after it appeared",

@@ -270,7 +270,8 @@ impl HudWindow {
     /// under the focused one (`src/focus.c:237-239`). `present` also requests
     /// activation, so avoid it on X11.
     ///
-    /// Wayland keeps `present`: the HUD is an ordinary toplevel there. An
+    /// Wayland maps the toplevel without requesting activation. Its
+    /// application id tells the GNOME extension to keep focus elsewhere. An
     /// announcement over a HUD that is still up has a new size, and a mapped
     /// toplevel that resizes keeps its top-left corner, so the card would sit
     /// off-centre and visibly resize. It is withdrawn first, like on X11, and
@@ -364,6 +365,12 @@ impl HudWindow {
             return;
         }
         window.set_visible(true);
+        // A new window gets the focus from GNOME, and Wayland gives a client no way to refuse it.
+        // The Shell extension keeps it from a window with this id, which is set before the first
+        // frame and so before GNOME shows the window.
+        if let Some(toplevel) = surface.and_downcast::<gdk4_wayland::WaylandToplevel>() {
+            toplevel.set_application_id(tessera_core::shell::CARD_APPLICATION_ID);
+        }
     }
 
     /// Shows the card as realized, `spoken` being what a screen reader hears, and schedules
