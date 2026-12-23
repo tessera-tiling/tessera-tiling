@@ -155,52 +155,7 @@ pub fn undo_id(content: &NodeId) -> NodeId {
         .child("undo-last-agent-action")
 }
 
-/// Present only for a reversible snapshot or a successful undo in this window.
-fn activity_card(content: &NodeId, undone: bool) -> TreeNode {
-    let page = page_id(content);
-    let group = page.keyed("group", "ui-mcp-activity-title");
-    let card = group.child("card");
-    let row = card.keyed("row", "undo");
-    let copy = row.child("copy");
-    let undo = if undone {
-        TreeNode::new(row.child("undone"), NodeKind::Info)
-            .with_text(TextRef::new(tessera_i18n::Message::from_bundle(
-                "ui-mcp-undone",
-            )))
-            .with_live(Live::Polite)
-    } else {
-        TreeNode::new(undo_id(content), NodeKind::Button).with_text(TextRef::new(
-            tessera_i18n::Message::from_bundle("ui-mcp-undo"),
-        ))
-    };
-    // A button stays at the end of its row in the narrow window, as the core keeps
-    // `ControlKind::Action` rows (`Compact::Keep`): the prototype keeps this row
-    // horizontal (`.row`, not `.row.stack`).
-    let row_layout = LayoutSpec {
-        compact: Compact::Keep,
-        ..LayoutSpec::of(NodeKind::ListRow)
-    };
-    let row_node = TreeNode::new(row, NodeKind::ListRow)
-        .with_look(Look::FormRow)
-        .with_layout(row_layout)
-        .with_child(
-            TreeNode::new(copy.clone(), NodeKind::Group)
-                .with_layout(LayoutSpec {
-                    gap: Some(Spacing::RowDescription),
-                    size: SizeRule::Fill,
-                    ..LayoutSpec::of(NodeKind::Group)
-                })
-                .with_child(
-                    TreeNode::new(copy.child("title"), NodeKind::Info)
-                        .with_text(TextRef::new(pro_ids::UI_MCP_ACTIVITY_UNDO_TITLE)),
-                ),
-        )
-        .with_child(undo);
-    TreeNode::new(group, NodeKind::Group)
-        .with_text(TextRef::new(pro_ids::UI_MCP_ACTIVITY_TITLE))
-        .with_heading(HeadingLevel::Two)
-        .with_child(card_at(card, vec![row_node]))
-}
+pub(crate) mod activity;
 
 /// The page, a group under `content`: the strip that reports the listener, the permission and
 /// the tools, the command that connects an agent, the Activity & Undo card, and the integration
@@ -212,7 +167,6 @@ pub(super) fn page(
     integration: &IntegrationStrip,
     folds: &FoldState,
     refused: bool,
-    undone: bool,
 ) -> Result<TreeNode, RowsError> {
     let id = page_id(content);
     let mut nodes = rows_within(&id, page, Measure::FEW_OPTIONS)?;
@@ -257,8 +211,7 @@ pub(super) fn page(
     }
 
     let group = integration::group(&id, integration);
-    let activity =
-        (undone || model.general.mcp_undo_count > 0).then(|| activity_card(content, undone));
+    let activity = activity::card(content, model);
     Ok(TreeNode::new(id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
             gap: Some(Spacing::Section),

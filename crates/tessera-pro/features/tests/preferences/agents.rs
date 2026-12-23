@@ -4,6 +4,7 @@
 //! behind its inputs.
 
 use std::rc::Rc;
+use tessera_core::mcp::activity::{Action, ActionResult, AgentUndo};
 
 use tessera_app::wiring::{Input, preferences_model};
 use tessera_app_test_support::harness::session::session_with_config;
@@ -362,7 +363,7 @@ fn a_program_path_is_escaped_in_both_texts() {
 
 fn the_revert_row_keeps_its_button_beside_its_copy() {
     let mut m = model("en", McpMode::ReadOnly, &[]);
-    m.general.mcp_undo_count = 1;
+    m.general.agent_undo = AgentUndo::Ready(None);
     let tree = state_of(m).tree().clone();
     let row = agents::page_id(&content())
         .keyed("group", "ui-mcp-activity-title")
@@ -496,20 +497,25 @@ fn agents_active_badge_follows_listener() {
 }
 
 #[test]
-fn agents_undo_confirmation_needs_success_and_ends_at_next_change() {
+fn agents_undo_follows_session_even_when_off() {
     use std::cell::RefCell;
     let mut m = model("en", McpMode::ReadOnly, &[]);
-    m.general.mcp_undo_count = 1;
+    m.general.agent_undo = AgentUndo::Ready(None);
+    m.general.mcp_listener = McpListenerState::Stopped;
+    m.general.mcp_enabled = false;
     let snapshot = Rc::new(RefCell::new(m));
     let read = Rc::clone(&snapshot);
     let mut state =
         AgentsPageState::new(content(), Rc::new(move || read.borrow().clone())).unwrap();
     let undo = agents::undo_id(&content());
     state.handle_event(&undo, Edit::Press).unwrap();
-    snapshot.borrow_mut().general.mcp_undo_count = 0;
+
     state.change_answered(&PreferencesChange::UndoLastAgentAction, &Ok(()));
-    assert!(state.tree().nodes().any(|n| n.id.name() == Some("undone")));
-    snapshot.borrow_mut().general.mcp_undo_count = 1;
+    assert!(state.tree().get(&undo).is_some());
+    snapshot.borrow_mut().general.agent_undo = AgentUndo::Undone(None);
+    state.session_changed();
+    assert_eq!(state.focus_return().unwrap().name(), Some("undone"));
+    snapshot.borrow_mut().general.agent_undo = AgentUndo::Ready(Some(7));
     state.session_changed();
     assert!(state.tree().get(&undo).is_some());
 }
@@ -532,11 +538,24 @@ fn agents_no_heading_without_rows() {
             let mut m = model("en", McpMode::ReadOnly, names);
             m.general.mcp_enabled = listener != McpListenerState::Stopped;
             m.general.mcp_listener = listener;
-            m.general.mcp_undo_count = if undo { 1 } else { 0 };
+            if undo {
+                m.general.agent_undo = AgentUndo::Ready(Some(7));
+            }
+            if unknown {
+                m.general.agent_activity.actions.push(action());
+                m.general
+                    .agent_activity
+                    .agents
+                    .push(tessera_core::mcp::activity::Agent {
+                        name: "Client".into(),
+                        connected: true,
+                        seen: std::time::Instant::now(),
+                    });
+            }
             let state = state_of(m);
             let tree = state.tree();
             let has_group = |key: &str| tree.nodes().any(|n| n.id.key("group") == Some(key));
-            assert_eq!(has_group("ui-mcp-activity-title"), undo);
+            assert_eq!(has_group("ui-mcp-activity-title"), undo || unknown);
             assert_eq!(has_group("ui-mcp-unknown-title"), unknown);
             assert!(has_group("ui-mcp-tools-title"));
             for heading in tree
@@ -552,4 +571,38 @@ fn agents_no_heading_without_rows() {
             }
         }
     }
+}
+
+fn action() -> Action {
+    Action {
+        agent: "Client".into(),
+        permission: "list_windows",
+        number: 7,
+        result: ActionResult::Refused,
+        at: std::time::Instant::now(),
+    }
+}
+#[test]
+fn agents_activity_sheet_stays_open() {
+    let mut m = model("en", McpMode::ReadOnly, &[]);
+    m.general.agent_activity.actions.push(action());
+    let mut state = state_of(m);
+    let see = state
+        .tree()
+        .nodes()
+        .find(|n| n.id.name() == Some("see-all"))
+        .unwrap()
+        .id
+        .clone();
+    state.handle_event(&see, Edit::Press).unwrap();
+    state.session_changed();
+    assert!(
+        state
+            .dialog()
+            .unwrap()
+            .nodes()
+            .any(|n| n.id.key("action") == Some("7"))
+    );
+    state.handle_escape();
+    assert_eq!(state.focus_return(), Some(see));
 }

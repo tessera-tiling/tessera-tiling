@@ -44,7 +44,7 @@ pub struct AgentsPageState {
     folds: FoldState,
     removed: std::collections::BTreeSet<String>,
     refused: bool,
-    undone: bool,
+    history: bool,
     /// The connection sheet, including its current selection.
     sheet: agents::connect::Sheet,
     /// Whether an integration change runs, so the buttons of its group are off.
@@ -86,7 +86,7 @@ impl AgentsPageState {
             folds: FoldState::default(),
             removed: Default::default(),
             refused: false,
-            undone: false,
+            history: false,
             sheet: agents::connect::Sheet::default(),
             running: false,
             outcome: None,
@@ -123,8 +123,14 @@ impl AgentsPageState {
     fn read_session(&mut self) {
         let now = (self.snapshot)();
         self.unsaved.follow(&self.saved, &now);
-        if now.general.mcp_undo_count > 0 {
-            self.undone = false;
+        if self.model.general.agent_undo != now.general.agent_undo
+            && matches!(
+                now.general.agent_undo,
+                tessera_core::mcp::activity::AgentUndo::Undone(_)
+            )
+            && self.sheet.tree.is_none()
+        {
+            self.sheet.focus = Some(agents::activity::undone(&self.parent));
         }
         self.saved = now;
         self.model = self.saved.clone();
@@ -134,7 +140,10 @@ impl AgentsPageState {
     fn rebuild(&mut self) -> Result<(), RowsError> {
         let localizer = self.model.localizer();
         if self.sheet.tree.is_some() {
-            if self.model.general.mcp_listener == tessera_ui::preferences::McpListenerState::Running
+            if self.history {
+                self.sheet.tree = Some(agents::activity::sheet(&self.model));
+            } else if self.model.general.mcp_listener
+                == tessera_ui::preferences::McpListenerState::Running
             {
                 self.sheet.show(&self.model);
             } else {
@@ -150,7 +159,6 @@ impl AgentsPageState {
             &self.integration(),
             &self.folds,
             self.refused,
-            self.undone,
         )?;
         let mut node = shell::headed(node, agents::SECTION, &self.model, None);
         place_typed(&mut node, &self.typed);
@@ -172,6 +180,10 @@ impl AgentsPageState {
 
     fn close_sheet(&mut self) -> Vec<PageEffect> {
         self.sheet.close(&self.parent);
+        if self.history {
+            self.history = false;
+            self.sheet.focus = Some(agents::activity::button(&self.parent));
+        }
         vec![PageEffect::Realize, PageEffect::CloseDialog]
     }
     fn dispatch(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
@@ -323,9 +335,6 @@ impl AgentsPageState {
         node: Option<&NodeId>,
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
-        if matches!(change, PreferencesChange::UndoLastAgentAction) && outcome.is_ok() {
-            self.undone = true;
-        }
         let mut revert = None;
         if let Some(node) = node {
             self.unsaved.answered(node, change, outcome);
@@ -417,6 +426,19 @@ impl PreferencesPage for AgentsPageState {
                 }
                 _ => return None,
             }
+        }
+        if *node == agents::activity::button(&self.parent)
+            && input == Edit::Press
+            && self.tree.get(node).is_some()
+        {
+            self.history = true;
+            self.sheet.tree = Some(agents::activity::sheet(&self.model));
+            self.sheet.focus = self.sheet.tree.as_ref().and_then(|tree| {
+                tree.nodes()
+                    .find(|n| n.id.name() == Some("close"))
+                    .map(|n| n.id.clone())
+            });
+            return Some(vec![PageEffect::Realize]);
         }
         if *node == agents::connect::button(&self.parent)
             && self.tree.get(node).is_some()
