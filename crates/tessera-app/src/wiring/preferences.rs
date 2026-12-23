@@ -212,14 +212,18 @@ const LOG_PREFERENCES_OPEN_FOLDER_FAILED: &str = "log-warning-preferences-open-f
 ///
 /// The directory is created first: a reader who has not written a custom
 /// layout yet still lands in the folder where the first one belongs.
-fn open_directory(directory: &std::path::Path, localizer: &Localizer) -> Result<(), AppError> {
+fn open_directory(session: &App, directory: &std::path::Path) -> Result<(), AppError> {
+    let localizer = &session.localizer;
     let detail = directory.display().to_string();
     let logged = crate::paths::path_for_log(directory);
     std::fs::create_dir_all(directory).map_err(|error| {
         tracing::warn!(error = %error, path = %logged, "{}", localizer.text(LOG_PREFERENCES_CREATE_DIR_FAILED));
         AppError::with_detail(message_ids::COMMAND, detail.clone())
     })?;
-    crate::platform::opener()
+    session
+        .host
+        .services
+        .opener
         .open(tessera_ui::OpenRequest {
             target: tessera_ui::OpenTarget::Folder(directory.to_path_buf()),
         })
