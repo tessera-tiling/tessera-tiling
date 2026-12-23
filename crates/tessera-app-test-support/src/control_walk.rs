@@ -527,3 +527,46 @@ pub fn undo_preserves_unread_edit(desk: Desk) {
     assert!(b.sent.is_empty());
     assert_eq!(std::fs::read_to_string(&running.config).unwrap(), external);
 }
+
+/// Compare the open page, the saved file and a new session for a setting shortcut.
+pub fn saved_action(desk: Desk, id: &str, control: ControlId) {
+    let section = if control == ControlId::Tiling {
+        SectionId::Application
+    } else {
+        SectionId::Layouts
+    };
+    let running = desk.set_up();
+    let mut b = Bench::open(&running, section);
+    let value = |b: &Bench| {
+        let m = b.model();
+        match control {
+            ControlId::Tiling => m.tiling_enabled.to_string(),
+            ControlId::NewWindowsToMain => m.general.new_windows_to_main.to_string(),
+            ControlId::MaxCount => m.general.window_max_count.to_string(),
+            _ => panic!("{id}: unhandled setting"),
+        }
+    };
+    let before = (b.saved(), value(&b));
+    running
+        .shared
+        .events
+        .lock()
+        .unwrap()
+        .push(tessera_backend::BackendEvent::ShortcutTriggered(
+            tessera_backend::ShortcutAction::from_key(id).unwrap(),
+        ));
+    b.settle();
+    b.input(WindowInput::ModelChanged);
+    let after = value(&b);
+    assert_ne!(after, before.1, "key {id}");
+    assert_ne!(before.0, b.saved(), "file {id}");
+    if control != ControlId::Tiling {
+        assert!(b.tree().nodes().any(|n|n.id.key("row")==Some(control.id()) && shown(n).as_ref()==Some(&after)),"open page {id}: {after}");
+    }
+    drop(b);
+    assert_eq!(
+        value(&Bench::open(&running, section)),
+        after,
+        "restart {id}"
+    );
+}

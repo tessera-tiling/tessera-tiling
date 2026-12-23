@@ -139,3 +139,20 @@ fn undo_preserves_unread_edit() {
         Platform::Linux,
     ));
 }
+
+#[rstest::rstest]
+fn every_action_saved_setting(
+    #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
+) {
+    for (id, control) in [
+        ("toggle-tiling", ControlId::Tiling),
+        ("toggle-new-windows-to-main", ControlId::NewWindowsToMain),
+        ("increase-window-max-count", ControlId::MaxCount),
+    ] {
+        tessera_app_test_support::control_walk::saved_action(
+            Desk::public("layouts: [tall, wide]\n", platform),
+            id,
+            control,
+        );
+    }
+}
