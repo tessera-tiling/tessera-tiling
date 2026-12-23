@@ -48,4 +48,4 @@ This directory holds `body.js`, the logic of the opt-in KWin script for Tessera 
 
 ## License
 
-The script is licensed under GPL-2.0-or-later (it runs inside KWin, a GPL program); see LICENSE. The rest of Tessera is under its own agreement.
+The script is licensed under GPL-2.0-or-later (it runs inside KWin, a GPL program); see LICENSE. The core of Tessera is licensed under GPL-3.0-or-later, and the folder `crates/tessera-pro/` under the Elastic License 2.0.

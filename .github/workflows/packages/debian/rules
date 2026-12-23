@@ -13,12 +13,10 @@ export CARGO_TARGET_DIR ?= $(CURDIR)/target
 export CFLAGS += -ffile-prefix-map=$(CARGO_TARGET_DIR)=/build/tessera/target
 export CXXFLAGS += -ffile-prefix-map=$(CARGO_TARGET_DIR)=/build/tessera/target
 
-# The packages, licence and notices of the official build (release/prepare-official-tree.sh puts
-# Pro at pro/). Without pro/packaging.env this builds the core: tessera-app, the GPL LICENSE, the
-# core notices and no layout worker.
--include pro/packaging.env
+# The core archive omits the official package settings.
+-include crates/tessera-pro/packaging.env
 LICENSE_FILE := $(or $(TESSERA_LICENSE_FILE),$(TESSERA_OFFICIAL_LICENSE),LICENSE)
-NOTICES_FILE := $(or $(TESSERA_OFFICIAL_THIRD_PARTY),THIRD_PARTY_LICENSES.txt)
+NOTICES_FILE := THIRD_PARTY_LICENSES.txt
 
 BIN := $(CARGO_TARGET_DIR)/release
 # The base binary carries no UI toolkit: the providers arrive as the plugin
@@ -37,8 +35,8 @@ override_dh_auto_build:
 ifdef TESSERA_OFFICIAL_PACKAGE
 	# The worker is built on its own: its `sidecar` default feature is what builds
 	# the tessera-layout-worker binary, and `--no-default-features` would drop it.
-	cargo build --release --locked --offline --manifest-path pro/Cargo.toml -p $(TESSERA_WORKER_PACKAGE)
-	cargo build --release --locked --offline --manifest-path pro/Cargo.toml -p $(TESSERA_OFFICIAL_PACKAGE) \
+	cargo build --release --locked --offline -p $(TESSERA_WORKER_PACKAGE)
+	cargo build --release --locked --offline -p $(TESSERA_OFFICIAL_PACKAGE) \
 		--no-default-features \
 		--features ui-plugins
 else
@@ -47,16 +45,17 @@ endif
 	cargo build --release --locked --offline -p tessera-ui-plugin-gtk -p tessera-ui-plugin-qt
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
-	cargo test --locked --offline --workspace --lib --bins
+	cargo nextest run --locked --offline --workspace --lib --bins
 endif
 
 override_dh_auto_install:
-	install -Dm755 $(BIN)/tessera $(DESTDIR_ROOT)/usr/bin/tessera
+	install -Dm755 $(BIN)/$(or $(TESSERA_OFFICIAL_BIN),tessera) $(DESTDIR_ROOT)/usr/bin/tessera
 	install -Dm644 $(LICENSE_FILE) $(DESTDIR_ROOT)/usr/share/licenses/tessera/LICENSE
 	install -Dm644 $(NOTICES_FILE) $(DESTDIR_ROOT)/usr/share/licenses/tessera/THIRD_PARTY_LICENSES.txt
 ifdef TESSERA_OFFICIAL_PACKAGE
 	install -Dm755 $(BIN)/tessera-layout-worker $(DESTDIR_ROOT)/usr/bin/tessera-layout-worker
 endif
+	bash .github/workflows/packages/check-edition.sh $(if $(TESSERA_OFFICIAL_PACKAGE),official,core) $(DESTDIR_ROOT)/usr/bin/tessera
 	install -Dm644 crates/tessera-app/data/app.tesseratiling.Tessera.desktop $(DESTDIR_ROOT)/usr/share/applications/app.tesseratiling.Tessera.desktop
 	install -Dm644 crates/tessera-app/data/app.tesseratiling.Tessera.metainfo.xml $(DESTDIR_ROOT)/usr/share/metainfo/app.tesseratiling.Tessera.metainfo.xml
 	install -Dm644 crates/tessera-ui/assets/icons/app.tesseratiling.Tessera.svg $(DESTDIR_ROOT)/usr/share/icons/hicolor/scalable/apps/app.tesseratiling.Tessera.svg
