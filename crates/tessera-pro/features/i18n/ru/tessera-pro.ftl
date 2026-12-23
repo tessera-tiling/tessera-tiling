@@ -367,3 +367,4 @@ ui-mcp-server = Вставьте в настройки сервера MCP аге
 ui-mcp-restart = Перезапустите агента.
 ui-mcp-keep-others = Если mcpServers уже есть, добавьте только «tessera» и сохраните остальные записи.
 ui-mcp-check = Для проверки подключения выполните
+ui-mcp-active = Активно

@@ -451,3 +451,32 @@ fn agents_layout_invariants() {
         );
     }
 }
+
+#[test]
+fn agents_active_badge_follows_listener() {
+    use tessera_ui::preferences::pages::shell::section_badges;
+    registered();
+    let mut model = model("en", McpMode::ReadOnly, &[]);
+    assert!(section_badges(&model).contains_key(&SECTION));
+    model.general.mcp_listener = McpListenerState::Failed;
+    assert!(!section_badges(&model).contains_key(&SECTION));
+}
+
+#[test]
+fn agents_undo_confirmation_needs_success_and_ends_at_next_change() {
+    use std::cell::RefCell;
+    let mut m = model("en", McpMode::ReadOnly, &[]);
+    m.general.mcp_undo_count = 1;
+    let snapshot = Rc::new(RefCell::new(m));
+    let read = Rc::clone(&snapshot);
+    let mut state =
+        AgentsPageState::new(content(), Rc::new(move || read.borrow().clone())).unwrap();
+    let undo = agents::undo_id(&content());
+    state.handle_event(&undo, Edit::Press).unwrap();
+    snapshot.borrow_mut().general.mcp_undo_count = 0;
+    state.change_answered(&PreferencesChange::UndoLastAgentAction, &Ok(()));
+    assert!(state.tree().nodes().any(|n| n.id.name() == Some("undone")));
+    snapshot.borrow_mut().general.mcp_undo_count = 1;
+    state.session_changed();
+    assert!(state.tree().get(&undo).is_some());
+}

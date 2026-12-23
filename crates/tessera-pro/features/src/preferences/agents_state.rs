@@ -45,7 +45,7 @@ pub struct AgentsPageState {
     removed: std::collections::BTreeSet<String>,
     refused: bool,
     undone: bool,
-    /// The connection snippet format the page shows.
+    /// The connection sheet, including its current selection.
     sheet: agents::connect::Sheet,
     /// Whether an integration change runs, so the buttons of its group are off.
     running: bool,
@@ -149,7 +149,8 @@ impl AgentsPageState {
             &self.model,
             &self.integration(),
             &self.folds,
-            (self.refused, self.undone),
+            self.refused,
+            self.undone,
         )?;
         let mut node = shell::headed(node, agents::SECTION, &self.model, None);
         place_typed(&mut node, &self.typed);

@@ -361,3 +361,4 @@ ui-mcp-server = 에이전트의 MCP 서버 설정에 붙여 넣으세요.
 ui-mcp-restart = 에이전트를 다시 시작하세요.
 ui-mcp-keep-others = mcpServers가 있으면 다른 항목은 그대로 두고 “tessera”만 추가하세요.
 ui-mcp-check = 연결 확인 명령
+ui-mcp-active = 활성

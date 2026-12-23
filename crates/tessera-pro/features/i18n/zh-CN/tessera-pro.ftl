@@ -361,3 +361,4 @@ ui-mcp-server = 粘贴到代理的 MCP 服务器设置中。
 ui-mcp-restart = 重启代理。
 ui-mcp-keep-others = 如果已有 mcpServers，只添加“tessera”部分，保留其他项。
 ui-mcp-check = 检查连接请运行
+ui-mcp-active = 已启用

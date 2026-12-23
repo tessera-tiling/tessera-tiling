@@ -365,3 +365,4 @@ ui-mcp-server = In die MCP-Servereinstellungen des Agenten einfügen.
 ui-mcp-restart = Agenten neu starten.
 ui-mcp-keep-others = Bei vorhandenem mcpServers nur „tessera“ ergänzen und alle anderen Einträge behalten.
 ui-mcp-check = Verbindung prüfen mit
+ui-mcp-active = Aktiv

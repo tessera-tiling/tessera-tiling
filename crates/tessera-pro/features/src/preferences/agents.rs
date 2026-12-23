@@ -1,17 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
-//! The "AI agents" page of the Preferences window: what the listener does now, the
-//! permission and the mode it unlocks, what the agent sees and the command that connects one,
-//! and the opt-in integration of the session that needs one.
-//!
-//! The page is its rows and the controls that make them. The strip that
-//! reports the listener is one of those rows; what it reports is the rule of
-//! [`McpSectionState`], which every library reads instead of deciding it. The tools the agent
-//! sees are this page's own: one box per kind of tool. The integration group is declared in
-//! [`integration`] and embedded here ([`integration::group_id`]).
-//!
-//! The section is absent where MCP is unsupported or the session cannot back its switch (see
-//! [`offered`]); where MCP is locked the switch only turns it off, and a link leads to the Pro
-//! page.
+//! The listener switch and failures, permissions by subject, connection guide and undo.
+//! The page contributes no connection or activity claims beyond the current session.
 
 use super::agents_pane::AgentsPaneModel;
 use crate::access::{Access, ProFeature};
@@ -166,7 +155,7 @@ pub fn undo_id(content: &NodeId) -> NodeId {
         .child("undo-last-agent-action")
 }
 
-/// Why "Undo last agent action" is off, or `None` while there is an action to undo.
+/// Present only for a reversible snapshot or a successful undo in this window.
 fn activity_card(content: &NodeId, undone: bool) -> TreeNode {
     let page = page_id(content);
     let group = page.keyed("group", "ui-mcp-activity-title");
@@ -222,8 +211,8 @@ pub(super) fn page(
     model: &PreferencesModel,
     integration: &IntegrationStrip,
     folds: &FoldState,
-
-    flags: (bool, bool),
+    refused: bool,
+    undone: bool,
 ) -> Result<TreeNode, RowsError> {
     let id = page_id(content);
     let mut nodes = rows_within(&id, page, Measure::FEW_OPTIONS)?;
@@ -264,12 +253,12 @@ pub(super) fn page(
         if model.general.mcp_listener == McpListenerState::Running {
             connect::append(&id, &mut nodes);
         }
-        nodes.extend(subjects::rows(&id, model, folds, flags.0));
+        nodes.extend(subjects::rows(&id, model, folds, refused));
     }
 
     let group = integration::group(&id, integration);
     let activity =
-        (flags.1 || model.general.mcp_undo_count > 0).then(|| activity_card(content, flags.1));
+        (undone || model.general.mcp_undo_count > 0).then(|| activity_card(content, undone));
     Ok(TreeNode::new(id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
             gap: Some(Spacing::Section),

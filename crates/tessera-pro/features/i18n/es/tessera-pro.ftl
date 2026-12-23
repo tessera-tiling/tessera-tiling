@@ -365,3 +365,4 @@ ui-mcp-server = Pega esto en los ajustes del servidor MCP del agente.
 ui-mcp-restart = Reinicia el agente.
 ui-mcp-keep-others = Si ya hay una sección mcpServers, añade solo «tessera» y conserva las demás entradas.
 ui-mcp-check = Para comprobar la conexión, ejecuta
+ui-mcp-active = Activo
