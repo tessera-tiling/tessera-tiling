@@ -290,7 +290,7 @@ fn every_action_from_menu_and_command(
             let selected =
                 |fx: &Fixture| tessera_app::wiring::preferences_model(&fx.session).selected_layout;
             if selected(&fx) == *layout {
-                press(&mut fx, "cycle-layout-forward");
+                press(&mut fx, "cycle-layout-backward");
             }
             assert_ne!(selected(&fx), *layout);
             let answer = fx
