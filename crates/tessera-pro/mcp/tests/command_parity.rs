@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use crate::common;
 // Every core `Command` is either reachable through a tool or excluded on
 // purpose. The `match` has no wildcard: a new `Command` variant fails the

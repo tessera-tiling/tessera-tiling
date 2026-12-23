@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Builds the command that starts the sidecar.
 
 use std::ffi::OsStr;

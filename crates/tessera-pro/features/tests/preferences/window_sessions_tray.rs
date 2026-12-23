@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The window-session submenu Pro adds to the tray menu.
 
 use std::rc::Rc;

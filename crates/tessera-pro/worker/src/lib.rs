@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Sandboxed custom-layout execution.
 //!
 //! The application never runs custom JavaScript in-process. [`CustomLayoutService`]

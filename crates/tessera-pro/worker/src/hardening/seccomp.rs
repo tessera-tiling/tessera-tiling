@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The seccomp-BPF deny-list.
 
 #![forbid(unsafe_code)]

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The control port reads the sync state, sets and turns off the sync folder,
 //! syncs at once and resolves a recorded conflict.
 

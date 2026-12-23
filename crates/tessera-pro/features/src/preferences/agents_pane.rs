@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! What the AI agents page knows besides the core's model: the command an agent application
 //! starts Tessera with, and the two texts the reader copies, both built from it.
 

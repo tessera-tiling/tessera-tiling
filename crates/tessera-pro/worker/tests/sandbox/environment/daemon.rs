@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The sidecar must not inherit the daemon's environment.
 //!
 //! The sidecar evaluates untrusted JavaScript, so every variable the daemon
