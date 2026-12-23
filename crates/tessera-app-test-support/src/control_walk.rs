@@ -31,8 +31,8 @@ use tessera_ui::{ArrangementChoice, ChangeFailure, PreferencesChange};
 pub use bench::Bench;
 use bench::leaves_the_process;
 pub use desk::Desk;
-pub use inputs::inputs;
 use inputs::{Step, shown};
+pub use inputs::{inputs, skip_reason};
 pub use undo::{
     undo_a_change_that_failed_once_saved, undo_from_another_workspace, undo_preserves_unread_edit,
 };

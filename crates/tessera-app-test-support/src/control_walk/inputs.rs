@@ -110,7 +110,7 @@ pub fn inputs(node: &TreeNode) -> Vec<(Edit, Option<String>)> {
 }
 
 /// Only non-editable peers may be left out. New kinds need a driver or an explanation.
-pub(super) fn skip_reason(node: &TreeNode) -> Option<&'static str> {
+pub fn skip_reason(node: &TreeNode) -> Option<&'static str> {
     use NodeKind::*;
     Some(match node.kind {
         Radio | Chip if node.state == NodeState::Checked(true) => "already selected",
