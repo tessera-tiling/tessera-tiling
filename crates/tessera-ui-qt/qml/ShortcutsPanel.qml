@@ -351,22 +351,33 @@ QQC2.ScrollView {
                                 const next = shortcuts.capture(recorderWrap.nodeId, key, modifiers, pressed);
                                 if (next === "listen")
                                     return true;
-                                let button = null;
-                                for (let i = 0; i < data.length && !button; ++i) {
-                                    if (data[i].checkable === true)
-                                        button = data[i];
-                                }
+                                const button = findButton();
                                 if (next === "leave") {
                                     const forward = (modifiers & Qt.ShiftModifier) === 0;
                                     button.nextItemInFocusChain(forward).forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason);
                                 } else {
                                     forceActiveFocus();
                                 }
-                                // KDE's button ends its recording when it loses the focus; it may keep it.
-                                button.checked = false;
-                                keySequence = desiredSequence;
+                                stop();
                                 return true;
                             }
+                            // KDE's button, which records while it is checked.
+                            function findButton() {
+                                for (let i = 0; i < data.length; ++i) {
+                                    if (data[i].checkable === true)
+                                        return data[i];
+                                }
+                                return null;
+                            }
+                            // KDE's button ends its recording when it loses the focus; it may keep it.
+                            function stop() {
+                                findButton().checked = false;
+                                keySequence = desiredSequence;
+                            }
+                            // The core offers Cancel on the one row that records. It takes it away
+                            // when the reader cancels or records another row: KDE stops with it.
+                            readonly property bool asked: row.cancel !== null
+                            onAskedChanged: if (!asked && recording) stop()
                             Connections {
                                 target: recorder.helper
                                 function onRecordingChanged() {
