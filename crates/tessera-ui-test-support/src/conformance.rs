@@ -14,6 +14,7 @@ mod accent;
 mod announcements;
 mod chord;
 mod cycle_rows;
+mod guide;
 mod hud;
 mod invariants;
 mod keyboard;
@@ -27,6 +28,7 @@ pub use accent::{RealizedAccent, assert_accent_ceiling, assert_accent_refresh_co
 pub use announcements::RecordedAnnouncements;
 pub use chord::{NativeRecorder, RECORDED_PRESSES, RecorderOutcome, assert_recorder_follows_core};
 pub use cycle_rows::{RealizedCycleRow, assert_cycle_rows_conform};
+pub use guide::{check_guide_dump, guide_dump};
 pub use hud::{ManualTimers, RealizedHud, assert_hud_conforms, assert_hud_plays_timeline};
 pub use invariants::{
     LayoutInvariant, LayoutViolation, assert_layout_invariants, layout_violations,
@@ -385,6 +387,7 @@ pub struct GuidePeer {
     pub events:
         std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<tessera_ui::panel::PanelEvent>>>,
 }
+
 impl tessera_ui::panel::PanelSurface for GuidePeer {
     fn show(&mut self, panel: &tessera_ui::panel::Panel) {
         self.scenes.borrow_mut().push(panel.scene(&[]));

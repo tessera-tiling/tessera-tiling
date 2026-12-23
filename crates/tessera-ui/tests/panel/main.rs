@@ -19,3 +19,29 @@ fn panel(locale: &str) -> Panel {
     let l = Localizer::with_locale(locale);
     Panel::build(&PreferencesModel::new(&l), &l, 3, 4, "tall", [10, 132, 255])
 }
+
+#[test]
+fn shortcuts_panel_rejects_drift_in_every_observed_property() {
+    use tessera_ui_test_support::conformance::{check_guide_dump, guide_dump};
+    let model = panel("en");
+    let mut held = model.clone();
+    held.held = model.bands[0].chord;
+    let dump = guide_dump(
+        &model.scene(&[]),
+        &held.scene(&[]),
+        &["held", "released", "change", "closed"],
+    );
+    check_guide_dump(&model, &dump).unwrap();
+    for state in ["idle", "held"] {
+        for key in [
+            "text", "name", "width", "height", "size", "ink", "fill", "edit", "radius", "x", "y",
+        ] {
+            let mut bad = dump.clone();
+            bad[state]["cells"][0][key] = "wrong".into();
+            assert!(check_guide_dump(&model, &bad).is_err(), "{state} {key}");
+        }
+    }
+    let mut bad = dump;
+    bad["events"][2] = "closed".into();
+    assert!(check_guide_dump(&model, &bad).is_err());
+}
