@@ -161,3 +161,14 @@ fn the_window_opens_at_the_adaptive_width_of_its_display() {
     opens_on_display(false);
     on_a_narrow_display();
 }
+
+#[test]
+fn only_the_requested_output_can_exercise_the_narrow_window() {
+    assert_eq!(narrow_output_error(1000), None);
+    for width in [1280, 999] {
+        assert_eq!(
+            narrow_output_error(width),
+            Some(format!("requested 1000 px, got {width} px"))
+        );
+    }
+}
