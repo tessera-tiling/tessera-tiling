@@ -63,6 +63,40 @@ fn a_lost_settings_file_resets_no_computer(
     assert!(desk.restored().is_empty());
 }
 
+/// A settings file with an error is not lost: what the user takes out of it while correcting it
+/// stays out, on every computer.
+#[rstest::rstest]
+fn a_corrected_settings_file_gets_no_recorded_value(#[values(false, true)] at_the_start: bool) {
+    const BROKEN: &str = "floating: [a\n";
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    desk.edit("window-margin-size: 13\nfloating: [a, b]\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert!(laptop.config_text().contains("window-margin-size: 13"));
+    if at_the_start {
+        let (config, mut app) = licensed_session_with_config(BROKEN);
+        app.set_clock(Box::new(laptop.clock.clone()));
+        app.open_sync(Some(sync_dir(laptop.state.path())));
+        laptop.config_file = config.path().join("tessera.yml");
+        laptop._config = config;
+        laptop.app = app;
+    } else {
+        std::fs::write(&laptop.config_file, BROKEN).unwrap();
+        laptop.app.handle(Input::Reload).result.unwrap_err();
+    }
+    laptop.after(60);
+
+    laptop.edit("floating: [a]\n");
+    let corrected = laptop.config_text();
+    laptop.after(60);
+    rounds(&mut [&mut laptop, &mut desk]);
+
+    assert_eq!(laptop.config_text(), corrected);
+    assert_eq!(desk.app.config().floating, laptop.app.config().floating);
+    assert_ne!(desk.app.config().window_margin_size, 13);
+    assert!(laptop.restored().is_empty(), "nothing was lost");
+}
+
 /// The user changes something after the settings file was lost and before sync brings it back. The
 /// computer then has the same settings as one that never lost the file.
 #[rstest::rstest]
