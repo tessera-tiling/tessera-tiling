@@ -182,6 +182,7 @@ QQC2.ItemDelegate {
             spacing: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.gap)
             Layout.topMargin: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.lead)
             QQC2.Label {
+                textFormat: Text.PlainText
                 id: headName
                 objectName: "areas-card-name-" + card.modelData.key
                 Layout.fillWidth: true
@@ -205,6 +206,7 @@ QQC2.ItemDelegate {
             }
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             readonly property string nodeId: card.caption?.id ?? ""
             objectName: "areas-card-caption-" + card.modelData.key
             Layout.fillWidth: true

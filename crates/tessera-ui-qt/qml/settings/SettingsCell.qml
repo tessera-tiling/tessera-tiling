@@ -88,6 +88,7 @@ Item {
                 onClicked: cell.controller.press(cell.heading.id)
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: Ui.text(cell.description)
@@ -280,6 +281,7 @@ Item {
         id: notePart
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "settings-note-" + cell.anchor
             width: cell.width
             wrapMode: Text.Wrap
@@ -295,6 +297,7 @@ Item {
         id: textPart
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "settings-text-" + cell.anchor
             width: cell.width
             wrapMode: Text.Wrap
@@ -356,6 +359,7 @@ Item {
             spacing: Translation.values.spacingTight
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "") + "-title"
                 Layout.fillWidth: true
                 text: Ui.text(cell.node)
@@ -463,6 +467,7 @@ Item {
                 spacing: Translation.values.spacingTight
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: Ui.part(cell.keys, "label")?.id ?? ""
                     text: Ui.text(cell.keys ? cell.keys.children.find(child => child.kind === "Info") : null)
                     Accessible.name: text
@@ -478,6 +483,7 @@ Item {
                         spacing: cap.gap
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             readonly property string nodeId: Ui.parts(cell.keys, "join")[index - 1]?.id ?? ""
                             visible: index > 0
                             text: "+"
@@ -486,6 +492,7 @@ Item {
 
                         // The key cap the shortcut recorder draws (`kbd`).
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             readonly property string nodeId: Ui.parts(cell.keys, "key")[index]?.id ?? ""
                             objectName: "mouse-drag-keycap-" + index
                             text: modelData
@@ -587,6 +594,7 @@ Item {
                         model: cell.formLines.length
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             required property int index
                             readonly property var entry: cell.formLines[index] ?? null
                             readonly property bool help: entry !== null && entry.kind === "Note"
@@ -907,6 +915,7 @@ Item {
 
                 // The strip's label sits over its segments, so the two read as one control.
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
                     objectName: row.objectName + "-format-label"
                     visible: cell.formats.length > 0
                     Layout.fillWidth: true
@@ -959,6 +968,7 @@ Item {
                     spacing: Translation.values.spacingTight
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: row.objectName + "-command"
                         Layout.fillWidth: true
                         text: cell.command ? (cell.command.value ?? "") : (cell.control ? (cell.control.value ?? "") : "")
@@ -1097,6 +1107,7 @@ Item {
                     }
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: footerItem.noteNode?.id ?? ""
                         // In the compact window the note takes its own line, as the prototype's does.
                         width: Ui.compact ? footerItem.width : Math.min(implicitWidth, Math.max(0, footerItem.width))

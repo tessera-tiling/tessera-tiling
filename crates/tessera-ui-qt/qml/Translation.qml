@@ -64,6 +64,7 @@ QtObject {
     // Text scale: the line height of each role, in px (`TranslationTable::text`), as a Label of
     // the role's font measures it.
     readonly property QQC2.Label bodyLine: QQC2.Label {
+        textFormat: Text.PlainText
         parent: Translation.host
         visible: false
         // The size every row draws its text in.
@@ -72,12 +73,14 @@ QtObject {
         text: "Ag"
     }
     readonly property QQC2.Label captionLine: QQC2.Label {
+        textFormat: Text.PlainText
         parent: Translation.host
         visible: false
         font: Kirigami.Theme.smallFont
         text: "Ag"
     }
     readonly property QQC2.Label monoLine: QQC2.Label {
+        textFormat: Text.PlainText
         parent: Translation.host
         visible: false
         font: Kirigami.Theme.fixedWidthFont

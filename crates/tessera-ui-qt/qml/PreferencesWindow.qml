@@ -205,6 +205,7 @@ QQC2.ApplicationWindow {
         readonly property var action: Ui.part(page, "restore-page")
         visible: !!action
         QQC2.Label {
+            textFormat: Text.PlainText
             readonly property string nodeId: restoreFooter.help?.id ?? ""
             wrapMode: Text.Wrap
             text: Ui.text(restoreFooter.help)
@@ -285,6 +286,7 @@ QQC2.ApplicationWindow {
             spacing: Translation.values.spacingRelated
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "titlebar.caption"
                 text: window.title
                 elide: Text.ElideRight
@@ -311,6 +313,7 @@ QQC2.ApplicationWindow {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 id: tilingState
 
                 objectName: "header.tiling-state"
@@ -622,6 +625,7 @@ QQC2.ApplicationWindow {
                 }
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "page-description"
                     Layout.fillWidth: true
                     Layout.maximumWidth: Translation.measureDescriptionMaxWidth

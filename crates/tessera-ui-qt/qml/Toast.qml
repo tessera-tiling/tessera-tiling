@@ -100,6 +100,7 @@ QQC2.Control {
         spacing: root.drawn.gap
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "toast-message"
             text: root.message
             color: root.drawn.ink[root.dark ? "dark" : "light"]

@@ -187,7 +187,7 @@ impl PageView {
             })
         };
         let body = look.realizer(app, session.spoken(), Rc::clone(&sink));
-        let editor = (section == SectionId::Rules).then(|| Editor {
+        let editor = Some(Editor {
             realizer: RefCell::new(look.realizer(app, session.spoken(), sink)),
             host: look.dialogs(),
             sheet: RefCell::new(None),

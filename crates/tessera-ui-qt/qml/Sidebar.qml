@@ -162,6 +162,7 @@ Rectangle {
 
                 // The shortcut key hint stays visible inside the search field.
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     id: hint
 
                     objectName: "search-hint"
@@ -208,6 +209,7 @@ Rectangle {
 
             // How many answers: said to a screen reader, never drawn. Zero height keeps it in the accessibility tree.
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "search-count"
                 visible: results.count > 0
                 Layout.fillWidth: true
@@ -220,6 +222,7 @@ Rectangle {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "no-results"
                 visible: results.count === 0
                 Layout.fillWidth: true
@@ -232,6 +235,7 @@ Rectangle {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "no-results-hint"
                 visible: results.count === 0
                 Layout.fillWidth: true
@@ -280,6 +284,7 @@ Rectangle {
                         spacing: Translation.values.spacingTight
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "search-result-" + answer.index + "-title"
                             Layout.fillWidth: true
                             text: answer.model.title
@@ -287,6 +292,7 @@ Rectangle {
                         }
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "search-result-" + answer.index + "-section"
                             text: answer.model.subtitle
                             elide: Text.ElideRight
@@ -380,6 +386,7 @@ Rectangle {
 
             // The caption follows the catalog's case and carries the KDE rule above it.
             QQC2.Label {
+                textFormat: Text.PlainText
                 id: caption
 
                 objectName: item.opensGroup ? "group-header-" + item.group : ""
@@ -435,6 +442,7 @@ Rectangle {
                     spacing: Translation.spacingNone
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "section-" + item.index + "-title"
                         Layout.fillWidth: true
                         text: item.model.title
@@ -447,6 +455,7 @@ Rectangle {
                     }
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         visible: item.model.subtitle !== "" && item.model.anchor !== ""
                         text: item.model.subtitle
@@ -459,6 +468,7 @@ Rectangle {
                 // The badge the core declares for the row (shortcut collisions): a filled pill
                 // at the row's end, its shape, text and level colour the core's (`.nav-badge`).
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     id: badge
 
                     readonly property var look: item.model.badgeLook !== "" ? JSON.parse(item.model.badgeLook) : null

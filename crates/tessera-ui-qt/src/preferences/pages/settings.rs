@@ -22,6 +22,7 @@ pub(crate) fn find(app: &QtApp, id: &str) -> Option<NodeId> {
     controller
         .finished_page()
         .and_then(|tree| named(&tree))
+        .or_else(|| controller.page()?.dialog().and_then(named))
         .or_else(|| controller.question().and_then(named))
 }
 
@@ -37,6 +38,7 @@ pub(crate) fn json(app: &QtApp) -> Option<Value> {
     Some(json!({
         "tree": node_json(&factory, tree.root()),
         "dialog": app.question_json(),
+        "sheet": page.dialog().and_then(|tree| node_json(&app.dialog_factory(), tree.root())),
         "drawn": drawn_of(&factory),
         "actions": actions(&tree, &localizer),
         "mcp": { "on": mcp.on, "title": localizer.text(mcp.title), "detail": localizer.text(mcp.detail), "symbol": format!("{:?}", mcp.symbol).to_lowercase() },

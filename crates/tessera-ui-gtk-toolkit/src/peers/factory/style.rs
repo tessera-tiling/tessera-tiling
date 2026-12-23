@@ -153,7 +153,7 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
     let mut css = String::new();
     let (track, chosen, ink_role) = drawn.levels();
     css += &format!(
-        "button.permission-level {{background-image:none;background-color:{};}} button.permission-level:checked {{background-color:{};color:{};}}",
+        "button.permission-level.permission-level.permission-level.permission-level {{background-image:none;background-color:{};}} button.permission-level.permission-level.permission-level.permission-level:checked {{background-image:none;background-color:{};color:{};}}",
         GnomeHig.color(track),
         GnomeHig.color(chosen),
         GnomeHig.color(ink_role)

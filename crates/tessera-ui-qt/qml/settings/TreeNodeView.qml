@@ -18,7 +18,7 @@ Item {
     property var node: null
     property var controller: null
     readonly property string kind: node ? node.kind : ""
-    readonly property bool container: kind === "Group" || kind === "Card"
+    readonly property bool container: kind === "Group" || kind === "Card" || kind === "ListRow"
     // A row of children stacks once two columns do not fit, as the tree declares.
     readonly property bool across: container && node.axis === "horizontal" && !(Ui.compact && node.stack)
     // The search key a search answer reveals this node by; empty for a node without one.
@@ -50,6 +50,8 @@ Item {
             case "Info": return view.node.headingLevel ? headingPart : labelPart;
             case "Note":
             case "Banner": return labelPart;
+            case "Chip":
+            case "Radio":
             case "Button":
             case "Link": return buttonPart;
             case "TextField": return fieldPart;
@@ -98,6 +100,7 @@ Item {
         id: headingPart
 
         Kirigami.Heading {
+            textFormat: Text.PlainText
             objectName: view.node.id
             level: Ui.heading(view.node)
             text: Ui.text(view.node)
@@ -109,6 +112,7 @@ Item {
         id: labelPart
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: view.node.id
             text: Ui.text(view.node)
             font.weight: Ui.weight(view.node)
@@ -126,7 +130,9 @@ Item {
 
         QQC2.Button {
             objectName: view.node.id
-            text: Ui.text(view.node)
+            text: view.label
+            checkable: view.kind === "Radio" || view.kind === "Chip"
+            checked: view.node.checked === true
             enabled: view.node.enabled
             highlighted: view.node.prominent
             Accessible.name: text
