@@ -490,13 +490,31 @@ impl NavBadgeValues {
 
     /// The fill behind the text of a badge of `level`.
     pub const fn fill(&self, level: Level) -> ColorSpec {
-        ColorSpec {
-            role: Self::ink(level),
-            alpha: match level {
-                Level::Info => self.info_fill_alpha_percent,
-                _ => self.fill_alpha_percent,
-            },
-            mix: None,
+        let share = match level {
+            Level::Info => self.info_fill_alpha_percent,
+            _ => self.fill_alpha_percent,
+        };
+        ColorSpec::role(Color::Card).mixed(Self::ink(level), share)
+    }
+    /// Opaque fill and readable ink in sRGB, independent of the row beneath the pill.
+    pub fn colors(&self, level: Level, dark: bool) -> ([u8; 3], [u8; 3]) {
+        let fill = self.fill(level).resolve(dark);
+        let ground = [fill.red, fill.green, fill.blue];
+        let base = if level == Level::Warning {
+            let PreviewColor(r, g, b) = Self::warning_ink(dark);
+            [r, g, b]
+        } else {
+            Self::ink(level).srgb(dark)
+        };
+        let text = Color::Text.srgb(dark);
+        for share in 0..=100u16 {
+            let ink = std::array::from_fn(|i| {
+                ((u16::from(base[i]) * (100 - share) + u16::from(text[i]) * share) / 100) as u8
+            });
+            if crate::wcag::contrast_ratio(ground.map(f64::from), ink.map(f64::from)) >= 4.5 {
+                return (ground, ink);
+            }
         }
+        (ground, text)
     }
 }

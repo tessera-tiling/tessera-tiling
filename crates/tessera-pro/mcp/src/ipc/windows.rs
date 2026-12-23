@@ -14,17 +14,31 @@ use windows::Win32::Security::{
     GetTokenInformation, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
     SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
 };
-use windows::Win32::System::Pipes::GetNamedPipeClientProcessId;
+use windows::Win32::System::Pipes::{
+    GetNamedPipeClientProcessId, GetNamedPipeClientSessionId, GetNamedPipeServerSessionId,
+};
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::core::{HSTRING, PWSTR};
 
 pub type Stream = NamedPipeServer;
 
-pub fn endpoint() -> Result<PathBuf, IpcError> {
+fn current_session() -> io::Result<u32> {
     let mut session = 0;
     // SAFETY: session points to a writable DWORD.
     unsafe { ProcessIdToSessionId(std::process::id(), &mut session) }.map_err(io::Error::from)?;
+    Ok(session)
+}
+
+pub(crate) fn verify_server_session(pipe: &impl AsRawHandle) -> io::Result<()> {
+    let mut session = 0;
+    // SAFETY: the connected client handle is borrowed and the output is writable.
+    unsafe { GetNamedPipeServerSessionId(HANDLE(pipe.as_raw_handle()), &mut session)? };
+    super::pipe_policy::check_session(current_session()?, session)
+}
+
+pub fn endpoint() -> Result<PathBuf, IpcError> {
+    let session = current_session()?;
     Ok(format!(r"\\.\pipe\tessera-mcp-{session}").into())
 }
 
@@ -155,6 +169,10 @@ impl Listener {
 }
 
 pub fn verify_peer(stream: &Stream) -> io::Result<u32> {
+    let mut session = 0;
+    // SAFETY: the connected server handle is borrowed and the output is writable.
+    unsafe { GetNamedPipeClientSessionId(HANDLE(stream.as_raw_handle()), &mut session)? };
+    super::pipe_policy::check_session(current_session()?, session)?;
     let mut pid = 0;
     // SAFETY: the connected pipe stays open and pid is writable. The DACL
     // already authorized the open. This number is only for the audit trail.

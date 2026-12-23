@@ -19,6 +19,7 @@ mod bridge;
 mod driver;
 mod events;
 mod hotkeys;
+mod kernel_edid;
 mod policy;
 mod preapply;
 mod prelude;
@@ -34,6 +35,7 @@ pub use bridge::{
 pub use driver::{BridgeSessionDriver, CompositorPlatform};
 pub use events::BridgeEventRouter;
 pub use hotkeys::BridgeHotkeyBook;
+pub use kernel_edid::{KERNEL_PORTS, kernel_edid};
 pub use policy::ExtensionPolicy;
 pub use prelude::{SCRIPT_PRELUDE, render_prelude_module};
 pub use session::{BridgeSessionCore, CompositorBridgeClient, bridge_event, fault_error};

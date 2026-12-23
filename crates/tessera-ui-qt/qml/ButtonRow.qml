@@ -37,6 +37,7 @@ FieldRow {
         contentItem: Row {
             spacing: root.style ? root.style.gap : 0
             QQC2.Label {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: button.text
                 font: button.font

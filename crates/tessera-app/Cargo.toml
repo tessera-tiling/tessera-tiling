@@ -41,6 +41,9 @@ name = "tessera-gui"
 path = "src/bin/tessera-gui.rs"
 
 [dependencies]
+ureq = { version = "=3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+semver = "=1.0.28"
 clap = { version = "4.6.7", features = ["derive"] }
 thiserror.workspace = true
 tessera-backend = { workspace = true }
@@ -117,6 +120,7 @@ features = ["test-doubles"]
 
 
 [dev-dependencies]
+proptest = "1.12.0"
 tessera-app-build-support.workspace = true
 assert_cmd.workspace = true
 rstest.workspace = true

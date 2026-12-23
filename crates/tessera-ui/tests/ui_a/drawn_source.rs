@@ -80,6 +80,7 @@ fn the_layout_sheet_takes_the_area_of_its_pictures_from_the_request() {
     let mut dialogs = DialogsState::new();
     dialogs
         .open(DialogRequest::AddToCycle {
+            custom: false,
             outside: vec![LayoutId::Grid],
             drawn: Box::new(tessera_ui_test_support::test_support::DRAWN_PROBE),
         })

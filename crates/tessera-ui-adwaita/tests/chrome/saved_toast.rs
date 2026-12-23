@@ -39,35 +39,63 @@ fn says(window: &gtk4::ApplicationWindow, text: &str) -> bool {
     .is_some()
 }
 
+fn check_contrast(window: &gtk4::ApplicationWindow, text: &str) {
+    crate::support::settle_layout();
+    let label = find_widget(window.upcast_ref(), &|widget| {
+        widget
+            .downcast_ref::<gtk4::Label>()
+            .is_some_and(|l| l.is_mapped() && l.text() == text)
+    })
+    .expect("visible notice")
+    .downcast::<gtk4::Label>()
+    .unwrap();
+    use tessera_ui_gtk_toolkit::preferences::style::set_provider_high_contrast;
+    use tessera_ui_linux_test_support::gtk::badge_contrast::painted_badge_contrast;
+
+    let ratio = painted_badge_contrast(window.upcast_ref(), &label);
+    set_provider_high_contrast(true);
+    crate::support::settle_layout();
+    let strong = painted_badge_contrast(window.upcast_ref(), &label);
+    set_provider_high_contrast(false);
+    assert!(
+        ratio >= 4.5 && strong >= 4.5,
+        "{text}: {ratio:.2}:1, high contrast {strong:.2}:1 on the painted pill"
+    );
+}
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_saved_edit_floats_saved_without_taking_the_focus() {
     each_look(|style, look| {
-        let open = open(&format!("saved.{style}"), look, NotificationStyle::Hud);
-        let (window, changes) = (open.window.clone(), Rc::clone(&open.changes));
-        let tray = find_named(&window.clone().upcast(), ControlId::ShowTrayIcon.id())
-            .unwrap_or_else(|| panic!("{style}: no tray switch"));
-        let saved = en("ui-feedback-retry-saved");
-        assert!(!says(&window, &saved), "{style}: no notice before an edit");
+        for dark in [false, true] {
+            let open = open(&format!("saved.{style}"), look, NotificationStyle::Hud);
+            let (window, changes) = (open.window.clone(), Rc::clone(&open.changes));
+            crate::appearance::force_scheme(&window, dark);
+            let tray = find_named(&window.clone().upcast(), ControlId::ShowTrayIcon.id())
+                .unwrap_or_else(|| panic!("{style}: no tray switch"));
+            let saved = en("ui-feedback-retry-saved");
+            assert!(!says(&window, &saved), "{style}: no notice before an edit");
 
-        tray.grab_focus();
-        settle();
-        let focus = gtk4::prelude::RootExt::focus(&window);
-        tray.set_property("active", !tray.property::<bool>("active"));
-        assert!(
-            wait_until(|| !changes.borrow().is_empty()),
-            "{style}: the edit is reported"
-        );
-        assert!(
-            wait_until(|| says(&window, &saved)),
-            "{style}: \"Saved.\" floats after the save"
-        );
-        assert_eq!(
-            gtk4::prelude::RootExt::focus(&window),
-            focus,
-            "{style}: the notice leaves the focus where it was"
-        );
-        window.destroy();
+            tray.grab_focus();
+            settle();
+            let focus = gtk4::prelude::RootExt::focus(&window);
+            tray.set_property("active", !tray.property::<bool>("active"));
+            assert!(
+                wait_until(|| !changes.borrow().is_empty()),
+                "{style}: the edit is reported"
+            );
+            assert!(
+                wait_until(|| says(&window, &saved)),
+                "{style}: \"Saved.\" floats after the save"
+            );
+            assert_eq!(
+                gtk4::prelude::RootExt::focus(&window),
+                focus,
+                "{style}: the notice leaves the focus where it was"
+            );
+            check_contrast(&window, &en("ui-feedback-retry-saved"));
+            window.destroy();
+        }
     });
 }
 
@@ -120,30 +148,34 @@ fn the_test_notice_says_what_it_did_on_the_channel_in_use_and_not_saved() {
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_write_that_failed_floats_the_not_saved_notice() {
     each_look(|style, look| {
-        let writes = WriteLog::default();
-        writes.unwritable.set(true);
-        let mut model = tessera_ui::PreferencesModel::from_config(
-            tessera_settings::Settings::default(),
-            &crate::support::en_localizer(),
-        );
-        model.active_tab = PreferenceTab::Application;
-        let (_app, window) = open_with_services(
-            &format!("app.tesseratiling.test.savedToast.failed.{style}"),
-            &**look,
-            &writes.services(move || model.clone()),
-        );
-        let tray = find_named(&window.clone().upcast(), ControlId::ShowTrayIcon.id())
-            .unwrap_or_else(|| panic!("{style}: no tray switch"));
-        tray.set_property("active", !tray.property::<bool>("active"));
-        assert!(
-            wait_until(|| says(&window, &en("ui-feedback-not-saved-toast"))),
-            "{style}: the failed write floats the notice"
-        );
-        assert!(
-            !says(&window, &en("ui-feedback-retry-saved")),
-            "{style}: a write that failed is not \"Saved.\""
-        );
-        window.destroy();
+        for dark in [false, true] {
+            let writes = WriteLog::default();
+            writes.unwritable.set(true);
+            let mut model = tessera_ui::PreferencesModel::from_config(
+                tessera_settings::Settings::default(),
+                &crate::support::en_localizer(),
+            );
+            model.active_tab = PreferenceTab::Application;
+            let (_app, window) = open_with_services(
+                &format!("app.tesseratiling.test.savedToast.failed.{style}"),
+                &**look,
+                &writes.services(move || model.clone()),
+            );
+            crate::appearance::force_scheme(&window, dark);
+            let tray = find_named(&window.clone().upcast(), ControlId::ShowTrayIcon.id())
+                .unwrap_or_else(|| panic!("{style}: no tray switch"));
+            tray.set_property("active", !tray.property::<bool>("active"));
+            assert!(
+                wait_until(|| says(&window, &en("ui-feedback-not-saved-toast"))),
+                "{style}: the failed write floats the notice"
+            );
+            assert!(
+                !says(&window, &en("ui-feedback-retry-saved")),
+                "{style}: a write that failed is not \"Saved.\""
+            );
+            check_contrast(&window, &en("ui-feedback-not-saved-toast"));
+            window.destroy();
+        }
     });
 }
 

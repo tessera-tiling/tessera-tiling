@@ -5,6 +5,7 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 #![deny(unsafe_code)]
 
+pub mod agent_log;
 #[cfg(any(unix, windows))]
 pub mod bridge;
 pub mod ipc;

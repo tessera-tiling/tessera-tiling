@@ -28,14 +28,25 @@ fn shortcuts_panel_rejects_drift_in_every_observed_property() {
     let mut held = model.clone();
     held.held = model.bands[0].chord;
     let dump = guide_dump(
+        &model.title,
         &model.scene(&[]),
         &held.scene(&[]),
         &["held", "released", "change", "closed"],
     );
     check_guide_dump(&model, &dump).unwrap();
-    for state in ["idle", "held"] {
+    assert_eq!(
+        dump["idle"]["cells"][0].get("line"),
+        Some(&serde_json::Value::Null)
+    );
+    for state in ["idle", "held", "released"] {
+        for key in ["role", "title"] {
+            let mut bad = dump.clone();
+            bad[state][key] = "wrong".into();
+            assert!(check_guide_dump(&model, &bad).is_err(), "{state} {key}");
+        }
         for key in [
-            "text", "name", "width", "height", "size", "ink", "fill", "edit", "radius", "x", "y",
+            "text", "name", "width", "height", "size", "ink", "fill", "line", "edit", "radius",
+            "x", "y",
         ] {
             let mut bad = dump.clone();
             bad[state]["cells"][0][key] = "wrong".into();

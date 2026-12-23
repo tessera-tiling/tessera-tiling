@@ -93,20 +93,6 @@ pub(crate) fn run_mode_with_config(
     run_mode_with_ui_config(mode, choice, selection.application, startup, extensions)
 }
 
-/// Runs the controller on an already opened UI application.
-///
-/// Tiling and the session do not depend on the toolkit: [`run_mode`] passes
-/// the application of the selected provider, and a test may pass a fake.
-pub fn run_mode_with_ui(
-    mode: crate::StartupMode,
-    overrides: &ConfigOverrides,
-    ui: UiChoice,
-    application: ApplicationHandle,
-) -> Result<(), AppError> {
-    let startup = StartupConfig::load(crate::platform::dirs()?.config_file()?, overrides)?;
-    run_mode_with_ui_config(mode, ui, application, startup, crate::Extensions::none())
-}
-
 fn wait_without_window(mode: crate::StartupMode, wait: impl FnOnce()) {
     if !mode.presents_preferences_on_start() {
         wait();
@@ -150,6 +136,16 @@ pub(crate) fn run_mode_with_ui_config(
     let language = crate::ProcessLanguage::default();
     language.follow_switches();
     crate::platform::serve_integrations(&language)?;
+    // Open before the start waits for the window manager, so a command is answered meanwhile. After
+    // the endpoints: a second Tessera that is refused there must not take the port of the first.
+    let channel = crate::platform::wake_channel();
+    let control = crate::platform::ControlPort::start(match &channel {
+        Ok((waker, _)) => Ok(waker.clone()),
+        Err(error) => Err(error.clone()),
+    });
+    if let Some(chord) = App::harmless_shortcut(startup_config.config()) {
+        crate::platform::wake_integrations(chord);
+    }
     wait_without_window(mode, crate::platform::wait_for_integrations);
 
     // Capture the launch path while this executable still exists. After a
@@ -192,7 +188,7 @@ pub(crate) fn run_mode_with_ui_config(
     // so they are queued and executed on the GTK thread by the poll loop
     // below; queuing one wakes the loop. Without a wake channel they wait for
     // the loop's next scheduled tick.
-    let tray_loop = start_tray_loop(&application, &session, locale);
+    let tray_loop = start_tray_loop(&application, &session, locale, channel);
 
     let app_notifier = Rc::new(RefCell::new(Notifier::with_strategies(
         initial_style,
@@ -299,6 +295,7 @@ pub(crate) fn run_mode_with_ui_config(
         readiness: Rc::clone(&readiness),
         tray_requests: tray_loop.requests,
         mcp_waker,
+        control,
         wakes: tray_loop.wakes,
         mirror_tray: Box::new(mirror_tray),
         reconcile_tray: Box::new(reconcile_tray),

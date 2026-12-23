@@ -31,7 +31,9 @@ fn main() -> ExitCode {
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
     // Pro is sold here, so the sidebar draws the Pro group with its pages.
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     // Three areas and four windows, so the Areas page has a board and a list to draw.
     model.per_workspace_layouts = true;
     model.workspace_layout_rows = [

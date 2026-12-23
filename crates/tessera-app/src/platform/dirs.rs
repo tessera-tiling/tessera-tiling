@@ -212,6 +212,11 @@ impl PlatformDirs {
     pub fn first_frames(&self) -> Option<PathBuf> {
         self.state.as_ref().map(|dir| dir.join("first-frames.json"))
     }
+    /// Local release check history and the last announced version.
+    pub fn update_state(&self) -> Option<PathBuf> {
+        self.state.as_ref().map(|dir| dir.join("update-check.json"))
+    }
+
     /// The folder of saved window sessions, one file per session, beside the state file.
     pub fn sessions_dir(&self) -> Result<PathBuf, PlatformDirError> {
         self.state

@@ -278,11 +278,6 @@ pub enum PreferencesChange {
     SetAccentColor(String),
     /// Whether the embedded MCP server accepts AI agents (`mcp-enabled`).
     SetMcpEnabled(bool),
-    /// What an MCP agent may do (`mcp-mode`).
-    SetMcpMode(tessera_settings::McpMode),
-    /// Which tools an MCP agent sees (`mcp-allowed-tools`); empty means every tool the
-    /// mode allows.
-    SetMcpAllowedTools(Vec<String>),
     /// Whether Tessera starts when the user logs in. The application asks the
     /// platform's autostart provider, the one the tray uses, and reports the
     /// provider's failure instead of keeping the switch on.
@@ -319,14 +314,34 @@ pub enum PreferencesChange {
         change: serde_json::Value,
         own_answer: bool,
     },
+    /// The mode and its allow-list form one policy.
+    SetMcpPermissions {
+        mode: tessera_settings::McpMode,
+        tools: Vec<String>,
+    },
+    CheckNewVersion,
+    SetNotifyNewVersion(bool),
 }
 
 impl PreferencesChange {
-    /// The notice for a failed write: a rule keeps its previous state in force, while any other
-    /// setting already applies.
+    /// The notice for a failed write: an edit of a list of rules goes back, because it names a rule
+    /// by its position and the retry would do it twice. Of the permissions of the agents only the
+    /// part that takes rights away stays, so the notice says nothing about it. Every other change
+    /// stays in force.
     pub fn not_saved_toast_id(&self) -> tessera_i18n::Message {
         match self {
-            Self::SetRuleEnabled { .. } => tessera_i18n::ids::UI_FEEDBACK_RULE_NOT_SAVED_TOAST,
+            Self::AddRule { .. }
+            | Self::ReplaceRule { .. }
+            | Self::RemoveFloatingRule { .. }
+            | Self::SetFloatingRuleTitles { .. }
+            | Self::RestoreFloatingRule { .. }
+            | Self::SetRuleEnabled { .. }
+            | Self::RemoveWorkspaceAssignment { .. }
+            | Self::MoveWorkspaceAssignment { .. }
+            | Self::RestoreWorkspaceAssignment { .. } => {
+                tessera_i18n::ids::UI_FEEDBACK_RULE_NOT_SAVED_TOAST
+            }
+            Self::SetMcpPermissions { .. } => tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED,
             _ => tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED_TOAST,
         }
     }
@@ -352,7 +367,8 @@ impl PreferencesChange {
     pub const fn holds_no_value(&self) -> bool {
         matches!(
             self,
-            Self::OpenConfigFile
+            Self::CheckNewVersion
+                | Self::OpenConfigFile
                 | Self::RetryConfiguration
                 | Self::SaveNow
                 | Self::ReevaluateWindows
@@ -372,6 +388,7 @@ impl PreferencesChange {
             | Self::OpenLogFolder | Self::SaveNow | Self::ReevaluateWindows | Self::ReloadConfiguration | Self::RegisterShortcuts
             | Self::TestNotification
             | Self::UndoLastAgentAction
+            | Self::CheckNewVersion
             | Self::OpenNotificationSettings
             | Self::OpenAutostartSettings
             | Self::ResetLayouts
@@ -442,6 +459,7 @@ impl PreferencesChange {
             | Self::SetFloatingIsBlacklist(_)
             | Self::SetLayoutCycle(_)
             | Self::SetNotificationStyle(_)
+            | Self::SetNotifyNewVersion(_)
             | Self::SetOverflowPolicy(_)
             | Self::SetOverflowHudWarning(_)
             | Self::SetWindowSessionsLaunch(_)
@@ -458,8 +476,7 @@ impl PreferencesChange {
             | Self::SetAccentFollow(_)
             | Self::SetAccentColor(_)
             | Self::SetMcpEnabled(_)
-            | Self::SetMcpMode(_)
-            | Self::SetMcpAllowedTools(_)
+            | Self::SetMcpPermissions{..}
             | Self::SetAutostart(_)
             | Self::SetTilingEnabled(_) => true,
         }
@@ -522,6 +539,7 @@ mod tests {
     fn every_preferences_change_declares_whether_it_writes() {
         let commands = [
             PreferencesChange::TestNotification,
+            PreferencesChange::CheckNewVersion,
             PreferencesChange::UndoLastAgentAction,
             PreferencesChange::OpenCustomLayoutsFolder,
             PreferencesChange::OpenConfigFolder,

@@ -11,10 +11,8 @@ use super::*;
 use crate::extensions::Feature;
 use tessera_backend::BackendOperation;
 use tessera_core::geometry::LayoutPlace;
-use tessera_ui::extension::FeatureGate;
-use tessera_ui::extension::TrayContribution;
 use tessera_ui::toolkit::component::Tree;
-use tessera_ui::toolkit::tray::tray_menu_with;
+use tessera_ui::toolkit::tray::{tray_menu, tray_menu_id};
 use tessera_ui::tray::{TrayIcon, TrayLayoutPlace, TrayProfiles};
 
 /// Snapshot of the session state the tray menu renders.
@@ -23,7 +21,11 @@ use tessera_ui::tray::{TrayIcon, TrayLayoutPlace, TrayProfiles};
 pub fn tray_model(session: &App) -> TrayMenuModel {
     let state = session.state();
     let shortcuts = shortcut_pane(session);
-    let mut menu = TrayMenuModel::new(
+    let features = session
+        .extensions()
+        .license
+        .granted(session.license_access());
+    let mut model = TrayMenuModel::new(
         state.policy.tiling_enabled,
         displayed_layout(session),
         session.config().layouts.clone(),
@@ -54,47 +56,38 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
             .map(|f| f.title(session.localizer(), Place::Tray)),
         session.store.stopped,
     )
-    .with_custom_layouts(
-        session.available_custom_layouts(),
-        session
-            .custom_layout_of(state.command_output())
-            .map(|active| active.key.clone()),
-        session.feature_gate(Feature::CUSTOM_LAYOUTS),
-    )
-    .with_layout_place(layout_place(session))
-    .with_profiles(tray_profiles(session))
-    .with_window_sessions(
-        session.feature_gate(Feature::WINDOW_SESSIONS),
-        session
-            .window_session_facts()
-            .map(|facts| {
-                facts
-                    .saved
-                    .into_iter()
-                    .map(|saved| saved.name.as_str().to_owned())
-                    .collect()
-            })
-            .unwrap_or_default(),
-    );
-    menu.waiting_for_answer = session.first_question;
+    .with_layout_place(layout_place(session));
+    if features.shows(Some(Feature::CUSTOM_LAYOUTS)) {
+        model = model.with_custom_layouts(
+            session.available_custom_layouts(),
+            session
+                .custom_layout_of(state.command_output())
+                .map(|active| active.key.clone()),
+        );
+    }
+    if features.shows(Some(Feature::CONTEXT_PROFILES)) {
+        model.profiles = tray_profiles(session);
+    }
+    let menu = tray_menu_id();
+    model.entries = session
+        .extensions()
+        .tray()
+        .iter()
+        .filter(|item| features.shows(Some(item.requires())))
+        .flat_map(|item| item.entries(&menu, session))
+        .collect();
+    model.waiting_for_answer = session.first_question;
     if session.backend.capabilities().operations().is_empty() {
-        menu.integration = session
+        model.integration = session
             .ui
             .integration
             .as_ref()
             .map(|provider| provider.status());
     }
-    menu
+    model
 }
 
-/// The context profiles the tray offers: none where they are not offered at all, inert without
-/// Pro.
 fn tray_profiles(session: &App) -> Option<TrayProfiles> {
-    let locked = match session.feature_gate(Feature::CONTEXT_PROFILES) {
-        FeatureGate::Available => false,
-        FeatureGate::Locked => true,
-        FeatureGate::Unsupported => return None,
-    };
     let (profiles, _) = session.store.config.profiles();
     Some(TrayProfiles {
         names: profiles
@@ -105,17 +98,12 @@ fn tray_profiles(session: &App) -> Option<TrayProfiles> {
             .manual_profile()
             .and(session.active_profile())
             .map(|name| name.as_str().to_owned()),
-        locked,
     })
 }
 
-/// The icon and the menu tree of `model`, with the entries of `contributions`: what the tray
-/// shows, built once and handed down.
-pub fn tray_tree(
-    model: &TrayMenuModel,
-    contributions: &[Rc<dyn TrayContribution>],
-) -> (TrayIcon, Tree) {
-    (model.icon(), tray_menu_with(model, contributions))
+/// The tray icon and menu from one snapshot.
+pub fn tray_tree(model: &TrayMenuModel) -> (TrayIcon, Tree) {
+    (model.icon(), tray_menu(model))
 }
 
 /// The place the layout in force belongs to (policy in `tessera_core::geometry`).
@@ -212,8 +200,12 @@ pub(super) fn start_tray_loop(
     application: &ApplicationHandle,
     session: &Rc<RefCell<App>>,
     locale: &'static str,
+    channel: Result<
+        (crate::platform::LoopWaker, crate::platform::WakeReceiver),
+        crate::runtime::wakeup::WakeUnavailable,
+    >,
 ) -> TrayLoop {
-    let (waker, wakes, wake_error) = match crate::platform::wake_channel() {
+    let (waker, wakes, wake_error) = match channel {
         Ok((waker, wakes)) => (Some(waker), Some(wakes), None),
         Err(error) => {
             if !matches!(error, crate::runtime::wakeup::WakeUnavailable::Unsupported) {
@@ -300,7 +292,7 @@ fn build_tray(
     on_tray_action: tessera_ui::tray::TrayActionCallback,
 ) -> Option<Box<dyn tessera_ui::tray::TrayHandle>> {
     let localizer = Arc::new(Localizer::with_locale(locale));
-    let (icon, tree) = tray_tree(&tray_model(session), session.extensions().tray());
+    let (icon, tree) = tray_tree(&tray_model(session));
     let drawn = session.drawn();
     let result = application
         .tray()

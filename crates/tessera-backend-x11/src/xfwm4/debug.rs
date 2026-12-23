@@ -195,6 +195,11 @@ mod screen_index_tests {
 }
 
 impl SessionDriver for InspectionSession {
+    // Inspection describes the X11 tiling adapter even though this session is read-only.
+    fn reports_mouse_resize(&self) -> bool {
+        true
+    }
+
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
         Err(unsupported_operation(
             BackendOperation::WindowEnumerate,

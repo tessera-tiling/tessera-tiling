@@ -127,6 +127,7 @@ fn preferences_model_with(
     let state = session.state();
     let mut model = PreferencesModel::from_config(config, session.localizer());
     super::overrides::mark(&session.store, &mut model, environment.forced().is_some());
+    session.updates.project(&mut model.general.updates);
     model.configuration_fault = session
         .store
         .fault
@@ -316,6 +317,7 @@ fn preferences_model_with(
         .ok()
         .and_then(|scope| scope.slot.output)
         .map(|id| id.raw());
+    model.workspace_identities = session.translator.identities.by_number();
     // Named by position: the ids of Windows desktops start at 1 and can have gaps.
     model.workspace_layout_rows = (0..)
         .zip(state.workspaces.iter().map(|known| known.id.raw()))
@@ -420,7 +422,9 @@ fn preferences_model_with(
     model.general.mcp_listener = session.mcp.listener;
     model.general.mcp_listener_failure = session.mcp.failure.clone();
     model.general.mcp_tools = session.extensions().mcp_tools().to_vec();
-    model.general.mcp_undo_count = session.mcp.undo_count;
+    model.general.agent_revision = session.mcp.revision;
+    model.general.agent_activity = session.mcp.activity.clone();
+    model.general.agent_undo = session.mcp.undo;
     model.layouts.active_cycle = config.layouts.clone();
     model.debug.diagnostic_summary = Some(tessera_ui::preferences::DiagnosticSummary {
         layout: model.selected_layout,
@@ -476,10 +480,22 @@ fn preferences_model_with(
             .collect(),
     });
     model.about = about_facts(session);
-    model.custom_layouts = session.feature_gate(crate::extensions::Feature::CUSTOM_LAYOUTS);
     model.layouts.custom_layouts = session.custom_layout_rows();
     model.extension = session.license_access().clone();
-    model.pages = session.extensions.pages.pages(session);
+    model.features = session.extensions.license.granted(session.license_access());
+    model.pages = session
+        .extensions
+        .sections
+        .iter()
+        .filter(|section| model.features.shows(section.requires))
+        .filter_map(|section| {
+            session
+                .extensions
+                .pages
+                .state(section.id, session)
+                .map(|state| (section.id.id().to_owned(), state))
+        })
+        .collect();
     model.fill_desktop_copy(session_desktop(session));
 
     model

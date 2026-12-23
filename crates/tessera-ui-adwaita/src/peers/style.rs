@@ -284,5 +284,8 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
         .replace("{CHIP_BORDER}", &format!("{}px", drawn.chip.border_width))
         .replace("{SEG}", AREA_SEGMENT_STYLE);
     css.push_str(&table.toast_css());
+    css.push_str(&tessera_ui_gtk_toolkit::preferences::style::level_rules(
+        drawn,
+    ));
     css
 }

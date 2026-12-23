@@ -12,12 +12,8 @@
 //! [`TrayAction`], and the layout submenu declares itself a single choice, so a library keeps
 //! no table of ids; [`tray_items`] reads the tree for a host that wants a flat menu.
 
-use crate::extension::FeatureGate;
 use tessera_core::layout::LayoutId;
 
-use std::rc::Rc;
-
-use crate::extension::TrayContribution;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::{layout_entry, layout_message};
 use crate::toolkit::component::{
@@ -111,15 +107,7 @@ fn layout_menu(menu: &NodeId, model: &TrayMenuModel, thumbnail: &Miniature) -> T
         hinted(entry, model.layout_hint(layout))
     });
     // A custom layout is named by the script the user wrote, so its name is their own data.
-    // It has no command, so it never carries a hint. Where the platform offers none, none is
-    // listed; while locked they stay listed but inert, and one entry leads to the Pro page.
-    let shown: &[String] = match model.custom_layout_access {
-        FeatureGate::Unsupported => &[],
-        FeatureGate::Available | FeatureGate::Locked => &model.custom_layouts,
-    };
-    let locked = model.custom_layout_access == FeatureGate::Locked;
-    let requires_pro = || TextRef::new(tessera_i18n::ids::UI_FEATURE_GATE_REQUIRES_PRO);
-    let customs = shown.iter().map(|key| {
+    let customs = model.custom_layouts.iter().map(|key| {
         acting(
             id.keyed("custom", key.clone()),
             TextRef::verbatim(key.clone()),
@@ -128,29 +116,15 @@ fn layout_menu(menu: &NodeId, model: &TrayMenuModel, thumbnail: &Miniature) -> T
         .with_state(NodeState::Checked(
             model.active_custom_layout.as_deref() == Some(key.as_str()),
         ))
-        .with_enabled(!locked)
-        .with_disabled_reason(locked.then(requires_pro))
     });
-    let pro_route = (locked && !shown.is_empty())
-        .then(|| SectionId::by_slug("pro"))
-        .flatten()
-        .map(|pro| {
-            acting(
-                id.child("pro-required"),
-                TextRef::new(tessera_i18n::ids::UI_TRAY_PRO_REQUIRED),
-                TrayAction::OpenPage(pro),
-            )
-        });
-
     entry(id.clone(), text)
         .with_enabled(!model.permission_missing && model.integration.is_none())
         .with_disabled_reason(model.integration.as_ref().map(|s| TextRef::new(s.reason())))
         .with_choices(options.chain(customs))
-        .with_children(pro_route)
 }
 
 /// The single-choice submenu of context profiles: Automatic, then each profile by the name the
-/// user gave it. Without Pro the choices stay in sight, inert, under the way to the Pro page.
+/// user gave it.
 fn profile_menu(menu: &NodeId, profiles: &TrayProfiles) -> TreeNode {
     let id = menu.child("profile");
     let automatic = acting(
@@ -169,24 +143,8 @@ fn profile_menu(menu: &NodeId, profiles: &TrayProfiles) -> TreeNode {
             profiles.manual.as_deref() == Some(name.as_str()),
         ))
     });
-    let choices = std::iter::once(automatic)
-        .chain(named)
-        .map(|choice| choice.with_enabled(!profiles.locked));
-    entry(id.clone(), TextRef::new(tessera_i18n::ids::UI_TRAY_PROFILE))
-        .with_choices(choices)
-        .with_children(
-            profiles
-                .locked
-                .then(|| SectionId::by_slug("pro"))
-                .flatten()
-                .map(|pro| {
-                    acting(
-                        id.child("requires-pro"),
-                        TextRef::new(tessera_i18n::ids::UI_FEATURE_GATE_PROFILES_REQUIRES_PRO),
-                        TrayAction::OpenPage(pro),
-                    )
-                }),
-        )
+    let choices = std::iter::once(automatic).chain(named);
+    entry(id.clone(), TextRef::new(tessera_i18n::ids::UI_TRAY_PROFILE)).with_choices(choices)
 }
 /// The submenu that holds the diagnostics, the recovery and the facts about the application.
 fn help_menu(menu: &NodeId) -> TreeNode {
@@ -214,16 +172,15 @@ fn help_menu(menu: &NodeId) -> TreeNode {
         ))
 }
 
-/// The tree of the status menu `model` describes, in the order the menu has always had: the
-/// state, what organizes windows, then what opens a window, then the way out.
-pub fn tray_menu(model: &TrayMenuModel) -> Tree {
-    tray_menu_with(model, &[])
+/// Parent of all tray entries.
+#[must_use]
+pub fn tray_menu_id() -> NodeId {
+    NodeId::root(Surface::Tray).child("menu")
 }
 
-/// The tree of [`tray_menu`], with the entries of `contributions` after the ones that organize
-/// windows, in the order given.
-pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContribution>]) -> Tree {
-    let id = NodeId::root(Surface::Tray).child("menu");
+/// The status menu lists state, organization controls, windows and exit in that order.
+pub fn tray_menu(model: &TrayMenuModel) -> Tree {
+    let id = tray_menu_id();
     // Organizing off unchecks "Arrange windows" and leaves nothing to reorganize; the other
     // entries stay usable. A missing grant stops the layout entries, and "Arrange windows" never reads as on without it.
     let arranging =
@@ -316,11 +273,7 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
             .with_enabled(!model.permission_missing),
             model.restore_shortcut.as_ref(),
         ))
-        .with_children(
-            contributions
-                .iter()
-                .flat_map(|contribution| contribution.entries(&id, model)),
-        )
+        .with_children(model.entries.clone())
         .with_child(separator(id.child("separator-windows")))
         .with_child(hinted(
             acting(

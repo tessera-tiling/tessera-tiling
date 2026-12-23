@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use tessera_backend::facets::OutputEnumeration;
+use tessera_backend_test_support::contract::monitors::edid;
 use tessera_backend_test_support::{FakeClock, assert_eq};
 use tessera_backend_windows::WindowsUser32Session;
 use tessera_backend_windows::fake::FakeWin32Client;
@@ -14,7 +15,7 @@ use tessera_core::{PhysicalSize, PhysicalUnknown};
 fn monitor(id: u64, left: i32, dpi: u32, size_mm: Option<(u32, u32)>) -> MonitorInfoRecord {
     let scaled = |pixels: i32| pixels * i32::try_from(dpi).unwrap() / 96;
     MonitorInfoRecord {
-        identity: None,
+        edid: None,
         monitor_id: id,
         name: format!(r"\\.\DISPLAY{id}"),
         friendly_name: None,
@@ -71,4 +72,34 @@ fn each_output_carries_its_monitors_millimetres_checked_against_the_frame() {
             ),
         ]
     );
+}
+
+#[test]
+fn monitor_identity_and_physical_size_are_independent() {
+    let client = Arc::new(FakeWin32Client::new());
+    let mut panel = monitor(1, 0, 96, None);
+    let bytes = edid("DEL", 0xa0b1, 0x0012_ab34);
+    let identity = tessera_backend::parse_edid(&bytes).expect("the numbers of a monitor");
+    panel.edid = Some(tessera_backend::Redacted(bytes));
+    assert!(format!("{panel:?}").contains("edid: Some([redacted])"));
+    client.insert_monitor(panel);
+    client.insert_monitor(monitor(2, 1920, 96, Some((597, 336))));
+    let session = WindowsUser32Session::new(client, Arc::new(FakeClock::default()));
+
+    let outputs = session.outputs().expect("outputs");
+    assert_eq!(outputs[0].identity.as_ref(), Some(&identity));
+    assert_eq!(outputs[0].name, identity.label());
+    assert_eq!(
+        outputs[0].physical_size,
+        PhysicalSize::Unknown(PhysicalUnknown::NotProvided)
+    );
+    assert!(outputs[1].identity.is_none());
+    assert_eq!(
+        outputs[1].physical_size,
+        PhysicalSize::Reported {
+            width_mm: 597,
+            height_mm: 336
+        }
+    );
+    assert!(format!("{outputs:?}").contains("Some(EdidIdentity([redacted]))"));
 }

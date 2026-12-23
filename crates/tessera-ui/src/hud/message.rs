@@ -7,6 +7,10 @@ use tessera_i18n::Localizer;
 /// One HUD announcement.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HudMessage<'a> {
+    NewVersion {
+        version: &'a str,
+        running: &'a str,
+    },
     SizesUnsaved,
     WriteRefused,
     ShortcutKeysHeld,
@@ -17,7 +21,6 @@ pub enum HudMessage<'a> {
     StartupProblems(usize),
     PresentationProblems(usize),
     Problems(usize),
-
     /// A layout was selected or cycled to; its name is translated from the catalog.
     LayoutChanged(LayoutId),
     /// [`LayoutChanged`](Self::LayoutChanged) with the second line of its
@@ -219,6 +222,7 @@ impl HudMessage<'_> {
             Self::ScratchpadAssigned { .. } => tessera_i18n::ids::HUD_SCRATCHPAD_ASSIGNED,
             Self::ZoomToggled(true) => tessera_i18n::ids::HUD_ZOOM_ON,
             Self::ZoomToggled(false) => tessera_i18n::ids::HUD_ZOOM_OFF,
+            Self::NewVersion { .. } => tessera_i18n::ids::HUD_NEW_VERSION,
             Self::LayoutSuggestion { .. } => tessera_i18n::ids::HUD_LAYOUT_SUGGESTION,
             Self::ProfileSwitched(Some(_)) => tessera_i18n::ids::HUD_PROFILE_SWITCHED,
             Self::ProfileSwitched(None) => tessera_i18n::ids::HUD_PROFILE_DEFAULT,
@@ -232,7 +236,8 @@ impl HudMessage<'_> {
             | Self::LayoutChangedIn { layout, .. }
             | Self::GeometryRejected { layout }
             | Self::LayoutSuggestion { layout, .. } => Some(layout),
-            Self::SizesUnsaved
+            Self::NewVersion { .. }
+            | Self::SizesUnsaved
             | Self::WriteRefused
             | Self::ShortcutKeysHeld
             | Self::FirstArrangementFailed

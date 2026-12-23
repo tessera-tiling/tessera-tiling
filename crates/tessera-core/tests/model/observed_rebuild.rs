@@ -1091,3 +1091,6 @@ fn an_output_without_workspaces_keeps_its_lines_when_the_first_workspace_goes() 
     assert_eq!(lines(0, spanning), of(300), "it shows the same windows");
     assert_eq!(lines(1, spanning), of(500));
 }
+
+#[path = "observed_rebuild/reused_number.rs"]
+mod reused_number;

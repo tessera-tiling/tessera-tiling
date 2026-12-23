@@ -224,6 +224,19 @@ fn serve_kwin(facts: &SessionFacts<'_>, language: &crate::ProcessLanguage) -> Re
     Ok(())
 }
 
+/// Wakes the script beside the start, so a compositor that does not answer never holds it. A second
+/// Tessera has no endpoint: it ended when the first one held the name.
+pub(super) fn wake_script(chord: tessera_backend::facets::KeyChord) {
+    let Some(bus) = served_kwin().clone() else {
+        return;
+    };
+    std::thread::spawn(move || {
+        if let Err(error) = PROCESS.kwin.wake_script(&bus, &chord) {
+            tracing::debug!(%error, "the KWin script was not woken");
+        }
+    });
+}
+
 static HELLO_START: std::sync::Mutex<Option<(Instant, bool)>> = std::sync::Mutex::new(None);
 pub(super) fn begin_wait(script: bool) {
     *HELLO_START
@@ -440,6 +453,7 @@ mod tests {
                 < HELLO_GRACE
         );
         assert!(HELLO_GRACE < Duration::from_secs(unit_value("TimeoutStartSec")));
+        assert!(HELLO_GRACE < crate::platform::control::START_WAIT);
     }
 
     #[test]

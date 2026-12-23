@@ -94,7 +94,7 @@ Paths are relative to `crates/tessera-app/`.
 - Workspace: `tessera-config`, `tessera-core`, `tessera-i18n`, `tessera-control`, `tessera-logfile`, `tessera-settings`
 - Workspace: `tessera-ui`, `tessera-ui-adwaita`, `tessera-ui-gtk`, `tessera-ui-gtk-toolkit`, `tessera-ui-macos`, `tessera-ui-platform-freedesktop`, `tessera-ui-platform-macos`, `tessera-ui-platform-windows`, `tessera-ui-windows`
 - External (composition root, CLI, OS and session mechanism): `clap`, `clap_complete`, `clap_mangen`, `ctrlc`, `etcetera`, `libc`, `libloading`, `open`, `rustix`, `sd-notify`, `signal-hook`, `sys-locale`, `thiserror`, `tokio`, `tracing`, `tracing-subscriber`, `winresource`, `zbus`
-- External (data and tests): `serde_json` (also production: debug report, service CLI), `tempfile`, `futures-lite`, `gdk4-x11`, `gtk4`, `x11rb`
+- External (data and tests): `serde_json` (also production: debug report, service CLI), `tempfile`, `proptest`, `futures-lite`, `gdk4-x11`, `gtk4`, `x11rb`
 
 Why `tessera-ui-gtk`, `tessera-ui-gtk-toolkit`, `tessera-ui-adwaita`, `gtk4` and `gdk4-x11` are dev dependencies: the composition-root tests in `tests/` drive the real GTK and libadwaita windows (cross-provider parity, GNOME integration, rule retry). They share the GTK test support through `tessera-ui-linux-test-support`, which reads the X11 surface. Provider-only tests live in the provider crate.
 

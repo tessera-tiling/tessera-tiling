@@ -286,7 +286,7 @@ fn a_hermetic_session_runs_free() {
     let (app, _) = App::load_with_registry(path, "en", &registry).unwrap();
     assert_eq!(
         app.feature_gate(tessera_app::Feature::CUSTOM_LAYOUTS),
-        tessera_ui::extension::FeatureGate::Locked
+        tessera_app::FeatureGate::Locked
     );
 }
 
@@ -378,6 +378,8 @@ fn the_licence_report_names_status_features_and_path_but_never_the_holder() {
                 "mcp": "available",
                 "layout_presets": "available",
                 "context_profiles": "available",
+            "config_sync": "available",
+            "window_sessions": "available",
             },
             "path": "/state/tessera/license.key",
             "lease_expires": IAT + LIFETIME,
@@ -398,6 +400,8 @@ fn the_licence_report_names_status_features_and_path_but_never_the_holder() {
                 "mcp": "locked",
                 "layout_presets": "locked",
                 "context_profiles": "locked",
+            "config_sync": "locked",
+            "window_sessions": "locked",
             },
             "path": null,
         })
@@ -412,6 +416,8 @@ fn the_licence_report_names_status_features_and_path_but_never_the_holder() {
             "mcp": "locked",
             "layout_presets": "locked",
             "context_profiles": "locked",
+            "config_sync": "locked",
+            "window_sessions": "locked",
         })
     );
     assert_eq!(
@@ -444,6 +450,7 @@ fn a_licence_reload_request_rereads_the_file_and_reports_it() {
         &mut app,
         &|_| false,
         ControlJob {
+            number: None,
             request: Request::Local(tessera_control::LocalRequest::ReloadAccess),
             deadline: std::time::Duration::from_secs(5),
             reply,
@@ -483,6 +490,7 @@ fn a_failed_action_request_carries_its_error_id() {
         &mut app,
         &|_| false,
         ControlJob {
+            number: None,
             request: Request::Local(tessera_control::LocalRequest::RunAction(
                 "no-such-action".into(),
             )),

@@ -6,6 +6,7 @@ use std::io::Write;
 use std::rc::Rc;
 
 use tessera_app::Feature;
+use tessera_app::FeatureGate;
 use tessera_app::{
     AppError, CliContribution, CommandHandler, DaemonService, LicenseChange, LicensePort,
 };
@@ -13,7 +14,6 @@ use tessera_core::gate::{CommandGate, GateDecision, GateRefusal};
 use tessera_core::{Command, CoreError, Effect, Session};
 use tessera_i18n::ids;
 use tessera_ui::Platform;
-use tessera_ui::extension::FeatureGate;
 
 /// Claims the commands equal to one of its own and runs them without effect.
 pub struct FakeHandler(pub Vec<Command>);
@@ -89,6 +89,19 @@ impl LicensePort for FakeLicense {
         Ok(self.0.clone())
     }
 
+    fn granted(&self, access: &tessera_app::LicenseState) -> tessera_ui::extension::FeatureSet {
+        [
+            Feature::CUSTOM_LAYOUTS,
+            Feature::WINDOW_SESSIONS,
+            Feature::CONFIG_SYNC,
+            Feature::CONTEXT_PROFILES,
+            Feature("fake-extension"),
+        ]
+        .into_iter()
+        .filter(|feature| self.gate(access, *feature) == FeatureGate::Available)
+        .collect()
+    }
+
     fn gate(&self, access: &tessera_app::LicenseState, _feature: Feature) -> FeatureGate {
         tessera_app::uniform_gate(access)
     }
@@ -117,5 +130,50 @@ impl LicensePort for FakeLicense {
 
     fn report(&self, _access: &tessera_app::LicenseState) -> Option<serde_json::Value> {
         None
+    }
+}
+
+/// An entry that fails the test if called without its feature.
+pub struct FakeTrayEntry;
+impl tessera_app::TrayContribution for FakeTrayEntry {
+    fn requires(&self) -> Feature {
+        Feature("fake-extension")
+    }
+    fn entries(
+        &self,
+        menu: &tessera_ui::toolkit::id::NodeId,
+        host: &dyn tessera_app::PageHost,
+    ) -> Vec<tessera_ui::toolkit::component::TreeNode> {
+        use tessera_ui::toolkit::component::{NodeKind, TreeNode};
+        assert_eq!(host.gate(self.requires()), FeatureGate::Available);
+        vec![
+            TreeNode::new(menu.child("fake-extension-entry"), NodeKind::MenuItem).with_action(
+                tessera_ui::tray::TrayAction::OpenPage(
+                    tessera_ui::preferences::navigation::SectionId::About,
+                ),
+            ),
+        ]
+    }
+}
+
+/// A page port that detects even a discarded state request without a grant.
+pub struct FakePagePort;
+impl tessera_app::PagePort for FakePagePort {
+    fn state(
+        &self,
+        section: tessera_ui::preferences::navigation::SectionId,
+        host: &dyn tessera_app::PageHost,
+    ) -> Option<serde_json::Value> {
+        assert_eq!(host.gate(Feature("fake-extension")), FeatureGate::Available);
+        Some(serde_json::Value::String(section.id().into()))
+    }
+
+    fn apply(
+        &self,
+        _: &mut dyn tessera_app::PageHost,
+        _: tessera_ui::preferences::navigation::SectionId,
+        _: serde_json::Value,
+    ) -> Result<(), AppError> {
+        unreachable!("the visibility test sends no changes")
     }
 }

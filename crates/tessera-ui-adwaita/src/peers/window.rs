@@ -123,6 +123,7 @@ impl AdwFactory {
         } else {
             self.rows_of.remove(&node.id);
         }
+        // Levels stay GTK toggles so the selected fill follows the shared style.
         if node.look == Look::Segmented {
             self.segments.insert(node.id.clone());
         } else {

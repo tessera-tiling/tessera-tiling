@@ -92,6 +92,9 @@ fn steps(localizer: &Localizer) -> Vec<Step> {
     let text = |id: &str| localizer.text(id);
     vec![
         Step::Press(text("ui-section-debug-recovery")),
+        // Bracket the required dialog with negative checks on the same AppKit tree.
+        #[cfg(target_os = "macos")]
+        Step::Gone(Role::Dialog, text("ui-reset-layouts-confirm-title")),
         Step::Press(text("ui-button-reset-layouts")),
         Step::Shown(Role::Dialog, text("ui-reset-layouts-confirm-title")),
         Step::Press(text("ui-reset-layouts-cancel")),
@@ -103,29 +106,51 @@ fn steps(localizer: &Localizer) -> Vec<Step> {
     ]
 }
 
-/// Runs the steps in order on the calling thread and ends the process with the verdict.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
-fn drive<C: Client>(client: &C, steps: &[Step]) -> ! {
+/// A worker retries only after the daemon has dispatched another timer event.
+/// A rendezvous channel discards stale ticks and never blocks the UI thread.
+#[cfg(not(target_os = "macos"))]
+struct Dispatch(std::sync::mpsc::Receiver<()>);
+
+#[cfg(not(target_os = "macos"))]
+impl Dispatch {
+    fn new(runtime: &IcedRuntime) -> Self {
+        use std::sync::mpsc::{TrySendError, sync_channel};
+        let (send, receive) = sync_channel(0);
+        runtime.every(
+            POLL,
+            Box::new(move || !matches!(send.try_send(()), Err(TrySendError::Disconnected(())))),
+        );
+        Self(receive)
+    }
+
+    fn wait(&self, deadline: Instant) -> bool {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        !remaining.is_zero() && self.0.recv_timeout(remaining).is_ok()
+    }
+}
+
+/// Runs the steps in order on the calling thread and returns the verdict.
+#[cfg(not(target_os = "macos"))]
+fn drive<C: Client>(client: &C, steps: &[Step], dispatch: &Dispatch) -> i32 {
     for step in steps {
         let deadline = Instant::now() + STEP;
         while !step.attempt(client) {
-            if Instant::now() > deadline {
-                fail(client, step);
+            if !dispatch.wait(deadline) {
+                return fail(client, step);
             }
-            std::thread::sleep(POLL);
         }
         println!("PASS a11y_live: {}", step.describe());
     }
     pass(client)
 }
 
-fn pass<C: Client>(client: &C) -> ! {
+fn pass<C: Client>(client: &C) -> i32 {
     client.finish();
     println!("PASS a11y_live: dialog and toast reached through the accessibility API");
-    std::process::exit(0)
+    0
 }
 
-fn fail<C: Client>(client: &C, step: &Step) -> ! {
+fn fail<C: Client>(client: &C, step: &Step) -> i32 {
     let seen: Vec<_> = client
         .nodes()
         .into_iter()
@@ -136,12 +161,18 @@ fn fail<C: Client>(client: &C, step: &Step) -> ! {
         "FAIL a11y_live: {} not reached in {STEP:?}; tree: {seen:?}",
         step.describe()
     );
-    std::process::exit(1)
+    1
 }
 
 fn main() -> ExitCode {
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(240));
+    let (_running, done) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        if !matches!(
+            done.recv_timeout(Duration::from_secs(240)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        ) {
+            return;
+        }
         println!("FAIL a11y_live: the check did not finish in time");
         std::process::exit(1);
     });
@@ -169,6 +200,12 @@ fn main() -> ExitCode {
         }),
     ));
     model.debug.debug_layout_info = false;
+    #[cfg(target_os = "linux")]
+    let walk = std::env::args().any(|arg| arg == "--tab-walk").then(|| {
+        let sections = tessera_ui_test_support::test_support::extension::register_fake_extension();
+        runtime.set_sections(sections.clone());
+        platform::pages(model.clone(), sections)
+    });
     let snapshot = std::cell::RefCell::new(model.clone());
     let snapshot = Rc::new(snapshot);
     let read = snapshot.clone();
@@ -195,10 +232,22 @@ fn main() -> ExitCode {
             Box::new(move || opener.activate_action(&action)),
         );
     }
-    platform::start(&runtime, client, steps);
-    let code = runtime.run(&[]);
-    println!("FAIL a11y_live: the daemon exited ({code})");
-    ExitCode::FAILURE
+    #[cfg(target_os = "linux")]
+    {
+        let dispatch = Dispatch::new(&runtime);
+        let worker = std::thread::spawn(move || match walk {
+            Some(pages) => client.drive_walk(&pages, &dispatch),
+            None => drive(&client, &steps, &dispatch),
+        });
+        platform::run(&runtime, worker)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        platform::start(&runtime, client, steps);
+        let code = runtime.run(&[]);
+        println!("FAIL a11y_live: the daemon exited ({code})");
+        ExitCode::FAILURE
+    }
 }
 
 /// AT-SPI over the accessibility bus. The client turns `org.a11y.Status.IsEnabled` on, as a
@@ -210,7 +259,7 @@ mod platform {
     use tessera_ui_iced::IcedRuntime;
     use zbus::{Connection, OwnedObjectPath, OwnedVariant, Variant, block_on};
 
-    use super::{Client, Found, Role, Step, drive};
+    use super::{AppLifecycle, Client, ExitCode, Found, POLL, Role, Timers};
 
     const REGISTRY: &str = "org.a11y.atspi.Registry";
     const ROOT: &str = "/org/a11y/atspi/accessible/root";
@@ -225,6 +274,7 @@ mod platform {
         was_enabled: bool,
     }
 
+    #[derive(PartialEq, Eq)]
     pub struct Node {
         dest: String,
         path: OwnedObjectPath,
@@ -378,6 +428,187 @@ mod platform {
         }
     }
 
+    // AccessKit exposes the controls as window siblings. Recover actual page
+    // membership from the same core tree the renderer grafts into the shell.
+    pub struct Page {
+        slug: &'static str,
+        navigation: String,
+        descendants: std::collections::HashSet<String>,
+    }
+
+    pub fn pages(
+        model: tessera_ui::PreferencesModel,
+        sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+    ) -> Vec<Page> {
+        use tessera_ui::preferences::WindowSession;
+        use tessera_ui::preferences::pages::notices::state::NoticesState;
+        use tessera_ui::preferences::pages::page_set::PageSet;
+        use tessera_ui::preferences::pages::shell::nav_item_id;
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let content = window.child("content");
+        let snapshot = model.clone();
+        let session = WindowSession::new(
+            Rc::new(super::Localizer::with_locale("en")),
+            Rc::new(|_| Ok(())),
+            Rc::new(move || snapshot.clone()),
+            NoticesState::new(window.clone(), content.clone(), false, false),
+        )
+        .with_sections(sections);
+        let pages = PageSet::<tessera_ui_iced::IcedProfile>::new(session, window, content);
+        super::SectionId::all()
+            .iter()
+            .copied()
+            .filter(|id| id.offered(&model))
+            .map(|id| {
+                let page = pages.open(id).expect("offered page");
+                let tree = page.tree();
+                Page {
+                    slug: id.id(),
+                    navigation: nav_item_id(id).to_string(),
+                    descendants: tree
+                        .nodes()
+                        .filter(|node| node.id != tree.root().id)
+                        .map(|node| node.id.to_string())
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
+    impl Atspi {
+        fn state(&self, node: &Node, bit: u32) -> bool {
+            let state: Option<Vec<u32>> = block_on(self.call(node, ACCESSIBLE, "GetState", &()));
+            state
+                .and_then(|words| words.first().copied())
+                .is_some_and(|word| word & (1 << bit) != 0)
+        }
+
+        fn accessible_id(&self, node: &Node) -> Option<String> {
+            let value: OwnedVariant = block_on(self.call(
+                node,
+                "org.freedesktop.DBus.Properties",
+                "Get",
+                &(ACCESSIBLE, "AccessibleId"),
+            ))?;
+            String::try_from(value).ok()
+        }
+
+        fn tabs(&self) -> Vec<Node> {
+            self.nodes()
+                .into_iter()
+                .filter_map(|item| {
+                    let role: Option<u32> =
+                        block_on(self.call(&item.handle, ACCESSIBLE, "GetRole", &()));
+                    (role == Some(37)).then_some(item.handle) // ATSPI_ROLE_PAGE_TAB
+                })
+                .collect()
+        }
+
+        fn walk_tabs(&self, pages: &[Page], dispatch: &super::Dispatch) -> Result<(), String> {
+            use std::process::Command;
+            use std::time::Instant;
+            let deadline = Instant::now() + super::STEP;
+            let tabs = loop {
+                let tabs = self.tabs();
+                if !pages.is_empty() && tabs.len() == pages.len() {
+                    break tabs;
+                }
+                if !dispatch.wait(deadline) {
+                    return Err(format!("expected {} tabs, got {}", pages.len(), tabs.len()));
+                }
+            };
+            for page in pages {
+                let slug = page.slug;
+                let tab = tabs
+                    .iter()
+                    .find(|tab| self.accessible_id(tab).as_ref() == Some(&page.navigation))
+                    .ok_or_else(|| format!("{slug}: missing navigation item"))?;
+                if !self.press(tab) {
+                    return Err(format!("{slug}: section did not open"));
+                }
+                let deadline = Instant::now() + super::STEP;
+                while !self.state(tab, 23) {
+                    // ATSPI_STATE_SELECTED
+                    if !dispatch.wait(deadline) {
+                        return Err(format!("{slug}: section not selected"));
+                    }
+                }
+                // First reach navigation from wherever opening left focus.
+                for (key, initial) in [("Tab", true), ("Tab", false), ("shift+Tab", false)] {
+                    let mut visit = tessera_ui_test_support::test_support::PageVisit::default();
+                    let mut seen = std::collections::HashSet::new();
+                    loop {
+                        let owner = Command::new("xdotool")
+                            .args(["getactivewindow", "getwindowpid"])
+                            .output()
+                            .map_err(|e| e.to_string())?;
+                        if String::from_utf8_lossy(&owner.stdout).trim()
+                            != std::process::id().to_string()
+                        {
+                            return Err(format!("{slug}: focus left the test window"));
+                        }
+                        let focused = || {
+                            self.nodes().into_iter().find(|item| {
+                                self.state(&item.handle, 12) // ATSPI_STATE_FOCUSED
+                            })
+                        };
+                        let before = focused().map(|item| item.handle);
+                        if !Command::new("xdotool")
+                            .args(["key", "--clearmodifiers", key])
+                            .status()
+                            .is_ok_and(|s| s.success())
+                        {
+                            return Err(format!("{slug}: failed to send {key}"));
+                        }
+                        let deadline = Instant::now() + super::STEP;
+                        let focus = loop {
+                            if let Some(item) = focused()
+                                && Some(&item.handle) != before.as_ref()
+                            {
+                                break item;
+                            }
+                            if !dispatch.wait(deadline) {
+                                return Err(format!("{slug}: focus did not move after {key}"));
+                            }
+                        };
+                        if tabs
+                            .iter()
+                            .any(|t| t.dest == focus.handle.dest && t.path == focus.handle.path)
+                        {
+                            if !initial && !visit.entered() {
+                                return Err(format!("{slug}: {key} skipped page"));
+                            }
+                            println!("{slug}: {key} presses={}", seen.len() + 1);
+                            break;
+                        }
+                        visit.observe(
+                            self.accessible_id(&focus.handle)
+                                .is_some_and(|id| page.descendants.contains(&id)),
+                        );
+                        if !seen.insert((focus.handle.dest, focus.handle.path.to_string())) {
+                            return Err(format!("{slug}: {key} repeated {}", focus.name));
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+    }
+
+    impl Atspi {
+        pub fn drive_walk(&self, pages: &[Page], dispatch: &super::Dispatch) -> i32 {
+            let result = self.walk_tabs(pages, dispatch);
+            self.finish();
+            if let Err(error) = result {
+                eprintln!("FAIL tab walk: {error}");
+                return 1;
+            }
+            0
+        }
+    }
+
     impl Client for Atspi {
         type Handle = Node;
 
@@ -403,9 +634,40 @@ mod platform {
         }
     }
 
-    /// The client reads the bus from its own thread; the daemon keeps the main thread.
-    pub fn start(_: &Rc<IcedRuntime>, client: Atspi, steps: Vec<Step>) {
-        std::thread::spawn(move || drive(&client, &steps));
+    /// Keep dispatching AT-SPI requests until the client has restored the bus setting.
+    pub fn run(runtime: &Rc<IcedRuntime>, worker: std::thread::JoinHandle<i32>) -> ExitCode {
+        let worker = Rc::new(worker);
+        let pending = Rc::downgrade(&worker);
+        let daemon = Rc::downgrade(runtime);
+        runtime.every(
+            POLL,
+            Box::new(move || {
+                if pending
+                    .upgrade()
+                    .is_some_and(|worker| !worker.is_finished())
+                {
+                    return true;
+                }
+                if let Some(runtime) = daemon.upgrade() {
+                    runtime.quit();
+                }
+                false
+            }),
+        );
+        let code = runtime.run(&[]);
+        if code != 0 || !worker.is_finished() {
+            eprintln!("FAIL a11y_live: unexpected daemon exit ({code})");
+            return ExitCode::FAILURE;
+        }
+        if matches!(
+            Rc::into_inner(worker).map(|worker| worker.join()),
+            Some(Ok(0))
+        ) {
+            println!("PASS a11y_live: daemon returned after client finished");
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        }
     }
 }
 
@@ -522,9 +784,10 @@ mod platform {
         }
     }
 
-    pub fn start(_: &Rc<IcedRuntime>, _: Pending, steps: Vec<Step>) {
+    pub fn start(runtime: &Rc<IcedRuntime>, _: Pending, steps: Vec<Step>) {
+        let dispatch = super::Dispatch::new(runtime);
         std::thread::spawn(move || match uia() {
-            Ok(client) => drive(&client, &steps),
+            Ok(client) => std::process::exit(drive(&client, &steps, &dispatch)),
             Err(reason) => {
                 println!("UNRUN a11y_live: {reason}");
                 std::process::exit(3);
@@ -538,12 +801,12 @@ mod platform {
 /// daemon, so the event loop keeps turning between them.
 #[cfg(target_os = "macos")]
 mod platform {
+    use super::Instant;
     use std::rc::Rc;
-    use std::time::Instant;
 
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
-    use objc2::{MainThreadMarker, msg_send};
+    use objc2::{MainThreadMarker, msg_send, sel};
     use objc2_app_kit::NSApplication;
     use objc2_foundation::{NSArray, NSString};
     use tessera_ui::Timers;
@@ -559,16 +822,26 @@ mod platform {
             .ok_or_else(|| "not on the main thread".to_owned())
     }
 
-    fn text(object: &AnyObject, selector: &str) -> String {
-        // SAFETY: every NSAccessibility element answers these getters with an NSString or nil.
-        let value: Option<Retained<NSString>> = unsafe {
-            match selector {
-                "role" => msg_send![object, accessibilityRole],
-                "subrole" => msg_send![object, accessibilitySubrole],
-                "title" => msg_send![object, accessibilityTitle],
-                _ => msg_send![object, accessibilityLabel],
+    // AppKit can put proxies with only part of NSAccessibility in the tree.
+    // Keep each capability probe and its message on the same selector.
+    macro_rules! read_attribute {
+        ($object:expr, $selector:ident, $ty:ty) => {{
+            let object: &AnyObject = $object;
+            // SAFETY: AppKit objects support NSObject introspection. Each getter below
+            // takes no arguments and returns the specified object type or nil.
+            unsafe {
+                let supported: bool = msg_send![object, respondsToSelector: sel!($selector)];
+                let value: Option<Retained<$ty>> = if supported {
+                    msg_send![object, $selector]
+                } else {
+                    None
+                };
+                value
             }
-        };
+        }};
+    }
+
+    fn text(value: Option<Retained<NSString>>) -> String {
         value.map(|value| value.to_string()).unwrap_or_default()
     }
 
@@ -580,19 +853,20 @@ mod platform {
             let mut stack = vec![app];
             let mut out = Vec::new();
             while let Some(object) = stack.pop() {
-                // SAFETY: `accessibilityChildren` answers an NSArray of elements or nil.
-                let children: Option<Retained<NSArray<AnyObject>>> =
-                    unsafe { msg_send![&*object, accessibilityChildren] };
+                let children = read_attribute!(&object, accessibilityChildren, NSArray<AnyObject>);
                 stack.extend(children.into_iter().flat_map(|children| children.to_vec()));
-                let title = text(&object, "title");
-                let subrole = text(&object, "subrole");
+                let title = text(read_attribute!(&object, accessibilityTitle, NSString));
+                let subrole = text(read_attribute!(&object, accessibilitySubrole, NSString));
                 out.push(Found {
                     name: if title.is_empty() {
-                        text(&object, "label")
+                        text(read_attribute!(&object, accessibilityLabel, NSString))
                     } else {
                         title
                     },
-                    role: match (text(&object, "role").as_str(), subrole.as_str()) {
+                    role: match (
+                        text(read_attribute!(&object, accessibilityRole, NSString)).as_str(),
+                        subrole.as_str(),
+                    ) {
                         (_, "AXDialog") => Role::Dialog,
                         (_, "AXApplicationStatus") => Role::Status,
                         _ => Role::Other,
@@ -605,7 +879,11 @@ mod platform {
 
         fn press(&self, object: &Retained<AnyObject>) -> bool {
             // SAFETY: `accessibilityPerformPress` takes no argument and answers a BOOL.
-            unsafe { msg_send![&**object, accessibilityPerformPress] }
+            unsafe {
+                let supported: bool =
+                    msg_send![&**object, respondsToSelector: sel!(accessibilityPerformPress)];
+                supported && msg_send![&**object, accessibilityPerformPress]
+            }
         }
     }
 
@@ -619,13 +897,13 @@ mod platform {
         since: Instant,
     ) {
         let Some(step) = steps.get(at) else {
-            pass(&*client)
+            std::process::exit(pass(&*client))
         };
         let next = if step.attempt(&*client) {
             println!("PASS a11y_live: {}", step.describe());
             (at + 1, Instant::now())
         } else if since.elapsed() > STEP {
-            fail(&*client, step)
+            std::process::exit(fail(&*client, step))
         } else {
             (at, since)
         };

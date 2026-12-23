@@ -40,6 +40,22 @@ impl<P: Profile> SettingsState<P> {
                 section,
             ))]);
         }
+        if matches!(input, Edit::Press)
+            && id == crate::preferences::edit::ControlId::CheckNewVersion.id()
+            && node.key("release") == Some("notes")
+        {
+            return Some(
+                self.draft
+                    .model
+                    .preferences
+                    .general
+                    .updates
+                    .url()
+                    .map(|url| PageEffect::Open(crate::OpenTarget::Url(url)))
+                    .into_iter()
+                    .collect(),
+            );
+        }
         let id = id.to_owned();
         if let (Edit::Press, NodeKind::Button) = (&input, target.kind)
             && let Some((_, change)) = action_of(&id)

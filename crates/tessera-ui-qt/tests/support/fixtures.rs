@@ -708,7 +708,9 @@ impl OpenWindowBuilder {
         // free or locked state sets its own access.
         let mut model = self.model.unwrap_or_else(|| {
             let mut model = UiModel::for_locale(locale).preferences;
-            model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+            model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+                .into_iter()
+                .collect();
             model
         });
         if let Some(edit) = self.edit {

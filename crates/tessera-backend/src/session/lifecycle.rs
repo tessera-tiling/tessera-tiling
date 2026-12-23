@@ -21,10 +21,10 @@ use crate::error::{BackendError, unsupported};
 use crate::events::BackendEvent;
 use crate::facets::{
     ApplicationName, DecorationFacet, GeometryRequest, GeometrySubmit, GlobalHotkeyRegister,
-    GlobalHotkeyUnregister, OutputEnumeration, OutputGeometry, OutputId, OutputStorageKey,
-    PickerFacet, PointerPosition, Snapshot, WindowAbove, WindowBackground, WindowFocusRead,
-    WindowFocusRequest, WindowFullscreen, WindowMaximize, WindowMinimize, WindowSizeLimitsRead,
-    WindowSticky, WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
+    GlobalHotkeyUnregister, OutputEnumeration, OutputGeometry, OutputId, PickerFacet,
+    PointerPosition, Snapshot, WindowAbove, WindowBackground, WindowFocusRead, WindowFocusRequest,
+    WindowFullscreen, WindowMaximize, WindowMinimize, WindowSizeLimitsRead, WindowSticky,
+    WindowWorkspaceMove, WorkspaceActivation, WorkspaceEnumeration,
 };
 use crate::inspection::InspectionFacet;
 use crate::registry::{BackendSlug, Probe};
@@ -262,6 +262,11 @@ impl BackendSession {
             .is_some_and(|flag| flag.swap(false, Ordering::AcqRel))
     }
 
+    /// Whether the session waits for a compositor-side component and so serves no operation yet.
+    pub fn awaits_component(&self) -> bool {
+        self.reconnected.is_some()
+    }
+
     pub fn id(&self) -> BackendSlug {
         self.id
     }
@@ -332,9 +337,12 @@ impl BackendSession {
         self.driver.builtin_output()
     }
 
-    /// See [`SessionDriver::output_storage_key`].
-    pub fn output_storage_key(&self, output: OutputId) -> Option<OutputStorageKey> {
-        self.driver.output_storage_key(output)
+    /// See [`SessionDriver::output_handle`]; an output of an adapter that gives none has the one
+    /// of [`OutputHandle::of`](crate::OutputHandle::of).
+    pub fn output_handle(&self, output: &crate::OutputInfo) -> crate::OutputHandle {
+        self.driver
+            .output_handle(output.output)
+            .unwrap_or_else(|| crate::OutputHandle::of(output))
     }
 
     /// See [`SessionDriver::restore_workspace_ids`].
@@ -365,6 +373,11 @@ impl BackendSession {
     /// Whether a window the session never listed is closed, not only out of sight.
     pub fn lists_every_window(&self) -> bool {
         self.driver.lists_every_window()
+    }
+
+    /// Whether the adapter can distinguish a mouse resize from other frame changes.
+    pub fn reports_mouse_resize(&self) -> bool {
+        self.driver.reports_mouse_resize()
     }
 
     /// Whether the system tiles a window by itself after a drag, so the

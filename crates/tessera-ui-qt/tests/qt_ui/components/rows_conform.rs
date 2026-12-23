@@ -252,7 +252,7 @@ crate::support::qt_tests! {
     /// the state of its page, and a refusal the core declares shows under the row of the tree.
     fn qt_rows_conform_to_the_shared_table() {
         let mut prefs = UiModel::for_locale("en").preferences;
-        prefs.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        prefs.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS].into_iter().collect();
         // The overlay switches apply only to the overlay channel and the smart margins only to
         // the window margins: both are disabled otherwise, and a disabled control refuses input
         // by design, so the table is driven with the overlay channel and the margins on.

@@ -9,7 +9,7 @@ Turns an edit of one native control into the `PreferencesChange` the window disp
 ## Key Files
 | File | Description |
 |---|---|
-| `../edit.rs` | `Edit` enum and constants (`ASSIGNMENTS`, `RULES_LIST`, `TITLES`) |
+| `../edit.rs` | `Edit` enum and constants (`ASSIGNMENTS`, `TITLES`) |
 | `control_id.rs` | The table of native control ids (`RowBody`, `row_body`) |
 | `bounds.rs` | `number_bounds`, `slider_bounds`, `slider_error_message` |
 | `assignments_text.rs` | Text codec of the assignment and title tables (`titles_text`, `assignments_text`) |

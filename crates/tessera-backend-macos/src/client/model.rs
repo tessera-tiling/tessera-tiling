@@ -238,6 +238,8 @@ pub struct AxDisplaySnapshot {
     /// `CGDisplayCreateUUIDFromDisplayID`: unlike `CGDirectDisplayID`, kept across reboots and
     /// reconnections. `None` when the system gives none.
     pub uuid: Option<String>,
+    /// `CGDisplayVendorNumber`, `CGDisplayModelNumber` and `CGDisplaySerialNumber`.
+    pub edid_numbers: tessera_backend::Redacted<[u32; 3]>,
     /// `CGDisplayScreenSize` in whole millimetres; `(0, 0)` when the display reports none.
     pub size_mm: (u32, u32),
 }

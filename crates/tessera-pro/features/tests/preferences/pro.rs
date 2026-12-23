@@ -86,12 +86,15 @@ fn the_status_line_names_the_licence_holder_or_the_free_reason() {
 }
 
 #[test]
-fn the_page_lists_the_three_pro_features() {
+fn the_page_lists_all_six_pro_features() {
     let tree = tree_of(&free());
     for message in [
         ids::UI_PRO_FEATURE_CUSTOM_LAYOUTS,
         ids::UI_PRO_FEATURE_MCP,
         ids::UI_PRO_FEATURE_PRESETS,
+        ids::UI_SYNC_HEADING,
+        ids::UI_PRO_FEATURE_CONTEXT_PROFILES,
+        ids::UI_PRO_FEATURE_WINDOW_SESSIONS,
     ] {
         assert!(
             tree.nodes()
@@ -603,5 +606,5 @@ fn the_glyph_of_a_feature_takes_the_square_of_an_application_icon() {
         .filter(|node| node.id.name() == Some("glyph"))
         .map(|node| node.layout.size)
         .collect();
-    assert_eq!(glyphs, [SizeRule::Metric(Measure::AppTileSize); 4]);
+    assert_eq!(glyphs, [SizeRule::Metric(Measure::AppTileSize); 6]);
 }

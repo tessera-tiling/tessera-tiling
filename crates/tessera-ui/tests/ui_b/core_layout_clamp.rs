@@ -246,6 +246,7 @@ fn dialog_trees(localizer: &Rc<Localizer>) -> Vec<Tree> {
     for request in [
         DialogRequest::ResetLayouts,
         DialogRequest::AddToCycle {
+            custom: false,
             outside: vec![LayoutId::Grid, LayoutId::Bsp],
             drawn: Box::new(DrawnValues::DEFAULT),
         },

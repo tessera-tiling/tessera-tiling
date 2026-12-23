@@ -17,7 +17,6 @@ tessera-i18n = { workspace = true }
 tessera-ui = { workspace = true }
 tessera-ui-platform-windows = { workspace = true }
 tessera-ui-tables = { workspace = true }
-thiserror = { workspace = true }
 tracing = { workspace = true }
 
 # WinUI 3 preferences window (`src/platform/winui/`).
@@ -42,3 +41,6 @@ windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0" }
 [dev-dependencies]
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
 tessera-ui-test-support.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0", features = ["test"] }

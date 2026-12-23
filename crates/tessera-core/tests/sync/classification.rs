@@ -24,6 +24,7 @@ const TABLE: &[(&str, SyncClass)] = &[
     ("screen-padding-bottom", Local),
     ("screen-padding-left", Local),
     // Preferences.
+    ("notify-new-version", Local),
     ("hud-duration-ms", Shared),
     ("window-resize-step", Shared),
     ("mouse-follows-focus", Shared),
@@ -117,4 +118,11 @@ fn pinning_never_makes_a_local_key_sync() {
         Some(ConfigKey::McpEnabled),
         &[ConfigKey::McpEnabled]
     ));
+}
+
+#[test]
+fn notify_new_version_is_local() {
+    let key = "notify-new-version".parse().unwrap();
+    assert_eq!(class_of(&key), Local);
+    assert!(!is_synced(Some(key), &[]));
 }

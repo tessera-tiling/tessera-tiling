@@ -272,6 +272,9 @@ impl GtkFactory {
             return self.control(node, Built::new(&label, TextSink::Label(label.clone())));
         }
         let built = chip();
+        if node.id.key("level").is_some() {
+            built.root.add_css_class("permission-level");
+        }
         if let Some(class) = pill_class(node.look) {
             built.root.remove_css_class(CHIP_CLASS);
             built.root.add_css_class(class);

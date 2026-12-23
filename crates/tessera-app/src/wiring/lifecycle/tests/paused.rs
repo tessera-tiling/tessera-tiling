@@ -12,6 +12,7 @@ fn submit(app: &mut App, request: Request) -> Response {
         app,
         &|_| true,
         ControlJob {
+            number: None,
             request,
             reply,
             deadline: tessera_control::CONFIRM_DEADLINE,
@@ -187,7 +188,10 @@ fn edits() -> Vec<Change> {
         },
         Change::SetLanguage(None),
         Change::SetAccentColor("#112233".into()),
-        Change::SetMcpAllowedTools(Vec::new()),
+        Change::SetMcpPermissions {
+            mode: Default::default(),
+            tools: Vec::new(),
+        },
         Change::OpenPreferences,
         Change::SelectLayout(LayoutId::Tall),
         Change::SetPaddingSides {
@@ -252,7 +256,6 @@ fn edits() -> Vec<Change> {
         Change::SetWindowDecorations(Default::default()),
         Change::SetSmartGaps(Default::default()),
         Change::SetTheme(Default::default()),
-        Change::SetMcpMode(Default::default()),
     ]);
     edits
 }

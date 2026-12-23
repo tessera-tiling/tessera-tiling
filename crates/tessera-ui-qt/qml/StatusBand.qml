@@ -49,6 +49,7 @@ FormCard.AbstractFormDelegate {
             spacing: Translation.spacingNone
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: root.objectName + "-text"
                 Layout.fillWidth: true
                 text: root.text
@@ -58,6 +59,7 @@ FormCard.AbstractFormDelegate {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: root.objectName + "-detail"
                 Layout.fillWidth: true
                 visible: root.detail !== ""

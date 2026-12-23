@@ -93,6 +93,27 @@ fn the_health_strip_wraps_into_the_columns_the_core_declares() {
                     "{width}px dark={dark}: a card overflows"
                 );
             }
+            // A sibling can take space without changing the viewport. Move
+            // the grid across a column boundary without resizing the window.
+            if want > 1 {
+                let old = strip.width();
+                let margin = strip.margin_end();
+                strip.set_margin_end(margin + least + flow.column_spacing() as i32);
+                support::settle_until("the strip to receive less room", || strip.width() < old);
+                support::settle();
+                let narrow = grid_columns(
+                    strip.width() as u32,
+                    flow.column_spacing(),
+                    least as u32,
+                    STRIP_MAX,
+                    cards.len(),
+                );
+                assert_eq!(flow.max_children_per_line(), narrow);
+                strip.set_margin_end(margin);
+                support::settle_until("the original strip allocation", || strip.width() == old);
+                support::settle();
+                assert_eq!(flow.max_children_per_line() as usize, want);
+            }
             open.window.destroy();
             support::settle();
         }

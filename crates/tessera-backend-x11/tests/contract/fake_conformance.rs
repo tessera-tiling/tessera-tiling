@@ -18,7 +18,8 @@ use tessera_backend::operation::Clock;
 use tessera_backend::registry::SessionDriver;
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendError, BackendEvent, BackendSlug, OutputId, SupportProfile, WindowId,
+    BackendError, BackendEvent, BackendSlug, OutputHandle, OutputId, OutputInfo, SupportProfile,
+    WindowId,
 };
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
@@ -26,6 +27,7 @@ use tessera_backend_test_support::contract::conformance::{
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
 };
+use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
@@ -74,6 +76,7 @@ fn outputs(x: [i16; 2]) -> Vec<ScriptOutput> {
             height: 1080,
             rotation: X11Rotation::ROTATE0,
             primary: true,
+            edid: None,
         },
         ScriptOutput {
             id: HDMI1,
@@ -85,6 +88,7 @@ fn outputs(x: [i16; 2]) -> Vec<ScriptOutput> {
             height: 720,
             rotation: X11Rotation::ROTATE90,
             primary: false,
+            edid: None,
         },
     ]
 }
@@ -117,6 +121,20 @@ fn leaked_session(x: [i16; 2]) -> (&'static Xfwm4Session, &'static Arc<Mutex<Ser
     let (session, server, _thread) =
         session_with_outputs_and_inventory(script(x), Arc::new(SystemClock), scripted_inventory());
     (Box::leak(Box::new(session)), Box::leak(Box::new(server)))
+}
+
+/// The outputs of a session whose server lists `connected`, with the bytes of each monitor in the
+/// `EDID` property of its RandR output.
+pub(crate) fn scripted_monitors(connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+    let mut script = script([0, 960]);
+    script.outputs.truncate(connected.len());
+    for (output, monitor) in script.outputs.iter_mut().zip(connected) {
+        output.name = monitor.port;
+        output.edid.clone_from(&monitor.edid);
+    }
+    let (session, _server, _thread) =
+        session_with_outputs_and_inventory(script, Arc::new(SystemClock), scripted_inventory());
+    listed_monitors(&session)
 }
 
 /// Adds the window of each role to the session the server runs: two desktops, the first one
@@ -402,6 +420,10 @@ impl ConformanceHarness for ScriptedXfceHarness {
             geometry: before,
             native_rotation: Some(Rotation::Rotate90),
         }
+    }
+
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        scripted_monitors(connected)
     }
 
     /// A 32-pixel panel docked to the top of `DP-1`; xfwm4 keeps frames out of its strut.

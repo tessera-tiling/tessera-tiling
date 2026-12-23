@@ -6,6 +6,7 @@ use super::*;
 /// What the buttons of the About page ask for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
+    NewVersionNotes,
     /// Copy the version and the environment.
     Copy,
     /// Read the session's snapshot again.
@@ -47,7 +48,8 @@ impl Action {
 }
 
 /// Every action of the page.
-pub(super) const ACTIONS: [Action; 15] = [
+pub(super) const ACTIONS: [Action; 16] = [
+    Action::NewVersionNotes,
     Action::Copy,
     Action::Refresh,
     Action::ResetLayouts,
@@ -69,6 +71,7 @@ pub(super) const ACTIONS: [Action; 15] = [
 /// button with this id, so a node and the action it asks for cannot drift apart.
 pub(super) fn button_id(page: &NodeId, action: Action) -> NodeId {
     match action {
+        Action::NewVersionNotes => page.keyed("banner", "new-version").child("action"),
         Action::Copy => cards::card_id(page, "identity")
             .child("actions")
             .child("copy"),
@@ -150,7 +153,8 @@ pub const fn anchor_of(action: Action) -> Option<&'static str> {
         Action::Quit => Some("debug.recovery-quit"),
         Action::CopyReport => Some(DEBUG_COPY),
         Action::ViewLicense => Some("about.license-view"),
-        Action::SaveNow
+        Action::NewVersionNotes
+        | Action::SaveNow
         | Action::ViewFile
         | Action::Arrange
         | Action::OpenLog

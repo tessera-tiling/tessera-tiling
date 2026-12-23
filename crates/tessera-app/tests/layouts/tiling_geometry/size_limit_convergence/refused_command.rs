@@ -13,10 +13,10 @@ layouts: [tall, column, grid, wide]
 independent-layouts-per-output: true
 tessera-output-layouts: { A: tall, B: grid }
 ";
-const REFUSED: &str = "The windows of monitor A do not fit";
+pub(super) const REFUSED: &str = "The windows of monitor A do not fit";
 
 /// Windows 1 to 3 and `more` on A, which has the focus, and window 4 on B.
-fn start(config: &str, more: &[u64], minimums: &[(u64, u32)]) -> Fixture {
+pub(super) fn start(config: &str, more: &[u64], minimums: &[(u64, u32)]) -> Fixture {
     let mut inventory = desk();
     inventory.windows.retain(|w| w.window.raw() <= 4);
     let opened = more
@@ -36,7 +36,7 @@ fn start(config: &str, more: &[u64], minimums: &[(u64, u32)]) -> Fixture {
     fx
 }
 
-fn tiled(fx: &Fixture, monitor: &str) -> Vec<u64> {
+pub(super) fn tiled(fx: &Fixture, monitor: &str) -> Vec<u64> {
     let output = output_id(&fx.session, monitor);
     let ids = fx.session.state().tiled_window_ids(output);
     ids.into_iter().map(WindowId::raw).collect()
