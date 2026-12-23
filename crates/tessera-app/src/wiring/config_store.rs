@@ -16,6 +16,7 @@ use tessera_config::{
     AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MalformedExtension, MonitorNames,
     RawValue, overlay_for_monitors,
 };
+use tessera_core::layout::LayoutId;
 use tessera_core::profiles::ProfileName;
 use tessera_core::rules::WindowRuleSet;
 use tessera_i18n::Localizer;
@@ -232,6 +233,22 @@ impl ConfigStore {
             || self.config.clone(),
             |overlay| self.config.without_profile(&overlay, &self.base()),
         )
+    }
+    /// The layout that the active profile still gives to each monitor, by its key: the user has
+    /// chosen no other one since the last switch.
+    pub(super) fn profile_layouts(&self) -> Vec<(String, LayoutId)> {
+        let Some(overlay) = self.overlay() else {
+            return Vec::new();
+        };
+        let profiled = self.base().with_profile(&overlay).output_layout_entries();
+        let current = self.config.output_layout_entries();
+        profiled
+            .into_iter()
+            .filter(|(key, entry)| {
+                overlay.output_layouts.contains_key(key) && current.get(key) == Some(entry)
+            })
+            .map(|(key, entry)| (key, entry.layout))
+            .collect()
     }
     /// The active profile.
     pub(super) fn profile(&self) -> Option<&ProfileName> {

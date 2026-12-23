@@ -267,8 +267,8 @@ pub(in crate::wiring) fn set_workspace_output_layout(
         // the area shows now.
         let own = session
             .state
-            .workspace_layout(area)
-            .map(|saved| saved.shared.layout)
+            .stored_layout(Some(area), None)
+            .map(tessera_core::model::SlotLayout::layout)
             .or_else(|| {
                 session
                     .store
@@ -277,7 +277,7 @@ pub(in crate::wiring) fn set_workspace_output_layout(
                     .get(&workspace)
                     .copied()
             })
-            .unwrap_or_else(|| session.state.effective(None).layout());
+            .unwrap_or_else(|| session.state.effective(None).user().layout());
         session
             .store
             .config
@@ -323,8 +323,8 @@ fn set_cycle(session: &mut App, cycle: Vec<LayoutId>) -> Result<Option<Announcem
     session.store.config.layouts = cycle;
     // A new order does not change the layout in use: it is stored as such, or
     // the next start would select the cycle's new first entry instead.
-    let shown = session.state.effective(None).layout();
-    persist_layout_selection(session, shown)?;
+    let in_use = session.state.effective(None).user().layout();
+    persist_layout_selection(session, in_use)?;
     // The cycle shortcut walks the core's copy, so it follows the save at once.
     session.project(ProjectionCause::PreferenceChange)?;
     Ok(None)
@@ -371,7 +371,7 @@ fn persist_layout_selection(session: &mut App, layout: LayoutId) -> Result<(), A
     let layout = if session.per_workspace_layouts_enabled() {
         layout
     } else {
-        session.state.effective(None).layout()
+        session.state.effective(None).user().layout()
     };
     session
         .store

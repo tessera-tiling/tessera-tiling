@@ -35,7 +35,8 @@ impl App {
         if late.is_empty() {
             return Ok(());
         }
-        self.seed_layouts_from_config(true, Some(&late), None)
+        self.seed_layouts_from_config(true, Some(&late), None)?;
+        self.show_profile_layouts()
     }
 
     /// Gives each workspace of `moved` its layouts under its new number, in the session and in
