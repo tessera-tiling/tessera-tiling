@@ -418,6 +418,10 @@ impl App {
                         .edit_prefs(|prefs| prefs.per_workspace_layouts = per_workspace)?;
                 }
                 let scope = self.monitor_scope(profile);
+                // Updating policy creates live slots, including a default global entry.
+                let needs_global = changed_memory
+                    && !per_workspace
+                    && self.state.stored_layout(None, None).is_none();
                 self.state.update_policy(|policy| {
                     policy.layout_memory = profile.layout_memory;
                     policy.scope = scope;
@@ -426,7 +430,7 @@ impl App {
                     // A start with global memory left the saved workspace slots on disk.
                     self.seed_workspace_layouts()?;
                     self.resume_custom_layouts();
-                } else if changed_memory {
+                } else if needs_global {
                     self.seed_missing_global_layout();
                 }
                 if profile.workspace.is_none() {

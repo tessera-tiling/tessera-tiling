@@ -98,9 +98,6 @@ impl App {
 
     /// Startup skipped global memory when the previous set used workspace layouts.
     pub(super) fn seed_missing_global_layout(&mut self) {
-        if self.state.stored_layout(None, None).is_some() {
-            return;
-        }
         let initial = initial_layout(&self.store.profile_base());
         if let Some(layout) = initial {
             self.state.store_layout(
