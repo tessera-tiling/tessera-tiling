@@ -415,8 +415,14 @@ mod native {
     /// window is on screen before the app asks to be activated (the window server refuses a
     /// regular app that shows no window) and the window is on screen.
     ///
-    /// macOS 14+ may deny a test process's foreground request even in a logged-in GUI session.
+    /// That the system then gives the app the focus is checked only where nobody works. macOS 14+
+    /// may deny a test process's foreground request even in a logged-in GUI session.
     fn the_window_comes_to_the_front(session: &Session, app: &NSApplication) -> Vec<String> {
+        let alone = crate::common::alone_at_the_mac();
+        if alone {
+            tessera_ui_platform_macos::runloop::set_activation_tap(None);
+        }
+        let asked = crate::common::activations();
         crate::common::record_front();
         show(session, SectionId::Session);
         let window = visible_window(app);
@@ -440,6 +446,15 @@ mod native {
         }
         if !window.isVisible() {
             broken.push("the window is not on screen".to_owned());
+        }
+        if !alone {
+            match crate::common::activations() - asked {
+                1 => {}
+                times => broken.push(format!("the app asked {times} times to come forward")),
+            }
+            println!("UNRUN the_window_comes_to_the_front: the focus, a person can work here");
+            close(&window);
+            return broken;
         }
         // The production activation above is asynchronous: wait for it to land.
         for _ in 0..40 {
