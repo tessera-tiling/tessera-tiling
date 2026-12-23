@@ -106,8 +106,8 @@ pub(super) fn initial_layout(config: &AppConfig) -> Option<LayoutId> {
         .or_else(|| config.layouts.first().copied())
 }
 
-/// Projects a decoded configuration onto the core state and selects the
-/// layout in use (`active-layout`, else the first configured layout).
+/// Projects a decoded configuration onto the core state and selects `initial`, the
+/// [`initial_layout`] of the user's own configuration; `None` keeps the core default.
 ///
 /// Start, reload, profile switch and layout reset all go through it, so they
 /// can never disagree. The selection plans no frame and is not announced: the
@@ -118,6 +118,7 @@ pub(super) fn initial_layout(config: &AppConfig) -> Option<LayoutId> {
 pub(super) fn apply_config(
     state: &mut Session,
     config: &AppConfig,
+    initial: Option<LayoutId>,
     can_tile: bool,
 ) -> Result<(), AppError> {
     let settings = config
@@ -126,7 +127,7 @@ pub(super) fn apply_config(
     apply_settings(state, settings)?;
     state.update_policy(|policy| policy.tiling_enabled &= can_tile);
 
-    let Some(initial) = initial_layout(config) else {
+    let Some(initial) = initial else {
         // An empty cycle stays at the core defaults rather than aborting; the
         // configuration crate already reported the empty key.
         return Ok(());
@@ -169,7 +170,7 @@ mod tests {
             ..AppConfig::default()
         };
 
-        apply_config(&mut state, &config, true).unwrap();
+        apply_config(&mut state, &config, initial_layout(&config), true).unwrap();
         assert!(state.policy.tiling_enabled);
         assert_eq!(state.effective(None).layout(), LayoutId::Tall);
         assert!(matches!(
@@ -210,7 +211,7 @@ mod tests {
         preferences.focus_follows_mouse = true;
         preferences.centered_max_width_percent = 45;
         config.set_preferences(&preferences).unwrap();
-        apply_config(&mut state, &config, true).unwrap();
+        apply_config(&mut state, &config, initial_layout(&config), true).unwrap();
         assert_eq!(
             state.effective(None).layout(),
             tessera_core::layout::LayoutId::Wide
@@ -233,7 +234,7 @@ mod tests {
         preferences.disable_padding_on_builtin_display = true;
         config.set_preferences(&preferences).unwrap();
 
-        apply_config(&mut state, &config, true).unwrap();
+        apply_config(&mut state, &config, initial_layout(&config), true).unwrap();
 
         assert!(state.policy.screen_padding.disabled_on_builtin);
         // The backend identifies the built-in output; the projection never guesses.
