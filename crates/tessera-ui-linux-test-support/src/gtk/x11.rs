@@ -66,3 +66,63 @@ pub fn capture(x: u32, y: u32, width: u32, height: u32) -> Vec<u8> {
     assert_eq!(out.stdout.len(), (width * height * 3) as usize);
     out.stdout
 }
+
+/// Check both looks against the same displayed pixels. A widget snapshot would
+/// repaint the very damage left by the previous allocation.
+pub fn assert_spacing_after_resize(open: &super::OpenPreferences) {
+    use gtk4::prelude::*;
+    use tessera_ui_gtk_toolkit::preferences::hold_width;
+
+    assert_eq!(std::env::var("DISPLAY").unwrap(), test_display());
+    let window = &open.window;
+    assert_eq!(window.scale_factor(), 1);
+    let page = open.page(tessera_ui::SectionId::Spacing);
+    let title = tessera_i18n::Localizer::with_locale("en").text("ui-section-spacing-screen-edges");
+    for width in [1120, 430] {
+        hold_width(window, width);
+        super::settle_until("spacing window reached requested width", || {
+            window.width() == width
+        });
+        spin(Duration::from_millis(500));
+        assert_eq!(window.width(), width);
+        let picture = super::find_widget(&page, &|w| {
+            w.has_css_class("spacing-preview") && w.is_mapped()
+        })
+        .expect("mapped spacing preview");
+        let heading = super::find_widget(&page, &|w| {
+            w.is_mapped()
+                && w.downcast_ref::<gtk4::Label>()
+                    .is_some_and(|label| label.text().as_str() == title.as_str())
+        })
+        .expect("mapped screen edges heading")
+        .downcast::<gtk4::Label>()
+        .unwrap();
+        let frame = picture.compute_bounds(window).unwrap();
+        let bottom = frame.y() + frame.height();
+        let text = heading.compute_bounds(window).unwrap();
+        assert!(text.y() >= bottom + 9.0 && text.height() > 0.0);
+        assert!(text.y() + text.height() <= window.height() as f32);
+        assert!(!heading.layout().is_ellipsized());
+
+        let surface = window
+            .surface()
+            .and_downcast::<gdk4_x11::X11Surface>()
+            .unwrap();
+        let (x, y) = origin(surface.xid());
+        let (dx, dy) = window.surface_transform();
+        let left = x + (dx + f64::from(frame.x())).round() as u32;
+        let top = y + (dy + f64::from(bottom)).round() as u32;
+        assert!(picture.width() > 16 && picture.height() > 0);
+        let gap = capture(left + 8, top + 1, picture.width() as u32 - 16, 8);
+        let background = &gap[gap.len() - 3..];
+        for (index, pixel) in gap.chunks_exact(3).enumerate() {
+            assert_eq!(pixel, background, "{width}px: ink at gap pixel {index}");
+        }
+        // Even a full repaint must not mask a constant height request.
+        let height = |w| picture.measure(gtk4::Orientation::Vertical, w).1;
+        assert!(
+            height(picture.width() / 2) < height(picture.width()),
+            "{width}px: fixed preview height"
+        );
+    }
+}
