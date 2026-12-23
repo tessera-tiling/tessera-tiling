@@ -506,8 +506,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                 }
             }
             Queued::Action(window, request) if state.windows.contains_key(&window) => {
-                if let Some(slot) = state.slots.get_mut(&state.windows[&window]) {
-                    slot.view.request(request);
+                let id = state.windows[&window];
+                if let Some(slot) = state.slots.get(&id)
+                    && slot.view.activate_requested_button(request)
+                {
+                    tasks.extend(apply(state, HudCommand::Destroy(id)));
                 }
             }
             Queued::Action(window, request) if request.action == accesskit::Action::Focus => {

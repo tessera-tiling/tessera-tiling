@@ -242,8 +242,11 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             // of the two-process design (add-iced-preferences-window, task 1.4). Never silent.
             Queued::Pane(command) => eprintln!("{}", refused_pane(&command)),
             Queued::Action(window, request) if state.windows.contains_key(&window) => {
-                if let Some(slot) = state.slots.get_mut(&state.windows[&window]) {
-                    slot.view.request(request);
+                let id = state.windows[&window];
+                if let Some(slot) = state.slots.get(&id)
+                    && slot.view.activate_requested_button(request)
+                {
+                    tasks.extend(apply(state, HudCommand::Destroy(id)));
                 }
             }
             Queued::Action(window, request) => {

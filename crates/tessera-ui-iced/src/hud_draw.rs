@@ -328,13 +328,15 @@ impl HudView {
         }
     }
 
-    pub(crate) fn request(&self, request: accesskit::ActionRequest) {
-        if request.target_tree == accesskit::TreeId::ROOT
+    pub(crate) fn activate_requested_button(&self, request: accesskit::ActionRequest) -> bool {
+        request.target_tree == accesskit::TreeId::ROOT
             && request.action == accesskit::Action::Click
-            && let Some(index) = request.target_node.0.checked_sub(1)
-        {
-            self.press.activate_button(index as usize);
-        }
+            && request
+                .target_node
+                .0
+                .checked_sub(1)
+                .and_then(|index| usize::try_from(index).ok())
+                .is_some_and(|index| self.press.activate_button(index))
     }
 }
 
