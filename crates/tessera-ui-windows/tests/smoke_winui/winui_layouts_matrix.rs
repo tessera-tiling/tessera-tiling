@@ -511,10 +511,8 @@ fn the_license_fold_changes_once_per_key_press() {
             .unwrap_or_else(|| panic!("license header has focus before {name}"));
             assert_eq!(open(), Some(!expected), "before {name}");
             // SAFETY: query the foreground window immediately before sending input.
-            assert_eq!(
-                unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() },
-                window
-            );
+            let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+            assert_eq!(front, window, "foreground before {name}");
             #[cfg(feature = "live-press-count")]
             let before = tessera_ui_windows::preferences::window::press_count();
             press_key(code);
