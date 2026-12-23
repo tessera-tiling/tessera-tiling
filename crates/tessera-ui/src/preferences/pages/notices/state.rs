@@ -228,8 +228,12 @@ impl NoticesState {
             .filter_map(|(change, message)| {
                 // The session taking the value is part of a failed write. SaveNow reads
                 // the current value, so it never needs to rebase a retained edit.
-                if in_force(&change) && now.debug.last_write_failure.is_some() {
-                    return Some((change, message));
+                if in_force(&change) {
+                    return now
+                        .debug
+                        .last_write_failure
+                        .is_some()
+                        .then_some((change, message));
                 }
                 Some((asked_over(change, before, now)?, message))
             })

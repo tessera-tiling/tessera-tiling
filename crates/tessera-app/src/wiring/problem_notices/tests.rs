@@ -638,7 +638,10 @@ fn scheduled_writes_refresh_preferences_once_per_failure_transition() {
         assert_eq!(app.store.last_write_failure.is_some(), blocked);
         assert_eq!(app.config(), &config);
         let refreshes = (0..2)
-            .filter(|_| app.take_preferences_changes().contains(SessionChange::Values))
+            .filter(|_| {
+                app.take_preferences_changes()
+                    .contains(SessionChange::Values)
+            })
             .count();
         assert_eq!(refreshes, expected, "blocked = {blocked}");
     }
