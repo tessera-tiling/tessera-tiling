@@ -32,6 +32,15 @@ impl MacHarness {
         snapshot: Rc<dyn Fn() -> PreferencesModel>,
         on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), tessera_ui::ChangeFailure>>,
     ) -> Self {
+        Self::with_sections(snapshot, on_change, Vec::new())
+    }
+
+    /// A native window with the session's contributed pages.
+    pub fn with_sections(
+        snapshot: Rc<dyn Fn() -> PreferencesModel>,
+        on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), tessera_ui::ChangeFailure>>,
+        sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+    ) -> Self {
         let localizer = tessera_i18n::Localizer::with_locale((snapshot)().locale);
         let host = PrefsHost {
             snapshot,
@@ -41,7 +50,7 @@ impl MacHarness {
             work_area_width: Rc::default(),
             pasteboard: PasteboardTarget::Named("tessera-window-contract".to_owned()),
             opener: Rc::new(tessera_ui::UnsupportedOpener),
-            sections: Vec::new(),
+            sections,
             permission: crate::preferences::permission::system_permission(),
         };
         Self {
@@ -83,6 +92,37 @@ impl MacHarness {
                 .as_ref()
                 .map(|prefs| objc2::Message::retain(prefs.window.native()))
         })
+    }
+
+    /// The entries of the native compact pop-up.
+    pub fn picker_items(&self) -> Vec<String> {
+        self.app
+            .with_prefs(|prefs| {
+                prefs
+                    .section_picker
+                    .as_ref()
+                    .expect("compact window")
+                    .view()
+                    .itemTitles()
+                    .iter()
+                    .map(|item| item.to_string())
+                    .collect()
+            })
+            .expect("open window")
+    }
+
+    /// Leave a query in the open results panel across the next model change.
+    pub fn search_for(&self, query: &str) {
+        self.app.with_prefs(|prefs| {
+            prefs.search_state.borrow_mut().set_query(query);
+            super::search::refresh_results(prefs, self.app.mtm(), &self.app.ctx);
+        });
+    }
+
+    pub fn has_search_hit(&self) -> bool {
+        self.app
+            .with_prefs(|prefs| prefs.results.first_run().is_some())
+            .unwrap_or(false)
     }
 
     /// The live sidebar list of pages.
