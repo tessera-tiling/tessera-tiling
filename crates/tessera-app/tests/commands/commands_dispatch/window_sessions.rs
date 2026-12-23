@@ -140,6 +140,64 @@ fn a_session_is_neither_restored_nor_replaced_before_the_desktop_is_read() {
     }
 }
 
+/// macOS without the Accessibility grant: the monitors are listed and no window is.
+struct NoPermission(NoPlacement);
+
+impl tessera_backend::BackendFactory for NoPermission {
+    fn id(&self) -> tessera_backend::BackendSlug {
+        self.0.id()
+    }
+
+    fn permission_status(&self) -> tessera_backend::PermissionStatus {
+        tessera_backend::PermissionStatus::Missing
+    }
+
+    fn probe(&self) -> tessera_backend::Probe {
+        self.0.probe()
+    }
+
+    fn open(
+        &self,
+        probe: &tessera_backend::Probe,
+    ) -> Result<Box<dyn tessera_backend::SessionDriver>, tessera_backend::BackendError> {
+        self.0.open(probe)
+    }
+}
+
+#[test]
+fn a_session_is_not_replaced_while_a_missing_permission_hides_the_windows() {
+    let saved = saved(&named());
+    let dir = tempfile::tempdir().unwrap();
+    tessera_config::write_session(dir.path(), &saved).unwrap();
+    let mut inventory = snapshot();
+    inventory.windows.clear();
+    inventory.active_window = None;
+    let shared = Arc::new(Shared::default());
+    let factory = Box::leak(Box::new(NoPermission(NoPlacement(Factory(Arc::clone(
+        &shared,
+    ))))));
+    let fx = load_fixture_in(
+        tempfile::tempdir().unwrap(),
+        CONFIG,
+        Some(inventory),
+        shared,
+        factory,
+        "en",
+    );
+    assert!(!fx.session.state().outputs.is_empty());
+
+    let refused = fx
+        .session
+        .save_window_session(dir.path(), saved.name.clone(), true, 1);
+
+    let kept = tessera_config::read_session(dir.path(), &saved.name).unwrap();
+    assert_eq!(kept, saved);
+    assert_eq!(
+        refused.unwrap_err().message_id(),
+        message_ids::ERROR_APP_OPERATION_PERMISSION_REQUIRED
+    );
+}
+
 #[test]
 fn a_missing_application_is_not_launched_when_launching_is_off() {
     let mut fx = named();
