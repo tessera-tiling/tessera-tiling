@@ -1,10 +1,49 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The window of a HUD card.
 
+use std::time::Instant;
+
 use iced::{Task, window};
 
-use super::{Message, State};
+use super::{HudCommand, Message, Slot, State};
 use crate::hud_draw;
+
+/// Carries out one duty of the HUD.
+pub(super) fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
+    match command {
+        HudCommand::Show(id, view) => {
+            state.dressed = false;
+            let now = Instant::now();
+            let area = state.slots.get(&id).and_then(|slot| slot.area);
+            let slot = state.slots.entry(id).or_insert(Slot {
+                view: (*view).clone(),
+                area,
+                window: None,
+                shown: now,
+                deadline: None,
+            });
+            slot.view = *view;
+            slot.shown = now;
+            Some(place(state, id))
+        }
+        HudCommand::Destroy(id) => {
+            let slot = state.slots.remove(&id)?;
+            let window = slot.window?;
+            state.windows.remove(&window);
+            Some(window::close(window))
+        }
+        HudCommand::SetTimeout(id, timeout) => {
+            let slot = state.slots.get_mut(&id)?;
+            slot.deadline = Some(Instant::now() + timeout);
+            None
+        }
+        HudCommand::PlaceWithin(id, area) => {
+            let slot = state.slots.get_mut(&id)?;
+            slot.area = Some(area);
+            Some(place(state, id))
+        }
+    }
+}
 
 /// Opens or moves the card's window to the rectangle the card fits in.
 pub(super) fn place(state: &mut State, id: u64) -> Task<Message> {

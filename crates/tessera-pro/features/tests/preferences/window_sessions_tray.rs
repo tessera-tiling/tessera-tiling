@@ -21,6 +21,7 @@ use tessera_pro::preferences::window_sessions_pane::WindowSessionChange;
 use tessera_pro::preferences::window_sessions_tray::WindowSessionsTray;
 use tessera_ui::PreferencesChange;
 use tessera_ui::extension::contributed_change;
+use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::tray::tray_menu;
 
@@ -90,6 +91,10 @@ fn session_with_gimp_missing(config: &str) -> (tempfile::TempDir, App, Rc<FakeLa
             launcher: launcher.clone(),
             extensions: Extensions::none()
                 .with_tray(WindowSessionsTray)
+                .with_sections(
+                    &tessera_pro::preferences::SECTIONS,
+                    tessera_pro::preferences::pages(),
+                )
                 .with_pages(tessera_pro::preferences::pages::ProPages)
                 .with_license(FakeLicense(tessera_app_test_support::harness::pro())),
             ..StartupEnv::hermetic()
