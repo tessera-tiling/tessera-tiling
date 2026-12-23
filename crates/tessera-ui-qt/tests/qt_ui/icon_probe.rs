@@ -18,7 +18,9 @@ crate::support::qt_tests! {
         std::fs::write(&image, b"P3\n1 1\n255\n255 0 0\n").expect("write a valid image");
         let missing = directory.path().join("missing.ppm");
         let qml = format!(
-            "import QtQuick\nimport QtQuick.Window\nimport org.kde.kirigami as Kirigami\nWindow {{\n visible: true\n width: 40\n height: 40\n Column {{\n Image {{ objectName: 'loaded-image'; source: 'file://{}'; asynchronous: false; width: 1; height: 1 }}\n Image {{ objectName: 'missing-image'; source: 'file://{}'; asynchronous: false; width: 1; height: 1 }}\n Image {{ objectName: 'empty-image'; source: ''; asynchronous: false; width: 1; height: 1 }}\n Image {{ objectName: 'missing-resource'; source: 'qrc:/tessera-icon-probe/missing.png'; asynchronous: false; width: 1; height: 1 }}\n Kirigami.Icon {{ objectName: 'unmeasured-resource-icon'; source: 'qrc:/tessera-icon-probe/missing.svg'; width: 1; height: 1 }}\n Kirigami.Icon {{ objectName: 'bundled-theme-icon'; source: 'app.tesseratiling.Tessera-about-symbolic'; width: 1; height: 1 }}\n Kirigami.Icon {{ objectName: 'unknown-theme-icon'; source: 'tessera-no-such-icon-for-test'; width: 1; height: 1 }}\n }}\n}}",
+            "import QtQuick\nimport QtQuick.Window\nimport org.kde.kirigami as Kirigami\nWindow {{\n visible: true\n width: 40\n height: 40\n Column {{\n Image {{ objectName: 'loaded-image'; source: 'file://{}'; asynchronous: false; width: 1; height: 1 }}\n Image {{ objectName: 'missing-image'; source: 'file://{}'; asynchronous: false; width: 1; height: 1 }}\n Image {{ objectName: 'empty-image'; source: ''; asynchronous: false; width: 1; height: 1 }}\n Image {{ objectName: 'missing-resource'; source: 'qrc:/tessera-icon-probe/missing.png'; asynchronous: false; width: 1; height: 1 }}\n Kirigami.Icon {{ objectName: 'unmeasured-resource-icon'; source: 'qrc:/tessera-icon-probe/missing.svg'; width: 1; height: 1 }}\n Kirigami.Icon {{ objectName: 'bundled-theme-icon'; source: 'app.tesseratiling.Tessera-about-symbolic'; width: 1; height: 1 }}\n Kirigami.Icon {{ objectName: 'unknown-theme-icon'; source: 'tessera-no-such-icon-for-test'; width: 1; height: 1 }}\n Kirigami.Icon {{ objectName: 'file-icon'; source: '{}'; width: 1; height: 1 }}\n Kirigami.Icon {{ objectName: 'missing-file-icon'; source: '{}'; width: 1; height: 1 }}\n }}\n}}",
+            image.display(),
+            missing.display(),
             image.display(),
             missing.display(),
         );
@@ -52,6 +54,8 @@ crate::support::qt_tests! {
         assert_eq!(fields("unmeasured-resource-icon")[14], "");
         assert_eq!(fields("bundled-theme-icon")[14], "1");
         assert_eq!(fields("unknown-theme-icon")[14], "0");
+        assert_eq!(fields("file-icon")[14], "1");
+        assert_eq!(fields("missing-file-icon")[14], "0");
         assert_eq!(fields("empty-image")[8], "");
         assert_eq!(fields("empty-image")[14], "");
     }
