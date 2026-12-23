@@ -224,7 +224,7 @@ fn try_control(
         return led_on;
     }
     if checks && !rearranged {
-        unsaved_fault(desk, section, place, step, &wanted, &bench).map(&mut fault);
+        unsaved_faults(desk, section, place, step, &wanted, &bench, &mut fault);
     }
     // A place reached by a removal cannot be reached twice: its values are not read again.
     let checks = checks && repeats;
@@ -270,14 +270,15 @@ fn try_control(
 
 /// What is wrong with the page after `step` when the file cannot be written: the control keeps the
 /// value given, and the page offers the controls it offers once that value is `saved`.
-fn unsaved_fault(
+fn unsaved_faults(
     desk: Desk,
     section: SectionId,
     place: &[Step],
     step: &Step,
     wanted: &Option<String>,
     saved: &Bench,
-) -> Option<Fault> {
+    fault: &mut impl FnMut(Fault),
+) {
     let running = desk.set_up();
     let mut bench = Bench::open(&running, section);
     place.iter().for_each(|step| bench.edit(step));
@@ -289,12 +290,14 @@ fn unsaved_fault(
         answer.as_ref().is_err_and(ChangeFailure::is_not_saved)
     };
     if !bench.sent.iter().any(not_saved) {
-        return None;
+        return;
     }
     if bench.shown(&step.0) != *wanted {
-        return Some(Fault::NotKept);
+        fault(Fault::NotKept);
     }
-    (controls(&bench) != controls(saved)).then_some(Fault::DependentsBehind)
+    if controls(&bench) != controls(saved) {
+        fault(Fault::DependentsBehind);
+    }
 }
 
 /// The controls of the page the reader can act on, without the band that tells the failed save, the
