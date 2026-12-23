@@ -207,6 +207,7 @@ deny = [
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-backend-kwin", wrappers = [
     "tessera-app",
+    "tessera-app-test-support",
     "tessera-backend-kwin",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-backend-x11", wrappers = [
