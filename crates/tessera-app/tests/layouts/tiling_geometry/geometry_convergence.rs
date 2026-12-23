@@ -705,6 +705,48 @@ fn a_tiled_window_held_by_a_drag_is_not_corrected_until_the_drop() {
     );
 }
 
+/// The window is grabbed while its frame order is still being checked, so the order is given up.
+#[test]
+fn a_dropped_window_returns_at_once_after_its_order_was_given_up() {
+    let mut fx = fixture(CONFIG);
+    let clock = fx.manual_clock();
+    let window = WindowId::new(1);
+    let grabbed = rect(12, 25, 500, 800);
+    let mut inventory = snapshot();
+    inventory.windows[0].frame = grabbed;
+    inventory.windows[0].client = grabbed;
+    *fx.shared.inventory.lock().unwrap() = Some(inventory);
+    fx.push_event(BackendEvent::WindowFrameChanged {
+        window,
+        frame: grabbed,
+    });
+    let given_up = (0..10).any(|_| {
+        fx.tick();
+        clock.advance(RetryPolicy::default().settle_timeout);
+        divergence_of(&fx, 1).is_some_and(|divergence| divergence.exhausted)
+    });
+    assert!(given_up, "{:?}", divergence_of(&fx, 1));
+
+    fx.shared.held.lock().unwrap().insert(window);
+    fx.push_event(BackendEvent::WindowDragged {
+        window,
+        frame: grabbed,
+    });
+    let during = fx.tick();
+    assert_eq!(count(&during, "geometry:1:"), 0, "{during:?}");
+
+    fx.shared.held.lock().unwrap().clear();
+    fx.push_event(BackendEvent::WindowDropped {
+        window,
+        target: DropTarget::Position { x: 100, y: 100 },
+    });
+    let after = fx.tick();
+    assert!(
+        after.iter().any(|line| line == "geometry:1:0,0,500x800"),
+        "{after:?}"
+    );
+}
+
 #[test]
 fn user_drag_does_not_restore_a_superseded_target() {
     let mut fx = fixture("layouts:\n  - tall\n  - wide\nmouse-swaps-windows: true\n");

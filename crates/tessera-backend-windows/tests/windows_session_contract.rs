@@ -598,6 +598,49 @@ fn a_text_key_without_control_alt_or_super_is_refused_and_never_registered() {
 }
 
 #[test]
+fn focus_restores_the_previous_placement_even_if_foreground_already_matches() {
+    use tessera_backend::facets::FocusOutcome;
+
+    for maximized in [false, true] {
+        let (client, _, session) = setup_test_session();
+        let hwnd = Hwnd::new(600);
+        let id = hwnd.to_window_id();
+        client.insert_window(Win32WindowRecord {
+            is_maximized: maximized,
+            ..window(600, None)
+        });
+        client.show_window_minimize(hwnd).unwrap();
+        client.set_foreground(Some(hwnd));
+        assert!(client.windows.lock().unwrap()[&hwnd].is_minimized);
+
+        assert!(matches!(
+            session.focus(id).unwrap(),
+            OperationResult::Applied { observed: FocusOutcome::Executed { window }, .. } if window == id
+        ));
+        let windows = client.windows.lock().unwrap();
+        assert!(!windows[&hwnd].is_minimized);
+        assert_eq!(windows[&hwnd].is_maximized, maximized);
+    }
+}
+
+#[test]
+fn focus_refuses_an_ignored_restore_before_requesting_foreground() {
+    let (client, _, session) = setup_test_session();
+    client.insert_window(Win32WindowRecord {
+        is_minimized: true,
+        ..window(600, None)
+    });
+    client.ignore_show_window.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        session.focus(Hwnd::new(600).to_window_id()).unwrap(),
+        OperationResult::Denied {
+            reason: DiagnosticCode::RequestFailed
+        }
+    ));
+    assert_eq!(client.set_foreground_calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
 fn a_show_state_change_counts_only_after_the_reread_confirms_it() {
     let (client, _clock, session) = setup_test_session();
     let hwnd = Hwnd::new(600);
@@ -2395,4 +2438,30 @@ fn elsewhere_tracks_cloaked_destroyed_and_unknown_windows() {
         session.snapshot().unwrap().elsewhere,
         Unknown(Unobserved::Unread)
     );
+}
+
+#[test]
+fn a_window_that_shows_again_during_the_read_stays_open() {
+    let (client, _, session) = setup_test_session();
+    let handle = Hwnd::new(444);
+    let id = handle.to_window_id();
+    client.hidden.lock().unwrap().push(handle);
+    session.snapshot().unwrap();
+
+    // It is in neither list of this read.
+    client.hidden.lock().unwrap().clear();
+    client.unlisted.lock().unwrap().push(handle);
+    assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![id]));
+
+    client.unlisted.lock().unwrap().clear();
+    client.insert_window(Win32WindowRecord {
+        hwnd: handle,
+        ..window(0, None)
+    });
+    let shown = session.snapshot().unwrap();
+    assert!(shown.window(id).is_some());
+    assert_eq!(shown.elsewhere, Known(vec![]));
+
+    client.windows.lock().unwrap().clear();
+    assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![]));
 }

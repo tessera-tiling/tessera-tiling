@@ -91,6 +91,8 @@ pub struct WindowsUser32Session<C: Win32Client> {
     active_workspace: Cell<WorkspaceId>,
     /// Window metadata cache.
     metadata_cache: RefCell<HashMap<WindowId, WindowMetadata>>,
+    /// The open windows that the last inventory left out.
+    hidden: RefCell<Vec<WindowId>>,
     /// Ordering, backlog, loss and epoch of the events the session reports.
     pipeline: EventPipeline,
     /// Hotkey ids Tessera registered, with the action each triggers.
@@ -134,6 +136,7 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             live_desktops: RefCell::default(),
             active_workspace: Cell::new(WorkspaceId::FIRST),
             metadata_cache: RefCell::new(HashMap::new()),
+            hidden: RefCell::default(),
             pipeline: EventPipeline::new(),
             hotkeys: RefCell::new(Vec::new()),
             monitors_cache: RefCell::new(None),

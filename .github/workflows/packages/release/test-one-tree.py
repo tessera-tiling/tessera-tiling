@@ -2,8 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Offline release contracts. Optionally inspect a generated source archive."""
 import json
+import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 import tarfile
 import unittest
@@ -41,6 +44,29 @@ class Release(unittest.TestCase):
                     self.assertNotIn("usr/bin/tessera-layout-worker", files)
                     self.assertEqual((dest / "usr/share/licenses/tessera/LICENSE").read_bytes(),
                                      (ROOT / "LICENSE").read_bytes())
+
+    def test_portable_step_reads_the_version_of_the_shipped_binary(self):
+        import tempfile
+
+        for shipped, code in (("9.9.9", 0), ("9.9.8", 1)):
+            with self.subTest(shipped=shipped), tempfile.TemporaryDirectory() as folder:
+                linux = Path(folder, ".github/workflows/packages/linux")
+                linux.mkdir(parents=True)
+                shutil.copy(HERE.parent / "linux/build-portable.sh", linux)
+                # Like the official build, it leaves no target/release/tessera behind.
+                fake = linux / "package-portable.sh"
+                fake.write_text(f"""#!/usr/bin/env bash
+set -e
+stem=tessera-9.9.9-linux-$(uname -m)
+mkdir -p "$1" "stage/$stem/usr/bin"
+printf '#!/bin/sh\\necho tessera {shipped}\\n' >"stage/$stem/usr/bin/tessera"
+chmod +x "stage/$stem/usr/bin/tessera"
+tar -C stage -czf "$1/$stem.tar.gz" "$stem"
+""")
+                fake.chmod(0o755)
+                run = subprocess.run(["bash", linux / "build-portable.sh"], cwd=folder, capture_output=True,
+                                     env={**os.environ, "RELEASE_VERSION": "9.9.9"}, text=True)
+                self.assertEqual(run.returncode, code, run.stderr)
 
     def test_source_asset(self):
         assets = json.loads((ROOT / ".releaserc.json").read_text())["plugins"]

@@ -287,8 +287,56 @@ fn a_size_or_layout_command_goes_through_where_another_output_refuses_the_window
         let (mut state, output) = state_with_an_output_that_refuses();
         let before = state.effective(None);
         let effects = apply_command(&mut state, command.clone()).unwrap();
-        assert!(effects.contains(&Effect::Retile { output }), "{command:?}");
+        assert!(
+            effects.contains(&Effect::KeepCrowded { output }),
+            "{command:?}"
+        );
+        assert!(!effects.contains(&Effect::Retile { output }), "{command:?}");
         assert_ne!(state.effective(None), before, "{command:?}");
+    }
+}
+
+#[test]
+fn a_shared_column_pick_distinguishes_the_target_from_a_crowded_peer() {
+    let (a, b) = (OutputId::new(0), OutputId::new(1));
+    for (width, minimum, already_full) in [(300, 310, true), (1280, 310, false), (1280, 350, false)]
+    {
+        let mut state = state();
+        state.set_work_area(a, Rect::new(0, 0, 1280, 800).unwrap());
+        state.set_work_area(b, Rect::new(1280, 0, width, 800).unwrap());
+        for (id, output) in [(5, a), (6, b), (7, b)] {
+            let window = window_on(id, output, WorkspaceId::new(0));
+            state.windows.insert(window.id(), window);
+        }
+        state.update_policy(|policy| policy.window_minimum_size.width = minimum);
+        assert_eq!(tessera_core::floors_fit(&state, b), !already_full);
+        let pick = Command::OnOutput {
+            output: a,
+            command: Box::new(Command::SelectLayout(LayoutId::Column)),
+        };
+        // The two secondary columns on A are each 320 pixels wide.
+        if minimum > 320 {
+            assert_atomic(
+                &mut state,
+                pick,
+                CoreError::Layout(LayoutError::DegenerateGeometry),
+            );
+            continue;
+        }
+        let effects = apply_command(&mut state, pick).unwrap();
+        assert!(
+            effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::ApplyFrames { output, .. } if *output == a))
+        );
+        assert_eq!(
+            effects.contains(&Effect::KeepCrowded { output: b }),
+            already_full
+        );
+        assert_eq!(
+            effects.contains(&Effect::Retile { output: b }),
+            !already_full
+        );
     }
 }
 

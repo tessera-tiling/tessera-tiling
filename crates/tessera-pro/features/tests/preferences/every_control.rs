@@ -239,7 +239,7 @@ fn sync_conflict_answers_close_the_notice() {
 fn saved_windows() {
     use preferences::window_sessions as sessions;
     check(sessions::SECTION);
-    desk(true).exercise(sessions::SECTION, |b| {
+    desk(true).exercise_with_window(sessions::SECTION, |b| {
         let page = sessions::page_id(&content());
         let launch = !b.model().general.window_sessions_launch;
         b.edit(&(sessions::launch_id(&page), Edit::Toggle(launch)));
@@ -252,6 +252,8 @@ fn saved_windows() {
                 .map(|row| row.name)
                 .collect::<Vec<_>>()
         };
+        press(b, sessions::choose_id(&page));
+        assert!(b.tree().get(&sessions::pick_id(&page, 1)).is_some());
         b.edit(&(sessions::name_field_id(&page), Edit::Text("work".into())));
         press(b, sessions::save_id(&page));
         assert_eq!(names(b), ["work"]);

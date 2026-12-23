@@ -16,5 +16,8 @@
     <file alias="tessera-app-folder-symbolic.svg">../tessera-ui/assets/icons/tessera-app-folder-symbolic.svg</file>
     <file alias="tessera-app-music-symbolic.svg">../tessera-ui/assets/icons/tessera-app-music-symbolic.svg</file>
     <file alias="tessera-app-window-symbolic.svg">../tessera-ui/assets/icons/tessera-app-window-symbolic.svg</file>
+    <file alias="emblem-information.svg">assets/icons/emblem-information.svg</file>
+    <file alias="emblem-warning.svg">assets/icons/emblem-warning.svg</file>
+    <file alias="emblem-error.svg">assets/icons/emblem-error.svg</file>
   </qresource>
 </RCC>

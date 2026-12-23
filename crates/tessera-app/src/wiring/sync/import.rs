@@ -316,9 +316,11 @@ impl App {
             .partition(|(name, _)| is_synced_file(name));
         if !keys.is_empty() {
             self.store.import_shared(&keys)?;
+            base.monitor_settings
+                .retain(|key, _| !keys.contains_key(key));
             // As this machine writes them, so its form of a value is not an edit.
             base.files
-                .insert(SHARED_FILE.to_owned(), self.shared_text()?);
+                .insert(SHARED_FILE.to_owned(), self.shared_text(&base)?);
         }
         // A rename that changes only the case of a name is a removal and a new file: the new one
         // has no place before the old one is gone.

@@ -45,7 +45,11 @@ const DISPLAY_PROFILES: &[&str] = &["x11-bare", "x11", "all"];
 
 /// The loaded libadwaita, or `None` after announcing the test as UNRUN.
 fn libadwaita(test: &str) -> Option<Adw> {
-    if !support::test_env::require_profile(test, DISPLAY_PROFILES) {
+    libadwaita_for(test, DISPLAY_PROFILES)
+}
+
+fn libadwaita_for(test: &str, profiles: &[&str]) -> Option<Adw> {
+    if !support::test_env::require_profile(test, profiles) {
         return None;
     }
     let look = tessera_ui_linux_test_support::adwaita::widget_suite_look();
@@ -705,6 +709,68 @@ fn an_option_radio_row_carries_its_help_as_subtitle_and_description() {
                 "{}: the row description",
                 help.id
             );
+        }
+    });
+}
+
+#[test]
+#[ignore = "live session: needs GTK and libadwaita"]
+fn an_entry_keeps_its_title_and_limited_description() {
+    use tessera_ui::preferences::pages::rows::{LINE_ROW, card_at, row_help};
+
+    fn visible_label(root: &gtk4::Widget, text: &str) -> bool {
+        root.get_visible()
+            && (root
+                .downcast_ref::<gtk4::Label>()
+                .is_some_and(|label| label.text() == text)
+                || std::iter::successors(root.first_child(), |child| child.next_sibling())
+                    .any(|child| visible_label(&child, text)))
+    }
+
+    crate::support::synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let Some(adw) = libadwaita_for(
+            "an_entry_keeps_its_title_and_limited_description",
+            support::DISPLAY_PROFILES,
+        ) else {
+            return;
+        };
+        let app = application();
+        let mut realizer = realizer(adw, &app);
+        for limited in [true, false] {
+            let page = NodeId::root(Surface::Preferences).child("page");
+            let card = page.child("card");
+            let row = card.keyed("row", if limited { "limited" } else { "plain" });
+            let title = || TextRef::new(tessera_i18n::ids::UI_LABEL_PADDING);
+            let mut note = row_help(
+                row.child("description"),
+                TextRef::new(tessera_i18n::ids::UI_DISABLED_PADDING_UNEVEN),
+            );
+            if !limited {
+                note.layout.wrap_at = None;
+            }
+            let line = TreeNode::new(row.clone(), NodeKind::ListRow)
+                .with_layout(LINE_ROW)
+                .with_text(title())
+                .with_child(note)
+                .with_child(
+                    TreeNode::new(row.child("control"), NodeKind::Entry)
+                        .with_text(title())
+                        .with_state(NodeState::Text("4".to_owned())),
+                );
+            let tree = Tree::new(
+                TreeNode::new(page, NodeKind::Page).with_child(card_at(card, vec![line])),
+            )
+            .unwrap();
+            realize(&mut realizer, &tree, "en");
+            let native = realizer.factory().native(&row).unwrap();
+            let entry = realizer.factory().native(&row.child("control")).unwrap();
+            assert_eq!(entry.type_().name(), "AdwEntryRow");
+            assert!(visible_label(&native, &support::en("ui-label-padding")));
+            assert!(visible_label(
+                &native,
+                &support::en("ui-disabled-padding-uneven")
+            ));
         }
     });
 }

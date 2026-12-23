@@ -3,21 +3,29 @@
 
 use super::*;
 
-/// The shared check of the press on a notice card, with the release GTK reports to the gesture of
-/// the card.
+/// Activate the named native control in the realized card.
 pub fn assert_notice_press(hud: &LiveHud) {
     use tessera_ui::HudSurface;
     hud.hud.set_timeout(std::time::Duration::from_secs(8));
-    let press = || {
-        let gesture = hud
-            .card()
-            .expect("the window holds the card")
-            .observe_controllers()
-            .iter::<gtk4::glib::Object>()
-            .filter_map(Result::ok)
-            .find_map(|controller| controller.downcast::<gtk4::GestureClick>().ok())
-            .expect("the card hears a click");
-        gesture.emit_by_name::<()>("released", &[&1i32, &1.0f64, &1.0f64]);
+    fn find(widget: &gtk4::Widget, label: &str) -> Option<gtk4::Button> {
+        if let Some(button) = widget.downcast_ref::<gtk4::Button>()
+            && button.label().as_deref() == Some(label)
+        {
+            return Some(button.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(widget) = child {
+            if let Some(button) = find(&widget, label) {
+                return Some(button);
+            }
+            child = widget.next_sibling();
+        }
+        None
+    }
+    let press = |label: &str| {
+        find(&hud.card().expect("card"), label)
+            .expect("native button")
+            .emit_clicked()
     };
     tessera_ui_test_support::conformance::assert_notice_press(
         &hud.hud,

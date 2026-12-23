@@ -211,9 +211,21 @@ fn the_pro_pages_follow_the_prototype() {
     let sessions = window_sessions::page_id(&content);
     let rows = carded(&contributed(&model, window_sessions::SECTION));
     for id in [
+        window_sessions::choose_id(&sessions),
+        window_sessions::launch_id(&sessions),
+    ] {
+        assert!(rows.contains(&id), "{id:?} is not in a card row");
+    }
+    // The name and Save join the card once the reader chooses the windows.
+    let choosing = window_sessions::SessionsDraft {
+        picks: Some(Vec::new()),
+        ..Default::default()
+    };
+    let page = window_sessions::page(&content, &model, &choosing);
+    let rows = carded(&Tree::new(page).expect("the page builds"));
+    for id in [
         window_sessions::name_field_id(&sessions),
         window_sessions::save_id(&sessions),
-        window_sessions::launch_id(&sessions),
     ] {
         assert!(rows.contains(&id), "{id:?} is not in a card row");
     }
@@ -233,6 +245,29 @@ fn the_pro_pages_follow_the_prototype() {
         .filter(|node| node.id.is_under(&pro) && node.kind == NodeKind::Diagram)
         .filter(|node| node.symbol.is_some())
         .collect();
+    for glyph in &glyphs {
+        if !rows.contains(&glyph.id) {
+            continue;
+        }
+        assert_eq!(glyph.look, tessera_ui::toolkit::component::Look::IconTile);
+        assert!(glyph.decorative);
+        let row = tree
+            .nodes()
+            .find(|row| {
+                row.children
+                    .first()
+                    .is_some_and(|first| first.id == glyph.id)
+            })
+            .expect("tile leads the row");
+        assert_eq!(
+            row.layout.gap,
+            Some(tessera_ui::toolkit::names::Spacing::IconTileGap)
+        );
+        assert_eq!(
+            row.layout.compact,
+            tessera_ui::toolkit::layout::Compact::Keep
+        );
+    }
     assert!(
         glyphs
             .iter()

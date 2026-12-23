@@ -72,21 +72,25 @@ fn open(look: Rc<dyn GtkLook>, id: &str, failure: Option<ChangeFailure>) -> Open
         builder = builder.refusing(failure);
     }
     let open = builder.open();
-    let page = FAKE_SECTION.id();
-    let stack: gtk4::Stack = find_widget(open.window.upcast_ref(), &|widget| {
-        widget
-            .downcast_ref::<gtk4::Stack>()
-            .is_some_and(|stack| stack.child_by_name(page).is_some())
-    })
-    .and_downcast()
-    .expect("the section stack holds the contributed page");
+    let stack = section_stack(&open);
     stack.set_transition_type(gtk4::StackTransitionType::None);
-    stack.set_visible_child_name(page);
+    stack.set_visible_child_name(FAKE_SECTION.id());
     assert!(
         wait_until(|| button(&open, FAKE_ANCHOR).is_mapped()),
         "the contributed page is shown"
     );
     open
+}
+
+fn section_stack(open: &OpenPreferences) -> gtk4::Stack {
+    let page = FAKE_SECTION.id();
+    find_widget(open.window.upcast_ref(), &|widget| {
+        widget
+            .downcast_ref::<gtk4::Stack>()
+            .is_some_and(|stack| stack.child_by_name(page).is_some())
+    })
+    .and_downcast()
+    .expect("the section stack holds the contributed page")
 }
 
 fn root(open: &OpenPreferences) -> gtk4::Widget {
@@ -248,15 +252,27 @@ pub fn the_listener_line_follows_the_session(look: Rc<dyn GtkLook>, id: &str) {
         "the page follows the running listener"
     );
     open.session.borrow_mut().general.agent_revision = 1;
-    let scroll = button(&open, FAKE_ANCHOR)
+    // The section header and stack scroll together. A page can contain a disabled
+    // scroller closer to the button that expands to the full content height.
+    let scroll = section_stack(&open)
         .ancestor(gtk4::ScrolledWindow::static_type())
         .and_downcast::<gtk4::ScrolledWindow>()
         .expect("scrollable contributed page");
     let adjustment = scroll.vadjustment();
-    assert!(wait_until_within(Duration::from_secs(5), || adjustment
-        .upper()
-        - adjustment.page_size()
-        > 100.0));
+    assert!(
+        wait_until_within(Duration::from_secs(5), || adjustment.upper()
+            - adjustment.page_size()
+            > 100.0),
+        "{id}: upper={}, page={}, mapped={}, same scroller={}, last event (mapped, height)={:?}",
+        adjustment.upper(),
+        adjustment.page_size(),
+        scroll.is_mapped(),
+        section_stack(&open)
+            .ancestor(gtk4::ScrolledWindow::static_type())
+            .as_ref()
+            == Some(scroll.upcast_ref::<gtk4::Widget>()),
+        label_showing(&root(&open), "Event 59").map(|label| (label.is_mapped(), label.height())),
+    );
     adjustment.set_value(80.0);
     open.session.borrow_mut().general.agent_revision = 2;
     open.session.borrow_mut().general.mcp_listener = McpListenerState::Stopped;

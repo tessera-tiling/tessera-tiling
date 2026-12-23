@@ -30,6 +30,17 @@ fn welcome_window_has_five_named_commands_in_every_language() {
 }
 
 #[test]
+fn welcome_window_keeps_its_answers_outside_the_content_and_one_margin_around_both() {
+    use tessera_ui::toolkit::names::Spacing;
+    let (content, answers, margin) =
+        welcome::split(welcome::tree(&pending("en")).unwrap()).unwrap();
+    assert_eq!((margin, content.layout.pad), (Some(Spacing::Page), None));
+    assert_eq!(answers.children.len(), 2);
+    assert_eq!(answers.children[1].id, welcome::main_button());
+    assert!(content.children.iter().all(|node| node.id != answers.id));
+}
+
+#[test]
 fn welcome_window_tray_explains_the_hold_in_every_locale() {
     use tessera_ui::tray::TrayMenuModel;
     let mut model = TrayMenuModel::new(false, tessera_core::layout::LayoutId::Floating, vec![]);

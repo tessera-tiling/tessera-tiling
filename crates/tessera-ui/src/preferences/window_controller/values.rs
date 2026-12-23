@@ -385,7 +385,7 @@ pub(in crate::preferences) fn same_target(one: &C, other: &C) -> bool {
 
 /// Whether what `change` sets is the same in `before` and in `now`. A change that names a rule by
 /// its place fits only while the list is the same.
-fn same_setting(change: &C, before: &Model, now: &Model) -> bool {
+pub(in crate::preferences) fn same_setting(change: &C, before: &Model, now: &Model) -> bool {
     let shortcut = |command: &str| {
         let held = |m: &Model| m.shortcuts.command_accelerators.get(command).cloned();
         held(before) == held(now)
@@ -432,6 +432,24 @@ fn same_setting(change: &C, before: &Model, now: &Model) -> bool {
         _ => settings_of(change, before)
             .iter()
             .all(|setting| setting.value_of(before) == setting.value_of(now)),
+    }
+}
+
+/// A changed side joins the pending save on the first answer and leaves it on a reload.
+pub(in crate::preferences) fn update_pending_sides(
+    pending: &mut [bool; 4],
+    before: &Model,
+    now: &Model,
+    first_answer: bool,
+) {
+    let sides = |m: &Model| {
+        let p = m.general.screen_padding;
+        [p.top, p.right, p.bottom, p.left]
+    };
+    for ((pending, old), new) in pending.iter_mut().zip(sides(before)).zip(sides(now)) {
+        if old != new {
+            *pending = first_answer;
+        }
     }
 }
 

@@ -362,6 +362,9 @@ fn monitor_profile_is_in_force_for_the_only_return_layout() {
     f.session.handle(Input::Tick).result.unwrap();
     assert_eq!(f.session.active_profile().map(|p| p.as_str()), Some("desk"));
     assert!(returned(&f));
+    let shown = f.session.state().effective(None);
+    assert_eq!(shown.layout(), LayoutId::Wide);
+    assert_eq!(shown.user().layout(), LayoutId::Tall);
     let log = f.shared.take();
     let frames = requested_frames(&log);
     assert_eq!(frames.iter().filter(|(id, ..)| *id == 3).count(), 1);
@@ -520,8 +523,11 @@ fn a_session_restore_step_does_not_release_held_frames() {
         entries: vec![],
     };
     let launcher = f.session.session_launcher();
+    f.session.with_feature_access(tessera_app::uniform_state(
+        tessera_app::FeatureGate::Available,
+    ));
     f.session
-        .start_restore(saved, launcher.as_ref(), false)
+        .start_restore(saved, launcher.clone(), false)
         .unwrap();
     f.tick();
     assert!(f.session.restore_in_progress());

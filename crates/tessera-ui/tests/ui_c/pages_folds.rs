@@ -167,3 +167,51 @@ fn a_closed_fold_realizes_its_header_and_not_its_body_until_it_opens() {
     state.toggle_fold(&root.id, &fold);
     assert!(body(&made(&state)) > 1);
 }
+
+#[test]
+fn about_names_the_program_license_in_the_version_and_fold() {
+    use tessera_i18n::ids;
+    use tessera_ui::preferences::ProgramLicense;
+
+    let english = Localizer::with_locale("en");
+    for (notice, name, summary) in [
+        (None, "GPL-3.0-or-later", ids::UI_ABOUT_LICENSE_SUMMARY),
+        (
+            Some(ProgramLicense {
+                name: "Example",
+                summary: ids::UI_ABOUT_FOLD_LOG_NOTE,
+            }),
+            "Example",
+            ids::UI_ABOUT_FOLD_LOG_NOTE,
+        ),
+    ] {
+        let mut model = PreferencesModel::new(&english);
+        if let Some(notice) = notice {
+            model.program_license = notice;
+        }
+        let state = AboutState::new(model.clone(), Localizer::with_locale("en").into());
+        let tree = Tree::new(about_page(&state, &model)).unwrap();
+        let version = tree.node_of_anchor("about.version").unwrap();
+        let fold = tree.node_of_anchor("about.license").unwrap();
+        assert!(
+            version
+                .text
+                .as_ref()
+                .unwrap()
+                .resolve(&english)
+                .contains(name)
+        );
+        assert!(
+            fold.summary
+                .as_ref()
+                .unwrap()
+                .resolve(&english)
+                .contains(name)
+        );
+        let note = tree.get(&fold.id.child("body").child("text")).unwrap();
+        assert_eq!(
+            note.text.as_ref().unwrap().resolve(&english),
+            english.text(summary)
+        );
+    }
+}

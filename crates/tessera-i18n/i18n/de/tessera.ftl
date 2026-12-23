@@ -1850,6 +1850,7 @@ error-session-corrupt = die Sitzungsdatei { $path } ist nicht lesbar und wurde d
 error-session-version = die Sitzungsdatei { $path } wurde von einer neueren Tessera-Version gespeichert
 error-session-too-large = die Sitzungsdatei { $path } ist zu groß zum Lesen
 error-session-busy = eine andere Sitzung wird gerade wiederhergestellt; warten Sie, bis sie fertig ist
+error-session-selection = Wählen Sie mindestens ein Fenster aus.
 error-session-name = ein Sitzungsname besteht aus Kleinbuchstaben, Ziffern und Bindestrichen, höchstens 64 Zeichen
 error-session-write = die Sitzungsdatei { $path } konnte nicht gespeichert werden; die vorherige Datei bleibt erhalten
 error-session-partial = die Sitzung { $name } wurde nur teilweise wiederhergestellt
@@ -1887,6 +1888,26 @@ hud-windows-empty = Es gibt keine Fenster zum Zurücksetzen. Die Anordnung ist d
 hud-windows-unavailable = Tessera kann die Fenster gerade nicht lesen und hat sie nicht zurückgesetzt. Die Anordnung ist deaktiviert. Versuchen Sie es gleich noch einmal.
 ui-arrange-again = Erneut anordnen
 hud-arrange-tray = Wählen Sie im Infobereich „{ $entry }“.
+
+ui-working-progress = { $name } — { $placed } von { $total } am Platz
+ui-working-moving = { $app } wird verschoben
+ui-working-opening = { $app } wird geöffnet
+ui-working-checking = Fehlende Fenster werden geprüft
+ui-working-cancel = Abbrechen
+ui-working-done = Alles ist am Platz.
+ui-working-stopped = Abgebrochen. Verschobene Fenster bleiben am Platz.
+ui-working-monitor = Monitor getrennt. Hauptmonitor wird verwendet.
+ui-working-closed = Geschlossen und Start deaktiviert.
+ui-working-missing = Anwendung nicht installiert.
+ui-working-timeout = Kein Fenster erschien rechtzeitig.
+ui-working-workspace = Arbeitsfläche nicht verfügbar.
+ui-working-failed = Fenster konnte nicht geöffnet oder verschoben werden.
+ui-working-canceled = Vor diesem Fenster abgebrochen.
+ui-working-retry = Erneut versuchen
+ui-working-license = Zum Öffnen ist Tessera Pro erforderlich. Alle Fenster sind unverändert. Die Sitzung bleibt gespeichert.
+ui-working-close = Schließen
+
+
 
 ui-section-application-updates = Aktualisierungen
 ui-label-notify-new-version = Über neue Versionen informieren

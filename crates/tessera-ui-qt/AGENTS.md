@@ -66,7 +66,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |---|---|
 |`src/lib.rs`|Crate gate, module list, QML module initialization.|
 |`build.rs`|Builds the QML module and the cxx-qt bridge on Linux; does nothing on other targets.|
-|`icons.qrc`|Qt resource list of the icons taken from `tessera-ui/assets/icons/`.|
+|`icons.qrc`|Qt resource list of the icons taken from `tessera-ui/assets/icons/`, and of the icons of messages in `assets/icons/` for a host whose icon theme has none.|
 |`src/provider.rs`|`QtProvider`: registry entry and the `TESSERA_UI=qt` or `ui-style: qt` choice.|
 |`src/platform.rs`|`QtEnvironmentAppearance`; module list of `src/platform/`; `platform/appearance.rs` is `QtSystemAppearance`, the platform accent the runtime follows through `tessera_ui::system_appearance`.|
 |`src/profile.rs`|`QtRole`, `QtProfile`: the QML component and accessible role of each node kind.|

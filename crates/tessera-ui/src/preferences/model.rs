@@ -56,6 +56,25 @@ pub struct RuleFields {
 /// with its table in [`navigation::SECTIONS`]; this name stays for the model.
 pub type PreferenceTab = navigation::SectionId;
 
+/// The license of the running program, independent of its enabled features.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ProgramLicense {
+    /// Short name for the version line and license fold.
+    #[serde(deserialize_with = "crate::preferences::wire::interned::text")]
+    pub name: crate::preferences::wire::Static,
+    /// Catalog message for the open fold.
+    pub summary: tessera_i18n::Message,
+}
+
+impl Default for ProgramLicense {
+    fn default() -> Self {
+        Self {
+            name: crate::preferences::license_name(),
+            summary: tessera_i18n::ids::UI_ABOUT_LICENSE_SUMMARY,
+        }
+    }
+}
+
 /// Everything the preferences window renders.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PreferencesModel {
@@ -81,6 +100,9 @@ pub struct PreferencesModel {
     pub mouse: MousePaneModel,
     pub debug: DebugPaneModel,
     pub about: AboutPaneModel,
+    /// The program license shown on the About page.
+    #[serde(default)]
+    pub program_license: ProgramLicense,
     /// Features granted when this snapshot was built.
     #[serde(default)]
     pub features: crate::extension::FeatureSet,
@@ -514,6 +536,7 @@ impl PreferencesModel {
             mouse,
             debug,
             about: AboutPaneModel::default(),
+            program_license: ProgramLicense::default(),
             features: Default::default(),
             extension: serde_json::Value::Null,
             pages: BTreeMap::new(),

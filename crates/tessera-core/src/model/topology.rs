@@ -44,7 +44,8 @@ pub struct TopologyProfile {
     /// Shared layout slots of the other workspaces, keyed by their current numbers.
     pub workspace_ratios: BTreeMap<WorkspaceId, f64>,
     pub gap: u32,
-    pub scope: TilingScope,
+    /// Storage key of the only tiled output, or all outputs when absent.
+    pub scoped_output: Option<OutputKey>,
 }
 
 impl TopologyProfile {
@@ -70,7 +71,10 @@ impl TopologyProfile {
             main_pane_ratio: Some(session.effective(None).user().options.main_pane_ratio),
             workspace_ratios,
             gap,
-            scope: session.policy.scope,
+            scoped_output: match session.policy.scope {
+                TilingScope::AllOutputs => None,
+                TilingScope::Output(id) => session.output(id).map(|output| output.key.clone()),
+            },
         }
     }
 }
@@ -82,8 +86,24 @@ pub struct TopologyProfileStore {
 }
 
 impl TopologyProfileStore {
-    /// Saves or overwrites the profile for `key`.
-    pub fn save(&mut self, key: TopologyKey, profile: TopologyProfile) {
+    /// Saves the latest capture, retaining sizes for workspaces yet to appear.
+    pub fn save(&mut self, key: TopologyKey, mut profile: TopologyProfile) {
+        if profile.layout_memory == LayoutMemory::PerWorkspace
+            && let Some(old) = self.profiles.get(&key)
+            && old.layout_memory == LayoutMemory::PerWorkspace
+        {
+            // Renumbering already discarded removed workspaces. The former active
+            // workspace may now belong among the other sizes.
+            let primary = old.workspace.zip(old.main_pane_ratio);
+            for (workspace, ratio) in primary
+                .into_iter()
+                .chain(old.workspace_ratios.iter().map(|(&id, &ratio)| (id, ratio)))
+            {
+                if Some(workspace) != profile.workspace {
+                    profile.workspace_ratios.entry(workspace).or_insert(ratio);
+                }
+            }
+        }
         self.profiles.insert(key, profile);
     }
 
@@ -165,7 +185,7 @@ impl TopologyProfileStore {
         active_profile: TopologyProfile,
     ) -> Option<TopologyProfile> {
         if !previous.0.is_empty() {
-            self.profiles.insert(previous.clone(), active_profile);
+            self.save(previous.clone(), active_profile);
         }
         self.profiles.get(current).cloned()
     }
@@ -196,145 +216,7 @@ pub fn is_builtin_name(connector: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn topology_key_normalizes_and_dedups_output_order() {
-        let a = TopologyKey::from_outputs([
-            OutputKey::new("DP-1"),
-            OutputKey::new("eDP-1"),
-            OutputKey::new("DP-1"),
-        ]);
-        let b = TopologyKey::from_outputs([OutputKey::new("eDP-1"), OutputKey::new("DP-1")]);
-        assert_eq!(a, b);
-        assert_eq!(a.as_storage_id(), "DP-1+eDP-1");
-    }
-
-    #[test]
-    fn a_set_is_found_by_the_other_names_of_its_monitors() {
-        let of = |gap| TopologyProfile {
-            workspace: None,
-            layout_memory: LayoutMemory::Global,
-            workspace_ratios: BTreeMap::new(),
-            main_pane_ratio: Some(0.5),
-            gap,
-            scope: TilingScope::AllOutputs,
-        };
-        let set =
-            |keys: &[&str]| TopologyKey::from_outputs(keys.iter().copied().map(OutputKey::new));
-        let first = ["k-dp-1", "DP-1", "k"].map(str::to_owned);
-        let second = ["k-dp-2", "DP-2", "k"].map(str::to_owned);
-        let names: [&[String]; 2] = [&first, &second];
-        let current = set(&["k-dp-1", "k-dp-2"]);
-        let adopted = |stored: &[(&[&str], u32)]| {
-            let mut store = TopologyProfileStore::default();
-            for (keys, gap) in stored {
-                store.save(set(keys), of(*gap));
-            }
-            store.adopt(&current, &names);
-            assert!(
-                stored
-                    .iter()
-                    .all(|(keys, _)| store.get(&set(keys)).is_some())
-            );
-            store.get(&current).map(|profile| profile.gap)
-        };
-
-        assert_eq!(adopted(&[(&["DP-1", "DP-2"], 3)]), Some(3));
-        // The name of both can only be the second monitor here.
-        assert_eq!(adopted(&[(&["DP-1", "k"], 4)]), Some(4));
-        assert_eq!(
-            adopted(&[(&["DP-1", "DP-2"], 3), (&["k-dp-1", "k-dp-2"], 5)]),
-            Some(5)
-        );
-        for other in [
-            &["DP-1"][..],
-            &["DP-1", "k-dp-1"],
-            &["DP-1", "DP-3"],
-            &["DP-1", "DP-2", "DP-3"],
-        ] {
-            assert_eq!(adopted(&[(other, 6)]), None, "{other:?}");
-        }
-    }
-
-    #[test]
-    fn on_outputs_changed_saves_previous_and_restores_matching_profile() {
-        let mut store = TopologyProfileStore::default();
-        let laptop = TopologyKey::from_outputs([OutputKey::new("eDP-1")]);
-        let docked = TopologyKey::from_outputs([OutputKey::new("eDP-1"), OutputKey::new("DP-1")]);
-
-        let laptop_profile = TopologyProfile {
-            layout_memory: LayoutMemory::PerWorkspace,
-            workspace: Some(WorkspaceId::new(1)),
-            workspace_ratios: BTreeMap::new(),
-            main_pane_ratio: Some(0.55),
-            gap: 8,
-            scope: TilingScope::AllOutputs,
-        };
-        let docked_profile = TopologyProfile {
-            layout_memory: LayoutMemory::Global,
-            workspace: None,
-            workspace_ratios: BTreeMap::new(),
-            main_pane_ratio: Some(0.65),
-            gap: 16,
-            scope: TilingScope::AllOutputs,
-        };
-
-        store.save(docked.clone(), docked_profile.clone());
-        let restored = store.on_outputs_changed(&laptop, &docked, laptop_profile.clone());
-        assert_eq!(restored, Some(docked_profile));
-        assert_eq!(store.get(&laptop), Some(&laptop_profile));
-    }
-
-    #[test]
-    fn a_profile_follows_the_number_of_its_workspace_and_forgets_a_removed_one() {
-        let key = TopologyKey::from_outputs([OutputKey::new("eDP-1")]);
-        let on = |workspace| TopologyProfile {
-            layout_memory: LayoutMemory::PerWorkspace,
-            workspace: Some(WorkspaceId::new(workspace)),
-            workspace_ratios: BTreeMap::new(),
-            main_pane_ratio: Some(0.7),
-            gap: 8,
-            scope: TilingScope::AllOutputs,
-        };
-        // Workspace 0 was removed: 1 and 2 are 0 and 1 now.
-        let moved =
-            [(1, 0), (2, 1)].map(|(old, new)| (WorkspaceId::new(old), WorkspaceId::new(new)));
-        for (old, new) in [(0, None), (1, Some(0)), (2, Some(1))] {
-            let mut store = TopologyProfileStore::default();
-            store.save(key.clone(), on(old));
-            assert!(store.renumber_workspaces(&BTreeMap::from(moved)));
-            let profile = store.get(&key).unwrap();
-            assert_eq!(
-                (profile.workspace, profile.main_pane_ratio),
-                (new.map(WorkspaceId::new), new.map(|_| 0.7)),
-                "workspace {old}"
-            );
-        }
-        // A size saved without its workspace still waits for one.
-        let mut store = TopologyProfileStore::default();
-        let old = TopologyProfile {
-            workspace: None,
-            ..on(0)
-        };
-        store.save(key.clone(), old.clone());
-        assert!(!store.renumber_workspaces(&BTreeMap::from(moved)));
-        assert_eq!(store.get(&key), Some(&old));
-    }
-}
+mod tests;
 
 #[cfg(test)]
-mod connector_tests {
-    use super::*;
-
-    #[test]
-    fn only_a_listed_prefix_followed_by_a_dash_is_built_in() {
-        for name in ["eDP-1", "LVDS-1", "DSI-1", "eDP-2-1"] {
-            assert!(is_builtin_name(name), "{name} is built in");
-        }
-        for name in ["", "eDP", "eDPX-1", "XeDP-1", "DP-1-eDP", "HDMI-1"] {
-            assert!(!is_builtin_name(name), "{name} is not built in");
-        }
-    }
-}
+mod connectors;

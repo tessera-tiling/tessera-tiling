@@ -98,7 +98,7 @@ impl Color {
             (Color::Inset | Color::Hover, true) => [0x3a, 0x3a, 0x3a],
             (Color::Success, false) => [0x26, 0xa2, 0x69],
             (Color::Success, true) => [0x8f, 0xf0, 0xa4],
-            (Color::Warning, false) => [0xcd, 0x93, 0x09],
+            (Color::Warning, false) => [0xac, 0x7b, 0x08],
             (Color::Warning, true) => [0xf8, 0xe4, 0x5c],
             (Color::Overlay, _) => [0x1c, 0x1c, 0x1f],
             (Color::ToastFill, _) => [0x26, 0x26, 0x2b],

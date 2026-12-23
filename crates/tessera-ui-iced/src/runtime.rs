@@ -172,6 +172,8 @@ impl HudSurface for RuntimeHud {
         self.send(HudCommand::Show(
             self.id,
             Box::new(HudView {
+                labels: press.labels(&self.localizer),
+                speak: tree.root().live.is_some(),
                 press,
                 title,
                 detail,

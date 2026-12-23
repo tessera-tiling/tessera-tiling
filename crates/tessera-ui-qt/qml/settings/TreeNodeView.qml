@@ -60,7 +60,7 @@ Item {
             case "Number": return numberPart;
             case "Entry": return entryPart;
             case "Color": return colorPart;
-            case "Diagram": return view.node.diagram ? picturePart : (Ui.symbol(view.node.symbol) !== "" ? glyphPart : null);
+            case "Diagram": return view.node.diagram ? picturePart : (view.node.iconTile ? iconTilePart : (Ui.symbol(view.node.symbol) !== "" ? glyphPart : null));
             default: return null;
             }
         }
@@ -259,6 +259,34 @@ Item {
             value: view.node.value ?? ""
             Accessible.name: label
             onPicked: hex => view.controller.edit(view.node.id, hex)
+        }
+    }
+
+    Component {
+        id: iconTilePart
+
+        Rectangle {
+            readonly property var tile: view.node.iconTile
+            readonly property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1
+            objectName: view.node.id
+            implicitWidth: tile.side
+            implicitHeight: tile.side
+            radius: tile.radius
+            color: Qt.tint(Translation.colorAccent, Qt.alpha(Translation.colorCard, tile.cardShare / 100))
+            border.width: moreContrast ? tile.edge : 0
+            border.color: Translation.colorText
+            Accessible.ignored: true
+
+            Kirigami.Icon {
+                anchors.centerIn: parent
+                width: Translation.iconSmall
+                height: width
+                source: Ui.symbol(view.node.symbol)
+                isMask: true
+                color: parent.moreContrast ? Translation.colorText
+                    : Qt.tint(Translation.colorAccent, Qt.alpha(Translation.colorText, parent.tile.textShare / 100))
+                Accessible.ignored: true
+            }
         }
     }
 

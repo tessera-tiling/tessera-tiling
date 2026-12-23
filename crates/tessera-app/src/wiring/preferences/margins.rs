@@ -98,12 +98,8 @@ pub(super) fn apply_sizes(session: &mut App) -> Result<Option<Announcement>, App
     // apply_change restores the staged policy and config on refusal.
     let before = session.state.clone();
     session.project_preferences()?;
-    let outputs = tessera_core::commands::size_change_outputs(&before, &session.state).map_err(
-        |(output, error)| {
-            session.announce_windows_do_not_fit(output);
-            AppError::command(&error)
-        },
-    )?;
+    let outputs = tessera_core::commands::size_change_outputs(&before, &session.state)
+        .map_err(|(output, error)| session.room_error(output, &error))?;
     session.save_or_keep()?;
     if before.policy != session.state.policy {
         for output in outputs {

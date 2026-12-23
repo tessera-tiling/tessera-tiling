@@ -19,11 +19,12 @@ use tessera_backend::BackendFactory;
 use tessera_backend::facets::WorkAreaSource;
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendError, BackendEvent, BackendSlug, CapabilityReport, OperationSet, OutputHandle,
-    OutputId, OutputInfo, SessionDriver, SettlePolicy, SupportProfile, TILING_REQUIRED, WindowId,
+    BackendError, BackendEvent, BackendOperation, BackendSlug, CapabilityReport, OperationSet,
+    OutputHandle, OutputId, OutputInfo, SessionDriver, SettlePolicy, SupportProfile,
+    TILING_REQUIRED, WindowId,
 };
 use tessera_backend_bridge::{
-    OperationReply, WindowStateDto, WireParent, WireParentId, WireRect, WireScale,
+    Observation, OperationReply, WindowStateDto, WireParent, WireParentId, WireRect, WireScale,
 };
 use tessera_backend_kwin::adapter::KWIN_WAYLAND_SLUG;
 use tessera_backend_kwin::contracts::KwinSettlePolicy;
@@ -49,7 +50,11 @@ use tessera_core::model::WorkspaceId;
 use tessera_core::rules::ManageabilityFacts;
 
 /// The operations the fake script announces.
-const ANNOUNCED: &[&str] = &["request_snapshot_page", "move_resize_window"];
+const ANNOUNCED: &[&str] = &[
+    "request_snapshot_page",
+    "move_resize_window",
+    "focus_window",
+];
 
 /// The window of each role; the ordinary one is the window the cases move.
 const ROLES: [(Role, u64); 7] = [
@@ -126,6 +131,7 @@ impl ScriptState {
 
     /// Answers the polls of `epoch` until a later `Hello` replaces it.
     fn serve(&self, epoch: u64) {
+        let mut focused = 7;
         loop {
             // An idle long poll can outlive the call timeout between two cases: ask again.
             let reply = poll(&self.script, epoch);
@@ -138,10 +144,38 @@ impl ScriptState {
                     listed.outputs = self.outputs.lock().unwrap().clone();
                     listed.active_workspace = 1;
                     listed.workspaces_count = 2;
-                    // The script focuses the first window it lists: a focus on a window it never
-                    // lists is not an application window's and reads as no focus.
-                    listed.focused_window = listed.windows.first().map(|window| window.id);
+                    listed.focused_window = listed
+                        .windows
+                        .iter()
+                        .any(|window| window.id == focused)
+                        .then_some(focused);
                     KWinResponse::SnapshotPage(listed)
+                }
+                Some(KWinReply::Command(KWinCommand::FocusWindow {
+                    operation_id,
+                    window_id,
+                    ..
+                })) => {
+                    let mut windows = self.windows.lock().unwrap();
+                    let reply = match windows.iter_mut().find(|window| window.id == window_id) {
+                        Some(window) => {
+                            window.state.iconic = Some(false);
+                            let unchanged = focused == window_id;
+                            focused = window_id;
+                            OperationReply::AppliedState {
+                                operation_id,
+                                observed: Observation::Focus {
+                                    window_id: Some(focused),
+                                },
+                                unchanged,
+                            }
+                        }
+                        None => OperationReply::Denied {
+                            operation_id,
+                            reason: "window-not-found".to_owned(),
+                        },
+                    };
+                    KWinResponse::OperationOutcome(reply)
                 }
                 Some(KWinReply::Command(KWinCommand::MoveResizeWindow {
                     operation_id,
@@ -414,7 +448,10 @@ impl ConformanceHarness for KwinHarness {
                 native: state.native(),
             },
             // What the fake script serves: the snapshot, the events and the frame placement.
-            declared: CapabilityReport::from_operations(OperationSet::from_slice(&TILING_REQUIRED)),
+            declared: CapabilityReport::from_operations(
+                OperationSet::from_slice(&TILING_REQUIRED)
+                    .with(BackendOperation::WindowFocusRequest),
+            ),
             population: Population {
                 outputs: outputs.iter().map(|output| output.output).collect(),
                 workspaces: vec![WorkspaceId::new(0), WorkspaceId::new(1)],

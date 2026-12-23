@@ -11,7 +11,7 @@ use crate::preferences::widgets::window_level;
 use crate::preferences::widgets::{decorative, pin_all, weighted_font};
 use crate::thumbnail;
 use objc2::rc::Retained;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceCustomization, NSAppearanceNameVibrantDark,
     NSBackingStoreType, NSBox, NSBoxType, NSColor, NSImage, NSImageResizingMode, NSImageView,
@@ -59,24 +59,6 @@ impl tessera_ui::Timers for RunLoopTimers {
     }
 }
 
-objc2::define_class!(
-    // SAFETY: main-thread-only view with no custom destruction.
-    #[unsafe(super(NSView))]
-    #[thread_kind = MainThreadOnly]
-    #[name="TesseraNoticeTarget"]
-    #[ivars=RefCell<Option<Box<dyn Fn()>>>]
-    struct NoticeTarget;
-    impl NoticeTarget {
-        // SAFETY: signatures match NSView and NSResponder.
-        #[unsafe(method(acceptsFirstMouse:))]
-        fn first_mouse(&self,_event:Option<&objc2_app_kit::NSEvent>)->bool{true}
-        #[unsafe(method(mouseDown:))]
-        fn press(&self,_event:&objc2_app_kit::NSEvent){
-            if let Some(press)=self.ivars().borrow().as_ref(){press();}
-        }
-    }
-);
-
 /// `spec` as the card draws it: from the dark table in both schemes.
 fn dark_color(spec: tessera_ui::toolkit::names::ColorSpec) -> Retained<NSColor> {
     let color = spec.resolve(true);
@@ -92,7 +74,6 @@ fn dark_color(spec: tessera_ui::toolkit::names::ColorSpec) -> Retained<NSColor> 
 pub struct NativeHud {
     mtm: MainThreadMarker,
     panel: Retained<NSPanel>,
-    target: Retained<NoticeTarget>,
     /// The panel's content view: the material and the card's content side by side.
     root: Retained<NSView>,
     /// The node of the HUD: its thumbnail and lines are placed in it.
@@ -126,6 +107,8 @@ impl NativeHud {
             NSBackingStoreType::Buffered,
             false,
         );
+        // SAFETY: the driver owns the retained panel until destroy.
+        unsafe { panel.setReleasedWhenClosed(false) };
         // The core declares where the HUD stacks; the library only maps that value.
         panel.setLevel(window_level(Surface::Hud));
         panel.setIgnoresMouseEvents(true);
@@ -167,17 +150,10 @@ impl NativeHud {
         pin_all(&card, &root);
         pin_all(&background, &root);
         pin_all(&content, &root);
-        let target = NoticeTarget::alloc(mtm).set_ivars(RefCell::default());
-        // SAFETY: initialized through the designated initializer of NSView.
-        let target: Retained<NoticeTarget> =
-            unsafe { objc2::msg_send![super(target),initWithFrame:rect] };
-        pin_all(&target, &root);
-        target.setHidden(true);
         panel.setContentView(Some(&root));
         let hud = Self {
             mtm,
             panel,
-            target,
             root,
             content,
             background,
@@ -347,7 +323,9 @@ fn show_with_driver(driver: &HudDriver<NativeHud>, tree: &Tree) {
     } else {
         driver.hide();
     }
-    driver.with_layer(|native| crate::announce::announce(&native.panel, &summary));
+    if tree.root().live.is_some() {
+        driver.with_layer(|native| crate::announce::announce(&native.panel, &summary));
+    }
 }
 
 /// The peer of the HUD node: the panel around the stack the node's children go in. It is
@@ -424,6 +402,7 @@ impl HudSurface for HudWindow {
 /// hides the panel: the run-loop timers of a fade still hold the driver and would order the
 /// panel front again.
 pub struct Realized {
+    press: Rc<RefCell<tessera_ui::toolkit::event::EventSink>>,
     realizer: RefCell<Realizer<AppKitFactory>>,
     driver: HudDriver<NativeHud>,
     localizer: Rc<Localizer>,
@@ -444,9 +423,17 @@ impl Realized {
     pub fn new(timeout: Duration, localizer: &Localizer, drawn: DrawnValues) -> Option<Self> {
         let mtm = MainThreadMarker::new()?;
         let localizer = Rc::new(Localizer::with_locale(localizer.locale()));
-        // The HUD has no control: no peer reports an event, so nothing reaches the sink.
-        let factory = AppKitFactory::new(mtm, Arc::new(UnsupportedOpener), Rc::new(|_| {}))
-            .with_localizer(Rc::clone(&localizer));
+        let press: Rc<RefCell<tessera_ui::toolkit::event::EventSink>> =
+            Rc::new(RefCell::new(Rc::new(|_| {})));
+        let current = Rc::clone(&press);
+        let factory = AppKitFactory::new(
+            mtm,
+            Arc::new(UnsupportedOpener),
+            Rc::new(move |event| {
+                current.borrow()(event);
+            }),
+        )
+        .with_localizer(Rc::clone(&localizer));
         let mut realizer = Realizer::new(factory);
         let empty = Hud::tree(&HudNotice::from(String::new()));
         realize(&mut realizer, &empty, &drawn, &localizer, mtm);
@@ -455,6 +442,7 @@ impl Realized {
             .expect("the tree of a notice holds the HUD node");
         driver.set_hold_duration(timeout);
         Some(Self {
+            press,
             realizer: RefCell::new(realizer),
             driver,
             localizer,
@@ -479,12 +467,18 @@ impl Realized {
     pub fn present(&self, tree: &Tree, press: tessera_ui::hud::HudPress) {
         self.driver.with_layer(|native| {
             native.panel.setIgnoresMouseEvents(!press.enabled());
-            native.target.setHidden(!press.enabled());
-            native
-                .target
-                .ivars()
-                .replace(Some(self.driver.on_press(press)));
+            native.panel.setCollectionBehavior(
+                NSWindowCollectionBehavior::CanJoinAllSpaces
+                    | NSWindowCollectionBehavior::Stationary
+                    | NSWindowCollectionBehavior::FullScreenAuxiliary
+                    | if press.enabled() {
+                        NSWindowCollectionBehavior::ParticipatesInCycle
+                    } else {
+                        NSWindowCollectionBehavior::IgnoresCycle
+                    },
+            );
         });
+        self.press.replace(self.driver.controls(press));
         realize(
             &mut self.realizer.borrow_mut(),
             tree,

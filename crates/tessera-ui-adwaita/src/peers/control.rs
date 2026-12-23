@@ -32,6 +32,8 @@ pub(super) struct Link {
     /// Children kept inline with the row control (`LayoutSpec::keeps_with_previous`), attached
     /// as suffixes when a libadwaita action row takes the place of the `ListRow`.
     pub(super) suffixes: RefCell<Vec<glib::WeakRef<gtk4::Widget>>>,
+    /// The line whose text holder was hidden when the control took over the row.
+    pub(super) line: glib::WeakRef<gtk4::Widget>,
     /// The plain `ListRow` note and its widget, hidden while an `Adw*Row` carries the subtitle.
     pub(super) note: RefCell<Option<(NodeId, glib::WeakRef<gtk4::Widget>)>>,
     /// The notes whose text the row carries as its subtitle: the row speaks them itself.
@@ -50,6 +52,7 @@ impl Link {
             subtitle: RefCell::default(),
             prefixes: RefCell::default(),
             suffixes: RefCell::default(),
+            line: glib::WeakRef::new(),
             note: RefCell::default(),
             subtitle_notes: RefCell::default(),
             description: RefCell::default(),
@@ -95,9 +98,16 @@ impl Link {
             if let Some((_, note)) = self.plain_note() {
                 note.set_visible(!carries_subtitle);
                 if !carries_subtitle {
-                    // The note, its column and the texts holder: `hide_row_chrome` hid them.
-                    for holder in std::iter::successors(note.parent(), |w| w.parent()).take(2) {
-                        holder.set_visible(true);
+                    // A wrap limit can add a box. Stop at the row line so a hidden
+                    // card or page stays hidden.
+                    if let Some(line) = self.line.upgrade()
+                        && note.is_ancestor(&line)
+                    {
+                        for holder in std::iter::successors(note.parent(), |w| w.parent())
+                            .take_while(|holder| holder != &line)
+                        {
+                            holder.set_visible(true);
+                        }
                     }
                     // The holder shows the plain row's title above the note: a row drawn in
                     // that plain row draws no title of its own and keeps it as its name.

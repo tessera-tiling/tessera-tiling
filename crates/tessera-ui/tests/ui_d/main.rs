@@ -49,3 +49,4 @@ mod traits_contract;
 mod tray_menu_localization;
 mod ui_provider_registry;
 mod ux_prefs_polish;
+mod working_set;

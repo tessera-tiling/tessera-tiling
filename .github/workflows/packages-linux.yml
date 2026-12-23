@@ -103,6 +103,11 @@ jobs:
           components: ""
           cache: "false"
 
+      # Only the RPM recipe runs the unit tests (%check).
+      - name: Install cargo-nextest (pinned in mise.toml)
+        if: matrix.distro == 'fedora'
+        uses: ./.github/actions/install-nextest # zizmor: ignore[self-repository]
+
       - name: Build native packages
         run: TESSERA_PACKAGE_FORMAT="$PACKAGE_FORMAT" .github/workflows/packages/linux/package.sh target/dist
 

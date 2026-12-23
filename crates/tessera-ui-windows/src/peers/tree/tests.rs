@@ -567,3 +567,37 @@ fn checked_levels_and_cards_remain_exclusive_choices() {
         TreeNode::new(root.child("filter"), NodeKind::Chip).with_state(NodeState::Checked(true));
     assert_eq!(exclusive_choice(&ordinary, false), None);
 }
+
+#[test]
+fn icon_tile_realizes_a_square_border_around_a_font_icon() {
+    use windows_reactor::test::{
+        Mutation, ObjectType, PropertyId, PropertyValue, RecordingAdapter, RelationId, Runtime,
+    };
+    let mut adapter = RecordingAdapter::new();
+    adapter.record_batches(true);
+    let mut runtime = Runtime::new(adapter);
+    runtime.update(monitors::icon_tile(Some(Symbol::Edit)));
+    let graph = runtime.graph();
+    let tile = graph.root().expect("tile");
+    assert_eq!(graph.kind(tile), Some(ObjectType::Border));
+    let icon = graph.child(tile, RelationId::Content).expect("icon");
+    assert_eq!(graph.kind(icon), Some(ObjectType::FontIcon));
+    let properties = runtime
+        .adapter()
+        .batches()
+        .iter()
+        .flatten()
+        .find_map(|change| match change {
+            Mutation::SetProperties { object, set, .. } if *object == tile => Some(set),
+            _ => None,
+        })
+        .expect("tile properties");
+    for dimension in [PropertyId::Width, PropertyId::Height] {
+        assert!(
+            properties
+                .iter()
+                .any(|p| p.id == dimension && p.value == PropertyValue::F64(32.0))
+        );
+    }
+    assert!(properties.iter().any(|p| p.id == PropertyId::Background));
+}

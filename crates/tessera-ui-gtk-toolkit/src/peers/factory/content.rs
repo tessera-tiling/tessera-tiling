@@ -45,6 +45,19 @@ impl GtkFactory {
                 .css_classes(["row-diagram"])
                 .build();
             let root = gtk4::Overlay::new();
+            let tiled = node.look == Look::IconTile;
+            if tiled {
+                let side = px(node.drawn.icon_tile().side);
+                root.add_css_class("tessera-icon-tile");
+                root.set_size_request(side, side);
+                root.set_halign(gtk4::Align::Center);
+                root.set_valign(gtk4::Align::Center);
+                root.set_accessible_role(gtk4::AccessibleRole::Presentation);
+                area.set_accessible_role(gtk4::AccessibleRole::Presentation);
+                glyph.set_accessible_role(gtk4::AccessibleRole::Presentation);
+                glyph.set_halign(gtk4::Align::Center);
+                glyph.set_valign(gtk4::Align::Center);
+            }
             root.set_child(Some(&area));
             root.add_overlay(&glyph);
             let mut built = Built::new(&area, TextSink::Name(area.clone().upcast()));
@@ -54,7 +67,14 @@ impl GtkFactory {
                 GtkDiagram {
                     core,
                     area,
-                    size: |_| (16, 16),
+                    size: if tiled {
+                        |drawn| {
+                            let side = px(drawn.icon_tile().side);
+                            (side, side)
+                        }
+                    } else {
+                        |_| (16, 16)
+                    },
                     picture: None,
                 },
                 node,

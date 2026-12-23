@@ -421,6 +421,15 @@ impl AxClient for SystemAxClient {
         Ok(read_bool(&app, AxAttribute::Custom("AXFrontmost")))
     }
 
+    fn is_minimized(&self, id: WindowId) -> Result<bool, AxError> {
+        let (element, _, _) = self.element(id)?;
+        // The inventory defaults an unreadable flag to false. That cannot confirm a restore.
+        copy(&element, AxAttribute::Minimized)?
+            .downcast_ref::<CFBoolean>()
+            .map(CFBoolean::as_bool)
+            .ok_or(AxError::NoValue)
+    }
+
     fn set_minimized(&self, id: WindowId, minimized: bool) -> Result<(), AxError> {
         self.write(
             id,

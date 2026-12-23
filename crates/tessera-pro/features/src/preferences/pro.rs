@@ -366,12 +366,14 @@ fn features(page: &NodeId, access: &FeatureAccess) -> TreeNode {
                 [],
             )
             .with_described_by([detail_id]);
+            node.layout.gap = Some(Spacing::IconTileGap);
             // The glyph leads the row (`.row.pro-feature`), before its copy.
             node.children.insert(
                 0,
                 TreeNode::new(row.child("glyph"), NodeKind::Diagram)
                     .with_decorative(true)
                     .with_symbol(symbol)
+                    .with_look(Look::IconTile)
                     .with_layout(LayoutSpec {
                         size: SizeRule::Metric(Measure::AppTileSize),
                         ..LayoutSpec::of(NodeKind::Diagram)
@@ -545,11 +547,17 @@ pub(super) fn page_with_feedback(
 ) -> TreeNode {
     let access = super::access(model);
     let id = page_id(content);
+    let note = if licensed(&access) {
+        draft
+            .confirm_remove
+            .then_some(pro_ids::UI_PRO_REMOVE_EFFECT)
+    } else {
+        Some(pro_ids::UI_PRO_DATA_RETAINED)
+    };
     let page = group(id.clone(), Spacing::Section)
         .with_children([panel(&id, &access), features(&id, &access)])
-        .with_children((!licensed(&access) || draft.confirm_remove).then(|| {
-            TreeNode::new(id.child("retained"), NodeKind::Note)
-                .with_text(TextRef::new(pro_ids::UI_PRO_DATA_RETAINED))
+        .with_children(note.map(|text| {
+            TreeNode::new(id.child("retained"), NodeKind::Note).with_text(TextRef::new(text))
         }))
         .with_children([license(&id, &access, draft), actions(&id, &access, draft)])
         .with_children(open_failure.map(|reason| {

@@ -8,13 +8,16 @@ impl PreferencesWindow {
         context: &mut ViewContext<Self>,
     ) -> View {
         let localizer = self.app.localizer();
-        let Some((body, footer)) = super::super::welcome_parts(model) else {
+        use tessera_ui::preferences::welcome;
+        let Some((body, footer, inset)) = welcome::tree(model).and_then(welcome::split) else {
             return StackPanel::new().into();
         };
-        let room = (self.width <= 460, self.width);
+        let padding = inset.map_or(0, |name| Win32Translation.spacing(name));
+        let width = self.width.saturating_sub(2 * padding);
+        let room = (width <= 460, width);
         let content = render_with_focus(&body, &localizer, context, room, None, None);
         let target = self.page_item.clone();
-        let action = tessera_ui::preferences::welcome::initial_focus(&footer);
+        let action = welcome::initial_focus(&footer);
         let primary = Some((action.clone(), &self.page_item));
         let buttons = render_with_focus(&footer, &localizer, context, room, None, primary);
         context.use_effect("welcome-focus", 0_u64, move || {
@@ -34,6 +37,7 @@ impl PreferencesWindow {
                 KeyedView::new("actions", Border::new().grid_row(1).content(buttons)),
             ]);
         Border::new()
+            .padding(Thickness::uniform(f64::from(padding)))
             .content(grid)
             .on_preview_key_down(RoutedCallback::new(move |info: KeyEventInfo| {
                 info.key.0 == 27 && sender.send(Message::Remote(RemoteEvent::Closed))

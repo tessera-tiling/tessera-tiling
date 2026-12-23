@@ -26,9 +26,14 @@ impl std::fmt::Debug for FakeWaker {
 #[derive(Clone, Debug, Default)]
 pub struct FakeWin32Client {
     pub hidden: std::sync::Arc<std::sync::Mutex<Vec<Hwnd>>>,
+    /// Open windows that neither `enum_windows` nor `window_desktops` lists at the moment, as one
+    /// that shows again between the two calls.
+    pub unlisted: std::sync::Arc<std::sync::Mutex<Vec<Hwnd>>>,
     pub desktop_read_failed: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub windows: std::sync::Arc<std::sync::Mutex<HashMap<Hwnd, Win32WindowRecord>>>,
     pub monitors: std::sync::Arc<std::sync::Mutex<Vec<MonitorInfoRecord>>>,
+    /// User32 remembers the previous placement separately from the current show state.
+    restore_maximized: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<Hwnd>>>,
     pub foreground: std::sync::Arc<std::sync::Mutex<Option<Hwnd>>>,
     pub hotkeys: std::sync::Arc<std::sync::Mutex<HashMap<i32, (u32, u32)>>>,
     /// Windows `is_hung` reports as not responding.
@@ -145,8 +150,17 @@ impl FakeWin32Client {
         {
             return Ok(());
         }
+        let mut saved = self.restore_maximized.lock().unwrap();
+        if minimized {
+            if win.is_maximized {
+                saved.insert(hwnd);
+            }
+            win.is_maximized = false;
+        } else {
+            let was_maximized = saved.remove(&hwnd);
+            win.is_maximized = maximized || (win.is_minimized && was_maximized);
+        }
         win.is_minimized = minimized;
-        win.is_maximized = maximized;
         Ok(())
     }
 }
@@ -232,6 +246,9 @@ impl Win32Client for FakeWin32Client {
     }
 
     fn get_window_rect(&self, hwnd: Hwnd) -> Result<RawRect, Win32CallError> {
+        if self.unlisted.lock().unwrap().contains(&hwnd) {
+            return Ok(RawRect::default());
+        }
         let windows = self.windows.lock().unwrap();
         let win = windows.get(&hwnd).ok_or(Win32CallError::WindowGone(hwnd))?;
         Ok(win.window_rect)

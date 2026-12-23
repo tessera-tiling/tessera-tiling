@@ -19,8 +19,10 @@ use tessera_ui::panel::Panel;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{OpenWindows, PreferencesModel};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::{ActionBus, HudHost, PreferencesHost};
-use tessera_ui_platform_windows::{ErrorLog, Win32HudSurface, contrast_theme};
+use tessera_ui::{ActionBus, ColorScheme, EnvironmentAppearance as _, HudHost, PreferencesHost};
+use tessera_ui_platform_windows::{
+    ErrorLog, Win32HudSurface, WindowsEnvironmentAppearance, contrast_theme,
+};
 use tessera_ui_windows::{Win32RuntimeAdapter, WinUiRuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
@@ -132,6 +134,16 @@ fn colors_in(area: RECT) -> HashMap<u32, usize> {
     colors
 }
 
+/// The mode that Windows asks of a program now.
+fn scheme() -> ColorScheme {
+    WindowsEnvironmentAppearance::default().color_scheme()
+}
+
+/// The grounds of a page are greys, so one channel tells a dark one.
+fn is_dark(color: u32) -> bool {
+    color & 0xff < 0x80
+}
+
 fn ground(colors: &HashMap<u32, usize>) -> Option<u32> {
     colors
         .iter()
@@ -164,6 +176,8 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
         title_colors(window, &title).filter(|colors| colors.len() > 2)
     })
     .expect("the page shows its title");
+
+    let scheme_before = scheme();
 
     let _off = ContrastOff;
     set_contrast(true);
@@ -239,12 +253,19 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
     let mut seen = None;
     let back = wait_until(APPEAR, || {
         let colors = title_colors(window, &title)?;
-        let done = ground(&colors) == ground(&before);
+        let ground_now = ground(&colors)?;
+        // Windows loads its saved theme again, and that one can have the other mode than the start.
+        let done = if scheme() == scheme_before {
+            Some(ground_now) == ground(&before)
+        } else {
+            ground_now != theme.window && is_dark(ground_now) == scheme().is_dark()
+        };
         seen = Some(colors);
         done.then_some(())
     });
     assert!(
         back.is_some(),
-        "the title has the colours of before: {before:x?}, now {seen:x?}"
+        "the title has the colours of {:?}, before {scheme_before:?} {before:x?}, now {seen:x?}",
+        scheme()
     );
 }

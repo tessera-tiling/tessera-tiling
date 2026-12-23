@@ -16,9 +16,11 @@ fn put(cell: &Cell<Option<PanelEvent>>, event: PanelEvent) {
 }
 fn css(c: &tessera_ui::panel::Cell) -> String {
     // An inner shadow: a border needs room and would move the text.
-    let line = c.line.map_or_else(String::new, |(width, color)| {
-        format!(" box-shadow: inset 0 0 0 {width}px {};", hex(color))
-    });
+    // The flat Edit button must also clear the theme's default drop shadow.
+    let line = c.line.map_or_else(
+        || " box-shadow: none;".to_owned(),
+        |(width, color)| format!(" box-shadow: inset 0 0 0 {width}px {};", hex(color)),
+    );
     format!(
         "* {{ color: {}; background: {}; border-radius: {}px; font-size: {}px; border:0; padding:0; min-width:0; min-height:0;{line} }}",
         hex(c.ink),
@@ -108,6 +110,9 @@ impl PanelSurface for Guide {
                     }
                 });
                 button.upcast()
+            } else if c.text.is_empty() {
+                // Even an empty label reserves a line, taller than some preview tiles.
+                gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast()
             } else {
                 let label = gtk::Label::new(Some(&c.text));
                 label.set_xalign(if c.fill.is_some() { 0.5 } else { 0. });
@@ -145,12 +150,16 @@ impl PanelSurface for Guide {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::preferences::set_provider_high_contrast;
+    use crate::preferences::{display_available, set_provider_high_contrast};
 
     /// The scroll position and the place of the screen reader live in the widgets.
     #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
     fn a_held_key_paints_the_widgets_that_stand() {
-        gtk::init().expect("GTK display required");
+        if !display_available("a_held_key_paints_the_widgets_that_stand") {
+            return;
+        }
+        gtk::init().expect("GTK display is available");
         let app = gtk::Application::new(None::<&str>, gtk::gio::ApplicationFlags::NON_UNIQUE);
         app.register(gtk::gio::Cancellable::NONE).unwrap();
         let l = tessera_i18n::Localizer::with_locale("en");

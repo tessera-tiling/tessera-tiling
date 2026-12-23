@@ -277,6 +277,32 @@ impl Painter<'_, '_> {
                     .collect();
                 let row = self.room.get();
                 let star = paint::star_room(row, self.gap(node) as u32, &asked);
+                if paint::shared_heading_row(node, self.compact) {
+                    // Measure both headings at their actual column width. The taller one
+                    // sets the start of the second row, even after a locale change.
+                    self.room.set(star);
+                    let mut cells = Vec::new();
+                    for (column, group) in kids.iter().enumerate() {
+                        for (line, part) in group.children.iter().enumerate() {
+                            cells.push(KeyedView::new(
+                                part.id.to_string(),
+                                Border::new()
+                                    .grid_column(column as i32)
+                                    .grid_row(line as i32)
+                                    .vertical_alignment(VerticalAlignment::Top)
+                                    .content(self.member(part, &group.children)),
+                            ));
+                        }
+                    }
+                    self.room.set(row);
+                    return Grid::new()
+                        .columns(columns)
+                        .rows([GridLength::Auto, GridLength::Auto])
+                        .column_spacing(self.gap(node))
+                        .row_spacing(self.gap(kids[0]))
+                        .keyed_children(cells)
+                        .into();
+                }
                 let cells: Vec<KeyedView> = kids
                     .iter()
                     .zip(&asked)

@@ -25,6 +25,10 @@ const WITHOUT_A_ROW: &[ControlId] = &[
     ControlId::RuleSmallWindows,
 ];
 
+/// Every named row on the public desk should accept input in some state.
+/// Each exception must name the setting and explain why it stays disabled.
+const ALWAYS_DISABLED: &[(ControlId, &str)] = &[];
+
 #[rstest::rstest]
 #[case::macos(Platform::MacOs)]
 #[case::linux(Platform::Linux)]
@@ -33,6 +37,14 @@ fn every_control_has_the_effect_it_shows(#[case] platform: Platform) {
     let found = walk(Desk::public(DESK, platform));
 
     assert_eq!(found.faults, BTreeSet::new());
+
+    let unexercised: BTreeSet<_> = found
+        .settings
+        .difference(&found.exercised)
+        .copied()
+        .collect();
+    let expected = ALWAYS_DISABLED.iter().map(|(id, _)| id.id()).collect();
+    assert_eq!(unexercised, expected);
 
     for control in [ControlId::NotifyNewVersion, ControlId::CheckNewVersion] {
         assert!(found.settings.contains(control.id()), "{control:?}");
@@ -55,6 +67,10 @@ fn undo_every_control_in_a_temporary_home() {
     ));
     assert!(
         checked.contains(ControlId::NotifyNewVersion.id()),
+        "{checked:?}"
+    );
+    assert!(
+        checked.contains(ControlId::MouseResizesWindows.id()),
         "{checked:?}"
     );
     assert!(checked.contains(ControlId::TilingGap.id()), "{checked:?}");

@@ -208,7 +208,12 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
         || !near(read()[0], a),
     );
     let relayouts = relayouts_while_held(&log_path, mark);
-    assert_eq!(relayouts, 0, "relayouts while the window was held");
+    assert_eq!(
+        relayouts,
+        0,
+        "relayouts while the window was held; log {}",
+        std::fs::read_to_string(&log_path).unwrap()
+    );
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         let frames = read();
@@ -232,7 +237,12 @@ fn drag_returns_to_cell_and_drop_over_window_swaps_cells() {
         !near(read()[0], cells[0])
     });
     let relayouts = relayouts_while_held(&log_path, mark);
-    assert_eq!(relayouts, 0, "relayouts while the window was held");
+    assert_eq!(
+        relayouts,
+        0,
+        "relayouts while the window was held; log {}",
+        std::fs::read_to_string(&log_path).unwrap()
+    );
     let until = Instant::now() + Duration::from_secs(5);
     loop {
         let frames = read();

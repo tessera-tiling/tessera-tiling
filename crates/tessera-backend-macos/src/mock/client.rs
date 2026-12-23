@@ -264,6 +264,10 @@ impl AxClient for MockAxClient {
         guard
             .write_history
             .push(AxWriteAction::SetFocused { window: id });
+        // Activation alone cannot give a window in the Dock keyboard focus.
+        if guard.windows[&id].minimized {
+            return Ok(());
+        }
         let (lags, refused) = (guard.activation_lags, guard.activation_refused);
         let pid = guard.windows[&id].pid;
         if !refused {

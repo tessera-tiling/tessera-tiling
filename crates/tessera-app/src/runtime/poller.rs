@@ -34,7 +34,9 @@ use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::navigation::preferences_page_action;
 use tessera_ui::preferences::remote::PreferencesService;
 mod tick;
+mod working_set;
 use tick::TickState;
+use working_set::WorkingSetSurface;
 
 /// The outcome of one poll, as the failure streak counts it.
 ///
@@ -336,6 +338,7 @@ pub(crate) fn install(context: PollContext) {
         .extensions()
         .mcp_listener(mcp_waker.clone());
     let mut state = TickState {
+        working_set: WorkingSetSurface::new(mcp_waker.clone().ok()),
         panel: Default::default(),
         session,
         app_notifier,

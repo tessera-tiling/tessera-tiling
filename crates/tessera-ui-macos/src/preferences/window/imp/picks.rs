@@ -105,7 +105,7 @@ pub(in crate::preferences::window) fn release_closed_prefs() {
         tessera_core::timing::WINDOW_RELEASE_DELAY,
         Box::new(|| {
             let closed = PREFS.with_borrow_mut(|slot| {
-                if slot.as_ref().is_some_and(|open| !open.window.is_visible()) {
+                if slot.as_ref().is_some_and(|open| !open.window.is_open()) {
                     slot.take()
                 } else {
                     None

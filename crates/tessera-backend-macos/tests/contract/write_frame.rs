@@ -663,3 +663,56 @@ fn a_fixed_size_window_refuses_a_different_size_without_writing() {
     );
     assert_eq!(client.write_count(), 0);
 }
+
+#[test]
+fn focus_cannot_report_success_when_restore_is_unsupported() {
+    use tessera_backend::facets::WindowFocusRequest;
+
+    let client = Arc::new(MockAxClient::new());
+    client.set_trusted(true);
+    let mut target = ax_window(405);
+    target.minimized = true;
+    target.settable_attributes.insert(AxAttribute::Main);
+    let id = target.window_id;
+    client.add_window(target);
+    let session = MacOsAxSession::new(client.clone());
+
+    assert!(matches!(
+        session.focus(id),
+        Ok(OperationResult::Unsupported { .. })
+    ));
+    assert_eq!(client.write_count(), 0);
+}
+
+#[test]
+fn minimized_target_with_stale_focus_is_restored_before_activation() {
+    use tessera_backend::facets::WindowFocusRequest;
+
+    let client = Arc::new(MockAxClient::new());
+    client.set_trusted(true);
+    let mut target = ax_window(406);
+    target.minimized = true;
+    target.focused = true;
+    target.focused_in_app = true;
+    target
+        .settable_attributes
+        .extend([AxAttribute::Main, AxAttribute::Minimized]);
+    let window = target.window_id;
+    client.add_window(target);
+    let session = MacOsAxSession::new(client.clone());
+
+    assert!(matches!(
+        session.focus(window),
+        Ok(OperationResult::Applied { .. })
+    ));
+    assert_eq!(
+        client.write_history(),
+        [
+            AxWriteAction::SetMinimized {
+                window,
+                minimized: false
+            },
+            AxWriteAction::SetFocused { window },
+        ]
+    );
+}

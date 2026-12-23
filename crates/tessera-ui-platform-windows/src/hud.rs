@@ -95,7 +95,11 @@ impl HudSurface for Win32HudSurface {
             use crate::shell;
             let Some(card) = plan_show(
                 &parts,
-                name,
+                (
+                    name,
+                    press.labels(&self.layer.localizer),
+                    tree.root().live.is_some(),
+                ),
                 &self.layer.localizer,
                 &self
                     .layer

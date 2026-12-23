@@ -370,13 +370,17 @@ impl App {
 
     /// Builds the window when none is on screen and brings it to the front.
     fn present(&self) {
-        let visible = self
-            .with_prefs(|prefs| prefs.window.is_visible())
+        let open = self
+            .with_prefs(|prefs| prefs.window.is_open())
             .unwrap_or(false);
-        if !visible {
+        if !open {
             self.build_window(None);
         }
         self.with_prefs(|prefs| {
+            // A window in the Dock comes back with the page it holds.
+            if prefs.window.is_miniaturized() {
+                prefs.window.native().deminiaturize(None);
+            }
             if self.presentation.get().activates() {
                 prefs.window.show_in_front();
             } else {

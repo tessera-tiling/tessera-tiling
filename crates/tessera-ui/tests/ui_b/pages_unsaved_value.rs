@@ -611,10 +611,13 @@ fn a_retried_side_does_not_undo_a_side_the_session_changed_meanwhile() {
     assert!(!window.offers_the_retry());
 }
 
-#[test]
-fn a_side_the_session_changed_meanwhile_is_not_asked_again() {
+#[rstest]
+#[case::draft(false)]
+#[case::held(true)]
+fn a_side_the_session_changed_meanwhile_is_not_asked_again(#[case] held: bool) {
     let mut window = on_the_sides();
     window.answer = not_saved();
+    window.keep_on_failure = held;
     give_side(&mut window, ControlId::PaddingTop, 10);
     window.answer = Ok(());
     window.held.borrow_mut().general.screen_padding.top = 4;

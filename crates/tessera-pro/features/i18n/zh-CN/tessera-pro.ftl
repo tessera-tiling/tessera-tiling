@@ -58,6 +58,7 @@ cli-license-mismatch = 警告：此命令读取 { $path }，发现 Tessera Pro {
        *[free] 未激活
     }，与正在运行的 Tessera 不一致。两者可能使用了不同的状态文件夹。
 # Pro page.
+ui-pro-about-license-summary = 本程序受《Tessera 最终用户许可协议》约束。其核心是自由软件，遵循 GNU 通用公共许可证第 3 版或更高版本。第三方组件保留各自的许可证。本软件按“原样”提供，不提供任何形式的担保。
 ui-pro-heading = Tessera Pro
 ui-pro-description = 个人许可证。一次付费，无需订阅。
 ui-pro-features-heading = Pro 解锁的功能
@@ -74,6 +75,7 @@ ui-pro-status-licensed = 授权给 { $name }
 ui-pro-status-licensed-generic = 已授权
 ui-pro-key-activate = 激活
 ui-pro-remove-confirm = 从此计算机移除许可证
+ui-pro-remove-effect = Pro 页面将消失，其功能将停止。不会删除任何数据。
 ui-pro-buy = 购买 Pro
 ui-pro-recover = 找回密钥
 cli-profile-list-empty = 配置中未定义任何配置方案。
@@ -384,6 +386,22 @@ ui-mcp-refused-count = { $count }项被拒绝
 ui-mcp-no-subject = 代理不能访问“{ $subject }”。
 ui-mcp-see-subject = 代理可以查看“{ $subject }”。
 ui-mcp-change-subject = 代理可以更改“{ $subject }”。
+
+ui-working-open = 打开
+ui-working-set = 设置快捷键
+ui-working-change = 更改
+ui-working-remove = 移除
+ui-working-choose = 保存当前打开的窗口…
+ui-working-windows = 打开的窗口
+ui-working-none = 没有可保存的窗口
+ui-working-pick = 选择窗口
+ui-working-one = 保存 1 个窗口
+ui-working-save = 保存 { $count } 个窗口
+ui-working-replace = 保存会替换窗口并保留快捷键。
+ui-working-space = 会话使用当前工作区。
+ui-working-refused = 系统拒绝了此快捷键。
+
+
 
 ui-pe-new = 新建配置…
 ui-pe-edit = 编辑配置

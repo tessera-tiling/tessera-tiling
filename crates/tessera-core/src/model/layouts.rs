@@ -27,10 +27,29 @@ impl Session {
     }
 
     /// Gives every entry back to the user, when a profile ends or before its layouts are read
-    /// again.
-    pub fn end_profile_layouts(&mut self) {
-        for entry in self.layouts.values_mut() {
-            *entry = entry.user().clone();
+    /// again. Returns the entries that the user chose over the profile, for
+    /// [`Self::keep_over_profile`].
+    pub fn end_profile_layouts(&mut self) -> Vec<LayoutSlot> {
+        let chosen = self.chosen_over_profile();
+        self.layouts.values_mut().for_each(SlotLayout::end_profile);
+        chosen
+    }
+
+    /// The entries that the user chose over the layout of the active profile.
+    pub fn chosen_over_profile(&self) -> Vec<LayoutSlot> {
+        let entries = self.layouts.iter();
+        entries
+            .filter(|(_, entry)| entry.is_over_profile())
+            .map(|(slot, _)| *slot)
+            .collect()
+    }
+
+    /// Keeps the layout of the active profile away from `chosen` until the profile switches.
+    pub fn keep_over_profile(&mut self, chosen: &[LayoutSlot]) {
+        for slot in chosen {
+            if let Some(entry) = self.layouts.get_mut(slot) {
+                entry.keep_over_profile();
+            }
         }
     }
 
@@ -270,9 +289,12 @@ impl Session {
         }
     }
 
-    /// The output the session considers focused: the active window's output
-    /// first, then `focus_choice` when there is no active window.
+    /// A screen selected without activating any of its minimized windows
+    /// takes precedence over the still-observed active window.
     pub fn focused_output(&self) -> Option<OutputId> {
+        if let Some(output) = self.selected_minimized_output() {
+            return Some(output);
+        }
         if let Some(output) = self
             .active_window
             .and_then(|id| self.window(id))

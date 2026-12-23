@@ -1815,6 +1815,7 @@ error-session-corrupt = セッションファイル { $path } を読み取れな
 error-session-version = セッションファイル { $path } は新しいバージョンの Tessera で保存されています
 error-session-too-large = セッションファイル { $path } は大きすぎて読み取れません
 error-session-busy = 別のセッションを復元中です。終わるまでお待ちください
+error-session-selection = ウィンドウを少なくとも1つ選択してください。
 error-session-name = セッション名には小文字、数字、ハイフンを 64 文字まで使えます
 error-session-write = セッションファイル { $path } を保存できませんでした。以前のファイルは残しています
 error-session-partial = セッション { $name } は一部だけ復元されました
@@ -1852,6 +1853,26 @@ hud-windows-empty = 戻すウィンドウがありません。 ウィンドウ�
 hud-windows-unavailable = Tessera はウィンドウを読み取れず、元の位置に戻せませんでした。 ウィンドウの整理はオフです。 しばらくしてから再試行してください。
 ui-arrange-again = もう一度整列
 hud-arrange-tray = トレイで「{ $entry }」を選択してください。
+
+ui-working-progress = { $name } — { $total } 個中 { $placed } 個を配置
+ui-working-moving = { $app } を移動中
+ui-working-opening = { $app } を起動中
+ui-working-checking = 不足分を確認中
+ui-working-cancel = キャンセル
+ui-working-done = すべて配置しました。
+ui-working-stopped = キャンセルしました。移動したウィンドウはそのままです。
+ui-working-monitor = モニター未接続のためメインを使用。
+ui-working-closed = 閉じており起動は無効です。
+ui-working-missing = アプリが未インストールです。
+ui-working-timeout = 時間内に表示されませんでした。
+ui-working-workspace = ワークスペースが使えません。
+ui-working-failed = 開くか移動できませんでした。
+ui-working-canceled = この前にキャンセルされました。
+ui-working-retry = 再試行
+ui-working-license = 開くには Tessera Pro が必要です。ウィンドウは変更されず、セッションは保存されています。
+ui-working-close = 閉じる
+
+
 
 ui-section-application-updates = 更新
 ui-label-notify-new-version = 新しいバージョンを通知する

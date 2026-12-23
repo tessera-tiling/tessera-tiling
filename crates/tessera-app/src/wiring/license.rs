@@ -137,6 +137,7 @@ impl App {
         self.project_custom_layout_access();
         if before != Default::default() && after == Default::default() {
             self.push_feedback(self.localizer.text(ids::UI_PRO_ENDED));
+            self.window_sessions.card = false;
         }
         type Transition = fn(&mut App, bool, bool);
         const TRANSITIONS: &[(Feature, Transition)] = &[

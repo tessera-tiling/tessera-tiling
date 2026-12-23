@@ -3,6 +3,31 @@
 
 use super::*;
 
+pub(super) fn icon_tile(symbol: Option<Symbol>) -> View {
+    let values = DrawnValues::for_design(Design::Windows).icon_tile();
+    let dark = is_dark();
+    let side = f64::from(values.side);
+    let foreground = ink(values.ink, dark);
+    let mut tile = Border::new()
+        .width(side)
+        .height(side)
+        .corner_radius(f64::from(values.radius))
+        .background(fill(values.fill, dark));
+    if crate::platform::theme::contrast().is_some() {
+        tile = tile
+            .border_brush(foreground)
+            .border_thickness(Thickness::uniform(f64::from(values.edge)));
+    }
+    tile.content(
+        FontIcon::new()
+            .glyph(glyph(symbol).unwrap_or_default())
+            .foreground(foreground)
+            .horizontal_alignment(HorizontalAlignment::Center)
+            .vertical_alignment(VerticalAlignment::Center),
+    )
+    .into()
+}
+
 impl Painter<'_, '_> {
     /// The map of monitors: one node per monitor at its drawn size, in centred lines that wrap
     /// at the page column (`.mon-topology`). No tab row.

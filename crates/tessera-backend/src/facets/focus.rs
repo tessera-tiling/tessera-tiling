@@ -108,6 +108,7 @@ pub trait WindowFocusRead {
 /// Requests changing the focused window and optional pointer warping.
 pub trait WindowFocusRequest {
     /// Requests that the window manager give input focus to `window`.
+    /// If the window is minimized, the request restores it and gives it input focus.
     ///
     /// A window that already owns input focus is answered with [`FocusOutcome::NoOp`], on every
     /// backend; [`FocusOutcome::Executed`] means focus moved.
