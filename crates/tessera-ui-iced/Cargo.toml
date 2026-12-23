@@ -22,7 +22,6 @@ tessera-ui-tables = { workspace = true }
 iced = { workspace = true, features = [
   "wgpu",
   "tiny-skia",
-  "svg",
   "canvas",
   "tokio",
   "advanced",

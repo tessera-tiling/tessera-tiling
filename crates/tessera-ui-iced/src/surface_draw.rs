@@ -23,16 +23,12 @@ use tessera_ui::toolkit::names::Color;
 use crate::input::IcedInput;
 use crate::picture::{Picture, PictureProgram};
 
+mod icon;
+pub(crate) use icon::TabIcon;
 mod plan;
 pub(crate) use plan::{glyph, plan};
 mod row_drag;
 pub(crate) use row_drag::{Drag, Report, RowDrag, drop_line};
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum TabIcon {
-    Glyph(&'static str),
-    Svg(&'static [u8]),
-}
 
 /// What one node draws as.
 #[derive(Clone, Debug, PartialEq)]
@@ -421,18 +417,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             row(icon
                 .map(|icon| match icon {
                     TabIcon::Glyph(text) => words(text).size(BODY).into(),
-                    TabIcon::Svg(bytes) => {
-                        iced::widget::svg(iced::widget::svg::Handle::from_memory(bytes))
-                            .width(BODY)
-                            .height(BODY)
-                            .style(move |theme, _| iced::widget::svg::Style {
-                                color: Some(
-                                    tab_style(theme, button::Status::Active, *open, dark)
-                                        .text_color,
-                                ),
-                            })
-                            .into()
-                    }
+                    TabIcon::Svg(svg) => icon::drawn(svg, *open, dark),
                 })
                 .into_iter()
                 .chain([words(label.as_str())

@@ -76,7 +76,7 @@ pub const FAKE_ICON: &str = "fake-extension-symbolic";
 pub const FAKE_ICONS: IconBundle = IconBundle {
     icons: &[ContributedIcon {
         name: FAKE_ICON,
-        svg: b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><path d=\"M0 0H16V16Z\"/></svg>",
+        svg: b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><path d=\"M 0 0 L 24 0 A 24 24 0 0 1 0 24 Z\"/></svg>",
         sf_symbol: None,
         glyph: "\u{E8F1}",
     }],

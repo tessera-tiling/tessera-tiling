@@ -130,7 +130,6 @@ pub(crate) fn sidebar_cell(
     };
     let icon = NSImageView::new(mtm);
     icon.setImage(crate::peers::system_symbol(symbol).as_deref());
-    icon.setImageScaling(objc2_app_kit::NSImageScaling::ScaleProportionallyUpOrDown);
     icon.setTranslatesAutoresizingMaskIntoConstraints(false);
     // A decoration: the page name beside it says the same.
     decorative(&icon);
