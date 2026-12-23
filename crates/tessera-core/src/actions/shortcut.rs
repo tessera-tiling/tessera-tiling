@@ -129,9 +129,6 @@ impl ShortcutAction {
     /// selection family from the layout selection table, and the numbered
     /// families from the canonical parser, so no id is spelled here.
     pub fn from_key(key: &str) -> Option<Self> {
-        if let Some(slot) = key.strip_prefix("open-session-") {
-            return slot.parse().ok().map(Self::OpenSession);
-        }
         if let Some(definition) = action_definition(key) {
             return Some(definition.action);
         }

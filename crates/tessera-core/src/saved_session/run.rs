@@ -182,7 +182,6 @@ impl RestoreRun {
             .min()
     }
 
-    /// The report, once every entry has its outcome.
     /// Number in place, total, and the next entry (true while moving).
     pub fn progress(&self) -> (usize, usize, Option<(usize, bool)>) {
         let placed = self
@@ -204,6 +203,7 @@ impl RestoreRun {
         (placed, self.entries.len(), next)
     }
 
+    /// The report, once every entry has its outcome.
     pub fn report(&self) -> Option<RestoreReport> {
         self.progress
             .iter()
