@@ -201,7 +201,7 @@ crate::support::qt_tests! {
     fn a_custom_layout_that_fails_is_said_over_the_cycle() {
         let window = OpenWindow::builder()
             .edit(|model| {
-                model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+                model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS].into_iter().collect();
                 model.layouts.custom_layouts = vec![CustomLayoutRow {
                     id: "broken".to_owned(),
                     name: "broken.js".to_owned(),

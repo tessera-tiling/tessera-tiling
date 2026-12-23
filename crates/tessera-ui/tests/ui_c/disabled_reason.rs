@@ -619,28 +619,30 @@ fn the_small_windows_row_keeps_its_help_and_adds_the_reason_of_its_limit() {
     assert_eq!(heard(&on, on.get(&limit).expect("the limit")), "");
 }
 
-/// A page that shows a problem once for many rows adds no line to them: only the reader hears
-/// the reason with each one.
 #[test]
-fn a_locked_custom_layout_says_why_to_the_reader_and_gets_no_line() {
-    let rows = |gate: tessera_ui::extension::FeatureGate| {
-        let tree = layouts_tree(|model| {
-            model.custom_layouts = gate;
+fn a_saved_custom_layout_is_absent_without_the_grant() {
+    let rows = |features| {
+        layouts_tree(|model| {
+            model.features = features;
             model.layouts.custom_layouts = vec![tessera_ui::preferences::CustomLayoutRow {
                 id: "mine".to_owned(),
                 name: "Mine".to_owned(),
                 status: tessera_ui::preferences::CustomLayoutStatus::Loads,
             }];
-        });
-        let row = ending(&tree, "/script:mine").clone();
-        let heard = heard(&tree, &row);
-        (row.children.len(), heard)
+        })
     };
-    let (open, silent) = rows(tessera_ui::extension::FeatureGate::Available);
-    let (locked, reason) = rows(tessera_ui::extension::FeatureGate::Locked);
-    assert_eq!(open, locked);
-    assert_eq!(silent, "");
-    assert_eq!(reason, english().text("ui-feature-gate-requires-pro"));
+    let hidden = rows(Default::default());
+    assert!(
+        !hidden
+            .nodes()
+            .any(|node| node.id.to_string().ends_with("/script:mine"))
+    );
+    let open = rows(
+        [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect(),
+    );
+    assert_eq!(heard(&open, ending(&open, "/script:mine")), "");
 }
 
 #[rstest::rstest]
