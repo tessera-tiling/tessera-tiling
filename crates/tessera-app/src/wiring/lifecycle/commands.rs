@@ -9,7 +9,7 @@ use tessera_ui::preferences::window_code;
 impl App {
     /// Applies one core command, keeping its effects for the reconciler.
     pub(crate) fn apply(&mut self, command: Command) -> Result<(), AppError> {
-        self.apply_classified(command)
+        self.apply_classified(command, true)
             .map_err(EffectFailure::into_app_error)
     }
 
@@ -51,7 +51,10 @@ impl App {
         let queued = self.effects.clone();
         let result = commands
             .into_iter()
-            .try_for_each(|command| self.apply(command).map_err(|_| RejectCode::BackendFailed))
+            .try_for_each(|command| {
+                self.apply_classified(command, false)
+                    .map_err(|_| RejectCode::BackendFailed)
+            })
             .and_then(|()| match custom {
                 Some(key) => self
                     .choose_custom_layout(key)
@@ -61,11 +64,31 @@ impl App {
         if result.is_err() {
             self.state = before;
             self.effects = queued;
+        } else if before.policy.scope != self.state.policy.scope {
+            self.remember_scope();
         }
         result
     }
 
-    fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {
+    // A batch publishes its final scope only after every command succeeds.
+    fn remember_scope(&mut self) {
+        if let Some(key) = &self.current_topology_key
+            && !key.0.is_empty()
+        {
+            let profile = tessera_core::model::TopologyProfile::capture(
+                &self.state,
+                self.store.profile_base().window_margin_size,
+            );
+            self.topology_profiles.save(key.clone(), profile);
+            self.persist_topology_profiles();
+        }
+    }
+
+    fn apply_classified(
+        &mut self,
+        command: Command,
+        remember_scope: bool,
+    ) -> Result<(), EffectFailure> {
         if self.stopped() {
             if matches!(command, Command::Relaunch) {
                 self.process_requests.insert(ProcessRequest::Relaunch);
@@ -177,16 +200,8 @@ impl App {
         let changed = effects.changed;
         if changed.policy {
             let policy = self.state.policy.clone();
-            if before.scope != policy.scope
-                && let Some(key) = &self.current_topology_key
-                && !key.0.is_empty()
-            {
-                let profile = tessera_core::model::TopologyProfile::capture(
-                    &self.state,
-                    self.store.profile_base().window_margin_size,
-                );
-                self.topology_profiles.save(key.clone(), profile);
-                self.persist_topology_profiles();
+            if remember_scope && before.scope != policy.scope {
+                self.remember_scope();
             }
             if before.arrangement != policy.arrangement {
                 self.restore_monitors_after(before.arrangement)
@@ -324,7 +339,7 @@ impl App {
         let command = self.action_command(id).map_err(EffectFailure::Fatal)?;
         let switched = command.clone();
         let queued = self.effects.len();
-        if let Err(error) = self.apply_classified(command) {
+        if let Err(error) = self.apply_classified(command, true) {
             if let EffectFailure::Transient(reason) = &error
                 && [
                     tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW,
