@@ -206,3 +206,87 @@ fn a_failed_scheduled_save_of_a_layout_is_reported_once_until_a_save_succeeds() 
     block(&config);
     assert_eq!(choose(&mut session, LayoutId::Tall), not_saved);
 }
+
+/// Makes `change` while no save can work, lets the save fail, and puts the file back as it was.
+fn change_while_no_save_works(
+    config: &Path,
+    session: &mut App,
+    clock: &FakeClock,
+    change: Command,
+) {
+    let text = fs::read_to_string(config).unwrap();
+    block(config);
+    session.handle(Input::Command(change)).result.unwrap();
+    clock.advance(REMEMBERED_LAYOUT_SAVE_DELAY);
+    session.handle(Input::Tick).result.unwrap();
+    assert!(session.store.last_write_failure.is_some());
+    fs::remove_dir(config).unwrap();
+    fs::write(config, text).unwrap();
+}
+
+/// One change of a scheduled save and one that is saved at once.
+#[rstest::rstest]
+#[case::layout(Command::SelectLayout(LayoutId::Wide))]
+#[case::tiling(Command::DisableTiling)]
+fn a_reload_drops_no_change_whose_save_failed(#[case] change: Command) {
+    let (_dir, config, mut session) = session(PER_WORKSPACE);
+    let clock = FakeClock::new();
+    session.set_clock(Box::new(clock.clone()));
+    change_while_no_save_works(&config, &mut session, &clock, change.clone());
+
+    session.handle(Input::Reload).result.unwrap();
+
+    let (saved, _) = load_config(&config).unwrap();
+    if change == Command::DisableTiling {
+        assert!(!saved.tiling_enabled && !session.store.config.tiling_enabled);
+    } else {
+        assert_eq!(saved.workspace_layouts().get(&0), Some(&LayoutId::Wide));
+        let model = crate::wiring::preferences_model(&session);
+        assert_eq!(model.selected_layout, LayoutId::Wide);
+    }
+}
+
+#[test]
+fn a_change_whose_save_failed_is_saved_later_without_another_change() {
+    let (_dir, config, mut session) = session(PER_WORKSPACE);
+    let clock = FakeClock::new();
+    session.set_clock(Box::new(clock.clone()));
+    change_while_no_save_works(&config, &mut session, &clock, Command::DisableTiling);
+
+    clock.advance(std::time::Duration::from_secs(60));
+    session.handle(Input::Tick).result.unwrap();
+
+    assert!(!load_config(&config).unwrap().0.tiling_enabled);
+    assert_eq!(session.store.save_due(), None);
+}
+
+/// The profile changes while no save works, so the change is only in the session.
+#[test]
+fn a_profile_switch_drops_no_change_whose_save_failed() {
+    let (_dir, config, mut session) = session(
+        "window-margin-size: 5\nlayouts:\n  - tall\nprofiles:\n  - name: work\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      window-margin-size: 15\n",
+    );
+    let clock = FakeClock::new();
+    session.set_clock(Box::new(clock.clone()));
+    let text = fs::read_to_string(&config).unwrap();
+    block(&config);
+    session
+        .handle(Input::Command(Command::DisableTiling))
+        .result
+        .unwrap();
+    let work = tessera_core::profiles::ProfileName::parse("work").unwrap();
+    session.apply_profile_change(Some(work)).unwrap();
+    assert!(!session.store.config.tiling_enabled);
+    assert_eq!(session.store.config.window_margin_size, 15);
+
+    fs::remove_dir(&config).unwrap();
+    fs::write(&config, text).unwrap();
+    clock.advance(std::time::Duration::from_secs(60));
+    session.handle(Input::Tick).result.unwrap();
+    let (saved, _) = load_config(&config).unwrap();
+    assert!(!saved.tiling_enabled);
+    assert_eq!(
+        saved.window_margin_size, 5,
+        "the value of the profile stays out"
+    );
+}

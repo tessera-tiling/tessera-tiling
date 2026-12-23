@@ -409,6 +409,7 @@ impl App {
     /// applied: the rest of its effects, the retile among them, still run.
     pub(in crate::wiring) fn report_failed_save(&mut self, saved: Result<(), AppError>) {
         if let Err(error) = saved {
+            self.store.retry_save(self.clock.now());
             self.report_write_failure(&error);
         }
     }

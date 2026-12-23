@@ -22,6 +22,9 @@ use tessera_settings::{ProfileOverlay, RemovedFloatingRule};
 
 use crate::{AppError, message_ids};
 
+/// How long a change whose save failed waits for the next try, when nothing else writes it before.
+const SAVE_RETRY_DELAY: Duration = Duration::from_secs(60);
+
 /// The configuration file and the configuration in effect.
 ///
 /// It holds the file's
@@ -40,7 +43,8 @@ pub(super) struct ConfigStore {
     /// finds other text merges its changes over the edit.
     file_text: Option<String>,
     /// When the remembered layouts changed since the last write, the instant
-    /// their save is due (at most one write per [`SAVE_DELAY`]).
+    /// their save is due (at most one write per [`SAVE_DELAY`]). While it is set, the
+    /// session holds a change that the file lacks, also after a save that failed.
     save_due: Option<Instant>,
     /// The command-line overrides. They govern the run and are applied again
     /// on reload, but never written.
@@ -110,6 +114,7 @@ impl ConfigStore {
         self.file_text = file_text;
         self.malformed_reported = false;
         self.floating_undo = None;
+        self.save_due = None;
         Ok(diagnostics)
     }
 
@@ -140,11 +145,22 @@ impl ConfigStore {
     }
 
     /// Makes `profile` the active one and rebuilds the configuration in
-    /// effect from the file. Unsaved changes are lost, so the caller writes a
-    /// scheduled save first.
+    /// effect from the file, or from the session while a change waits for its save.
     pub(super) fn set_profile(&mut self, profile: Option<ProfileName>) {
+        let base = match self.save_due {
+            Some(_) => self.without_active_profile(),
+            None => self.file_config.clone(),
+        };
         self.profile = profile;
-        self.config = self.layered(&self.file_config);
+        self.config = self.layered(&base);
+    }
+
+    /// The configuration in effect without the values of the active profile.
+    fn without_active_profile(&self) -> AppConfig {
+        match self.overlay() {
+            Some(overlay) => self.config.without_profile(&overlay, &self.file_config),
+            None => self.config.clone(),
+        }
     }
 
     /// The settings the user saved: the file's, without the active profile and the overrides.
@@ -174,12 +190,17 @@ impl ConfigStore {
 
     /// Writes the Shared keys another machine changed into the file. The active profile and
     /// the overrides stay on top of them. A file that is no longer the one this session read
-    /// is left as it is, with [`ConfigError::ChangedDuringSave`]. Unsaved changes are lost, so
-    /// the caller writes a scheduled save first.
+    /// is left as it is, with [`ConfigError::ChangedDuringSave`]. So is one that a scheduled save
+    /// did not reach yet: the caller writes that save first, and tries again when it failed.
     pub(super) fn import_shared(
         &mut self,
         changes: &BTreeMap<String, Option<RawValue>>,
     ) -> Result<(), ConfigError> {
+        if self.save_due.is_some() {
+            return Err(ConfigError::ChangedDuringSave {
+                path: self.path.clone(),
+            });
+        }
         let document = apply_shared(&self.path, &self.file_config, changes)?;
         let lost = self.is_lost_now();
         let request = SaveRequest::new(self.file_text.as_deref(), &self.flush_directory);
@@ -275,10 +296,7 @@ impl ConfigStore {
         // An error shows again in the save, which reports it.
         let _ = self.present_text();
         // The profile's values stay out of the file like the overrides do.
-        let config = match self.overlay() {
-            Some(overlay) => self.config.without_profile(&overlay, &self.file_config),
-            None => self.config.clone(),
-        };
+        let config = self.without_active_profile();
         let lost = self.is_lost_now();
         let saved = SessionSave {
             path: &self.path,
@@ -388,8 +406,14 @@ impl ConfigStore {
     /// Schedules a save after `tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY`
     /// from `now`, unless one is already scheduled: later changes join it.
     pub(super) fn schedule_save(&mut self, now: Instant) {
-        self.save_due
-            .get_or_insert(now + tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);
+        let due = now + tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY;
+        // A new change does not wait for the retry of an older one.
+        self.save_due = Some(self.save_due.map_or(due, |open| open.min(due)));
+    }
+
+    /// Keeps a change whose save failed scheduled: only the session has it.
+    pub(super) fn retry_save(&mut self, now: Instant) {
+        self.save_due.get_or_insert(now + SAVE_RETRY_DELAY);
     }
 
     /// The session reports a failed save without rolling back the visible layout.
