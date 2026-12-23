@@ -12,6 +12,15 @@ use super::*;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 
 impl App {
+    /// The connected output with the storage key `name`. The store has put the entries of its
+    /// other names under this key.
+    pub(super) fn output_of_key(&self, name: &str) -> Option<OutputId> {
+        self.translator
+            .output_keys()
+            .iter()
+            .find_map(|(output, key)| (key.key == name).then_some(*output))
+    }
+
     /// Gives the names of the connected monitors to everything that stores something under them.
     pub(super) fn follow_monitor_names(&mut self) {
         let keys = self.translator.output_keys().values();

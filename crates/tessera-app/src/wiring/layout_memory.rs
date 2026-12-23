@@ -567,15 +567,6 @@ impl App {
         }
         Ok(())
     }
-
-    /// The connected output with the storage key `name`. The store has put the entries of its
-    /// other names under this key.
-    pub(super) fn output_of_key(&self, name: &str) -> Option<OutputId> {
-        self.translator
-            .output_keys()
-            .iter()
-            .find_map(|(output, key)| (key.key == name).then_some(*output))
-    }
 }
 
 /// The configuration form of a layout, its options and the custom layout over it.
