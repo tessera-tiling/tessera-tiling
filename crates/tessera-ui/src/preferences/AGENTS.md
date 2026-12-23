@@ -44,7 +44,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - Only `pages/` and the window orchestration (`window_controller`, `window_session`, `window_chrome`) may import `crate::preferences::pages`; every other module reads page-neutral layers (`crate::view_model::pages`, `shortcuts/`) (`module_organization_rules` layer check `layer:tessera-ui:preferences->preferences::pages`).
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --all-features`; examples of targeted targets: `--test preferences_navigation`, `--test preferences_sections`, `--test preferences_tab_logic`, `--test action_catalog`, `--test control_plan`.
+`cargo nextest run --locked -p tessera-ui --all-features`; examples of targeted targets: `-E '(binary(=ui_c) and test(/^preferences_navigation::/))'`, `-E '(binary(=ui_a) and test(/^preferences_sections::/))'`, `-E '(binary(=ui_b) and test(/^preferences_tab_logic::/))'`, `-E '(binary(=ui_c) and test(/^action_catalog::/))'`, `-E '(binary(=ui_c) and test(/^control_plan::/))'`.
 
 ## Dependencies
 

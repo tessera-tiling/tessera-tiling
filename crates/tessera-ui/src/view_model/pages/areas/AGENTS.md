@@ -29,7 +29,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - The page tree built from this state is in `../pages/areas.rs` and `../pages/areas_state.rs`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --lib view_model::pages::areas`; `cargo nextest run --locked -p tessera-ui --test pages_areas --test pages_areas_state --test preferences_areas`.
+`cargo nextest run --locked -p tessera-ui --lib view_model::pages::areas`; `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_b) and test(/^pages_areas::/)) or (binary(=ui_c) and test(/^pages_areas_state::/)) or (binary(=ui_b) and test(/^preferences_areas::/))'`.
 
 ## Dependencies
 

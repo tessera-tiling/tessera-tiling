@@ -24,7 +24,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - The page tree is in `../pages/rules.rs` and its state in `../pages/rules/state.rs`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test rules_state --test rules_edit --test rules_undo --test rule_verdict --test rule_tester`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^rules_state::/)) or (binary(=ui_d) and test(/^rules_edit::/)) or (binary(=ui_b) and test(/^rules_undo::/)) or (binary(=ui_c) and test(/^rule_verdict::/)) or (binary(=ui_d) and test(/^rule_tester::/))'`.
 
 ## Dependencies
 

@@ -20,7 +20,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - The page and dialog trees are in `../rules.rs` and `../rule_editor.rs`; rule types are in `crate::view_model::pages::rules`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test pages_rules_state --test pages_rules --test rules_state --test rules_undo`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_b) and test(/^pages_rules_state::/)) or (binary(=ui_d) and test(/^pages_rules::/)) or (binary(=ui_d) and test(/^rules_state::/)) or (binary(=ui_b) and test(/^rules_undo::/))'`.
 
 ## Dependencies
 
