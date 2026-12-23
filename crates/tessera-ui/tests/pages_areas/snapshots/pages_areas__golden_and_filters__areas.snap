@@ -37,6 +37,11 @@ preferences/window/content/page:session Group Group Info
       preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
         preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
         preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+  preferences/window/content/page:session/monitor-return Group Group Info ui-section-return-monitors
+    preferences/window/content/page:session/monitor-return/card Card Group Info 
+      preferences/window/content/page:session/monitor-return/card/row:session.return-monitor ListRow ListItem Info ui-label-return-monitor look=FormRow
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/description Note Label Info ui-return-monitor-workspace
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/control Switch Switch Info ui-label-return-monitor
 # two monitors
 preferences/window/content/page:session Group Group Info 
   preferences/window/content/page:session/page-head Group Group Info 
@@ -78,6 +83,11 @@ preferences/window/content/page:session Group Group Info
       preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
         preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
         preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+  preferences/window/content/page:session/monitor-return Group Group Info ui-section-return-monitors
+    preferences/window/content/page:session/monitor-return/card Card Group Info 
+      preferences/window/content/page:session/monitor-return/card/row:session.return-monitor ListRow ListItem Info ui-label-return-monitor look=FormRow
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/description Note Label Info ui-return-monitor-workspace
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/control Switch Switch Info ui-label-return-monitor
 # filter empty
 preferences/window/content/page:session Group Group Info 
   preferences/window/content/page:session/page-head Group Group Info 
@@ -116,6 +126,11 @@ preferences/window/content/page:session Group Group Info
       preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
         preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
         preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+  preferences/window/content/page:session/monitor-return Group Group Info ui-section-return-monitors
+    preferences/window/content/page:session/monitor-return/card Card Group Info 
+      preferences/window/content/page:session/monitor-return/card/row:session.return-monitor ListRow ListItem Info ui-label-return-monitor look=FormRow
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/description Note Label Info ui-return-monitor-workspace
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/control Switch Switch Info ui-label-return-monitor
 # one window selected
 preferences/window/content/page:session Group Group Info 
   preferences/window/content/page:session/page-head Group Group Info 
@@ -178,6 +193,11 @@ preferences/window/content/page:session Group Group Info
       preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
         preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
         preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+  preferences/window/content/page:session/monitor-return Group Group Info ui-section-return-monitors
+    preferences/window/content/page:session/monitor-return/card Card Group Info 
+      preferences/window/content/page:session/monitor-return/card/row:session.return-monitor ListRow ListItem Info ui-label-return-monitor look=FormRow
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/description Note Label Info ui-return-monitor-workspace
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/control Switch Switch Info ui-label-return-monitor
 # two selected, one outside the list
 preferences/window/content/page:session Group Group Info 
   preferences/window/content/page:session/page-head Group Group Info 
@@ -240,6 +260,11 @@ preferences/window/content/page:session Group Group Info
       preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
         preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
         preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+  preferences/window/content/page:session/monitor-return Group Group Info ui-section-return-monitors
+    preferences/window/content/page:session/monitor-return/card Card Group Info 
+      preferences/window/content/page:session/monitor-return/card/row:session.return-monitor ListRow ListItem Info ui-label-return-monitor look=FormRow
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/description Note Label Info ui-return-monitor-workspace
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/control Switch Switch Info ui-label-return-monitor
 # moved with undo
 preferences/window/content/page:session Group Group Info 
   preferences/window/content/page:session/page-head Group Group Info 
@@ -289,3 +314,8 @@ preferences/window/content/page:session Group Group Info
       preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth ListRow ListItem Info ui-label-workspace-auto-back-and-forth look=FormRow
         preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/description Note Label Info ui-workspace-auto-back-and-forth-description
         preferences/window/content/page:session/on-move/card/row:workspaces.auto-back-and-forth/control Switch Switch Info ui-label-workspace-auto-back-and-forth
+  preferences/window/content/page:session/monitor-return Group Group Info ui-section-return-monitors
+    preferences/window/content/page:session/monitor-return/card Card Group Info 
+      preferences/window/content/page:session/monitor-return/card/row:session.return-monitor ListRow ListItem Info ui-label-return-monitor look=FormRow
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/description Note Label Info ui-return-monitor-workspace
+        preferences/window/content/page:session/monitor-return/card/row:session.return-monitor/control Switch Switch Info ui-label-return-monitor
