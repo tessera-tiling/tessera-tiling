@@ -128,6 +128,16 @@ fn build(model: &PreferencesModel) -> Option<TreeNode> {
     )
 }
 
+/// The page in two parts, for a window that scrolls the content and keeps the answers in place:
+/// the content, the answers, and the margin that belongs around both.
+pub fn split(mut page: TreeNode) -> Option<(TreeNode, TreeNode, Option<Spacing>)> {
+    let mut answers = page.children.pop()?;
+    let margin = page.layout.pad.take();
+    page.kind = Kind::Group;
+    answers.kind = Kind::Group;
+    Some((page, answers, margin))
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Action {
     Change(crate::preferences::PreferencesChange),
