@@ -119,7 +119,6 @@ impl SearchIndex {
                 && (areas || !AREAS_ONLY.contains(&entry.key.as_str()))
                 && (to_monitors || entry.key != MONITORS_ONLY)
                 && (board_shown || id != BOARD_ANCHOR)
-                && (custom || !CUSTOM_ONLY.contains(&id))
                 // `areas::on_move` draws `WorkspaceAutoBackAndForth` only inside the "When moving"
                 // group, which is omitted when `FollowThrown` is not offered.
                 && (general.control_offered(crate::preferences::edit::ControlId::FollowThrown.id())
