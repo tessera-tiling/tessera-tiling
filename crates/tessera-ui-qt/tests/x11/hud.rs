@@ -18,7 +18,7 @@ fn line(title: &str) -> String {
 crate::support::qt_tests! {
     fn the_session_picks_the_plain_window_on_x11() {
         assert_eq!(shim::platform_name().as_deref(), Some("xcb"));
-        let root = load_window(&DrawnValues::DEFAULT).expect("the HUD window loads");
+        let root = support::track(load_window(&DrawnValues::DEFAULT)).expect("the HUD window loads");
         assert!(
             !root.has_layer_shell(),
             "an X11 session must not get the layer-shell overlay"
@@ -26,7 +26,7 @@ crate::support::qt_tests! {
     }
 
     fn the_shown_card_is_an_x_window_of_the_reported_size() {
-        let root = load_window(&DrawnValues::DEFAULT).expect("the HUD window loads");
+        let root = support::track(load_window(&DrawnValues::DEFAULT)).expect("the HUD window loads");
         assert!(root.invoke_text("present", &line("Layout: columns"), 5000));
         support::settle();
         let id = root.window_id();
@@ -46,7 +46,7 @@ crate::support::qt_tests! {
     }
 
     fn the_card_is_a_frameless_window_kept_above_the_others() {
-        let root = load_window(&DrawnValues::DEFAULT).expect("the HUD window loads");
+        let root = support::track(load_window(&DrawnValues::DEFAULT)).expect("the HUD window loads");
         assert!(root.invoke_text("present", &line("Above"), 5000));
         support::settle();
         let id = root.window_id();
@@ -122,7 +122,7 @@ crate::support::qt_tests! {
             let before = focus();
             hud.show(&problem);
             support::settle();
-            let root = shim::top_window("hud").expect("the HUD window is loaded");
+            let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
             let id = root.window_id();
             let (width, height) = x11::geometry(id);
             xdotool(&[
