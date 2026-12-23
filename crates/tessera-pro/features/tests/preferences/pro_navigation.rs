@@ -33,7 +33,7 @@ fn the_navigation_relocalizes_its_pro_caption_and_activate_label() {
 #[test]
 fn the_activate_section_shows_a_key() {
     registered();
-    assert_eq!(SECTION.glyph(), "⚿");
+    assert_eq!(SECTION.glyph(), Some("⚿"));
     assert_eq!(
         SECTION.icon_name(),
         "app.tesseratiling.Tessera-pro-symbolic"
@@ -77,7 +77,16 @@ fn every_pro_section_ships_its_icon() {
             .icon(descriptor.icon_name)
             .unwrap_or_else(|| panic!("{} ships no icon", descriptor.slug));
         assert!(icon.svg.starts_with(b"<svg") || icon.svg.starts_with(b"<?xml"));
-        assert!(!icon.sf_symbol.is_empty());
+        if descriptor.slug == "agents" {
+            assert_eq!(icon.sf_symbol, None);
+            assert_eq!(descriptor.glyph, None);
+            assert_eq!(icon.glyph, "\u{E99A}");
+            let svg = std::str::from_utf8(icon.svg).expect("SVG text");
+            assert!(svg.contains(r#"fill="currentColor""#));
+            assert!(!svg.contains("stroke"));
+        } else {
+            assert!(icon.sf_symbol.is_some_and(|name| !name.is_empty()));
+        }
         assert!(!icon.glyph.is_empty());
     }
 }

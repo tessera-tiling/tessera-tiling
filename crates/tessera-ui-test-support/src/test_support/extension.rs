@@ -27,7 +27,7 @@ pub static FAKE_DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
     header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
     icon_name: FAKE_ICON,
-    glyph: "",
+    glyph: None,
     group: NavGroup::Contributed(tessera_i18n::ids::UI_SECTION_INTEGRATION),
     anchors: SectionAnchors::Controls(&[
         SearchAnchor::control(FAKE_ANCHOR, tessera_i18n::ids::UI_SECTION_ACTIONS, &[]),
@@ -76,8 +76,8 @@ pub const FAKE_ICON: &str = "fake-extension-symbolic";
 pub const FAKE_ICONS: IconBundle = IconBundle {
     icons: &[ContributedIcon {
         name: FAKE_ICON,
-        svg: b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
-        sf_symbol: "puzzlepiece",
+        svg: b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><path d=\"M0 0H16V16Z\"/></svg>",
+        sf_symbol: None,
         glyph: "\u{E8F1}",
     }],
 };

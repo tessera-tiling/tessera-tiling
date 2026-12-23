@@ -165,7 +165,7 @@ fn the_entry_that_opens_the_pro_page_is_activated_from_the_layout_submenu() {
         title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
         icon_name: APPLICATION_ICON,
-        glyph: "",
+        glyph: None,
         group: NavGroup::Contributed(tessera_i18n::ids::UI_SECTION_INTEGRATION),
         anchors: SectionAnchors::Controls(&[]),
         offered: |_| true,

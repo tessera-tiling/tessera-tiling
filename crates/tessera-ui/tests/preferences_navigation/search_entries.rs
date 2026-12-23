@@ -74,7 +74,7 @@ fn navigation_sections_provide_icons_and_unique_glyphs() {
             icon
         );
         assert!(
-            !section.glyph().is_empty(),
+            section.glyph().is_some_and(|glyph| !glyph.is_empty()),
             "section {:?} missing glyph",
             section
         );

@@ -41,7 +41,7 @@ static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     title_id: ids::UI_TAB_APPLICATION,
     header_description_id: ids::UI_HEADER_DESC_APPLICATION,
     icon_name: "",
-    glyph: "",
+    glyph: None,
     group: NavGroup::Contributed(ids::UI_SECTION_INTEGRATION),
     anchors: SectionAnchors::Controls(&[SearchAnchor::control(
         ANCHOR,
