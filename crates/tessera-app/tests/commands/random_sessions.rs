@@ -320,7 +320,12 @@ fn exercise(case: Case, sequence: &[Step], check: Check) {
             Step::Reload => {
                 fx.handle(Input::Reload).unwrap();
             }
-            Step::ToggleMonitor => toggle_monitor(&mut fx),
+            Step::ToggleMonitor => {
+                toggle_monitor(&mut fx);
+                settle(&mut fx.session);
+                // The windows stay where they are until the set of monitors is quiet this long.
+                clock.advance(std::time::Duration::from_secs(2));
+            }
             Step::Restart => restart(&mut fx, &clock, case.quit, check),
         }
         finish_step(&mut fx, &clock);
