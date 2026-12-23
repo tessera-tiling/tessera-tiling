@@ -201,7 +201,14 @@ impl App {
                         }
                     }
                     if assignments_supported {
-                        assignments.consider(&state, &rules, &title, snapshot.workspaces.len());
+                        let geometry = self.backend.output_geometry();
+                        if window.output.is_some_and(|output| {
+                            geometry.is_ok_and(|it| it.spans_workspaces(output))
+                        }) {
+                            assignments.consider_without_workspaces(&state, &rules, &title);
+                        } else {
+                            assignments.consider(&state, &rules, &title, snapshot.workspaces.len());
+                        }
                     }
                 }
                 Some(state)

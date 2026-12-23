@@ -205,6 +205,7 @@ error-app-command-unknown-output = в запрошенной команде ор
 error-app-command-no-window = нет активного окна, к которому можно применить команду
 error-app-command-no-tiled-window = на активном дисплее нет организованных окон
 error-app-command-no-output = ни один подключённый дисплей не соответствует запросу
+error-app-command-monitor-without-workspaces = этот дисплей показывает одни и те же окна во всех рабочих пространствах, поэтому окно остаётся здесь
 error-app-command-unsupported = эта команда не поддерживается на этой платформе
 error-app-command-invalid-value = в команде передано значение, которое Tessera не может использовать
 error-app-command-geometry-refused = раскладка не может разместить окна в доступной области
@@ -908,6 +909,7 @@ ui-debug-config-preferences-undecodable = Сохранённые настрой�
 ui-debug-config-bindings-undecodable = Сохранённые сочетания клавиш не удалось прочитать, поэтому ни одно не показано. Сохранённые значения не изменены.
 ui-debug-workspace-index-out-of-range = Сохранённая раскладка указывает рабочее пространство с индексом { $index }, которого нет на этом рабочем столе. Она игнорируется.
 ui-debug-workspace-assignment-out-of-range = Окно { $window } назначено рабочему пространству с индексом { $index }, которого нет на этом рабочем столе. Оно остаётся там, где открылось.
+ui-debug-workspace-assignment-without-workspaces = Окно { $window } назначено рабочему пространству, но его дисплей показывает одни и те же окна во всех рабочих пространствах. Оно остаётся там, где открылось.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = промежутки интервалы
@@ -1479,6 +1481,7 @@ ui-areas-move-failed = { $failed ->
         [many] Не удалось переместить { $failed } окон в { $area }. Они остаются выбранными.
        *[other] Не удалось переместить { $failed } окна в { $area }. Они остаются выбранными.
     }
+ui-areas-move-reason = { $result } Причина: { $reason }
 ui-areas-undo = Отменить
 ui-areas-move-undone = Перемещение отменено.
 ui-areas-count = { $count ->

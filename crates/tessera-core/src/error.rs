@@ -40,6 +40,9 @@ pub enum CoreError {
     WorkspaceTopologyUnavailable,
     #[error("invalid workspace index {0}")]
     InvalidWorkspace(u32),
+    /// The output shows the same windows on every workspace: none of them can go to one.
+    #[error("output {} shows the same windows on every workspace", .0.raw())]
+    OutputWithoutWorkspaces(OutputId),
     #[error("unknown layout preset")]
     UnknownPreset,
     #[error("invalid layout preset name")]

@@ -374,6 +374,9 @@ pub(crate) enum WorkspaceWarning {
     /// An assignment rule sends a new window to an index the desktop does not
     /// have.
     AssignmentOutOfRange { window: WindowId, index: u32 },
+    /// An assignment rule sends a new window to a workspace, and its monitor
+    /// shows the same windows on every one.
+    AssignmentWithoutWorkspaces { window: WindowId },
 }
 
 /// A change worth announcing in the heads-up display.

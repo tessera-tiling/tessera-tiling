@@ -305,6 +305,60 @@ fn the_second_output_keeps_its_tiles_whatever_the_workspaces_do() {
     assert_eq!(settled(&ids), three, "the way back moved windows");
 }
 
+/// A window of a monitor without workspaces stays when it is sent to one, and the request fails.
+/// Once the Shell gives workspaces to that monitor, the running program sends the window.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_window_of_the_second_output_goes_to_a_workspace_only_when_it_has_them() {
+    if !test_env::require_profile("gnome_multi_output_live", &["gnome-wayland"]) {
+        return;
+    }
+    let only_on_primary = OnlyOnPrimary;
+    only_on_primary.set("true");
+    let (dir, config) = crate::gnome_drag_retile_live::scratch();
+    std::fs::write(
+        config.join("tessera").join("tessera.yml"),
+        "enables-layout-hud: false\nenables-layout-hud-on-space-change: false\n",
+    )
+    .unwrap();
+    let (mut observer, _epoch) = connect_observer(&socket());
+    // GNOME offers a second workspace only while the first one holds a window of the primary output.
+    let mut pointer = Pointer::start(&dir);
+    pointer.move_to(960, 540);
+    let _first = Client::spawn(&[], &dir, "tessera-mv-first");
+    let first = window_titled(&mut observer, "tessera-mv-first");
+    assert!(first.frame.x() < SECOND_OUTPUT_X, "{first:?}");
+    pointer.move_to(SECOND_OUTPUT_X + 960, 540);
+    let _sent = Client::spawn(&[], &dir, "tessera-mv-sent");
+    let id = window_titled(&mut observer, "tessera-mv-sent").window.raw();
+    let program = Program(&config);
+    let _controller = program.start(&dir.join("tessera.log"));
+    let tiled = wait_for("the second output tiled", || tiled_on_the_second(&[id]));
+
+    let old = observer.fetch_snapshot().unwrap().workspace;
+    let refused = program.run(&["do", "throw-space-2"]).output().unwrap();
+    eprintln!("refused: {refused:?}");
+    // The active workspace went to the other one and came back within two seconds.
+    for _ in 0..20 {
+        assert_eq!(observer.fetch_snapshot().unwrap().workspace, old);
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    assert!(
+        !refused.status.success(),
+        "the request says that it is done"
+    );
+    assert_eq!(tiled_on_the_second(&[id]), Some(tiled));
+
+    only_on_primary.set("false");
+    let before = window_titled(&mut observer, "tessera-mv-sent").membership;
+    program.act("throw-space-2");
+    let sent = wait_for("the window on the other workspace", || {
+        let now = window_titled(&mut observer, "tessera-mv-sent").membership;
+        (now != before).then_some(now)
+    });
+    eprintln!("before {before:?}, sent {sent:?}");
+}
+
 /// The second monitor shows the first workspace, so its layout comes back from there although the
 /// program starts while another workspace is active.
 #[test]
