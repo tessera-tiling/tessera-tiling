@@ -134,6 +134,22 @@ crate::support::qt_tests! {
         );
     }
 
+    fn each_card_speaks_its_summary_once() {
+        let root = load_hud();
+        shim::record_announcements(true);
+        for summary in ["Columns, two windows", "Rows, three windows"] {
+            let content = content_json("Layout", "", summary, "");
+            assert!(root.invoke_text("present", &content, 5000));
+            support::settle();
+        }
+        let heard = shim::take_announcements();
+        shim::record_announcements(false);
+        assert_eq!(heard, vec![
+            (shim::Politeness::Polite, "Columns, two windows".to_owned()),
+            (shim::Politeness::Polite, "Rows, three windows".to_owned()),
+        ]);
+    }
+
     fn present_shows_the_line_and_dismiss_takes_the_card_away() {
         let root = load_hud();
         let content = content_json("Layout: columns", "", "", "");
