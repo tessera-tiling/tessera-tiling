@@ -430,10 +430,13 @@ impl App {
                     self.state
                         .store_layout(active, None, self.state.effective(None));
                 }
-                // Updating policy creates live slots, including a default global entry.
+                // New monitor slots inherit the shared global entry during the update.
                 let needs_global = changed_memory
                     && !per_workspace
                     && self.state.stored_layout(None, None).is_none();
+                if needs_global {
+                    self.seed_missing_global_layout();
+                }
                 self.state.update_policy(|policy| {
                     policy.layout_memory = profile.layout_memory;
                     policy.scope = scope;
@@ -444,7 +447,7 @@ impl App {
                     self.resume_custom_layouts();
                 } else if changed_memory {
                     if needs_global {
-                        self.seed_missing_global_layout();
+                        self.restore_seeded_global_layout();
                     }
                     // Live slots initially inherit the shared layout. Restore each
                     // monitor before the first global save can overwrite its entry.
