@@ -31,7 +31,10 @@ fn samples() -> Vec<PreferencesChange> {
             command: "toggle-tiling".to_owned(),
             accelerator: "Ctrl+Alt+T".to_owned(),
         },
-        PreferencesChange::SetMcpAllowedTools(vec!["a".to_owned(), "b".to_owned()]),
+        PreferencesChange::SetMcpPermissions {
+            mode: tessera_settings::McpMode::Control,
+            tools: vec!["a".to_owned(), "b".to_owned()],
+        },
         PreferencesChange::SetTheme(ThemePreference::default()),
         PreferencesChange::SetUiStyle(UiStyle::default()),
         PreferencesChange::SetLanguage(None),

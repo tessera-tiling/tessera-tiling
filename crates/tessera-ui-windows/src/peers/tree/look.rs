@@ -171,14 +171,12 @@ pub(super) fn tag_paint(look: Look, dark: bool) -> TagPaint {
         // The nav badge (`.nav-badge`): its level's colour as ink, the same colour at a share as
         // fill over whatever the item paints, and no border.
         Look::NavBadge(level) => {
-            let ink = Win32Translation::role(NavBadgeValues::ink(level), dark);
-            let (r, g, b) = (ink as u8, (ink >> 8) as u8, (ink >> 16) as u8);
-            let alpha = u16::from(drawn.nav_badge.fill(level).alpha) * 255 / 100;
+            let ([r, g, b], [ir, ig, ib]) = drawn.nav_badge.colors(level, dark);
             (
                 drawn.nav_badge.pill,
-                rgb(ink),
-                rgb(ink),
-                Some(Color::argb(alpha as u8, r, g, b)),
+                Color::argb(255, ir, ig, ib),
+                Color::argb(255, ir, ig, ib),
+                Some(Color::argb(255, r, g, b)),
             )
         }
         Look::Effect => {

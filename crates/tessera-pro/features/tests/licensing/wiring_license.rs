@@ -450,6 +450,7 @@ fn a_licence_reload_request_rereads_the_file_and_reports_it() {
         &mut app,
         &|_| false,
         ControlJob {
+            number: None,
             request: Request::Local(tessera_control::LocalRequest::ReloadAccess),
             deadline: std::time::Duration::from_secs(5),
             reply,
@@ -489,6 +490,7 @@ fn a_failed_action_request_carries_its_error_id() {
         &mut app,
         &|_| false,
         ControlJob {
+            number: None,
             request: Request::Local(tessera_control::LocalRequest::RunAction(
                 "no-such-action".into(),
             )),

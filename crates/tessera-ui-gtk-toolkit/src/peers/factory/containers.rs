@@ -301,7 +301,7 @@ impl GtkFactory {
                 _ => "tessera-actions-divided",
             });
         }
-        if node.look == Look::Segmented {
+        if matches!(node.look, Look::Segmented | Look::Levels) {
             built
                 .root
                 .add_css_class(AREA_SEGMENT_STYLE.trim_start_matches('.'));

@@ -731,15 +731,11 @@ fn the_nav_badge_is_the_filled_pill_of_the_prototype() {
         assert_eq!(badge.pill.text_weight, Weight::Semibold, "{design:?}");
         assert_eq!(
             badge.fill(Level::Warning),
-            ColorSpec {
-                role: Color::Warning,
-                alpha: 18,
-                mix: None
-            },
+            ColorSpec::role(Color::Card).mixed(Color::Warning, 18),
             "{design:?}"
         );
-        assert_eq!(badge.fill(Level::Failure).role, Color::Danger);
-        assert_eq!(badge.fill(Level::Info).alpha, 16);
+        assert_eq!(badge.fill(Level::Failure).mix.unwrap().with, Color::Danger);
+        assert_eq!(badge.fill(Level::Info).alpha, 100);
         assert_eq!(NavBadgeValues::ink(Level::Warning), Color::Warning);
     }
 }

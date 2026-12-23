@@ -56,6 +56,7 @@ RowLayout {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "shortcuts-filter-title"
             anchors.left: filter.left
             anchors.leftMargin: filter.leftPadding

@@ -192,9 +192,7 @@ impl PageView {
         self.page = page.tree().root().id.clone();
         let tree = self.tree_of(page, tree);
         self.render_tree(&tree)?;
-        if self.section == SectionId::Rules {
-            self.follow_editor(page.dialog());
-        }
+        self.follow_editor(page.dialog());
         Ok(())
     }
 

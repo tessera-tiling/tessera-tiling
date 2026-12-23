@@ -23,7 +23,7 @@ use tessera_ui::toolkit::component::{
     GroupFrame, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TagTone, TreeNode,
 };
 use tessera_ui::toolkit::design_values::DesignValues;
-use tessera_ui::toolkit::drawn::{DrawnValues, KeycapValues, NavBadgeValues, TagValues};
+use tessera_ui::toolkit::drawn::{DrawnValues, KeycapValues, TagValues};
 use tessera_ui::toolkit::factory::described_in;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
@@ -401,7 +401,7 @@ impl Painter<'_, '_> {
                     None => row,
                 }
             }
-            NodeKind::Group if node.look == Look::Segmented => {
+            NodeKind::Group if matches!(node.look, Look::Segmented | Look::Levels) => {
                 let outer = self.segmented.replace(true);
                 let view = self.group(node);
                 self.segmented.set(outer);

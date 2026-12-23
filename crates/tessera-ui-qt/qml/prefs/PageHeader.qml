@@ -19,6 +19,7 @@ RowLayout {
     spacing: Translation.values.spacingRelated
 
     Kirigami.Heading {
+        textFormat: Text.PlainText
         objectName: "page-title"
         Layout.fillWidth: true
         visible: !header.panelOpen

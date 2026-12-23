@@ -188,6 +188,7 @@ fn the_adwaita_look_builds_every_tab_as_a_page() {
         for page in &pages {
             walk(page, &mut |widget| {
                 if is(widget, "AdwPreferencesRow") {
+                    assert!(!widget.property::<bool>("use-markup"));
                     assert!(
                         widget
                             .parent()

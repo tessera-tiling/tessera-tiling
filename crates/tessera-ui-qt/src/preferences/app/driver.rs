@@ -84,7 +84,14 @@ impl QtApp {
                     controller.is_open() && controller.shown() == section
                 };
                 if app.follow.get() == generation && shown {
-                    app.post(WindowInput::ModelChanged);
+                    if app
+                        .controller
+                        .borrow()
+                        .page()
+                        .is_none_or(|page| page.follow_due())
+                    {
+                        app.post(WindowInput::ModelChanged);
+                    }
                     app.follow_tick(generation, section);
                 }
             }),

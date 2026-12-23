@@ -377,6 +377,7 @@ QQC2.ScrollView {
                 roleValue: "status"
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: node?.id ?? ""
                     required property string key
                     readonly property var node: root.specs[key]?.node ?? null
@@ -450,6 +451,7 @@ QQC2.ScrollView {
                 roleValue: "note"
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: spec.node?.id ?? ""
                     required property string key
                     readonly property var spec: root.specs[key] ?? ({ name: "", node: null })
@@ -457,7 +459,7 @@ QQC2.ScrollView {
                     Layout.fillWidth: true
                     Layout.topMargin: spec.name === "diag-hidden-hint" ? 0 : column.tightTop
                     text: spec.name === "diag-hidden-hint" ? root.withCode(Ui.text(spec.node), spec.node.code) : Ui.text(spec.node)
-                    textFormat: spec.name === "diag-hidden-hint" ? Text.RichText : Text.AutoText
+                    textFormat: spec.name === "diag-hidden-hint" ? Text.RichText : Text.PlainText
                     wrapMode: Text.Wrap
                     font.pointSize: Translation.fontPointSizeBody
                     color: Qt.alpha(Ui.textColor, Translation.opacityDescription)
@@ -505,6 +507,7 @@ QQC2.ScrollView {
                         spacing: Translation.values.spacingRelated
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             readonly property string nodeId: Ui.part(noneNode, "title")?.id ?? ""
                             objectName: "diag-hidden-none"
                             readonly property var noneNode: Ui.part(root.hidden, "none")
@@ -532,6 +535,7 @@ QQC2.ScrollView {
                                 Accessible.description: description
 
                                 QQC2.Label {
+                                    textFormat: Text.PlainText
                                     readonly property string nodeId: Ui.part(parent.modelData, "title")?.id ?? ""
                                     Layout.fillWidth: true
                                     text: parent.text
@@ -542,6 +546,7 @@ QQC2.ScrollView {
                                 }
 
                                 QQC2.Label {
+                                    textFormat: Text.PlainText
                                     readonly property string nodeId: Ui.part(parent.modelData, "reason")?.id ?? ""
                                     Layout.fillWidth: true
                                     text: parent.description

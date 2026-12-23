@@ -316,6 +316,7 @@ fn the_shared_layout_is_kept_whatever_input_chose_it(#[case] choice: Choice) {
                 &mut fx.session,
                 &|_| true,
                 ControlJob {
+                    number: None,
                     request: Request::Agent(AgentRequest::Mutate {
                         tool: "agent",
                         command,

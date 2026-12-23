@@ -125,6 +125,7 @@ QQC2.ScrollView {
 
         // What the last input said (saved, removed, moved, brought back), for the screen reader.
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "rules-announcement"
             Layout.fillWidth: true
             visible: root.spoken !== ""
@@ -202,6 +203,7 @@ QQC2.ScrollView {
                     Layout.fillWidth: true
                     spacing: Translation.values.spacingRelated
                     Kirigami.Heading {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: block.headingNode?.id ?? ""
                         objectName: "rules-" + block.modelData.name + "-title"
                         Layout.fillWidth: false
@@ -236,6 +238,7 @@ QQC2.ScrollView {
                             }
                         }
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             visible: !hint.usesKeycaps
                             width: parent.width
                             wrapMode: Text.Wrap
@@ -244,6 +247,7 @@ QQC2.ScrollView {
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: block.hintMore?.id ?? ""
                         visible: block.hintMore !== null || block.hintSentence === null
                         width: parent.width
@@ -261,6 +265,7 @@ QQC2.ScrollView {
                     Component {
                         id: keycapComponent
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             text: modelData.text
                             font: Kirigami.Theme.smallFont
                             color: Kirigami.Theme.textColor
@@ -280,6 +285,7 @@ QQC2.ScrollView {
                     Component {
                         id: proseComponent
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             text: modelData.text.trim()
                             color: Ui.mutedText
                             visible: text !== ""
@@ -313,6 +319,7 @@ QQC2.ScrollView {
                     Layout.margins: Translation.values.spacingSection
                     visible: block.empty !== null
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: Ui.part(block.empty, "title")?.id ?? ""
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
@@ -321,6 +328,7 @@ QQC2.ScrollView {
                         text: Ui.text(Ui.part(block.empty, "title")) || Ui.text(block.empty)
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: Ui.part(block.empty, "hint")?.id ?? ""
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignHCenter
@@ -356,6 +364,7 @@ QQC2.ScrollView {
                 Layout.fillWidth: true
                 spacing: Translation.values.spacingRelated
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
                     objectName: "rules-others-title"
                     Layout.fillWidth: false
                     Layout.maximumWidth: othersBlock.width
@@ -393,6 +402,7 @@ QQC2.ScrollView {
                     columnSpacing: root.compact ? Translation.values.spacingRowCompact : Translation.values.spacingRelated
                     rowSpacing: Translation.values.spacingRowDescription
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-small-windows-label"
                         Layout.row: 0
                         Layout.column: 0
@@ -459,6 +469,7 @@ QQC2.ScrollView {
                             }
                         }
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             readonly property string nodeId: Ui.part(small.group, "unit")?.id ?? ""
                             objectName: "rules-small-windows-unit"
                             text: Ui.text(Ui.part(small.group, "unit"))
@@ -481,6 +492,7 @@ QQC2.ScrollView {
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: Ui.part(small.group, "description")?.id ?? ""
                         objectName: "rules-small-windows-help"
                         Layout.row: root.compact ? 1 : 0
@@ -493,6 +505,7 @@ QQC2.ScrollView {
                     }
                     // Why the size is off, under the help.
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "rules-small-windows-reason"
                         Layout.row: root.compact ? 2 : 1
                         Layout.column: root.compact ? 0 : 2
@@ -513,6 +526,7 @@ QQC2.ScrollView {
                     spacing: Translation.spacingNone
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         Layout.fillWidth: true
                         Layout.leftMargin: Ui.formRowPaddingInline
                         Layout.rightMargin: Ui.formRowPaddingInline
@@ -535,6 +549,7 @@ QQC2.ScrollView {
                         onChosen: position => rules.toggle(parts[position].id, true)
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: settingsCard.defaultNote?.id ?? ""
                         objectName: "rules-default-note"
                         Layout.fillWidth: true

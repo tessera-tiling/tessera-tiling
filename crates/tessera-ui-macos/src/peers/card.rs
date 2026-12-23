@@ -196,6 +196,7 @@ impl AppKitFactory {
             | Look::Code
             | Look::Command
             | Look::Segmented
+            | Look::Levels
             | Look::Carded
             | Look::FormRow
             | Look::ShortcutRow

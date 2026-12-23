@@ -72,6 +72,7 @@ QQC2.Dialog {
         spacing: Translation.values.spacingRelated
 
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.margins: Translation.values.spacingRelated
             Layout.fillWidth: true
             text: sheet.title

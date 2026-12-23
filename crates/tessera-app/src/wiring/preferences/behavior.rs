@@ -190,11 +190,7 @@ pub(super) fn apply(
             }
             Ok(None)
         }
-        PreferencesChange::SetMcpMode(mode) => {
-            session.store.update_prefs(|p| p.mcp_mode = mode)?;
-            Ok(None)
-        }
-        PreferencesChange::SetMcpAllowedTools(tools) => {
+        PreferencesChange::SetMcpPermissions { mode, tools } => {
             let offered = session.extensions().mcp_tools();
             // A name the file already holds may stay, also one this build no longer knows: an
             // edit of another box must not fail because of it.
@@ -204,9 +200,10 @@ pub(super) fn apply(
             }) {
                 return Err(unsupported("mcp-allowed-tools"));
             }
-            session
-                .store
-                .update_prefs(|p| p.mcp_allowed_tools = tools)?;
+            session.store.update_prefs(|p| {
+                p.mcp_mode = mode;
+                p.mcp_allowed_tools = tools;
+            })?;
             Ok(None)
         }
         _ => Err(misrouted()),
@@ -257,6 +254,51 @@ fn follow_with_own_windows(session: &mut App, moved: WindowId, area: u32) {
     }
 }
 
+/// Never activate a new grant on a failed write. Mixed edits keep only the intersection.
+pub(super) fn retain_revocations(
+    session: &mut App,
+    mode: tessera_settings::McpMode,
+    tools: &[String],
+) {
+    use tessera_settings::McpMode;
+    let config = session.config();
+    let old = config.mcp_allowed_tools();
+    let effective = if mode == McpMode::ReadOnly {
+        mode
+    } else {
+        config.mcp_mode()
+    };
+    let mut kept = if tools.is_empty() {
+        old.clone()
+    } else {
+        tools
+            .iter()
+            .filter(|name| old.is_empty() || old.contains(name))
+            .cloned()
+            .collect()
+    };
+    let offered = session.extensions().mcp_tools();
+    // Reject the invalid list independently of the mode revocation.
+    if kept
+        .iter()
+        .any(|name| !old.contains(name) && !offered.iter().any(|tool| tool.name == *name))
+    {
+        let _ = session.store.edit_prefs(|p| p.mcp_mode = effective);
+        return;
+    }
+    let disjoint = !tools.is_empty() && kept.is_empty();
+    if disjoint {
+        kept = old.clone();
+    }
+    let _ = session.store.edit_prefs(|p| {
+        p.mcp_mode = effective;
+        p.mcp_allowed_tools = kept;
+        if disjoint {
+            p.mcp_enabled = false;
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use tessera_ui::preferences::{McpToolRow, PreferencesChange};
@@ -268,10 +310,9 @@ mod tests {
     /// edited and can be taken out, and no second one can be added.
     #[test]
     fn a_stored_unknown_name_does_not_refuse_the_edit_of_another_tool() {
-        let allow = |names: &[&str]| {
-            PreferencesChange::SetMcpAllowedTools(
-                names.iter().map(|name| (*name).to_owned()).collect(),
-            )
+        let allow = |names: &[&str]| PreferencesChange::SetMcpPermissions {
+            mode: tessera_settings::McpMode::Control,
+            tools: names.iter().map(|name| (*name).to_owned()).collect(),
         };
         let (_dir, mut session) = session_with_config("mcp-allowed-tools: [removed_tool]\n");
         session.extensions = crate::Extensions::none().with_mcp_tools([McpToolRow {
@@ -292,7 +333,10 @@ mod tests {
     /// core build contributes none, so it refuses every name and keeps the file.
     #[test]
     fn only_a_contributed_mcp_tool_can_be_allowed() {
-        let allow = |name: &str| PreferencesChange::SetMcpAllowedTools(vec![name.to_owned()]);
+        let allow = |name: &str| PreferencesChange::SetMcpPermissions {
+            mode: tessera_settings::McpMode::Control,
+            tools: vec![name.to_owned()],
+        };
         let (_dir, mut session) = session_with_config("");
         session.extensions = crate::Extensions::none();
         let error = apply_change(&mut session, allow("list_windows")).unwrap_err();
@@ -306,5 +350,75 @@ mod tests {
         apply_change(&mut session, allow("list_windows")).unwrap();
         assert_eq!(session.config().mcp_allowed_tools(), ["list_windows"]);
         apply_change(&mut session, allow("focus_window")).unwrap_err();
+    }
+
+    #[test]
+    fn mcp_unknown_tool_cannot_prevent_read_only_revocation() {
+        let (_dir, mut session) = session_with_config("mcp-mode: control\n");
+        let change = PreferencesChange::SetMcpPermissions {
+            mode: tessera_settings::McpMode::ReadOnly,
+            tools: vec!["unknown".into()],
+        };
+        apply_change(&mut session, change).unwrap_err();
+        assert_eq!(
+            session.config().mcp_mode(),
+            tessera_settings::McpMode::ReadOnly
+        );
+        assert!(session.config().mcp_allowed_tools().is_empty());
+    }
+
+    #[test]
+    fn mcp_failed_save_revokes_control_immediately() {
+        let (dir, mut session) = session_with_config("mcp-mode: control\n");
+        session.extensions = crate::Extensions::none().with_mcp_tools([McpToolRow {
+            name: "focus_window".into(),
+            mutates: true,
+        }]);
+        let path = dir.path().join("tessera.yml");
+        std::fs::rename(&path, dir.path().join("original")).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let change = PreferencesChange::SetMcpPermissions {
+            mode: tessera_settings::McpMode::ReadOnly,
+            tools: vec![],
+        };
+        apply_change(&mut session, change.clone()).unwrap_err();
+        assert_eq!(
+            session.config().mcp_mode(),
+            tessera_settings::McpMode::ReadOnly
+        );
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::rename(dir.path().join("original"), &path).unwrap();
+        apply_change(&mut session, change).unwrap();
+        assert!(
+            !std::fs::read_to_string(path)
+                .unwrap()
+                .contains("mcp-mode: control")
+        );
+    }
+
+    #[test]
+    fn mcp_permissions_failed_write_preserves_both_values() {
+        let (dir, mut session) =
+            session_with_config("mcp-mode: read-only\nmcp-allowed-tools: [old]\n");
+        let path = dir.path().join("tessera.yml");
+        let original = std::fs::read(&path).unwrap();
+        let backup = dir.path().join("original");
+        std::fs::rename(&path, &backup).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let change = PreferencesChange::SetMcpPermissions {
+            mode: tessera_settings::McpMode::Control,
+            tools: vec![],
+        };
+        apply_change(&mut session, change.clone()).unwrap_err();
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::rename(backup, &path).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        assert_eq!(
+            session.config().mcp_mode(),
+            tessera_settings::McpMode::ReadOnly
+        );
+        assert_eq!(session.config().mcp_allowed_tools(), ["old"]);
+        apply_change(&mut session, change).unwrap();
+        assert!(session.config().mcp_allowed_tools().is_empty());
     }
 }

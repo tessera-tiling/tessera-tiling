@@ -113,6 +113,7 @@ fn one_tick_takes_at_most_a_queue_of_jobs_and_leaves_the_rest_for_the_next() {
     let (queue, requests) = std::sync::mpsc::sync_channel(QUEUE_CAPACITY + 3);
     for _ in 0..QUEUE_CAPACITY + 3 {
         let job = ControlJob {
+            number: None,
             request: Request::Read(tessera_control::ReadRequest::ReadState),
             deadline: CONFIRM_DEADLINE,
             reply: tokio::sync::oneshot::channel().0,

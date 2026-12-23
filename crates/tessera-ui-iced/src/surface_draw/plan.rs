@@ -53,6 +53,13 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
     let size = pill(node.look, &node.drawn).map(pill_text).or(size);
     Style {
         scrolls: tessera_ui::toolkit::layout::child_form(&node.layout, node.compact).scrolls,
+        levels: (node.id.key("level").is_some() && node.kind == NodeKind::Chip)
+            .then(|| (node.drawn.levels(), node.prominent)),
+        badge: if let Look::NavBadge(level) = node.look {
+            Some((node.drawn.nav_badge, level))
+        } else {
+            None
+        },
         ink: if node.dimmed {
             Some(Color::DisabledText)
         } else if matches!(backdrop(node), Some(Color::Selection)) {

@@ -308,6 +308,11 @@ pub enum PreferencesChange {
         change: serde_json::Value,
         own_answer: bool,
     },
+    /// The mode and its allow-list form one policy.
+    SetMcpPermissions {
+        mode: tessera_settings::McpMode,
+        tools: Vec<String>,
+    },
 }
 
 impl PreferencesChange {
@@ -431,8 +436,7 @@ impl PreferencesChange {
             | Self::SetAccentFollow(_)
             | Self::SetAccentColor(_)
             | Self::SetMcpEnabled(_)
-            | Self::SetMcpMode(_)
-            | Self::SetMcpAllowedTools(_)
+            | Self::SetMcpPermissions{..}
             | Self::SetAutostart(_)
             | Self::SetTilingEnabled(_) => true,
         }
