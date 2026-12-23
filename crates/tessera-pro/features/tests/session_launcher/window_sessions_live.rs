@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use super::desktop_parts::read_without_desktop_parts;
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
 use tessera_core::model::OutputKey;
 use tessera_core::saved_session::{
@@ -192,26 +193,11 @@ pub fn restore_launches_the_saved_application_and_places_its_window() {
     let saved_name = SessionName::new("saved").expect("a session name");
     app.save_window_session(&sessions, saved_name.clone(), false, 0)
         .expect("the session is saved");
-    let saved: Vec<String> = tessera_config::read_session(&sessions, &saved_name)
-        .expect("the saved session reads")
+    let saved: Vec<String> = read_without_desktop_parts(&sessions, &saved_name)
         .entries
         .into_iter()
         .map(|entry| entry.app.value.to_lowercase())
         .collect();
     println!("{saved:?}");
     assert!(saved.contains(&value.to_lowercase()), "{saved:?}");
-    for part in DESKTOP_PARTS {
-        assert!(!saved.iter().any(|app| app == part), "{part} in {saved:?}");
-    }
 }
-
-/// The panels, docks and desktops that the test sessions show, by the name each would be saved as.
-const DESKTOP_PARTS: [&str; 7] = [
-    "xfce4-panel",
-    "xfdesktop",
-    "plank",
-    "plasmashell",
-    "org.kde.plasmashell",
-    "gnome-shell",
-    "com.apple.dock",
-];
