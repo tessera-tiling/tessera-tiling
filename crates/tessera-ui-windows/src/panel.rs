@@ -21,6 +21,9 @@ use windows_reactor::{
     Thickness, VerticalAlignment, View, ViewContext, WindowVisuals,
 };
 
+#[cfg(test)]
+mod observation;
+
 const KEY: &str = "shortcuts";
 #[derive(Clone)]
 struct Input {
@@ -142,6 +145,8 @@ impl Component for Window {
             Message::Change => answer(2),
             Message::Close => answer(1),
             Message::Check => {
+                #[cfg(test)]
+                observation::on_tick();
                 // SAFETY: These accessors return borrowed handles. Compare only their identities
                 // on the window thread and never close or dereference them.
                 let (current, foreground) = unsafe { (GetActiveWindow(), GetForegroundWindow()) };
