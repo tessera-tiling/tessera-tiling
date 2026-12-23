@@ -236,11 +236,28 @@ impl App {
     /// Writes the configuration back atomically ([`ConfigStore::save`]). The session keeps a
     /// change that could not be written, so the save is tried again.
     pub fn save(&mut self) -> Result<(), AppError> {
-        let saved = self.store.save();
-        if saved.is_err() {
-            self.store.retry_save(self.clock.now());
+        self.store.save_or_retry(self.clock.now())
+    }
+
+    /// Saves a change of the settings window. `Ok` means that the session keeps the change, so the
+    /// caller gives it to the windows; `apply_change` then answers with a failed save. An error is
+    /// a change that no file can hold.
+    pub(in crate::wiring) fn save_or_keep(&mut self) -> Result<(), AppError> {
+        self.store.unsaved = None;
+        let saved = self.save();
+        if self.store.unsaved.is_some() {
+            return Ok(());
         }
         saved
+    }
+
+    /// Mutates and validates the preferences, and saves them ([`Self::save_or_keep`]).
+    pub(in crate::wiring) fn update_prefs(
+        &mut self,
+        mutate: impl FnOnce(&mut tessera_settings::Preferences),
+    ) -> Result<(), AppError> {
+        self.store.edit_prefs(mutate)?;
+        self.save_or_keep()
     }
 
     /// Writes the layouts the session remembers at most once per

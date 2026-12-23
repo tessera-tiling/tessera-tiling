@@ -184,8 +184,9 @@ fn set_rules(session: &mut App, rules: RuleFields) -> Result<Option<Announcement
         })
         .collect();
 
-    let prev_config = session.store.config.clone();
-    let floating_changed = prev_config.floating != new_floating;
+    let config = &session.store.config;
+    let floating_changed = config.floating != new_floating;
+    let size_before = (config.float_small_windows, config.small_window_size);
     session.store.config.floating = new_floating;
     // When the rule is off, keep the selected size so turning it back on restores it.
     if let Some(threshold) = rules.small_window_threshold {
@@ -193,9 +194,9 @@ fn set_rules(session: &mut App, rules: RuleFields) -> Result<Option<Announcement
             tessera_settings::limits::small_window_size(threshold);
     }
     session.store.config.float_small_windows = rules.small_window_threshold.is_some();
-    let size_changed = prev_config.float_small_windows != session.store.config.float_small_windows
-        || prev_config.small_window_size != session.store.config.small_window_size;
-    session.store.save_or_restore(prev_config)?;
+    let config = &session.store.config;
+    let size_changed = size_before != (config.float_small_windows, config.small_window_size);
+    session.save_or_keep()?;
     if floating_changed {
         release_all_deferred(session);
     }
@@ -217,11 +218,11 @@ fn restore_rule(
 
 fn set_blacklist(session: &mut App, val: bool) -> Result<Option<Announcement>, AppError> {
     session.store.config.floating_is_blacklist = val;
-    save_and_apply(session, |session| {
-        release_all_deferred(session);
-        session.observe_backend()?;
-        session.retile_all(RelayoutCause::Preferences)
-    })
+    session.save_or_keep()?;
+    release_all_deferred(session);
+    session.observe_backend()?;
+    session.retile_all(RelayoutCause::Preferences)?;
+    Ok(None)
 }
 
 mod rule_edits;

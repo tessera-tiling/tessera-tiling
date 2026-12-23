@@ -356,8 +356,9 @@ fn a_save_over_a_lost_file_writes_every_setting_back(#[case] left: Option<&str>)
     assert!(!store.edited_outside().unwrap());
 
     store
-        .update_prefs(|prefs| prefs.focus_follows_mouse = true)
+        .edit_prefs(|prefs| prefs.focus_follows_mouse = true)
         .unwrap();
+    store.save().unwrap();
 
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("window-max-count: 3"), "{text}");

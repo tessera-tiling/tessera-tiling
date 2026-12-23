@@ -46,6 +46,8 @@ pub(super) fn apply(
                     Command::DisableTiling
                 },
             )?;
+            // The answer to the first question told a failed save.
+            session.store.unsaved = None;
             if !arrange {
                 session.welcome_failures.clear();
                 let mut notice = session.welcome_notice(false);

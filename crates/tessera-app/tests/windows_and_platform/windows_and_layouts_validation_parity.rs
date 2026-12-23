@@ -273,10 +273,9 @@ fn an_empty_window_identity_selector_is_dropped_and_the_valid_rows_are_kept() {
 }
 
 #[test]
-fn a_failed_save_of_the_windows_rules_is_localized_and_rolls_the_rules_back() {
+fn a_failed_save_of_the_windows_rules_is_localized_and_keeps_the_new_rules() {
     for locale in shipped_locales() {
         let mut fx = open(locale, SEED);
-        let before = fx.session.config().clone();
         block_saves(&fx.config);
 
         let error = apply_change(
@@ -286,13 +285,16 @@ fn a_failed_save_of_the_windows_rules_is_localized_and_rolls_the_rules_back() {
         .expect_err("the save must fail");
 
         assert_localized(&error, message_ids::CONFIG_SAVE);
-        assert_eq!(fx.session.config(), &before, "{locale}: edit rolled back");
-        assert_eq!(floating_ids(&fx.session), ["Calculator"]);
+        assert_eq!(
+            floating_ids(&fx.session),
+            ["Calculator", "Gimp"],
+            "{locale}"
+        );
     }
 }
 
 #[test]
-fn a_failed_save_of_the_layout_cycle_is_localized_and_keeps_the_saved_cycle() {
+fn a_failed_save_of_the_layout_cycle_is_localized_and_keeps_the_new_cycle() {
     for locale in shipped_locales() {
         let mut fx = open(locale, SEED);
         block_saves(&fx.config);
@@ -306,8 +308,8 @@ fn a_failed_save_of_the_layout_cycle_is_localized_and_keeps_the_saved_cycle() {
         assert_localized(&error, message_ids::CONFIG_SAVE);
         assert_eq!(
             preferences_model(&fx.session).layouts.active_cycle,
-            [LayoutId::Tall, LayoutId::Wide],
-            "{locale}: the cycle the user saved stays"
+            [LayoutId::Column],
+            "{locale}"
         );
     }
 }
