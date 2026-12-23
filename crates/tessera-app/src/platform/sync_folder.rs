@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use tessera_core::sync::folder::SyncFolderError;
+use tessera_core::sync::folder::{FileNames, SyncFolderError};
 
 fn io_error(path: &Path) -> impl FnOnce(std::io::Error) -> SyncFolderError + '_ {
     |error| SyncFolderError::Io {
@@ -46,6 +46,15 @@ pub fn validate_sync_folder(folder: &Path, own: &[&Path]) -> Result<PathBuf, Syn
     }
     tempfile::tempfile_in(&canonical).map_err(io_error(&canonical))?;
     Ok(canonical)
+}
+
+/// The file names that this system can hold.
+pub const fn file_names() -> FileNames {
+    if cfg!(windows) {
+        FileNames::Windows
+    } else {
+        FileNames::Any
+    }
 }
 
 pub(crate) fn sync_system() -> &'static str {

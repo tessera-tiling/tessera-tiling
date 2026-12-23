@@ -13,7 +13,7 @@ use tessera_app_test_support::{FakeSyncFolder, ISOLATED_FACTORY, assert_eq};
 use tessera_backend::BackendRegistry;
 use tessera_backend_test_support::FakeClock;
 use tessera_config::sync_state::{SyncSettings, SyncState};
-use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder, SyncFolderError};
+use tessera_core::sync::folder::{FileNames, MANIFEST_FILE, SyncFolder, SyncFolderError};
 use tessera_core::sync::snapshot::{FileDigest, Manifest, SHARED_FILE};
 
 const OLDER: &str = "0123456789abcdef0123456789abcdef";
@@ -34,6 +34,10 @@ impl SyncFolder for Held {
 
     fn read(&self, machine: &str, path: &str) -> Result<Option<Vec<u8>>, SyncFolderError> {
         self.0.read(machine, path)
+    }
+
+    fn file_names(&self) -> FileNames {
+        self.0.file_names()
     }
 
     fn is_one_place(&self, _: &str, _: &str, _: &str) -> Result<bool, SyncFolderError> {

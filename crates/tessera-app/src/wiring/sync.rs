@@ -19,7 +19,7 @@ use tessera_config::sync::{
 };
 use tessera_config::sync_state::{SyncSettings, SyncState};
 use tessera_config::{AppConfig, ConfigError, RawValue, check_session};
-use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder, SyncFolderError, file_in, has_place};
+use tessera_core::sync::folder::{FileNames, MANIFEST_FILE, SyncFolder, SyncFolderError, file_in};
 use tessera_core::sync::merge::{Clock, Conflict, Entries, include, includes, merge_with_defaults};
 use tessera_core::sync::snapshot::{
     FILE_CAP, FORMAT, FileDigest, Manifest, SHARED_FILE, SnapshotError, Snapshots, cap_of,
@@ -137,6 +137,12 @@ impl SyncFollower {
         self.link.as_ref().is_some_and(|link| link.folder.is_some())
     }
 
+    /// The file names that this machine can hold.
+    fn file_names(&self) -> FileNames {
+        let link = self.link.as_ref();
+        link.map_or_else(crate::platform::file_names, SyncLink::file_names)
+    }
+
     /// Records that the configuration file was missing, before a save makes a new one: the
     /// next poll brings the settings back.
     fn note_lost(&self, store: &ConfigStore) {
@@ -226,13 +232,19 @@ impl SyncLink {
         };
     }
 
+    /// The file names that this machine can hold.
+    fn file_names(&self) -> FileNames {
+        let folder = self.folder.as_ref();
+        folder.map_or_else(crate::platform::file_names, |folder| folder.file_names())
+    }
+
     /// Whether this machine can hold the entry `name`: a Shared key, or a snapshot file with a
     /// name that its system takes for a plain file.
     fn has_place(&self, name: &str) -> bool {
-        let folder = self.folder.as_deref();
-        let here = || folder.map_or_else(|| has_place(name), |folder| folder.has_place(name));
-        place(&self.state.conflicts_dir(), &conflict_name(name)).is_ok()
-            && (!is_synced_file(name) || cap_of(name).is_some() && here())
+        let names = self.file_names();
+        let conflict = conflict_name(name, names);
+        place(&self.state.conflicts_dir(), &conflict, names).is_ok()
+            && (!is_synced_file(name) || cap_of(name).is_some() && names.holds(name))
     }
 
     /// What this machine recorded. A file with a name that it cannot hold is not one that the user
@@ -267,7 +279,7 @@ impl SyncLink {
 
     fn save_base(&self, base: &Base) -> Result<(), SyncError> {
         let bytes = serde_json::to_vec_pretty(base).unwrap_or_default();
-        write_in(&self.state.base_dir(), BASE_FILE, &bytes)
+        write_in(&self.state.base_dir(), BASE_FILE, self.file_names(), &bytes)
     }
 
     /// The conflicts, one for each key: a copy of a conflict file under another name is none.
@@ -275,12 +287,13 @@ impl SyncLink {
         let Ok(entries) = std::fs::read_dir(self.state.conflicts_dir()) else {
             return Vec::new();
         };
+        let names = self.file_names();
         let mut records: Vec<ConflictRecord> = entries
             .filter_map(|entry| {
                 let entry = entry.ok()?;
                 read_json(&entry.path())
                     .filter(|record: &ConflictRecord| self.has_place(&record.key))
-                    .filter(|record| entry.file_name() == *conflict_name(&record.key))
+                    .filter(|record| entry.file_name() == *conflict_name(&record.key, names))
             })
             .collect();
         records.sort_by(|a, b| a.key.cmp(&b.key));
@@ -289,20 +302,22 @@ impl SyncLink {
 
     /// The recorded conflict of `key`.
     fn conflict(&self, key: &str) -> Option<ConflictRecord> {
-        read_json(&file_in(&self.state.conflicts_dir(), &conflict_name(key))?)
+        let names = self.file_names();
+        let name = conflict_name(key, names);
+        read_json(&file_in(&self.state.conflicts_dir(), &name, names)?)
     }
 
     fn forget_conflict(&self, key: &str) -> Result<(), SyncError> {
-        remove_in(&self.state.conflicts_dir(), &conflict_name(key))
+        let names = self.file_names();
+        let name = conflict_name(key, names);
+        remove_in(&self.state.conflicts_dir(), &name, names)
     }
 
     fn record(&self, record: &ConflictRecord) -> Result<(), SyncError> {
         let bytes = serde_json::to_vec_pretty(record).unwrap_or_default();
-        write_in(
-            &self.state.conflicts_dir(),
-            &conflict_name(&record.key),
-            &bytes,
-        )
+        let names = self.file_names();
+        let name = conflict_name(&record.key, names);
+        write_in(&self.state.conflicts_dir(), &name, names, &bytes)
     }
 }
 
