@@ -22,10 +22,12 @@ pub(crate) fn undone(content: &NodeId) -> NodeId {
 }
 
 fn title(action: &Action) -> TextRef {
-    tessera_mcp::tools::tool(action.permission).map_or_else(
-        || subjects::label("ui-mcp-activity-undo-title"),
-        |tool| subjects::label(tool.name_text_id),
-    )
+    tessera_mcp::policy::grants()
+        .find(|grant| grant.name == action.permission)
+        .map_or_else(
+            || subjects::label("ui-mcp-activity-undo-title"),
+            |tool| subjects::label(tool.name_text_id),
+        )
 }
 fn detail(loc: &Localizer, a: &Action) -> String {
     format!(

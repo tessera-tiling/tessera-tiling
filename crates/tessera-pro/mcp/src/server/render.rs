@@ -471,6 +471,10 @@ impl TesseraServer {
                     .map(|spec| spec.uri)
                     .unwrap_or("<unknown>")
             };
+            if let Some(spec) = resources::find(target) {
+                self.connection
+                    .record(self.connection.number(), spec.grant, "rate_limited");
+            }
             self.audit_resource(target, "rate_limited", started);
             return Err(Self::rejected(RejectCode::RateLimited));
         }
@@ -493,8 +497,13 @@ impl TesseraServer {
                 None,
             ));
         };
+        let record = |outcome: &str| {
+            self.connection
+                .record(self.connection.number(), spec.grant, outcome);
+            self.audit_resource(spec.uri, outcome, started);
+        };
         if !self.policy.get().permits_resource(spec.uri) {
-            self.audit_resource(spec.uri, "policy_denied", started);
+            record("policy_denied");
             return Err(Self::rejected(RejectCode::PolicyDenied));
         }
         let response = self
@@ -502,25 +511,25 @@ impl TesseraServer {
             .call(None, Request::Read((spec.request)()), CONFIRM_DEADLINE)
             .await;
         if !self.policy.get().permits_resource(spec.uri) {
-            self.audit_resource(spec.uri, "policy_denied", started);
+            record("policy_denied");
             return Err(Self::rejected(RejectCode::PolicyDenied));
         }
         if matches!(response, Response::Busy) {
-            self.audit_resource(spec.uri, "busy", started);
+            record("busy");
             return Err(Self::rejected(RejectCode::Busy));
         }
         if let Response::Refused(outcome) = &response {
-            self.audit_resource(spec.uri, "refused", started);
+            record("refused");
             return Err(McpError {
                 data: Some(to_json(outcome)),
                 ..Self::rejected(RejectCode::Unavailable)
             });
         }
         let Some(text) = resources::body(response) else {
-            self.audit_resource(spec.uri, "unavailable", started);
+            record("unavailable");
             return Err(Self::rejected(RejectCode::Unavailable));
         };
-        self.audit_resource(spec.uri, "ok", started);
+        record("ok");
         Ok(ReadResourceResult::new(vec![
             ResourceContents::text(text, spec.uri).with_mime_type(JSON_MIME),
         ])
