@@ -96,9 +96,9 @@ function TesseraDo($action) {
     $ErrorActionPreference = 'Continue'
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     do {
-        & $App do $action 2>$null | Out-Null
+        $answer = & $App do $action 2>&1 | Out-String
         if ($LASTEXITCODE -eq 0) { return }
-        if ([DateTime]::UtcNow -gt $deadline) { throw "tessera do $action failed; $(Get-Content (Join-Path $Dir 'app.err') -Raw)" }
+        if ([DateTime]::UtcNow -gt $deadline) { throw "tessera do $action failed: $answer; $(Get-Content (Join-Path $Dir 'app.err') -Raw)" }
         Start-Sleep -Milliseconds 500
     } while ($true)
 }
@@ -133,7 +133,7 @@ try {
     # The console that runs this test sits on the first display; floating it leaves that display to the fixture pair.
     Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nfloat-small-windows: false`nfocus-follows-mouse: true`nfloating:`n  - process_name: WindowsTerminal.exe`n  - process_name: conhost.exe`nlayouts:`n  - tall`n  - wide"
     if ($env:TESSERA_RETURN -eq '1') {
-        Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - title: '^tessera-mo-'`nlayouts: [tall]"
+        Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - id: '*'`n    window-titles:`n      - '^tessera-mo-'`nlayouts: [tall]"
     }
     $daemon = Start-Process $App -ArgumentList '--autostart','--tiling-enabled','--log' -PassThru -RedirectStandardOutput (Join-Path $Dir 'app.out') -RedirectStandardError (Join-Path $Dir 'app.err')
     TesseraDo 'arrangement-independent-per-output'
