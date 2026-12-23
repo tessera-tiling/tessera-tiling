@@ -15,7 +15,6 @@
 #include <QtCore/QLocale>
 #include <QtCore/QUrl>
 #include <QtCore/QFileInfo>
-#include <QtGui/QAccessibilityHints>
 #include <QtGui/QClipboard>
 #include <QtGui/QColor>
 #include <QtGui/QGuiApplication>
@@ -31,6 +30,9 @@
 #include <QtQml/QQmlContext>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+#include <QtGui/QAccessibilityHints>
+#endif
 #include <algorithm>
 
 #include <clocale>
@@ -772,8 +774,13 @@ void tessera_qt_apply_scheme(int code, tessera_qt_appearance fallback) {
         theme = QGuiApplication::palette();
         QGuiApplication::setPalette(kept);
     }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     const bool high_contrast = QGuiApplication::styleHints()->accessibility()->contrastPreference()
         == Qt::ContrastPreference::HighContrast;
+#else
+    // Older Qt (Debian 13 has 6.8) does not tell the contrast that the reader asked for.
+    const bool high_contrast = false;
+#endif
     theme = palette_of_scheme(code, theme, high_contrast, fallback);
     {
         Painting painting;
