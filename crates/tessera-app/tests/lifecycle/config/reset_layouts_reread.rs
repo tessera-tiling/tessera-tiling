@@ -101,36 +101,48 @@ fn a_reset_keeps_a_setting_whose_save_failed() {
     }
 }
 
-/// The file can be read and never written, so a new size of a workspace is open for good. It is
-/// what the reset takes back.
+/// The file can be read and never written, so a new size of a workspace is open for good, and
+/// so is what Tessera notes when a monitor goes. The user has no open setting: the reset works.
 #[cfg(unix)]
 #[test]
 fn a_reset_works_with_a_file_that_takes_no_save() {
     use std::os::unix::fs::PermissionsExt;
     use tessera_core::commands::Command;
-    let mut fx = fixture(&format!("per-workspace-layouts: true\n{STARTED_WITH}"));
-    let folder = fx.config.parent().unwrap().to_path_buf();
-    let mode = |mode| {
-        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
-    };
-    let ratio = |fx: &Fixture| fx.session.state().effective(None).options.main_pane_ratio;
-    let clock = fx.manual_clock();
-    let started = ratio(&fx);
-    mode(0o500);
-    fx.handle(Input::Command(Command::ExpandMain))
-        .map(drop)
-        .unwrap();
-    clock.advance(std::time::Duration::from_millis(500));
-    fx.tick();
-    let chosen = ratio(&fx);
-    let failure = tessera_app::wiring::preferences_model(&fx.session)
-        .debug
-        .last_write_failure;
-    let answer = apply_change(&mut fx.session, PreferencesChange::ResetLayouts);
-    mode(0o700);
+    for unplugged in [false, true] {
+        let config = format!("per-workspace-layouts: true\n{STARTED_WITH}");
+        let mut fx = fixture_with(&config, Some(snapshot()));
+        let folder = fx.config.parent().unwrap().to_path_buf();
+        let mode = |mode| {
+            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let ratio = |fx: &Fixture| fx.session.state().effective(None).options.main_pane_ratio;
+        let clock = fx.manual_clock();
+        let started = ratio(&fx);
+        mode(0o500);
+        if unplugged {
+            super::arrangement_saved::connect_b(&mut fx, false);
+        }
+        fx.handle(Input::Command(Command::ExpandMain))
+            .map(drop)
+            .unwrap();
+        clock.advance(std::time::Duration::from_millis(500));
+        fx.tick();
+        let chosen = ratio(&fx);
+        let failure = tessera_app::wiring::preferences_model(&fx.session)
+            .debug
+            .last_write_failure;
+        let noted = fx
+            .session
+            .config()
+            .extra
+            .contains_key(tessera_config::TOPOLOGY_PROFILES_KEY);
+        let answer = apply_change(&mut fx.session, PreferencesChange::ResetLayouts);
+        mode(0o700);
 
-    assert_ne!(chosen, started, "the size stays although the save failed");
-    assert!(failure.is_some(), "the save is refused");
-    answer.unwrap();
-    assert_eq!(ratio(&fx), started);
+        assert_ne!(chosen, started, "the size stays although the save failed");
+        assert!(failure.is_some(), "the save is refused");
+        assert_eq!(noted, unplugged, "the note about the monitors");
+        assert!(answer.is_ok(), "unplugged: {unplugged}: {answer:?}");
+        assert_eq!(ratio(&fx), started);
+    }
 }

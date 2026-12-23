@@ -226,7 +226,8 @@ impl AppConfig {
         keys
     }
 
-    /// These settings with the layout cycle, the active layout and the remembered layouts of `file`.
+    /// These settings with the layout cycle, the active layout and the remembered layouts of `file`,
+    /// and with what Tessera itself noted there about the monitors and the desktops.
     #[must_use]
     pub fn with_layouts_of(mut self, file: &Self) -> Self {
         self.layouts.clone_from(&file.layouts);
@@ -235,6 +236,9 @@ impl AppConfig {
             preferences::ACTIVE_LAYOUT_KEY,
             OUTPUT_LAYOUTS_KEY,
             WORKSPACE_LAYOUTS_KEY,
+            TOPOLOGY_PROFILES_KEY,
+            SPANNING_OUTPUTS_KEY,
+            DESKTOPS_KEY,
         ] {
             match file.extra.get(key) {
                 Some(value) => self.extra.insert(key.to_owned(), value.clone()),
