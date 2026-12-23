@@ -49,7 +49,12 @@ fn working_set_shortcut_obeys_license_and_cancels_once_per_run() {
     assert_eq!(keys.len(), 1);
     app.drain_feedback();
     app.press_session(0);
-    assert_eq!(app.drain_feedback().len(), 1);
+    let notices = app.drain_feedback();
+    assert_eq!(notices.len(), 1);
+    assert_eq!(
+        notices[0].text,
+        app.localizer.text(tessera_i18n::ids::UI_WORKING_LICENSE)
+    );
     assert!(!app.restore_in_progress());
     keys.clear();
     assert!(launcher.launched().is_empty());
