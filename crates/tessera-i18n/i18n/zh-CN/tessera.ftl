@@ -1542,6 +1542,7 @@ ui-rules-move-earlier = 将规则 { $rule } 上移
 ui-rules-move-later = 将规则 { $rule } 下移
 ui-rules-already-first = 已经是第一条规则。
 ui-rules-already-last = 已经是最后一条规则。
+ui-rules-only-rule = 这是唯一的规则。
 ui-rules-order-keys = 要更改顺序，请拖动、使用按钮，或在焦点位于规则上时按 { $modifier } 加向上或向下箭头键。
 ui-rules-order-hint = 要更改顺序，请拖动、使用按钮，或在焦点位于规则上时按 { $alt }+{ $up } 或 { $down }
 ui-rules-order-key-up = Alt+↑

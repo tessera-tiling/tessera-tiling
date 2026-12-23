@@ -1585,6 +1585,7 @@ ui-rules-move-earlier = Move the rule { $rule } earlier
 ui-rules-move-later = Move the rule { $rule } later
 ui-rules-already-first = Already the first rule.
 ui-rules-already-last = Already the last rule.
+ui-rules-only-rule = This is the only rule.
 ui-rules-order-keys = To reorder, drag, use the buttons, or press { $modifier } and the up or down arrow while focused.
 ui-rules-order-hint = To reorder, drag, use the buttons, or press { $alt }+{ $up } or { $down } while focused.
 ui-rules-order-key-up = Alt+↑

@@ -1636,6 +1636,7 @@ ui-rules-move-earlier = Переместить правило { $rule } выше
 ui-rules-move-later = Переместить правило { $rule } ниже
 ui-rules-already-first = Это уже первое правило.
 ui-rules-already-last = Это уже последнее правило.
+ui-rules-only-rule = Это единственное правило.
 ui-rules-order-keys = Чтобы изменить порядок, перетащите правило, используйте кнопки или, при фокусе на правиле, нажмите { $modifier } и стрелку вверх или вниз.
 ui-rules-order-hint = Чтобы изменить порядок, перетащите правило, используйте кнопки или, при фокусе на правиле, нажмите { $alt }+{ $up } или { $down }
 ui-rules-order-key-up = Alt+↑

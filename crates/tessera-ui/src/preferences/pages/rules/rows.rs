@@ -194,16 +194,20 @@ pub(super) fn copy(
         )
 }
 
-/// The line of the area rule `row` that says why it does not move that way: it is already the
-/// first, or the last. `None` while it moves.
+/// The line of the area rule `row` that says why it does not move that way: it is the only one,
+/// the same line both ways, or already the first, or the last. `None` while it moves.
 fn unmoved(state: &RulesState, id: &NodeId, row: &RuleRow, earlier: bool) -> Option<TreeNode> {
-    if state
-        .area_index(row)
-        .is_some_and(|index| state.can_move_area_rule(index, earlier))
-    {
+    let moves = |earlier| {
+        state
+            .area_index(row)
+            .is_some_and(|index| state.can_move_area_rule(index, earlier))
+    };
+    if moves(earlier) {
         return None;
     }
-    let (key, message) = if earlier {
+    let (key, message) = if !moves(!earlier) {
+        ("only", tessera_i18n::ids::UI_RULES_ONLY_RULE)
+    } else if earlier {
         ("first", tessera_i18n::ids::UI_RULES_ALREADY_FIRST)
     } else {
         ("last", tessera_i18n::ids::UI_RULES_ALREADY_LAST)
@@ -330,11 +334,12 @@ pub(super) fn rule_row(
                 .with_level(Level::Warning)
                 .with_text(TextRef::new(tessera_i18n::ids::UI_RULES_SHADOWED_WARNING))
         });
-    let unmoved = [true, false]
+    let mut unmoved: Vec<_> = [true, false]
         .into_iter()
         .filter(|_| orderable)
         .filter_map(|earlier| unmoved(state, &id, row, earlier))
         .collect();
+    unmoved.dedup_by(|later, earlier| later.id == earlier.id);
     TreeNode::new(id.clone(), NodeKind::ListRow)
         .with_look(Look::RuleRow)
         .with_accessible_name(TextRef::verbatim(state.row_label(row)))
