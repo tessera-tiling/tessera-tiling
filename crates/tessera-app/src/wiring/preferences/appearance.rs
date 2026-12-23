@@ -87,7 +87,7 @@ pub(super) fn apply(
         }
         PreferencesChange::SetNotifyNewVersion(on) => {
             let old = session.config().preferences().unwrap_or_default();
-            session.store.update_prefs(|p| p.notify_new_version = on)?;
+            session.update_prefs(|p| p.notify_new_version = on)?;
             session.consent_changed(old.notify_new_version, on, old.notification_style);
             Ok(None)
         }
