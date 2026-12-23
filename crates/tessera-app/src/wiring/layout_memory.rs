@@ -551,10 +551,18 @@ impl App {
             if shared_stays {
                 continue;
             }
+            // Docking can save a workspace ratio before the profile switch.
+            // Restore that entry beneath the shared profile, as for global memory.
+            let mut restored = SlotLayout::new(entry.layout, entry.custom, options);
+            if let Some(shown) = self.state.stored_layout(Some(target_ws), None)
+                && shown.shows_profile_layout()
+            {
+                restored = restored.with_profile_layout(shown.layout());
+            }
             self.apply(Command::RestoreSlot {
                 workspace: Some(target_ws),
                 output: None,
-                entry: SlotLayout::new(entry.layout, entry.custom, options),
+                entry: restored,
             })?;
         }
         Ok(())
