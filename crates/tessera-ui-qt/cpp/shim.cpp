@@ -581,9 +581,9 @@ static void publish_window_roles(const QPalette &palette) {
         // One file per set of roles: KSharedConfig keeps a file it opened by its name, so a
         // refreshed accent gets a fresh file instead of the cached one.
         const QString path = QDir::temp().filePath(
-            QStringLiteral("tessera-scheme-%1-%2-%3-%4.colors")
+            QStringLiteral("tessera-scheme-%1-%2-%3-%4-%5.colors")
                 .arg(face.name().mid(1), ink.name().mid(1), highlight.name().mid(1),
-                     highlightedText.name().mid(1)));
+                     highlightedText.name().mid(1), palette.color(QPalette::Link).name().mid(1)));
         const auto triple = [](const QColor &color) {
             return QStringLiteral("%1,%2,%3").arg(color.red()).arg(color.green()).arg(color.blue());
         };
