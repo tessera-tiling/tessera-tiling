@@ -351,23 +351,70 @@ fn a_quit_after_a_lost_connection_keeps_the_place_of_a_missing_window() {
 /// Another program can hold the file for a moment, as Windows then refuses to replace it.
 #[test]
 fn a_failed_save_of_the_places_is_tried_again_without_a_change() {
-    let (mut f, clock) = live("floating: ['*']\n", snapshot());
+    for quit in [false, true] {
+        let (mut f, clock) = live("floating: ['*']\n", snapshot());
+        let path = f.config.with_file_name("monitor-arrangements.json");
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let (_, log) = capture_logs("warn", || {
+            change(&mut f, |s| {
+                s.windows[0].frame = rect(200, 300, 411, 300);
+                s.windows[0].client = s.windows[0].frame;
+            });
+            run(&mut f, &clock, 200);
+        });
+        assert_eq!(log.matches("Cannot save").count(), 1, "{log}");
+
+        std::fs::remove_dir(&path).unwrap();
+        if quit {
+            f.handle(Input::Shutdown).unwrap();
+        } else {
+            run(&mut f, &clock, 65);
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("411"), "quit {quit}: {text}");
+    }
+}
+
+/// After a start the identity of the monitors comes late, while a save waits for its next try.
+#[test]
+fn a_late_identity_keeps_a_failed_save_and_the_recorded_desk() {
+    let name = |s: &mut Snapshot, known: bool| {
+        for (o, product) in s.outputs.iter_mut().zip([1, 2]) {
+            o.identity = monitor(product, 1).filter(|_| known);
+        }
+    };
+    let mut first = snapshot();
+    name(&mut first, true);
+    let (mut f, clock) = live("floating: ['*']\n", first);
+    name(f.shared.inventory.lock().unwrap().as_mut().unwrap(), false);
+    f.session = reopen(&f.config, &f.shared);
+    f.session.set_clock(Box::new(clock.clone()));
+    settle_live(&mut f, &clock);
+
     let path = f.config.with_file_name("monitor-arrangements.json");
     std::fs::remove_file(&path).unwrap();
     std::fs::create_dir(&path).unwrap();
-    let (_, log) = capture_logs("warn", || {
-        change(&mut f, |s| {
-            s.windows[0].frame = rect(200, 300, 411, 300);
-            s.windows[0].client = s.windows[0].frame;
-        });
-        run(&mut f, &clock, 200);
+    change(&mut f, |s| {
+        s.windows[2].output = Some(SCREEN_A);
+        s.windows[2].frame = rect(200, 300, 411, 300);
+        s.windows[2].client = s.windows[2].frame;
     });
-    assert_eq!(log.matches("Cannot save").count(), 1, "{log}");
-
+    run(&mut f, &clock, 6);
+    change(&mut f, |s| name(s, true));
     std::fs::remove_dir(&path).unwrap();
     run(&mut f, &clock, 65);
     let text = std::fs::read_to_string(&path).unwrap();
     assert!(text.contains("411"), "{text}");
+
+    change(&mut f, unplug);
+    run(&mut f, &clock, 6);
+    change(&mut f, |s| {
+        plug(s);
+        name(s, true);
+    });
+    run(&mut f, &clock, 6);
+    assert!(on(&f, 3, "B"), "the desk with names is still known");
 }
 
 /// The same monitor on another port: new output, new name, same identity.

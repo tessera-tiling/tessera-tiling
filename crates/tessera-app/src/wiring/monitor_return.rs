@@ -97,7 +97,10 @@ impl MonitorReturn {
                 .or_default()
                 .observe(&identity.class, &identity.executable)
             {
-                self.slots.remove(&id);
+                // The next record writes the place under the new slot.
+                if self.slots.remove(&id).is_some() {
+                    self.recorded = None;
+                }
             }
         }
         self.owners.retain(|id, _| self.slots.contains_key(id));
@@ -315,8 +318,11 @@ impl MonitorReturn {
                         self.owners.insert(id, w.output());
                     }
                 }
-                self.recorded = Some(a.clone());
-                self.data.store.record_mapped(m.key.clone(), a, &self.slots);
+                // Without a change only the file is behind.
+                if self.recorded.as_ref() != Some(&a) {
+                    self.recorded = Some(a.clone());
+                    self.data.store.record_mapped(m.key.clone(), a, &self.slots);
+                }
                 self.dirty = true;
                 self.save();
             }
@@ -423,7 +429,7 @@ impl App {
                 r.pending.clear();
                 // A late identity must not overwrite an existing desk with fallback positions.
                 r.recorded = Some(self.state.capture_arrangement(&m));
-                r.dirty = false;
+                r.save();
             }
         }
         r.monitors = Some(m);
