@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use super::{Failure, failure_band, layout_suggestion_band, toast};
 use crate::preferences::edit::Edit;
-use crate::preferences::window_controller::values::{asked_over, same_setting, same_target};
+use crate::preferences::window_controller::values::{asked_over, same_target};
 use crate::preferences::{
     ChangeFailure, PreferencesChange, PreferencesModel, SessionTerms, preference_control_id,
 };
@@ -191,8 +191,7 @@ impl NoticesState {
     pub fn follow(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
         let failures = std::mem::take(&mut self.write_failures).into_iter();
         self.write_failures = failures
-            .filter(|(change, _)| same_setting(change, before, now))
-            .map(|(change, message)| (asked_over(change, now), message))
+            .filter_map(|(change, message)| Some((asked_over(change, before, now)?, message)))
             .collect();
     }
 

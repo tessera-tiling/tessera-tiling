@@ -326,7 +326,7 @@ pub(in crate::preferences) fn same_target(one: &C, other: &C) -> bool {
 
 /// Whether what `change` sets is the same in `before` and in `now`. A change that names a rule by
 /// its place fits only while the list is the same.
-pub(in crate::preferences) fn same_setting(change: &C, before: &Model, now: &Model) -> bool {
+fn same_setting(change: &C, before: &Model, now: &Model) -> bool {
     let shortcut = |command: &str| {
         let held = |m: &Model| m.shortcuts.command_accelerators.get(command).cloned();
         held(before) == held(now)
@@ -370,15 +370,39 @@ pub(in crate::preferences) fn same_setting(change: &C, before: &Model, now: &Mod
     }
 }
 
-/// `change` as it is asked over `now`: the small-window rule travels with the list of rules, which
-/// can be another one by the time it is asked again.
-pub(in crate::preferences) fn asked_over(change: C, now: &Model) -> C {
+/// `change`, asked while the session held `before`, as it is asked now that it holds `now`; `None`
+/// once its setting is another one. A change can carry more than the setting the user gave: the
+/// side of a padding travels with the other sides, and the small-window rule with the list of
+/// rules. Each value the session changed since takes the place of the one carried.
+pub(in crate::preferences) fn asked_over(change: C, before: &Model, now: &Model) -> Option<C> {
     match change {
-        C::SetRules(fields) => C::SetRules(p::RuleFields {
+        C::SetPaddingSides {
+            top,
+            right,
+            bottom,
+            left,
+        } => {
+            let (was, is) = (before.general.screen_padding, now.general.screen_padding);
+            let side = |asked: u32, was: u32, is: u32| if was == is { asked } else { is };
+            let sides = p::Margins {
+                top: side(top, was.top, is.top),
+                right: side(right, was.right, is.right),
+                bottom: side(bottom, was.bottom, is.bottom),
+                left: side(left, was.left, is.left),
+            };
+            (sides != is).then_some(C::SetPaddingSides {
+                top: sides.top,
+                right: sides.right,
+                bottom: sides.bottom,
+                left: sides.left,
+            })
+        }
+        change if !same_setting(&change, before, now) => None,
+        C::SetRules(fields) => Some(C::SetRules(p::RuleFields {
             small_window_threshold: fields.small_window_threshold,
             ..p::floating_rule_fields(&now.floating, (false, 0))
-        }),
-        other => other,
+        })),
+        change => Some(change),
     }
 }
 

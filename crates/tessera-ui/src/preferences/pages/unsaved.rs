@@ -6,7 +6,7 @@ use std::borrow::Cow;
 
 use crate::preferences::capture;
 use crate::preferences::edit::Edit;
-use crate::preferences::window_controller::values::{asked_over, same_setting};
+use crate::preferences::window_controller::values::asked_over;
 use crate::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
 use crate::toolkit::component::{ChoiceOption, NodeKind, NodeState, TreeNode};
 use crate::toolkit::id::NodeId;
@@ -141,16 +141,16 @@ impl UnsavedInputs {
             .map(|(node, _)| node.clone())
     }
 
-    /// The session went from `before` to `now` on its own: a value it could not write gives way
-    /// when its setting is no longer the one it was asked over.
+    /// The session went from `before` to `now`. A value it could not write belongs to the one
+    /// setting its control was given: it gives way when that setting is no longer the one it was
+    /// asked over, and it covers no other setting the session changed.
     pub fn follow(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
         self.0.retain_mut(|(_, kept)| {
             let Some(change) = kept.failed.take() else {
                 return true;
             };
-            let same = same_setting(&change, before, now);
-            kept.failed = Some(asked_over(change, now));
-            same
+            kept.failed = asked_over(change, before, now);
+            kept.failed()
         });
     }
 
@@ -169,28 +169,6 @@ impl UnsavedInputs {
         for change in self.0.iter().filter_map(|(_, kept)| kept.failed.as_ref()) {
             capture::keep(model, change);
         }
-    }
-
-    /// The session saved `change`, which the input of `node` asked for, and holds `now`: an older
-    /// value it could not write gives way when it would undo that change.
-    pub(super) fn saved(
-        &mut self,
-        node: &NodeId,
-        change: &PreferencesChange,
-        now: &PreferencesModel,
-    ) {
-        self.remove(node);
-        let mut now = now.clone();
-        capture::keep(&mut now, change);
-        self.0.retain(|(_, kept)| {
-            kept.failed.as_ref().is_none_or(|older| {
-                let mut shown = now.clone();
-                capture::keep(&mut shown, older);
-                let mut again = shown.clone();
-                capture::keep(&mut again, change);
-                again == shown
-            })
-        });
     }
 
     /// Each input goes on the control it was given to; the other radios of that row go off. A
