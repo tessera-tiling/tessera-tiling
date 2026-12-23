@@ -366,8 +366,9 @@ impl App {
         snapshot: &tessera_backend::Snapshot,
         key: TopologyKey,
     ) -> Result<(), AppError> {
-        // The file can turn this off, and the desktops have no numbers of the file yet.
-        if self.store.fault.is_some() {
+        // A broken file can turn this off, and the desktops have no numbers of the file yet. A
+        // stopped session could not put a window back, and an open wait keeps it from a restart.
+        if self.store.allow_arrangement().is_err() {
             return Ok(());
         }
         let now = self.monitor_now();

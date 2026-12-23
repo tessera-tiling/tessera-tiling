@@ -370,6 +370,29 @@ fn a_session_stopped_while_a_monitor_returns_can_restart() {
     assert!(app.relaunch_requested());
 }
 
+/// A setting that reads the windows still works after the stop.
+#[test]
+fn a_stopped_session_opens_no_wait_for_a_monitor() {
+    use std::sync::Arc;
+    use tessera_app_test_support::harness::{Factory, Shared, snapshot};
+    let shared = Arc::new(Shared::default());
+    let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "layouts: [tall]\n").unwrap();
+    *shared.inventory.lock().unwrap() = Some(snapshot());
+    let mut app = scripted_session(path, factory);
+    app.handle(Input::Start).result.unwrap();
+    app.stop_arranging();
+    let mut away = snapshot();
+    away.outputs.pop();
+    *shared.inventory.lock().unwrap() = Some(away);
+    app.handle(Input::Preferences(Change::SetIgnoreMenuBar(false)))
+        .result
+        .unwrap();
+    assert!(!app.monitors.held());
+}
+
 #[test]
 fn broken_configuration_one_recovery_notice_for_each_switch_position() {
     use tessera_backend_test_support::FakeClock;
