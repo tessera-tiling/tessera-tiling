@@ -322,7 +322,6 @@ export default class TesseraExtension {
                 ...(observer ? {} : { session_token: token }),
                 supported_operations: [
                     ...POLICY.operations.announced,
-                    'window_resize_started',
                     // Announced only when this Shell can grab accelerators for us.
                     ...(this._hotkeys.available ? POLICY.operations.with_hotkeys : []),
                     // Announced only when the panel modules of the Shell loaded.
