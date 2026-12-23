@@ -46,6 +46,19 @@ fn ids(b: &Bench, key: &str) -> Vec<NodeId> {
                 "undriven {}",
                 n.id
             ),
+            // These cards group rows. The walk drives their children, including Undo.
+            NodeKind::Card
+                if n.opens.is_none()
+                    && n.id.name() == Some("card")
+                    && matches!(
+                        n.id.key("group"),
+                        Some(
+                            "ui-mcp-permission-title"
+                                | "ui-mcp-tools-title"
+                                | "ui-mcp-unknown-title"
+                                | "ui-mcp-activity-title"
+                        )
+                    ) => {}
             // Subject and activity rows group their own switches, chips and buttons.
             NodeKind::ListRow if n.opens.is_none() => {}
             _ => assert!(
