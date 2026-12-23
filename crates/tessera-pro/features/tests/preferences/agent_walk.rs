@@ -96,9 +96,72 @@ fn change(b: &mut Bench, open: &dyn Fn() -> Bench, id: &NodeId, edit: Edit) -> B
     restart(b, open)
 }
 
+fn refused_permissions(b: &mut Bench, open: &dyn Fn() -> Bench) {
+    use tessera_pro::mcp::listener::wanted_policy;
+    use tessera_ui::PreferencesChange;
+
+    let title = ids(b, "title")
+        .into_iter()
+        .find(|id| id.key("row") == Some("layouts"))
+        .unwrap();
+    press(b, title);
+    let tool = ids(b, "tool")
+        .into_iter()
+        .find(|id| id.key("tool") == Some("select_layout"))
+        .unwrap();
+    let before = b.saved();
+    let loc = tessera_i18n::Localizer::with_locale("en");
+    assert!(checked(b, &tool));
+    b.observe(|app| {
+        assert!(
+            wanted_policy(app.config(), &loc)
+                .unwrap()
+                .permits_name("select_layout")
+        )
+    });
+
+    // A failed grant cannot restore the right lost on the failed revocation.
+    for grant in [false, true] {
+        b.with_blocked_saves(|b| {
+            let start = b.sent.len();
+            b.edit(&(tool.clone(), Edit::Toggle(grant)));
+            let [(PreferencesChange::SetMcpPermissions { tools, .. }, Err(error))] =
+                &b.sent[start..]
+            else {
+                panic!(
+                    "expected one refused permission edit: {:?}",
+                    &b.sent[start..]
+                );
+            };
+            assert!(error.is_not_saved());
+            assert_eq!(tools.iter().any(|name| name == "select_layout"), grant);
+            assert!(
+                b.tree().nodes().any(
+                    |n| n.kind == NodeKind::Banner && n.id.key("banner") == Some("save-failed")
+                )
+            );
+            assert!(!checked(b, &tool));
+            let model = b.model().general;
+            assert!(!model.mcp_tool_is_allowed("select_layout"));
+            assert!(model.mcp_tool_is_allowed("list_windows"));
+            b.observe(|app| {
+                let policy = wanted_policy(app.config(), &loc).unwrap();
+                assert!(!policy.permits_name("select_layout"));
+                assert!(policy.permits_name("list_windows"));
+            });
+            assert!(!checked(b, &tool));
+        });
+        assert_eq!(b.saved(), before);
+        let fresh = open();
+        assert_eq!(fresh.saved(), before);
+        assert!(fresh.model().general.mcp_tool_is_allowed("select_layout"));
+    }
+}
+
 #[test]
 fn agents() {
     running().exercise(SECTION, Bench::check_window_states);
+    running().with_restart(SECTION, refused_permissions);
     running().with_restart(SECTION, |b, open| {
         let switch = b
             .tree()
