@@ -13,6 +13,7 @@ use tessera_ui::hud::{HudCard, HudColor};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::HudParts;
 use tessera_ui::toolkit::names::{Color as Role, ColorScheme, ColorSpec};
+use tessera_ui_tables::windows::ContrastTheme;
 use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
@@ -38,6 +39,8 @@ pub(crate) struct HudShow {
     /// The miniature of the layout the card shows, drawn as an SVG image.
     thumbnail: Option<String>,
     card: HudCard,
+    /// The contrast theme that was on when the card opened.
+    contrast: Option<ContrastTheme>,
     /// The card on the desktop: left, top, width, height in device pixels.
     bounds: (i32, i32, i32, i32),
     timeout: Duration,
@@ -57,6 +60,16 @@ impl PartialEq for HudInput {
     }
 }
 
+/// The appearance the miniature is drawn for: dark, like the card, or that of the window colour of
+/// the contrast theme.
+fn picture_scheme(contrast: Option<ContrastTheme>) -> ColorScheme {
+    if contrast.is_none_or(ContrastTheme::is_dark) {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
+    }
+}
+
 /// The card `parts` declare, placed on the monitor that holds `area`. `None` when there is no
 /// area (the surface picks no screen of its own) or the core finds the card does not fit.
 pub(crate) fn plan_show(
@@ -64,6 +77,7 @@ pub(crate) fn plan_show(
     name: String,
     localizer: &Localizer,
     drawn: &DrawnValues,
+    contrast: Option<ContrastTheme>,
     area: Option<Rect>,
     timeout: Duration,
     seq: u64,
@@ -85,7 +99,7 @@ pub(crate) fn plan_show(
             miniature_svg(
                 miniature,
                 drawn,
-                ColorScheme::Dark,
+                picture_scheme(contrast),
                 f64::from(card.thumbnail_width),
                 f64::from(card.thumbnail_height()),
             )
@@ -121,6 +135,7 @@ pub(crate) fn plan_show(
         detail,
         thumbnail,
         card,
+        contrast,
         bounds: (
             frame.left,
             frame.top,
@@ -263,17 +278,13 @@ fn hud_color(spec: ColorSpec) -> HudColor {
     ) {
         unreachable!("the HUD does not name {:?}", spec.role);
     }
-    let bgr = tessera_ui_tables::windows::Win32Translation::role(spec.role, true);
-    HudColor {
-        red: (bgr & 0xff) as u8,
-        green: (bgr >> 8 & 0xff) as u8,
-        blue: (bgr >> 16 & 0xff) as u8,
-        alpha_percent: spec.alpha,
-    }
+    of_bgr(
+        tessera_ui_tables::windows::Win32Translation::role(spec.role, true),
+        spec.alpha,
+    )
 }
 
 /// `bgr` as Windows writes a colour (`0x00BBGGRR`), at `alpha_percent`.
-#[cfg(test)]
 const fn of_bgr(bgr: u32, alpha_percent: u8) -> HudColor {
     HudColor {
         red: (bgr & 0xff) as u8,
@@ -283,22 +294,18 @@ const fn of_bgr(bgr: u32, alpha_percent: u8) -> HudColor {
     }
 }
 
-#[cfg(test)]
-type Contrast = Option<tessera_ui_tables::windows::ContrastTheme>;
-
-#[cfg(test)]
-fn picture_scheme(_contrast: Contrast) -> ColorScheme {
-    ColorScheme::Dark
+/// The colour of a text or a line of the card. A contrast theme gives its own, whole: the person
+/// chose it.
+fn ink(spec: ColorSpec, contrast: Option<ContrastTheme>) -> HudColor {
+    contrast.map_or_else(
+        || hud_color(spec),
+        |theme| of_bgr(theme.ink(spec.role), 100),
+    )
 }
 
-#[cfg(test)]
-fn ink(spec: ColorSpec, _contrast: Contrast) -> HudColor {
-    hud_color(spec)
-}
-
-#[cfg(test)]
-fn ground(spec: ColorSpec, _contrast: Contrast) -> HudColor {
-    hud_color(spec)
+/// The colour of the ground of the card, from the contrast theme like [`ink`].
+fn ground(spec: ColorSpec, contrast: Option<ContrastTheme>) -> HudColor {
+    contrast.map_or_else(|| hud_color(spec), |theme| of_bgr(theme.fill(spec), 100))
 }
 
 fn brush(color: HudColor) -> Color {
@@ -410,8 +417,10 @@ impl Component for HudWindow {
                 .always_on_top(true)
                 .minimizable(false),
         );
-        let text = hud_color(card.text);
-        let detail = hud_color(card.detail);
+        let text = ink(card.text, show.contrast);
+        let detail = ink(card.detail, show.contrast);
+        // The outline lies inside the card: the padding gives it its room.
+        let border = f64::from(card.border_width);
         let mut lines = vec![KeyedView::new(
             "title",
             TextBlock::new()
@@ -461,12 +470,14 @@ impl Component for HudWindow {
             .horizontal_alignment(HorizontalAlignment::Stretch)
             .vertical_alignment(VerticalAlignment::Stretch)
             .corner_radius(CornerRadius::uniform(f64::from(card.radius)))
-            .background(brush(hud_color(card.background)))
+            .background(brush(ground(card.background, show.contrast)))
+            .border_brush(brush(text))
+            .border_thickness(Thickness::uniform(border))
             .padding(Thickness::new(
-                f64::from(card.padding_left),
-                f64::from(card.padding_top),
-                f64::from(card.padding_right),
-                f64::from(card.padding_bottom),
+                f64::from(card.padding_left) - border,
+                f64::from(card.padding_top) - border,
+                f64::from(card.padding_right) - border,
+                f64::from(card.padding_bottom) - border,
             ))
             .content(
                 StackPanel::new()

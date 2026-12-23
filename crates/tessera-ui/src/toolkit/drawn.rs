@@ -220,9 +220,13 @@ impl DrawnValues {
         self
     }
 
-    /// The values a notice that opens now is drawn with, on a system that looks like `appearance`.
+    /// The values a notice that opens now is drawn with, on a system that looks like
+    /// `appearance`: the provider says whether more contrast is asked for, never what changes.
     #[must_use]
-    pub fn for_notice(self, _appearance: &dyn super::appearance::EnvironmentAppearance) -> Self {
+    pub fn for_notice(mut self, appearance: &dyn super::appearance::EnvironmentAppearance) -> Self {
+        if appearance.prefers_high_contrast() {
+            self.hud = self.hud.with_more_contrast();
+        }
         self
     }
 
