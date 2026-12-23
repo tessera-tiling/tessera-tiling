@@ -228,6 +228,36 @@ pub fn capture_window(window: &gtk4::ApplicationWindow, name: &str) {
         .expect("the GTK-rendered window saves as PNG");
 }
 
+// Read the composited window so translucent notice fills include the underlying card.
+fn assert_icon_contrast(window: &gtk4::ApplicationWindow, strip: &gtk4::Widget) {
+    let icon = strip.first_child().expect("failure glyph");
+    let root: &gtk4::Widget = window.upcast_ref();
+    let bounds = icon.compute_bounds(root).expect("glyph inside window");
+    let pixels = super::behavior::painted_pixels(root);
+    let stride = root.width() as usize;
+    let pixel = |x: usize, y: usize| {
+        let [b, g, r, a] = pixels.as_chunks::<4>().0[y * stride + x];
+        assert_eq!(a, 255, "expected a composited window");
+        [r, g, b].map(f64::from)
+    };
+    let left = bounds.x().ceil() as usize;
+    let top = bounds.y().ceil() as usize;
+    let right = (bounds.x() + bounds.width()) as usize;
+    let bottom = (bounds.y() + bounds.height()) as usize;
+    // The gap between glyph and text has the same fill as the glyph.
+    let ground = pixel(right + 1, (top + bottom) / 2);
+    let mut best = 1.0_f64;
+    for y in top..bottom {
+        for x in left..right {
+            best = best.max(tessera_ui::wcag::contrast_ratio(pixel(x, y), ground));
+        }
+    }
+    assert!(
+        best >= 3.0,
+        "failure icon contrast is {best}:1 on {ground:?}"
+    );
+}
+
 /// Whether a BGRA pixel is within `tolerance` of the `#rrggbb` colour `hex`, per channel.
 fn near_bgra(pixel: &[u8], hex: &str, tolerance: i32) -> bool {
     let value = u32::from_str_radix(hex.trim_start_matches('#'), 16).expect("a hex colour");
@@ -241,6 +271,7 @@ fn near_bgra(pixel: &[u8], hex: &str, tolerance: i32) -> bool {
 /// (`danger`, light or dark): the banner is highlighted, not a plain grey bar.
 pub fn assert_banner_is_highlighted(window: &gtk4::ApplicationWindow, danger: &[&str]) {
     let banner = banner(window).expect("the banner shows");
+    assert_icon_contrast(window, &banner);
     let width = usize::try_from(banner.width()).expect("the banner has a positive width");
     let height = usize::try_from(banner.height()).expect("the banner has a positive height");
     let mut pixels = vec![0u8; width * height * 4];

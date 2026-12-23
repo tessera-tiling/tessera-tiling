@@ -441,15 +441,13 @@ mod native {
             (2.0 * scale) as isize,
         );
         let mut found = Vec::new();
+        let mut icon_seen = false;
         for label in all(band, &|view| {
-            view.downcast_ref::<NSTextField>()
-                .is_some_and(|field| !field.stringValue().to_string().is_empty())
+            (view.downcast_ref::<objc2_app_kit::NSImageView>().is_some() && !view.isHidden())
+                || view
+                    .downcast_ref::<NSTextField>()
+                    .is_some_and(|field| !field.stringValue().to_string().is_empty())
         }) {
-            let text = label
-                .downcast_ref::<NSTextField>()
-                .expect("a label")
-                .stringValue()
-                .to_string();
             let frame = band.convertRect_fromView(label.bounds(), Some(&label));
             // The band is flipped like its bitmap only when it says so: read the label's top from
             // the view's own coordinates.
@@ -467,8 +465,14 @@ mod native {
                     best = best.max(contrast_ratio(rgb(x, y), fill));
                 }
             }
-            found.push((text, best));
+            if let Some(field) = label.downcast_ref::<NSTextField>() {
+                found.push((field.stringValue().to_string(), best));
+            } else {
+                assert!(best >= 3.0, "failure icon contrast is {best}:1");
+                icon_seen = true;
+            }
         }
+        assert!(icon_seen, "missing failure icon");
         found
     }
 
