@@ -174,6 +174,7 @@ ui-window-sessions-outcome-already-placed = 已在原位
 ui-window-sessions-outcome-launched = 已启动并放置
 ui-window-sessions-outcome-not-launchable = 未找到可启动的应用
 ui-window-sessions-outcome-not-running = 未运行
+ui-window-sessions-outcome-unmanaged = 不是应用程序窗口；已跳过
 ui-window-sessions-outcome-timed-out = 未及时出现
 ui-window-sessions-outcome-output-missing = 显示器缺失；已放置到主显示器
 ui-window-sessions-outcome-workspace-unsupported = 此系统不支持工作区

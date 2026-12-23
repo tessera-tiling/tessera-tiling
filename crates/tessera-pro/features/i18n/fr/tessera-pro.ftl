@@ -180,6 +180,7 @@ ui-window-sessions-outcome-already-placed = Déjà en place
 ui-window-sessions-outcome-launched = Lancée et placée
 ui-window-sessions-outcome-not-launchable = Introuvable pour le lancement
 ui-window-sessions-outcome-not-running = Pas ouverte
+ui-window-sessions-outcome-unmanaged = Pas une fenêtre d’application ; ignorée
 ui-window-sessions-outcome-timed-out = N’est pas apparue à temps
 ui-window-sessions-outcome-output-missing = Écran absent ; placée sur l’écran principal
 ui-window-sessions-outcome-workspace-unsupported = Espace de travail non pris en charge sur ce système

@@ -7,7 +7,8 @@ use tessera_core::conciliation::{Order, OrderView, OrderWait};
 use tessera_core::geometry::Rect;
 
 impl App {
-    /// The windows of `snapshot` as the core state keeps them, in the tiling
+    /// The windows of `snapshot` as the core state keeps them, without the parts of the
+    /// desktop ([`tessera_core::rules::is_desktop_part`]), in the tiling
     /// order of `previous_order` (new windows last), with the orders the
     /// conciliator still holds overlaid. New windows get their assignment
     /// orders and their first frame recorded.
@@ -49,7 +50,7 @@ impl App {
         let mut refreshed: Vec<Window> = snapshot
             .windows
             .iter()
-            .map(|window| {
+            .filter_map(|window| {
                 let output = self.translator.resolve_output(
                     window.window,
                     window.output,
@@ -73,6 +74,11 @@ impl App {
                         None
                     }
                 };
+                if metadata.as_ref().is_some_and(|meta| {
+                    tessera_core::rules::is_desktop_part(&meta.window_types, &meta.class)
+                }) {
+                    return None;
+                }
                 let parent_ws = metadata
                     .as_ref()
                     .and_then(|meta| meta.parent.parent())
@@ -193,7 +199,7 @@ impl App {
                         assignments.consider(&state, &rules, &title, snapshot.workspaces.len());
                     }
                 }
-                state
+                Some(state)
             })
             .collect();
 

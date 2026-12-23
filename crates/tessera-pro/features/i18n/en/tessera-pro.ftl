@@ -180,6 +180,7 @@ ui-window-sessions-outcome-already-placed = Already in place
 ui-window-sessions-outcome-launched = Launched and placed
 ui-window-sessions-outcome-not-launchable = Not found to launch
 ui-window-sessions-outcome-not-running = Not running
+ui-window-sessions-outcome-unmanaged = Not an application window; skipped
 ui-window-sessions-outcome-timed-out = Did not appear in time
 ui-window-sessions-outcome-output-missing = Monitor missing; placed on the main monitor
 ui-window-sessions-outcome-workspace-unsupported = Workspace not supported on this system
