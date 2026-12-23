@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Undo of a setting on the macOS desktop (`tessera_app_test_support::undo_live`). It presses the
-//! controls of its own AppKit window directly, and that window is transparent: no mouse or key
-//! event reaches the desktop of the logged-in person.
+//! controls of its own AppKit window directly. That window is transparent and never activates its
+//! program: no mouse or key event reaches the desktop of the logged-in person.
 //!
-//! With Accessibility trust (the Smoke bundle, see the root `AGENTS.md`) the session is the real
-//! one and tiles two windows of the test and no other window. Without it the session tiles fake
-//! windows, so the window and the file are proven and the places of real windows are `UNRUN`. The
-//! test reads the trust and never asks for it.
+//! The session always tiles fake windows, also when this process has the Accessibility trust of
+//! its terminal: the real windows belong to that person. So the window and the file are proven, and
+//! the places of real windows are `UNRUN`.
 //!
 //! `harness = false`: AppKit answers only on the process main thread, which libtest never gives
 //! a test. Needs a logged-in session.
@@ -18,10 +17,11 @@ mod live {
 
     use objc2::rc::Retained;
     use objc2::{MainThreadMarker, Message};
-    use objc2_app_kit::{NSAccessibility, NSApplication, NSButton, NSSlider, NSView, NSWindow};
-    use tessera_app_test_support::undo_live::{Desk, GapPage, TITLES, undo_moves_the_windows_back};
-    use tessera_backend_macos::client::{AxClient, SystemAxClient};
-    use tessera_backend_test_support::own_windows::OwnWindows;
+    use objc2_app_kit::{
+        NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSButton, NSSlider, NSView,
+        NSWindow,
+    };
+    use tessera_app_test_support::undo_live::{Desk, GapPage, undo_moves_the_windows_back};
     use tessera_i18n::Localizer;
 
     fn find(view: &NSView, matches: &dyn Fn(&NSView) -> bool) -> Option<Retained<NSView>> {
@@ -117,40 +117,23 @@ mod live {
     pub fn main() {
         const TEST: &str = "macos_undo_of_the_gap_moves_the_windows_back";
         let words = Localizer::with_locale("en");
+        let main = MainThreadMarker::new().expect("the process main thread");
+        // A menu-bar agent takes no focus from the program in front.
+        let agent = NSApplicationActivationPolicy::Accessory;
+        NSApplication::sharedApplication(main).setActivationPolicy(agent);
+        tessera_ui_macos::set_shown_window_policy(agent);
         let page = AppKitPage {
-            main: MainThreadMarker::new().expect("the process main thread"),
+            main,
             gap: words.text("ui-label-window-margin-size"),
             undo: words.text("ui-toast-undo"),
         };
         let runtime = Rc::new(tessera_ui_macos::AppKitRuntimeAdapter::new());
-        let client = SystemAxClient::new();
-        let result = if client.is_process_trusted() {
-            let mut windows = OwnWindows::default();
-            let own = windows.open(&TITLES);
-            let desk = Desk::live().expect("the macOS session");
-            let result = undo_moves_the_windows_back(runtime, &desk, page, move || {
-                let listed = client.windows().ok()?;
-                TITLES
-                    .iter()
-                    .map(|title| {
-                        listed
-                            .iter()
-                            .find(|window| window.pid == Some(own) && window.title == *title)
-                            .map(|window| window.frame)
-                    })
-                    .collect()
-            });
-            drop(windows);
-            result
-        } else {
-            tessera_app_test_support::test_env::skip(
-                "macos_undo_moves_real_windows_back",
-                "this process has no Accessibility trust; fake windows stand in",
-            );
-            let (desk, frames) = Desk::fake();
-            undo_moves_the_windows_back(runtime, &desk, page, frames)
-        };
-        match result {
+        tessera_app_test_support::test_env::skip(
+            "macos_undo_moves_real_windows_back",
+            "the desktop belongs to the logged-in person; fake windows stand in",
+        );
+        let (desk, frames) = Desk::fake();
+        match undo_moves_the_windows_back(runtime, &desk, page, frames) {
             Ok(()) => {
                 println!("test {TEST} ... ok");
                 println!("test result: ok. 1 passed; 0 failed");
