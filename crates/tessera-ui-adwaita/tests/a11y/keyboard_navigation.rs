@@ -158,6 +158,19 @@ fn keyboard_traversal_across_all_sections_in_en_and_pt_br() {
 
                 // Activate the row with its `activate` signal (what Enter and Space emit)
                 button.emit_activate();
+                let list = find_widget(&root, &|w| {
+                    w.is::<gtk4::ListBox>() && w.has_css_class("navigation-sidebar")
+                })
+                .and_downcast::<gtk4::ListBox>()
+                .expect("section list");
+                for position in 0..rows.len() {
+                    let row = list.row_at_index(position as i32).expect("section");
+                    assert_eq!(row.is_selected(), position == index);
+                    assert!(gtk4::test_accessible_has_state(
+                        &row,
+                        gtk4::AccessibleState::Selected
+                    ));
+                }
                 assert!(
                     wait_until(|| stack.visible_child_name().as_deref() == Some(section.id())),
                     "{locale}: keyboard activating {} button updates visible page to {}",

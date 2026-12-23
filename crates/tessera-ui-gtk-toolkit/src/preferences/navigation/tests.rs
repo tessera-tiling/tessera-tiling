@@ -312,6 +312,14 @@ fn clicking_a_section_row_opens_it_once_and_selects_it() {
         for (index, section) in SectionId::all().iter().enumerate() {
             press(&shell.list, index as i32);
             expected.push(*section);
+            for (index, id) in SectionId::all().iter().enumerate() {
+                let row = shell.list.row_at_index(index as i32).expect("section");
+                assert_eq!(row.is_selected(), id == section);
+                assert!(gtk4::test_accessible_has_state(
+                    &row,
+                    gtk4::AccessibleState::Selected
+                ));
+            }
 
             assert_eq!(
                 opened.borrow().as_slice(),
@@ -341,14 +349,6 @@ fn ending_a_search_keeps_the_section_mark_active_chose() {
         let section = SectionId::all()[3];
 
         shell.mark_active(section);
-        for (index, id) in SectionId::all().iter().enumerate() {
-            let row = shell.list.row_at_index(index as i32).expect("section");
-            assert_eq!(row.is_selected(), *id == section);
-            assert!(gtk4::test_accessible_has_state(
-                &row,
-                gtk4::AccessibleState::Selected
-            ));
-        }
         shell.search.set_text("a");
         pump_until("the search results to populate", || {
             shell.results.first_child().is_some()
