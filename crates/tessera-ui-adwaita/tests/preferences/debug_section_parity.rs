@@ -1038,6 +1038,7 @@ fn route(action: TrayAction) -> Route {
         TrayAction::OpenConfigFile | TrayAction::OpenPreferences => {
             Route::Exempt("it opens this window")
         }
+        TrayAction::OpenWelcome => Route::Exempt("it opens the welcome window"),
         TrayAction::OpenPermissions => {
             Route::Exempt("it opens this window on its permissions page")
         }
