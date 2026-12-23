@@ -288,6 +288,18 @@ crate::support::qt_tests! {
         }
     }
 
+    /// A reader hears how many commands the page lists; the line draws nothing over the page.
+    fn the_number_of_shortcuts_is_spoken_and_not_drawn() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Shortcuts);
+        let spoken = open.root.accessible_name("shortcuts-count").unwrap_or_default();
+        assert!(
+            spoken.starts_with(|first: char| first.is_ascii_digit()),
+            "a reader hears {spoken:?}"
+        );
+        assert_eq!(open.number("shortcuts-count", "height"), 0.0);
+    }
+
     /// ARCH-SPAN-COMPACT: compact, a row is the name, then the keys with the change button and
     /// the More menu, which wraps under them when it does not fit. The keys are realized, not just the recorder.
     fn the_compact_row_shows_the_keys_beside_the_change_button() {

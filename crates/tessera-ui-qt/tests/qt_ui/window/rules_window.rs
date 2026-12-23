@@ -14,7 +14,7 @@ use crate::support::fixtures::{OpenWindow, Probe};
 use std::rc::Rc;
 use tessera_settings::FloatingBundle;
 use tessera_ui::SectionId;
-use tessera_ui::preferences::{OpenWindows, RulesState};
+use tessera_ui::preferences::{OpenWindows, RulesState, WorkspaceAssignmentRow};
 use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::names::Spacing;
 use tessera_ui_test_support::conformance::{SWEPT_WIDTHS, SessionState, swept_session};
@@ -189,6 +189,45 @@ fn rows_out_of_their_line(open: &OpenWindow, width: u32) -> Vec<String> {
 }
 
 crate::support::qt_tests! {
+    /// How to change the order is drawn once, with its key caps, and read as one sentence.
+    fn the_way_to_order_the_rules_is_said_once() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Rules);
+        assert!(support::until(|| open.root.type_of("rules-areas-hint").is_some()));
+        support::settle();
+        let sentence = open.state.text("ui-rules-order-hint");
+        let start = sentence.split(',').next().expect("the first words of the sentence");
+        let dump = open.root.tree_dump().expect("the window's tree");
+        // The box of the hint carries its whole text as a property and draws none.
+        let drawn: Vec<&str> = dump
+            .lines()
+            .filter(|line| !line.split('\t').nth(1).unwrap_or_default().contains("Flow"))
+            .filter_map(|line| line.split('\t').nth(7))
+            .filter(|text| text.contains(start))
+            .collect();
+        assert_eq!(drawn.len(), 1, "{start:?} is drawn as {drawn:?}");
+        let spoken = open.root.accessible_name("rules-areas-hint-more").unwrap_or_default();
+        assert!(spoken.contains(start), "a reader hears {spoken:?}");
+    }
+
+    /// The one workspace rule says under its words why it cannot move.
+    fn the_only_workspace_rule_says_why_it_does_not_move() {
+        let open = OpenWindow::builder()
+            .edit(|model| {
+                model.workspace_assignment_rows = vec![WorkspaceAssignmentRow {
+                    id: "org.x".to_owned(),
+                    window_titles: Vec::new(),
+                    workspace: 0,
+                    enabled: true,
+                }];
+            })
+            .open();
+        open.show(SectionId::Rules);
+        let line = "rules-areas-only-0";
+        assert_eq!(open.root.text_of(line, "visible").as_deref(), Some("true"));
+        assert_eq!(open.text(line, "text"), open.state.text("ui-rules-only-rule"));
+    }
+
     /// The core knows nothing of the open editor nor of the line that says what the last input
     /// did: the page tells it their room. A row of a list holds its buttons.
     fn no_part_of_the_rules_page_covers_the_next_one() {

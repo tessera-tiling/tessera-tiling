@@ -696,15 +696,6 @@ QQC2.ScrollView {
             }
         }
 
-        QQC2.Label {
-            readonly property var countNode: Ui.part(root.page, "count")
-            readonly property string nodeId: countNode?.id ?? ""
-            visible: countNode !== null
-            text: Ui.text(countNode)
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-        }
-
         ColumnLayout {
             readonly property string nodeId: root.commands?.id ?? ""
             objectName: "shortcuts-list"
@@ -833,6 +824,18 @@ QQC2.ScrollView {
                     }
                 }
             }
+        }
+
+        // How many commands the list shows, for the screen reader: the core gives it a name and no
+        // text, and its place is the end of the page.
+        Item {
+            readonly property var countNode: Ui.part(root.page, "count")
+            readonly property string nodeId: countNode?.id ?? ""
+            objectName: "shortcuts-count"
+            Layout.fillWidth: true
+            visible: countNode !== null
+            Accessible.role: Accessible.StaticText
+            Accessible.name: countNode?.accessibleName ?? ""
         }
     }
 }

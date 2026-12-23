@@ -325,7 +325,7 @@ Item {
                     }
                     // Why a move of the rule is off: its button says it to a reader.
                     Repeater {
-                        model: ["first", "last"]
+                        model: ["only", "first", "last"]
                         QQC2.Label {
                             required property string modelData
                             objectName: line.base + modelData + "-" + line.index
