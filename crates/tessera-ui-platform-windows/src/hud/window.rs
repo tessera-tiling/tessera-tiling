@@ -408,7 +408,9 @@ impl Component for HudWindow {
                 if let Some(show) = &self.shown {
                     if let Some(hwnd) = card_window(&show.name) {
                         use windows::Win32::UI::WindowsAndMessaging::{
-                            GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+                            GWL_EXSTYLE, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST,
+                            SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+                            SetWindowLongPtrW, SetWindowPos,
                         };
                         // SAFETY: the handle belongs to this process's overlay.
                         unsafe {
