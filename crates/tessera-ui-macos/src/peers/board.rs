@@ -551,4 +551,60 @@ mod table_tests {
         };
         assert_wrapper_forwards(&table, &AppKitTable, &["Measure::AreaCardMinWidth", "Text"]);
     }
+
+    #[test]
+    fn first_key_follows_the_last_line_at_430() {
+        use tessera_ui::toolkit::{component::Look, layout::container_form};
+        let drawn = DrawnValues::DEFAULT;
+        let hint = container_form(
+            &LayoutSpec {
+                axis: Axis::Horizontal,
+                align: Align::Center,
+                wrap: true,
+                gap: None,
+                ..LayoutSpec::of(NodeKind::Group)
+            },
+            Look::Plain,
+            true,
+            &drawn,
+        );
+        let cards = [false, true].map(|inline_run| FlowCard {
+            kind: NodeKind::Info,
+            layout: LayoutSpec {
+                inline_run,
+                ..LayoutSpec::of(NodeKind::Info)
+            },
+        });
+        let last = Size {
+            width: 72,
+            height: 18,
+        };
+        let frames = flow_frames(
+            FlowCards {
+                hint,
+                cards: &cards,
+                margin: 0,
+                grid: None,
+            },
+            &AppKitTable,
+            &drawn,
+            430 - 2 * 14,
+            |index, _| {
+                if index == 0 {
+                    Size {
+                        width: 370,
+                        height: 36,
+                    }
+                } else {
+                    Size {
+                        width: 24,
+                        height: 22,
+                    }
+                }
+            },
+        );
+        let (words, key) = (frames[0], frames[1]);
+        tessera_ui_test_support::assert_eq!(key.x, words.x + last.width);
+        tessera_ui_test_support::assert_eq!(key.y, words.y + words.height - last.height);
+    }
 }
