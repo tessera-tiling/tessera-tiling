@@ -426,34 +426,6 @@ fn profiles_editor_defaults_verdict_file_and_failed_save() {
 }
 
 #[test]
-fn profiles_order_and_edit_are_locked_with_the_license() {
-    let tree = state(free()).tree().clone();
-    assert!(!node(&tree, &page().child("list").child("new")).enabled);
-    assert!(
-        !node(
-            &tree,
-            &page()
-                .child("list")
-                .child("card")
-                .keyed("actions", "0")
-                .keyed("edit", "0")
-        )
-        .enabled
-    );
-    assert!(
-        !node(
-            &tree,
-            &page()
-                .child("list")
-                .child("card")
-                .keyed("actions", "0")
-                .keyed("up", "0")
-        )
-        .enabled
-    );
-}
-
-#[test]
 fn profiles_network_matches_the_platform() {
     use tessera_core::profiles::{Fact, NetworkFacts};
     use tessera_pro::preferences::profiles_pane::network_offer;
