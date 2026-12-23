@@ -368,7 +368,7 @@ mod native {
                     let view = find(&root, &|v| {
                         v.downcast_ref::<NSControl>()
                             .and_then(NSControl::currentEditor)
-                            .is_some_and(|editor| std::ptr::eq::<NSView>(&*editor, &*focused))
+                            .is_some_and(|editor| std::ptr::eq::<NSView>(&**editor, &*focused))
                     })
                     .unwrap_or(focused);
                     if *view == *nav {
