@@ -302,6 +302,12 @@ fn the_side_bar_is_titled_tessera_and_the_content_bar_follows_the_section() {
             "Layouts",
             "the content names the section"
         );
+        let heading = &find(&content_bar, &|widget| is(widget, "AdwWindowTitle")).expect("title");
+        assert_eq!(heading.accessible_role(), gtk4::AccessibleRole::Heading);
+        assert!(gtk4::test_accessible_has_property(
+            heading,
+            gtk4::AccessibleProperty::Level
+        ));
         section_title.set_label("Rules");
         assert_eq!(
             title_of(&content_bar),

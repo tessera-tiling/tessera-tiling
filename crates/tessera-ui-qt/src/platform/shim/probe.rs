@@ -43,6 +43,7 @@ unsafe extern "C" {
     fn tessera_qt_top_window(name: *const c_char) -> *mut c_void;
     fn tessera_qt_items_painting(root: *mut c_void, prefix: *const c_char, rgb: c_int) -> c_int;
     fn tessera_qt_accessible_expanded(root: *mut c_void, name: *const c_char) -> c_int;
+    fn tessera_qt_accessible_selected(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_item_rect(root: *mut c_void, name: *const c_char, out: *mut f64) -> c_int;
     fn tessera_qt_accessible_role(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_set_bool(object: *mut c_void, name: *const c_char, value: c_int) -> c_int;
@@ -244,6 +245,13 @@ impl Root {
             1 => Some(true),
             _ => None,
         }
+    }
+
+    /// Native selection, or -1 when the delegate is missing.
+    pub fn accessible_selected(self, object_name: &str) -> i32 {
+        let name = c_string(object_name);
+        // SAFETY: the root and name live through the call.
+        unsafe { tessera_qt_accessible_selected(self.0, name.as_ptr()) }
     }
 
     /// The raw answer behind [`Self::accessible_expanded`]: 0 closed, 1 open, -1 no such child,
