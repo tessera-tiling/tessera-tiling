@@ -164,10 +164,10 @@ impl McpHost {
         check: PeerCheck,
         opts: LoopOptions,
     ) -> Result<Self, McpHostError> {
-        Self::start_logged(runtime_dir, policy, waker, check, opts, Default::default())
+        Self::start_logged(endpoint, policy, waker, check, opts, Default::default())
     }
     pub(super) fn start_logged(
-        runtime_dir: Option<&Path>,
+        endpoint: &Path,
         policy: Policy,
         waker: LoopWaker,
         check: PeerCheck,

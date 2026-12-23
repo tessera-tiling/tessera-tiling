@@ -11,7 +11,10 @@
 //! change an integration runs is the window's work; the page that offers the integration
 //! keeps whether one runs.
 
-use super::{consent, default_button, gallery, reset_layouts, window_id, button, confirm_button_id, sheet, sheet_id, };
+use super::{
+    button, confirm_button_id, consent, default_button, gallery, reset_layouts, sheet, sheet_id,
+    window_id,
+};
 use crate::integration::{
     Confirmed, FlowRefusal, IntegrationAction, IntegrationFlow, IntegrationStatus,
 };

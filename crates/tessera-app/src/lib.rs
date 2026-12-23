@@ -78,20 +78,10 @@ pub use extensions::{
     ActiveCustomLayout, CliContribution, CommandHandler, ContextProfilePort,
     ContextProfilesFactory, CustomLayoutPort, DaemonService, Description, EvaluationOutcome,
     Extensions, Feature, FeatureGate, FinishedLayoutJob, LayoutResult, LayoutWaker, LicenseChange,
-    LicenseHost, LicensePort, LicenseState, McpListenerFactory, McpListenerPort, McpUnavailable,
-    NoContextProfiles, NoCustomLayouts, NoLicense, NoMcpListener, NoPages, ObservedContext,
-    PageHost, PagePort, SessionLauncherFactory, SyncComputer, SyncConflict, SyncFacts,
-    SyncFolderFactory, TrayContribution, WindowSessionFacts, source_hash, uniform_gate,
-    uniform_state,
-};
-pub use extensions::{
-    ActiveCustomLayout, CliContribution, CommandHandler, ContextProfilePort,
-    ContextProfilesFactory, CustomLayoutPort, DaemonService, Description, EvaluationOutcome,
-    Extensions, Feature, FinishedLayoutJob, LayoutResult, LayoutWaker, LicenseChange, LicenseHost,
-    LicensePort, LicenseState, McpListenerFactory, McpListenerPort, NoContextProfiles,
+    LicenseHost, LicensePort, LicenseState, McpListenerFactory, McpListenerPort, NoContextProfiles,
     NoCustomLayouts, NoLicense, NoMcpListener, NoPages, ObservedContext, PageHost, PagePort,
     ProfileFacts, SessionLauncherFactory, SyncComputer, SyncConflict, SyncFacts, SyncFolderFactory,
-    WindowSessionFacts, source_hash, uniform_gate, uniform_state,
+    TrayContribution, WindowSessionFacts, source_hash, uniform_gate, uniform_state,
 };
 pub use wiring::{OperationTraceSpec, StartupEnv, run_mode, run_mode_with_ui};
 
