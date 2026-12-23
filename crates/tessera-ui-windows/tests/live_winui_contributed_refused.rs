@@ -151,6 +151,7 @@ fn a_refused_contributed_text_returns_focus_to_its_field_and_announces_politely(
     adapter.set_sections(vec![Arc::new(FakeSection)]);
     let mut model = PreferencesModel::new(&localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    tessera_ui_test_support::test_support::extension::offer_fake_page(&mut model);
     let snapshot = model.clone();
     adapter.configure_preferences(
         model,

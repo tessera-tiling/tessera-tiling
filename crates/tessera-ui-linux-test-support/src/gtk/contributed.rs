@@ -66,6 +66,7 @@ fn open(look: Rc<dyn GtkLook>, id: &str, failure: Option<ChangeFailure>) -> Open
     let mut builder = OpenPreferences::builder(look)
         .id(&format!("contributed.{id}"))
         .size(1280, 900)
+        .model(tessera_ui_test_support::test_support::extension::offer_fake_page)
         .sections(sections());
     if let Some(failure) = failure {
         builder = builder.refusing(failure);

@@ -52,7 +52,8 @@ mod native {
         let adapter = AppKitRuntimeAdapter::new();
         grant(&adapter);
         adapter.set_sections(vec![Arc::new(FakeSection)]);
-        let model = crate::common::mac_model(&Localizer::with_locale("en"));
+        let mut model = crate::common::mac_model(&Localizer::with_locale("en"));
+        tessera_ui_test_support::test_support::extension::offer_fake_page(&mut model);
         let held = Rc::new(RefCell::new(model.clone()));
         let sent: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
         adapter.configure_preferences(

@@ -268,6 +268,17 @@ impl FakePage {
     }
 }
 
+/// Supply both the page state and the grant required by the fake descriptor.
+pub fn offer_fake_page(model: &mut PreferencesModel) {
+    use tessera_ui::extension::Feature;
+    model.features = [Feature::CUSTOM_LAYOUTS, Feature("fake-extension")]
+        .into_iter()
+        .collect();
+    model
+        .pages
+        .insert(FAKE_SECTION.id().into(), Default::default());
+}
+
 pub const CONNECT: &str = "Connect an agent…";
 pub const DONE: &str = "Save selection";
 pub const CARDS: [&str; 4] = ["First", "Second", "Third", "<b>x</b>"];
