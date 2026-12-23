@@ -503,6 +503,37 @@ QQC2.ApplicationWindow {
         tilingState.text = ShellActions.tilingStateText();
     }
 
+    // Let the page finish placing its delegates. Read the current focus again in
+    // case a row was replaced or another key arrived before the layout settled.
+    onActiveFocusItemChanged: Qt.callLater(window.revealFocus)
+
+    function revealFocus() {
+        const item = window.activeFocusItem;
+        const page = panelHost.item;
+        const view = page ? (page.scroller ?? page.contentItem) : pageBox.list;
+        if (!view || !view.visible || view.height <= 0)
+            return;
+
+        // Only descendants of the scrolling content move with it. Leave the
+        // sidebar, scroll bars and overlays alone.
+        let ancestor = item;
+        while (ancestor && ancestor !== view.contentItem)
+            ancestor = ancestor.parent;
+        if (!ancestor)
+            return;
+
+        const top = item.mapToItem(view, 0, 0).y;
+        const overflow = top + item.height - view.height;
+        if (top >= 0 && overflow <= 0)
+            return;
+
+        // Move just the clipped edge into view, immediately even with reduced motion.
+        const first = view.originY - view.topMargin;
+        const last = view.originY + view.contentHeight + view.bottomMargin - view.height;
+        const delta = top < 0 ? top : overflow;
+        view.contentY = Math.max(first, Math.min(last, view.contentY + delta));
+    }
+
     // A recorder can give focus to one of its internal buttons. Leave
     // the shortcut with the editor even when its text buffer is empty.
     function editing(item) {

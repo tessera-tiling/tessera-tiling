@@ -56,6 +56,9 @@ mod qobject {
         /// A field of the rules page changed.
         #[qinvokable]
         fn edit(self: Pin<&mut RulesController>, id: &QString, text: &QString);
+        /// A search answer names `anchor`: the controller shows it.
+        #[qinvokable]
+        fn reveal(self: Pin<&mut RulesController>, anchor: &QString);
         /// Escape on the rules page: the controller decides what it drops or whether the
         /// window closes. Always `true`: the window closes itself.
         #[qinvokable]
@@ -152,6 +155,15 @@ impl qobject::RulesController {
 
     fn edit(self: Pin<&mut Self>, id: &QString, text: &QString) {
         self.act(id, Edit::Text(text.to_string()));
+    }
+
+    fn reveal(self: Pin<&mut Self>, anchor: &QString) {
+        let Some(app) = bridge::app() else { return };
+        app.post(WindowInput::SearchHit {
+            section: SectionId::Rules,
+            anchor: anchor.to_string(),
+        });
+        self.render();
     }
 
     fn escape(self: Pin<&mut Self>) -> bool {

@@ -85,6 +85,8 @@ QQC2.ScrollView {
     property string spoken: ""
     function hear(heard) {
         root.spoken = heard.text;
+        if (root.spoken !== "")
+            Accessible.announce(root.spoken, Accessible.Polite);
         if (heard.focus === "")
             return;
         Qt.callLater(() => {
@@ -489,6 +491,7 @@ QQC2.ScrollView {
                             border.color: alterButton.visualFocus ? Translation.colorAccent : Ui.borderColor
                         }
                         Accessible.name: row.change && row.change.accessibleName ? row.change.accessibleName : text
+                        Accessible.description: recorder.desiredSequence
                         onClicked: recorder.startCapturing()
                     }
 
