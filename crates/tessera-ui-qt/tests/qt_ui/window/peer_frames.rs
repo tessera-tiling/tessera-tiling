@@ -278,10 +278,69 @@ fn check_swept_pages(scheme: ColorScheme) {
     );
 }
 
+fn check_layouts_notice(state: SessionState) {
+    let (mut model, _) = swept_session(state, Platform::Linux);
+    let failed = state == SessionState::SaveFailed;
+    let (name, words) = if failed {
+        model.layout_suggestions.clear();
+        model.main_pane_count = 2;
+        ("feedback", "Disk full")
+    } else {
+        ("layouts-suggestion", "DP-2")
+    };
+    let open = OpenWindow::builder()
+        .locale("en")
+        .model(model)
+        .judge(|_, _| {
+            Err(tessera_ui::ChangeFailure::NotSaved {
+                message: "Disk full".into(),
+                detail: String::new(),
+            })
+        })
+        .open();
+    open.show(SectionId::Layouts);
+    if failed {
+        let count = "layout-knob-session.main-pane-count";
+        assert!(open.root.set_text(count, "value", "3"));
+        assert!(open.root.emit(count, "valueModified"));
+        crate::support::settle();
+    }
+    for scheme in SWEPT_SCHEMES {
+        let _scheme = PinnedScheme::new(scheme == ColorScheme::Dark);
+        for width in SWEPT_WIDTHS {
+            let at = format!("Layouts {state:?} at {width} ({scheme:?})");
+            assert!(
+                open.root
+                    .set_text("preferences", "fixedWidth", &width.to_string())
+            );
+            wait_until_still(open.root);
+            assert_eq!(open.text(name, "visible"), "true", "{at}");
+            assert!(open.text(name, "text").contains(words), "{at}");
+            let [x, _, w, h] = open.root.item_rect(name).expect("notice frame");
+            assert!(
+                x >= 0.0 && w > 0.0 && h > 0.0 && x + w <= f64::from(width) + 1.0,
+                "{at}: {name} at {x} with size {w} by {h}"
+            );
+            let tree = settings_tree(&open).expect("Layouts tree");
+            let (live, window) = read_window(&open, &tree);
+            let wrong = page_violations(&at, &tree, &live, &window);
+            assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        }
+    }
+}
+
 const LIGHT: ColorScheme = ColorScheme::Light;
 const DARK: ColorScheme = ColorScheme::Dark;
 
 crate::support::qt_tests! {
+    fn layouts_with_a_failed_save_at_every_swept_width() {
+        check_layouts_notice(SessionState::SaveFailed);
+    }
+
+    fn layouts_with_a_suggestion_at_every_swept_width() {
+        check_layouts_notice(SessionState::LayoutSuggestion);
+    }
+
     fn the_scheme_cases_cover_every_swept_page_once() {
         let cases = [LIGHT, DARK];
         assert_eq!(cases.len(), SWEPT_SCHEMES.len());
