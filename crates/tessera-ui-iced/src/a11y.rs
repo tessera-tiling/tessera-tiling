@@ -106,6 +106,12 @@ pub(crate) fn tree(items: &[Item], title: &str, dialog: bool) -> TreeUpdate {
         if let Some(description) = &item.semantics.description {
             node.set_description(description.as_str());
         }
+        if let Some(open) = item.semantics.expanded {
+            node.set_expanded(open);
+        }
+        if let Some(chosen) = item.semantics.selected {
+            node.set_selected(chosen);
+        }
         node.set_author_id(item.id.to_string());
         let (x, y, width, height) = item.frame;
         node.set_bounds(Rect::new(

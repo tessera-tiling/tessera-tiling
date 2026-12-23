@@ -235,6 +235,8 @@ impl Host {
                     48,
                 ),
                 semantics: surface_draw::Semantics {
+                    expanded: None,
+                    selected: None,
                     role: Some(toast.role),
                     name: toast
                         .accessible_name
@@ -261,6 +263,8 @@ impl Host {
                         40,
                     ),
                     semantics: surface_draw::Semantics {
+                        expanded: None,
+                        selected: None,
                         role: Some(action.role),
                         name: label.clone(),
                         description: None,

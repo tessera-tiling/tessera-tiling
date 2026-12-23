@@ -123,13 +123,22 @@ pub(crate) struct Semantics {
     pub(crate) name: String,
     /// What a reader hears after the name: the unit, the notes and why the control is off.
     pub(crate) description: Option<String>,
+    pub(crate) expanded: Option<bool>,
+    pub(crate) selected: Option<bool>,
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
 }
 
 impl Semantics {
     /// The semantics the core resolved for `node`.
     pub(crate) fn of(node: &ResolvedNode) -> Self {
+        use tessera_ui::toolkit::component::{NodeKind, NodeState};
+        let checked = match &node.state {
+            NodeState::Checked(value) => Some(*value),
+            _ => None,
+        };
         Self {
+            expanded: checked.filter(|_| node.kind == NodeKind::Fold),
+            selected: checked.filter(|_| node.kind == NodeKind::Chip),
             // A separator is decorative: no assistive technology lists it.
             role: (node.kind != tessera_ui::toolkit::component::NodeKind::Separator)
                 .then_some(node.role),
