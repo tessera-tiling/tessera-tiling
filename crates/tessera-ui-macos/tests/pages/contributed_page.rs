@@ -351,13 +351,26 @@ mod native {
                 let mut seen = Vec::new();
                 let mut entered = false;
                 loop {
-                    if reverse {
-                        window.selectPreviousKeyView(None);
+                    use objc2_app_kit::{NSControl, NSEvent, NSEventModifierFlags, NSEventType};
+                    let flags = if reverse {
+                        NSEventModifierFlags::Shift
                     } else {
-                        window.selectNextKeyView(None);
-                    }
+                        NSEventModifierFlags::empty()
+                    };
+                    let event=NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+                        NSEventType::KeyDown,objc2_foundation::NSPoint::ZERO,flags,0.0,window.windowNumber(),None,
+                        &NSString::from_str(if reverse {"\u{19}"} else {"\t"}), &NSString::from_str("\t"),false,48
+                    ).expect("Tab event");
+                    window.sendEvent(&event);
                     let responder = window.firstResponder().expect("lost focus");
-                    let view = responder.downcast::<NSView>().expect("focus left controls");
+                    let focused = responder.downcast::<NSView>().expect("focus left controls");
+                    // Text controls share a field editor. Count its current owner.
+                    let view = find(&root, &|v| {
+                        v.downcast_ref::<NSControl>()
+                            .and_then(NSControl::currentEditor)
+                            .is_some_and(|editor| std::ptr::eq::<NSView>(&*editor, &*focused))
+                    })
+                    .unwrap_or(focused);
                     if *view == *nav {
                         assert!(entered, "{section:?} skipped page");
                         println!("{section:?} reverse={reverse} presses={}", seen.len() + 1);
