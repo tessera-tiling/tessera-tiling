@@ -268,7 +268,8 @@ impl Bench {
                         self.asked.push(WindowCommand::Copy(text));
                     }
                     WindowCommand::ChooseFolder(id, _) => {
-                        let folder = self.config.with_file_name("walk-sync");
+                        let own = self.config.parent().unwrap();
+                        let folder = own.with_file_name("walk-sync");
                         std::fs::create_dir_all(&folder).unwrap();
                         inputs.push(WindowInput::FolderChosen(
                             id,
