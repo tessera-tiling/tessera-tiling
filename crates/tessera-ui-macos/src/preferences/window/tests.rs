@@ -343,6 +343,21 @@ fn the_section_table_has_no_permissions_page() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn navigation_fixture_registers_twice_in_one_process() {
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::register;
+
+    let first = register();
+    let second = register();
+    assert!(!first.is_empty());
+    assert_eq!(first.len(), second.len());
+    for (left, right) in first.iter().zip(&second) {
+        assert_eq!(left.section(), right.section());
+        assert!(!std::sync::Arc::ptr_eq(left, right));
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn pro_pages_follow_the_license_in_an_open_window() {
     use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
     let _pages = register();

@@ -161,6 +161,13 @@ fn a_slug_already_taken_is_refused() {
 }
 
 #[test]
+#[should_panic(expected = "AlreadyRegistered")]
+fn navigation_fixture_rejects_a_different_section_set() {
+    register_sections(&FAKE_SECTIONS).expect("the slug is free");
+    tessera_ui_test_support::test_support::extension::navigation_fixture::register();
+}
+
+#[test]
 fn sections_register_once() {
     register_sections(&FAKE_SECTIONS).expect("the slug is free");
     assert_eq!(
