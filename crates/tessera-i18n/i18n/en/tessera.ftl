@@ -1922,4 +1922,3 @@ ui-problem-registered = Shortcuts registered.
 ui-problem-read = File read again, no errors.
 ui-problem-arranged = Windows arranged.
 ui-problem-no-answer = A window did not respond in time. The windows stayed where they were.
-

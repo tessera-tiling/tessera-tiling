@@ -1865,4 +1865,3 @@ ui-problem-registered = ショートカットを登録しました。
 ui-problem-read = エラーなく再読み込みしました。
 ui-problem-arranged = ウィンドウを配置しました。
 ui-problem-no-answer = 応答が間に合わないウィンドウがありました。ウィンドウの位置は変わっていません。
-

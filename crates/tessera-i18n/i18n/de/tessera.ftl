@@ -1906,4 +1906,3 @@ ui-problem-registered = Tastenkürzel registriert.
 ui-problem-read = Datei fehlerfrei eingelesen.
 ui-problem-arranged = Fenster angeordnet.
 ui-problem-no-answer = Ein Fenster hat nicht rechtzeitig geantwortet. Die Fenster blieben an ihrem Platz.
-

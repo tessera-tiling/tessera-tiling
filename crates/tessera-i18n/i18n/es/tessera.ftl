@@ -1912,4 +1912,3 @@ ui-problem-registered = Atajos registrados.
 ui-problem-read = Archivo leído sin errores.
 ui-problem-arranged = Ventanas organizadas.
 ui-problem-no-answer = Una ventana no respondió a tiempo. Las ventanas se quedaron donde estaban.
-

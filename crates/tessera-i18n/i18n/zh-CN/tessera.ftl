@@ -1865,4 +1865,3 @@ ui-problem-registered = 已注册快捷键。
 ui-problem-read = 已重新读取文件，没有错误。
 ui-problem-arranged = 已排列窗口。
 ui-problem-no-answer = 有窗口未及时响应。所有窗口保持原位。
-

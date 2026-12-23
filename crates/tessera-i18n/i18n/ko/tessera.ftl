@@ -1865,4 +1865,3 @@ ui-problem-registered = 단축키를 등록했습니다.
 ui-problem-read = 오류 없이 파일을 다시 읽었습니다.
 ui-problem-arranged = 창을 배치했습니다.
 ui-problem-no-answer = 창 하나가 제때 응답하지 않았습니다. 창은 원래 위치에 있습니다.
-

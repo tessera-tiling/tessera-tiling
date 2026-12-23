@@ -1975,4 +1975,3 @@ ui-problem-registered = Сочетания зарегистрированы.
 ui-problem-read = Файл прочитан без ошибок.
 ui-problem-arranged = Окна расположены.
 ui-problem-no-answer = Окно не ответило вовремя. Окна остались на своих местах.
-

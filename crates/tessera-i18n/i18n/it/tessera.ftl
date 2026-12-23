@@ -1912,4 +1912,3 @@ ui-problem-registered = Scorciatoie registrate.
 ui-problem-read = File riletto senza errori.
 ui-problem-arranged = Finestre disposte.
 ui-problem-no-answer = Una finestra non ha risposto in tempo. Le finestre sono rimaste dov’erano.
-

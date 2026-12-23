@@ -1929,4 +1929,3 @@ ui-problem-registered = Atalhos registrados.
 ui-problem-read = Arquivo lido de novo, sem erros.
 ui-problem-arranged = Janelas organizadas.
 ui-problem-no-answer = Uma janela não respondeu a tempo. As janelas ficaram onde estavam.
-

@@ -1915,4 +1915,3 @@ ui-problem-registered = Raccourcis enregistrés.
 ui-problem-read = Fichier relu sans erreur.
 ui-problem-arranged = Fenêtres organisées.
 ui-problem-no-answer = Une fenêtre n’a pas répondu à temps. Les fenêtres sont restées en place.
-
