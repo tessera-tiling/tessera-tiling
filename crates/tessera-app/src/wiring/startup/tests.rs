@@ -65,7 +65,11 @@ type Tick = Box<dyn FnMut() -> bool>;
 type ManualTickCallback = Option<Tick>;
 
 #[derive(Clone, Default)]
-struct ManualLoop(Rc<RefCell<ManualTickCallback>>);
+struct ManualLoop(
+    Rc<RefCell<ManualTickCallback>>,
+    /// Why each tick finds a failure of the shell, if it does.
+    Rc<std::cell::Cell<Option<&'static str>>>,
+);
 
 impl ManualLoop {
     fn tick(&self) -> bool {
@@ -95,6 +99,13 @@ impl tessera_ui::AppLifecycle for ManualLoop {
         0
     }
     fn quit(&self) {}
+    fn take_failures(&self) -> Vec<tessera_ui::UiRuntimeFailure> {
+        let failure = |reason: &str| tessera_ui::UiRuntimeFailure {
+            message_id: tessera_i18n::ids::ERROR_UI_CLIPBOARD_FAILED,
+            reason: reason.to_owned(),
+        };
+        self.1.get().map(failure).into_iter().collect()
+    }
 }
 
 impl tessera_ui::ActionBus for ManualLoop {
@@ -327,6 +338,33 @@ fn the_first_tick_after_a_restart_says_it_once() {
     });
     assert!(runtime.tick() && runtime.tick());
     assert_eq!(*card.0.borrow(), ["Tessera is arranging again"]);
+}
+
+/// A view that fails at each drawing tells the user once, and does not hide another failure.
+#[test]
+fn a_shell_failure_at_each_tick_shows_one_notice() {
+    let (_dir, session) = session_with_config("");
+    let card = Heard::default();
+    let notifier = Notifier::with_strategies(
+        NotificationStyle::Hud,
+        Rc::new(Silent),
+        Rc::new(card.clone()),
+    );
+    let runtime = ManualLoop::default();
+    poller::install(poll_context(
+        ApplicationHandle::from_runtime(runtime.clone()),
+        Rc::new(RefCell::new(session)),
+        Rc::new(RefCell::new(notifier)),
+    ));
+    let told = |reason: &str| {
+        let about = |text: &&String| text.contains(reason);
+        card.0.borrow().iter().filter(about).count()
+    };
+    for reason in ["first-view", "second-view"] {
+        runtime.1.set(Some(reason));
+        assert!(runtime.tick() && runtime.tick() && runtime.tick());
+        assert_eq!(told(reason), 1, "{reason}");
+    }
 }
 
 /// The poll loop tells the service manager the controller is ready only
