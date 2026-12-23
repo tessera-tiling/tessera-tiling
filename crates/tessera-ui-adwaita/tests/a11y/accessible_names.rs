@@ -409,6 +409,37 @@ fn the_brand_is_the_title_of_the_side_bar_and_no_glyph_draws_before_it() {
     });
 }
 
+/// The mark of the About page stands beside the name of the application, so it is decoration: a
+/// screen reader must not meet a picture without a name.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn the_about_mark_is_hidden_from_assistive_technology() {
+    crate::support::synced(|| {
+        for (style, look) in looks() {
+            let (_app, window) =
+                open_on(Some(SectionId::About), style, look.as_ref(), "mark", "en");
+            let mut marks = Vec::new();
+            walk(window.upcast_ref(), &mut |widget| {
+                if widget.has_css_class("tessera-about-mark") {
+                    marks.push(widget.clone());
+                }
+            });
+            assert!(!marks.is_empty(), "the {style} window draws the mark");
+            for mark in marks {
+                let picture = mark
+                    .parent()
+                    .and_then(|over| over.first_child())
+                    .expect("the icon lies over the picture");
+                assert!(
+                    support::accessible_hidden_is(&picture, true),
+                    "the {style} mark is hidden from assistive technology"
+                );
+            }
+            window.destroy();
+        }
+    });
+}
+
 /// A layout preview sits beside its layout's name, so the tree marks it decorative and a
 /// library keeps it out of the accessibility tree; only the diagrams are named pictures.
 #[test]
