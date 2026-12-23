@@ -183,3 +183,5 @@ Preference keys (`CONFIG_KEYS` entries with `KeyKind::Preference`) are stored ve
 - Use Conventional Commits.
 - Use pull requests on GitHub; do not push directly to `main`.
 - Include the required CI and live-smoke results in pull requests.
+
+The default build is the core. Official packages live below `crates/tessera-pro/`. Core packages must never depend on that folder, including test, build and target dependencies.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 use super::{
     AdwInventory, AdwProfile, DrawnValues, Libadwaita, SectionId, close, realized_at, with_look,
 };

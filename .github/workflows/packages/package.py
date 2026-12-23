@@ -26,7 +26,7 @@ LICENSES = {
     "official": None,
 }
 # The packages of the official build, named in the extension's own tree.
-OFFICIAL_PACKAGES = ROOT / "pro/packaging.env"
+OFFICIAL_PACKAGES = ROOT / "crates/tessera-pro/packaging.env"
 METAINFO = "crates/tessera-app/data/app.tesseratiling.Tessera.metainfo.xml"
 # The licence field of each recipe that names one, rewritten to the build's SPDX expression.
 LICENSE_FIELDS = {
@@ -75,11 +75,8 @@ def build_license_url(package):
     return LICENSES[package][2]
 
 
-def build_notices(package):
-    """The third-party notices `package`'s build ships: the official build's own when
-    OFFICIAL_PACKAGES names one, else the core's."""
-    official = official_packages() if LICENSES[package] is None else {}
-    return ROOT / official.get("TESSERA_OFFICIAL_THIRD_PARTY", "THIRD_PARTY_LICENSES.txt")
+def build_notices():
+    return ROOT / "THIRD_PARTY_LICENSES.txt"
 
 
 def relicense(path, field, value, fields=LICENSE_FIELDS):
@@ -147,7 +144,8 @@ def stage(destination, binaries, license, systemd=True, worker=False, notices=RO
 
     # Only the official build ships the layout worker: its crate is Pro.
     for binary in ("tessera", "tessera-layout-worker") if worker else ("tessera",):
-        install(binaries / binary, f"usr/bin/{binary}", 0o755)
+        source = official_packages().get("TESSERA_OFFICIAL_BIN", binary) if worker and binary == "tessera" else binary
+        install(binaries / source, f"usr/bin/{binary}", 0o755)
     license_file, spdx = license
     install(license_file, "usr/share/licenses/tessera/LICENSE")
     install(notices, "usr/share/licenses/tessera/THIRD_PARTY_LICENSES.txt")
@@ -435,7 +433,7 @@ def main():
         "--package",
         choices=tuple(LICENSES),
         default="tessera-app",
-        help="the build whose tessera and tessera-gui to build: the core or the official build, whose packages pro/packaging.env names",
+        help="the build whose tessera and tessera-gui to build: the core or the official build, whose packages crates/tessera-pro/packaging.env names",
     )
     args = parser.parse_args()
     package_version = version()
@@ -472,12 +470,6 @@ def main():
         binaries = args.binaries
         if binaries is None:
             target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
-            # The official build lives in its own workspace; its binaries land beside the core's.
-            workspace = (
-                ("--manifest-path", str(ROOT / "pro/Cargo.toml"), "--target-dir", str(target))
-                if official
-                else ()
-            )
             # The base binary carries no UI toolkit: the providers arrive as the
             # plugin libraries the provider packages ship.
             run(
@@ -487,7 +479,6 @@ def main():
                 "--offline",
                 "--locked",
                 "--bins",
-                *workspace,
                 "-p",
                 official["TESSERA_OFFICIAL_PACKAGE"] if official else args.package,
                 "--no-default-features",
@@ -506,10 +497,6 @@ def main():
                     "--offline",
                     "--locked",
                     "--bins",
-                    "--manifest-path",
-                    str(ROOT / "pro/Cargo.toml"),
-                    "--target-dir",
-                    str(target),
                     "-p",
                     official["TESSERA_WORKER_PACKAGE"],
                     cwd=ROOT,
@@ -528,7 +515,7 @@ def main():
             )
             binaries = target / "release"
         payload = args.destination if args.format == "stage" else temporary / "payload"
-        notices = build_notices(args.package)
+        notices = build_notices()
         manifest = stage(payload, binaries.resolve(), license, not args.without_systemd, official is not None, notices)
         providers_root = temporary / "providers"
         providers = stage_providers(providers_root, binaries.resolve())

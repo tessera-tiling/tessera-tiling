@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Elastic-2.0
+//! Every Pro catalog exposes the Fluent messages and variables of the English one.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use fluent_syntax::{ast, parser};
+use tessera_app_test_support::{assert_eq, assert_ne};
+use tessera_i18n::{FALLBACK_LOCALE, FluentArgs, Localizer, check_bundles, shipped_locales};
+use tessera_pro::i18n::{BUNDLE, ids, register};
+
+/// Ids any language may leave as in English: the name of the paid edition and the command line
+/// the agent is configured with.
+const SHARED_TEXT_KEYS: &[&str] = &[
+    "ui-pro-heading",
+    "ui-nav-label-pro",
+    "ui-mcp-command",
+    // Joins the already localized last export and last import with a middle dot.
+    "ui-sync-last-exchange",
+    // Joins the already localized name of a computer and its value with a colon.
+    "ui-sync-there",
+    // Command syntax, the same in every language.
+    "cli-help-layout",
+    "cli-help-license",
+    "cli-help-mcp",
+    "cli-help-profile",
+    "cli-help-session",
+    "cli-help-sync",
+];
+
+fn source(locale: &str) -> &'static str {
+    (BUNDLE.source)(locale).unwrap_or_else(|| panic!("the Pro catalogs ship {locale}"))
+}
+
+/// The variables of every message value (`id`) and attribute (`id.attr`), with its text.
+fn entries(source: &str) -> BTreeMap<String, (BTreeSet<String>, String)> {
+    let resource = parser::parse(source).expect("valid Fluent catalog");
+    let mut entries = BTreeMap::new();
+    for entry in &resource.body {
+        let ast::Entry::Message(message) = entry else {
+            continue;
+        };
+        let id = message.id.name;
+        if let Some(value) = &message.value {
+            entries.insert(id.to_owned(), pattern(value));
+        }
+        for attribute in &message.attributes {
+            entries.insert(
+                format!("{id}.{}", attribute.id.name),
+                pattern(&attribute.value),
+            );
+        }
+    }
+    entries
+}
+
+fn pattern(pattern: &ast::Pattern<&str>) -> (BTreeSet<String>, String) {
+    let mut variables = BTreeSet::new();
+    let mut text = String::new();
+    walk(pattern, &mut variables, &mut text);
+    (variables, text)
+}
+
+fn walk(pattern: &ast::Pattern<&str>, variables: &mut BTreeSet<String>, text: &mut String) {
+    for element in &pattern.elements {
+        match element {
+            ast::PatternElement::TextElement { value } => text.push_str(value),
+            ast::PatternElement::Placeable { expression } => {
+                expression_variables(expression, variables, text);
+            }
+        }
+    }
+}
+
+fn expression_variables(
+    expression: &ast::Expression<&str>,
+    variables: &mut BTreeSet<String>,
+    text: &mut String,
+) {
+    let inline = match expression {
+        ast::Expression::Select { selector, variants } => {
+            for variant in variants {
+                walk(&variant.value, variables, text);
+            }
+            selector
+        }
+        ast::Expression::Inline(inline) => inline,
+    };
+    match inline {
+        ast::InlineExpression::VariableReference { id } => {
+            variables.insert(id.name.to_owned());
+        }
+        ast::InlineExpression::FunctionReference { arguments, .. } => {
+            for argument in &arguments.positional {
+                expression_variables(&ast::Expression::Inline(argument.clone()), variables, text);
+            }
+        }
+        ast::InlineExpression::Placeable { expression } => {
+            expression_variables(expression, variables, text);
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn every_locale_has_every_english_pro_message_with_identical_variables() {
+    let english = entries(source(FALLBACK_LOCALE));
+    for locale in shipped_locales() {
+        let catalog = entries(source(locale));
+        let variables = |entries: &BTreeMap<String, (BTreeSet<String>, String)>| {
+            entries
+                .iter()
+                .map(|(id, (variables, _))| (id.clone(), variables.clone()))
+                .collect::<BTreeMap<_, _>>()
+        };
+        assert_eq!(variables(&catalog), variables(&english), "{locale}");
+    }
+}
+
+#[test]
+fn every_pro_message_is_translated_in_each_locale() {
+    let english = entries(source(FALLBACK_LOCALE));
+    for locale in shipped_locales()
+        .into_iter()
+        .filter(|l| *l != FALLBACK_LOCALE)
+    {
+        let catalog = entries(source(locale));
+        let untranslated: Vec<_> = english
+            .iter()
+            .filter(|(id, (_, text))| {
+                catalog.get(*id).map(|(_, t)| t) == Some(text)
+                    && !SHARED_TEXT_KEYS.contains(&id.split('.').next().unwrap_or(id))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        assert!(untranslated.is_empty(), "{locale}: {untranslated:?}");
+    }
+}
+
+#[test]
+fn the_pro_locale_catalogs_define_no_core_id() {
+    assert_eq!(check_bundles(&[BUNDLE]), Ok(()));
+}
+
+#[test]
+fn every_pro_id_resolves_in_each_locale_once_registered() {
+    register();
+    for locale in shipped_locales() {
+        let localizer = Localizer::with_locale(locale);
+        for id in ids::ALL {
+            assert_ne!(
+                localizer.text_with(id.as_str(), &FluentArgs::new()),
+                id.as_str(),
+                "{locale}"
+            );
+            assert_eq!(tessera_i18n::Message::new(id.as_str()), Ok(*id));
+        }
+    }
+}

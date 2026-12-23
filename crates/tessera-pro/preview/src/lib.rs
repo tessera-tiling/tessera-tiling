@@ -1,0 +1,483 @@
+// SPDX-License-Identifier: Elastic-2.0
+//! The Pro composition of the provider preferences previews, for the prototype parity gate.
+//!
+//! Each provider example uses [`for_capture`] to run with the Pro sections, icons and catalog.
+//! The default fixture is the licensed state with the prototype's sample rows; the support,
+//! Profiles, Sync and Window sessions captures use the Free state the prototype shows (its Free
+//! copy, the locked rows, the locked seeded Sync data) while keeping the rows visible. No licence key and
+//! no backend are involved.
+
+use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
+use tessera_pro::preferences::profiles_pane::{ProfileRow, ProfilesPaneModel};
+use tessera_pro::preferences::sync_pane::{SyncAccess, SyncPaneModel};
+use tessera_pro::preferences::window_sessions_pane::{WindowSessionRow, WindowSessionsPaneModel};
+use tessera_pro::preferences::{self, profiles, sync, window_sessions};
+use tessera_ui::extension::set_page_state;
+use tessera_ui::preferences::PreferencesModel;
+use tessera_ui_test_support::test_support::extension::PreviewExtension;
+
+/// Registers the Pro sections, icons and catalog in this process, and returns the licensed preview.
+#[must_use]
+pub fn pro() -> PreviewExtension {
+    with_reference(reference)
+}
+
+/// Selects the state for a provider capture from `TESSERA_PREVIEW_PAGE`.
+#[must_use]
+pub fn for_capture() -> PreviewExtension {
+    let page = std::env::var("TESSERA_PREVIEW_PAGE").unwrap_or_default();
+    let switch_to = std::env::var("TESSERA_PREVIEW_SWITCH_TO").ok();
+    for_capture_page(capture_page(&page, switch_to.as_deref()))
+}
+
+fn capture_page<'a>(page: &'a str, switch_to: Option<&'a str>) -> &'a str {
+    switch_to
+        .filter(|target| !target.is_empty())
+        .unwrap_or(page)
+}
+
+/// The capture state for one page, with the sample rows kept.
+#[must_use]
+pub fn for_capture_page(page: &str) -> PreviewExtension {
+    let reference = match page {
+        "pro" | "profiles" | "sync" | "window-sessions" => reference_free,
+        _ => reference,
+    };
+    with_reference(reference)
+}
+
+fn with_reference(reference: fn(&mut PreferencesModel)) -> PreviewExtension {
+    tessera_pro::i18n::register();
+    // A second registration in one process is refused; the first one stays.
+    let _ = tessera_ui::register_sections(&preferences::SECTIONS);
+    let _ = tessera_ui::extension::register_icons(preferences::ICONS);
+    PreviewExtension {
+        sections: preferences::pages(),
+        reference,
+    }
+}
+
+/// The licensed state and the prototype's sample rows of the Pro pages.
+pub fn reference(model: &mut PreferencesModel) {
+    preferences::set_access(
+        model,
+        &FeatureAccess::offered(ProStatus::Licensed {
+            holder: Some("Alex Exemplo".to_owned()),
+        }),
+    );
+    reference_profiles(model);
+
+    set_page_state(
+        model,
+        sync::SECTION,
+        &SyncPaneModel {
+            access: SyncAccess::Locked,
+            enabled: true,
+            folder: Some("~/Sync/tessera".to_owned()),
+            machine: Some("desk · Linux".to_owned()),
+            last_export_minutes: Some(3),
+            last_import_minutes: Some(5),
+            machines: vec![tessera_pro::preferences::sync_pane::SyncComputer {
+                label: "laptop".into(),
+                machine: "8c41d07e".into(),
+                system: Some("macOS".into()),
+                format: 2,
+                ..Default::default()
+            }],
+            conflicts: [
+                (
+                    "layouts",
+                    serde_json::json!(["tall"]),
+                    serde_json::json!(["wide"]),
+                ),
+                (
+                    "window-margin-size",
+                    serde_json::json!(8),
+                    serde_json::json!(12),
+                ),
+            ]
+            .into_iter()
+            .map(
+                |(key, local, remote)| tessera_pro::preferences::sync_pane::SyncConflict {
+                    key: key.into(),
+                    label: "laptop".into(),
+                    local: Some(local),
+                    remote: Some(remote),
+                },
+            )
+            .collect(),
+            ..SyncPaneModel::default()
+        },
+    );
+    set_page_state(
+        model,
+        window_sessions::SECTION,
+        &WindowSessionsPaneModel {
+            sessions: [("work", 5, "12/12 09:14"), ("writing", 2, "10/12 18:40")]
+                .map(|(name, entries, saved_at)| WindowSessionRow {
+                    name: name.to_owned(),
+                    entries,
+                    saved_at: saved_at.to_owned(),
+                })
+                .to_vec(),
+            restoring: false,
+            report: None,
+        },
+    );
+    model.general.mcp_tools = tessera_pro::mcp::tool_rows().collect();
+}
+
+/// The Free state the prototype's support, Profiles, Sync and Window sessions pages show, with the
+/// sample rows kept.
+fn reference_free(model: &mut PreferencesModel) {
+    reference(model);
+    preferences::set_access(
+        model,
+        &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
+    );
+}
+
+fn reference_profiles(model: &mut PreferencesModel) {
+    let owned = |items: &[&str]| items.iter().map(|item| (*item).to_owned()).collect();
+    set_page_state(
+        model,
+        profiles::SECTION,
+        &ProfilesPaneModel {
+            rows: vec![
+                ProfileRow {
+                    name: "docked".to_owned(),
+                    priority: 10,
+                    changes: owned(&["window-margins", "window-margin-size"]),
+                    error: None,
+                },
+                ProfileRow {
+                    name: "evening".to_owned(),
+                    priority: 5,
+                    changes: owned(&["layouts"]),
+                    error: None,
+                },
+                ProfileRow {
+                    name: "broken".to_owned(),
+                    error: Some("the priority must be between 0 and 100".to_owned()),
+                    ..ProfileRow::default()
+                },
+            ],
+            ..ProfilesPaneModel::default()
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use tessera_i18n::Localizer;
+    use tessera_ui::preferences::PreferencesModel;
+    use tessera_ui::preferences::navigation::SectionId;
+
+    /// The gate photographs every Pro page: each one is offered in the preview's state.
+    #[test]
+    fn every_pro_page_is_offered_in_the_preview_state() {
+        let extension = super::pro();
+        let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+        (extension.reference)(&mut model);
+        for slug in ["pro", "sync", "agents", "window-sessions", "profiles"] {
+            let section = SectionId::from_id(slug).unwrap_or_else(|| panic!("{slug} registered"));
+            assert!(section.offered(&model), "{slug} is not offered");
+        }
+        assert_eq!(extension.sections.len(), 5);
+    }
+    /// The merged default stays licensed with the locked seeded Sync pane, so the gate's
+    /// non-capture uses keep the licensed fixture.
+    #[test]
+    fn default_reference_stays_licensed_with_seeded_locked_sync() {
+        let extension = super::pro();
+        let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+        (extension.reference)(&mut model);
+        assert_eq!(
+            tessera_pro::preferences::access(&model)
+                .access(tessera_pro::access::ProFeature::ContextProfiles),
+            tessera_pro::access::Access::Available
+        );
+        let sync: tessera_pro::preferences::sync_pane::SyncPaneModel =
+            tessera_ui::extension::page_state(&model, tessera_pro::preferences::sync::SECTION);
+        assert_eq!(
+            sync.access,
+            tessera_pro::preferences::sync_pane::SyncAccess::Locked
+        );
+        assert_eq!(sync.folder.as_deref(), Some("~/Sync/tessera"));
+        assert_eq!(sync.machine.as_deref(), Some("desk · Linux"));
+        assert_eq!(sync.machines[0].label, "laptop");
+        assert_eq!(sync.conflicts.len(), 2);
+    }
+
+    /// Every capture target uses the Free state with the sample rows kept: the support copy,
+    /// the locked Profile rows, and the locked seeded Sync data.
+    #[test]
+    fn captures_use_the_free_state_with_rows_kept() {
+        for page in ["pro", "profiles", "sync"] {
+            let extension = super::for_capture_page(page);
+            let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+            (extension.reference)(&mut model);
+            assert_eq!(
+                tessera_pro::preferences::access(&model)
+                    .access(tessera_pro::access::ProFeature::ContextProfiles),
+                tessera_pro::access::Access::Locked,
+                "{page} capture is not locked"
+            );
+            let profiles: tessera_pro::preferences::profiles_pane::ProfilesPaneModel =
+                tessera_ui::extension::page_state(
+                    &model,
+                    tessera_pro::preferences::profiles::SECTION,
+                );
+            assert_eq!(profiles.rows.len(), 3, "{page} capture lost rows");
+        }
+    }
+
+    /// The switch-target selection needs no process environment: a non-empty target wins,
+    /// anything else falls back to the page.
+    #[test]
+    fn capture_page_prefers_non_empty_switch_target() {
+        for (page, switch_to, expected) in [
+            ("shortcuts", Some("profiles"), "profiles"),
+            ("profiles", Some("sync"), "sync"),
+            ("shortcuts", Some(""), "shortcuts"),
+            ("sync", None, "sync"),
+            ("pro", None, "pro"),
+        ] {
+            assert_eq!(super::capture_page(page, switch_to), expected);
+        }
+    }
+
+    /// The support page the gate photographs carries every string the prototype's checklist expects
+    /// (`support-*.checklist.json`, rule `copy`). This is the tree the providers realize, not a dump.
+    #[test]
+    fn support_preview_matches_the_prototype_copy() {
+        let extension = super::for_capture_page("pro");
+        let localizer = Localizer::with_locale("en");
+        let mut model = PreferencesModel::new(&localizer);
+        (extension.reference)(&mut model);
+        let page = tessera_pro::preferences::pro::page(
+            &tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Preferences),
+            &model,
+            &tessera_pro::preferences::pro::KeyDraft::default(),
+        );
+        let mut found = Vec::new();
+        fn walk(
+            node: &tessera_ui::toolkit::component::TreeNode,
+            localizer: &Localizer,
+            found: &mut Vec<String>,
+        ) {
+            if let Some(text) = &node.text {
+                found.push(text.resolve(localizer));
+            }
+            for child in &node.children {
+                walk(child, localizer, found);
+            }
+        }
+        walk(&page, &localizer, &mut found);
+        for expected in [
+            "Free mode",
+            "Buy Tessera Pro",
+            "Write your own rules for placing windows.",
+            "Save combinations of layouts to reuse.",
+            "Switch settings as your work context changes.",
+            "Activate",
+            "Recover key",
+        ] {
+            assert!(
+                found.iter().any(|text| text == expected),
+                "{expected}: {found:?}"
+            );
+        }
+    }
+
+    /// The sync page the gate photographs carries every string the prototype's checklist expects
+    /// (`sync-*.checklist.json`, rule `copy`). This is the tree the providers realize, not a dump.
+    #[test]
+    fn sync_preview_matches_the_prototype_copy() {
+        let extension = super::for_capture_page("sync");
+        let localizer = Localizer::with_locale("en");
+        let mut model = PreferencesModel::new(&localizer);
+        (extension.reference)(&mut model);
+        let page = tessera_pro::preferences::sync::page(
+            &tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Preferences),
+            &model,
+        );
+        let mut found = Vec::new();
+        fn walk(
+            node: &tessera_ui::toolkit::component::TreeNode,
+            localizer: &Localizer,
+            found: &mut Vec<String>,
+        ) {
+            if let Some(text) = &node.text {
+                found.push(text.resolve(localizer));
+            }
+            for child in &node.children {
+                walk(child, localizer, found);
+            }
+        }
+        walk(&page, &localizer, &mut found);
+        for expected in [
+            "Use the same settings on macOS, Windows and Linux through a folder of yours.",
+            "Tessera Pro",
+            "Change folder…",
+            "Turn off sync",
+            "Goes to every computer",
+            "Stays on this computer",
+            "Window sessions and context profiles",
+            "Preferences style",
+            "The folder holds your settings as plain, unencrypted files. Saved sessions name the applications you use.",
+        ] {
+            assert!(
+                found.iter().any(|text| text == expected),
+                "{expected}: {found:?}"
+            );
+        }
+    }
+
+    /// The window sessions page the gate photographs carries every string the prototype's
+    /// checklist expects (`sessions-*.checklist.json`, rule `copy`).
+    #[test]
+    fn sessions_preview_matches_the_prototype_copy() {
+        let extension = super::for_capture_page("window-sessions");
+        let localizer = Localizer::with_locale("en");
+        let mut model = PreferencesModel::new(&localizer);
+        (extension.reference)(&mut model);
+        let page = tessera_pro::preferences::window_sessions::page(
+            &tessera_ui::toolkit::id::NodeId::root(tessera_ui::toolkit::id::Surface::Preferences),
+            &model,
+            &Default::default(),
+        );
+        let tree = tessera_ui::toolkit::component::Tree::new(page).expect("one page");
+        let found: Vec<String> = tree
+            .nodes()
+            .filter_map(|node| node.text.as_ref())
+            .map(|text| text.resolve(&localizer))
+            .collect();
+        for expected in [
+            "Save your open applications and where each window is, and restore them later.",
+            "See Tessera Pro",
+            "Lowercase letters, digits and hyphens.",
+            "Save",
+            "When restoring, opens installed applications that are not running.",
+            "5 windows · saved 12/12 09:14",
+            "Restore",
+            "Rename",
+            "Delete",
+            "2 windows · saved 10/12 18:40",
+        ] {
+            assert!(
+                found.iter().any(|text| text == expected),
+                "{expected}: {found:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn profiles_capture_locks_access_without_losing_sample_rows() {
+        let extension = super::for_capture_page("profiles");
+        let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+        (extension.reference)(&mut model);
+        let section =
+            SectionId::from_id("profiles").unwrap_or_else(|| panic!("profiles registered"));
+        assert!(
+            section.offered(&model),
+            "the locked Profiles page stays offered"
+        );
+        assert_eq!(
+            tessera_pro::preferences::access(&model)
+                .access(tessera_pro::access::ProFeature::ContextProfiles),
+            tessera_pro::access::Access::Locked
+        );
+        let profiles: tessera_pro::preferences::profiles_pane::ProfilesPaneModel =
+            tessera_ui::extension::page_state(&model, tessera_pro::preferences::profiles::SECTION);
+        assert_eq!(profiles.rows.len(), 3);
+
+        let extension = super::for_capture_page("sync");
+        let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+        (extension.reference)(&mut model);
+        assert_eq!(
+            tessera_pro::preferences::access(&model)
+                .access(tessera_pro::access::ProFeature::ContextProfiles),
+            tessera_pro::access::Access::Locked
+        );
+    }
+
+    #[test]
+    fn gate_switch_target_selects_profiles_and_direct_preview_falls_back_to_page() {
+        let page = super::capture_page("shortcuts", Some("profiles"));
+        assert_eq!(page, "profiles");
+
+        let extension = super::for_capture_page(page);
+        let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+        (extension.reference)(&mut model);
+        assert_eq!(
+            tessera_pro::preferences::access(&model)
+                .access(tessera_pro::access::ProFeature::ContextProfiles),
+            tessera_pro::access::Access::Locked
+        );
+
+        assert_eq!(super::capture_page("profiles", None), "profiles");
+        assert_eq!(super::capture_page("shortcuts", None), "shortcuts");
+    }
+    #[test]
+    fn for_capture_reads_page_and_switch_target_from_its_process_environment() {
+        let executable = std::env::current_exe().expect("test binary path");
+        for (page, switch_to, expected_access) in [
+            ("shortcuts", Some("profiles"), "locked"),
+            ("shortcuts", Some(""), "available"),
+            ("sync", None, "locked"),
+            ("shortcuts", Some("sync"), "locked"),
+        ] {
+            let mut command = std::process::Command::new(&executable);
+            command
+                .args([
+                    "--exact",
+                    "tests::for_capture_observes_process_environment",
+                    "--ignored",
+                    "--nocapture",
+                ])
+                .env("TESSERA_PREVIEW_PAGE", page)
+                .env("TESSERA_PREVIEW_EXPECT_ACCESS", expected_access);
+            if let Some(switch_to) = switch_to {
+                command.env("TESSERA_PREVIEW_SWITCH_TO", switch_to);
+            } else {
+                command.env_remove("TESSERA_PREVIEW_SWITCH_TO");
+            }
+            let output = command.output().expect("spawn capture test process");
+            let child_runs = String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .filter(|line| *line == "TESSERA_CAPTURE_ENV_CHILD_RAN")
+                .count();
+            assert_eq!(
+                child_runs,
+                1,
+                "child test did not run for {page} / {switch_to:?}; stdout: {}; stderr: {}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(
+                output.status.success(),
+                "capture failed for {page} / {switch_to:?}; stdout: {}; stderr: {}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "runs in an isolated subprocess with capture environment set"]
+    fn for_capture_observes_process_environment() {
+        println!("TESSERA_CAPTURE_ENV_CHILD_RAN");
+        let extension = super::for_capture();
+        let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+        (extension.reference)(&mut model);
+        let access = tessera_pro::preferences::access(&model)
+            .access(tessera_pro::access::ProFeature::ContextProfiles);
+        let expected = match std::env::var("TESSERA_PREVIEW_EXPECT_ACCESS").as_deref() {
+            Ok("locked") => tessera_pro::access::Access::Locked,
+            Ok("available") => tessera_pro::access::Access::Available,
+            other => panic!("unexpected expected-access marker: {other:?}"),
+        };
+        assert_eq!(access, expected);
+    }
+}
