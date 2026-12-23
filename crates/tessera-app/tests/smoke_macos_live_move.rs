@@ -6,8 +6,21 @@
 //! session and Accessibility trust for this process; otherwise it exits 3.
 //! With the argument `windows_return` it runs the return of a window with its display instead.
 
-#[cfg(target_os = "macos")]
+use tessera_app::{StartupMode, platform};
+
+#[path = "smoke_shared/notice.rs"]
+mod notice_live;
+
 fn main() {
+    match std::env::args().nth(1).as_deref() {
+        Some("notice_card_focus_live") => notice_live::run(true),
+        Some("notice_buttons_live") => notice_live::run(false),
+        _ => original_scenario(),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn original_scenario() {
     #[path = "smoke_shared/macos_windows_return.rs"]
     mod windows_return;
     if std::env::args().any(|argument| argument == "windows_return") {
@@ -172,7 +185,7 @@ fn main() {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn main() {
+fn original_scenario() {
     tessera_ui_test_support::test_support::test_env::unrun(
         "smoke_macos_live_move",
         "macOS",
