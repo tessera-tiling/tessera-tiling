@@ -34,7 +34,7 @@ tokio = { version = "1.54.1", features = ["sync", "time", "rt", "net", "macros"]
 ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 keyring-core = "1.1.0"
-getrandom = "0.3"
+getrandom = "0.4.4"
 # Local weekday and wall time for `time` profile conditions (`profiles::context`).
 jiff = "1.1.1"
 
