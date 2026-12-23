@@ -286,6 +286,12 @@ fn profile_rules() {
             "page:profiles/list/card/profile:morning/use",
             Fault::NotInForce,
         ),
+        // The walk creates this profile before choosing it. Its definition persists,
+        // but the manual choice ends just like the choice of morning.
+        (
+            "page:profiles/list/card/profile:org-example-new/use",
+            Fault::NotInForce,
+        ),
     ];
     assert_eq!(
         found.faults,
