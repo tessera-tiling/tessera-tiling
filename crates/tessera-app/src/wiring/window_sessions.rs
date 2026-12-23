@@ -81,6 +81,14 @@ impl App {
     ) -> Result<(), AppError> {
         self.require(Feature::WINDOW_SESSIONS)?;
         self.require_inventory()?;
+        // Without the grant macOS lists the monitors and no window.
+        if self.accessibility_withheld() {
+            return Err(AppError::backend_operation(
+                BackendError::PermissionRequired {
+                    operation: BackendOperation::WindowEnumerate,
+                },
+            ));
+        }
         if !replace && session_files::session_path(dir, &name).exists() {
             return Err(session_error(SessionFileError::Exists(dir.into()), &name));
         }
