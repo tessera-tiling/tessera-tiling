@@ -134,35 +134,35 @@ pub fn row_id(page: &NodeId, name: &str) -> NodeId {
 
 #[must_use]
 pub fn restore_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("restore")
+    row_id(page, name).child("controls").child("restore")
 }
 
 #[must_use]
 pub fn rename_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("rename")
+    row_id(page, name).child("controls").child("rename")
 }
 
 #[must_use]
 pub fn delete_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("delete")
+    row_id(page, name).child("controls").child("delete")
 }
 
 /// The field that takes the new name while Rename is open.
 #[must_use]
 pub fn rename_field_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("rename-field")
+    row_id(page, name).child("controls").child("rename-field")
 }
 
 /// The button that applies the new name.
 #[must_use]
 pub fn rename_confirm_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("rename-confirm")
+    row_id(page, name).child("controls").child("rename-confirm")
 }
 
 /// The button that confirms the deletion.
 #[must_use]
 pub fn delete_confirm_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("delete-confirm")
+    row_id(page, name).child("controls").child("delete-confirm")
 }
 
 /// The session a row button `node` belongs to, among the saved `sessions`.
@@ -328,7 +328,7 @@ fn row(
             TreeNode::new(copy.child("name"), NodeKind::Info).with_text(TextRef::verbatim(name)),
             row_help(copy.child("details"), details),
         ],
-        controls,
+        [super::controls_line(id.child("controls"), controls)],
     );
     // The buttons are wider than the narrow window in several languages.
     line.layout.compact = Compact::Stack;

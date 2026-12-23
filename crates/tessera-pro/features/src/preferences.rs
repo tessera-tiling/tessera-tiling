@@ -9,8 +9,10 @@ use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::extension::{ContributedIcon, IconBundle, SectionContribution};
 use tessera_ui::preferences::navigation::{NavGroup, SectionDescriptor};
 use tessera_ui::preferences::pages::rows::group_card;
-use tessera_ui::toolkit::component::{Look, TextRef, TreeNode};
+use tessera_ui::toolkit::component::{Look, NodeKind, TextRef, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::layout::{Align, Axis, LayoutSpec};
+use tessera_ui::toolkit::names::Spacing;
 
 pub mod agents;
 pub mod agents_pane;
@@ -40,6 +42,20 @@ pub mod window_sessions;
 pub mod window_sessions_pane;
 pub mod window_sessions_state;
 pub mod window_sessions_tray;
+
+/// The controls of a row that can stand under its text (`.ctl`): one line that wraps, not a
+/// line for each control.
+fn controls_line(id: NodeId, controls: impl IntoIterator<Item = TreeNode>) -> TreeNode {
+    TreeNode::new(id, NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            gap: Some(Spacing::OptionColumn),
+            wrap: true,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children(controls)
+}
 
 /// The navigation group of the Pro sections, titled Pro.
 pub const GROUP: NavGroup = NavGroup::Contributed(crate::i18n::ids::UI_NAV_LABEL_PRO);

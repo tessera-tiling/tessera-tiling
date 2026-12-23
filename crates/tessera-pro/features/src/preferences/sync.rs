@@ -117,7 +117,9 @@ pub fn now_id(page: &NodeId) -> NodeId {
 /// with this machine's otherwise.
 #[must_use]
 pub fn take_id(page: &NodeId, key: &str, remote: bool) -> NodeId {
-    conflict_row(page, key).child(if remote { "remote" } else { "local" })
+    conflict_row(page, key)
+        .child("controls")
+        .child(if remote { "remote" } else { "local" })
 }
 
 /// The conflict key the button `node` settles and whether it takes the remote value, `None` for
@@ -422,12 +424,15 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel, available: bool) -> Option<Tre
                 )
             };
             let mut line = form_row(
-                row,
+                row.clone(),
                 [name, here, there],
-                [
-                    take(false, pro_ids::UI_SYNC_TAKE_LOCAL),
-                    take(true, pro_ids::UI_SYNC_TAKE_REMOTE),
-                ],
+                [super::controls_line(
+                    row.child("controls"),
+                    [
+                        take(false, pro_ids::UI_SYNC_TAKE_LOCAL),
+                        take(true, pro_ids::UI_SYNC_TAKE_REMOTE),
+                    ],
+                )],
             );
             // The buttons are wider than the narrow window in several languages.
             line.layout.compact = Compact::Stack;
