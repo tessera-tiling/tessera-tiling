@@ -161,8 +161,9 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
 const LINES: [&str; 3] = ["docked", "meeting", "travel"];
 
 /// Lists of rows the core draws as cards (`Look::RowList`), as the Profiles page declares them: a
-/// card with the row of a switch, and a titled list of names with a note and a button each.
-fn lists(page: &NodeId) -> [TreeNode; 2] {
+/// card with the row of a switch, and a titled list of names with a note and a button each. Then
+/// the row of a command with the strip that picks its format, as the agents page declares it.
+fn lists(page: &NodeId) -> [TreeNode; 3] {
     let card = page.child("automatic");
     let row = card.keyed("row", "automatic");
     let switch = TreeNode::new(row.child("control"), NodeKind::Switch)
@@ -171,6 +172,27 @@ fn lists(page: &NodeId) -> [TreeNode; 2] {
     let automatic = TreeNode::new(row, NodeKind::ListRow)
         .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
         .with_child(switch);
+    let connect = page.child("connect");
+    let row = connect.keyed("row", "connect");
+    let format = row.child("format");
+    let chip = |key: &str, checked| {
+        TreeNode::new(format.keyed("format", key), NodeKind::Chip)
+            .with_text(TextRef::verbatim(key.to_owned()))
+            .with_state(NodeState::Checked(checked))
+    };
+    let command = TreeNode::new(row.clone(), NodeKind::ListRow)
+        .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+        .with_child(
+            TreeNode::new(format.clone(), NodeKind::Group)
+                .with_look(Look::Segmented)
+                .with_children([chip("cli", true), chip("json", false)]),
+        )
+        .with_child(
+            TreeNode::new(row.child("command"), NodeKind::Info)
+                .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
+                .with_state(NodeState::Text("tessera mcp".to_owned()))
+                .with_look(Look::Command),
+        );
     let list = page.child("list");
     let lines = LINES.map(|key| {
         let line = list.child("card").keyed("line", key);
@@ -194,6 +216,7 @@ fn lists(page: &NodeId) -> [TreeNode; 2] {
                     .with_heading(HeadingLevel::Two),
             )
             .with_child(card_at(list.child("card"), lines.into()).with_look(Look::RowList)),
+        card_at(connect, vec![command]),
     ]
 }
 
@@ -571,6 +594,20 @@ crate::support::qt_tests! {
         }
         assert_eq!(open.text("settings-row-stacked-card", "visible"), "false");
         keep_both_schemes(open.root, "contributed-lists");
+    }
+
+    /// This page never changes, so a press on either format leaves the mark on the one in use.
+    fn a_press_on_a_format_the_page_does_not_take_leaves_the_mark() {
+        if !in_the_child("a_press_on_a_format_the_page_does_not_take_leaves_the_mark") {
+            return;
+        }
+        let open = open("1120", "2000");
+        let formats = ["cli", "json"].map(|key| format!("settings-row-connect-format-{key}"));
+        for format in &formats {
+            assert!(open.root.emit(format, "toggle"));
+            open.click(format, "press a format");
+            assert_eq!(formats.clone().map(|name| open.text(&name, "checked")), ["true", "false"], "{format}");
+        }
     }
 
     /// Buttons a group below the controls of a row are drawn on the axis the core declares, and

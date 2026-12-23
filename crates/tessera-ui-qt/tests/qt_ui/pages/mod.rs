@@ -12,6 +12,7 @@ mod layouts;
 mod prototype_lists;
 mod sample_rows;
 mod save_toast;
+mod session_value;
 mod shortcuts;
 
 /// The tests of this group.
@@ -25,6 +26,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         fake_section::TESTS,
         layouts::TESTS,
         save_toast::TESTS,
+        session_value::TESTS,
         shortcuts::TESTS,
         prototype_lists::TESTS,
         sample_rows::TESTS,

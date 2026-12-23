@@ -96,6 +96,27 @@ impl OpenWindow {
     }
 }
 
+/// The runtime rebuilds the window state in `locale` over the session's `model`, as it does
+/// after the language changed, and announces the language before the refresh.
+pub fn change_language(services: &Services, model: &PreferencesModel, locale: &str) {
+    bridge::open_window(
+        services,
+        &tessera_i18n::Localizer::with_locale(locale),
+        model,
+    );
+    // The window controller speaks the new language first, as `set_localizer` of the runtime does.
+    if let Some(app) = bridge::app() {
+        app.post(
+            tessera_ui::preferences::window_controller::WindowInput::LanguageChanged(
+                std::rc::Rc::new(tessera_i18n::Localizer::with_locale(locale)),
+            ),
+        );
+    }
+    bridge::announce(bridge::Announcement::Language);
+    bridge::announce(bridge::Announcement::Refresh);
+    super::settle();
+}
+
 /// A window the test reads QML properties of: one definition of the waiting read, shared.
 pub trait Probe {
     fn root(&self) -> &Root;
