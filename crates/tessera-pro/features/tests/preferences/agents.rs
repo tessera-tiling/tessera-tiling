@@ -38,6 +38,7 @@ fn content() -> NodeId {
 
 /// A licensed model whose agent may see `allowed` of two tools in `mode`.
 pub(super) fn model(locale: &str, mode: McpMode, allowed: &[&str]) -> PreferencesModel {
+    tessera_pro::i18n::register();
     let mut model = PreferencesModel::new(&Localizer::with_locale(locale));
     tessera_pro::preferences::set_access(
         &mut model,
@@ -391,8 +392,10 @@ fn agents_level_keeps_unknown_names_and_enables_batch() {
             .nodes()
             .any(|n| n.id.key("tool") == Some("focus_window"))
     );
-    let toggle = row
-        .child("actions")
+    let toggle = agents::page_id(&content())
+        .keyed("group", "ui-mcp-tools-title")
+        .child("card")
+        .keyed("actions", "windows")
         .keyed("row", "focus_window")
         .keyed("tool", "focus_window");
     assert_eq!(
