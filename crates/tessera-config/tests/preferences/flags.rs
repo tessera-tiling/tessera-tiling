@@ -415,3 +415,66 @@ fn arrangement_switch_defaults_on_and_round_trips() {
         SyncClass::Shared
     );
 }
+
+#[test]
+fn session_shortcuts_round_trip_and_are_local() {
+    let config = load("session-shortcuts: {desk: '<Control><Alt>1'}\n").unwrap();
+    assert_eq!(config.session_shortcuts()["desk"], "<Control><Alt>1");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    save_config(&path, &config).unwrap();
+    assert_eq!(
+        load_config(&path).unwrap().0.session_shortcuts(),
+        config.session_shortcuts()
+    );
+}
+
+#[test]
+fn session_shortcuts_reject_an_existing_command_and_another_session() {
+    use tessera_core::actions::chord::PrimaryModifier::Control;
+    let mut config = AppConfig::default();
+    assert!(
+        config
+            .set_session_shortcut("desk", "<Alt><Shift>j", Control)
+            .is_err()
+    );
+    assert!(
+        config
+            .set_session_shortcut("desk", "<Shift>F9", Control)
+            .is_err()
+    );
+    config
+        .set_session_shortcut("desk", "<Control><Alt>F9", Control)
+        .unwrap();
+    assert!(
+        config
+            .set_session_shortcut("home", "<Alt><Control>F9", Control)
+            .is_err()
+    );
+    assert!(
+        config
+            .set_shortcut("focus-ccw", "<Control><Alt>F9", Control)
+            .is_err()
+    );
+}
+
+#[test]
+fn session_shortcuts_existing_keys_win_over_new_defaults_without_persisting_the_suppression() {
+    use tessera_core::actions::chord::PrimaryModifier;
+    use tessera_settings::shortcuts::CommandBinding;
+    let mut config = load("session-shortcuts: {desk: '<Alt><Shift>j'}\n").unwrap();
+    let bindings = config.bindings().unwrap();
+    assert_eq!(
+        bindings.commands["focus-ccw"],
+        CommandBinding::Disabled
+    );
+    config.set_bindings(&bindings).unwrap();
+    assert!(!config.extra.contains_key("focus-ccw"));
+    config
+        .set_session_shortcut("desk", "", PrimaryModifier::Control)
+        .unwrap();
+    assert!(matches!(
+        config.bindings().unwrap().commands["focus-ccw"],
+        CommandBinding::Key(_)
+    ));
+}
