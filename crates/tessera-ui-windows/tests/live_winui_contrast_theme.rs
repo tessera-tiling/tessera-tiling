@@ -18,7 +18,10 @@ use tessera_ui::{ActionBus, PreferencesHost};
 use tessera_ui_platform_windows::contrast_theme;
 use tessera_ui_windows::{Win32RuntimeAdapter, platform};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+use windows::Win32::Graphics::Gdi::{
+    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetPixel,
+    ReleaseDC, SRCCOPY, SelectObject,
+};
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW, HIGHCONTRASTW_FLAGS};
 use windows::Win32::UI::WindowsAndMessaging::{
     SPI_GETHIGHCONTRAST, SPI_SETHIGHCONTRAST, SPIF_SENDCHANGE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
@@ -73,15 +76,26 @@ fn title_colors(window: HWND, title: &str) -> Option<HashMap<u32, usize>> {
         // SAFETY: plain query over the live UI Automation tree.
         unsafe { largest_live_named(automation, root, title)?.CurrentBoundingRectangle() }
     })?;
+    let (width, height) = ((area.right - area.left).min(200), area.bottom - area.top);
     let mut colors = HashMap::new();
-    // SAFETY: reads pixels of the screen; the device context is released below.
+    // SAFETY: copies a part of the screen and reads the copy; everything made here is released below.
     unsafe {
         let screen = GetDC(None);
-        for y in area.top..area.bottom {
-            for x in area.left..area.right.min(area.left + 200) {
-                *colors.entry(GetPixel(screen, x, y).0).or_default() += 1;
+        // One copy of the area: each pixel read from the screen itself waits for a frame.
+        let copy = CreateCompatibleDC(Some(screen));
+        let bitmap = CreateCompatibleBitmap(screen, width, height);
+        let old = SelectObject(copy, bitmap.into());
+        let (left, top) = (area.left, area.top);
+        BitBlt(copy, 0, 0, width, height, Some(screen), left, top, SRCCOPY)
+            .expect("a copy of the screen");
+        for y in 0..height {
+            for x in 0..width {
+                *colors.entry(GetPixel(copy, x, y).0).or_default() += 1;
             }
         }
+        SelectObject(copy, old);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(copy);
         ReleaseDC(None, screen);
     }
     Some(colors)
