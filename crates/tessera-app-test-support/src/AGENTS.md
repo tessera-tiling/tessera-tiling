@@ -23,6 +23,7 @@ The library sources of the application test support crate.
 | `custom_layouts.rs` | `FakeCustomLayouts`: fixed scripts; an evaluation starts and finishes only when the test answers it |
 | `extension.rs` | Fake extension: doubles of the `tessera_app::Extensions` ports |
 | `recording_adapter.rs` | `RecordingAdapter`: a double of the UI runtime duty traits of `tessera_ui` |
+| `undo_live.rs` | `undo_moves_the_windows_back`: the live Undo scenario each toolkit runs with its own `GapPage`, over the real session (`Desk::live`) or fake windows (`Desk::fake`) |
 | `test_env.rs` | Guards of the live tests, such as `assert_not_user_display` and `rerun_with_env` |
 
 ## Subdirectories
