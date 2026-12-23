@@ -39,7 +39,11 @@ fn parts(mut root: tessera_ui::toolkit::component::TreeNode) -> (Tree, Tree) {
 }
 
 /// The window and what draws its parts.
-type Open = (gtk4::ApplicationWindow, Vec<Box<dyn TreeRealizer>>);
+struct Open {
+    window: gtk4::ApplicationWindow,
+    body: Box<dyn TreeRealizer>,
+    footer: Box<dyn TreeRealizer>,
+}
 
 pub(super) struct Host {
     install: RefCell<welcome::Install>,
@@ -62,8 +66,8 @@ impl Host {
     ) -> bool {
         let model = services.current();
         let Some(root) = self.install.borrow().tree(&model) else {
-            if let Some((window, _)) = self.open.borrow_mut().take() {
-                window.destroy();
+            if let Some(open) = self.open.borrow_mut().take() {
+                open.window.destroy();
             }
             return false;
         };
@@ -100,70 +104,82 @@ impl Host {
             });
             window.add_controller(keys);
             let _ = (services.on_change())(C::WelcomeShown);
-            *slot = Some((window, Vec::new()));
+            let make_view = || {
+                let sink = services.clone();
+                let owner = Rc::downgrade(self);
+                let theme = look.clone();
+                let parent = window.downgrade();
+                look.realizer(
+                    &self.app,
+                    words.clone(),
+                    Rc::new(move |event| {
+                        let UiEvent::Control { node, input } = event else {
+                            return;
+                        };
+                        if node == welcome::main_button()
+                            && matches!(input, tessera_ui::preferences::edit::Edit::Press)
+                            && let Some(this) = owner.upgrade()
+                            && let Some(win) = parent.upgrade()
+                            && this.ask(&win, &sink, &theme)
+                        {
+                            return;
+                        }
+                        if let Some(state) = sink.current().welcome
+                            && let Some(welcome::Action::Change(change)) =
+                                welcome::event(state, &node, input)
+                        {
+                            let _ = (sink.on_change())(change);
+                        }
+                    }),
+                )
+            };
+            *slot = Some(Open {
+                body: make_view(),
+                footer: make_view(),
+                window,
+            });
         }
-        let (window, peers) = slot.as_mut().expect("created");
-        window.set_title(Some(&words.text(tessera_i18n::ids::UI_WELCOME_TITLE)));
-        let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-        let mut focus = None;
-        peers.clear();
-        for (tree, scroll) in [(&body, true), (&footer, false)] {
-            let sink = services.clone();
-            let owner = Rc::downgrade(self);
-            let theme = look.clone();
-            let parent = window.downgrade();
-            let mut view = look.realizer(
-                &self.app,
-                words.clone(),
-                Rc::new(move |event| {
-                    let UiEvent::Control { node, input } = event else {
-                        return;
-                    };
-                    if node == welcome::main_button()
-                        && matches!(input, tessera_ui::preferences::edit::Edit::Press)
-                        && let Some(this) = owner.upgrade()
-                        && let Some(win) = parent.upgrade()
-                        && this.ask(&win, &sink, &theme)
-                    {
-                        return;
-                    }
-                    if let Some(state) = sink.current().welcome
-                        && let Some(welcome::Action::Change(change)) =
-                            welcome::event(state, &node, input)
-                    {
-                        let _ = (sink.on_change())(change);
-                    }
-                }),
-            );
+        let open = slot.as_mut().expect("created");
+        let window = &open.window;
+        let title = words.text(tessera_i18n::ids::UI_WELCOME_TITLE);
+        if window.title().as_deref() != Some(title.as_str()) {
+            window.set_title(Some(&title));
+        }
+        let restore_focus = window.is_active();
+        for (view, tree) in [(&mut open.body, &body), (&mut open.footer, &footer)] {
             view.realize(tree, &model.drawn, &words, Placement::Containers)
                 .expect("native containers");
             view.show_miniatures(tree);
-            let widget = view.native(&tree.root().id).expect("native group");
-            if scroll {
-                column.append(
-                    &gtk4::ScrolledWindow::builder()
-                        .vexpand(true)
-                        .child(&widget)
-                        .build(),
-                );
-            } else {
-                focus = view.control(welcome::initial_focus(tree.root()));
-                column.append(&widget);
-            }
-            peers.push(view);
         }
-        let restore_focus = window.is_active();
-        // GTK can defer clearing its unowned default until after paint. Release it
-        // while the old footer still owns the button.
-        window.set_default_widget(gtk4::Widget::NONE);
-        window.set_child(Some(&column));
+        // Unparenting a button cancels GTK's pending keyboard activation.
+        // Both group roots are stable, so mount them only once.
+        if window.child().is_none() {
+            let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            let content = open.body.native(&body.root().id).expect("native body");
+            column.append(
+                &gtk4::ScrolledWindow::builder()
+                    .vexpand(true)
+                    .child(&content)
+                    .build(),
+            );
+            column.append(
+                &open
+                    .footer
+                    .native(&footer.root().id)
+                    .expect("native footer"),
+            );
+            window.set_child(Some(&column));
+        }
         if raise {
             window.present();
         }
-        if let Some(button) = focus {
-            // Also behind another window: Enter must work when the person comes back.
-            window.set_default_widget(Some(&button));
-            if raise || restore_focus {
+        if let Some(button) = open.footer.control(welcome::initial_focus(footer.root())) {
+            let changed = window.default_widget().as_ref() != Some(&button);
+            if changed {
+                // Also behind another window: Enter must work when the person comes back.
+                window.set_default_widget(Some(&button));
+            }
+            if raise || (changed && restore_focus) {
                 button.grab_focus();
             }
         }
