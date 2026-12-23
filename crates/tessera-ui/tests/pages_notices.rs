@@ -606,8 +606,7 @@ fn notices_distinguish_states_from_requests_without_an_accent_button_or_bar() {
         assert_eq!(node.symbol, Some(Symbol::Level(level)));
         if look == Look::StatusLine {
             assert_eq!(node.layout.pad, None);
-            let line = DrawnValues::DEFAULT.look_box(look).unwrap();
-            assert_eq!((line.padding_inline, line.padding_block), (0, 0));
+            assert!(DrawnValues::DEFAULT.look_box(look).is_none());
         }
     }
     let [title, detail] = two_lines();
