@@ -549,10 +549,10 @@ impl App {
             return self.run_effects().map_err(EffectFailure::into_app_error);
         }
         // A backend that reads the button can hold a window that is gone; a resize clears the
-        // origin, so its neighbours follow the pointer.
+        // origin, so its neighbours follow the pointer. A drop that waits is still a move.
         let moving = self.drag_origin.as_ref().is_some_and(|origin| {
             self.state.window(origin.window).is_some()
-                && self.backend.held_windows().contains(&origin.window)
+                && self.held_windows().contains(&origin.window)
         });
         let arranged = if let Some(cause) = self.frames.take_owed_after_drop(moving, now) {
             // A failed flush leaves the relayout unpaid.
