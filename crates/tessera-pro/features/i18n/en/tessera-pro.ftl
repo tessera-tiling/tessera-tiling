@@ -7,7 +7,6 @@ error-custom-layout-unsupported-operation = the custom layout operation is not s
 error-custom-layout-internal = the custom layout worker failed
 error-custom-layout-sandbox-unavailable = the custom layout operating-system sandbox is unavailable
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = What an agent can do
 log-warning-custom-layout-load-failed = could not load a custom layout script
 log-warning-custom-layout-too-large = custom layout script exceeds the size limit
 log-warning-mcp-allowed-tool-unknown = configured MCP allowed tool is unknown to this build

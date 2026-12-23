@@ -56,7 +56,7 @@ const ANCHORS: &[SearchAnchor] = &[
         pro_ids::UI_SEARCH_ENTRY_AGENTS,
         &[MCP],
     ),
-    SearchAnchor::control("agents.tools", pro_ids::UI_SEARCH_ENTRY_AGENT_TOOLS, &[MCP]),
+    SearchAnchor::control("agents.tools", pro_ids::UI_MCP_TOOLS_TITLE, &[MCP]),
     SearchAnchor::control("agents.connect", pro_ids::UI_MCP_CONNECT_TITLE, &[MCP])
         .shown_when(|m| m.general.mcp_listener == McpListenerState::Running),
 ];

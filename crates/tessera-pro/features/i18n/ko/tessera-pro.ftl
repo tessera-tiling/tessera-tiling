@@ -7,7 +7,6 @@ error-custom-layout-unsupported-operation = 사용자 지정 레이아웃 작업
 error-custom-layout-internal = 사용자 지정 레이아웃 워커가 실패함
 error-custom-layout-sandbox-unavailable = 사용자 지정 레이아웃 운영체제 샌드박스를 사용할 수 없음
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = 에이전트가 할 수 있는 일
 log-warning-custom-layout-load-failed = 사용자 지정 레이아웃 스크립트를 불러올 수 없습니다
 log-warning-custom-layout-too-large = 사용자 지정 레이아웃 스크립트가 크기 제한을 초과했습니다
 log-warning-mcp-allowed-tool-unknown = 구성된 허용 MCP 도구는 이 빌드에서 지원되지 않습니다

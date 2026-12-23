@@ -7,7 +7,6 @@ error-custom-layout-unsupported-operation = カスタムレイアウトの操作
 error-custom-layout-internal = カスタムレイアウトのワーカーが失敗しました
 error-custom-layout-sandbox-unavailable = カスタムレイアウトのOSサンドボックスを利用できません
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = エージェントに許可する操作
 log-warning-custom-layout-load-failed = カスタムレイアウトのスクリプトを読み込めませんでした
 log-warning-custom-layout-too-large = カスタムレイアウトのスクリプトがサイズ制限を超過しています
 log-warning-mcp-allowed-tool-unknown = 設定された許可 MCP ツールはこのビルドで認識されません
