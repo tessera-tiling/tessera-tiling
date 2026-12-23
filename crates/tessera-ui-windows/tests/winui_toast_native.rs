@@ -5,7 +5,6 @@
 //! Needs a Windows desktop session; off Windows this file is empty (UNRUN).
 #![cfg(windows)]
 
-use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,10 +25,10 @@ use windows::core::{PCWSTR, w};
 
 mod common;
 
-/// Says that the machine has no service to test; libtest hides the output of the print macros.
+/// Says that the machine has no service to test.
 fn unrun(reason: &str) {
     let test = "the_toast_is_delivered_or_refused_as_unsupported_never_lost";
-    let _ = writeln!(std::io::stderr(), "UNRUN: {test}: {reason}");
+    tessera_ui_test_support::test_support::test_env::skip(test, reason);
 }
 
 #[test]
