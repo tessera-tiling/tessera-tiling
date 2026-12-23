@@ -94,6 +94,8 @@ impl App {
                 .is_some_and(|origin| arranged.contains(&origin.output))
             && self.state.window(window).is_some_and(|w| !w.is_floating());
         if was_tiled {
+            // The window goes back at once: the user moved it, so that spends no attempt.
+            self.frames.conciliator.renew_frame(window);
             // Dropped over another tiled window: swap slots.
             // Dropped anywhere else: the window stays where the
             // user placed it, as a floating window.
@@ -148,8 +150,6 @@ impl App {
                         "{}",
                         self.localizer.text(crate::message_ids::LOG_EVENTS_MOUSE_SWAP_FAILED)
                     );
-                    // The window goes back at once: the user moved it, so that spends no attempt.
-                    self.frames.conciliator.renew_frame(window);
                 }
             } else if let Some((_, output)) = target {
                 self.drop_on_output(window, output);
