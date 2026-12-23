@@ -5,7 +5,7 @@
 //! owns the page (its state, its requests, its effects); this file only brings the tree the page
 //! declares to the peers of the look, names what the search and the accessibility tree find by,
 //! and reports what a peer says as a [`WindowInput`]. What it adds is native presentation and
-//! nothing else: the key controller of the Layouts gallery, the sheet of the Rules editor with
+//! nothing else: the key controller of the Layouts gallery, the page sheet with
 //! the key caps of its order hint, and the names the parts of a page are told apart by.
 
 use std::cell::{Cell, RefCell};
@@ -105,17 +105,16 @@ fn keep_foot(page: &gtk4::Widget, tree: &Tree) {
     }
 }
 
-/// The sheet of the Rules editor and the peers that realize its form.
+/// The page sheet and the peers that realize its form.
 struct Editor {
     /// The peers of the editor's tree. The window of the editor stays, hidden, between two
     /// openings: its form is shown in a sheet over the window of the page.
     realizer: RefCell<Box<dyn TreeRealizer>>,
     host: Rc<dyn DialogHost>,
     /// The sheet that shows the form while the page has an editor open.
-    sheet: RefCell<Option<Rc<Sheet>>>,
-    /// Whether the page holds an editor now: a sheet closed by the program is no request to
-    /// close it.
-    open: Rc<Cell<bool>>,
+    sheet: RefCell<Option<(NodeId, Rc<Sheet>)>>,
+    /// Invalidate late close signals when one dialog replaces another.
+    generation: Rc<Cell<u64>>,
 }
 
 /// One page, realized.
@@ -125,7 +124,7 @@ pub(super) struct PageView {
     post: Post,
     frame: Box<dyn PageFrame>,
     body: RefCell<Box<dyn TreeRealizer>>,
-    editor: Option<Editor>,
+    editor: Editor,
     /// Set while the peers are brought to a tree: what they report then is the program's own
     /// doing.
     realizing: Rc<Cell<bool>>,
@@ -187,12 +186,12 @@ impl PageView {
             })
         };
         let body = look.realizer(app, session.spoken(), Rc::clone(&sink));
-        let editor = (section == SectionId::Rules).then(|| Editor {
+        let editor = Editor {
             realizer: RefCell::new(look.realizer(app, session.spoken(), sink)),
             host: look.dialogs(),
             sheet: RefCell::new(None),
-            open: Rc::new(Cell::new(false)),
-        });
+            generation: Rc::default(),
+        };
         let table = LookTable::for_design(look.design());
         let view = Rc::new_cyclic(|me| Self {
             section,
@@ -224,12 +223,20 @@ impl PageView {
 
     /// The widget of the node `id`, once it is realized.
     pub(super) fn native(&self, id: &NodeId) -> Option<gtk4::Widget> {
-        self.body.try_borrow().ok()?.native(id)
+        self.body
+            .try_borrow()
+            .ok()?
+            .native(id)
+            .or_else(|| self.editor.realizer.try_borrow().ok()?.native(id))
     }
 
     /// The control of the node `id`, once it is realized.
     pub(super) fn control(&self, id: &NodeId) -> Option<gtk4::Widget> {
-        self.body.try_borrow().ok()?.control(id)
+        self.body
+            .try_borrow()
+            .ok()?
+            .control(id)
+            .or_else(|| self.editor.realizer.try_borrow().ok()?.control(id))
     }
 
     /// The page lays its containers out in the narrow form or the wide one.
@@ -254,9 +261,7 @@ impl PageView {
         self.realize(&tree)?;
         *self.order_hint.borrow_mut() = page.order_hint();
         self.name(&tree);
-        if let Some(editor) = &self.editor {
-            self.follow_editor(editor, page);
-        }
+        self.follow_editor(&self.editor, page);
         *self.tree.borrow_mut() = Some(tree);
         self.fit()
     }
@@ -459,11 +464,7 @@ fn follow_width(view: &Rc<PageView>) {
 impl Drop for PageView {
     /// The sheet is a layer of the window: it goes with the view that opened it.
     fn drop(&mut self) {
-        if let Some(editor) = &self.editor
-            && let Some(sheet) = editor.sheet.borrow_mut().take()
-        {
-            sheet.close();
-        }
+        self.end_sheets();
     }
 }
 
@@ -475,9 +476,7 @@ impl PageView {
         if let Ok(mut body) = self.body.try_borrow_mut() {
             body.refresh(node);
         }
-        if let Some(editor) = &self.editor
-            && let Ok(mut form) = editor.realizer.try_borrow_mut()
-        {
+        if let Ok(mut form) = self.editor.realizer.try_borrow_mut() {
             form.refresh(node);
         }
         self.realizing.set(false);
@@ -494,17 +493,13 @@ impl PageRenderer for PageView {
     }
 }
 
-fn editor_dialog(page: &dyn PreferencesPage) -> Option<&Tree> {
-    if page.section() == SectionId::Rules {
-        page.dialog()
-    } else {
-        None
-    }
+fn editor_tree(page: &dyn PreferencesPage) -> Option<&Tree> {
+    page.dialog()
 }
 
 #[test]
 fn contributed_page_sheet() {
     tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
-        editor_dialog(page).map(|tree| tree.root().clone())
+        editor_tree(page).map(|tree| tree.root().clone())
     });
 }

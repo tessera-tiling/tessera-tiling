@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The rule editor of a page: following it, opening it and the sheets it shows.
+//! The editor of a page: following it, opening it and the sheets it shows.
 
 use super::*;
 
@@ -7,14 +7,18 @@ impl PageView {
     /// The editor sheet follows the dialog the page holds: it opens with it and closes when the
     /// page has none.
     pub(super) fn follow_editor(&self, editor: &Editor, page: &dyn PreferencesPage) {
-        let Some(dialog) = editor_dialog(page) else {
-            editor.open.set(false);
-            if let Some(sheet) = editor.sheet.borrow().as_ref() {
-                sheet.close();
-            }
+        let Some(dialog) = editor_tree(page) else {
+            self.end_sheets();
             return;
         };
-        editor.open.set(true);
+        if editor
+            .sheet
+            .borrow()
+            .as_ref()
+            .is_some_and(|(id, _)| *id != dialog.root().id)
+        {
+            self.end_sheets();
+        }
         let Ok(mut form) = editor.realizer.try_borrow_mut() else {
             return;
         };
@@ -24,7 +28,9 @@ impl PageView {
         let realized = form.realize(dialog, &drawn, &spoken, Placement::Containers);
         self.realizing.set(false);
         realized.expect("a tree realizes with container placement");
-        name_editor(&**form, dialog.root().id.clone());
+        if self.section == SectionId::Rules {
+            name_editor(&**form, dialog.root().id.clone());
+        }
         self.open_editor(editor, &**form, dialog.root());
         // The form now sits in the sheet, inside the window: the notes can be pointed at.
         form.mounted();
@@ -33,10 +39,7 @@ impl PageView {
     /// Shows the editor as a sheet over the window of the page: the form is the content of the
     /// window the factory made for the dialog node, which stays hidden between two openings.
     pub(super) fn open_editor(&self, editor: &Editor, form: &dyn TreeRealizer, root: &TreeNode) {
-        let Some(window) = form
-            .native(&root.id)
-            .and_then(|widget| widget.downcast::<gtk4::Window>().ok())
-        else {
+        let Some(widget) = form.native(&root.id) else {
             return;
         };
         let Some(owner) = self
@@ -50,16 +53,31 @@ impl PageView {
         let sheet = self.sheet_of(editor, root);
         // The factory makes a window for each opening: the sheet takes its form, and the window
         // goes at once, so the editor maps no toplevel of its own.
-        if let Some(content) = window.child() {
-            window.set_child(None::<&gtk4::Widget>);
-            // The title says "New" or "Edit" for this opening.
-            sheet.set_title(&window.title().map(String::from).unwrap_or_default());
-            sheet.set_child(&content);
-            window.destroy();
-            // The buttons stay in view when the form scrolls.
-            if let Some(footer) = anchored_footer(&root.id).and_then(|id| form.native(&id)) {
-                sheet.pin_footer(&footer);
+        if let Some(window) = widget.downcast_ref::<gtk4::Window>() {
+            if let Some(content) = window.child() {
+                window.set_child(None::<&gtk4::Widget>);
+                // The title says "New" or "Edit" for this opening.
+                sheet.set_title(&window.title().map(String::from).unwrap_or_default());
+                sheet.set_child(&content);
+                window.destroy();
+                // The buttons stay in view when the form scrolls.
+                if let Some(footer) = anchored_footer(&root.id).and_then(|id| form.native(&id)) {
+                    sheet.pin_footer(&footer);
+                }
             }
+        } else {
+            // A Sheet peer is already a layer. Keep it mounted across draft updates.
+            sheet.set_title(
+                &root
+                    .text
+                    .as_ref()
+                    .map(|text| text.resolve(&self.session.spoken()))
+                    .unwrap_or_default(),
+            );
+            if widget.parent().is_none() {
+                sheet.set_child(&widget);
+            }
+            widget.set_visible(true);
         }
         if let Some(close) = form.native(&root.id.child("close")) {
             sheet.show_transferred_close_button(&close);
@@ -74,37 +92,42 @@ impl PageView {
         );
     }
 
-    /// The sheet of the editor, made once: each opening puts its form in it.
+    /// Keep the same native sheet for updates to the same dialog.
     pub(super) fn sheet_of(&self, editor: &Editor, root: &TreeNode) -> Rc<Sheet> {
-        if let Some(sheet) = editor.sheet.borrow().as_ref() {
+        if let Some((_, sheet)) = editor.sheet.borrow().as_ref() {
             return Rc::clone(sheet);
         }
-        let sheet = Sheet::new_owner(&*editor.host, root, "", RULE_EDITOR_NAME);
+        let name = if self.section == SectionId::Rules {
+            RULE_EDITOR_NAME
+        } else {
+            root.id.key("sheet").unwrap_or("page-editor")
+        };
+        let sheet = Sheet::new_owner(&*editor.host, root, "", name);
+        let current = editor.generation.get();
         // The sheet is closed by its own button and by Escape: the page's Close, outside this
         // handler because the close builds the tree again.
         let close = root.id.child("close");
         sheet.connect_closed({
-            let (post, open) = (Rc::clone(&self.post), Rc::clone(&editor.open));
+            let (post, open) = (Rc::clone(&self.post), Rc::clone(&editor.generation));
             move || {
                 let (post, open, close) = (Rc::clone(&post), Rc::clone(&open), close.clone());
                 glib::idle_add_local_once(move || {
-                    if open.get() {
+                    if open.get() == current {
                         post(WindowInput::Edit(close, Edit::Press));
                     }
                 });
             }
         });
-        *editor.sheet.borrow_mut() = Some(Rc::clone(&sheet));
+        *editor.sheet.borrow_mut() = Some((root.id.clone(), Rc::clone(&sheet)));
         sheet
     }
 
     /// Ends the sheet the page holds, for a page that goes.
     pub(in crate::preferences::window) fn end_sheets(&self) {
-        if let Some(editor) = &self.editor {
-            editor.open.set(false);
-            if let Some(sheet) = editor.sheet.borrow().as_ref() {
-                sheet.close();
-            }
+        if let Some((_, sheet)) = self.editor.sheet.borrow_mut().take() {
+            let generation = &self.editor.generation;
+            generation.set(generation.get().wrapping_add(1));
+            sheet.close();
         }
     }
 }
