@@ -23,6 +23,8 @@ use tessera_ui::toolkit::names::Color;
 use crate::input::IcedInput;
 use crate::picture::{Picture, PictureProgram};
 
+mod notice;
+use notice::notice_ink;
 mod plan;
 pub(crate) use plan::{glyph, plan};
 mod row_drag;
@@ -232,21 +234,6 @@ pub(crate) fn role(color: Color, dark: bool) -> Rgb {
             Rgb::from_rgb8(red, green, blue)
         }
     }
-}
-
-fn notice_ink(ink: Color, ground: Color, dark: bool) -> Rgb {
-    use tessera_ui::toolkit::names::ColorScheme;
-    let rgb = |role_name| {
-        let [r, g, b, _] = role(role_name, dark).into_rgba8();
-        [r, g, b]
-    };
-    let scheme = if dark {
-        ColorScheme::Dark
-    } else {
-        ColorScheme::Light
-    };
-    let [r, g, b] = tessera_ui::accent::legible_accent(rgb(ink), &[rgb(ground)], scheme);
-    Rgb::from_rgb8(r, g, b)
 }
 
 /// The iced theme of the surface: iced's own light or dark theme.
@@ -910,31 +897,6 @@ mod tests {
         let items = plan(&store, Surface::Secondary);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].frame, (4, 8, 120, 32));
-    }
-
-    #[test]
-    fn notice_icons_reach_three_to_one_in_both_themes() {
-        let channels = |color: Rgb| {
-            let [r, g, b, _] = color.into_rgba8();
-            [r, g, b].map(f64::from)
-        };
-        for dark in [false, true] {
-            for ground in [Color::Card, Color::WindowBackground] {
-                for ink in [
-                    Color::Accent,
-                    Color::Danger,
-                    Color::Warning,
-                    Color::Success,
-                    Color::DisabledText,
-                ] {
-                    let ratio = tessera_ui::wcag::contrast_ratio(
-                        channels(notice_ink(ink, ground, dark)),
-                        channels(role(ground, dark)),
-                    );
-                    assert!(ratio >= 3.0, "{ink:?} on {ground:?}, dark={dark}: {ratio}");
-                }
-            }
-        }
     }
 
     /// The surface draws iced's own light and dark theme: its roles are the system palette.
