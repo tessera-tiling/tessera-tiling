@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::common::*;
+use super::monitor;
 use std::time::Duration;
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
 use tessera_core::commands::Command;
@@ -325,7 +326,7 @@ fn user_drop_wins_and_pointer_resize_cannot_end_the_hold() {
 fn a_late_identity_at_start_and_after_docking_never_requests_a_frame() {
     let (mut f, clock) = desk("layouts: [tall]\n");
     let mut s = snapshot();
-    s.outputs[1].identity = tessera_backend::MonitorIdentity::new("ABC", "dock", "1");
+    s.outputs[1].identity = monitor(1, 1);
     let changed = |f: &mut Fixture, s: Snapshot| {
         *f.shared.inventory.lock().unwrap() = Some(s);
         f.session.handle(Input::Tick).result.unwrap();
@@ -606,7 +607,14 @@ fn a_long_session_returns_windows_when_the_system_does_not_say_which_are_closed(
     returns_after(300, unknown());
 }
 
-/// Two monitors that share a storage key must not stop tiling.
+fn handle(handle: &str, older_keys: &[&str]) -> tessera_backend::OutputHandle {
+    tessera_backend::OutputHandle {
+        handle: handle.into(),
+        older_keys: older_keys.iter().map(|key| (*key).into()).collect(),
+    }
+}
+
+/// Two monitors with the same handle must not stop tiling.
 fn second_monitor(config: &str, keys: [&str; 2]) {
     let mut one = snapshot();
     one.outputs.pop();
@@ -614,10 +622,10 @@ fn second_monitor(config: &str, keys: [&str; 2]) {
     let mut f = fixture_with(config, Some(one));
     for (out, key) in [SCREEN_A, SCREEN_B].into_iter().zip(keys) {
         f.shared
-            .storage_keys
+            .handles
             .lock()
             .unwrap()
-            .insert(out, key.into());
+            .insert(out, handle(key, &[]));
     }
     *f.shared.apply_frames.lock().unwrap() = true;
     f.session = reopen(&f.config, &f.shared);
@@ -717,7 +725,7 @@ fn quit_leaves_a_returned_floating_window_on_its_monitor() {
 fn equal_monitors_are_told_apart_by_position() {
     let twin = |mut s: Snapshot| {
         for o in &mut s.outputs {
-            o.identity = tessera_backend::MonitorIdentity::new("ABC", "twin", "");
+            o.identity = monitor(2, 0);
         }
         s
     };

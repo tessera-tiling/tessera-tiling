@@ -47,7 +47,7 @@ impl ConfigStore {
         if !self.failed_change_stays {
             return;
         }
-        if self.config != self.layered(&self.file_config) {
+        if self.config != self.layered(&self.base()) {
             self.save_due.get_or_insert(now + SAVE_RETRY_DELAY);
         }
     }

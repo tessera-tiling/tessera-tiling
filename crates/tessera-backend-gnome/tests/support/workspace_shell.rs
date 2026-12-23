@@ -54,7 +54,6 @@ pub fn model() -> Model {
         active: 0,
         windows: Vec::new(),
         outputs: vec![GnomeOutputDto {
-            identity: None,
             connector: "Virtual-1".into(),
             geometry: WireRect::new(0, 0, 1280, 720),
             work_area: WireRect::new(0, 32, 1280, 688),

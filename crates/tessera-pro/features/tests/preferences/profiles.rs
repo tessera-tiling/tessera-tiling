@@ -412,12 +412,12 @@ fn profiles_editor_defaults_verdict_file_and_failed_save() {
             revision: "first".into(),
             gap: 8,
             padding: 2,
-            layouts: [("DP".into(), "tall".into())].into(),
+            layouts: [("del-a0b1".into(), "tall".into())].into(),
             applications: vec![],
             context: ContextFacts {
                 outputs: Fact::Known(vec![ConnectedOutput {
-                    key: "DP".into(),
-                    connector: None,
+                    names: ["del-a0b1", "port-dp", "DP"].map(str::to_owned).into(),
+                    connector: Some("DP".into()),
                 }]),
                 local_time: Fact::Unknown(UnknownReason::NotYetObserved),
                 focused_app: Fact::Known(None),
@@ -434,7 +434,7 @@ fn profiles_editor_defaults_verdict_file_and_failed_save() {
     editor.handle_event(&page().child("list").child("new"), Edit::Press);
     assert!(!node(editor.dialog().unwrap(), &id.child("save")).enabled);
     assert_eq!(
-        node(editor.dialog().unwrap(), &id.keyed("monitor", "DP")).state,
+        node(editor.dialog().unwrap(), &id.keyed("monitor", "del-a0b1")).state,
         NodeState::Checked(true)
     );
     assert_eq!(
@@ -523,6 +523,45 @@ fn editor_model() -> PreferencesModel {
         ];
         p.indices = vec![0, 1];
     })
+}
+
+/// A profile of an earlier build names the port; the session has the layout under the new key.
+#[test]
+fn a_monitor_that_the_profile_names_by_its_port_has_one_row() {
+    use tessera_core::profiles::*;
+    let model = with_profiles(editor_model(), |p| {
+        p.facts = Some(tessera_app::ProfileFacts {
+            revision: "first".into(),
+            gap: 8,
+            padding: 2,
+            layouts: [("del-a0b1".into(), "wide".into())].into(),
+            applications: vec![],
+            context: ContextFacts {
+                outputs: Fact::Known(vec![ConnectedOutput {
+                    names: ["del-a0b1", "port-dp", "DP"].map(str::to_owned).into(),
+                    connector: Some("DP".into()),
+                }]),
+                local_time: Fact::Unknown(UnknownReason::NotYetObserved),
+                focused_app: Fact::Known(None),
+                network: Fact::Unknown(UnknownReason::NotYetObserved),
+            },
+        });
+    });
+    let mut editor = state(model);
+    let card = page().child("list").child("card");
+    let edit = card.keyed("actions", "0").keyed("edit", "0");
+    editor.handle_event(&edit, Edit::Press);
+    let id = page().keyed("sheet", "edit");
+    let dialog = editor.dialog().unwrap();
+    assert_eq!(
+        node(dialog, &id.keyed("monitor", "DP")).state,
+        NodeState::Checked(true)
+    );
+    assert!(
+        dialog
+            .nodes()
+            .all(|n| n.id != id.keyed("monitor", "del-a0b1"))
+    );
 }
 
 #[test]

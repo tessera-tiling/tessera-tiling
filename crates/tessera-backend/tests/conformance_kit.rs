@@ -10,8 +10,8 @@ use tessera_backend::facets::{
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
     BackendError, BackendEvent, BackendOperation, BackendSlug, CapabilityReport, GeometryRequest,
-    OperationResult, OperationSet, OutputId, SessionDriver, Snapshot, SupportProfile, WindowFact,
-    WindowFactSet, WindowId,
+    OperationResult, OperationSet, OutputHandle, OutputId, OutputInfo, SessionDriver, Snapshot,
+    SupportProfile, WindowFact, WindowFactSet, WindowId,
 };
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
@@ -22,6 +22,7 @@ use tessera_backend_test_support::contract::conformance::{
 use tessera_backend_test_support::contract::fakes::{
     FacetDriver, PRIMARY, ReferenceInputs, populated,
 };
+use tessera_backend_test_support::contract::monitors::NativeMonitor;
 use tessera_backend_test_support::contract::{self, ContractFixture, ContractSubject};
 use tessera_core::WorkspaceId;
 use tessera_core::observed::{Observed, Unobserved, WindowMembership};
@@ -121,6 +122,9 @@ macro_rules! reference_inputs {
         }
         fn output_transition(&self) -> OutputTransition<'_> {
             self.inputs.output_transition()
+        }
+        fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+            self.inputs.listed_monitors(connected)
         }
         fn tombstone_session(&self, _clock: &FakeClock) -> TombstoneSession<'_> {
             self.inputs.tombstone_session()

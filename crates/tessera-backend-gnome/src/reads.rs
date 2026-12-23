@@ -152,7 +152,10 @@ impl GnomeIpcClient {
         }
         let (shell, workspaces, focused_window, listed_outputs) =
             first.ok_or_else(|| malformed("the extension sent no inspection page"))?;
-        let outputs = listed_outputs.iter().filter_map(output_info).collect();
+        let outputs = listed_outputs
+            .iter()
+            .filter_map(|output| output_info(output, &self.kernel_ports))
+            .collect();
         Ok(InspectionRead {
             shell,
             workspaces,
@@ -203,7 +206,6 @@ mod tests {
             height,
         };
         let output = GnomeOutputDto {
-            identity: None,
             connector: "DP-1".into(),
             geometry: rect(1920, 1080),
             work_area: rect(0, 0),
@@ -212,7 +214,10 @@ mod tests {
             spans_workspaces: false,
             size_mm: None,
         };
-        let listed: Vec<_> = [output].iter().filter_map(output_info).collect();
+        let listed: Vec<_> = [output]
+            .iter()
+            .filter_map(|output| output_info(output, std::path::Path::new("/no/ports")))
+            .collect();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].name, "DP-1");
     }

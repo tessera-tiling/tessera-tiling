@@ -21,3 +21,4 @@ thiserror.workspace = true
 [dev-dependencies]
 # The backend conformance kit the `contract` target runs over the shared driver.
 tessera-backend-test-support.workspace = true
+tempfile.workspace = true

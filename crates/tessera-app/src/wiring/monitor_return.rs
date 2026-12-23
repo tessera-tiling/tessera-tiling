@@ -3,6 +3,7 @@
 //! effect under the hold, before window intents and the single final layout.
 use super::*;
 use frame_conciliation::trace::RelayoutCause;
+use observe::MonitorChange;
 use tessera_config::monitor_arrangements::{self, Archive};
 use tessera_core::{
     conciliation::OrderWait,
@@ -23,15 +24,15 @@ pub(super) struct MonitorReturn {
     data: Archive,
     slots: BTreeMap<WindowId, WindowId>,
     waiting: BTreeSet<WindowId>,
-    identities: BTreeMap<String, String>,
+    connected: BTreeSet<OutputId>,
     monitors: Option<Monitors>,
     topology: Option<TopologyKey>,
     pub(super) applying: bool,
     pub(super) dropped: Option<WindowId>,
     recorded: Option<Arrangement>,
-    owners: BTreeMap<WindowId, String>,
+    owners: BTreeMap<WindowId, OutputId>,
     /// The connected monitors that were away at some moment since the last settled set.
-    returned: BTreeSet<String>,
+    returned: BTreeSet<OutputId>,
     until: Option<Instant>,
     pub(super) tick: Option<Instant>,
     candidate: Option<(Instant, Arrangement)>,
@@ -41,17 +42,6 @@ pub(super) struct MonitorReturn {
     excluded: BTreeSet<WindowId>,
     dirty: bool,
     disabled: bool,
-}
-
-fn identity_key(identity: &tessera_backend::MonitorIdentity) -> String {
-    format!(
-        "{}:{}{}:{}{}",
-        identity.maker.len(),
-        identity.maker,
-        identity.model.len(),
-        identity.model,
-        identity.serial.as_deref().unwrap_or_default()
-    )
 }
 
 fn position(w: &Window) -> Position {
@@ -247,6 +237,13 @@ impl MonitorReturn {
         self.dirty = true;
     }
 
+    /// The same monitors have other keys: no new set, and nothing to wait for.
+    pub(super) fn rename_set(&mut self, before: &TopologyKey, now: &TopologyKey) {
+        if self.topology.as_ref() == Some(before) {
+            self.topology = Some(now.clone());
+        }
+    }
+
     pub(super) fn cancel_wait(&mut self) {
         self.until = None;
     }
@@ -290,7 +287,7 @@ impl MonitorReturn {
             self.monitors = None;
             self.candidate = None;
             self.pending.clear();
-            self.identities.clear();
+            self.connected.clear();
         }
     }
     pub(super) fn exclude(&mut self, id: WindowId) {
@@ -337,10 +334,8 @@ impl MonitorReturn {
                 }
                 self.candidate = None;
                 for &id in a.windows.keys() {
-                    if let Some(w) = s.window(id)
-                        && let Some(o) = s.outputs.iter().find(|o| o.id == w.output())
-                    {
-                        self.owners.insert(id, o.key.as_str().into());
+                    if let Some(w) = s.window(id) {
+                        self.owners.insert(id, w.output());
                     }
                 }
                 self.recorded = Some(a.clone());
@@ -404,28 +399,24 @@ impl App {
             return self.apply_topology(key);
         }
         // Another monitor on the same port: the laptop slept between two desks.
-        for out in snapshot.outputs.iter().filter(|o| o.connected) {
-            if let Some(identity) = &out.identity
-                && let Some(id) = self.translator.output_id(out.output)
-                && let Some(o) = self.state.outputs.iter().find(|o| o.id == id)
-                && r.identities
-                    .get(o.key.as_str())
-                    .is_some_and(|old| !old.is_empty() && *old != identity_key(identity))
-            {
-                r.identities.remove(o.key.as_str());
-                r.monitors = None;
-            }
+        let changes = self.translator.monitor_changes();
+        if changes.values().any(|it| *it == MonitorChange::Other) {
+            r.monitors = None;
         }
-        let change = r.topology.as_ref() != Some(&key) || r.monitors.is_none();
+        let connected: BTreeSet<_> = self.state.outputs.iter().map(|o| o.id).collect();
+        // A monitor that moved to another port keeps its key, and its output is a new one.
+        let change =
+            r.topology.as_ref() != Some(&key) || r.monitors.is_none() || r.connected != connected;
         if change && r.topology.is_some() {
             r.until = Some(now + QUIET);
-            let connected = || key.0.iter().map(|k| k.as_str());
-            r.returned.retain(|port| connected().any(|k| k == port));
-            r.returned.extend(
-                connected()
-                    .filter(|k| !r.identities.contains_key(*k))
-                    .map(str::to_owned),
-            );
+            for (output, _) in changes
+                .iter()
+                .filter(|(_, it)| **it == MonitorChange::Other)
+            {
+                r.connected.remove(output);
+            }
+            r.returned.retain(|output| connected.contains(output));
+            r.returned.extend(connected.difference(&r.connected));
             r.recorded = None;
             r.candidate = None;
             r.pending.clear();
@@ -435,32 +426,13 @@ impl App {
             self.frames.drop_plan();
             self.frames.conciliator.plan_frames(&[]);
         }
-        r.identities
-            .retain(|k, _| key.0.iter().any(|x| x.as_str() == k));
-        for out in snapshot.outputs.iter().filter(|o| o.connected) {
-            let Some(id) = self.translator.output_id(out.output) else {
-                continue;
-            };
-            let Some(o) = self.state.outputs.iter().find(|o| o.id == id) else {
-                continue;
-            };
-            let entry = r.identities.entry(o.key.as_str().to_owned()).or_default();
-            if let Some(identity) = &out.identity {
-                *entry = identity_key(identity);
-            }
-        }
+        r.connected = connected;
         let m = Monitors::new(self.state.outputs.iter().filter_map(|o| {
-            let port = o.key.as_str();
             let frame = o
                 .frame
                 .or(o.work_area(false, self.state.work_area_source))?;
-            Some((
-                o.id,
-                port,
-                r.identities.get(port)?.as_str(),
-                frame.x(),
-                frame.y(),
-            ))
+            let identity = self.translator.monitor_identity(o.id)?;
+            Some((o.id, identity, frame.x(), frame.y()))
         }));
         let late = r.monitors.as_ref().is_some_and(|old| old.key != m.key) && !change;
         if late {
@@ -508,7 +480,7 @@ impl App {
                     .find(|(_, v)| *v == slot)
                     .and_then(|(id, _)| r.owners.get(id));
                 if !r.returned.is_empty()
-                    || owner.is_some_and(|port| !r.identities.contains_key(port))
+                    || owner.is_some_and(|output| !r.connected.contains(output))
                 {
                     r.pending.insert(*slot);
                 }

@@ -54,6 +54,17 @@ impl Session {
         self.previous_layouts = Default::default();
     }
 
+    /// Forgets the layouts, splits and line weights of `output`, for another monitor in its place.
+    pub fn forget_output(&mut self, output: OutputId) {
+        self.layouts.retain(|slot, _| slot.output != Some(output));
+        for (_, area) in self.areas.iter_mut().filter(|((_, of), _)| *of == output) {
+            area.weights.clear();
+            if let Some(tree) = &mut area.bsp {
+                tree.reset_splits();
+            }
+        }
+    }
+
     /// All remembered layout slots.
     pub fn layouts(&self) -> &std::collections::BTreeMap<LayoutSlot, SlotLayout> {
         &self.layouts

@@ -95,6 +95,28 @@ impl TopologyProfileStore {
         }
         changed
     }
+    /// Gives `current` the profile of a set that names the same monitors in another way, when
+    /// nothing is stored for `current` itself. `names` has all names of each connected monitor.
+    /// The other set stays.
+    pub fn adopt(&mut self, current: &TopologyKey, names: &[&[String]]) {
+        if self.profiles.contains_key(current) {
+            return;
+        }
+        let fits = |set: &&TopologyKey| set.0.len() == names.len() && one_each(&set.0, names);
+        let rank = |set: &&TopologyKey| -> usize {
+            let place = |key: &OutputKey| {
+                let places = names.iter();
+                places
+                    .filter_map(|names| names.iter().position(|name| name == key.as_str()))
+                    .min()
+            };
+            set.0.iter().filter_map(place).sum()
+        };
+        let found = self.profiles.keys().filter(fits).min_by_key(rank);
+        if let Some(profile) = found.and_then(|set| self.profiles.get(set)).cloned() {
+            self.profiles.insert(current.clone(), profile);
+        }
+    }
 
     /// Saves `active_profile` under `previous` and returns the stored profile for `current`, if any.
     pub fn on_outputs_changed(
@@ -108,6 +130,18 @@ impl TopologyProfileStore {
         }
         self.profiles.get(current).cloned()
     }
+}
+
+/// Whether every key names a monitor of its own. Equal monitors share a name, so a key can have
+/// more than one choice.
+fn one_each(keys: &[OutputKey], names: &[&[String]]) -> bool {
+    let Some((key, keys)) = keys.split_first() else {
+        return true;
+    };
+    (0..names.len()).any(|at| {
+        names[at].iter().any(|name| name == key.as_str())
+            && one_each(keys, &[&names[..at], &names[at + 1..]].concat())
+    })
 }
 
 /// Prefixes that name a built-in display connector.
@@ -136,6 +170,52 @@ mod tests {
         let b = TopologyKey::from_outputs([OutputKey::new("eDP-1"), OutputKey::new("DP-1")]);
         assert_eq!(a, b);
         assert_eq!(a.as_storage_id(), "DP-1+eDP-1");
+    }
+
+    #[test]
+    fn a_set_is_found_by_the_other_names_of_its_monitors() {
+        let of = |gap| TopologyProfile {
+            workspace: None,
+            layout_memory: LayoutMemory::Global,
+            main_pane_ratio: Some(0.5),
+            gap,
+            scope: TilingScope::AllOutputs,
+        };
+        let set =
+            |keys: &[&str]| TopologyKey::from_outputs(keys.iter().copied().map(OutputKey::new));
+        let first = ["k-dp-1", "DP-1", "k"].map(str::to_owned);
+        let second = ["k-dp-2", "DP-2", "k"].map(str::to_owned);
+        let names: [&[String]; 2] = [&first, &second];
+        let current = set(&["k-dp-1", "k-dp-2"]);
+        let adopted = |stored: &[(&[&str], u32)]| {
+            let mut store = TopologyProfileStore::default();
+            for (keys, gap) in stored {
+                store.save(set(keys), of(*gap));
+            }
+            store.adopt(&current, &names);
+            assert!(
+                stored
+                    .iter()
+                    .all(|(keys, _)| store.get(&set(keys)).is_some())
+            );
+            store.get(&current).map(|profile| profile.gap)
+        };
+
+        assert_eq!(adopted(&[(&["DP-1", "DP-2"], 3)]), Some(3));
+        // The name of both can only be the second monitor here.
+        assert_eq!(adopted(&[(&["DP-1", "k"], 4)]), Some(4));
+        assert_eq!(
+            adopted(&[(&["DP-1", "DP-2"], 3), (&["k-dp-1", "k-dp-2"], 5)]),
+            Some(5)
+        );
+        for other in [
+            &["DP-1"][..],
+            &["DP-1", "k-dp-1"],
+            &["DP-1", "DP-3"],
+            &["DP-1", "DP-2", "DP-3"],
+        ] {
+            assert_eq!(adopted(&[(other, 6)]), None, "{other:?}");
+        }
     }
 
     #[test]

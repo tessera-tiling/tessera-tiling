@@ -88,6 +88,27 @@ fn a_session_whose_windows_are_in_place_is_reported_at_once() {
     );
 }
 
+/// A session of an earlier build names the monitors by their ports.
+#[test]
+fn a_session_with_the_old_names_of_the_monitors_finds_them() {
+    let mut fx = named();
+    let mut saved = saved(&fx);
+    for entry in &mut saved.entries {
+        let name = if entry.output.as_str() == "port-a" {
+            "A"
+        } else {
+            "B"
+        };
+        entry.output = tessera_core::OutputKey::new(name);
+    }
+
+    fx.session
+        .start_restore(saved, &FakeLauncher::default(), true)
+        .unwrap();
+
+    assert_eq!(outcomes(&fx), vec![RestoreOutcome::AlreadyPlaced; 3]);
+}
+
 #[test]
 fn a_missing_application_is_not_launched_when_launching_is_off() {
     let mut fx = named();

@@ -61,7 +61,12 @@ impl App {
             .output_keys()
             .iter()
             .map(|(output, storage)| ConnectedOutput {
-                key: storage.key.clone(),
+                names: storage
+                    .names
+                    .iter()
+                    .chain(connectors.get(output))
+                    .cloned()
+                    .collect(),
                 connector: connectors.get(output).cloned(),
             })
             .collect();

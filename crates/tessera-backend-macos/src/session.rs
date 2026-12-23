@@ -7,16 +7,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Instant;
 
-use tessera_backend::BackendTick;
-use tessera_backend::DragStep;
-use tessera_backend::DragTracker;
-use tessera_backend::ObservationFailure;
-use tessera_backend::ObservationStage;
-use tessera_backend::PickerFacet;
-use tessera_backend::PointerPosition;
-use tessera_backend::TrustWatch;
-use tessera_backend::WarpOutcome;
-use tessera_backend::WindowType;
 use tessera_backend::capabilities::{BackendOperation, OperationSet};
 use tessera_backend::confirm::{FrameRequestLedger, Signal, settle_pending};
 use tessera_backend::facets::{
@@ -40,7 +30,11 @@ use tessera_backend::operation::{
 use tessera_backend::pipeline::EventPipeline;
 use tessera_backend::registry::{BackendError, BackendEvent, DropTarget, SessionDriver};
 use tessera_backend::timing::{BackendTimings, FRAME_SETTLE_TIMEOUT, PICK_TIMEOUT};
-use tessera_backend::{InspectionRequest, InspectionScope, TitleVisibility};
+use tessera_backend::{
+    BackendTick, DragStep, DragTracker, InspectionRequest, InspectionScope, ObservationFailure,
+    ObservationStage, PickerFacet, PointerPosition, TitleVisibility, TrustWatch, WarpOutcome,
+    WindowType,
+};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::{Point, Rect};
 use tessera_core::layout::WindowId;
@@ -400,16 +394,18 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
             .map(|d| d.output_id)
     }
 
-    /// The display UUID; the key older builds wrote was `Display <CGDirectDisplayID>`.
-    fn output_storage_key(&self, output: OutputId) -> Option<tessera_backend::OutputStorageKey> {
+    /// The display UUID, or the localized name of a display without one. Earlier builds also
+    /// wrote `Display <CGDirectDisplayID>`, a number that can mean another display after a
+    /// restart, and the localized name, which equal displays share.
+    fn output_handle(&self, output: OutputId) -> Option<tessera_backend::OutputHandle> {
         let display = self
             .cached_or_query_displays()
             .ok()?
             .into_iter()
             .find(|d| d.output_id == output)?;
-        Some(tessera_backend::OutputStorageKey {
-            key: display.uuid?,
-            legacy: vec![format!("Display {}", output.raw())],
+        Some(tessera_backend::OutputHandle {
+            handle: display.uuid.as_ref().unwrap_or(&display.name).clone(),
+            older_keys: vec![format!("Display {}", output.raw()), display.name],
         })
     }
 

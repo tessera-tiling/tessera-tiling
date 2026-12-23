@@ -72,6 +72,7 @@ mod focus;
 mod geometry;
 mod inspection;
 mod model;
+pub mod monitors;
 mod outputs;
 mod picker;
 mod session;

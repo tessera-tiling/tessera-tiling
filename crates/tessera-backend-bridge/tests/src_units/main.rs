@@ -3,5 +3,6 @@
 
 mod crate_root;
 mod driver;
+mod kernel_edid;
 mod session;
 mod transport;

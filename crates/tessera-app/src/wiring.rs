@@ -473,6 +473,7 @@ mod stacking;
 pub use stacking::SessionStacking;
 
 mod lifecycle;
+mod monitor_names;
 mod monitor_return;
 mod recovery;
 pub use lifecycle::{AutostartSource, HostServices, OperationTraceSpec, StartupEnv};

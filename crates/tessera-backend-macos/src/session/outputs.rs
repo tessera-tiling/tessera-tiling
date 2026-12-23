@@ -2,6 +2,7 @@
 use super::*;
 use tessera_backend::facets::WorkAreaSource;
 use tessera_backend::facets::normalize::physical_size_from_report;
+use tessera_backend::{EdidIdentity, Redacted};
 use tessera_core::{PhysicalSize, PhysicalUnknown};
 
 /// Center of a frame, in screen coordinates.
@@ -25,11 +26,9 @@ pub(super) fn full_screen_output_of(frame: Rect, outputs: &[OutputInfo]) -> Opti
 }
 
 pub(super) fn output_info(d: AxDisplaySnapshot) -> OutputInfo {
+    let Redacted([maker, product, serial]) = d.edid_numbers;
     OutputInfo {
-        identity: d
-            .uuid
-            .as_deref()
-            .and_then(|uuid| tessera_backend::MonitorIdentity::new("CoreGraphics", uuid, "")),
+        identity: EdidIdentity::from_numbers(maker, product, serial),
         physical_size: match d.scale {
             Ok(scale) => physical_size_from_report(d.full_area, scale, d.size_mm.0, d.size_mm.1),
             // Without the backing scale the density cannot be checked.

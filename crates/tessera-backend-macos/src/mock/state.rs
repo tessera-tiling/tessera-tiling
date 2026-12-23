@@ -110,6 +110,7 @@ impl Default for MockAxState {
                 scale: Ok(tessera_core::geometry::RationalScale::new(2, 1).expect("scale 2")),
                 builtin: true,
                 rotation: Ok(Rotation::Normal),
+                edid_numbers: tessera_backend::Redacted::default(),
                 uuid: Some("37D8832A-2D66-02CA-B9F7-8F30A301B230".to_owned()),
             }],
             displays_calls: 0,

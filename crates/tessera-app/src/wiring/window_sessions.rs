@@ -313,12 +313,11 @@ impl App {
             let Some(observed) = self.state.windows.get(&window) else {
                 continue;
             };
-            let plan = plan_entry(
-                &restore.run.entries()[index],
-                observed,
-                &self.state,
-                workspace_moves,
-            );
+            let mut entry = restore.run.entries()[index].clone();
+            if let Some(key) = self.monitor_key(entry.output.as_str()) {
+                entry.output = tessera_core::OutputKey::new(key);
+            }
+            let plan = plan_entry(&entry, observed, &self.state, workspace_moves);
             let next = plan
                 .steps
                 .into_iter()
