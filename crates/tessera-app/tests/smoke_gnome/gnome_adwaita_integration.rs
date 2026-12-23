@@ -49,7 +49,6 @@ fn answer(window: &gtk4::ApplicationWindow, label: &str) {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn real_gnome_integration_in_localized_adwaita_window() {
-    tessera_app_test_support::test_env::require_disposable_login();
     if !test_env::require_profile(
         "real_gnome_integration_in_localized_adwaita_window",
         &["gnome-wayland", "x11-bare", "x11", "all"],

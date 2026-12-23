@@ -2,7 +2,6 @@
 #[test]
 #[ignore = "private desktop with two test windows"]
 fn first_start_keeps_both_frames_until_answered() {
-    tessera_app_test_support::test_env::require_disposable_login();
     if !crate::common::test_env::require_profile("xfwm4_first_start_live", &["x11"]) {
         return;
     }

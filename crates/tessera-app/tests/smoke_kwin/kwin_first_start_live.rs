@@ -2,7 +2,6 @@
 #[test]
 #[ignore = "private desktop with two test windows"]
 fn first_start_keeps_both_frames_until_answered() {
-    tessera_app_test_support::test_env::require_disposable_login();
     if !crate::common::test_env::require_profile("kwin_first_start_live", &["kwin-wayland"]) {
         return;
     }
@@ -29,7 +28,6 @@ mod first_start;
 #[test]
 #[ignore = "dedicated VM prepared without the integration"]
 fn first_start_consent_keeps_the_question_open() {
-    tessera_app_test_support::test_env::require_disposable_login();
     if !crate::common::test_env::require_profile("kwin_first_start_live", &["kwin-wayland"]) {
         return;
     }

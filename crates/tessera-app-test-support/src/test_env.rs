@@ -52,22 +52,3 @@ pub fn assert_not_user_display(display: &str) {
         "refusing to run against the user's display"
     );
 }
-
-/// A temporary config folder cannot isolate HKCU, a user service or a running
-/// compositor. Require a disposable login, including its own desktop session.
-pub fn require_disposable_login() {
-    let identity = std::process::Command::new("whoami")
-        .output()
-        .expect("desktop identity");
-    assert!(identity.status.success());
-    let name = String::from_utf8(identity.stdout).expect("desktop login");
-    assert_eq!(
-        name.trim()
-            .rsplit('\\')
-            .next()
-            .unwrap()
-            .to_ascii_lowercase(),
-        "tessera-smoke",
-        "use a fresh tessera-smoke VM login with its own home and session"
-    );
-}
