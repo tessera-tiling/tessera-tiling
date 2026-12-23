@@ -481,6 +481,7 @@ pub(crate) fn element<'a>(
     items: &'a [Item],
     dark: bool,
     drag: Option<&RowDrag>,
+    focus: Option<&NodeId>,
 ) -> Element<'a, Report> {
     // The footer of a dialog keeps its place at the bottom of the window while the form scrolls.
     let footer = items
@@ -520,10 +521,18 @@ pub(crate) fn element<'a>(
         } else {
             drawn
         };
-        pin(container(drawn).width(width as f32).height(height as f32))
-            .x(x as f32)
-            .y(y as f32)
-            .into()
+        let mut cell = container(drawn).width(width as f32).height(height as f32);
+        if Some(&item.id) == focus {
+            cell = cell.style(move |_| container::Style {
+                border: iced::Border {
+                    width: 2.,
+                    color: role(Color::Focus, dark),
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+        }
+        pin(cell).x(x as f32).y(y as f32).into()
     };
     let placed = scrolled.into_iter().map(|item| place(item, 0));
     let accent = role(Color::Accent, dark);
@@ -859,7 +868,7 @@ mod tests {
         );
         assert_eq!(drop_line(&items, &drag(Some("b"))), None);
         assert_eq!(drop_line(&items, &drag(None)), None);
-        let _ = element(&items, false, Some(&drag(Some("c"))));
+        let _ = element(&items, false, Some(&drag(Some("c"))), None);
     }
 
     /// A kind with no widget draws a visible placeholder naming it, not nothing.
@@ -877,7 +886,7 @@ mod tests {
         assert!(
             matches!(&items[0].widget, Widget::Placeholder(label) if label.contains("TrayMenu"))
         );
-        let _ = element(&items, false, None);
+        let _ = element(&items, false, None, None);
     }
 
     /// A surface paints only its own nodes, at the frames solved for them.
@@ -1022,6 +1031,6 @@ mod tests {
             Widget::Picture(Picture::Preview(_), _)
         ));
         assert!(matches!(by("board"), Widget::Container));
-        let _ = element(&items, true, None);
+        let _ = element(&items, true, None, None);
     }
 }

@@ -103,6 +103,7 @@ pub(crate) enum Queued {
 enum Message {
     Press(window::Id, tessera_ui::hud::HudPress),
     GuideKey(guide::GuideKey),
+    WelcomeKey(window::Id, bool, bool),
     Held(iced::keyboard::Modifiers),
     ChangeKeys,
     Blur(window::Id),
@@ -131,6 +132,7 @@ mod events;
 pub(crate) mod guide;
 mod pane;
 mod shared;
+mod welcome;
 use card_window::place;
 use events::{subscription, undo_target};
 use pane::apply_pane;
@@ -164,6 +166,7 @@ struct Panes {
 }
 
 struct Scene {
+    focus: Option<NodeId>,
     dark: bool,
     items: Vec<Item>,
     window: Option<window::Id>,
@@ -195,6 +198,7 @@ impl Panes {
         self.scenes.insert(
             key,
             Scene {
+                focus: welcome::initial(&items, open.and_then(|scene| scene.focus.as_ref())),
                 dark,
                 items,
                 window,
@@ -339,6 +343,16 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             meta: m.logo(),
         };
         shared.guide_reports(tessera_ui::panel::PanelEvent::Held(held));
+        return Task::none();
+    }
+    if let Message::WelcomeKey(window, reverse, tab) = message {
+        if state.guide.is_none()
+            && state.panes.modal_over(window).is_none()
+            && let Some(scene) = state.panes.scene_of(window)
+            && let Some(msg) = welcome::key(scene, reverse, tab)
+        {
+            return Task::done(Message::Control(window, msg));
+        }
         return Task::none();
     }
     if let Message::GuideKey(key) = message {
@@ -529,13 +543,17 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     {
         return iced::widget::themer(
             Some(surface_draw::theme(scene.dark)),
-            surface_draw::element(&scene.items, scene.dark, scene.drag.as_ref()).map(
-                move |report| match report {
-                    Report::Hover(node, held) => Message::Hover(node, held),
-                    Report::Control(msg) => Message::Control(window, msg),
-                    Report::Drag(step) => Message::Drag(window, step),
-                },
-            ),
+            surface_draw::element(
+                &scene.items,
+                scene.dark,
+                scene.drag.as_ref(),
+                scene.focus.as_ref(),
+            )
+            .map(move |report| match report {
+                Report::Hover(node, held) => Message::Hover(node, held),
+                Report::Control(msg) => Message::Control(window, msg),
+                Report::Drag(step) => Message::Drag(window, step),
+            }),
         )
         .into();
     }
