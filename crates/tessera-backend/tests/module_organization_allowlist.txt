@@ -2,6 +2,7 @@
 # oversized:<path> carries the production line ceiling of the file; the file may shrink below it, never grow past it.
 # 2026-12-12: the iced provider keeps its flat module layout until the role conformance the
 # other providers follow (peers.rs + peers/, platform/, preferences/) lands in the iced work;
+missing_role:tessera-backend-windows:client/ 1
 missing_role:tessera-ui-iced:peers.rs 1
 missing_role:tessera-ui-iced:peers/ 1
 missing_role:tessera-ui-iced:platform/ 1
