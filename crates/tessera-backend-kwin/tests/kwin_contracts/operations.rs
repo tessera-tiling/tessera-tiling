@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Operation outcome decoding: applied, refused and unconfirmed contracts.
 
-use crate::fake_script::{Daemon, QUICK, Script, answer, on_bus, page, rect, serve_on_bus, window};
+use crate::fake_script::{Daemon, QUICK, answer, on_bus, page, rect, serve_on_bus, window};
 use crate::{admitting_adapter, applied, outcome, resync};
 use std::sync::Mutex;
 use tessera_backend::facets::{

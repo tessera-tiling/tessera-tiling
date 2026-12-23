@@ -15,7 +15,7 @@ use tessera_core::WorkspaceId;
 use crate::fake_script;
 use crate::origin;
 
-use fake_script::{Script, answer, page, serve_on_bus};
+use fake_script::{answer, page, serve_on_bus};
 use origin::AdmitOwnerOrigin;
 
 fn adapter() -> KWinWaylandAdapter {

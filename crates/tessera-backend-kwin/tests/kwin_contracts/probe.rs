@@ -2,7 +2,7 @@
 //! Probe and facet gating contracts over the announced script operations.
 
 use crate::admitting_adapter;
-use crate::fake_script::{Daemon, QUICK, Script, rect, serve_on_bus};
+use crate::fake_script::{Daemon, QUICK, rect, serve_on_bus};
 use std::sync::Arc;
 use tessera_backend::capabilities::OperationSet;
 use tessera_backend::operation::{DiagnosticCode, OperationId, OperationResult};

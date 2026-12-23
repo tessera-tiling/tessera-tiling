@@ -19,7 +19,7 @@ use tessera_backend_test_support::contract::event_without_wake_violations;
 
 use crate::fake_script;
 
-use fake_script::{Daemon, QUICK, Script};
+use fake_script::{Daemon, QUICK};
 
 /// Whether the descriptor holds a byte right now. The probe reads it, which is enough here:
 /// the rule stops at the first readable answer and the test drains the session afterwards.

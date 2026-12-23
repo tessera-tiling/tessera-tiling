@@ -17,7 +17,7 @@ use tessera_core::rules::WindowRuleSet;
 use crate::fake_script;
 use crate::origin;
 
-use fake_script::{BUS, Script, answer, on_bus, page, serve_on_bus, window};
+use fake_script::{BUS, answer, on_bus, page, serve_on_bus, window};
 use origin::AdmitOwnerOrigin;
 
 #[test]

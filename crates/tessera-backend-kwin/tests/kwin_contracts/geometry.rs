@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Output geometry and window association contracts.
 
-use crate::fake_script::{Script, answer, page, rect, serve_on_bus, window};
+use crate::fake_script::{answer, page, rect, serve_on_bus, window};
 use crate::{admitting_adapter, connector};
 use std::sync::{Arc, Mutex};
 use tessera_backend::registry::BackendError;

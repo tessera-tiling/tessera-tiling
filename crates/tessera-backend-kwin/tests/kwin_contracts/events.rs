@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Event stream ordering, gating and backlog contracts.
 
-use crate::fake_script::{Daemon, QUICK, Script, answer, page, rect, serve_on_bus, window};
+use crate::fake_script::{Daemon, QUICK, answer, page, rect, serve_on_bus, window};
 use crate::{admitting_adapter, appeared, outcome, refused, resync};
 use std::collections::HashSet;
 use std::sync::Arc;

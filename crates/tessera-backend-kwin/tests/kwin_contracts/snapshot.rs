@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Snapshot paging, invalidation and cache contracts.
 
-use crate::fake_script::{Daemon, QUICK, Script, answer, page, rect, serve_on_bus, window};
+use crate::fake_script::{Daemon, QUICK, answer, page, rect, serve_on_bus, window};
 use crate::{admitting_adapter, appeared, connector, outcome, resync};
 use std::collections::HashSet;
 use std::sync::Arc;
