@@ -4,8 +4,8 @@
 //! at the width of the monitor on a narrower one.
 //!
 //! The display of a process is fixed once GTK is up, so the narrow case runs in a child of this
-//! test binary on a private `Xvfb` 1000 px wide. Run under the virtual display:
-//! the `x11` live session runs `cargo test -p tessera-ui-adwaita --test preferences_adaptive_width`.
+//! test binary on a private X display 1000 px wide. Run under the virtual display:
+//! the `x11` live session runs `cargo nextest run --locked --run-ignored all -p tessera-ui-adwaita --test preferences_adaptive_width`.
 
 #[path = "../support/child.rs"]
 mod child;
@@ -26,6 +26,10 @@ const TEST: &str = "the_window_opens_at_the_adaptive_width_of_its_display";
 /// Set in the child: the width in px of the narrow display it was started on.
 const NARROW_DISPLAY: &str = "TESSERA_ADAPTIVE_WIDTH_NARROW_DISPLAY";
 const NARROW_PX: i32 = 1000;
+
+fn narrow_output_error(width: i32) -> Option<String> {
+    (width != NARROW_PX).then(|| format!("requested {NARROW_PX} px, got {width} px"))
+}
 
 /// The width in px of the first monitor of the default display.
 fn monitor_width() -> i32 {
@@ -49,7 +53,10 @@ fn opens_on_display(narrow: bool) {
         let spec = WindowSpec::PREFERENCES.width() as i32;
         let monitor = monitor_width();
         let expected = if narrow {
-            assert_eq!(monitor, NARROW_PX, "the display is the narrow one");
+            if let Some(reason) = narrow_output_error(monitor) {
+                test_env::unrun(TEST, "a narrow X output", &reason);
+                return;
+            }
             NARROW_PX
         } else {
             assert!(
@@ -94,12 +101,74 @@ struct Server {
 }
 
 impl Server {
-    /// Starts `Xvfb` `width` px wide on a free display chosen via `-displayfd 1`, never `:0`.
-    fn start(width: i32) -> Option<Self> {
-        let mut process = Command::new("Xvfb")
-            .args(["-screen", "0"])
-            .arg(format!("{width}x900x24"))
-            .args(["-nolisten", "tcp", "-displayfd", "1"])
+    // Xvfb 26.1 can report 1280x1024 regardless of -screen. Use the dummy
+    // driver and private seat of the x11-dummy harness when available.
+    fn dummy(dir: &std::path::Path) -> Option<Self> {
+        let xorg = ["/usr/lib/Xorg", "/usr/lib/xorg/Xorg"]
+            .into_iter()
+            .find(|path| std::path::Path::new(path).is_file())?;
+        let config = dir.join("dummy.conf");
+        std::fs::write(&config, include_str!("narrow-display.conf")).ok()?;
+        let server = Self::spawn(
+            Command::new("setsid")
+                .arg(xorg)
+                .arg("-config")
+                .arg(config)
+                .arg("-configdir")
+                .arg(dir)
+                .args(["-seat", "seat-tessera", "-novtswitch", "-sharevts"])
+                .arg("-logfile")
+                .arg(dir.join("Xorg.log")),
+        )?;
+        let randr = |args: &[&str]| {
+            Command::new("xrandr")
+                .env("DISPLAY", &server.display)
+                .args(args)
+                .status()
+                .is_ok_and(|status| status.success())
+        };
+        // 60 Hz with 1280 pixels per line and 930 lines including blanking.
+        if randr(&[
+            "--newmode",
+            "T1000",
+            "71.424",
+            "1000",
+            "1048",
+            "1152",
+            "1280",
+            "900",
+            "903",
+            "909",
+            "930",
+        ]) && randr(&["--addmode", "DUMMY0", "T1000"])
+            && randr(&["--output", "DUMMY0", "--mode", "T1000", "--primary"])
+        {
+            Some(server)
+        } else {
+            None
+        }
+    }
+
+    fn xvfb() -> Option<Self> {
+        Self::spawn(
+            Command::new("Xvfb")
+                .args(["-screen", "0"])
+                .arg(format!("{NARROW_PX}x900x24")),
+        )
+    }
+
+    fn spawn(command: &mut Command) -> Option<Self> {
+        command.args(["-noreset", "-nolisten", "tcp", "-displayfd", "1"]);
+        let server = Self::launch(command)?;
+        if server.display == ":0" {
+            // Hold :0 while the server chooses another free number.
+            return Self::launch(command).filter(|next| next.display != ":0");
+        }
+        Some(server)
+    }
+
+    fn launch(command: &mut Command) -> Option<Self> {
+        let mut process = command
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
@@ -133,18 +202,42 @@ impl Drop for Server {
 
 /// Runs this test again on a `NARROW_PX` px display and fails when that run fails.
 fn on_a_narrow_display() {
-    let Some(server) = Server::start(NARROW_PX) else {
-        test_env::unrun(TEST, "Xvfb", "no private X server for the narrow display");
+    let dir = tempfile::tempdir().ok();
+    let Some(server) = dir
+        .as_ref()
+        .and_then(|d| Server::dummy(d.path()))
+        .or_else(Server::xvfb)
+    else {
+        drop(dir);
+        test_env::unrun(
+            TEST,
+            "Xorg dummy or Xvfb",
+            "no private X server for the narrow display",
+        );
         return;
     };
     assert_ne!(server.display, ":0", "never the user's display");
-    child::run_in_child(
+    let display = server.display.clone();
+    child::run_in_child_checked(
         TEST,
         &[
-            ("DISPLAY", OsStr::new(&server.display)),
+            ("DISPLAY", OsStr::new(&display)),
             (NARROW_DISPLAY, OsStr::new(&NARROW_PX.to_string())),
             ("GDK_BACKEND", OsStr::new("x11")),
+            ("GDK_SCALE", OsStr::new("1")),
         ],
+        |output| {
+            use std::io::Write;
+            use tessera_ui_test_support::test_support::test_env::EXIT_UNRUN;
+
+            // process::exit bypasses destructors, so reap the private server first.
+            drop(server);
+            drop(dir);
+            if output.status.code() == Some(EXIT_UNRUN) {
+                let _ = std::io::stderr().write_all(&output.stderr);
+                std::process::exit(EXIT_UNRUN);
+            }
+        },
     );
 }
 
