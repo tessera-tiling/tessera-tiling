@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use crate::common;
 // The typed `busy` refusal: a full daemon queue answers at once, in the same
 // vocabulary as every other rejection.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Window-local draft, kept across session changes and refused saves.
 use super::profile_editor::{Draft, failed};
 use crate::access::{Access, ProFeature};

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The seat mechanisms: the credential store (Keychain, Credential Manager or
 //! Secret Service, else a file only the user can read) and the issuer over HTTPS.
 

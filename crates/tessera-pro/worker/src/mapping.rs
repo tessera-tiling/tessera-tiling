@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The mapping boundary: worker problems become typed errors, and validated
 //! JSON assignments become typed placements.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `LayoutChange` (wire and JavaScript bridge forms) and `LayoutOperation`.
 
 use serde_json::json;

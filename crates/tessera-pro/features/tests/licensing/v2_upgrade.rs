@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! A v2 key written by a lease-less build, now running the lease-enforcing
 //! app: the key still verifies, but Pro waits for online activation, and
 //! capacity, revocation, cloning and local removal follow the seat rules.

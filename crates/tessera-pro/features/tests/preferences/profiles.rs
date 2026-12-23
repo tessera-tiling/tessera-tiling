@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Profiles page: where it sits, when it is offered, and what each control asks for.
 
 use std::rc::Rc;

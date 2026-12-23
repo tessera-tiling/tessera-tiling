@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The QuickJS engine: evaluation, limits, timeouts and error recovery.
 //!
 //! One binary for the area; the shared fixtures are included by path so that

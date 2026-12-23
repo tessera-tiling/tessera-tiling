@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The QuickJS sandbox: the prelude, one live runtime and context, and the
 //! bridge calls into the script.
 

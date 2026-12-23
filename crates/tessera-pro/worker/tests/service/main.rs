@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `CustomLayoutService` against the real sidecar: contracts, concurrency,
 //! limits and recovery.
 //!

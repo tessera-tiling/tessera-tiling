@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The state of each script on the Layouts page: whether the engine loads it.
 
 use std::sync::atomic::{AtomicUsize, Ordering};

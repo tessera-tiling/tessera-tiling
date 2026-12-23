@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The context-profile follower of the official build: the wall clock and the
 //! network source the conditions read, the selector's memory and the user's
 //! choice.
