@@ -19,11 +19,16 @@ fn broken_configuration_live() {
 
 fn check_recovery() -> Result<(), (&'static str, String)> {
     tessera_app_test_support::test_env::admit_live_peer();
+    // The KWin script finds Tessera through this endpoint; the other desktops need no wait.
     tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
         .map_err(|error| ("desktop integrations", error.to_string()))?;
-    tessera_app::platform::wait_for_integrations();
     let registry = tessera_app::platform::backend_registry()
         .map_err(|error| ("session backend", error.to_string()))?;
+    // The script gives up the session of a process that ended without a goodbye after 30 s.
+    let connected = Instant::now() + Duration::from_secs(45);
+    while registry.select(None).is_err() && Instant::now() < connected {
+        tessera_app::platform::wait_for_integrations();
+    }
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
     let bad = b"layouts: [tall]\nwindow-max-count: ]";
