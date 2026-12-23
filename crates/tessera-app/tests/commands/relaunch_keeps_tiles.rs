@@ -18,7 +18,9 @@ fn desk() -> Fixture {
     let mut fx = fixture_with("layouts: [bsp]\n", Some(inventory));
     *fx.shared.apply_frames.lock().unwrap() = true;
     for id in 1..=5 {
-        let metadata = app_metadata("app", "App", "private");
+        // Window 4 has a class of its own: a record of another window must not fit it.
+        let class = if id == 4 { "Other" } else { "App" };
+        let metadata = app_metadata("app", class, "private");
         let mut all = fx.shared.metadata.lock().unwrap();
         all.insert(WindowId::new(id), metadata);
     }
