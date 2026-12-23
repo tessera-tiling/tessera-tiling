@@ -43,6 +43,8 @@ pub struct KWinIpcClient {
     /// Set on a client that only inspects: the connection its `Inspect` calls go out on. Such a
     /// client never serves the endpoint and never has a script session of its own.
     inspect_bus: Option<zbus::Connection>,
+    /// Where the kernel lists the ports: KWin gives no EDID number.
+    kernel_ports: std::path::PathBuf,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -82,6 +84,17 @@ impl KWinIpcClient {
             round_trip: Mutex::new(()),
             pick: PickState::default(),
             inspect_bus: None,
+            kernel_ports: tessera_backend_bridge::KERNEL_PORTS.into(),
+        }
+    }
+
+    /// The client with another folder in place of the one of the kernel, for a compositor whose
+    /// ports are not the ones of this computer.
+    #[must_use]
+    pub fn with_kernel_ports(self, folder: std::path::PathBuf) -> Self {
+        Self {
+            kernel_ports: folder,
+            ..self
         }
     }
 

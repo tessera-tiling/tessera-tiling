@@ -68,7 +68,7 @@ impl GnomeIpcClient {
                 workspace_keys = page.workspace_keys;
                 self.outputs.clear();
                 for o in page.outputs {
-                    let Some(record) = output_record(o) else {
+                    let Some(record) = output_record(o, &self.kernel_ports) else {
                         continue;
                     };
                     outputs.push(record.info.clone());
@@ -196,7 +196,7 @@ impl GnomeIpcClient {
                 let records: HashMap<_, _> = page
                     .outputs
                     .into_iter()
-                    .filter_map(output_record)
+                    .filter_map(|output| output_record(output, &self.kernel_ports))
                     .map(|record| (record.info.output, record))
                     .collect();
                 self.outputs = records.clone();

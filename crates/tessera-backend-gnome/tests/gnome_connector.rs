@@ -22,6 +22,7 @@ use tessera_backend_gnome::doubles::peer::ack_hello;
 use tessera_backend_gnome::error::GnomeIpcError;
 use tessera_backend_gnome::protocol::GnomeEvent;
 use tessera_backend_gnome::transport::{read_frame, write_frame};
+use tessera_backend_test_support::contract::monitors::{monitor_cases, write_kernel_ports};
 
 const UID: u32 = 1000;
 
@@ -299,7 +300,7 @@ fn a_peer_dropped_by_the_idle_deadline_redials_once_under_a_new_epoch() {
 }
 
 #[test]
-fn previous_protocol_reconnects_with_authenticated_fallback_without_identity() {
+fn previous_protocol_reconnects_with_authenticated_fallback_and_gives_the_same_monitor() {
     let dir = Dir::new("previous");
     let listener = bind(&dir, 0o600);
     let server = thread::spawn(move || {
@@ -316,12 +317,16 @@ fn previous_protocol_reconnects_with_authenticated_fallback_without_identity() {
         )
         .unwrap();
     });
-    let mut client = GnomeIpcClient::new();
+    let ports = tempfile::tempdir().expect("a folder");
+    let dell = monitor_cases().remove(0);
+    write_kernel_ports(ports.path(), &dell.monitors);
+    let mut client = GnomeIpcClient::new().with_kernel_ports(ports.path().into());
     let state = connector(&dir).connect(&mut client, &VERIFIER);
     let ConnectorState::Connected { snapshot, .. } = state else {
         panic!("previous release could not connect: {state:?}")
     };
-    assert!(snapshot.outputs[0].identity.is_none());
+    let identity = snapshot.outputs[0].identity.as_ref().expect("an EDID");
+    assert_eq!(identity.key(), "del-a0b1-0012ab34");
     assert_eq!(snapshot.windows.len(), 1);
     server.join().unwrap();
     // The files may be new already: the Shell runs the old ones until the next login.

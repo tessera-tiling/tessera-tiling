@@ -54,7 +54,7 @@ impl KWinIpcClient {
         pages: Vec<KWinSnapshotPage>,
         update_live_caches: bool,
     ) -> Result<Snapshot, KWinIpcError> {
-        let assembled = assemble(&pages)?;
+        let assembled = assemble(&pages, &self.kernel_ports)?;
         let mut state = self.shared.state();
         if update_live_caches {
             state.gate.replace_frames(assembled.frames);
@@ -202,7 +202,10 @@ struct Assembled {
     geometries: HashMap<OutputId, KWinOutputGeometry>,
 }
 
-fn assemble(pages: &[KWinSnapshotPage]) -> Result<Assembled, KWinIpcError> {
+fn assemble(
+    pages: &[KWinSnapshotPage],
+    kernel_ports: &std::path::Path,
+) -> Result<Assembled, KWinIpcError> {
     let mut windows = Vec::new();
     let mut frames = HashMap::new();
     let mut metadata = HashMap::new();
@@ -244,7 +247,7 @@ fn assemble(pages: &[KWinSnapshotPage]) -> Result<Assembled, KWinIpcError> {
                     },
                 );
                 outputs.push(OutputInfo {
-                    identity: None,
+                    identity: tessera_backend_bridge::kernel_edid(kernel_ports, &output.name),
                     output: id,
                     // The connector KWin reports for the output.
                     connector: Some(output.name.clone()),
@@ -356,6 +359,10 @@ fn not_a_desktop(wire: u32) -> KWinIpcError {
 mod tests {
     use super::*;
 
+    fn no_ports() -> &'static std::path::Path {
+        std::path::Path::new("/no/ports")
+    }
+
     #[test]
     fn bounding_box_is_none_when_outputs_have_no_usable_frame() {
         assert_eq!(bounding_box(&[]), None);
@@ -414,7 +421,7 @@ mod tests {
             page(0, &[window(1, r#"{"id":3}"#), window(2, r#"{"id":99}"#)]),
             page(1, &[window(3, r#""none""#)]),
         ];
-        let assembled = assemble(&pages).unwrap();
+        let assembled = assemble(&pages, no_ports()).unwrap();
         let parent = |id: u64| assembled.metadata[&WindowId::new(id)].parent;
         assert_eq!(
             [parent(1), parent(2), parent(3)],
@@ -429,7 +436,7 @@ mod tests {
     #[test]
     fn an_empty_snapshot_page_list_is_rejected() {
         assert!(matches!(
-            assemble(&[]),
+            assemble(&[], no_ports()),
             Err(KWinIpcError::Fault(IpcFault::Serialization(message)))
                 if message == "KWin reported no snapshot pages"
         ));
@@ -476,7 +483,7 @@ mod tests {
             "active_workspace":1,"workspaces_count":1,"focused_window":1}}"#
         ))
         .unwrap();
-        let assembled = assemble(&[page]).unwrap();
+        let assembled = assemble(&[page], no_ports()).unwrap();
         let ids = |windows: &mut dyn Iterator<Item = &WindowInfo>| {
             windows.map(|info| info.window).collect::<Vec<_>>()
         };
@@ -499,7 +506,13 @@ mod tests {
                 "active_workspace":1,"workspaces_count":1,"focused_window":null}}"#
             ))
             .unwrap();
-            assert_eq!(assemble(&[page]).unwrap().snapshot.workspace_keys, want);
+            assert_eq!(
+                assemble(&[page], no_ports())
+                    .unwrap()
+                    .snapshot
+                    .workspace_keys,
+                want
+            );
         }
     }
 }

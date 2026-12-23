@@ -29,11 +29,13 @@ use tessera_backend_gnome::session::GnomeSessionDriver;
 use tessera_backend_gnome::transport::{read_frame, write_frame};
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
-    Check, ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
+    ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
 };
-use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
+use tessera_backend_test_support::contract::monitors::{
+    NativeMonitor, listed_monitors, write_kernel_ports,
+};
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
@@ -146,6 +148,15 @@ fn scripted_shell(
     outputs: Vec<GnomeOutputDto>,
     windows: Windows,
 ) -> (&'static GnomeSessionDriver, Shell) {
+    scripted_shell_on(outputs, windows, "/no/ports".into())
+}
+
+/// [`scripted_shell`] on a computer whose kernel lists its ports in `kernel_ports`.
+fn scripted_shell_on(
+    outputs: Vec<GnomeOutputDto>,
+    windows: Windows,
+    kernel_ports: std::path::PathBuf,
+) -> (&'static GnomeSessionDriver, Shell) {
     let (shell, opened) = mpsc::channel();
     let (client, _shell) = ScriptedPeer::announcing(
         TILING_REQUIRED
@@ -200,7 +211,7 @@ fn scripted_shell(
         }
     });
     let driver: &'static GnomeSessionDriver = Box::leak(Box::new(GnomeSessionDriver::new(
-        Arc::new(Mutex::new(client)),
+        Arc::new(Mutex::new(client.with_kernel_ports(kernel_ports))),
     )));
     driver.snapshot().expect("the first snapshot");
     (driver, opened.recv().expect("the Shell's socket"))
@@ -245,11 +256,7 @@ impl ConformanceHarness for GnomeHarness {
     }
 
     fn waivers(&self) -> Vec<Waiver> {
-        vec![Waiver {
-            check: Check::MonitorKeys,
-            since: "2026-12-23",
-            reason: "the adapter reads no EDID: Mutter gives only texts",
-        }]
+        Vec::new()
     }
 
     fn clock(&self) -> FakeClock {
@@ -299,7 +306,9 @@ impl ConformanceHarness for GnomeHarness {
             .zip(connected)
             .map(|(x, monitor)| output(monitor.port, x))
             .collect();
-        listed_monitors(scripted_shell(outputs, one_window()).0)
+        let ports = tempfile::tempdir().expect("a folder");
+        write_kernel_ports(ports.path(), connected);
+        listed_monitors(scripted_shell_on(outputs, one_window(), ports.path().into()).0)
     }
 
     // The Shell reports the work area under its 32-pixel top bar; Mutter lets a frame cover it.

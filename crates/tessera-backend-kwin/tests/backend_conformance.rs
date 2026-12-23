@@ -40,7 +40,9 @@ use tessera_backend_test_support::contract::conformance::{
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
 };
-use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
+use tessera_backend_test_support::contract::monitors::{
+    NativeMonitor, listed_monitors, write_kernel_ports,
+};
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
@@ -275,16 +277,25 @@ struct KwinHarness {
     client: OnceLock<Arc<KWinIpcClient>>,
     /// The client's clock, which judges the script's silence.
     script_clock: FakeClock,
+    /// What the kernel lists on the computer of the script.
+    kernel_ports: OnceLock<tempfile::TempDir>,
 }
 
 impl KwinHarness {
+    fn kernel_ports(&self) -> &std::path::Path {
+        self.kernel_ports
+            .get_or_init(|| tempfile::tempdir().expect("a folder"))
+            .path()
+    }
+
     fn session(&self) -> (&'static dyn SessionDriver, &'static ScriptState) {
         *self.session.get_or_init(|| {
-            let client = Arc::new(KWinIpcClient::with_origin_and_clock(
+            let client = KWinIpcClient::with_origin_and_clock(
                 Timeouts::default(),
                 Arc::new(AdmitOwnerOrigin),
                 Arc::new(self.script_clock.clone()),
-            ));
+            );
+            let client = Arc::new(client.with_kernel_ports(self.kernel_ports().into()));
             let _ = self.client.set(Arc::clone(&client));
             let adapter: &'static KWinWaylandAdapter =
                 Box::leak(Box::new(KWinWaylandAdapter::with_client(client)));
@@ -325,19 +336,12 @@ impl ConformanceHarness for KwinHarness {
     // Recorded from the checks this harness failed before the kit applied them all; the run
     // fails once one of them passes.
     fn waivers(&self) -> Vec<Waiver> {
-        vec![
-            Waiver {
-                check: Check::DerivedCapabilities,
-                since: "2026-12-12",
-                reason: "the fake script declares the tiling set while the session offers inspect, \
+        vec![Waiver {
+            check: Check::DerivedCapabilities,
+            since: "2026-12-12",
+            reason: "the fake script declares the tiling set while the session offers inspect, \
                          pointer, size limits and workspace facets",
-            },
-            Waiver {
-                check: Check::MonitorKeys,
-                since: "2026-12-23",
-                reason: "the adapter reads no EDID: KWin gives only texts",
-            },
-        ]
+        }]
     }
 
     fn clock(&self) -> FakeClock {
@@ -374,6 +378,7 @@ impl ConformanceHarness for KwinHarness {
             .zip(connected)
             .map(|((id, x), monitor)| output(id, monitor.port, x))
             .collect();
+        write_kernel_ports(self.kernel_ports(), connected);
         self.outputs_after(outputs);
         listed_monitors(self.session().0)
     }

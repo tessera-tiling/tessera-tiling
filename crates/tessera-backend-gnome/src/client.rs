@@ -143,6 +143,8 @@ pub struct GnomeIpcClient {
     indicator_sink: Option<crate::indicator::ActivationSink>,
     /// The id of the latest indicator command; each one takes a fresh id.
     indicator_operation: u64,
+    /// Where the kernel lists the ports: Mutter gives no EDID number.
+    kernel_ports: std::path::PathBuf,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -153,9 +155,22 @@ pub(crate) struct OutputGeometryRecord {
     pub spans_workspaces: bool,
 }
 
+/// The name the kernel gives to the port that Mutter calls `connector`: `HDMI-A-1` for `HDMI-1`.
+fn kernel_port(connector: &str) -> std::borrow::Cow<'_, str> {
+    match connector.strip_prefix("HDMI-") {
+        Some(number) if number.bytes().all(|digit| digit.is_ascii_digit()) => {
+            format!("HDMI-A-{number}").into()
+        }
+        _ => connector.into(),
+    }
+}
+
 /// The identity and frame of one wire output; `None` (logged) when its geometry is invalid.
 /// Inspection lists an output with a bad work area or scale, since showing it is the point.
-pub(crate) fn output_info(o: &GnomeOutputDto) -> Option<OutputInfo> {
+pub(crate) fn output_info(
+    o: &GnomeOutputDto,
+    kernel_ports: &std::path::Path,
+) -> Option<OutputInfo> {
     let Some(frame) = o.geometry.to_rect() else {
         tessera_backend::trace::log_lost_integration(
             crate::adapter::GNOME_WAYLAND_SLUG,
@@ -167,7 +182,7 @@ pub(crate) fn output_info(o: &GnomeOutputDto) -> Option<OutputInfo> {
         return None;
     };
     Some(OutputInfo {
-        identity: None,
+        identity: tessera_backend_bridge::kernel_edid(kernel_ports, &kernel_port(&o.connector)),
         output: OutputId::from_stable_key(&o.connector),
         // The connector Mutter reports for the output.
         connector: Some(o.connector.clone()),
@@ -185,8 +200,11 @@ pub(crate) fn output_info(o: &GnomeOutputDto) -> Option<OutputInfo> {
 }
 
 /// Converts one wire output; `None` (logged) when its geometry, work area or scale is invalid.
-pub(crate) fn output_record(o: GnomeOutputDto) -> Option<OutputGeometryRecord> {
-    let info = output_info(&o)?;
+pub(crate) fn output_record(
+    o: GnomeOutputDto,
+    kernel_ports: &std::path::Path,
+) -> Option<OutputGeometryRecord> {
+    let info = output_info(&o, kernel_ports)?;
     let Some(work_area) = o.work_area.to_rect() else {
         tessera_backend::trace::log_lost_integration(
             crate::adapter::GNOME_WAYLAND_SLUG,
@@ -262,6 +280,17 @@ impl GnomeIpcClient {
             outputs: HashMap::new(),
             indicator_sink: None,
             indicator_operation: 0,
+            kernel_ports: tessera_backend_bridge::KERNEL_PORTS.into(),
+        }
+    }
+
+    /// The client with another folder in place of the one of the kernel, for a compositor whose
+    /// ports are not the ones of this computer.
+    #[must_use]
+    pub fn with_kernel_ports(self, folder: std::path::PathBuf) -> Self {
+        Self {
+            kernel_ports: folder,
+            ..self
         }
     }
 
