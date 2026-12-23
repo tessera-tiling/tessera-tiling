@@ -198,7 +198,7 @@ impl SectionContribution for Section {
 
 crate::support::qt_tests! {
     /// A shortcut a row holds is recorded there: Escape records nothing, a combination reaches the
-    /// page and is shown, the row drawn again keeps the focus, the refusal stands under the
+    /// page and is shown, the row drawn again keeps the focus, the refusal covers none of the
     /// controls, and Remove takes the shortcut away.
     fn a_form_row_records_its_shortcut_and_shows_the_refusal() {
         if std::env::var_os(CHILD).is_none() {
@@ -277,13 +277,34 @@ crate::support::qt_tests! {
                     assert!(rect[2] > 0.0 && rect[3] > 0.0, "{width} px: {name} has no size: {rect:?}");
                     rect
                 };
-                let [[_, y, _, h], [_, below, ..]] = [bounds(&remove), bounds(&refused)];
-                assert!(below >= y + h, "{width} px: the refusal stands under the controls");
-                let window = open.number("preferences", "width");
+                // The core's flow holds the refusal on the line of the controls while it has room there.
+                let name = format!("settings-row-{row}-name");
+                let parts = [&name, &label, &recorder, &remove, &refused];
+                let placed = || {
+                    let [_, top, _, high] = bounds(&format!("settings-row-{row}"));
+                    let drawn = parts.map(|part| bounds(part));
+                    let apart = drawn.iter().enumerate().all(|(place, [x, y, w, h])| {
+                        drawn[..place].iter().all(|[left, above, wide, tall]| {
+                            x + w <= *left || left + wide <= *x || y + h <= *above || above + tall <= *y
+                        })
+                    });
+                    let held = drawn.iter().all(|[_, y, _, h]| *y >= top && y + h <= top + high);
+                    let [.., [_, over, _, tall], [_, below, ..]] = drawn;
+                    apart && held && (width == "1120" || below >= over + tall)
+                };
+                assert!(
+                    support::until(placed),
+                    "{width} px: a part of the row {:?} covers another or leaves the row, or the refusal is not under the controls in the narrow window: {:?}",
+                    bounds(&format!("settings-row-{row}")),
+                    parts.map(|part| (part, bounds(part)))
+                );
                 let delete = "settings-row-session-delete".to_owned();
                 for name in [&recorder, &label, &remove, &refused, &delete] {
-                    let [x, _, w, _] = bounds(name);
-                    assert!(x >= 0.0 && x + w <= window, "{width} px: {name} at {x}+{w} leaves the window");
+                    let inside = || {
+                        let [x, _, w, _] = bounds(name);
+                        x >= 0.0 && x + w <= open.number("preferences", "width")
+                    };
+                    assert!(support::until(inside), "{width} px: {name} at {:?} leaves the window", bounds(name));
                 }
             }
 
