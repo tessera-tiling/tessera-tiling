@@ -264,17 +264,22 @@ pub fn reset_layouts(window: &NodeId) -> TreeNode {
 /// destructive, installing is not.
 pub fn consent(window: &NodeId, action: IntegrationAction, status: &IntegrationStatus) -> TreeNode {
     use tessera_i18n::ids as m;
-    let title = status.kind.title_id();
-    let (body, confirm) = match action {
+    let texts = status.kind.texts();
+    let (title, body, confirm) = match action {
         IntegrationAction::Install => (
-            status.kind.texts().install,
+            texts.install_title,
+            texts.install,
             match status.state {
                 IntegrationState::Installed => m::UI_INTEGRATION_CONFIRM_ENABLE,
                 IntegrationState::Outdated => m::UI_INTEGRATION_CONFIRM_UPDATE,
                 _ => m::UI_INTEGRATION_CONFIRM_INSTALL,
             },
         ),
-        IntegrationAction::Remove => (status.kind.texts().remove, m::UI_INTEGRATION_CONFIRM_REMOVE),
+        IntegrationAction::Remove => (
+            texts.remove_title,
+            texts.remove,
+            m::UI_INTEGRATION_CONFIRM_REMOVE,
+        ),
     };
     question(
         window,
