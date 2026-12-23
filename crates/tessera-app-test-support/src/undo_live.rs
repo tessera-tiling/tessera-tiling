@@ -131,7 +131,8 @@ impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
             .map(|window| (state.placement_class(window.id()), window.observed.frame))
             .collect();
         format!(
-            "the session misses {:?}, tiles: {}, and holds {windows:?}",
+            "the session of {} misses {:?}, tiles: {}, and holds {windows:?}",
+            session.backend().id().as_str(),
             session.missing_tiling_operations(),
             state.policy.tiling_enabled
         )
