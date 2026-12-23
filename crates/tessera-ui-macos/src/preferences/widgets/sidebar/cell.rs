@@ -43,14 +43,19 @@ pub(super) fn caption_box_height() -> f64 {
     .ceil()
 }
 
-/// The line that sets the untitled last group of the source list apart: the system separator
-/// box, out of the accessibility tree, across the row inset the captions keep. A source list
-/// puts its rows flush, so the row itself holds the space the core names above and below the line.
-pub(crate) fn separator_cell(mtm: MainThreadMarker) -> Retained<NSTableCellView> {
+fn separator_metrics(spacing: f64) -> (f64, f64, f64) {
     let sep = DrawnValues::for_design(Design::MacOs).sidebar_separator;
-    let above = f64::from(sep.gap_above);
-    let below = f64::from(sep.gap_below);
+    let above = (f64::from(sep.gap_above) - spacing).max(0.0);
+    let below = (f64::from(sep.gap_below) - spacing).max(0.0);
     let thickness = f64::from(sep.thickness);
+    (above, thickness, below)
+}
+
+/// The line that sets the untitled last group of the source list apart: the system separator
+/// box, out of the accessibility tree, across the row inset the captions keep. The cell
+/// supplies only the space the table has not already put between rows.
+pub(crate) fn separator_cell(mtm: MainThreadMarker, spacing: f64) -> Retained<NSTableCellView> {
+    let (above, thickness, below) = separator_metrics(spacing);
     let cell = NSTableCellView::new(mtm);
     cell.setAccessibilityElement(false);
     let line = NSBox::new(mtm);
@@ -176,4 +181,16 @@ pub(crate) fn sidebar_cell(
         ]);
     }
     cell
+}
+
+#[test]
+fn separator_spacing_is_counted_once() {
+    let spacing = f64::from(AppKitTable.spacing(Spacing::Tight));
+    for gap in [0.0, spacing] {
+        let (above, thickness, below) = separator_metrics(gap);
+        tessera_ui_test_support::assert_eq!(
+            (gap + above, thickness, gap + below),
+            (10.0, 1.0, 4.0)
+        );
+    }
 }
