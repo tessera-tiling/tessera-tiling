@@ -93,6 +93,11 @@ impl App {
         if self.state.turns_tiling_on(&command)
             && let Some(&operation) = self.missing_tiling_operations().first()
         {
+            if self.backend.awaits_component() {
+                return Err(EffectFailure::Transient(AppError::new(
+                    crate::message_ids::AWAITING_DESKTOP,
+                )));
+            }
             let capabilities = self.backend.capabilities();
             let reason = capabilities.unavailable_reason(operation);
             return Err(EffectFailure::Transient(AppError::missing_operation(

@@ -37,6 +37,13 @@ pub fn exercise<T: Eq>(
                 .spawn()
                 .unwrap(),
         );
+        // The windows of a killed controller are still tiled, so their place does not tell that
+        // this one runs. It does when it answers a command.
+        until(|| {
+            let mut asked = command();
+            asked.args(["do", "enable-tiling"]);
+            asked.status().unwrap().success()
+        });
         until(|| read() != before);
         sleep(Duration::from_secs(2));
         if !crash {

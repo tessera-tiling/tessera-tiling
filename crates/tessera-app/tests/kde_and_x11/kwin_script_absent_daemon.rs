@@ -93,6 +93,15 @@ fn the_daemon_starts_without_the_script_stays_up_and_reconnects_when_it_comes() 
         session.handle(common::Input::Tick).result.unwrap();
     }
     assert!(claims_nothing(&session));
+    let refused = session
+        .handle(common::Input::Action("enable-tiling".into()))
+        .result
+        .unwrap_err();
+    assert_eq!(
+        refused.message_id(),
+        tessera_app::message_ids::AWAITING_DESKTOP,
+        "a command says that the connection is still to come"
+    );
     assert!(shared.take().is_empty(), "no operation reached the backend");
 
     // The script connects: the observer sees it, the normal selection accepts it.
@@ -106,6 +115,10 @@ fn the_daemon_starts_without_the_script_stays_up_and_reconnects_when_it_comes() 
             .is_available(BackendOperation::WindowMove),
         "after the reconnect the operations are real"
     );
+    session
+        .handle(common::Input::Action("enable-tiling".into()))
+        .result
+        .expect("the same command runs once the script is there");
 }
 
 #[test]

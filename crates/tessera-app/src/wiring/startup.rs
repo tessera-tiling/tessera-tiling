@@ -129,6 +129,12 @@ pub(crate) fn run_mode_with_ui_config(
     if claim_application(&application, mode)? {
         return Ok(());
     }
+    // Open before the start waits for the window manager, so a command is answered meanwhile.
+    let channel = crate::platform::wake_channel();
+    let control = crate::platform::ControlPort::start(match &channel {
+        Ok((waker, _)) => Ok(waker.clone()),
+        Err(error) => Err(error.clone()),
+    });
     // Serves native integration endpoints (e.g. KWin script D-Bus) before the backend
     // is selected, so the script can say Hello and the probe sees the session. The language
     // handle follows the switches from here on, so a refusal after the configuration is
@@ -178,7 +184,7 @@ pub(crate) fn run_mode_with_ui_config(
     // so they are queued and executed on the GTK thread by the poll loop
     // below; queuing one wakes the loop. Without a wake channel they wait for
     // the loop's next scheduled tick.
-    let tray_loop = start_tray_loop(&application, &session, locale);
+    let tray_loop = start_tray_loop(&application, &session, locale, channel);
 
     let app_notifier = Rc::new(RefCell::new(Notifier::with_strategies(
         initial_style,
@@ -285,6 +291,7 @@ pub(crate) fn run_mode_with_ui_config(
         readiness: Rc::clone(&readiness),
         tray_requests: tray_loop.requests,
         mcp_waker,
+        control,
         wakes: tray_loop.wakes,
         mirror_tray: Box::new(mirror_tray),
         reconcile_tray: Box::new(reconcile_tray),
