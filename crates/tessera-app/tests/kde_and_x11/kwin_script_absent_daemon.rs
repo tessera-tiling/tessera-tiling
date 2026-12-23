@@ -142,12 +142,15 @@ fn a_script_that_is_incompatible_waits_for_the_daemon() {
     );
 }
 
-/// Without any desktop the start fails, and the log file says what the terminal says.
+/// Without any desktop the start fails, and the log file says what the terminal says. Only Linux
+/// can take the desktop away: on macOS this would start Tessera for the logged-in person, so the
+/// parent declares this module for Linux only.
 #[test]
 fn log_file_and_stderr_share_the_start_error() {
     use std::os::unix::fs::PermissionsExt;
     let home = tempfile::tempdir().unwrap();
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_tessera"))
+    let output = std::process::Command::new("timeout")
+        .args(["--kill-after=5", "30", env!("CARGO_BIN_EXE_tessera")])
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
@@ -161,6 +164,10 @@ fn log_file_and_stderr_share_the_start_error() {
         .output()
         .unwrap();
     assert!(!output.status.success());
+    assert!(
+        !matches!(output.status.code(), Some(124 | 137) | None),
+        "the start did not end within 30 seconds"
+    );
     let log = home.path().join("tessera/logs/tessera.log");
     assert!(
         log.exists(),
