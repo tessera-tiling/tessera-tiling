@@ -1217,7 +1217,11 @@ fn screen_and_direction_keys_select_an_output_with_only_minimized_windows() {
             !calls.iter().any(|call| call.starts_with("focus:")),
             "{calls:?}"
         );
-        assert_eq!(fx.session.state().focused_output(), Some(SCREEN_B));
+        let selected = output_id(&fx.session, "B");
+        assert_eq!(fx.session.state().focused_output(), Some(selected));
+        fx.push_event(BackendEvent::OutputsChanged);
+        fx.handle(Input::Tick).unwrap();
+        assert_eq!(fx.session.state().focused_output(), Some(selected));
         assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
     }
 }
