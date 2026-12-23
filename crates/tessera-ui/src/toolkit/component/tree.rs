@@ -40,6 +40,25 @@ impl Tree {
         Ok(Self { root })
     }
 
+    /// The tree of `root` for a surface that is on screen: production code builds every tree here
+    /// or in [`Self::whole`], because a page with a wrong node must never end the program that
+    /// manages the windows.
+    pub fn of(root: TreeNode) -> Self {
+        Self::without_refused(root).0
+    }
+
+    /// The tree of a question, a sheet or a dialog: `None` when a node of it is refused, because
+    /// nobody can answer a question with a part missing.
+    pub fn whole(root: TreeNode) -> Option<Self> {
+        Some(Self::without_refused(root).0)
+    }
+
+    /// The tree of `root` without the nodes that [`Self::new`] refuses, and the ids of those.
+    fn without_refused(root: TreeNode) -> (Self, Vec<NodeId>) {
+        let tree = Self::new(root).expect("the ids of a tree are unique and nested");
+        (tree, Vec::new())
+    }
+
     /// Sets [`TreeNode::frame`] on `node` and everything under it, `parent` being the kind of
     /// the node above.
     pub(super) fn declare_frames(node: &mut TreeNode, parent: Option<NodeKind>) {
@@ -96,3 +115,6 @@ impl Tree {
             .find(|node| node.anchor.as_deref() == Some(anchor))
     }
 }
+
+#[cfg(test)]
+mod tests;
