@@ -88,13 +88,14 @@ impl Client {
                 check: None,
                 first: "ui-mcp-file",
                 next: "ui-mcp-open-desktop",
-                file: Some(match os {
-                    Platform::Linux => "~/.config/Claude/claude_desktop_config.json",
+                file: match os {
+                    Platform::Linux => Some("~/.config/Claude/claude_desktop_config.json"),
                     Platform::MacOs => {
-                        "~/Library/Application Support/Claude/claude_desktop_config.json"
+                        Some("~/Library/Application Support/Claude/claude_desktop_config.json")
                     }
-                    Platform::Windows => r"%APPDATA%\Claude\claude_desktop_config.json",
-                }),
+                    Platform::Windows => Some(r"%APPDATA%\Claude\claude_desktop_config.json"),
+                    _ => None,
+                },
             },
             Self::Other => Guide {
                 text: if json { pane.json() } else { cli },
