@@ -316,10 +316,42 @@ crate::support::qt_tests! {
         assert_eq!(rebuilds(), taken, "a session change rebuilt the window");
     }
 
+    /// A desktop that has colours for one appearance only.
+    fn a_chosen_scheme_is_drawn_on_a_desktop_of_the_other_one() {
+        use tessera_ui::color_scheme::SchemeChoice::{Dark, Light, System};
+        const LIGHT: (i32, i32) = (0xef_f0_f1, 0x23_26_29);
+        const DARK: (i32, i32) = (0x20_23_26, 0xfc_fc_fc);
+        assert!(with_runtime(|_| true));
+        let is_dark = |(face, ink): (i32, i32)| {
+            let green = |color: i32| (color >> 8) & 0xff;
+            green(face) < green(ink)
+        };
+        assert!(is_dark(shim::scheme_on_desktop(Dark, LIGHT, false)));
+        assert!(!is_dark(shim::scheme_on_desktop(Light, DARK, false)));
+        for desktop in [LIGHT, DARK] {
+            assert_eq!(shim::scheme_on_desktop(System, desktop, false), desktop);
+            for choice in [System, Light, Dark] {
+                assert_eq!(
+                    shim::scheme_on_desktop(choice, desktop, true),
+                    desktop,
+                    "{choice:?} took the colours of high contrast away"
+                );
+            }
+        }
+    }
+
     fn a_scheme_change_forces_the_appearance_the_choice_names() {
         use tessera_ui::color_scheme::SchemeChoice;
         let window = open_on_mouse();
         let initial_dark = window.text_of("preferences", "dark");
+        println!("the desktop is dark: {initial_dark:?}");
+        let colors = || (shim::window_background(), shim::window_text());
+        let desktop = colors();
+        let brightness = |(red, green, blue): (u8, u8, u8)| {
+            u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114
+        };
+        let ink_over_face =
+            || brightness(shim::window_text()).cmp(&brightness(shim::window_background()));
 
         tessera_ui::plugin::notify_scheme(SchemeChoice::Light);
         support::settle();
@@ -330,12 +362,22 @@ crate::support::qt_tests! {
             Some("true"),
             "forced dark did not draw dark"
         );
+        assert_eq!(
+            ink_over_face(),
+            std::cmp::Ordering::Greater,
+            "the text of forced dark is not lighter than its window"
+        );
         tessera_ui::plugin::notify_scheme(SchemeChoice::Light);
         support::settle();
         assert_eq!(
             window.text_of("preferences", "dark").as_deref(),
             Some("false"),
             "forced light did not draw light"
+        );
+        assert_eq!(
+            ink_over_face(),
+            std::cmp::Ordering::Less,
+            "the text of forced light is not darker than its window"
         );
         tessera_ui::plugin::notify_scheme(SchemeChoice::System);
         support::settle();
@@ -344,6 +386,7 @@ crate::support::qt_tests! {
             initial_dark,
             "System did not put the live theme back"
         );
+        assert_eq!(colors(), desktop, "System did not put the colours back");
         // The scheme file Kirigami reads must name every set an accent-painted widget draws
         // from: a set it leaves out falls back to the Breeze defaults (teal highlight, light
         // cards under forced dark).
