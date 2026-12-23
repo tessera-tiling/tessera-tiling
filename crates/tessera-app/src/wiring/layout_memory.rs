@@ -241,13 +241,14 @@ impl App {
         let global = self.state.policy.layout_memory == LayoutMemory::Global;
         for (output, key) in self.translator.output_keys() {
             let workspace = (!global).then(|| self.state.live_workspace(Some(*output)));
-            let slot = tessera_core::model::LayoutAddress {
-                workspace,
-                output: Some(*output),
-            };
+            let shown = self
+                .state
+                .layouts()
+                .iter()
+                .find(|(slot, _)| (slot.workspace, slot.output) == (workspace, Some(*output)));
             // Under the layout of a profile the entry of the file stays as it is.
             if include(*output)
-                && let Some(entry) = self.state.layouts().get(&slot)
+                && let Some((_, entry)) = shown
                 && !entry.shows_profile_layout()
             {
                 let entry = stored_entry(entry);
