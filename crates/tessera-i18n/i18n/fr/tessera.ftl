@@ -1821,7 +1821,7 @@ error-sync-file-too-large = un fichier du dossier de synchronisation est trop vo
 error-sync-session-invalid = un fichier de session du dossier de synchronisation n’est pas une session enregistrée valide ; il n’a donc pas été repris
 error-sync-snapshot-invalid = un ordinateur du dossier de synchronisation a des réglages illisibles ; il n’est donc pas synchronisé
 error-sync-file-unread = ce fichier ou ce dossier est illisible, trop volumineux ou n’est pas du texte ; il n’est donc pas synchronisé et les autres ordinateurs gardent leur version
-error-sync-file-restored = ce fichier ou ce dossier avait disparu ; Tessera a donc rétabli ce qu’il avait synchronisé en dernier
+error-sync-file-name-taken = un autre fichier porte ici ce nom avec d’autres majuscules ou minuscules ; celui-ci n’existe donc que sur les autres ordinateurs
 error-sync-conflict-not-found = aucun conflit n’est enregistré pour cette clé
 
 ui-folder-chooser-title = Choisir un dossier…

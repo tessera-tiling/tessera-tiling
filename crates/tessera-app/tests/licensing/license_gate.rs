@@ -185,6 +185,7 @@ fn the_exported_files_come_only_from_the_classification() {
             "wiring/sync.rs::resolve_sync_conflict",
             "wiring/sync/export.rs::sync_export",
             "wiring/sync/import.rs::sync_import",
+            "wiring/sync/local.rs::record_removed_files",
             "wiring/sync/local.rs::restore_lost",
             "wiring/sync/pane.rs::sync_conflicts",
         ])

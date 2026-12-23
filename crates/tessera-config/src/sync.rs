@@ -76,8 +76,18 @@ fn is_shared(name: &str) -> bool {
 /// dropped, so a synced file never carries a Local key here.
 ///
 /// # Errors
-/// [`ConfigError::Parse`] when `text` is not a YAML mapping.
+/// [`ConfigError::Parse`] when `text` is not a YAML mapping, or names a value with an anchor:
+/// [`encode_shared`] never does, and a few nested ones take seconds to read.
 pub fn decode_shared(text: &str, path: &Path) -> Result<BTreeMap<String, RawValue>, ConfigError> {
+    let no_anchor = serde_saphyr::options! {
+        budget: serde_saphyr::budget! { max_anchors: 0, max_aliases: 0 },
+    };
+    serde_saphyr::from_str_with_options::<Option<serde::de::IgnoredAny>>(text, no_anchor).map_err(
+        |error| ConfigError::Parse {
+            path: path.to_path_buf(),
+            message: error.to_string(),
+        },
+    )?;
     let mut keys = parse_raw(text, path)?;
     keys.retain(|name, _| is_shared(name));
     Ok(keys)

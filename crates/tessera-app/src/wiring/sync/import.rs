@@ -2,7 +2,7 @@
 //! Snapshot selection, validation and application.
 use super::super::config_store::ConfigStore;
 use super::*;
-use std::collections::BTreeSet;
+use tessera_core::sync::folder::file_name;
 use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 
 /// The complete snapshot to import: the newest unseen one, by generation then
@@ -10,6 +10,8 @@ use tessera_core::text::{WINDOW_LABEL_MAX_CHARS, sanitize_text};
 struct Candidate {
     manifest: Manifest,
     files: Files,
+    /// The files of the manifest that the folder has no place for.
+    absent: Vec<String>,
 }
 
 impl App {
@@ -77,12 +79,20 @@ impl App {
                 }
             }
             let mut files = BTreeMap::new();
+            let mut absent = Vec::new();
             let complete = manifest.filter(|manifest| {
-                let verdict = manifest.verify(|path| {
-                    let bytes = read(path)?;
-                    files.insert(path.to_owned(), String::from_utf8(bytes.clone()).ok()?);
-                    Some(bytes)
-                });
+                let verdict = manifest.verify(
+                    |path| {
+                        let bytes = read(path)?;
+                        files.insert(path.to_owned(), String::from_utf8(bytes.clone()).ok()?);
+                        Some(bytes)
+                    },
+                    |path, other| {
+                        folder
+                            .is_one_place(&machine, path, other)
+                            .unwrap_or_default()
+                    },
+                );
                 match &verdict {
                     Err(SnapshotError::TooLarge { path, cap, .. }) => {
                         let error = SyncFolderError::TooLarge {
@@ -97,7 +107,7 @@ impl App {
                     }
                     _ => {}
                 }
-                verdict.is_ok()
+                verdict.map(|names| absent = names).is_ok()
             });
             let Some(manifest) = complete else {
                 *self.sync.incomplete.entry(machine).or_default() += 1;
@@ -113,7 +123,11 @@ impl App {
                     > (best.manifest.generation, &best.manifest.machine)
             });
             if newer {
-                best = Some(Candidate { manifest, files });
+                best = Some(Candidate {
+                    manifest,
+                    files,
+                    absent,
+                });
             }
         }
         Ok((best, refused.into_inner()))
@@ -123,23 +137,26 @@ impl App {
     /// reloads once, then exports when the merge left state the others do not have. A refused
     /// file stops only the snapshot that holds it, and a file unread here only itself.
     pub(super) fn sync_poll(&mut self) -> Result<(), SyncError> {
-        let restored = self.restore_lost()?;
-        let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.base();
+        self.restore_lost()?;
+        let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
+        link.leave_shared_id()?;
+        let base = link.base();
         let (candidate, refused) = self.sync_candidate(&base)?;
         if let Some(candidate) = candidate {
+            let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
+            link.leave_id_shared_by(&candidate.manifest)?;
+            let base = link.base();
             self.sync_import(base, candidate)?;
         }
-        let unread = self.sync_export()?;
-        if let Some(error) = refused {
+        let refused_here = self.sync_export()?;
+        if let Some(error) = refused.or(refused_here) {
             return Err(error);
         }
-        if let Some(path) = unread {
-            return Err(SyncError::Unread(path));
-        }
-        if let Some(path) = restored {
-            return Err(SyncError::Restored(path));
-        }
         match self.sync.invalid.first_key_value() {
+            // Session names have no capital letters, so only a script can lack a place.
+            Some((machine, path)) if !path.starts_with(SESSIONS) => {
+                Err(SyncError::NameTaken(file_name(machine, path).into()))
+            }
             Some((machine, path)) => Err(SyncError::InvalidSession {
                 machine: machine.clone(),
                 path: path.clone(),
@@ -167,7 +184,7 @@ impl App {
         let manifest = &candidate.manifest;
         let mut clock = manifest.base.clone();
         clock.insert(manifest.machine.clone(), manifest.generation);
-        let here = self.local_sync_files()?;
+        let here = self.local_sync_files(&base)?;
         let recorded = entries(&base.files, &path)?;
         let edited = base.commit(&link.machine, &here, &path, self.store.saved())?;
         let mut local = Entries {
@@ -192,11 +209,13 @@ impl App {
             })
             .map(|(name, _)| name)
             .collect();
-        for name in &invalid {
+        // Neither is removed there: this machine did not read it.
+        let not_read: Vec<&String> = invalid.into_iter().chain(&candidate.absent).collect();
+        for name in &not_read {
             remote.values.remove(*name);
             remote.edits.remove(*name);
         }
-        match invalid.first() {
+        match not_read.first() {
             Some(name) => self
                 .sync
                 .invalid
@@ -251,6 +270,31 @@ impl App {
                 side.edits.entry(name).or_insert(clock);
             }
         }
+        // The other machine has an open conflict on it, so the value here is one of the two that
+        // the user has to choose from.
+        for name in &manifest.open {
+            // Gone or older there, but maybe not by the user: an edit here keeps the text, and
+            // both ask.
+            if let Some(theirs) = remote.edits.get(name)
+                && is_synced_file(name)
+                && (!remote.values.contains_key(name) || manifest.unsure.contains(name))
+                && local.values.contains_key(name)
+                && local.values.get(name) != remote.values.get(name)
+            {
+                let mine = local.edits.entry(name.clone()).or_default();
+                if !includes(mine, theirs) {
+                    mine.insert(link.machine.clone(), now);
+                }
+                continue;
+            }
+            if remote.edits.contains_key(name) && local.values.get(name) != remote.values.get(name)
+            {
+                local
+                    .edits
+                    .entry(name.clone())
+                    .or_insert_with(|| Clock::from([(link.machine.clone(), now)]));
+            }
+        }
         // An edit to the newer value the other machine already has is no edit.
         for (key, before) in edited {
             let theirs = remote.edits.entry(key.clone()).or_default();
@@ -261,7 +305,7 @@ impl App {
                 local.edits.insert(key, before);
             }
         }
-        let merged = merge_with_defaults(&local, &remote, defaults.as_ref(), |name| {
+        let mut merged = merge_with_defaults(&local, &remote, defaults.as_ref(), |name| {
             here.unread(name).is_some()
         });
         let changed = !merged.apply.is_empty();
@@ -275,16 +319,29 @@ impl App {
             base.files
                 .insert(SHARED_FILE.to_owned(), self.shared_text()?);
         }
-        for (name, text) in files {
-            match text {
-                Some(RawValue::String(text)) => {
-                    self.put_synced_file(&name, Some(&text))?;
-                    base.files.insert(name, text);
-                }
-                _ => {
-                    self.put_synced_file(&name, None)?;
-                    base.files.remove(&name);
-                }
+        // A rename that changes only the case of a name is a removal and a new file: the new one
+        // has no place before the old one is gone.
+        let (new, removed): (BTreeMap<_, _>, BTreeMap<_, _>) = files
+            .into_iter()
+            .partition(|(_, text)| matches!(text, Some(RawValue::String(_))));
+        // Saved since `here` was read: the file stays, and the next poll reads both again.
+        let mut saved_since = BTreeSet::new();
+        for name in removed.keys() {
+            if !self.is_as_read(name, &here) {
+                saved_since.insert(name.clone());
+                continue;
+            }
+            self.put_synced_file(name, None)?;
+            base.files.remove(name);
+            base.displaced.remove(name);
+        }
+        for (name, text) in new {
+            if !self.is_as_read(&name, &here) {
+                saved_since.insert(name);
+                continue;
+            }
+            if let Some(RawValue::String(text)) = text {
+                self.keep_file(&mut base, name, text)?;
             }
         }
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
@@ -294,30 +351,47 @@ impl App {
             remote: theirs,
         } in merged.conflicts
         {
-            let edits = Some(remote.edits.get(&key).cloned().unwrap_or_default());
+            let mut edits = remote.edits.get(&key).cloned().unwrap_or_default();
+            let theirs = theirs.as_ref().and_then(to_json::<RawValue>);
+            // The answer to this value is one to every computer that holds it.
+            if let Some(before) = read_json::<ConflictRecord>(&link.conflict_file(&key))
+                && before.remote == theirs
+            {
+                include(&mut edits, &before.edits.unwrap_or_default());
+            }
             link.record(&ConflictRecord {
                 key,
                 local: local.as_ref().and_then(to_json::<RawValue>),
-                remote: theirs.as_ref().and_then(to_json::<RawValue>),
+                remote: theirs,
                 machine: manifest.machine.clone(),
                 label: manifest.label.clone(),
                 generation: manifest.generation,
-                edits,
+                edits: Some(edits),
             })?;
         }
-        for key in &merged.settled {
+        for name in &saved_since {
+            match local.edits.remove(name) {
+                Some(before) => merged.edits.insert(name.clone(), before),
+                None => merged.edits.remove(name),
+            };
+        }
+        let settled = merged.settled.iter();
+        for key in settled.filter(|key| !saved_since.contains(*key)) {
             remove_file(&link.conflict_file(key))?;
+            base.unsure.remove(key);
         }
         if let Some(computer) = self.sync.computers.get_mut(&manifest.machine) {
             computer.imported_at = Some(unix_now());
             base.computers
                 .insert(manifest.machine.clone(), computer.clone());
         }
-        base.read
-            .get_or_insert_with(|| base.seen.clone())
-            .insert(manifest.machine.clone(), manifest.generation);
+        let read = base.read.get_or_insert_with(|| base.seen.clone());
+        if saved_since.is_empty() {
+            read.insert(manifest.machine.clone(), manifest.generation);
+        }
         include(&mut base.seen, &clock);
         include(&mut base.before_update, &manifest.before_update);
+        base.include_snapshots(&link.machine, manifest);
         base.edits = merged.edits;
         base.imported = remote.edits;
         for edits in [&mut base.edits, &mut base.imported] {

@@ -126,3 +126,24 @@ fn every_user_setting_has_a_sync_key() {
         .collect();
     assert_eq!(unclassified, [""; 0]);
 }
+
+/// A few nested anchors stand for a value of billions of parts. What Tessera writes has none,
+/// also for a text that looks like one.
+#[test]
+fn a_shared_file_with_an_anchor_is_refused_before_it_is_expanded() {
+    let path = std::path::Path::new("shared.yml");
+    let mut text = String::from("a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n");
+    for at in 1..12 {
+        let before = format!("*a{}, ", at - 1).repeat(10);
+        text += &format!("a{at}: &a{at} [{before}]\n");
+    }
+    for refused in [text.as_str(), "theme: &t dark\n", "theme: *t\n"] {
+        assert!(decode_shared(refused, path).is_err(), "{refused}");
+    }
+    let keys = ["&t dark", "*t", "<<", "a &b *c"].map(|text| RawValue::String(text.to_owned()));
+    for value in keys {
+        let shared = std::collections::BTreeMap::from([("theme".to_owned(), value)]);
+        let written = encode_shared(&shared).unwrap();
+        assert_eq!(decode_shared(&written, path).unwrap(), shared, "{written}");
+    }
+}

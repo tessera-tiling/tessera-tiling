@@ -501,6 +501,10 @@ fn the_tray_reaches_the_preferences_and_action_paths() {
     for (tray, other) in pairs {
         let mut from_tray = fixture_off_plan(CONFIG);
         let mut from_other = fixture_off_plan(CONFIG);
+        // Both sessions are past the wait for their first frames, however slow this computer is.
+        for fixture in [&mut from_tray, &mut from_other] {
+            fixture.manual_clock().advance(Duration::from_mins(1));
+        }
 
         let tray_handled = from_tray.session.handle(tray.clone());
         let other_handled = from_other.session.handle(other.clone());
