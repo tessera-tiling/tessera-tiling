@@ -213,16 +213,18 @@ fn profile_rules() {
 
 #[test]
 fn unlicensed_pages_are_not_offered() {
-    for section in [
-        preferences::sync::SECTION,
-        preferences::agents::SECTION,
-        preferences::window_sessions::SECTION,
-        preferences::profiles::SECTION,
-    ] {
-        desk(false).exercise(section, |bench| {
-            let model = bench.model();
-            assert!(!section.offered(&model));
-            assert!(license::SECTION.offered(&model));
-        });
-    }
+    let free_desk = desk(false);
+    free_desk.exercise(license::SECTION, |bench| {
+        let mut model = bench.model();
+        (free_desk.present)(&mut model);
+        assert!(license::SECTION.offered(&model));
+        for section in [
+            preferences::sync::SECTION,
+            preferences::agents::SECTION,
+            preferences::window_sessions::SECTION,
+            preferences::profiles::SECTION,
+        ] {
+            assert!(!section.offered(&model), "{section:?}");
+        }
+    });
 }
