@@ -133,6 +133,8 @@ impl CompositorBridgeClient for KwinBridgeClient {
                 KWinEvent::WindowDragFinished { window_id, at, .. } => {
                     out.extend(held.ended(WindowId::new(window_id), at.map(|p| (p.x, p.y))))
                 }
+                KWinEvent::HotkeyTriggered { hotkey_id, .. }
+                    if self.ipc.shared.state().woken.is_late(hotkey_id) => {}
                 KWinEvent::HotkeyTriggered { hotkey_id, .. } => {
                     out.extend(self.hotkeys.route_hotkey(hotkey_id));
                 }
