@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::{StartupMode, platform};
 use std::{cell::RefCell, rc::Rc};
+use tessera_backend::{BackendEvent, BackendSession, WindowId};
+use tessera_backend_test_support::{assert_eq, live_session, own_windows::OwnWindows};
 use tessera_i18n::Localizer;
 use tessera_ui::hud::{Hud, HudPlacement};
 
@@ -14,12 +16,19 @@ pub(super) fn run(card_only: bool) {
         toolkit::{component::TextRef, drawn::DrawnValues},
         tray::TrayAction::*,
     };
+    let name = if card_only {
+        "notice_card_focus_live"
+    } else {
+        "notice_buttons_live"
+    };
     if std::env::consts::OS == "macos" {
         let executable = std::env::current_exe().unwrap();
         assert!(
             executable.ends_with("NoticeSmoke.app/Contents/MacOS/notice_live"),
             "AppKit needs the signed smoke bundle on a dedicated test Mac"
         );
+    } else {
+        live_session::needs_disposable_desktop(name);
     }
     if !card_only {
         assert!(matches!(
@@ -72,14 +81,32 @@ pub(super) fn run(card_only: bool) {
     let running = app.clone();
     let mut system_left = if card_only { 0 } else { 3 };
     let mut pressed = None;
-    let mut witness = card_only.then(FocusWindow::open);
+    let mut windows = OwnWindows::default();
+    let witness = if card_only {
+        let Some(witness) = FocusWindow::open(&mut windows) else {
+            drop(windows);
+            unavailable(name);
+        };
+        Some(witness)
+    } else {
+        None
+    };
+    let outcome = Rc::new(std::cell::Cell::new(None));
+    let observed = outcome.clone();
     let placement = Rc::new(RefCell::new(None));
     let shown = placement.clone();
     let mut since = Instant::now();
     let mut waiting = false;
     app.timers().every(
-        Duration::from_millis(100),
+        Duration::from_millis(25),
         Box::new(move || {
+            if let Some(window) = &witness
+                && let Err(error) = window.check()
+            {
+                observed.set(Some(Err(error)));
+                running.lifecycle().quit();
+                return false;
+            }
             if !waiting && pressed.is_none() {
                 if system_left == 0 {
                     hud.show(&Hud::tree(&notice));
@@ -102,10 +129,14 @@ pub(super) fn run(card_only: bool) {
                     waiting = false;
                 }
             }
-            // Allow time for the other process to observe a loss of focus on release.
-            if pressed.is_some_and(|at| at.elapsed() >= Duration::from_millis(500))
-                || since.elapsed() > Duration::from_secs(12)
-            {
+            // Require a final observation at least half a second after dispatch.
+            if pressed.is_some_and(|at| at.elapsed() >= Duration::from_millis(500)) {
+                observed.set(Some(Ok(())));
+                hud.destroy();
+                running.lifecycle().quit();
+                return false;
+            }
+            if since.elapsed() > Duration::from_secs(12) {
                 hud.destroy();
                 running.lifecycle().quit();
                 return false;
@@ -114,11 +145,14 @@ pub(super) fn run(card_only: bool) {
         }),
     );
     app.lifecycle().run(&[]);
-    if let Some(window) = &mut witness {
-        assert!(
-            window.0.try_wait().unwrap().is_none(),
-            "the other window lost focus"
-        );
+    drop(windows);
+    match outcome.get() {
+        Some(Ok(())) => {}
+        Some(Err(FocusError::Unavailable)) => unavailable(name),
+        Some(Err(FocusError::Lost(id))) => panic!("focus moved to {id:?}"),
+        None => panic!("{name} ended before the final observation"),
+    }
+    if card_only {
         assert_eq!(*result.borrow(), [(true, OpenPreferences)]);
         if provider == tessera_ui::UiProviderId::QT {
             assert_eq!(*placement.borrow(), Some(HudPlacement::Surface));
@@ -134,35 +168,91 @@ pub(super) fn run(card_only: bool) {
             ]
         );
     }
+    println!("test {name} ... ok");
 }
 
-// Use a separate process so the toolkit under test cannot supply its own focus verdict.
-struct FocusWindow(std::process::Child);
+fn unavailable(name: &str) -> ! {
+    live_session::exit_unrun(
+        name,
+        "session inventory",
+        "cannot observe the active witness window",
+    )
+}
 
-impl FocusWindow {
-    fn open() -> Self {
-        use std::io::{BufRead, BufReader};
-        use std::process::{Command, Stdio};
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FocusError {
+    Lost(WindowId),
+    Unavailable,
+}
 
-        let python = std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into());
-        let mut window = Self(
-            Command::new(python)
-                .args(["-c", include_str!("focus.py")])
-                .stdout(Stdio::piped())
-                .spawn()
-                .expect("Python with Tk in the isolated desktop"),
-        );
-        let mut output = BufReader::new(window.0.stdout.take().unwrap());
-        let mut line = String::new();
-        output.read_line(&mut line).unwrap();
-        assert_eq!(line.trim(), "focused", "the test window never got focus");
-        window
+pub(super) fn check_focus(
+    expected: WindowId,
+    events: &[BackendEvent],
+    active: Option<WindowId>,
+) -> Result<(), FocusError> {
+    let changes = events.iter().filter_map(|event| match event {
+        BackendEvent::ActiveWindowChanged(id) => Some(*id),
+        _ => None,
+    });
+    let mut missing = false;
+    for id in changes.chain([active]) {
+        match id {
+            Some(id) if id != expected => return Err(FocusError::Lost(id)),
+            None => missing = true,
+            _ => {}
+        }
+    }
+    if missing {
+        Err(FocusError::Unavailable)
+    } else {
+        Ok(())
     }
 }
 
-impl Drop for FocusWindow {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+struct FocusWindow {
+    session: BackendSession,
+    id: WindowId,
+}
+
+impl FocusWindow {
+    fn open(windows: &mut OwnWindows) -> Option<Self> {
+        use std::time::{Duration, Instant};
+        tessera_app_test_support::test_env::admit_live_peer();
+        platform::serve_integrations(&Default::default()).ok()?;
+        platform::wait_for_integrations();
+        // X11 inspection sessions cannot enumerate windows.
+        let session = platform::backend_registry().ok()?.select(None).ok()?;
+        let pid = windows.focus_witness().ok()?;
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(10) {
+            if let Some(id) = session
+                .tick_fresh()
+                .ok()?
+                .snapshot
+                .and_then(|s| s.active_window)
+                && session
+                    .window_metadata(id)
+                    .ok()
+                    .flatten()
+                    .and_then(|m| m.pid)
+                    == Some(pid)
+            {
+                return Some(Self { session, id });
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        None
+    }
+
+    fn check(&self) -> Result<(), FocusError> {
+        let tick = self
+            .session
+            .tick_fresh()
+            .map_err(|_| FocusError::Unavailable)?;
+        check_focus(
+            self.id,
+            &tick.events,
+            tick.snapshot.and_then(|s| s.active_window),
+        )
     }
 }

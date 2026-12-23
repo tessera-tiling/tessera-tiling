@@ -176,10 +176,3 @@ tessera-app-build-support.workspace = true
 clap = { version = "4.6.7", features = ["derive"] }
 clap_complete.workspace = true
 clap_mangen.workspace = true
-
-# Interactive notice checks for providers that require the process main thread.
-[[test]]
-name = "notice_live"
-path = "tests/notice_live/main.rs"
-harness = false
-test = false

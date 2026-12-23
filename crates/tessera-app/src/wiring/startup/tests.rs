@@ -488,7 +488,7 @@ fn notice_press_reaches_the_session_tray_queue_once() {
     assert!(tray.requests.try_recv().is_err());
 }
 
-#[path = "../../../tests/notice_live/scenario.rs"]
+#[path = "../../../tests/smoke_shared/notice.rs"]
 mod notice_live;
 use crate::{StartupMode, platform};
 
@@ -628,6 +628,7 @@ fn only_controller_start_waits_for_integration() {
 fn notice_focus_rejects_a_transient_switch_even_if_the_snapshot_recovers() {
     use notice_live::{FocusError, check_focus};
     use tessera_backend::{BackendEvent::ActiveWindowChanged, WindowId};
+    use tessera_backend_test_support::assert_eq;
 
     let witness = WindowId::new(1);
     let other = WindowId::new(2);
