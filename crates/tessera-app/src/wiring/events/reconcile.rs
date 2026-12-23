@@ -176,10 +176,8 @@ impl App {
                 self.drag_origin = None;
             }
             match event {
-                BackendEvent::WindowClicked(window) => {
-                    if !resync_required {
-                        self.state.observe_window_click(*window);
-                    }
+                BackendEvent::WindowClicked(window) if !resync_required => {
+                    self.state.observe_window_click(*window);
                 }
                 // A backend with no workspace of its own (macOS Spaces) reports a switch as a
                 // change of the one workspace it has: `select_workspace` never runs, so the
@@ -328,6 +326,7 @@ impl App {
                 | BackendEvent::WindowStateChanged { .. }
                 | BackendEvent::WindowMetadataChanged(_)
                 | BackendEvent::PointerEntered(_)
+                | BackendEvent::WindowClicked(_)
                 | BackendEvent::ActiveWindowChanged(_)
                 | BackendEvent::WorkspaceChanged(_)
                 | BackendEvent::OutputsChanged
