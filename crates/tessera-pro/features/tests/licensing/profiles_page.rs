@@ -187,7 +187,8 @@ profiles:
         fn save(&mut self) -> Option<Result<(), String>> {
             let effects = self
                 .page
-                .handle_event(&self.sheet.child("save"), Edit::Press);
+                .handle_event(&self.sheet.child("save"), Edit::Press)
+                .expect("a bound control");
             let change = effects.iter().find_map(|e| match e {
                 PageEffect::Submit(c) => Some(c.clone()),
                 _ => None,
