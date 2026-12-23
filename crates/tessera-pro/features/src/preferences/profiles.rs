@@ -304,13 +304,10 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel, available: bool) -> TreeNod
                             profiles.rows.get(i + 1).is_some_and(|r| r.error.is_none()),
                         ));
                     }
-                    parts.push(
-                        group(
-                            id.child("card").keyed("actions", i.to_string()),
-                            Spacing::Heading,
-                        )
-                        .with_children(buttons),
-                    );
+                    parts.push(super::controls_line(
+                        id.child("card").keyed("actions", i.to_string()),
+                        buttons,
+                    ));
                     parts
                 })
                 .collect(),
