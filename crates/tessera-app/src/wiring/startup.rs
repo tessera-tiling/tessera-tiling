@@ -290,6 +290,7 @@ pub(crate) fn run_mode_with_ui_config(
         relaunch_flag: Rc::clone(&relaunch_flag),
         terminal_backend_error: Rc::clone(&terminal_backend_error),
         active_locale: Rc::clone(&active_locale),
+        locale_env: crate::platform::locale_env,
         signals,
         notifier,
         readiness: Rc::clone(&readiness),
