@@ -10,6 +10,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# Count controller inputs in the live keyboard test.
+live-press-count = []
+
 [dependencies]
 tessera-settings = { workspace = true }
 tessera-core = { workspace = true }

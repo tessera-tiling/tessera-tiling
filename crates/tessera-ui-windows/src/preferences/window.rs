@@ -114,6 +114,16 @@ pub struct WinUiApp {
     me: Weak<Self>,
 }
 
+#[cfg(feature = "live-press-count")]
+static PRESSES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Press inputs delivered to the controller in this live test process.
+#[cfg(feature = "live-press-count")]
+#[must_use]
+pub fn press_count() -> usize {
+    PRESSES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 impl WinUiApp {
     /// Builds a closed window coordinator over `model`, `open_windows`, `channel` and `platform`.
     #[must_use]
@@ -222,6 +232,13 @@ impl WinUiApp {
                 let mut controller = self.controller.borrow_mut();
                 if let WindowInput::Edit(node, _) = &input {
                     controller.handle(WindowInput::Focused(node.clone()), &mut commands);
+                }
+                #[cfg(feature = "live-press-count")]
+                if matches!(
+                    &input,
+                    WindowInput::Edit(_, tessera_ui::preferences::edit::Edit::Press)
+                ) {
+                    PRESSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }
                 controller.handle(input, &mut commands);
             }
