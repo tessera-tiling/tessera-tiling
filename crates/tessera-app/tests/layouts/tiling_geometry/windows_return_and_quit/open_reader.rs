@@ -79,6 +79,13 @@ fn quit_while_files_are_read(closes: bool) {
         assert!(after[0].contains("411"), "places: {}", after[0]);
         let key = "independent-layouts-per-output: true";
         assert!(after[1].contains(key), "settings: {}", after[1]);
+        let next = reopen(&f.config, &f.shared);
+        let independent = tessera_core::ArrangementMode::IndependentPerOutput;
+        assert_eq!(
+            next.state().policy.arrangement,
+            independent,
+            "the next start"
+        );
     } else {
         assert_eq!(after, before);
         assert!(log.contains("monitor-arrangements.json"), "{log}");
