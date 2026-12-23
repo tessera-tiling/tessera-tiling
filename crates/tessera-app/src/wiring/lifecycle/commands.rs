@@ -285,7 +285,11 @@ impl App {
         let queued = self.effects.len();
         if let Err(error) = self.apply_classified(command) {
             if let EffectFailure::Transient(reason) = &error
-                && reason.message_id() == tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+                && [
+                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW,
+                    tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES,
+                ]
+                .contains(&reason.message_id())
             {
                 // The core has one answer for "no focus" and "no window in the scratchpad".
                 let notice = if switched == Command::ToggleScratchpad {
