@@ -9,7 +9,7 @@ use crate::preferences::{
 };
 use crate::toolkit::component::Tree;
 use crate::toolkit::fold::FoldState;
-use crate::view_model::{IntegrationStrip, SettingsRequest, integration_outcome};
+use crate::view_model::{IntegrationFeedback, IntegrationStrip, SettingsRequest};
 use std::rc::Rc;
 use tessera_i18n::Localizer;
 
@@ -169,6 +169,7 @@ impl AboutState {
     /// The session reports again: the state follows it, and the change that runs keeps
     /// running.
     pub fn session_changed(&mut self, model: PreferencesModel) {
+        self.change.feedback.follow(&model);
         self.model = model;
     }
 
@@ -181,7 +182,7 @@ impl AboutState {
     /// consent question ([`SettingsRequest::Consent`]). `None` while a change runs, when the
     /// session reports no integration, or when the flow refuses `action` in its state.
     pub(crate) fn ask_consent(&mut self, action: IntegrationAction) -> Option<SettingsRequest> {
-        if self.change.running {
+        if self.change.running() {
             return None;
         }
         let status = self.model.debug.integration.as_ref()?.status().clone();
@@ -205,23 +206,7 @@ impl AboutState {
     /// What the integration group's strip reports: the state the session last reported, and
     /// whether a change runs.
     pub fn integration(&self) -> IntegrationStrip {
-        IntegrationStrip {
-            status: self
-                .model
-                .debug
-                .integration
-                .as_ref()
-                .map(|handle| handle.status().clone()),
-            running: self.change.running,
-            outcome: self
-                .change
-                .result
-                .as_ref()
-                .zip(self.model.debug.integration.as_ref())
-                .map(|(result, handle)| {
-                    integration_outcome(handle.status().kind, result, &self.localizer)
-                }),
-        }
+        self.change.feedback.strip(&self.model, &self.localizer)
     }
 
     /// An integration change started: the group of the page stops offering its buttons.
@@ -231,13 +216,14 @@ impl AboutState {
 
     /// The running integration change ended with `result`: the group says how it ended and
     /// offers its buttons again.
-    pub fn integration_finished(&mut self, result: &IntegrationResult) {
-        self.change.finish(result);
+    pub fn integration_finished(&mut self, action: IntegrationAction, result: &IntegrationResult) {
+        self.change.finish(action, result);
+        self.change.feedback.follow(&self.model);
     }
 
     /// Whether an integration change runs.
     pub const fn integration_running(&self) -> bool {
-        self.change.running
+        self.change.running()
     }
 
     /// The capabilities this system does not offer, one row each with the reason the
@@ -269,7 +255,12 @@ impl AboutState {
 
     /// The license by name.
     pub fn license(&self) -> &'static str {
-        license_name()
+        self.model.program_license.name
+    }
+
+    /// The catalog message for the license fold.
+    pub(crate) fn license_summary(&self) -> tessera_i18n::Message {
+        self.model.program_license.summary
     }
 
     /// The version and the license as one line ("Version 1.2 · License MIT"), from the words
@@ -362,20 +353,20 @@ impl AboutState {
 /// The same pending change and last result back both presentations.
 #[derive(Default)]
 pub(crate) struct IntegrationChange {
-    pub(crate) running: bool,
+    pub(crate) feedback: IntegrationFeedback,
     pub(crate) original: Option<IntegrationState>,
-    pub(crate) result: Option<crate::IntegrationResult>,
     pub(crate) flow: crate::IntegrationFlow,
 }
 
 impl IntegrationChange {
     pub(crate) fn start(&mut self) {
-        self.running = true;
-        self.result = None;
+        self.feedback = IntegrationFeedback::Running;
     }
-    pub(crate) fn finish(&mut self, result: &crate::IntegrationResult) {
+    pub(crate) const fn running(&self) -> bool {
+        matches!(self.feedback, IntegrationFeedback::Running)
+    }
+    pub(crate) fn finish(&mut self, action: IntegrationAction, result: &crate::IntegrationResult) {
         self.flow.finish();
-        self.running = false;
-        self.result = Some(result.clone());
+        self.feedback = IntegrationFeedback::Finished(action, result.clone());
     }
 }

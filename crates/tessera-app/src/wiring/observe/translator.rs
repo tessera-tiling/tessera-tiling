@@ -78,6 +78,7 @@ pub(in crate::wiring) struct ObservationTranslator {
     output_connectors: BTreeMap<OutputId, String>,
     output_keys: BTreeMap<OutputId, OutputStorageKey>,
     workspace_names: Vec<String>,
+    pub(in crate::wiring) identities: identities::Identities,
     pub(in crate::wiring) workspace_keys: BTreeMap<String, CoreWorkspaceId>,
     /// Whether the numbers of the workspaces come from the file, and are kept there by key.
     pub(in crate::wiring) numbers_from_file: bool,
@@ -127,34 +128,6 @@ impl ObservationTranslator {
     /// platform exposes one have an entry.
     pub(in crate::wiring) fn output_connectors(&self) -> &BTreeMap<OutputId, String> {
         &self.output_connectors
-    }
-
-    /// What changed on the outputs of the last translation.
-    pub(in crate::wiring) fn monitor_changes(&self) -> &BTreeMap<OutputId, MonitorChange> {
-        &self.changes
-    }
-
-    /// The earlier and the present key of each output that kept its monitor.
-    pub(in crate::wiring) fn renamed_monitors(&self) -> &[(String, String)] {
-        &self.renamed
-    }
-
-    /// The earlier and the present key of the set of monitors, when the same monitors are
-    /// connected under another name.
-    pub(in crate::wiring) fn renamed_set(&self) -> Option<(&TopologyKey, &TopologyKey)> {
-        Some((self.renamed_set.as_ref()?, &self.set.as_ref()?.1))
-    }
-
-    /// What names the monitor on `output` on every system and port, as far as that is known:
-    /// equal monitors have the same name here.
-    pub(in crate::wiring) fn monitor_identity(&self, output: OutputId) -> Option<String> {
-        let known = self.monitors.get(&output)?;
-        Some(
-            known
-                .identity
-                .as_ref()
-                .map_or_else(|| known.key.clone(), EdidIdentity::key),
-        )
     }
 
     /// Compares the monitors of `now` with the last ones on the same outputs.
@@ -366,6 +339,7 @@ impl ObservationTranslator {
         &mut self,
         snapshot: &Snapshot,
     ) -> BTreeMap<CoreWorkspaceId, CoreWorkspaceId> {
+        self.identities.observe(snapshot, self.numbers_from_file);
         let keys = snapshot.workspace_keys.iter().cloned();
         let ids = snapshot.workspaces.iter();
         let now: BTreeMap<_, _> = keys
@@ -601,3 +575,6 @@ pub(super) fn output_failure_text(
     args.set("error", error.to_string());
     localizer.text_with(crate::message_ids::OBSERVATION_OUTPUT_FAILED, &args)
 }
+
+mod identities;
+mod monitors;

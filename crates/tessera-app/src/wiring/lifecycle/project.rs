@@ -85,6 +85,13 @@ impl App {
         // The policy must precede the selection: its `SelectLayout(first)`
         // writes the per-layout options memory, which `LayoutMemory` selects.
         self.sync_layout_memory()?;
+        // The first observation can leave the initial workspace before apply_config
+        // selects the layout. Give that workspace the saved fallback, too.
+        if self.state.policy.layout_memory == LayoutMemory::PerWorkspace
+            && let Some(layout) = self.store.config.active_layout()
+        {
+            self.state.slot_mut(None).pick(layout);
+        }
         self.observe_backend()?;
         let can_tile = self.may_tile();
         let initial = initial_layout(&self.store.config);
@@ -101,7 +108,7 @@ impl App {
     /// The preference-change steps of [`App::project`]: the policy follows
     /// the file. The layout in use, the main pane the
     /// user set at runtime and the runtime tiling switch stay as they are.
-    fn project_preferences(&mut self) -> Result<(), AppError> {
+    pub(in crate::wiring) fn project_preferences(&mut self) -> Result<(), AppError> {
         let settings = self
             .store
             .config
@@ -125,6 +132,11 @@ impl App {
     ) -> Result<Vec<ConfigDiagnostic>, AppError> {
         self.state.reconcile_rules(&self.store.rule_set());
         // Every step below reads or writes what the user has; the profile comes on top at the end.
+        // A script picked over the profile comes back from the file, with an edit of the file.
+        let picked = self
+            .state
+            .effective(self.state.command_output())
+            .is_over_profile();
         let chosen = self.state.end_profile_layouts();
         let diagnostics = self.warn_unsupported_selectors();
         let was_global = self.state.policy.layout_memory == LayoutMemory::Global;
@@ -162,7 +174,9 @@ impl App {
         }
         self.follow_saved_arrangement(kept.is_none())?;
         self.refresh_custom_layouts();
-        if let Some(key) = stored_custom_key
+        if !picked
+            && let Some(key) = stored_custom_key
+            && !self.state.effective(output).shows_profile_layout()
             && self.layouts.has_script(&key)
         {
             // The choice survives the selection above, suspended or not.
@@ -171,7 +185,9 @@ impl App {
             self.persist_output_layouts();
             self.persist_workspace_layouts();
         }
-        self.state.keep_over_profile(&chosen);
+        if self.store.overlay().is_some() {
+            self.state.keep_over_profile(&chosen);
+        }
         self.show_profile_layouts()?;
         if self
             .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
@@ -214,15 +230,14 @@ impl App {
     ///
     /// The selection may not be the layout an output keeps, so it plans no frame: the relayout
     /// that ends the projection does. The first layout of a profile's own cycle shows over it,
-    /// until a remembered layout takes the place of both.
+    /// with the remembered workspace layout beneath it.
     pub(super) fn project_config(&mut self) -> Result<(), AppError> {
         // Go through the reducer so the restored selection and an interactive
         // one share a single mutation path.
         let can_tile = self.may_tile();
         let initial = initial_layout(&self.store.profile_base());
         apply_config(&mut self.state, &self.store.config, initial, can_tile)?;
-        let shown = initial_layout(&self.store.config);
-        if let Some(layout) = shown.filter(|_| shown != initial)
+        if let Some(layout) = self.store.profile_cycle_layout()
             && let Ok(scope) = self.state.resolve_scope(None)
         {
             let entry = self.state.slot_mut(scope.slot.output);

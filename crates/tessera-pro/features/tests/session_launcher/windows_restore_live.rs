@@ -150,7 +150,7 @@ fn window_sessions_live_puts_an_open_window_back() {
     )
     .expect("the session loads");
     app.with_feature_access(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Available,
+        tessera_app::FeatureGate::Available,
     ));
     app.handle(Input::Start).result.expect("the session starts");
 
@@ -189,8 +189,13 @@ fn window_sessions_live_puts_an_open_window_back() {
     session.entries = vec![session.entries.swap_remove(index)];
     tessera_config::write_session(&sessions, &session).expect("the session of the form");
 
-    app.restore_window_session(&sessions, &name, &UnsupportedLauncher, false)
-        .expect("the restore starts");
+    app.restore_window_session(
+        &sessions,
+        &name,
+        std::rc::Rc::new(UnsupportedLauncher),
+        false,
+    )
+    .expect("the restore starts");
     wait_until("the restore ends", || {
         app.handle(Input::Tick).result.expect("a tick");
         (!app.restore_in_progress()).then_some(())

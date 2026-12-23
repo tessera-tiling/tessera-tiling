@@ -110,7 +110,15 @@ pub(crate) mod imp {
     /// Opens the window with the sections of `extension`, in the state it leaves.
     pub fn run(extension: PreviewExtension) {
         let cfg = PreviewConfig::from_env();
-        let state = driver::state_of_env();
+        let hud = cfg
+            .state()
+            .as_deref()
+            .and_then(super::preferences_measure::hud_count);
+        let state = if hud.is_some() {
+            None
+        } else {
+            driver::state_of_env()
+        };
         let mode = state.map_or(Mode::Reject, |state| state.mode);
         let out = PathBuf::from(cfg.out().expect("TESSERA_PREVIEW_OUT is set"));
         let page = cfg.page().unwrap_or_else(|| {
@@ -408,6 +416,9 @@ pub(crate) mod imp {
             driver::prepare_interaction(shown.upcast_ref(), &localizer, interaction);
         }
         if let Some(path) = cfg.measure() {
+            if let Some(count) = hud {
+                super::preferences_measure::dump_hud(&shown, &path, count, Design::Gnome, &lang);
+            }
             super::preferences_measure::dump(shown.upcast_ref(), &path);
             // The dump writer lives in the GTK toolkit crate, which this change may not edit, so
             // the icon load state is joined onto its output here.

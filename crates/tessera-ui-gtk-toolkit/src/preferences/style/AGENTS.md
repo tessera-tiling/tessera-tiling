@@ -13,7 +13,6 @@ The colours the Preferences window pins for its own chrome (sidebar, selected se
 | `rules.rs` | The CSS of one scheme: `rules`, `xfce_rules`, `text_safe_ring`. |
 | `scheme.rs` | Dark scheme handling: `GtkEnvironmentAppearance`, `set_provider_dark`, `is_dark`, `install`, `fallback_theme_colors`. |
 | `legible_accent.rs` | Moves the system accent to 3:1 on the core surfaces via `tessera_ui::accent::painted_accent` (`rules`, `install`). |
-| `badge_ink.rs` | Moves the text of the conflict badge to 4.5:1 on the fills it is painted on, via `tessera_ui::accent::legible_text`. |
 | `contrast.rs` | Stronger lines and secondary text while the GTK settings or the provider ask for more contrast (`set_provider_high_contrast`). |
 | `user_accent.rs` | Installs the user accent while the core holds one; empty when none is in force. |
 | `segmented_search.rs` | Greybird (XFCE) look of the segmented filter, entry, fold card and current-area card (`xfce_segmented_rules`); uses `@theme_*` names. |

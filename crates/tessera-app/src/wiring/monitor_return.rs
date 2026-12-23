@@ -11,9 +11,11 @@ use tessera_core::{
         TopologyKey,
         arrangement::{Arrangement, Monitors},
     },
-    observed::matching_frame,
+    observed::{WindowOwner, matching_frame},
     profiles::Trigger,
 };
+
+mod archive;
 
 const QUIET: Duration = Trigger::Outputs.settle();
 type Position = (OutputId, CoreWorkspaceId, Option<Rect>);
@@ -23,6 +25,7 @@ pub(super) struct MonitorReturn {
     path: Option<PathBuf>,
     data: Archive,
     slots: BTreeMap<WindowId, WindowId>,
+    applications: BTreeMap<WindowId, WindowOwner>,
     waiting: BTreeSet<WindowId>,
     connected: BTreeSet<OutputId>,
     monitors: Option<Monitors>,
@@ -53,23 +56,6 @@ fn position(w: &Window) -> Position {
 }
 
 impl MonitorReturn {
-    pub(super) fn load(path: Option<PathBuf>) -> Self {
-        let data = path
-            .as_deref()
-            .map(monitor_arrangements::load)
-            .transpose()
-            .unwrap_or_else(|_| {
-                tracing::warn!("Cannot read monitor-arrangements.json");
-                None
-            })
-            .unwrap_or_default();
-        Self {
-            path,
-            waiting: data.entries.keys().copied().collect(),
-            data,
-            ..Self::default()
-        }
-    }
     pub(super) fn held(&self) -> bool {
         self.until.is_some()
     }
@@ -80,31 +66,6 @@ impl MonitorReturn {
         self.until
             .filter(|_| self.monitors.is_some())
             .or_else(|| self.candidate.as_ref().map(|(time, _)| *time))
-    }
-    pub(super) fn disable(&mut self) {
-        if self.disabled {
-            return;
-        }
-        if let Some(path) = &self.path
-            && monitor_arrangements::clear(path).is_err()
-        {
-            tracing::warn!("Cannot clear monitor-arrangements.json");
-        }
-        *self = Self {
-            path: self.path.take(),
-            disabled: true,
-            tick: self.tick,
-            ..Self::default()
-        };
-    }
-    fn save(&mut self) {
-        if self.dirty
-            && let Some(path) = &self.path
-            && monitor_arrangements::save(path, &self.data).is_err()
-        {
-            tracing::warn!("Cannot save monitor-arrangements.json");
-        }
-        self.dirty = false;
     }
     /// `every`: a window the session never listed is closed, not only out of sight.
     fn bind(&mut self, state: &Session, snapshot: &tessera_backend::Snapshot, every: bool) {
@@ -117,39 +78,30 @@ impl MonitorReturn {
                     self.data.entries.get(slot).is_some_and(|(class, last)| {
                         state.windows.values().any(|w| {
                             w.observed.identity.class.as_ref() == class
-                                && w.observed.frame == Some(*last)
+                                && w.observed.frame.is_some_and(|frame| {
+                                    frame == *last || self.data.last_shown.get(slot) == Some(&frame)
+                                })
                         })
                     })
                 });
             }
         }
+        // The archive holds only classes. Executables live as long as the binding.
         for (&id, w) in &state.windows {
-            if self.slots.contains_key(&id) {
-                continue;
+            let identity = &w.observed.identity;
+            if self
+                .applications
+                .entry(id)
+                .or_default()
+                .observe(&identity.class, &identity.executable)
+            {
+                self.slots.remove(&id);
             }
-            let Some(frame) = w.observed.frame else {
-                continue;
-            };
-            let class = w.observed.identity.class.as_ref();
-            let mut matches = self.waiting.iter().copied().filter(|slot| {
-                let (name, last) = &self.data.entries[slot];
-                matching_frame(class, frame, std::iter::once((name.as_str(), *last))).is_some()
-            });
-            let first = matches.next();
-            let unique = matches.next().is_none()
-                && state
-                    .windows
-                    .values()
-                    .filter(|other| {
-                        other.observed.frame == Some(frame)
-                            && other.observed.identity.class.as_ref() == class
-                    })
-                    .count()
-                    == 1;
-            if let Some(slot) = first.filter(|_| unique) {
-                self.waiting.remove(&slot);
-                self.slots.insert(id, slot);
-            }
+        }
+        self.owners.retain(|id, _| self.slots.contains_key(id));
+        self.bind_frames(state, |_, _, target| Some(*target));
+        if !self.data.last_shown.is_empty() {
+            self.bind_frames(state, |data, slot, _| data.last_shown.get(slot).copied());
         }
         self.drop_unused_entries();
         for (&id, w) in &state.windows {
@@ -171,12 +123,18 @@ impl MonitorReturn {
                 self.slots.insert(id, slot);
                 slot
             };
-            let row = (w.observed.identity.class.to_string(), frame);
+            let class: &str = w.observed.identity.class.as_ref();
+            // A window whose name is not known at the moment keeps the last one.
+            let known = self.data.entries.get(&slot).filter(|_| class.is_empty());
+            let name = known.map_or(class, |(name, _)| name);
+            let row = (name.to_owned(), frame);
             if self.data.entries.get(&slot) != Some(&row) {
                 self.data.entries.insert(slot, row);
                 self.dirty = true;
             }
         }
+        self.applications
+            .retain(|id, _| self.slots.contains_key(id));
     }
     /// Forgets every entry that belongs to no window and waits for none.
     fn drop_unused_entries(&mut self) {
@@ -184,6 +142,7 @@ impl MonitorReturn {
         let n = self.data.entries.len();
         self.data.entries.retain(|slot, _| live.contains(slot));
         if n != self.data.entries.len() {
+            self.data.last_shown.retain(|slot, _| live.contains(slot));
             self.data.store.retain(|slot| live.contains(&slot));
             self.pending.retain(|slot| live.contains(slot));
             self.dirty = true;
@@ -255,22 +214,38 @@ impl MonitorReturn {
     ) {
         self.until = None;
         self.candidate = None;
-        if self.disabled {
+        // Without a set of monitors no window was looked for, so none of them is gone.
+        if self.disabled || self.topology.is_none() {
             return;
         }
         for (id, slot) in &self.slots {
-            let target = put_back.get(id).map(|&(_, target)| target);
-            let last = target.or_else(|| Some(snapshot?.window(*id)?.frame));
-            if let Some(last) = last
-                && let Some((_, frame)) = self.data.entries.get_mut(slot)
-            {
+            let shown = snapshot.and_then(|s| s.window(*id)).map(|w| w.frame);
+            let (last, fallback) = match put_back.get(id) {
+                Some(&(before, target)) => (
+                    target,
+                    Some(shown.unwrap_or(before)).filter(|f| *f != target),
+                ),
+                None => {
+                    let Some(frame) = shown else { continue };
+                    (frame, None)
+                }
+            };
+            if let Some((_, frame)) = self.data.entries.get_mut(slot) {
                 self.dirty |= *frame != last;
                 *frame = last;
+                if let Some(other) = fallback {
+                    self.data.last_shown.insert(*slot, other);
+                    self.dirty = true;
+                }
             }
         }
-        if !self.waiting.is_empty() {
+        // While the desktop does not answer, a window that is missing can still be open.
+        if !self.waiting.is_empty() && snapshot.is_some() {
             self.data
                 .entries
+                .retain(|slot, _| !self.waiting.contains(slot));
+            self.data
+                .last_shown
                 .retain(|slot, _| !self.waiting.contains(slot));
             self.data.store.retain(|slot| !self.waiting.contains(&slot));
             self.dirty = true;

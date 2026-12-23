@@ -2,16 +2,16 @@
 //! An open Preferences window takes the colours of a contrast theme that the person turns on, and
 //! gives them back when it is turned off. The theme changes the whole desktop, so this needs a
 //! Windows desktop session of its own; run with `--ignored` on `vm-win`.
-#![cfg(windows)]
-
-mod common;
 
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::uia::{bring_to_foreground, largest_live_named, process_window, wait_until, with_uia};
+use super::common::{
+    self,
+    uia::{bring_to_foreground, largest_live_named, process_window, wait_until, with_uia},
+};
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_ui::hud::{Hud, HudNotice, HudSurface, spoken_text};

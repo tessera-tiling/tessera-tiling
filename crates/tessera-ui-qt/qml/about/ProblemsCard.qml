@@ -83,6 +83,7 @@ ColumnLayout {
                             spacing: Translation.spacingHairline
 
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 text: Ui.text(row.modelData)
                                 font.pointSize: Translation.fontPointSizeBody
@@ -92,6 +93,7 @@ ColumnLayout {
                             }
 
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 Layout.fillWidth: true
                                 visible: row.note !== null && text !== ""
                                 text: Ui.text(row.note)

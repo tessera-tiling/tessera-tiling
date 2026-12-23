@@ -17,12 +17,18 @@ impl PreferencesDraft {
         localizer: &Localizer,
     ) -> Vec<SectionControlDescriptor> {
         let mouse = &self.model.preferences.mouse;
-        let reason = if self.model.preferences.debug.integration.is_some() {
+        let debug = &self.model.preferences.debug;
+        let unreachable_reason = if debug.integration.is_some() {
             tessera_i18n::ids::UI_CONTROL_UNAVAILABLE_INTEGRATION
         } else {
             UNREACHABLE_REASON_ID
         };
-        let reachable = self.model.preferences.debug.window_manager_reachable();
+        let reachable = debug.window_manager_reachable();
+        // A preview without a backend shows the complete set of controls.
+        let resize = debug
+            .backend
+            .as_ref()
+            .is_none_or(BackendFacts::reports_mouse_resize);
         // The descriptors of the shared Mouse list; a control the backend has not proven stays
         // listed, disabled, and says why next to it.
         let mut controls: Vec<SectionControlDescriptor> =
@@ -46,20 +52,29 @@ impl PreferencesDraft {
                             _ => mouse.mouse_resizes_windows,
                         };
                         let id = control.key.id().to_owned();
+                        let reason =
+                            if !matches!(control.availability, MouseControlAvailability::Available)
+                            {
+                                Some(unreachable_reason)
+                            } else if control.key == ControlId::MouseResizesWindows && !resize {
+                                Some(tessera_i18n::ids::UI_CONTROL_UNAVAILABLE_MOUSE_RESIZE)
+                            } else {
+                                None
+                            };
                         let mut row = SectionControlDescriptor::catalog(
                             localizer,
                             &id,
                             ControlKind::Toggle,
-                            matches!(control.availability, MouseControlAvailability::Available),
+                            reason.is_none(),
                             (control.label_id, control.tooltip_id),
                             value.to_string(),
                         )
                         .with_diagram(control.diagram)
                         .in_group(&heading);
-                        if !control.unavailable_reason.is_empty() {
+                        if let Some(reason) = reason {
                             row.description = reason.text(localizer);
                             row.description_id = Some(reason);
-                            row.disabled_reason = row.description_text().filter(|_| !row.enabled);
+                            row.disabled_reason = row.description_text();
                         }
                         row
                     })

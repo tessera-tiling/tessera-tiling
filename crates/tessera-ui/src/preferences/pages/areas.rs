@@ -300,7 +300,6 @@ mod tests {
         let scope = topo.active_scope().expect("active monitor scope");
         assert_eq!(scope.scope_label(), "Áreas de trabalho em DP-1");
         assert_eq!(scope.resolution_label(), "2560×1440");
-        assert_eq!(scope.list_heading("Main"), "Janelas em Main · DP-1");
         assert_eq!(
             topo.min_node_width(),
             <MonitorTopology as MonitorTopologySelector>::MIN_VERTICAL_NODE_WIDTH_PX

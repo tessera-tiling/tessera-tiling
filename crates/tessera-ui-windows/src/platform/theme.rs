@@ -76,3 +76,15 @@ mod tests {
         assert_eq!(current(), SchemeChoice::Light);
     }
 }
+
+/// Pin only the process-local choice for a live tree inspection.
+#[doc(hidden)]
+pub fn notice_test_scheme(choice: SchemeChoice) -> impl Drop {
+    struct Restore(u8);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            CHOICE.store(self.0, Ordering::Relaxed);
+        }
+    }
+    Restore(CHOICE.swap(choice.code(), Ordering::Relaxed))
+}

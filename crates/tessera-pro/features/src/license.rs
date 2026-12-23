@@ -12,11 +12,11 @@ use std::time::Instant;
 use crate::access::{Access, FeatureAccess, FreeReason, ProFeature, ProStatus};
 use crate::i18n::ids as pro_ids;
 use tessera_app::AppError;
+use tessera_app::FeatureGate;
 use tessera_app::{Feature, LicenseChange, LicenseHost, LicensePort, LicenseState};
 use tessera_i18n::{Message, ids};
 use tessera_license::{LicenseError, TrustedKey, verify};
 use tessera_ui::Platform;
-use tessera_ui::extension::FeatureGate;
 
 use crate::license_file::{
     LicenseFile, delete_license_file, move_aside, read_license_file, write_license_file_atomic,
@@ -133,15 +133,18 @@ fn access_word(access: Access) -> &'static str {
 /// What a session reports about its licence: the status, each feature's
 /// access and the file it reads. The holder's name is never part of it.
 pub fn license_report(access: &FeatureAccess, path: Option<&Path>) -> serde_json::Value {
-    let word = |feature| access_word(access.access(feature));
+    let features: serde_json::Map<_, _> = ProFeature::ALL
+        .iter()
+        .map(|&feature| {
+            (
+                feature.feature().0.replace('-', "_"),
+                serde_json::json!(access_word(access.access(feature))),
+            )
+        })
+        .collect();
     let mut report = serde_json::json!({
         "status": "free",
-        "features": {
-            "custom_layouts": word(ProFeature::CustomLayouts),
-            "mcp": word(ProFeature::Mcp),
-            "layout_presets": word(ProFeature::LayoutPresets),
-            "context_profiles": word(ProFeature::ContextProfiles),
-        },
+        "features": features,
         "path": path.map(|path| path.display().to_string()),
     });
     let reason = match access.status() {
@@ -385,6 +388,10 @@ impl LicensePort for ProLicense {
         Ok(read_on(platform, self.located()?)
             .with_request(request)
             .state())
+    }
+
+    fn granted(&self, access: &tessera_app::LicenseState) -> tessera_ui::extension::FeatureSet {
+        FeatureAccess::read(access).granted()
     }
 
     fn gate(&self, access: &LicenseState, feature: Feature) -> FeatureGate {

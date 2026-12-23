@@ -55,6 +55,11 @@ fn apply_or_roll_back(
     if area_of(&change) == Area::Shortcuts {
         return shortcuts::apply(session, change);
     }
+    let permissions = if let PreferencesChange::SetMcpPermissions { mode, tools } = &change {
+        Some((*mode, tools.clone()))
+    } else {
+        None
+    };
     let confirmed_config = session.store.config.clone();
     let confirmed_state = session.state.clone();
     let confirmed_effects = session.effects.clone();
@@ -83,6 +88,9 @@ fn apply_or_roll_back(
                 ));
             }
             session.store.config = confirmed_config;
+            if let Some((mode, tools)) = permissions {
+                behavior::retain_revocations(session, mode, &tools);
+            }
             session.state = confirmed_state;
             session.effects = confirmed_effects;
             Err(error)
@@ -178,8 +186,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetOverflowHudWarning(_)
         | C::SetWindowSessionsLaunch(_)
         | C::SetMcpEnabled(_)
-        | C::SetMcpMode(_)
-        | C::SetMcpAllowedTools(_) => Area::Behavior,
+        | C::SetMcpPermissions { .. } => Area::Behavior,
         C::SetLanguage(_)
         | C::SetWindowDecorations(_)
         | C::SetSmartGaps(_)
@@ -194,6 +201,8 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetEnablesWindowCountHud(_)
         | C::SetDebugLayoutInfo(_)
         | C::SetHudDuration(_)
+        | C::SetNotifyNewVersion(_)
+        | C::CheckNewVersion
         | C::TestNotification
         | C::OpenNotificationSettings => Area::Appearance,
         C::WelcomeShown

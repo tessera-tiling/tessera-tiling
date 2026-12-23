@@ -273,7 +273,7 @@ fn projecting_fixture() -> (Fixture, Arc<FakeWallClock>) {
     fx.session
         .install_context_profiles(Box::new(FakeContextProfiles::new(clock.clone())));
     fx.session.with_feature_access(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Available,
+        tessera_app::FeatureGate::Available,
     ));
     (fx, clock)
 }

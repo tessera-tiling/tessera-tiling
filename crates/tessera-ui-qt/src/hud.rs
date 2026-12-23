@@ -11,10 +11,6 @@
 //! [`show_card`] lets Qt wrap and measure the text, and sets the rectangle the core answers
 //! with. The QML places and wraps nothing, and the library picks no screen.
 
-/// Vector painter recording draw commands for Qt/QML rendering via the shared
-/// [`DisplayListPainter`](tessera_ui::toolkit::paint::DisplayListPainter).
-pub type QtVectorPainter = tessera_ui::toolkit::paint::DisplayListPainter;
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -192,8 +188,26 @@ impl HudSurface for QtHud {
             "pointerMode",
             if press.enabled() { "button" } else { "" },
         );
+        root.set_text(
+            "hud",
+            "buttonLabels",
+            &serde_json::json!(press.labels(&self.localizer)).to_string(),
+        );
+        root.set_text(
+            "hud",
+            "speak",
+            if tree.root().live.is_some() {
+                "true"
+            } else {
+                "false"
+            },
+        );
         TARGET.with(|target| target.replace(press));
-        let milliseconds = i32::try_from(self.timeout.borrow().as_millis()).unwrap_or(i32::MAX);
+        let milliseconds = if *self.timeout.borrow() == Duration::MAX {
+            -1
+        } else {
+            i32::try_from(self.timeout.borrow().as_millis()).unwrap_or(i32::MAX)
+        };
         show_card(root, &content, &drawn, self.area.get(), milliseconds);
         if let Some(bounds) = self.area.get() {
             self.driver.trigger(bounds, &QtTimers, &appearance);
@@ -258,8 +272,8 @@ thread_local! {
     static TARGET: RefCell<tessera_ui::hud::HudPress>=RefCell::default();
 }
 
-pub(crate) fn activate_notice() {
+pub(crate) fn activate_notice(index: u32) {
     TARGET.with(|press| {
-        press.borrow().activate();
+        press.borrow().activate_button(index as usize);
     });
 }

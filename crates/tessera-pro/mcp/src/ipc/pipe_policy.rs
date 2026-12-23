@@ -25,6 +25,14 @@ pub(crate) fn check_owner(user: &str, owner: &str) -> std::io::Result<()> {
     }
 }
 
+pub(crate) fn check_session(local: u32, peer: u32) -> std::io::Result<()> {
+    if local == peer {
+        Ok(())
+    } else {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -52,5 +60,13 @@ mod tests {
     fn pipe_owner_must_match_before_a_stream_can_be_used() {
         assert!(check_owner(USER, USER).is_ok());
         assert!(check_owner(USER, "S-1-5-21-1-2-3-1002").is_err());
+    }
+    #[test]
+    fn matching_user_cannot_cross_sessions() {
+        assert!(check_session(1, 1).is_ok());
+        assert_eq!(
+            check_session(1, 2).unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
     }
 }

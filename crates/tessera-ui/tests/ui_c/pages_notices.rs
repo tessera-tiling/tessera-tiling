@@ -593,7 +593,6 @@ fn the_failure_band_is_a_status_banner_with_the_banner_gap() {
 
 #[test]
 fn notices_distinguish_states_from_requests_without_an_accent_button_or_bar() {
-    use tessera_ui::preferences::{navigation::SectionId, pages::notices::pro_gate};
     for (level, look) in [
         (Level::Warning, Look::StatusBanner),
         (Level::Failure, Look::StatusBanner),
@@ -609,12 +608,6 @@ fn notices_distinguish_states_from_requests_without_an_accent_button_or_bar() {
             assert!(DrawnValues::DEFAULT.look_box(look).is_none());
         }
     }
-    let [title, detail] = two_lines();
-    let gate = pro_gate(content(), title, detail, SectionId::Layouts);
-    assert_eq!(gate.look, Look::StatusLine);
-    assert_eq!(gate.layout.pad, None);
-    assert_eq!(gate.children[1].opens, Some(SectionId::Layouts));
-    assert!(!gate.children[1].prominent);
 }
 
 #[test]
@@ -632,5 +625,46 @@ fn notice_ground_and_outline_follow_the_design() {
         assert_eq!(drawn.notice_outline_percent, outline);
         assert_eq!(drawn.banner.border_width, 1);
         assert_eq!(drawn.banner.radius, drawn.card.radius);
+    }
+}
+
+#[test]
+fn a_save_alert_speaks_once_per_changed_failure() {
+    use tessera_ui::toolkit::component::Live;
+
+    let mut realizer = Realizer::new(RecordingFactory::default());
+    let localizer = Localizer::with_locale("en");
+    let mut draw = |tree: &Tree| {
+        realizer
+            .realize(
+                tree,
+                &DrawnValues::DEFAULT,
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("the page realizes");
+        realizer.factory().take_told()
+    };
+    assert!(draw(&tree_of([], vec![])).is_empty());
+    for reason in ["Disk full", "Read only"] {
+        let band = failure_band(
+            &content(),
+            &Failure {
+                title: Some(TextRef::verbatim("Save failed".to_owned())),
+                lines: vec![TextRef::verbatim(reason.to_owned())],
+                retry: text(tessera_i18n::ids::UI_FEEDBACK_RETRY),
+            },
+        );
+        let id = band.id.clone();
+        let page = tree_of([band], vec![]);
+        let heard = draw(&page);
+        assert_eq!(heard.len(), 1, "{heard:?}");
+        let (source, words, live) = &heard[0];
+        assert_eq!(source, &id);
+        assert_eq!(*live, Live::Assertive);
+        for part in ["Save failed", reason] {
+            assert_eq!(words.matches(part).count(), 1, "{words}");
+        }
+        assert!(draw(&page).is_empty(), "refresh repeated {reason}");
     }
 }

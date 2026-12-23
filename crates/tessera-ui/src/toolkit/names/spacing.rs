@@ -81,6 +81,8 @@ pub enum Spacing {
     /// [`Self::Row`] in the compact form (`.row { gap: 10px }`): the form gives it, a node
     /// names [`Self::Row`].
     RowCompact,
+    /// Between the leading icon tile and the text, also in a narrow row.
+    IconTileGap,
 }
 
 impl Spacing {
@@ -124,6 +126,7 @@ impl Spacing {
         Self::RowDescription,
         Self::Keycap,
         Self::RowCompact,
+        Self::IconTileGap,
     ];
 }
 

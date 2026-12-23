@@ -54,6 +54,13 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
     let size = pill(node.look, &node.drawn).map(pill_text).or(size);
     Style {
         scrolls: tessera_ui::toolkit::layout::child_form(&node.layout, node.compact).scrolls,
+        levels: (node.id.key("level").is_some() && node.kind == NodeKind::Chip)
+            .then(|| (node.drawn.levels(), node.prominent)),
+        badge: if let Look::NavBadge(level) = node.look {
+            Some((node.drawn.nav_badge, level))
+        } else {
+            None
+        },
         ink: if node.dimmed {
             Some(Color::DisabledText)
         } else if matches!(backdrop(node), Some(Color::Selection)) {
@@ -72,6 +79,8 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
             .clone()
             .filter(|_| matches!(node.kind, NodeKind::Choice | NodeKind::Search)),
         flat: node.look == Look::Borderless,
+        fill: node.prominent.then_some(Color::Accent),
+        wrap_answer: false,
         keycap: None,
         contrast_ground: None,
     }
@@ -150,6 +159,12 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         && let Some(glyph) = glyph(node.symbol)
     {
         return Widget::Button(glyph.to_owned());
+    }
+    if node.kind == NodeKind::Diagram
+        && node.look == Look::IconTile
+        && let Some(icon) = tab_icon(node.symbol)
+    {
+        return Widget::IconTile(icon, node.drawn.icon_tile());
     }
     if node.kind == NodeKind::Diagram
         && node.diagram.is_none()

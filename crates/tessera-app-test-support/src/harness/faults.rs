@@ -12,6 +12,9 @@ use tessera_backend::WindowId;
 pub struct Faults {
     /// Makes every inventory read fail, as a lost connection would.
     pub fail_snapshot: Mutex<bool>,
+    /// Answers every inventory read with `NoInventory`, as a backend does that waits for its
+    /// integration or sees no display.
+    pub no_inventory: Mutex<bool>,
     pub fail_focus: Mutex<bool>,
     pub fail_geometry_window: Mutex<Option<WindowId>>,
     pub fail_geometry_connection: Mutex<bool>,

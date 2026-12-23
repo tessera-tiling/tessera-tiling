@@ -18,7 +18,7 @@ Item {
     property var node: null
     property var controller: null
     readonly property string kind: node ? node.kind : ""
-    readonly property bool container: kind === "Group" || kind === "Card"
+    readonly property bool container: kind === "Group" || kind === "Card" || kind === "ListRow"
     // A row of children stacks once two columns do not fit, as the tree declares.
     readonly property bool across: container && node.axis === "horizontal" && !(Ui.compact && node.stack)
     // The search key a search answer reveals this node by; empty for a node without one.
@@ -50,6 +50,8 @@ Item {
             case "Info": return view.node.headingLevel ? headingPart : labelPart;
             case "Note":
             case "Banner": return labelPart;
+            case "Chip":
+            case "Radio":
             case "Button":
             case "Link": return buttonPart;
             case "TextField": return fieldPart;
@@ -58,7 +60,7 @@ Item {
             case "Number": return numberPart;
             case "Entry": return entryPart;
             case "Color": return colorPart;
-            case "Diagram": return view.node.diagram ? picturePart : (Ui.symbol(view.node.symbol) !== "" ? glyphPart : null);
+            case "Diagram": return view.node.diagram ? picturePart : (view.node.iconTile ? iconTilePart : (Ui.symbol(view.node.symbol) !== "" ? glyphPart : null));
             default: return null;
             }
         }
@@ -98,6 +100,7 @@ Item {
         id: headingPart
 
         Kirigami.Heading {
+            textFormat: Text.PlainText
             objectName: view.node.id
             level: Ui.heading(view.node)
             text: Ui.text(view.node)
@@ -109,6 +112,7 @@ Item {
         id: labelPart
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: view.node.id
             text: Ui.text(view.node)
             font.weight: Ui.weight(view.node)
@@ -126,11 +130,17 @@ Item {
 
         QQC2.Button {
             objectName: view.node.id
-            text: Ui.text(view.node)
+            text: view.label
+            checkable: view.kind === "Radio" || view.kind === "Chip"
+            checked: view.node.checked === true
             enabled: view.node.enabled
             highlighted: view.node.prominent
             Accessible.name: text
-            onClicked: view.controller.press(view.node.id)
+            // Qt clears the mark on a press; the page decides which entry is chosen.
+            onClicked: {
+                checked = Qt.binding(() => view.node.checked === true);
+                view.controller.press(view.node.id);
+            }
         }
     }
 
@@ -249,6 +259,34 @@ Item {
             value: view.node.value ?? ""
             Accessible.name: label
             onPicked: hex => view.controller.edit(view.node.id, hex)
+        }
+    }
+
+    Component {
+        id: iconTilePart
+
+        Rectangle {
+            readonly property var tile: view.node.iconTile
+            readonly property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1
+            objectName: view.node.id
+            implicitWidth: tile.side
+            implicitHeight: tile.side
+            radius: tile.radius
+            color: Qt.tint(Translation.colorAccent, Qt.alpha(Translation.colorCard, tile.cardShare / 100))
+            border.width: moreContrast ? tile.edge : 0
+            border.color: Translation.colorText
+            Accessible.ignored: true
+
+            Kirigami.Icon {
+                anchors.centerIn: parent
+                width: Translation.iconSmall
+                height: width
+                source: Ui.symbol(view.node.symbol)
+                isMask: true
+                color: parent.moreContrast ? Translation.colorText
+                    : Qt.tint(Translation.colorAccent, Qt.alpha(Translation.colorText, parent.tile.textShare / 100))
+                Accessible.ignored: true
+            }
         }
     }
 

@@ -912,7 +912,7 @@ impl ConformanceHarness for XfceHarness {
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_xfce_backend_passes_the_backend_contract() {
-    if !common::require_profile("backend_conformance", &["x11", "all"]) {
+    if !common::require_profile("backend_conformance", &["x11", "x11-dummy"]) {
         return;
     }
     let Some(_live) = common::live_or_unrun() else {

@@ -5,6 +5,8 @@ use super::monitor;
 
 #[path = "windows_return_and_quit/desks.rs"]
 mod desks;
+#[path = "windows_return_and_quit/reused_number.rs"]
+mod reused_number;
 
 use std::time::Duration;
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
@@ -265,6 +267,85 @@ fn a_usual_slot_in_the_file_does_not_stop_the_recording() {
 #[test]
 fn the_highest_slot_in_the_file_does_not_stop_the_recording() {
     recording_after(u64::MAX);
+}
+
+/// A session that waited for the desktop from its start leaves both files as they are at the
+/// quit. `answers`: the desktop can be read again when the user quits.
+fn quit_while_waiting(answers: bool, relaunch: bool) {
+    use tessera_config::first_frames::{Entry, save};
+    let (mut f, clock) = live("layouts: [tall]\n", snapshot());
+    run(&mut f, &clock, 6);
+    f.handle(Input::Shutdown).unwrap();
+    let places = f.config.with_file_name("monitor-arrangements.json");
+    let frames = f.config.with_file_name("first-frames.json");
+    let first = tessera_core::observed::InitialFrame {
+        frame: rect(90, 90, 500, 500),
+        extents: None,
+    };
+    let entry = Entry {
+        class: "App1".into(),
+        last: rect(7, 7, 300, 300),
+        before_order: None,
+        first,
+        user_float: None,
+        own_size: None,
+    };
+    save(&frames, &[entry]).unwrap();
+    let read = || [&places, &frames].map(|path| std::fs::read_to_string(path).unwrap());
+    let before = read();
+    assert!(before[0].contains("App1"), "{}", before[0]);
+
+    *f.shared.faults.no_inventory.lock().unwrap() = true;
+    f.session = reopen(&f.config, &f.shared);
+    f.session.set_clock(Box::new(clock.clone()));
+    for _ in 0..3 {
+        clock.advance(Duration::from_secs(1));
+        f.handle(Input::Tick).unwrap();
+    }
+    if relaunch {
+        f.handle(Input::Command(Command::Relaunch)).unwrap();
+    }
+    *f.shared.faults.no_inventory.lock().unwrap() = !answers;
+    f.handle(Input::Shutdown).unwrap();
+    assert_eq!(read(), before, "answers {answers}, relaunch {relaunch}");
+}
+
+#[test]
+fn a_quit_before_the_desktop_answers_keeps_the_places_of_the_windows() {
+    quit_while_waiting(false, false);
+    quit_while_waiting(false, true);
+}
+
+#[test]
+fn a_quit_in_the_moment_the_desktop_answers_keeps_the_places_of_the_windows() {
+    quit_while_waiting(true, false);
+}
+
+/// Window 3 did not come back after a start: only a quit that can read the desktop forgets it.
+#[test]
+fn a_quit_after_a_lost_connection_keeps_the_place_of_a_missing_window() {
+    for lost in [false, true] {
+        let (mut f, clock) = live("layouts: [tall]\n", snapshot());
+        run(&mut f, &clock, 6);
+        *f.shared.lists_every_window.lock().unwrap() = false;
+        f.shared
+            .inventory
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .windows
+            .retain(|w| w.window != WindowId::new(3));
+        f.session = reopen(&f.config, &f.shared);
+        f.session.set_clock(Box::new(clock.clone()));
+        settle_live(&mut f, &clock);
+        *f.shared.faults.fail_snapshot.lock().unwrap() = lost;
+        assert_eq!(f.session.handle(Input::Shutdown).result.is_ok(), !lost);
+        let path = f.config.with_file_name("monitor-arrangements.json");
+        let text = std::fs::read_to_string(path).unwrap();
+        assert!(text.contains("App1"), "{text}");
+        assert_eq!(text.contains("App3"), lost, "{text}");
+    }
 }
 
 /// The same monitor on another port: new output, new name, same identity.
@@ -537,12 +618,17 @@ fn a_window_that_a_saved_session_placed_does_not_return_later() {
         assert!(on(&f, 3, "A"), "a minimized window waits");
         if restored {
             let name = SessionName::new("desk").unwrap();
-            let mut saved = SavedSession::capture(f.session.state(), name, 0, false);
+            let mut saved = SavedSession::capture(f.session.state(), name, 0, false, None);
             saved.entries.retain(|entry| entry.app.value == "App3");
             assert_eq!(saved.entries.len(), 1);
             saved.entries[0].slot = SlotPlacement::Tiled { order: 0 };
             let launcher = tessera_app_test_support::launcher::FakeLauncher::default();
-            f.session.start_restore(saved, &launcher, false).unwrap();
+            f.session.with_feature_access(tessera_app::uniform_state(
+                tessera_app::FeatureGate::Available,
+            ));
+            f.session
+                .start_restore(saved, std::rc::Rc::new(launcher), false)
+                .unwrap();
         }
         f.shared.take();
         change(&mut f, |s| minimize(s, false));
@@ -592,3 +678,84 @@ fn frames_from_before_the_dock_are_not_sent_again_while_the_script_computes() {
     assert_eq!(frame(&f, 3), own);
     assert_eq!(frame(&f, 1), moved);
 }
+
+fn ignored_quit() -> (Fixture, ManualClock, Rect) {
+    let mut first = snapshot();
+    first.windows[2].frame = rect(1100, 90, 500, 400);
+    first.windows[2].client = first.windows[2].frame;
+    let (mut f, clock) = live("layouts: [tall]\n", first);
+    change(&mut f, unplug);
+    run(&mut f, &clock, 6);
+    let stayed = frame(&f, 3);
+    f.shared.take();
+    *f.shared.apply_frames.lock().unwrap() = false;
+    f.handle(Input::Shutdown).unwrap();
+    *f.shared.apply_frames.lock().unwrap() = true;
+    let (_, x, y, width, height) = requested_frames(&f.shared.take())
+        .into_iter()
+        .find(|&(id, ..)| id == 3)
+        .unwrap();
+    let target = Rect::new(x, y, width, height).unwrap();
+    assert_ne!(target, stayed);
+    assert_eq!(frame(&f, 3), stayed);
+    (f, clock, target)
+}
+
+fn restart_and_dock(f: &mut Fixture, clock: &ManualClock) {
+    f.session = reopen(&f.config, &f.shared);
+    f.session.set_clock(Box::new(clock.clone()));
+    settle_live(f, clock);
+    change(f, plug);
+    run(f, clock, 6);
+}
+
+#[test]
+fn a_window_that_ignored_the_quit_returns_after_the_next_start() {
+    let (mut f, clock, _) = ignored_quit();
+    restart_and_dock(&mut f, &clock);
+    assert!(on(&f, 3, "B"));
+}
+
+fn another_app3(f: &Fixture, id: u64, place: Rect) {
+    f.shared
+        .metadata
+        .lock()
+        .unwrap()
+        .insert(WindowId::new(id), app_metadata("app", "App3", "x"));
+    f.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .windows
+        .push(window(id, SCREEN_A, place));
+}
+
+#[test]
+fn the_requested_frame_wins_even_when_the_other_window_is_seen_first() {
+    for duplicate in [false, true] {
+        let (mut f, clock, target) = ignored_quit();
+        another_app3(&f, 4, target);
+        if duplicate {
+            another_app3(&f, 5, frame(&f, 3));
+        }
+        restart_and_dock(&mut f, &clock);
+        assert!(on(&f, 4, "B"));
+        assert!(on(&f, 3, "A"));
+        if duplicate {
+            assert!(on(&f, 5, "A"));
+        }
+    }
+}
+
+#[test]
+fn two_windows_at_the_last_shown_frame_cannot_claim_the_same_entry() {
+    let (mut f, clock, _) = ignored_quit();
+    another_app3(&f, 4, frame(&f, 3));
+    restart_and_dock(&mut f, &clock);
+    assert!(on(&f, 3, "A") && on(&f, 4, "A"));
+}
+
+#[path = "windows_return_and_quit/undo_renumber.rs"]
+mod undo_renumber;

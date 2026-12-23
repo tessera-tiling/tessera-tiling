@@ -20,6 +20,7 @@ RowLayout {
     spacing: Translation.values.spacingTight
 
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: "style-restart-text"
         Layout.fillWidth: true
         text: Ui.tr("ui-style-next-start")

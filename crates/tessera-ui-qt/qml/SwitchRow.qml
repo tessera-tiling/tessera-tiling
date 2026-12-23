@@ -48,6 +48,7 @@ FieldRow {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: root.objectName + "-limit-unit"
             visible: root.limit !== null
             text: root.limit ? root.limit.unit : ""

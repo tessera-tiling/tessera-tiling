@@ -226,9 +226,17 @@ pub(crate) mod imp {
             sections: extension,
             reference,
         } = extension;
-        let state = driver::state_of_env();
-        let mode = state.map_or(Mode::Reject, |state| state.mode);
         let cfg = PreviewConfig::from_env();
+        let hud = cfg
+            .state()
+            .as_deref()
+            .and_then(super::preferences_measure::hud_count);
+        let state = if hud.is_some() {
+            None
+        } else {
+            driver::state_of_env()
+        };
+        let mode = state.map_or(Mode::Reject, |state| state.mode);
         let page = state.map_or_else(
             || page(&cfg.page().unwrap_or_else(|| "areas".into())),
             |state| state.page,
@@ -484,6 +492,9 @@ pub(crate) mod imp {
             );
         }
         if let Some(path) = cfg.measure() {
+            if let Some(count) = hud {
+                super::preferences_measure::dump_hud(&shown, &path, count, design, &lang);
+            }
             measure::dump(shown.upcast_ref(), std::path::Path::new(&path));
         }
         if let Some(path) = cfg.wid() {

@@ -9,7 +9,11 @@ impl Painter<'_, '_> {
     /// Notices and bands use the core's drawn values; other bars use WinUI's informational control.
     pub(super) fn bar(&self, node: &TreeNode) -> View {
         let drawn = DrawnValues::for_design(Design::Windows);
-        let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
+        let dark = if node.kind == NodeKind::Banner {
+            is_dark()
+        } else {
+            WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark
+        };
         let scheme = if dark { drawn.dark } else { drawn.light };
         if node.kind == NodeKind::Toast {
             let values = drawn.toast;
@@ -67,7 +71,11 @@ impl Painter<'_, '_> {
                     f64::from(values.padding_end),
                     f64::from(values.padding_block),
                 ))
-                .automation_live_setting(AutomationLiveSetting::Polite)
+                .automation_live_setting(if node.live.is_some() {
+                    AutomationLiveSetting::Polite
+                } else {
+                    AutomationLiveSetting::Off
+                })
                 .content(
                     StackPanel::new()
                         .orientation(Orientation::Horizontal)

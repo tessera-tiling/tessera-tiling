@@ -199,6 +199,7 @@ Item {
                             }
 
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 id: textLabel
 
                                 anchors.left: button.right
@@ -213,6 +214,7 @@ Item {
 
                         // The help starts at the option's words, under them.
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             readonly property string nodeId: (Ui.part(option.part, "help") ?? Ui.part(option.part, "hint"))?.id ?? ""
                             id: descriptionLabel
 

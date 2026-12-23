@@ -46,11 +46,12 @@ mod debug;
 pub(crate) mod labels;
 mod layout_cycle;
 mod model;
+pub(crate) mod updates;
+pub use updates::{Updates, VersionAnswer};
 mod pane_general;
 mod panes;
 mod parse;
 mod preview_model;
-mod refresh_gate;
 mod session_change;
 mod session_facts;
 pub(crate) mod shortcuts;
@@ -121,24 +122,22 @@ pub use crate::hud::HUD_TIMEOUT;
 pub use crate::view_model::pages::areas::text;
 pub use crate::view_model::pages::areas::{
     AreaCard, AreaFilter, AreaGroup, AreaInitials, AreaMoveOutcome, AreaWindow, AreasState,
-    BoardTexts, CardApps, CardTexts, MoveStep, card_apps, destination_unavailable, empty_list_hint,
-    empty_list_text, filler_cells, group_title, heading_text, initial_card, layout_options,
-    listed_windows, monitor_alternative, monitor_resolution, monitor_resolution_text,
-    selection_text, session_description_id,
+    BoardTexts, CardTexts, MoveStep, destination_unavailable, empty_list_hint, empty_list_text,
+    group_title, heading_text, initial_card, layout_options, monitor_alternative,
+    monitor_resolution, monitor_resolution_text, session_description_id,
 };
 pub use crate::view_model::pages::rules::{
     ClickPickOutcome, FloatCause, HeldEntry, MoveOffer, OpenWindowRow, OpenWindows, OrderArrow,
     PickStartError, PlacementState, ReplacePlan, RuleAsk, RuleBehavior, RuleCondition,
     RuleEditorPlan, RuleEffect, RuleEmpty, RuleGroup, RuleLine, RulePreview, RuleReach, RuleRow,
-    RuleRowParts, RuleSaveOutcome, RuleSource, RuleTester, RuleVerdict, RulesPaneModel, RulesState,
-    Segment, VerdictLine, WindowPicker, WindowPlacement, app_display_name,
+    RuleRowParts, RuleSource, RuleTester, RuleVerdict, RulesPaneModel, RulesState, Segment,
+    VerdictLine, WindowPicker, WindowPlacement, app_display_name,
 };
 pub use crate::view_model::{
     AboutField, AboutState, DiagnosticsState, HiddenControlsGroup, LICENSE_URL, LayoutGalleryEntry,
-    LayoutTable, LayoutTableRow, LayoutsGallery, WarningKind, copyright_line, cycle_moved,
-    cycle_toggled, layout_position_changed_text, layout_table, layout_use_in_text, layout_used_in,
-    layout_used_in_text, license_name, license_text, no_main_pane_note, split_sentence,
-    third_party_licenses_file,
+    LayoutTable, LayoutTableRow, LayoutsGallery, WarningKind, copyright_line, cycle_toggled,
+    layout_table, layout_use_in_text, layout_used_in, layout_used_in_text, license_name,
+    license_text, no_main_pane_note, split_sentence, third_party_licenses_file,
 };
 pub use change::{
     ChangeFailure, PreferencesChange, action_names, action_request, is_command_action,
@@ -154,7 +153,7 @@ pub use debug::{
     REPORT_TILING_ENABLED_FIELD, REPORT_WINDOWS_FIELD, RESET_LAYOUTS_DONE_ID,
     ResetLayoutsConfirmation, area_rules_without_effect, debug_short_report, debug_summary,
     diagnostic_snapshot_state, diagnostic_text, divergence_message, divergence_text,
-    hidden_controls, layout_preview_slug, rect_code, reset_layouts_prompt, window_code,
+    hidden_controls, layout_preview_slug, rect_code, window_code,
 };
 pub use labels::{
     LAYOUT_ENTRIES, LayoutEntry, RULES_NEW_ID, layout_description, layout_display_names,
@@ -167,7 +166,8 @@ pub use layout_cycle::{
 };
 pub use model::{
     ArrangementChoice, ConfigurationFault, LayoutSuggestionRow, Margins, PreferenceTab,
-    PreferencesModel, RuleFields, ScopeChoice, WorkspaceAssignmentRow, WorkspaceLayoutRow,
+    PreferencesModel, ProgramLicense, RuleFields, ScopeChoice, WorkspaceAssignmentRow,
+    WorkspaceLayoutRow,
 };
 pub use pages::welcome;
 pub use pane_general::{
@@ -190,13 +190,12 @@ pub use preview_model::{
     DesktopFacts, DesktopLimits, WorkspaceLimit, preview_monitors, unavailable_for_desktop,
     workspace_reason, workspace_reason_with, workspace_rows,
 };
-pub use refresh_gate::{Held, Refresh, RefreshGate};
 pub use session_change::{PreferencesRefresh, SessionChange, SessionChanges, preferences_refresh};
 pub use session_facts::{DisplayServer, SessionKind, WindowManagerId};
 pub use shortcuts::chord;
 pub use shortcuts::{
     BASE_GROUP_COUNT, KEY_JOIN, ModifierGroupDescription, ModifierGroupError, ShortcutRow,
-    bases_hint, combination_keys, combination_label, default_shortcuts, describe_modifier_groups,
+    combination_keys, combination_label, default_shortcuts, describe_modifier_groups,
     modifier_group_error, modifier_group_error_text, modifier_label,
 };
 pub use window_session::WindowSession;
@@ -217,3 +216,4 @@ mod tests {
         );
     }
 }
+pub mod mcp_levels;

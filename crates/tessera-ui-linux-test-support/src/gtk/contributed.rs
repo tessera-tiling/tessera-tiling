@@ -66,6 +66,7 @@ fn open(look: Rc<dyn GtkLook>, id: &str, failure: Option<ChangeFailure>) -> Open
     let mut builder = OpenPreferences::builder(look)
         .id(&format!("contributed.{id}"))
         .size(1280, 900)
+        .model(tessera_ui_test_support::test_support::extension::offer_fake_page)
         .sections(sections());
     if let Some(failure) = failure {
         builder = builder.refusing(failure);
@@ -116,9 +117,84 @@ fn chooser() -> Option<gtk4::FileChooserDialog> {
 /// The contributed page's anchors are mounted under their names, each its own button.
 pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
     let open = open(look, id, None);
+    let settings = gtk4::Settings::default().unwrap();
+    let original = settings.is_gtk_application_prefer_dark_theme();
+    let theme = settings.gtk_theme_name();
+    for dark in [false, true] {
+        settings.set_gtk_application_prefer_dark_theme(dark);
+        // Greybird has no dark variant: only the name gives the plain window its light text.
+        settings.set_gtk_theme_name(Some(if dark { "Greybird-dark" } else { "Greybird" }));
+        pump_for(Duration::from_millis(500));
+        let selected = find_widget(&root(&open), &|w| {
+            w.is_mapped()
+                && w.has_css_class("permission-level")
+                && w.state_flags().contains(gtk4::StateFlags::CHECKED)
+        })
+        .expect("selected level");
+        let accent = super::theme_color(&selected, "@accent_bg_color");
+        assert!(
+            super::behavior::paints(&selected, accent),
+            "selected fill, dark={dark}"
+        );
+        for level in super::descendants(&root(&open)) {
+            if !level.is_mapped() || !level.has_css_class("permission-level") {
+                continue;
+            }
+            let label = find_widget(&level, &|w| w.is::<gtk4::Label>())
+                .and_downcast::<gtk4::Label>()
+                .expect("the level has its name");
+            // The accent pair belongs to the desktop, whose stock blue holds 3.8:1.
+            let chosen = level.state_flags().contains(gtk4::StateFlags::CHECKED);
+            let least = if chosen { 3.0 } else { 4.5 };
+            let ratio =
+                super::badge_contrast::painted_badge_contrast(open.window.upcast_ref(), &label);
+            assert!(
+                ratio >= least,
+                "level {:?} reads {ratio:.2}:1, chosen={chosen}, dark={dark}",
+                label.text()
+            );
+        }
+    }
+    settings.set_gtk_application_prefer_dark_theme(original);
+    settings.set_gtk_theme_name(theme.as_deref());
     for anchor in [FAKE_ANCHOR, FAKE_FOLDER_ANCHOR] {
         assert!(button(&open, anchor).is_mapped(), "{anchor} is on screen");
     }
+    use tessera_ui_test_support::test_support::extension::{CONNECT, DONE, check_connection_sheet};
+    let find = |text: &str| {
+        gtk4::Window::list_toplevels().into_iter().find_map(|w| {
+            find_widget(&w, &|widget| {
+                widget.is_mapped()
+                    && widget
+                        .downcast_ref::<gtk4::Label>()
+                        .is_some_and(|l| l.text() == text)
+            })
+        })
+    };
+    check_connection_sheet(
+        |text| {
+            if text == CONNECT {
+                button(&open, "fake.connect").emit_clicked();
+            } else {
+                let label = find(DONE).expect("close label");
+                label
+                    .ancestor(gtk4::Button::static_type())
+                    .and_downcast::<gtk4::Button>()
+                    .unwrap()
+                    .emit_clicked();
+            }
+            pump_for(Duration::from_millis(500));
+        },
+        |text| find(text).is_some(),
+    );
+    assert_eq!(
+        entry(&open).text().as_str(),
+        tessera_ui_test_support::test_support::extension::CARDS[0]
+    );
+    assert!(wait_until(|| focus_is_inside(
+        &open.window,
+        &button(&open, "fake.connect")
+    )));
 }
 
 /// A refused text says why inline, the entry keeps the text and takes the focus back.
@@ -171,6 +247,25 @@ pub fn the_listener_line_follows_the_session(look: Rc<dyn GtkLook>, id: &str) {
         .is_some_and(|label| label.is_mapped())),
         "the page follows the running listener"
     );
+    open.session.borrow_mut().general.agent_revision = 1;
+    let scroll = button(&open, FAKE_ANCHOR)
+        .ancestor(gtk4::ScrolledWindow::static_type())
+        .and_downcast::<gtk4::ScrolledWindow>()
+        .expect("scrollable contributed page");
+    let adjustment = scroll.vadjustment();
+    assert!(wait_until_within(Duration::from_secs(5), || adjustment
+        .upper()
+        - adjustment.page_size()
+        > 100.0));
+    adjustment.set_value(80.0);
+    open.session.borrow_mut().general.agent_revision = 2;
+    open.session.borrow_mut().general.mcp_listener = McpListenerState::Stopped;
+    assert!(wait_until_within(Duration::from_secs(5), || label_showing(
+        &root(&open),
+        &running
+    )
+    .is_none_or(|l| !l.is_mapped())));
+    assert!((scroll.vadjustment().value() - 80.0).abs() < 1.0);
 }
 
 /// A chosen folder the session did not save raises the window's failed-save strip.

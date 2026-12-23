@@ -153,9 +153,25 @@ impl App {
         Ok(())
     }
 
+    /// Read the same classified document for dock overrides and for publication.
+    pub(super) fn shared_settings(
+        &self,
+        config: &AppConfig,
+    ) -> Result<BTreeMap<String, RawValue>, ConfigError> {
+        shared_keys(self.store.path(), config)
+    }
+
     /// The Shared keys of the configuration file, as this machine writes them.
-    pub(super) fn shared_text(&self) -> Result<String, SyncError> {
-        let keys = shared_keys(self.store.path(), self.store.saved())?;
+    pub(super) fn shared_text(&self, base: &Base) -> Result<String, SyncError> {
+        let mut keys = self.shared_settings(self.store.saved())?;
+        for (name, (local, shared)) in &base.monitor_settings {
+            if keys.get(name) == local.as_ref() && is_synced_here(name, self.store.saved()) {
+                match shared {
+                    Some(value) => keys.insert(name.clone(), value.clone()),
+                    None => keys.remove(name),
+                };
+            }
+        }
         Ok(encode_shared(&keys)?)
     }
 
@@ -169,7 +185,7 @@ impl App {
             .files
             .get(SHARED_FILE)
             .filter(|_| base.lost || self.store.fault.is_some());
-        let shared = recorded.map_or_else(|| self.shared_text(), |text| Ok(text.clone()))?;
+        let shared = recorded.map_or_else(|| self.shared_text(base), |text| Ok(text.clone()))?;
         let mut files = LocalFiles {
             texts: BTreeMap::from([(SHARED_FILE.to_owned(), shared)]),
             ..LocalFiles::default()

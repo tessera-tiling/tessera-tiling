@@ -668,7 +668,7 @@ fn a_saved_session_sends_no_window_to_a_workspace_of_an_output_without_them() {
     let mut session = session_with(LayoutMemory::PerWorkspace, ArrangementMode::Shared);
     session.observe(beside_an_output_without_workspaces(0));
     let name = SessionName::new("work").unwrap();
-    let entries = SavedSession::capture(&session, name, 0, true).entries;
+    let entries = SavedSession::capture(&session, name, 0, true, None).entries;
     let named: Vec<_> = entries
         .iter()
         .map(|entry| entry.workspace.is_some())
@@ -709,7 +709,7 @@ fn a_saved_session_without_a_workspace_is_restored_where_the_output_has_them_or_
     let mut session = session_with(LayoutMemory::PerWorkspace, ArrangementMode::Shared);
     session.observe(beside_an_output_without_workspaces(1));
     let name = SessionName::new("work").unwrap();
-    let mut entries = SavedSession::capture(&session, name, 0, true).entries;
+    let mut entries = SavedSession::capture(&session, name, 0, true, None).entries;
     let mut saved = entries.remove(2);
     assert_eq!(saved.workspace, None);
     let ObservedChange::Rebuild(mut now) = beside_an_output_without_workspaces(1) else {
@@ -1091,3 +1091,6 @@ fn an_output_without_workspaces_keeps_its_lines_when_the_first_workspace_goes() 
     assert_eq!(lines(0, spanning), of(300), "it shows the same windows");
     assert_eq!(lines(1, spanning), of(500));
 }
+
+#[path = "observed_rebuild/reused_number.rs"]
+mod reused_number;

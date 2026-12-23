@@ -105,6 +105,14 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "boxed": node.look == Look::Boxed,
         // A list the core draws as one card (`Look::RowList`).
         "rowList": node.look == Look::RowList,
+        "iconTile": (node.look == Look::IconTile).then(|| {
+            let tile = record.drawn.icon_tile();
+            json!({
+                "side": tile.side, "radius": tile.radius, "edge": tile.edge,
+                "cardShare": tile.fill.mix.map(|mix| mix.percent),
+                "textShare": tile.ink.mix.map(|mix| mix.percent),
+            })
+        }),
         // A text the core draws as the key cap of a key it names (`Look::Keycap`).
         "keycap": node.look == Look::Keycap,
         // A fact the core draws as a tag (`Look::Tag`): the pill QML draws from the core's
@@ -426,7 +434,8 @@ pub(crate) fn tag_json(drawn: &DrawnValues) -> serde_json::Value {
 /// role of its text and fill (`NavBadgeValues::ink`) and the opacity of its fill, in percent.
 pub(crate) fn nav_badge_json(drawn: &DrawnValues, level: Level) -> serde_json::Value {
     let badge = drawn.nav_badge;
-    let own_ink = |dark| (level == Level::Warning).then(|| NavBadgeValues::warning_ink(dark).hex());
+    let hex = |[r, g, b]: [u8; 3]| format!("#{r:02x}{g:02x}{b:02x}");
+    let own_ink = |dark| hex(badge.colors(level, dark).1);
     serde_json::json!({
         "radius": badge.pill.radius,
         "paddingBlock": badge.pill.padding_block,
@@ -438,7 +447,7 @@ pub(crate) fn nav_badge_json(drawn: &DrawnValues, level: Level) -> serde_json::V
         // The core's own ink per scheme, in place of the theme's; null for the levels without one.
         "inkLight": own_ink(false),
         "inkDark": own_ink(true),
-        "fillAlphaPercent": badge.fill(level).alpha,
+        "fillLight":hex(badge.colors(level,false).0),"fillDark":hex(badge.colors(level,true).0),"fillAlphaPercent": badge.fill(level).alpha,
     })
 }
 

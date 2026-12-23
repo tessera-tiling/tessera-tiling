@@ -48,6 +48,45 @@ pub fn window_with_failed_save(
     look: Rc<dyn GtkLook>,
     width: i32,
 ) -> gtk4::ApplicationWindow {
+    refused_window(app, look, width, not_saved)
+}
+
+/// Count announcements sent on the accessibility bus by a failed edit and its replacement.
+pub fn native_failure_announcements(app: &gtk4::Application, look: Rc<dyn GtkLook>) {
+    let mut events = tessera_ui_test_support::conformance::NoticeEvents::listen();
+    let once = std::cell::Cell::new(false);
+    let window = refused_window(app, look, 1280, move || ChangeFailure::NotSaved {
+        message: if once.replace(true) {
+            "Volume read only"
+        } else {
+            "Disk full"
+        }
+        .to_owned(),
+        detail: String::new(),
+    });
+    events.check(Some("Disk full"));
+    window.queue_draw();
+    super::pump_for(std::time::Duration::from_millis(600));
+    events.check(None);
+    let root = window.upcast_ref::<gtk4::Widget>();
+    let tile: gtk4::CheckButton = find_named_as(root, "rules.mode-tile").expect("tile");
+    let float: gtk4::CheckButton = find_named_as(root, "rules.mode-float").expect("float");
+    if float.is_active() {
+        tile.set_active(true);
+    } else {
+        float.set_active(true);
+    }
+    super::pump_for(std::time::Duration::from_millis(800));
+    events.check(Some("Volume read only"));
+    window.destroy();
+}
+
+fn refused_window(
+    app: &gtk4::Application,
+    look: Rc<dyn GtkLook>,
+    width: i32,
+    failure: impl Fn() -> ChangeFailure + 'static,
+) -> gtk4::ApplicationWindow {
     let model = PreferencesModel::from_config(Settings::default(), &Localizer::with_locale("en"));
     let snapshot = model.clone();
     configure_application_with_look(
@@ -56,7 +95,7 @@ pub fn window_with_failed_save(
         model,
         PreferencesServices::new(
             Rc::new(move || snapshot.clone()),
-            Rc::new(|_: PreferencesChange| Err(not_saved())),
+            Rc::new(move |_: PreferencesChange| Err(failure())),
         ),
     );
     app.activate_action("preferences", None);
@@ -226,6 +265,91 @@ pub fn capture_window(window: &gtk4::ApplicationWindow, name: &str) {
     snapshot_texture(window, &root)
         .save_to_png(file)
         .expect("the GTK-rendered window saves as PNG");
+}
+
+/// Read the composited window so translucent notice fills include the underlying card.
+pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
+    use tessera_ui::toolkit::{
+        component::{Level, Look, NodeKind, Symbol, TreeNode},
+        drawn::DrawnValues,
+        factory::{Position, ResolvedNode, ToolkitFactory},
+        id::{NodeId, Surface},
+        layout::Rect,
+        peers::Peer,
+    };
+    use tessera_ui_gtk_toolkit::peers::GtkFactory;
+    super::pump_for(std::time::Duration::from_millis(300));
+    let strip = banner(window).expect("visible failure banner");
+    check_strip(window, &strip);
+    let app = window.application().expect("application");
+    let sample = gtk4::ApplicationWindow::builder()
+        .application(&app)
+        .default_width(320)
+        .default_height(90)
+        .build();
+    for (key, level) in [
+        ("layout-suggestion", Level::Info),
+        ("information", Level::Info),
+        ("warning", Level::Warning),
+    ] {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut factory = GtkFactory::new(&app, localizer.clone(), Rc::new(|_| {}));
+        let id = NodeId::root(Surface::Preferences).keyed("banner", key);
+        let node = TreeNode::new(id.clone(), NodeKind::Banner)
+            .with_level(level)
+            .with_symbol(Symbol::Level(level))
+            .with_look(Look::StatusBanner);
+        let resolved = ResolvedNode::of(
+            &node,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 320,
+                height: 90,
+            }),
+            &localizer,
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        let mut peer = factory.banner(&resolved);
+        peer.update(&resolved);
+        let strip = factory.native(&id).expect("native strip");
+        sample.set_child(Some(&strip));
+        sample.present();
+        super::pump_for(std::time::Duration::from_millis(300));
+        check_strip(&sample, &strip);
+    }
+    sample.destroy();
+}
+
+fn check_strip(window: &gtk4::ApplicationWindow, strip: &gtk4::Widget) {
+    let icon = strip.first_child().expect("notice glyph");
+    let root: &gtk4::Widget = window.upcast_ref();
+    let bounds = icon.compute_bounds(root).expect("glyph inside window");
+    let pixels = super::behavior::painted_pixels(root);
+    let stride = root.width() as usize;
+    let pixel = |x: usize, y: usize| {
+        let [b, g, r, a] = pixels.as_chunks::<4>().0[y * stride + x];
+        assert_eq!(a, 255, "expected a composited window");
+        [r, g, b].map(f64::from)
+    };
+    let left = bounds.x().ceil() as usize;
+    let top = bounds.y().ceil() as usize;
+    let right = (bounds.x() + bounds.width()) as usize;
+    let bottom = (bounds.y() + bounds.height()) as usize;
+    // The gap between glyph and text has the same fill as the glyph.
+    let ground = pixel(right + 1, (top + bottom) / 2);
+    let mut best = 1.0_f64;
+    for y in top..bottom {
+        for x in left..right {
+            best = best.max(tessera_ui::wcag::contrast_ratio(pixel(x, y), ground));
+        }
+    }
+    assert!(
+        best >= 3.0,
+        "notice icon contrast is {best}:1 on {ground:?}"
+    );
 }
 
 /// Whether a BGRA pixel is within `tolerance` of the `#rrggbb` colour `hex`, per channel.

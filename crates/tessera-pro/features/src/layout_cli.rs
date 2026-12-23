@@ -6,13 +6,15 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use std::sync::Arc;
+
 use crate::access::ProFeature;
-use crate::custom_layout::{CUSTOM_LAYOUT_DEADLINE, default_evaluator};
+use crate::custom_layout::{
+    CustomLayoutScript, LayoutInputs, PendingEvaluation, default_evaluator,
+};
 use tessera_app::cli::LayoutAction;
 use tessera_app::{AppError, CliContribution, CliMode, LicensePort, message_ids};
-use tessera_core::geometry::Rect;
-use tessera_protocol::PROTOCOL_VERSION;
-use tessera_protocol::request::{Frame, JsWindow, LayoutOperation, LayoutRequest};
+use tessera_protocol::request::{Frame, JsWindow};
 use tessera_worker::LayoutEvaluator;
 
 use crate::ProLicense;
@@ -150,9 +152,17 @@ pub fn write_new_layout(dir: &Path, slug: &str) -> Result<PathBuf, std::io::Erro
 }
 
 /// Validates a custom JavaScript layout file across 1..=8 synthetic windows.
-pub fn check_layout_file(path: &Path, evaluator: &dyn LayoutEvaluator) -> LayoutCheckReport {
-    let source = match std::fs::read_to_string(path) {
-        Ok(source) => source,
+pub fn check_layout_file(path: &Path, evaluator: &Arc<dyn LayoutEvaluator>) -> LayoutCheckReport {
+    let script = CustomLayoutScript {
+        key: path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        path: path.to_owned(),
+    };
+    let mut layout = match script.load() {
+        Ok(layout) => layout,
         Err(error) => {
             return LayoutCheckReport {
                 ok: false,
@@ -162,69 +172,31 @@ pub fn check_layout_file(path: &Path, evaluator: &dyn LayoutEvaluator) -> Layout
         }
     };
 
-    let screen = Rect::new(0, 0, 1920, 1080).expect("valid screen rect");
-    let screen_frame = Frame::new(
-        f64::from(screen.x()),
-        f64::from(screen.y()),
-        f64::from(screen.width()),
-        f64::from(screen.height()),
-    );
-
+    let screen = Frame::new(0.0, 0.0, 1920.0, 1080.0);
     let mut checked_counts = Vec::new();
     let mut errors = Vec::new();
-
     for count in 1..=8 {
-        let windows: Vec<JsWindow> = (1..=count)
-            .map(|id| JsWindow::new(id.to_string(), screen_frame, id == 1))
-            .collect();
-        let request = LayoutRequest {
-            protocol_version: PROTOCOL_VERSION,
-            operation: LayoutOperation::Evaluate,
-            source: source.clone(),
-            windows,
-            screen_frame,
-            state: None,
-            extended_frames: None,
-            timeout_ms: u64::try_from(CUSTOM_LAYOUT_DEADLINE.as_millis()).unwrap_or(250),
+        let inputs = LayoutInputs {
+            windows: (1..=count)
+                .map(|id| JsWindow::new(id.to_string(), screen, id == 1))
+                .collect(),
+            screen,
+            native_options: Default::default(),
         };
-        match evaluator.evaluate(request, CUSTOM_LAYOUT_DEADLINE) {
-            Ok(response) => {
-                if let Some(problem) = response.error {
-                    errors.push(format!("window count {count}: {}", problem.message));
-                    continue;
-                }
-                let Some(assignments) = response.assignments else {
-                    errors.push(format!("window count {count}: missing assignments"));
-                    continue;
-                };
-                if assignments.len() != count {
-                    errors.push(format!(
-                        "window count {count}: expected {count} assignments, got {}",
-                        assignments.len()
-                    ));
-                } else if assignments.values().any(|f| {
-                    !f.x.is_finite()
-                        || !f.y.is_finite()
-                        || !f.width.is_finite()
-                        || !f.height.is_finite()
-                        || f.width <= 0.0
-                        || f.height <= 0.0
-                        || f.x < screen_frame.x
-                        || f.y < screen_frame.y
-                        || f.x + f.width > screen_frame.x + screen_frame.width
-                        || f.y + f.height > screen_frame.y + screen_frame.height
-                }) {
-                    errors.push(format!(
-                        "window count {count}: one or more frames fall outside screen bounds"
-                    ));
-                } else {
-                    checked_counts.push(count);
-                }
-            }
-            Err(error) => {
-                errors.push(format!("window count {count}: {error}"));
-            }
+        let mut pending = PendingEvaluation::geometry(Arc::clone(evaluator), layout, inputs);
+        match pending.wait() {
+            Ok(result) if result.placements.len() == count => checked_counts.push(count),
+            Ok(result) => errors.push(format!(
+                "window count {count}: expected {count} assignments, got {}",
+                result.placements.len()
+            )),
+            Err(error) => errors.push(format!(
+                "window count {count}: {}",
+                error.render(&tessera_i18n::Localizer::with_locale("en"))
+            )),
         }
+        // Reuse the session's source description across the sample sizes.
+        layout = pending.layout().clone();
     }
 
     LayoutCheckReport {
@@ -254,7 +226,7 @@ fn run_new(slug: &str, json: bool, out: &mut dyn Write) -> Result<(), AppError> 
 /// Runs `tessera layout check <file>` headlessly.
 fn run_check(file: &Path, json: bool, out: &mut dyn Write) -> Result<(), AppError> {
     let evaluator = default_evaluator();
-    let report = check_layout_file(file, evaluator.as_ref());
+    let report = check_layout_file(file, &evaluator);
     let line = if json {
         serde_json::json!({
             "ok": report.ok,
@@ -286,7 +258,7 @@ fn run_check(file: &Path, json: bool, out: &mut dyn Write) -> Result<(), AppErro
 /// Checks `file` when its modification timestamp changes; triggers `on_valid_reload` when valid.
 pub fn watch_layout_once(
     file: &Path,
-    evaluator: &dyn LayoutEvaluator,
+    evaluator: &Arc<dyn LayoutEvaluator>,
     last_modified: &mut Option<std::time::SystemTime>,
     on_valid_reload: &mut dyn FnMut() -> Result<(), AppError>,
     json: bool,
@@ -333,7 +305,7 @@ fn run_watch(file: &Path, json: bool, out: &mut dyn Write) -> Result<(), AppErro
     loop {
         if let Err(error) = watch_layout_once(
             file,
-            evaluator.as_ref(),
+            &evaluator,
             &mut last_modified,
             &mut || {
                 let reply = tessera_app::platform::send_control_request(
@@ -364,11 +336,17 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
     use std::time::Duration;
+    use tessera_protocol::PROTOCOL_VERSION;
+    use tessera_protocol::request::LayoutRequest;
     use tessera_protocol::response::{JsFrame, LayoutErrorCode, LayoutProblem, LayoutResponse};
     use tessera_worker::CustomLayoutError;
 
     struct FakeEvaluator {
         fail_on: Option<usize>,
+    }
+
+    fn fake_evaluator(fail_on: Option<usize>) -> Arc<dyn LayoutEvaluator> {
+        Arc::new(FakeEvaluator { fail_on })
     }
 
     impl LayoutEvaluator for FakeEvaluator {
@@ -434,11 +412,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = write_new_layout(dir.path(), "sample").unwrap();
 
-        let ok_report = check_layout_file(&path, &FakeEvaluator { fail_on: None });
+        let ok_report = check_layout_file(&path, &fake_evaluator(None));
         assert!(ok_report.ok);
         assert_eq!(ok_report.checked_counts, vec![1, 2, 3, 4, 5, 6, 7, 8]);
 
-        let err_report = check_layout_file(&path, &FakeEvaluator { fail_on: Some(3) });
+        let err_report = check_layout_file(&path, &fake_evaluator(Some(3)));
         assert!(!err_report.ok);
         assert!(
             err_report
@@ -458,7 +436,7 @@ mod tests {
 
         let changed = watch_layout_once(
             &path,
-            &FakeEvaluator { fail_on: None },
+            &fake_evaluator(None),
             &mut last_modified,
             &mut || {
                 reloads += 1;
@@ -474,7 +452,7 @@ mod tests {
         // Unchanged mtime skips re-evaluation and reload.
         let changed_again = watch_layout_once(
             &path,
-            &FakeEvaluator { fail_on: None },
+            &fake_evaluator(None),
             &mut last_modified,
             &mut || {
                 reloads += 1;
@@ -491,7 +469,7 @@ mod tests {
         last_modified = None;
         watch_layout_once(
             &path,
-            &FakeEvaluator { fail_on: Some(2) },
+            &fake_evaluator(Some(2)),
             &mut last_modified,
             &mut || {
                 reloads += 1;

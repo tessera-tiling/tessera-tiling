@@ -180,8 +180,10 @@ QQC2.ItemDelegate {
             // As tall with the mark as without it: the cards of a row keep their lines level.
             Layout.preferredHeight: Math.max(Ui.groupTitleLine, headMark.implicitHeight)
             spacing: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.gap)
-            Layout.topMargin: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.lead)
+            // The gap over the name and over the choice is the one the solver leaves.
+            Layout.topMargin: Ui.space(card.head?.lead)
             QQC2.Label {
+                textFormat: Text.PlainText
                 id: headName
                 objectName: "areas-card-name-" + card.modelData.key
                 Layout.fillWidth: true
@@ -205,6 +207,7 @@ QQC2.ItemDelegate {
             }
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             readonly property string nodeId: card.caption?.id ?? ""
             objectName: "areas-card-caption-" + card.modelData.key
             Layout.fillWidth: true
@@ -232,7 +235,7 @@ QQC2.ItemDelegate {
                 border.color: layoutBox.activeFocus || layoutBox.pressed ? Kirigami.Theme.highlightColor : Ui.borderColor
             }
             Layout.fillWidth: true
-            Layout.topMargin: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.layoutChoice ? card.layoutChoice.lead : null)
+            Layout.topMargin: Ui.space(card.layoutChoice?.lead)
             visible: card.layoutChoice !== null
             Accessible.name: card.layoutChoice ? card.layoutChoice.text : ""
             model: card.layoutChoice ? card.layoutChoice.options.map(option => option.text) : []

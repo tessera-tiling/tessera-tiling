@@ -11,6 +11,7 @@ publish = false
 workspace = true
 
 [dependencies]
+strum.workspace = true
 tessera-app.workspace = true
 tessera-backend.workspace = true
 tessera-config.workspace = true
@@ -34,7 +35,7 @@ tokio = { version = "1.54.1", features = ["sync", "time", "rt", "net", "macros"]
 ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 keyring-core = "1.1.0"
-getrandom = "0.3"
+getrandom = "0.4.4"
 # Local weekday and wall time for `time` profile conditions (`profiles::context`).
 jiff = "1.1.1"
 
@@ -56,6 +57,7 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 objc2-system-configuration = { version = "0.3.2", default-features = false, features = ["std", "SCDynamicStore"] }
 
 [target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_EnhancedStorage", "Win32_Storage_Packaging_Appx", "Win32_System_Com", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 windows-native-keyring-store = { version = "1.1.0", default-features = false }
 
 [dev-dependencies]

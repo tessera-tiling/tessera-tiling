@@ -25,11 +25,18 @@ pub fn session_launcher() -> std::rc::Rc<dyn tessera_core::saved_session::Launch
     {
         std::rc::Rc::new(BundleLauncher::new(SystemRunner))
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    {
+        std::rc::Rc::new(windows::WindowsLauncher(windows::System))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         std::rc::Rc::new(tessera_core::saved_session::UnsupportedLauncher)
     }
 }
+
+#[cfg(windows)]
+pub mod windows;
 
 /// Installed desktop entries in the XDG data folders.
 #[cfg(target_os = "linux")]

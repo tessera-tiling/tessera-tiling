@@ -98,7 +98,8 @@ fn set_autostart(
 
 impl App {
     pub fn wait_for_welcome_at_login(&mut self) {
-        self.login_pending = self.first_question && !self.accessibility_withheld();
+        self.login_pending =
+            self.store.fault.is_none() && self.first_question && !self.accessibility_withheld();
     }
 
     /// Consume one request before dispatching it, so reentrant ticks cannot show it twice.
@@ -119,6 +120,9 @@ impl App {
     }
 
     pub fn welcome(&self) -> Option<tessera_ui::preferences::Welcome> {
+        if self.store.fault.is_some() {
+            return None;
+        }
         (self.first_question || self.revisiting).then(|| tessera_ui::preferences::Welcome {
             start_at_login: (!matches!(
                 self.host.autostart,
@@ -143,8 +147,15 @@ impl App {
         let saved = self.save();
         if saved.is_ok() {
             crate::wiring::startup::first_start::answered(self.store.path());
-        } else if enabled && let Err(error) = &saved {
-            self.welcome_failures.push(error.render(&self.localizer));
+        } else if let Err(error) = &saved {
+            if let Err(reason) =
+                crate::wiring::startup::first_start::remember(self.store.path(), enabled)
+            {
+                tracing::warn!(%reason, "cannot record first tiling decision");
+            }
+            if enabled {
+                self.welcome_failures.push(error.render(&self.localizer));
+            }
         }
         self.report_failed_save(saved);
     }

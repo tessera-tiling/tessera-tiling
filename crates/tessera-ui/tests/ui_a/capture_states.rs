@@ -280,9 +280,10 @@ fn the_reference_model_offers_every_prototype_page_with_its_sample_rows() {
     tessera_ui::preferences::preview_monitors(&mut model);
     tessera_ui::preferences::capture::reference(&mut model);
 
-    assert_eq!(
-        model.custom_layouts,
-        tessera_ui::extension::FeatureGate::Available,
+    assert!(
+        model
+            .features
+            .shows(Some(tessera_ui::extension::Feature::CUSTOM_LAYOUTS)),
         "the custom layouts are granted"
     );
     let names = |rows: Vec<&str>| rows.join(", ");
@@ -502,4 +503,30 @@ fn broken_configuration_leaves_the_buttons_that_write_nothing_on() {
     for text in ["Restore layouts…", "Try again", "Arrange again", "New rule"] {
         assert!(off.contains(text), "{text} is on; off: {off:?}");
     }
+}
+
+#[test]
+fn new_version_captures_represent_one_time_checks_without_daily_consent() {
+    use tessera_ui::preferences::{Updates, VersionAnswer};
+
+    let offline = find("aplicativo-lista-de-versoes-nao-lida").expect("offline answer");
+    assert_eq!(offline.page, SectionId::Application);
+    assert_eq!(
+        prepared(offline).general.updates,
+        Updates {
+            answer: VersionAnswer::Failed,
+            ..Updates::default()
+        }
+    );
+
+    let card = find("sobre-versao-nova").expect("release card");
+    assert_eq!(card.page, SectionId::About);
+    assert_eq!(
+        prepared(card).general.updates,
+        Updates {
+            checked: true,
+            available: Some("1.1".into()),
+            ..Updates::default()
+        }
+    );
 }

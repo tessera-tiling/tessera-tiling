@@ -59,6 +59,35 @@ mod values {
             tessera_ui_test_support::conformance::assert_undo_conforms::<QtProfile>();
         }
 
+    fn icon_tile_draws_a_square() {
+        use tessera_ui::toolkit::component::{Look, NodeKind, Symbol, TreeNode};
+        use tessera_ui::toolkit::id::Surface;
+        let id = NodeId::root(Surface::Preferences).child("tile");
+        let tree = Tree::new(TreeNode::new(id.clone(), NodeKind::Diagram).with_symbol(Symbol::Edit).with_look(Look::IconTile).with_decorative(true)).expect("tree");
+        let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
+        realizer.realize(&tree,&DrawnValues::DEFAULT,&Localizer::with_locale("en"), Placement::Containers).expect("realize");
+        let node = node_json(realizer.factory(),tree.nodes().next().expect("node")).expect("json");
+        let probe = QmlProbe::write_file("Tile.qml",r#"
+import QtQuick
+import app.tesseratiling.tessera
+Window {
+    id: probe
+    width: 430
+    height: 200
+    visible: true
+    objectName: "probe"
+    property string dataJson: "null"
+    TreeNodeView { node: JSON.parse(probe.dataJson) }
+}"#);
+        let open = OpenWindow::builder().locale("en").open_at(&probe.url);
+        assert!(open.root.set_text("probe","dataJson",&node.to_string()));
+        support::settle();
+        for dimension in ["implicitWidth","implicitHeight"] {
+            assert_eq!(open.text(&id.to_string(),dimension),"32");
+        }
+        assert_eq!(open.text(&id.to_string(), "radius"), DrawnValues::DEFAULT.control_radius.to_string());
+    }
+
     fn the_provider_repeats_no_value_the_core_decides() {
         let localizer = Localizer::with_locale("en");
         let mut trees = reference_trees();
@@ -198,9 +227,27 @@ mod values {
         tessera_ui_test_support::conformance::assert_notice_press(
             &hud.hud,
             support::settle,
-            || assert!(LiveHud::window().invoke("press")),
+            |label| {
+                let window = LiveHud::window();
+                for (property, expected) in [("pointerMode", "button"), ("acceptsPointer", "true"), ("rejectsKeyboard", "true")] {
+                    assert_eq!(window.text_of("hud", property).as_deref(), Some(expected), "{property}");
+                }
+                assert!(window.invoke_text("clickButton", label, 0));
+            },
             || LiveHud::window().text_of("hud", "visible").as_deref() == Some("true"),
         );
+        let mut progress = tessera_ui::working_set::Card {
+            title: "Work".into(), placed: 0, total: 2, lines: vec![],
+            action: Some("Cancel".into()), close: None, speak: true,
+        };
+        hud.show(&progress.tree());
+        let window = LiveHud::window();
+        assert!(window.set_text("hudButton0", "objectName", "sameButton"));
+        progress.placed = 1;
+        progress.title = "One of two".into();
+        progress.action = Some("Stop".into());
+        hud.show(&progress.tree());
+        assert_eq!(window.text_of("sameButton", "text").as_deref(), Some("Stop"));
         support::track(Some(LiveHud::window()));
         hud.hud.destroy();
     }
@@ -295,6 +342,29 @@ mod values {
                 })
                 .collect()
         });
+        let shortcuts = &open;
+        shortcuts.show(tessera_ui::SectionId::Shortcuts);
+        support::settle();
+        let mut first = true;
+        tessera_ui_test_support::conformance::assert_shortcut_states::<QtProfile>(
+            tessera_ui::Platform::Linux, |tree| {
+                if !first {
+                    shortcuts.click("shortcuts-bases", "toggle base combinations");
+                }
+                first = false;
+                tree.realized_nodes(false).filter_map(|node| {
+                    use tessera_ui::toolkit::component::NodeKind;
+                    let on = match node.kind {
+                        NodeKind::Fold => shortcuts.root.accessible_expanded("shortcuts-bases")?,
+                        NodeKind::Chip => shortcuts.root.accessible_selected(
+                            &format!("shortcuts-group-{}", node.id.key("chip")?)
+                        )?,
+                        _ => return None,
+                    };
+                    Some((node.id.clone(), on))
+                }).collect()
+            },
+        );
     }
 
     /// Native keys reach the production Preferences window through Qt's own event path, and

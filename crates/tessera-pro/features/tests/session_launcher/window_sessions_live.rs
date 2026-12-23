@@ -100,7 +100,7 @@ pub(crate) fn wait_for_session(app: &App, wait: std::time::Duration) {
 /// that makes the backend observe the new application there. The daemon ticks at least
 /// every heartbeat.
 #[cfg(target_os = "macos")]
-fn wait_for_session(_app: &App, wait: std::time::Duration) {
+pub(crate) fn wait_for_session(_app: &App, wait: std::time::Duration) {
     use objc2_core_foundation::{CFRunLoop, kCFRunLoopDefaultMode};
     // SAFETY: reading an immutable CF constant.
     let mode = unsafe { kCFRunLoopDefaultMode };
@@ -152,7 +152,7 @@ pub fn restore_launches_the_saved_application_and_places_its_window() {
     )
     .expect("the session loads");
     app.with_feature_access(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Available,
+        tessera_app::FeatureGate::Available,
     ));
     let name = SessionName::new("live").expect("a session name");
     tessera_config::write_session(
@@ -176,7 +176,7 @@ pub fn restore_launches_the_saved_application_and_places_its_window() {
     )
     .expect("the session file");
     app.handle(Input::Start).result.expect("the session starts");
-    app.restore_window_session(&sessions, &name, &*launcher, true)
+    app.restore_window_session(&sessions, &name, launcher.clone(), true)
         .expect("the restore starts");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while app.restore_in_progress() && std::time::Instant::now() < deadline {

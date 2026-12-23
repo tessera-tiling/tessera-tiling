@@ -11,6 +11,7 @@ publish = false
 workspace = true
 
 [dependencies]
+getrandom = "0.4.4"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 tessera-backend = { workspace = true }

@@ -21,6 +21,11 @@ pub(super) fn backend_facts(session: &App) -> tessera_ui::preferences::BackendFa
                 };
                 (operation.as_str().to_owned(), code)
             })
+            .chain(std::iter::once(
+                tessera_ui::preferences::BackendFacts::mouse_resize_capability(
+                    session.backend.reports_mouse_resize(),
+                ),
+            ))
             .chain(session.backend.native_drag_tiling().then(|| {
                 (
                     tessera_ui::preferences::NATIVE_DRAG_TILING.to_owned(),

@@ -5,6 +5,20 @@ use super::*;
 use tessera_config::WorkspaceLayoutEntry;
 
 impl ConfigStore {
+    /// Saves the gap of the monitor set beneath a profile that supplies its own.
+    pub(in crate::wiring) fn restore_monitor_gap(&mut self, gap: u32) {
+        if self
+            .overlay()
+            .is_some_and(|overlay| overlay.window_margin_size.is_some())
+        {
+            let mut base = self.profile_base();
+            base.window_margin_size = gap;
+            self.unsaved_base = Some(base);
+        } else {
+            self.config.window_margin_size = gap;
+        }
+    }
+
     /// The configuration of the file with the entry of each connected monitor under its key.
     pub(super) fn base(&self) -> AppConfig {
         let mut base = self.file_config.clone();

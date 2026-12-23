@@ -26,6 +26,7 @@ macro_rules! controls {
                 return None;
             }
             Some(match key {
+                K::McpToolsScope|K::McpMode=>C::SetMcpPermissions{mode:$m.general.mcp_mode,tools:match &$m.general.mcp_allowed_tools{p::McpToolSelection::All=>vec![],p::McpToolSelection::Selected(v)=>v.clone()}},
                 K::TilingGap => C::SetMargins(p::uniform_margins(true, $m.general.window_margin_size)),
                 $(K::$id => C::$change($read),)+
                 K::TilingPadding => {
@@ -49,6 +50,7 @@ macro_rules! controls {
                 | K::RuleSmallWindows
                 | K::UiStyleRelaunch
                 | K::TestNotification
+                | K::CheckNewVersion
                 | K::OpenNotificationSettings
                 | K::OpenAutostartSettings => return None,
                 K::Autostart => C::SetAutostart($m.application.autostart.is_enabled()),
@@ -57,6 +59,7 @@ macro_rules! controls {
         pub(super) fn settings_of(change: &C, m: &Model) -> Vec<Setting> {
             use Setting::*;
             match change {
+                C::SetMcpPermissions{..}=>vec![Control(K::McpToolsScope)],
                 C::SetAutostart(_) => vec![Control(K::Autostart)],
                 C::SetMargins(_) => vec![Control(K::TilingGap), Control(K::OuterMargins)],
                 C::SetPadding(_) | C::SetPaddingSides { .. } => vec![Control(K::TilingPadding)],
@@ -135,6 +138,7 @@ macro_rules! controls {
                 | C::ReloadConfiguration
                 | C::RegisterShortcuts
                 | C::TestNotification
+                | C::CheckNewVersion
                 | C::UndoLastAgentAction
                 | C::ShowShortcuts
                 | C::OpenNotificationSettings
@@ -165,8 +169,6 @@ controls! {m;
  MinHeight => SetWindowMinimumHeight(m.general.window_minimum_height),
  MaxCount => SetWindowMaxCount(m.general.window_max_count),
  OverflowPolicy => SetOverflowPolicy(m.general.overflow_policy),
- McpMode => SetMcpMode(m.general.mcp_mode),
- McpToolsScope => SetMcpAllowedTools(match &m.general.mcp_allowed_tools { p::McpToolSelection::All=>vec![],p::McpToolSelection::Selected(v)=>v.clone() }),
  RestoreLayouts => SetRestoreLayoutsOnLaunch(m.general.restore_layouts_on_launch),
  FocusFollowsMouse => SetFocusFollowsMouse(m.mouse.focus_follows_mouse),
  PointerWarp => SetMouseFollowsFocus(m.mouse.mouse_follows_focus),
@@ -177,6 +179,7 @@ controls! {m;
  HudDuration => SetHudDuration(m.general.hud.duration_ms),
  Look => SetWindowDecorations(m.general.window_decorations),
  UiStyle => SetUiStyle(m.general.ui_style.clone()),
+ NotifyNewVersion => SetNotifyNewVersion(m.general.updates.enabled),
  NotificationStyle => SetNotificationStyle(m.general.notification_style),
  LayoutHud => SetEnablesLayoutHud(m.general.hud.enables_layout_hud),
  WindowCountHud => SetEnablesWindowCountHud(m.general.hud.enables_window_count_hud),
@@ -244,8 +247,8 @@ impl Setting {
                 let layout = m
                     .workspace_layout_rows
                     .iter()
-                    .find(|r| r.workspace == *w)
-                    .map_or(m.selected_layout, |r| r.layout);
+                    .find(|r| r.workspace == *w)?
+                    .layout;
                 if let Some(o) = output {
                     C::SetWorkspaceOutputLayout {
                         workspace: *w,
@@ -293,6 +296,40 @@ fn unique<T>(rows: &[T], same: impl Fn(&T) -> bool) -> Option<(usize, &T)> {
     let mut found = rows.iter().enumerate().filter(|(_, row)| same(row));
     let first = found.next()?;
     found.next().is_none().then_some(first)
+}
+
+/// Does the session hold the value asked for? Some controls carry more than
+/// their own setting, and a suggestion names the output instead of the layout.
+pub(in crate::preferences) fn in_force(change: &C, before: &Model, now: &Model) -> bool {
+    match change {
+        C::SetPadding(size) => now.general.screen_padding == p::uniform_margins(true, *size),
+        C::SetMargins(margins) => {
+            now.general.window_margins == (margins.top > 0)
+                && *margins == p::uniform_margins(true, now.general.window_margin_size)
+        }
+        C::ApplyLayoutSuggestion { output } => before.layout_suggestions.iter().any(|row| {
+            &row.output == output
+                && now
+                    .workspace_output_layouts
+                    .iter()
+                    .any(|(workspace, name, layout)| {
+                        *workspace == before.active_workspace
+                            && name == &row.name
+                            && Some(*layout) == row.layout
+                    })
+        }),
+        // Rule edits can roll back. A matching row at the old index does not
+        // establish that this edit survived.
+        C::SetRuleEnabled { .. } => false,
+        // `Setting::Keys` holds the whole table, never one shortcut. A shortcut that moved since
+        // the edit is the one the session took.
+        C::SetShortcut { .. } | C::SetCommandShortcut { .. } | C::SetModifierGroup { .. } => {
+            !same_setting(change, before, now)
+        }
+        _ => settings_of(change, now)
+            .iter()
+            .any(|key| key.value_of(now).as_ref() == Some(change)),
+    }
 }
 
 /// Whether two changes set the same thing, so the later one replaces the earlier one.
@@ -348,7 +385,7 @@ pub(in crate::preferences) fn same_target(one: &C, other: &C) -> bool {
 
 /// Whether what `change` sets is the same in `before` and in `now`. A change that names a rule by
 /// its place fits only while the list is the same.
-fn same_setting(change: &C, before: &Model, now: &Model) -> bool {
+pub(in crate::preferences) fn same_setting(change: &C, before: &Model, now: &Model) -> bool {
     let shortcut = |command: &str| {
         let held = |m: &Model| m.shortcuts.command_accelerators.get(command).cloned();
         held(before) == held(now)
@@ -395,6 +432,24 @@ fn same_setting(change: &C, before: &Model, now: &Model) -> bool {
         _ => settings_of(change, before)
             .iter()
             .all(|setting| setting.value_of(before) == setting.value_of(now)),
+    }
+}
+
+/// A changed side joins the pending save on the first answer and leaves it on a reload.
+pub(in crate::preferences) fn update_pending_sides(
+    pending: &mut [bool; 4],
+    before: &Model,
+    now: &Model,
+    first_answer: bool,
+) {
+    let sides = |m: &Model| {
+        let p = m.general.screen_padding;
+        [p.top, p.right, p.bottom, p.left]
+    };
+    for ((pending, old), new) in pending.iter_mut().zip(sides(before)).zip(sides(now)) {
+        if old != new {
+            *pending = first_answer;
+        }
     }
 }
 
@@ -524,57 +579,5 @@ impl Model {
     }
 }
 
-#[test]
-fn set_bindings_only_reverts_the_edited_shortcut() {
-    use tessera_settings::shortcuts::CommandBinding;
-    let old = Bindings::default();
-    let mut sent = old.clone();
-    let names: Vec<_> = old.commands.keys().take(2).cloned().collect();
-    sent.commands
-        .insert(names[0].clone(), CommandBinding::Disabled);
-    let mut now = sent.clone();
-    now.commands
-        .insert(names[1].clone(), CommandBinding::Disabled);
-    revert_bindings(&old, &sent, &mut now);
-    assert_eq!(now.commands[&names[0]], old.commands[&names[0]]);
-    assert_eq!(now.commands[&names[1]], CommandBinding::Disabled);
-}
-
-#[test]
-fn undo_steps_rule_follows_content_and_never_recreates_a_removed_rule() {
-    let mut m = Model::new(&tessera_i18n::Localizer::with_locale("en"));
-    let row = p::WorkspaceAssignmentRow {
-        id: "Mail".into(),
-        workspace: 1,
-        window_titles: vec![],
-        enabled: true,
-    };
-    m.workspace_assignment_rows = vec![row.clone()];
-    let old = C::SetRuleEnabled {
-        source: RuleSource::Assignment { index: 0 },
-        enabled: true,
-    };
-    let key = settings_of(&old, &m).remove(0);
-    m.workspace_assignment_rows[0].enabled = false;
-    let delta = Delta {
-        after: key.value_of(&m).unwrap(),
-        key,
-        before: old,
-    };
-    m.workspace_assignment_rows.insert(
-        0,
-        p::WorkspaceAssignmentRow {
-            id: "Chat".into(),
-            ..row
-        },
-    );
-    assert_eq!(
-        delta.inverse(&m),
-        Some(C::SetRuleEnabled {
-            source: RuleSource::Assignment { index: 1 },
-            enabled: true
-        })
-    );
-    m.workspace_assignment_rows.pop();
-    assert_eq!(delta.inverse(&m), None);
-}
+#[cfg(test)]
+mod tests;

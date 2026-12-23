@@ -99,22 +99,14 @@ fn assert_badge_is_the_core_pill(open: &OpenWindow, index: usize) {
         open.number(&badge, "bottomPadding"),
         f64::from(values.pill.padding_block)
     );
-    // Qt writes a translucent colour as #AARRGGBB: the ink's own RGB at the core's alpha.
     let ink = open.text(&badge, "color");
-    let filled = open.text(&fill, "color");
-    assert_eq!(
-        ink,
-        tessera_ui::toolkit::drawn::NavBadgeValues::warning_ink(dark_window(open)).hex(),
-        "the ink is the core's"
+    let (ground, text) = values.colors(
+        tessera_ui::toolkit::component::Level::Warning,
+        dark_window(open),
     );
-    let warning = values.fill(tessera_ui::toolkit::component::Level::Warning);
-    assert_eq!(&filled[3..], &ink[1..], "the fill is the badge's ink");
-    let alpha = u8::from_str_radix(&filled[1..3], 16).unwrap();
-    let expected = (f64::from(warning.alpha) * 255.0 / 100.0).round();
-    assert!(
-        (f64::from(alpha) - expected).abs() <= 1.0,
-        "fill alpha {alpha}, core {expected}"
-    );
+    let hex = |[r, g, b]: [u8; 3]| format!("#{r:02x}{g:02x}{b:02x}");
+    assert_eq!(ink, hex(text));
+    assert_eq!(open.text(&fill, "color"), hex(ground));
     assert_ne!(
         ink,
         open.text(&format!("section-{index}-row"), "border.color"),
@@ -410,7 +402,7 @@ crate::support::qt_tests! {
         for (name, label, change) in buttons {
             assert_eq!(open.text(name, "text"), localizer.text(label));
             open.sent.borrow_mut().clear();
-            assert!(open.root.emit(name, "triggered"));
+            assert!(open.root.emit(name, "clicked"));
             support::settle();
             assert_eq!(open.sent(), [change]);
         }

@@ -272,6 +272,7 @@ struct Window {
     window: WindowController,
     /// The answer the session gives, and the changes it was asked for.
     answer: Answer,
+    keep_on_failure: bool,
     asked: Vec<PreferencesChange>,
 }
 
@@ -298,11 +299,18 @@ impl Window {
             held,
             window,
             answer: Ok(()),
+            keep_on_failure: false,
             asked: Vec::new(),
         };
         opened.input(WindowInput::Open { page: None });
         opened.input(WindowInput::SectionPicked(SectionId::Rules));
         opened
+    }
+
+    /// Model a setting already in force while its write is pending.
+    fn fail_write(&mut self) {
+        self.answer = not_saved();
+        self.keep_on_failure = true;
     }
 
     /// The window takes `input` and the session answers what follows.
@@ -314,6 +322,10 @@ impl Window {
                 self.asked.push(change.clone());
                 if self.answer.is_ok() {
                     capture::keep(&mut self.held.borrow_mut(), &change);
+                } else if self.keep_on_failure {
+                    let mut model = self.held.borrow_mut();
+                    capture::keep(&mut model, &change);
+                    model.debug.last_write_failure = Some("disk full".into());
                 }
                 self.input(WindowInput::ChangeAnswered(change, self.answer.clone()));
             }
@@ -385,9 +397,9 @@ fn a_change_of_a_rule_that_is_gone_is_not_asked_again() {
 }
 
 #[test]
-fn a_retry_carries_the_rules_the_session_holds_by_then() {
+fn a_retry_saves_the_current_rules_without_replacing_them() {
     let mut window = Window::open(model());
-    window.answer = not_saved();
+    window.fail_write();
     window.edit("small-windows/switch", 0, Edit::Toggle(false));
     let later = rule("org.three");
     window.held.borrow_mut().floating.applications.push(later);
@@ -397,10 +409,10 @@ fn a_retry_carries_the_rules_the_session_holds_by_then() {
     window.asked.clear();
     window.edit(RETRY, 0, Edit::Press);
 
-    let [PreferencesChange::SetRules(fields)] = window.asked.as_slice() else {
-        panic!("{:?}", window.asked);
-    };
-    assert_eq!(fields.float_rules, "org.one, org.two, org.three");
+    assert_eq!(window.asked, [PreferencesChange::SaveNow]);
+    let held = window.held.borrow();
+    assert!(!held.floating.float_small_windows);
+    assert_eq!(held.floating.applications.len(), 3);
     assert!(!window.offers_the_retry());
 }
 
@@ -510,7 +522,7 @@ fn give_side(window: &mut Window, side: ControlId, value: u32) {
 #[test]
 fn every_padding_side_that_is_not_saved_is_in_the_retry() {
     let mut window = on_the_sides();
-    window.answer = not_saved();
+    window.fail_write();
     give_side(&mut window, ControlId::PaddingTop, 10);
     give_side(&mut window, ControlId::PaddingLeft, 5);
     give_side(&mut window, ControlId::PaddingRight, 3);
@@ -542,7 +554,7 @@ fn the_retry_saves_the_distances_in_the_order_they_were_given(
     #[case] wanted: (u32, u32, u32, u32),
 ) {
     let mut window = on_the_sides();
-    window.answer = not_saved();
+    window.fail_write();
     if !side_last {
         give_side(&mut window, ControlId::PaddingLeft, 10);
     }
@@ -564,7 +576,7 @@ fn the_retry_saves_the_margins_and_the_size_given_after_them() {
     let mut window = on_the_sides();
     window.held.borrow_mut().general.window_margins = false;
     window.input(WindowInput::ModelChanged);
-    window.answer = not_saved();
+    window.fail_write();
     let switch = format!("row:{}/control", ControlId::OuterMargins.id());
     window.edit(&switch, 0, Edit::Toggle(true));
     give_side(&mut window, ControlId::TilingGap, 21);
@@ -582,7 +594,7 @@ fn the_retry_saves_the_margins_and_the_size_given_after_them() {
 #[test]
 fn a_retried_side_does_not_undo_a_side_the_session_changed_meanwhile() {
     let mut window = on_the_sides();
-    window.answer = not_saved();
+    window.fail_write();
     give_side(&mut window, ControlId::PaddingTop, 10);
     window.answer = Ok(());
     window.held.borrow_mut().general.screen_padding.left = 7;
@@ -599,10 +611,13 @@ fn a_retried_side_does_not_undo_a_side_the_session_changed_meanwhile() {
     assert!(!window.offers_the_retry());
 }
 
-#[test]
-fn a_side_the_session_changed_meanwhile_is_not_asked_again() {
+#[rstest]
+#[case::draft(false)]
+#[case::held(true)]
+fn a_side_the_session_changed_meanwhile_is_not_asked_again(#[case] held: bool) {
     let mut window = on_the_sides();
     window.answer = not_saved();
+    window.keep_on_failure = held;
     give_side(&mut window, ControlId::PaddingTop, 10);
     window.answer = Ok(());
     window.held.borrow_mut().general.screen_padding.top = 4;
@@ -627,8 +642,9 @@ fn a_value_taken_back_with_escape_is_not_asked_again() {
 #[test]
 fn a_refused_text_leaves_the_other_side_in_the_retry() {
     let mut window = on_the_sides();
-    window.answer = not_saved();
+    window.fail_write();
     give_side(&mut window, ControlId::PaddingLeft, 5);
+    window.keep_on_failure = false; // The next edit is a page draft.
     give_side(&mut window, ControlId::PaddingTop, 10);
     let asked = window.asked.len();
     let top = format!("row:{}/control", ControlId::PaddingTop.id());
@@ -694,8 +710,9 @@ fn no_value_of_a_page_is_asked_again_after_escape(
 #[test]
 fn a_side_taken_back_with_escape_leaves_the_other_side_in_the_retry() {
     let mut window = on_the_sides();
-    window.answer = not_saved();
+    window.fail_write();
     give_side(&mut window, ControlId::PaddingTop, 10);
+    window.keep_on_failure = false; // The next edit is a page draft.
     give_side(&mut window, ControlId::PaddingLeft, 5);
     window.input(WindowInput::Escape);
     window.answer = Ok(());

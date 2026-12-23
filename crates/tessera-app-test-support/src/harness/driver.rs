@@ -42,7 +42,14 @@ impl Driver {
 }
 
 impl SessionDriver for Driver {
+    fn reports_mouse_resize(&self) -> bool {
+        true
+    }
+
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
+        if *self.0.faults.no_inventory.lock().unwrap() {
+            return Err(BackendError::NoInventory);
+        }
         if *self.0.faults.fail_snapshot.lock().unwrap() {
             return Err(BackendError::protocol(
                 tessera_backend::BackendOperation::WindowEnumerate,
@@ -302,16 +309,7 @@ impl GeometryRequest for Driver {
                     .unwrap()
                     .push((now + delay, window, effective));
             } else {
-                let mut inventory = self.0.inventory.lock().unwrap();
-                if let Some(info) = inventory
-                    .get_or_insert_with(snapshot)
-                    .windows
-                    .iter_mut()
-                    .find(|info| info.window == window)
-                {
-                    info.frame = effective;
-                    info.client = effective;
-                }
+                Shared::apply_frame(&mut self.0.inventory.lock().unwrap(), window, effective);
             }
         }
         let observed = GeometryOutcome::new(window, target, effective, status);

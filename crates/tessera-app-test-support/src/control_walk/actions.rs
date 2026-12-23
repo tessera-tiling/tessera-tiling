@@ -14,7 +14,7 @@ pub fn cli(id: &str) -> String {
 }
 
 pub fn menu(app: &App) -> Vec<TrayAction> {
-    let (_, tree) = tray_tree(&tray_model(app), &[]);
+    let (_, tree) = tray_tree(&tray_model(app));
     tree.nodes()
         .filter(|n| n.enabled)
         .filter_map(|n| n.action.clone())
@@ -42,9 +42,11 @@ pub fn key(action: &TrayAction) -> Option<&'static str> {
         | TrayAction::OpenWelcome
         | TrayAction::OpenPage(_)
         | TrayAction::OpenPermissions
+        | TrayAction::NewVersionNotes(_)
         | TrayAction::CopyReport
         | TrayAction::ResetLayouts
         | TrayAction::UseProfile(_)
+        | TrayAction::SessionCard(_)
         | TrayAction::RestoreSession(_)
         | TrayAction::Quit => return None,
     })

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the settings window says after a save that failed is true for each change it can send: a
-//! setting is in force and reaches the file later, an edit of a list of rules went back.
+//! setting is in force and reaches the file later, an edit of a list of rules went back, and an
+//! agent has no right that the file does not give it.
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -12,7 +13,9 @@ use tessera_app::wiring::{Input, preferences_model, preferences_on_change};
 use tessera_app_test_support::assert_eq;
 use tessera_core::layout::LayoutId;
 use tessera_core::overflow::OverflowPolicy;
-use tessera_i18n::ids::{UI_FEEDBACK_NOT_SAVED_TOAST, UI_FEEDBACK_RULE_NOT_SAVED_TOAST};
+use tessera_i18n::ids::{
+    UI_FEEDBACK_NOT_SAVED, UI_FEEDBACK_NOT_SAVED_TOAST, UI_FEEDBACK_RULE_NOT_SAVED_TOAST,
+};
 use tessera_settings::shortcuts::CommandBinding;
 use tessera_settings::{
     McpMode, NotificationStyle, RemovedFloatingRule, SmartGapsMode, ThemePreference, UiStyle,
@@ -130,8 +133,7 @@ fn settings() -> Vec<C> {
         C::SetAccentFollow(true),
         C::SetAccentColor("#336699".into()),
         C::SetMcpEnabled(true),
-        C::SetMcpMode(McpMode::Control),
-        C::SetMcpAllowedTools(Vec::new()),
+        C::SetNotifyNewVersion(true),
         C::SetTilingEnabled(false),
     ]
 }
@@ -186,10 +188,18 @@ fn list_edits(fx: &Fixture) -> Vec<C> {
     ]
 }
 
+fn permissions(mode: McpMode) -> C {
+    C::SetMcpPermissions {
+        mode,
+        tools: vec!["removed_tool".into()],
+    }
+}
+
 /// The changes that write no setting: commands, windows, folders and the licence. Three more
 /// have their own answer: the system keeps the start at login, a contributed page its own state, and
 /// the first question tells a failed save in its own notice.
-const NO_SETTING: [&str; 32] = [
+const NO_SETTING: [&str; 33] = [
+    "CheckNewVersion",
     "WelcomeShown",
     "SetWelcomeStartAtLogin",
     "PressWelcome",
@@ -242,6 +252,7 @@ fn each_change_of_the_window_is_in_one_list() {
     let every: BTreeSet<_> = refused.split('`').skip(3).step_by(2).collect();
     let fx = fixture(CONFIG);
     let sampled = settings().into_iter().chain(list_edits(&fx));
+    let sampled = sampled.chain([permissions(McpMode::Control)]);
     let sampled: Vec<_> = sampled.map(|change| name(&change)).collect();
     let listed = sampled.iter().map(String::as_str);
     let listed: BTreeSet<_> = listed.chain(NO_SETTING).chain(SUGGESTIONS).collect();
@@ -296,6 +307,30 @@ fn each_edit_of_a_list_whose_save_failed_goes_back_and_says_so() {
         let error = apply_change(&mut fx.session, change.clone()).unwrap_err();
         assert!(error.is_config_save(), "{change:?}: {error}");
         assert_eq!(fx.session.config(), &before, "{change:?}");
+    }
+}
+
+/// The file gets a right that was taken away later, and never one that was refused.
+#[test]
+fn a_permission_whose_save_failed_only_takes_rights_away() {
+    use McpMode::{Control, ReadOnly};
+    for (before, asked) in [(ReadOnly, Control), (Control, ReadOnly)] {
+        let text = match before {
+            Control => format!("{CONFIG}mcp-mode: control\n"),
+            ReadOnly => format!("{CONFIG}mcp-mode: read-only\n"),
+        };
+        let mut fx = fixture(&text);
+        let change = permissions(asked);
+        assert_eq!(change.not_saved_toast_id(), UI_FEEDBACK_NOT_SAVED);
+        block_saves(&fx.config);
+        let error = apply_change(&mut fx.session, change).unwrap_err();
+        assert!(error.is_config_save(), "{error}");
+        assert_eq!(fx.session.config().mcp_mode(), ReadOnly);
+        std::fs::remove_dir(&fx.config).unwrap();
+        std::fs::write(&fx.config, &text).unwrap();
+        fx.session.handle(Input::Shutdown).result.unwrap();
+        let file = tessera_config::load_config(&fx.config).unwrap().0;
+        assert_eq!(file.mcp_mode(), ReadOnly, "{before:?}");
     }
 }
 

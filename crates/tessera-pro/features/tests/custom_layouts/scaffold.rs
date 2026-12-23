@@ -28,7 +28,8 @@ fn a_scaffolded_layout_passes_its_own_check() {
     let dir = tempfile::tempdir().expect("temporary folder");
     let script = write_new_layout(dir.path(), "my-grid").expect("scaffold");
 
-    let report = check_layout_file(&script, &Engine);
+    let evaluator: std::sync::Arc<dyn LayoutEvaluator> = std::sync::Arc::new(Engine);
+    let report = check_layout_file(&script, &evaluator);
 
     assert!(
         report.ok,

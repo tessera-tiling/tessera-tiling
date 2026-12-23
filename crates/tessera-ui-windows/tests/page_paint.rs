@@ -50,7 +50,9 @@ fn monitor_cards_tree() -> Tree {
 
 fn areas_tree_with(left_size: (u32, u32), adjust: impl FnOnce(&mut PreferencesModel)) -> Tree {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.monitor_move_targets = vec![(1, "Left".to_owned()), (2, "Right".to_owned())];
     model.monitor_sizes.insert(1, left_size);
     model.monitor_sizes.insert(2, (3840, 1080));
@@ -67,7 +69,9 @@ fn areas_tree_with(left_size: (u32, u32), adjust: impl FnOnce(&mut PreferencesMo
 
 fn layouts_tree() -> Tree {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let mut ui = UiModel::for_locale("en");
     ui.preferences = model;
     let draft = PreferencesDraft::from_model(ui);
@@ -176,7 +180,9 @@ fn behavior_groups_are_groups_not_folds() {
 #[test]
 fn the_page_tree_carries_its_description_once() {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let id = tessera_ui::preferences::sections::page_description_id(SectionId::Layouts, &model);
     let shown = layouts_tree()
         .nodes()
@@ -352,4 +358,37 @@ fn a_flow_in_a_column_has_the_room_of_the_column() {
         paint::page_room(4000, false, &drawn),
         Win32Translation.metric(Measure::PageColumnMaxWidth)
     );
+}
+
+#[test]
+fn shared_headings_follow_the_core_only_while_beside_each_other() {
+    use tessera_ui::toolkit::layout::shared_peers;
+    let tree = layouts_tree();
+    let split = tree
+        .get(&layouts::split_id(&layouts_page(&content())))
+        .expect("split");
+    for compact in [false, true] {
+        let peers = shared_peers(&tree, compact);
+        let first = &split.children[0].children[0];
+        assert_eq!(peers.contains_key(&first.id), !compact);
+        assert_eq!(paint::shared_heading_row(split, compact), !compact);
+    }
+    let mut independent = split.clone();
+    independent.children[1].children[0].layout.shared_extent = None;
+    assert!(!paint::shared_heading_row(&independent, false));
+}
+
+#[test]
+fn prominent_and_plain_chips_take_the_same_core_radius() {
+    let mut drawn = DrawnValues::for_design(Design::Windows);
+    let chip = TreeNode::new(content().child("example"), NodeKind::Chip);
+    for node in [chip.clone(), chip.with_prominent()] {
+        drawn.chip.radius = 99;
+        assert_eq!(paint::chip_radius(&node, false, &drawn, 31), Some(15.5));
+        drawn.chip.radius = 6;
+        assert_eq!(paint::chip_radius(&node, false, &drawn, 31), Some(6.0));
+        assert_eq!(paint::chip_radius(&node, true, &drawn, 31), None);
+    }
+    let button = TreeNode::new(content().child("action"), NodeKind::Button);
+    assert_eq!(paint::chip_radius(&button, false, &drawn, 31), None);
 }

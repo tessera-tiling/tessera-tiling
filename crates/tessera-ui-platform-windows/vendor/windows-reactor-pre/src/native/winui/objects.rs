@@ -125,6 +125,10 @@ impl WinUiAdapter {
             }
         };
         self.handles.insert(object, handle);
+        #[cfg(feature = "test")]
+        if kind == ObjectType::Canvas {
+            inspection::remember(self.ui_element(object)?);
+        }
         if kind == ObjectType::ContentDialog {
             let Some(Handle::Generated(GeneratedHandle::ContentDialog(value))) =
                 self.handles.get(&object)

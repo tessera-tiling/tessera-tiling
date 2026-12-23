@@ -17,7 +17,7 @@ mod announcements;
 mod chord;
 mod cycle_rows;
 mod disabled_reason;
-mod guide;
+pub mod guide;
 mod hud;
 mod invariants;
 mod keyboard;
@@ -57,8 +57,8 @@ pub use rows::{
 };
 pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
-    dump_swept_page, node_dump, order_violations, patched_violations, sweep, transitions,
-    welcome_sweep, welcome_window_tree,
+    dump_swept_page, node_dump, order_violations, patched_violations, sweep, swept_session,
+    transitions, welcome_sweep, welcome_window_tree,
 };
 pub use undo::assert_undo_conforms;
 pub use window::{
@@ -355,6 +355,7 @@ impl TrayHost for NoopRuntime {
 /// A panel peer for testing the poll-loop controller without a desktop.
 #[derive(Clone, Default)]
 pub struct GuidePeer {
+    pub panels: Rc<std::cell::RefCell<Vec<tessera_ui::panel::Panel>>>,
     pub scenes: std::rc::Rc<std::cell::RefCell<Vec<tessera_ui::panel::Scene>>>,
     pub closed: std::rc::Rc<std::cell::Cell<usize>>,
     pub events:
@@ -362,6 +363,7 @@ pub struct GuidePeer {
 }
 impl tessera_ui::panel::PanelSurface for GuidePeer {
     fn show(&mut self, panel: &tessera_ui::panel::Panel) {
+        self.panels.borrow_mut().push(panel.clone());
         self.scenes.borrow_mut().push(panel.scene(&[]));
     }
     fn close(&mut self) {
@@ -380,7 +382,7 @@ impl tessera_ui::panel::PanelSurface for GuidePeer {
 pub fn assert_notice_press(
     surface: &dyn tessera_ui::HudSurface,
     frames: impl Fn(),
-    press: impl Fn(),
+    press: impl Fn(&str),
     shown: impl Fn() -> bool,
 ) {
     use tessera_ui::{
@@ -405,11 +407,49 @@ pub fn assert_notice_press(
     assert!(target.enabled());
     frames();
     assert!(shown(), "the card is on the screen");
-    press();
+    press("Open");
     frames();
     assert_eq!(rx.try_recv(), Ok(TrayAction::OpenPreferences));
     assert!(!shown(), "the pressed card stays away");
     assert!(!target.activate());
+
+    // Exercise the same native press and focus checks on session progress.
+    use tessera_ui::working_set::{Card, CardEvent};
+    let progress = Card {
+        title: "Work — 1 of 2 in place".into(),
+        placed: 1,
+        total: 2,
+        lines: vec!["Opening Editor".into()],
+        action: Some("Cancel".into()),
+        close: None,
+        speak: true,
+    };
+    surface.show(&progress.tree());
+    frames();
+    assert!(shown());
+    press("Cancel");
+    frames();
+    assert_eq!(
+        rx.try_recv(),
+        Ok(TrayAction::SessionCard(CardEvent::Cancel))
+    );
+    assert!(!shown());
+    let partial = Card {
+        lines: vec!["Editor unavailable".into()],
+        action: Some("Try again".into()),
+        close: Some("Close".into()),
+        ..progress
+    };
+    for (label, event) in [("Try again", CardEvent::Retry), ("Close", CardEvent::Close)] {
+        surface.show(&partial.tree());
+        frames();
+        assert!(shown());
+        press(label);
+        frames();
+        assert_eq!(rx.try_recv(), Ok(TrayAction::SessionCard(event)));
+        assert!(rx.try_recv().is_err());
+        assert!(!shown());
+    }
     surface.show(&Hud::tree(&action));
     let stale = input.current();
     surface.show(&Hud::tree(&plain));
@@ -474,3 +514,10 @@ mod guide_tests {
         assert_eq!(peer.closed.get(), 3);
     }
 }
+
+#[cfg(any(target_os = "linux", windows))]
+mod notice_events;
+#[cfg(any(target_os = "linux", windows))]
+pub use notice_events::NoticeEvents;
+mod reader;
+pub use reader::{ReaderControl, ReaderState, assert_reader_conforms, assert_shortcut_states};

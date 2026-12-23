@@ -34,7 +34,7 @@ const NAMESPACE: &str = "tessera-hud";
 #[to_layer_message(multi)]
 #[derive(Clone, Debug)]
 enum Message {
-    Press(window::Id, tessera_ui::hud::HudPress),
+    Press(window::Id, tessera_ui::hud::HudPress, usize),
     Sized(window::Id, iced::Size),
     Held(iced::keyboard::Modifiers),
     GuideKey(crate::shell::guide::GuideKey),
@@ -125,9 +125,9 @@ fn overlay_settings() -> NewLayerShellSettings {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
-    if let Message::Press(window, press) = message {
+    if let Message::Press(window, press, index) = message {
         if let Some(id) = state.windows.get(&window).copied()
-            && press.activate()
+            && press.activate_button(index)
         {
             return apply(state, HudCommand::Destroy(id)).unwrap_or_else(Task::none);
         }
@@ -220,14 +220,40 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
                 }
             }
             Queued::Quit => tasks.push(iced::exit()),
-            Queued::Cmd(command) => tasks.extend(apply(state, command)),
+            Queued::Cmd(command) => {
+                let show = if let HudCommand::Show(id, _) = &command {
+                    Some((*id, state.slots.contains_key(id)))
+                } else {
+                    None
+                };
+                tasks.extend(apply(state, command));
+                if let Some((id, existing)) = show
+                    && let Some(slot) = state.slots.get(&id)
+                {
+                    let tree = slot.view.accessibility();
+                    if existing {
+                        crate::a11y::adapter::update_card(slot.window, tree);
+                    } else {
+                        crate::a11y::adapter::attach_surface(slot.window, tree, Arc::clone(shared));
+                    }
+                }
+            }
             // The layer-shell daemon hosts the HUD only: a window needs the preferences process
             // of the two-process design (add-iced-preferences-window, task 1.4). Never silent.
             Queued::Pane(command) => eprintln!("{}", refused_pane(&command)),
-            // Only the panel has an adapter here.
-            Queued::Action(_, request) => {
+            Queued::Action(window, request) if state.windows.contains_key(&window) => {
+                let id = state.windows[&window];
+                if let Some(slot) = state.slots.get(&id)
+                    && slot.view.activate_requested_button(request)
+                {
+                    tasks.extend(apply(state, HudCommand::Destroy(id)));
+                }
+            }
+            Queued::Action(window, request) => {
                 if state.guide.as_ref().is_some_and(|g| {
-                    crate::a11y::guide_press(&g.canvas, request.target_node, request.action)
+                    g.id == window
+                        && request.target_tree == accesskit::TreeId::ROOT
+                        && crate::a11y::guide_press(&g.canvas, request.target_node, request.action)
                 }) {
                     tasks.push(Task::done(Message::ChangeKeys));
                 }
@@ -256,27 +282,16 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
                 slot.shown = now;
                 return slot.size.map(|_| input_region(slot));
             }
-            let (window, task) = Message::layershell_open(overlay_settings());
-            state.windows.insert(window, id);
-            state.slots.insert(
-                id,
-                Slot {
-                    size: None,
-                    view: *view,
-                    window,
-                    shown: now,
-                    deadline: None,
-                },
-            );
-            Some(task)
+            Some(Task::done(open_card(state, id, *view, now)))
         }
         HudCommand::Destroy(id) => {
             let slot = state.slots.remove(&id)?;
+            crate::a11y::adapter::detach(slot.window);
             state.windows.remove(&slot.window);
             Some(Task::done(Message::RemoveWindow(slot.window)))
         }
         HudCommand::SetTimeout(id, timeout) => {
-            state.slots.get_mut(&id)?.deadline = Some(Instant::now() + timeout);
+            state.slots.get_mut(&id)?.deadline = Instant::now().checked_add(timeout);
             None
         }
         // The layer surface places itself on its output; the core gives `Surface` no origin.
@@ -284,12 +299,34 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
     }
 }
 
-fn input_region(slot: &Slot) -> Task<Message> {
-    let rect = slot
-        .size
+fn open_card(state: &mut State, id: u64, view: HudView, shown: Instant) -> Message {
+    let window = window::Id::unique();
+    state.windows.insert(window, id);
+    state.slots.insert(
+        id,
+        Slot {
+            size: None,
+            view,
+            window,
+            shown,
+            deadline: None,
+        },
+    );
+    Message::NewLayerShell {
+        settings: overlay_settings(),
+        id: window,
+    }
+}
+
+fn pointer_rect(slot: &Slot) -> Option<Rect> {
+    slot.size
         .filter(|_| slot.view.press.enabled())
         .and_then(|size| Rect::new(0, 0, size.width as u32, size.height as u32))
-        .and_then(|area| hud_draw::card_geometry(&slot.view, area));
+        .and_then(|area| hud_draw::card_geometry(&slot.view, area))
+}
+
+fn input_region(slot: &Slot) -> Task<Message> {
+    let rect = pointer_rect(slot);
     Task::done(Message::SetInputRegion {
         id: slot.window,
         callback: iced_layershell::actions::ActionCallback::new(move |region| {
@@ -329,16 +366,11 @@ fn card_in(
     let Some(rect) = fitted else {
         return text("").into();
     };
-    let placed = container(hud_draw::card_element(card, age))
-        .width(rect.width() as f32)
-        .height(rect.height() as f32);
-    let placed: Element<'static, Message> = if card.press.enabled() {
-        iced::widget::mouse_area(placed)
-            .on_press(Message::Press(window, card.press.clone()))
-            .into()
-    } else {
-        placed.into()
-    };
+    let placed = container(hud_draw::card_element(card, age, |index| {
+        Message::Press(window, card.press.clone(), index)
+    }))
+    .width(rect.width() as f32)
+    .height(rect.height() as f32);
     container(placed)
         .padding(Padding {
             top: rect.y().max(0) as f32,
@@ -365,58 +397,4 @@ fn refused_pane(command: &crate::shell::PaneCommand) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The card never takes the keyboard or a click: the focused window keeps both.
-    #[test]
-    fn overlay_is_click_through_and_never_takes_the_keyboard() {
-        let settings = overlay_settings();
-        assert!(
-            settings.events_transparent,
-            "a click reaches the window below"
-        );
-        assert!(
-            matches!(settings.keyboard_interactivity, KeyboardInteractivity::None),
-            "the focused window keeps the keyboard"
-        );
-        assert!(
-            matches!(settings.layer, Layer::Overlay),
-            "the card floats above the windows it announces"
-        );
-    }
-
-    /// A card shows once per slot: a second show reuses the surface, and a destroy drops it.
-    #[test]
-    fn show_opens_one_surface_per_card_and_destroy_closes_it() {
-        let view = HudView {
-            press: Default::default(),
-            title: "Layout one".to_string(),
-            detail: None,
-            thumbnail: None,
-            card: tessera_ui::hud::HUD_CARD,
-        };
-        let mut state = State::default();
-        assert!(apply(&mut state, HudCommand::Show(7, Box::new(view.clone()))).is_some());
-        assert!(
-            apply(&mut state, HudCommand::Show(7, Box::new(view))).is_none(),
-            "the second show draws on the surface already open"
-        );
-        assert_eq!(state.slots.len(), 1);
-        assert!(apply(&mut state, HudCommand::Destroy(7)).is_some());
-        assert!(state.slots.is_empty() && state.windows.is_empty());
-    }
-
-    /// A window command is reported, never dropped without a word.
-    #[test]
-    fn a_window_command_is_reported_as_refused() {
-        let message = refused_pane(&crate::shell::PaneCommand::Show {
-            key: 1,
-            parent: None,
-            size: (1, 1),
-            dark: false,
-            items: Vec::new(),
-        });
-        assert!(message.contains("cannot show a window"), "{message}");
-    }
-}
+mod tests;

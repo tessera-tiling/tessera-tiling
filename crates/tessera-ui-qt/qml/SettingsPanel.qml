@@ -460,6 +460,33 @@ QQC2.ScrollView {
 
     // The question before an integration change: a button of the group only opens it, the
     // change starts from its confirm button.
+    QQC2.Dialog {
+        id: pageSheet
+        parent: QQC2.Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        visible: !!root.model.sheet
+        title: Ui.text(root.model.sheet)
+        width: Math.min(parent.width, Kirigami.Units.gridUnit * 32)
+        height: Math.min(parent.height, implicitHeight)
+        closePolicy: QQC2.Popup.CloseOnEscape
+        onRejected: settings.escape()
+        contentItem: QQC2.ScrollView {
+            contentWidth: availableWidth
+            ColumnLayout {
+                width: pageSheet.availableWidth
+                Repeater {
+                    model: root.model.sheet?.children.length ?? 0
+                    TreeNodeView {
+                        required property int index
+                        node: root.model.sheet?.children[index] ?? null
+                        controller: settings
+                    }
+                }
+            }
+        }
+    }
+
     QuestionPrompt {
         id: consent
         objectName: "integration-consent"
@@ -488,6 +515,7 @@ QQC2.ScrollView {
                 readonly property var part: editor.fields[index] ?? null
                 Layout.fillWidth: true
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     visible: parent.part?.kind === "TextField"
                     text: Ui.text(parent.part)
                 }

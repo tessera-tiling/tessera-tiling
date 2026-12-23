@@ -80,3 +80,20 @@ fn link_peer_keeps_its_spoken_name() {
     peer.update(&resolve(updated));
     assert_eq!(peer.accessible_name(), Some("Open the Shortcuts page"));
 }
+
+#[test]
+fn only_checked_segments_and_fold_headers_publish_a_toggle() {
+    use tessera_ui::toolkit::component::NodeState;
+    for checked in [false, true] {
+        let state = NodeState::Checked(checked);
+        assert_eq!(
+            super::toggle_state(NodeKind::Chip, true, &state),
+            Some(checked)
+        );
+        assert_eq!(
+            super::toggle_state(NodeKind::Fold, false, &state),
+            Some(checked)
+        );
+        assert_eq!(super::toggle_state(NodeKind::Chip, false, &state), None);
+    }
+}

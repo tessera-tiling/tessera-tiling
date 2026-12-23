@@ -80,7 +80,9 @@ fn open_preferences(
     let mut model =
         PreferencesModel::from_config(Settings::default(), &Localizer::with_locale(locale));
     model.general.ui_styles = offered_looks();
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.per_workspace_layouts = true;
     model.workspace_layout_rows = vec![
         WorkspaceLayoutRow {

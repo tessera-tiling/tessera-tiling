@@ -43,7 +43,8 @@ impl App {
     }
 
     fn request_shortcut_registration(&mut self) -> Result<Option<Vec<BindingCollision>>, AppError> {
-        let bindings = self.configured_shortcuts()?;
+        let mut bindings = self.configured_shortcuts()?;
+        self.window_sessions.bindings = self.add_session_keys(&mut bindings);
         let facet = self
             .backend
             .hotkey_register()
@@ -173,65 +174,85 @@ impl App {
                 );
                 continue;
             };
-            let parsed =
-                parse_chord(binding).map_err(|_| Self::undefined_modifier_group(binding))?;
-            let mut modifiers = Modifiers::NONE;
-            for group in parsed.groups {
-                let slot = match group {
-                    ModifierGroup::Mod1 => Some(&config.mod1),
-                    ModifierGroup::Mod2 => Some(&config.mod2),
-                    ModifierGroup::Mod3 => config.mod3.as_ref(),
-                    ModifierGroup::Mod4 => config.mod4.as_ref(),
-                    ModifierGroup::Shift => {
-                        modifiers.shift = true;
-                        continue;
-                    }
-                    ModifierGroup::Control => {
-                        modifiers.control = true;
-                        continue;
-                    }
-                    ModifierGroup::Alt => {
-                        modifiers.alt = true;
-                        continue;
-                    }
-                    ModifierGroup::Super => {
-                        modifiers.super_key = true;
-                        continue;
-                    }
-                };
-                let slot = slot.ok_or_else(|| Self::undefined_modifier_group(binding))?;
-                for modifier in slot {
-                    match modifier.parse::<ModifierGroup>() {
-                        Ok(ModifierGroup::Shift) => modifiers.shift = true,
-                        Ok(ModifierGroup::Control) => modifiers.control = true,
-                        Ok(ModifierGroup::Alt) => modifiers.alt = true,
-                        Ok(ModifierGroup::Super) => modifiers.super_key = true,
-                        _ => {
-                            return Err(AppError::with_cause(
-                                message_ids::CONFIG_SHORTCUT,
-                                AppError::with_args(
-                                    tessera_i18n::ids::ERROR_CONFIG_SHORTCUT_MODIFIER_UNSUPPORTED,
-                                    vec![(
-                                        "modifier",
-                                        crate::error::ErrorArg::Text(modifier.to_owned()),
-                                    )],
-                                ),
-                            ));
-                        }
-                    }
-                }
-            }
             bindings.push(KeyBinding {
-                chord: KeyChord {
-                    // Passed through in the config's neutral spelling; the
-                    // backend adapter translates it to its keysym.
-                    key: binding.key.clone(),
-                    modifiers,
-                },
+                chord: Self::chord_of(&config, binding)?,
                 action,
             });
         }
         Ok(bindings)
+    }
+
+    /// The chord of `binding`, its modifier groups resolved by `config`.
+    fn chord_of(
+        config: &tessera_settings::shortcuts::Bindings,
+        binding: &tessera_settings::shortcuts::KeyBinding,
+    ) -> Result<KeyChord, AppError> {
+        let parsed = parse_chord(binding).map_err(|_| Self::undefined_modifier_group(binding))?;
+        let mut modifiers = Modifiers::NONE;
+        for group in parsed.groups {
+            let slot = match group {
+                ModifierGroup::Mod1 => Some(&config.mod1),
+                ModifierGroup::Mod2 => Some(&config.mod2),
+                ModifierGroup::Mod3 => config.mod3.as_ref(),
+                ModifierGroup::Mod4 => config.mod4.as_ref(),
+                ModifierGroup::Shift => {
+                    modifiers.shift = true;
+                    continue;
+                }
+                ModifierGroup::Control => {
+                    modifiers.control = true;
+                    continue;
+                }
+                ModifierGroup::Alt => {
+                    modifiers.alt = true;
+                    continue;
+                }
+                ModifierGroup::Super => {
+                    modifiers.super_key = true;
+                    continue;
+                }
+            };
+            let slot = slot.ok_or_else(|| Self::undefined_modifier_group(binding))?;
+            for modifier in slot {
+                match modifier.parse::<ModifierGroup>() {
+                    Ok(ModifierGroup::Shift) => modifiers.shift = true,
+                    Ok(ModifierGroup::Control) => modifiers.control = true,
+                    Ok(ModifierGroup::Alt) => modifiers.alt = true,
+                    Ok(ModifierGroup::Super) => modifiers.super_key = true,
+                    _ => {
+                        return Err(AppError::with_cause(
+                            message_ids::CONFIG_SHORTCUT,
+                            AppError::with_args(
+                                tessera_i18n::ids::ERROR_CONFIG_SHORTCUT_MODIFIER_UNSUPPORTED,
+                                vec![(
+                                    "modifier",
+                                    crate::error::ErrorArg::Text(modifier.to_owned()),
+                                )],
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(KeyChord {
+            // Passed through in the config's neutral spelling; the
+            // backend adapter translates it to its keysym.
+            key: binding.key.clone(),
+            modifiers,
+        })
+    }
+
+    /// The configured shortcut that shows the current layout: the one that changes no window.
+    pub(super) fn harmless_shortcut(config: &AppConfig) -> Option<KeyChord> {
+        let config = config.bindings().ok()?;
+        config.commands.iter().find_map(|(name, binding)| {
+            let tessera_settings::shortcuts::CommandBinding::Key(binding) = binding else {
+                return None;
+            };
+            (ShortcutAction::from_key(name) == Some(ShortcutAction::DisplayCurrentLayout))
+                .then(|| Self::chord_of(&config, binding).ok())
+                .flatten()
+        })
     }
 }
 pub(super) fn shortcut_operation_error<T>(
@@ -291,7 +312,7 @@ fn shortcut_config_key(action: PreferencesShortcutAction) -> &'static str {
 
 /// The app's error for a refused shortcut change: the id and the structured
 /// catalog cause rendered lazily when shown.
-fn shortcut_change_error(error: ShortcutError) -> AppError {
+pub(super) fn shortcut_change_error(error: ShortcutError) -> AppError {
     let cause = match error {
         ShortcutError::InvalidAccelerator => {
             AppError::new(tessera_i18n::ids::ERROR_CONFIG_SHORTCUT_ACCELERATOR_INVALID)
@@ -301,7 +322,13 @@ fn shortcut_change_error(error: ShortcutError) -> AppError {
         }
         ShortcutError::DuplicateChord { command } => AppError::with_args(
             tessera_i18n::ids::ERROR_UI_SHORTCUT_IN_USE,
-            vec![("owner", crate::error::ErrorArg::CommandLabel(command))],
+            vec![(
+                "owner",
+                match command.strip_prefix("session:") {
+                    Some(name) => crate::error::ErrorArg::Text(name.to_owned()),
+                    None => crate::error::ErrorArg::CommandLabel(command),
+                },
+            )],
         ),
         ShortcutError::Config(error) => return AppError::config_error(&error),
     };
@@ -380,14 +407,28 @@ pub(super) fn change_and_register(
     session: &mut App,
     change: impl FnOnce(&mut App) -> Result<(), AppError>,
 ) -> Result<(), AppError> {
+    register_with_save(session, change, App::save_or_keep)
+}
+
+/// A file operation cannot proceed on a binding that only exists in memory.
+pub(super) fn change_persisted_binding(
+    session: &mut App,
+    change: impl FnOnce(&mut App) -> Result<(), AppError>,
+) -> Result<(), AppError> {
+    register_with_save(session, change, |app| app.store.save())
+}
+
+fn register_with_save(
+    session: &mut App,
+    change: impl FnOnce(&mut App) -> Result<(), AppError>,
+    save: fn(&mut App) -> Result<(), AppError>,
+) -> Result<(), AppError> {
     let confirmed_config = session.store.config.clone();
     // The integration is reconnecting: the change is saved now and registered with every
     // other binding once it is back.
     if session.shortcuts.disconnected {
         change(session)?;
-        return session
-            .save_or_keep()
-            .inspect_err(|_| session.store.config = confirmed_config);
+        return save(session).inspect_err(|_| session.store.config = confirmed_config);
     }
     if session.backend.hotkey_register().is_err() {
         // No facet, no registration: one sentence, nothing to save or roll back.
@@ -398,7 +439,7 @@ pub(super) fn change_and_register(
     }
     change(session)?;
     let saves_before = session.store.successful_saves();
-    if let Err(refused) = session.save_or_keep() {
+    if let Err(refused) = save(session) {
         session.store.config = confirmed_config;
         return Err(refused);
     }

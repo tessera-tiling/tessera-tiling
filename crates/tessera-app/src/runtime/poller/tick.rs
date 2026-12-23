@@ -38,6 +38,7 @@ use super::{
 /// Pattern: none; it is the poll loop's state, split out so each step of the
 /// tick is a method. [`TickState::tick`] runs the steps in a fixed order.
 pub(super) struct TickState {
+    pub(super) working_set: super::WorkingSetSurface,
     pub(super) panel: tessera_ui::panel::Controller,
     pub(super) session: Rc<RefCell<App>>,
     pub(super) app_notifier: Rc<RefCell<Notifier>>,
@@ -107,6 +108,7 @@ impl TickState {
         );
         // The feedback of every input of this tick, shown together below.
         let mut feedback = std::mem::take(&mut self.startup_feedback);
+        self.working_set.dispatch(&mut self.session.borrow_mut());
         self.drain_signals(&mut feedback)?;
         if self.session.borrow_mut().correction_due() {
             feedback.extend(apply_reload(
@@ -158,6 +160,8 @@ impl TickState {
         }
         apply_live_settings(&self.session, &self.hud, &self.app_notifier);
         show_feedback(&self.app_notifier.borrow(), &self.localizer, feedback);
+        self.working_set
+            .follow(&self.application, &self.session.borrow(), quit || relaunch);
         let requested = !quit && !relaunch && self.session.borrow().panel_requested();
         if let Some(event) = self.panel.update(
             requested,
@@ -381,7 +385,7 @@ impl TickState {
         }
         let current = tray_model(&self.session.borrow());
         if touched || current != self.last_tray_model {
-            let (icon, tree) = tray_tree(&current, self.session.borrow().extensions().tray());
+            let (icon, tree) = tray_tree(&current);
             (self.tray_mirror)(icon, tree);
             self.last_tray_model = current;
         }

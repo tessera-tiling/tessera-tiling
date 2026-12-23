@@ -7,6 +7,7 @@
 use crate::support;
 use crate::support::fixtures::{
     OpenWindow, PinnedScheme, Probe, QmlProbe, State, diagnostic_summary, logged_on_stderr,
+    wait_until_still,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -64,7 +65,7 @@ fn open_sized(width: u32, edit: impl FnOnce(&mut PreferencesModel) + 'static) ->
         .open_at(&probe.url);
     let (root, snapshot, state) = (window.root, window.held, window.state);
     bridge::announce(bridge::Announcement::Refresh);
-    support::settle();
+    wait_until_still(root);
     Panel {
         root,
         snapshot,

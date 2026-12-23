@@ -42,8 +42,8 @@ Item {
     // The undo row declares its title and count in a `copy` group, and the button beside them.
     readonly property var heading: Ui.part(Ui.part(node, "copy"), "title")
     // A switch or a field a bare group holds is a row of its own, its control the node itself.
-    readonly property var control: Ui.part(node, "control") ?? (node && (node.kind === "Switch" || node.kind === "TextField") ? node : null) ?? (heading ? ((node.children ?? []).find(child => child.kind === "Button") ?? null) : null)
-    readonly property var description: Ui.part(node, "description") ?? (heading ? Ui.part(Ui.part(node, "copy"), "snapshots") : null)
+    readonly property var control: Ui.part(node, "control") ?? Ui.part(node, "tool") ?? (node && (node.kind === "Switch" || node.kind === "TextField") ? node : null) ?? (heading ? ((node.children ?? []).find(child => child.kind === "Button") ?? null) : null)
+    readonly property var description: Ui.part(node, "description") ?? (heading ? Ui.part(Ui.part(node, "copy"), "description") : null)
     // What a reader hears after the title of the row: the core's words, also why it is off.
     readonly property string spoken: Ui.spoken(choice ?? control) || Ui.text(description)
     // The strip that picks the format of the command: one toggle each.
@@ -79,6 +79,47 @@ Item {
     readonly property var formControls: formed ? node.children.slice(node.children.indexOf(formCopy) + 1) : []
     readonly property string slot: spec.count === 1 ? "only" : (spec.position === 0 ? "first" : (spec.position === spec.count - 1 ? "last" : "middle"))
 
+    Component {
+        id: levelsPart
+        ColumnLayout {
+            QQC2.Button {
+                flat: true
+                text: Ui.text(cell.heading)
+                onClicked: cell.controller.press(cell.heading.id)
+            }
+            QQC2.Label {
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: Ui.text(cell.description)
+            }
+            Flow {
+                Layout.fillWidth: true
+                implicitHeight: childrenRect.height
+                Repeater {
+                    model: Ui.part(cell.node, "level").children
+                    QQC2.Button {
+                        required property var modelData
+                        text: Ui.text(modelData)
+                        checked: modelData.checked === true
+                        checkable: true
+                        highlighted: checked
+                        Accessible.name: Ui.text(cell.heading) + " " + text
+                        // Qt clears the mark on a press; the page decides which level is chosen.
+                        onClicked: {
+                            checked = Qt.binding(() => modelData.checked === true);
+                            cell.controller.press(modelData.id);
+                        }
+                        background: Rectangle {
+                            radius: Translation.measureControlRadius
+                            color: parent.checked ? Ui.accentColor : Ui.surfaceBackground
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // The component that draws the item.
     readonly property Component chosen: {
         switch (kind) {
@@ -95,6 +136,7 @@ Item {
         case "tree": return treePart;
         case "fold": return foldPart;
         case "row":
+            if (Ui.part(node,"level")) return levelsPart;
             if (command)
                 return commandPart;
             if (formed)
@@ -122,7 +164,7 @@ Item {
 
     objectName: kind === "row" || kind === "status" ? "settings-item-" + anchor : (kind === "spacing" ? "settings-item-spacing" : "")
     Layout.fillWidth: true
-    implicitHeight: kind === "heading" ? (chosen ? Translation.values.measureGroupTitleBand : 0) : (slotLoader.item ? slotLoader.item.implicitHeight : 0)
+    implicitHeight: kind === "heading" ? (chosen ? Math.ceil(Ui.groupTitleLine + Translation.spacingTitleBelow) : 0) : (slotLoader.item ? slotLoader.item.implicitHeight : 0)
     visible: chosen !== null
 
     // Escape on a control: sent to the page with no node. The page drops its latest draft; an
@@ -243,6 +285,7 @@ Item {
         id: notePart
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "settings-note-" + cell.anchor
             width: cell.width
             wrapMode: Text.Wrap
@@ -258,6 +301,7 @@ Item {
         id: textPart
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "settings-text-" + cell.anchor
             width: cell.width
             wrapMode: Text.Wrap
@@ -320,6 +364,7 @@ Item {
             spacing: Translation.values.spacingTight
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "") + "-title"
                 Layout.fillWidth: true
                 text: Ui.text(cell.node)
@@ -358,19 +403,28 @@ Item {
     Component {
         id: foldPart
 
-        FormDelegateCollapsible {
+        // The node is the header and the rows under it: the header takes the top of its room.
+        Item {
             readonly property string nodeId: cell.node?.id ?? ""
-            objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "")
-            label: Ui.text(cell.node)
-            summary: Ui.text(Ui.part(cell.node, "badge"))
-            collapsed: cell.node ? cell.node.checked !== true : true
-            selfToggle: false
-            onClicked: cell.controller.press(cell.node.id)
+            implicitWidth: header.implicitWidth
+            implicitHeight: header.implicitHeight
 
-            ColumnLayout {
-                Repeater {
-                    model: cell.tools.length
-                    delegate: toolDelegate
+            FormDelegateCollapsible {
+                id: header
+                objectName: "settings-box-" + (cell.node ? (cell.node.key ?? "") : "")
+                width: parent.width
+                height: collapsed ? parent.height : implicitHeight
+                label: Ui.text(cell.node)
+                summary: Ui.text(Ui.part(cell.node, "badge"))
+                collapsed: cell.node ? cell.node.checked !== true : true
+                selfToggle: false
+                onClicked: cell.controller.press(cell.node.id)
+
+                ColumnLayout {
+                    Repeater {
+                        model: cell.tools.length
+                        delegate: toolDelegate
+                    }
                 }
             }
         }
@@ -427,6 +481,7 @@ Item {
                 spacing: Translation.values.spacingTight
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: Ui.part(cell.keys, "label")?.id ?? ""
                     text: Ui.text(cell.keys ? cell.keys.children.find(child => child.kind === "Info") : null)
                     Accessible.name: text
@@ -442,6 +497,7 @@ Item {
                         spacing: cap.gap
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             readonly property string nodeId: Ui.parts(cell.keys, "join")[index - 1]?.id ?? ""
                             visible: index > 0
                             text: "+"
@@ -450,6 +506,7 @@ Item {
 
                         // The key cap the shortcut recorder draws (`kbd`).
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             readonly property string nodeId: Ui.parts(cell.keys, "key")[index]?.id ?? ""
                             objectName: "mouse-drag-keycap-" + index
                             text: modelData
@@ -551,6 +608,7 @@ Item {
                         model: cell.formLines.length
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             required property int index
                             readonly property var entry: cell.formLines[index] ?? null
                             readonly property bool help: entry !== null && entry.kind === "Note"
@@ -705,7 +763,7 @@ Item {
         SwitchRow {
             id: row
             objectName: "settings-row-" + cell.anchor
-            label: Ui.text(cell.node)
+            label: Ui.text(cell.heading) || Ui.text(cell.node)
             description: Ui.text(cell.description)
             enabled: cell.control.enabled
             compact: cell.control.compact === true
@@ -874,6 +932,7 @@ Item {
 
                 // The strip's label sits over its segments, so the two read as one control.
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
                     objectName: row.objectName + "-format-label"
                     visible: cell.formats.length > 0
                     Layout.fillWidth: true
@@ -926,6 +985,7 @@ Item {
                     spacing: Translation.values.spacingTight
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: row.objectName + "-command"
                         Layout.fillWidth: true
                         text: cell.command ? (cell.command.value ?? "") : (cell.control ? (cell.control.value ?? "") : "")
@@ -1064,6 +1124,7 @@ Item {
                     }
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: footerItem.noteNode?.id ?? ""
                         // In the compact window the note takes its own line, as the prototype's does.
                         width: Ui.compact ? footerItem.width : Math.min(implicitWidth, Math.max(0, footerItem.width))

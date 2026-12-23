@@ -38,7 +38,7 @@ impl App {
     }
 
     /// Restores the entry the file holds for each connected monitor `include` names.
-    fn restore_monitor_entries(&mut self, include: impl Fn(OutputId) -> bool) {
+    pub(super) fn restore_monitor_entries(&mut self, include: impl Fn(OutputId) -> bool) {
         let stored = self.store.profile_base().output_layout_entries();
         let found: Vec<_> = self
             .translator
@@ -97,22 +97,47 @@ impl App {
         Ok(())
     }
 
+    /// Startup skipped global memory when the previous set used workspace layouts.
+    pub(super) fn seed_missing_global_layout(&mut self) {
+        let initial = initial_layout(&self.store.profile_base());
+        if let Some(layout) = initial {
+            self.state.store_layout(
+                None,
+                None,
+                SlotLayout::new(layout, None, Default::default()),
+            );
+        }
+    }
+
+    /// Options and splits need the global policy in force.
+    pub(super) fn restore_seeded_global_layout(&mut self) {
+        self.restore_global_layout();
+        if let Some(layout) = self.store.profile_cycle_layout() {
+            let entry = self.state.slot_mut(None);
+            *entry = entry.clone().with_profile_layout(layout);
+        }
+    }
+
     /// Restores what one layout for every area keeps outside the entries of the outputs: the
     /// main pane of the shared layout and the splits. A main pane stored for another layout than
     /// the selected one stays in the file.
     fn restore_global_layout(&mut self) {
         let shared = self.state.effective(None);
         if let Some(stored) = self.store.config.every_output_entry()
-            && stored.layout == shared.layout()
+            && stored.layout == shared.user().layout()
         {
+            let mut entry = SlotLayout::new(
+                stored.layout,
+                stored.custom.clone(),
+                seeded_options(shared.user().options, &stored),
+            );
+            if shared.shows_profile_layout() {
+                entry = entry.with_profile_layout(shared.layout());
+            }
             let restored = Command::RestoreSlot {
                 workspace: self.state.layout_slot(None).workspace,
                 output: None,
-                entry: SlotLayout::new(
-                    stored.layout,
-                    stored.custom.clone(),
-                    seeded_options(shared.options, &stored),
-                ),
+                entry,
             };
             if let Err(error) = self.apply(restored) {
                 tracing::warn!(%error, "remembered main pane not restored");
@@ -503,7 +528,8 @@ impl App {
                 }
                 continue;
             }
-            let base_options = self.state.effective(None).options;
+            let shared = self.state.effective(None);
+            let base_options = shared.user().options;
             let options = seeded_options(base_options, &entry);
             let stays = |output| !apply_active && target_ws == self.state.live_workspace(output);
             let entries: Vec<_> = self
@@ -533,22 +559,19 @@ impl App {
             if shared_stays {
                 continue;
             }
+            // Docking can save a workspace ratio before the profile switch.
+            // Restore that entry beneath the shared profile, as for global memory.
+            let mut restored = SlotLayout::new(entry.layout, entry.custom, options);
+            if target_ws == self.state.live_workspace(None) && shared.shows_profile_layout() {
+                restored = restored.with_profile_layout(shared.layout());
+            }
             self.apply(Command::RestoreSlot {
                 workspace: Some(target_ws),
                 output: None,
-                entry: SlotLayout::new(entry.layout, entry.custom, options),
+                entry: restored,
             })?;
         }
         Ok(())
-    }
-
-    /// The connected output with the storage key `name`. The store has put the entries of its
-    /// other names under this key.
-    pub(super) fn output_of_key(&self, name: &str) -> Option<OutputId> {
-        self.translator
-            .output_keys()
-            .iter()
-            .find_map(|(output, key)| (key.key == name).then_some(*output))
     }
 }
 

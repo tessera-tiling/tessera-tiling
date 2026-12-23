@@ -251,6 +251,8 @@ pub(super) fn measured_text(root: Root, has_detail: bool) -> (u32, u32) {
         widest = widest.max(read("detail", "contentWidth"));
         stacked += read("detail", "contentHeight");
     }
+    widest = widest.max(read("actions", "implicitWidth"));
+    stacked += read("actions", "implicitHeight");
     (widest.ceil() as u32, stacked.ceil() as u32)
 }
 

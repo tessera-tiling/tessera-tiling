@@ -103,6 +103,7 @@ impl Guide {
         }
     }
 }
+
 impl PanelSurface for Guide {
     fn place_within(&mut self, area: Rect) {
         self.area = Some(area);

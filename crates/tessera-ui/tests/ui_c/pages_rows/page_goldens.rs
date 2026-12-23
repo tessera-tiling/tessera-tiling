@@ -285,7 +285,9 @@ fn radio_column_description_is_between_title_and_options() {
 fn the_options_of_a_radio_control_fill_the_value_of_their_row_and_each_help_is_as_wide_as_its_option()
  {
     let mut draft = PreferencesDraft::for_locale("en");
-    draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     draft.model.preferences.general.mcp_enabled = true;
     let page = draft
         .pages(&Localizer::with_locale("en"))
@@ -436,7 +438,9 @@ fn the_rows_realize_one_peer_per_node() {
 fn every_row_text_resolves_with_the_arguments_it_needs() {
     let localizer = Localizer::with_locale("en");
     let mut draft = PreferencesDraft::for_locale("en");
-    draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let mut realized = BTreeSet::new();
     for page in draft.pages(&localizer) {
         for nodes in [

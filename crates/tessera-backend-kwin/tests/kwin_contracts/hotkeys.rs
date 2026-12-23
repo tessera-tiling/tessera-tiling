@@ -237,3 +237,133 @@ fn unregistering_releases_the_grabs_and_a_later_press_triggers_nothing() {
         "{events:?}"
     );
 }
+
+/// KWin's shortcut component as `wake_script` sees it. The test delivers the event itself.
+struct Shortcuts;
+
+#[zbus::interface(name = "org.kde.kglobalaccel.Component")]
+impl Shortcuts {
+    #[zbus(name = "shortcutNames")]
+    fn shortcut_names(&self) -> Vec<String> {
+        vec!["tessera:Ctrl+Alt+I".to_owned()]
+    }
+
+    #[zbus(name = "invokeShortcut")]
+    fn invoke_shortcut(&self, _name: &str) {}
+}
+
+/// Tessera triggered the shortcut before the script had a session, and KWin delivers it only after
+/// Tessera has registered the same shortcut: it does nothing. The next press is the user's.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_shortcut_that_woke_the_script_does_nothing_when_it_arrives_late() {
+    let Some(daemon) = Daemon::start(QUICK) else {
+        return;
+    };
+    let script = crate::fake_script::connect_script();
+    let component = futures_lite::future::block_on(async {
+        zbus::connection::Builder::session()
+            .name("org.kde.kglobalaccel")
+            .serve_at("/component/kwin", Shortcuts)
+            .build()
+            .await
+    })
+    .expect("the shortcut component");
+    let shown = binding("i", ShortcutAction::DisplayCurrentLayout);
+    assert!(
+        daemon
+            .client
+            .wake_script(&component, &shown.chord)
+            .expect("KWin answers")
+    );
+
+    let epoch = script.open();
+    resync(&daemon.client, &script, epoch);
+    assert!(
+        !daemon
+            .client
+            .wake_script(&component, &shown.chord)
+            .expect("KWin answers"),
+        "a script with a session is left alone"
+    );
+    let adapter = KWinWaylandAdapter::with_client(Arc::clone(&daemon.client));
+    let driver = adapter.open_inspection().expect("the session");
+    let thread = answer(&script, epoch, 1, |command| match command {
+        KWinCommand::RegisterHotkeys {
+            operation_id,
+            hotkeys,
+            ..
+        } => KWinResponse::HotkeysRegistered {
+            operation_id: *operation_id,
+            registered: hotkeys.iter().map(|hotkey| hotkey.id).collect(),
+        },
+        other => panic!("unexpected {other:?}"),
+    });
+    driver
+        .hotkey_register()
+        .expect("register facet")
+        .register(&[shown])
+        .expect("the script answers");
+    let sent = thread.join().expect("the script thread ends");
+    let [KWinCommand::RegisterHotkeys { hotkeys, .. }] = sent.as_slice() else {
+        panic!("expected one RegisterHotkeys, got {sent:?}");
+    };
+
+    for (seq, expected) in [(1, 0), (2, 1)] {
+        let reply = script.push(&KWinPush::Event(KWinEvent::HotkeyTriggered {
+            seq,
+            epoch,
+            hotkey_id: hotkeys[0].id,
+        }));
+        assert_eq!(reply, KWinReply::Accepted);
+        let acted = driver
+            .events()
+            .expect("events")
+            .iter()
+            .filter(|event| matches!(event, BackendEvent::ShortcutTriggered(_)))
+            .count();
+        assert_eq!(acted, expected, "event {seq}");
+    }
+}
+
+/// The script still has the numbers of a Tessera that crashed. Such an event arrives before this
+/// Tessera has registered its shortcuts and is read after it: no shortcut acts.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn an_event_with_the_number_of_an_earlier_process_does_nothing() {
+    let Some((_daemon, script, epoch, driver)) = driver_with_script() else {
+        return;
+    };
+    // The first number of each process, before the numbers started at a place of their own.
+    let reply = script.push(&KWinPush::Event(KWinEvent::HotkeyTriggered {
+        seq: 1,
+        epoch,
+        hotkey_id: 0x1_0000,
+    }));
+    assert_eq!(reply, KWinReply::Accepted);
+    let thread = answer(&script, epoch, 1, |command| match command {
+        KWinCommand::RegisterHotkeys {
+            operation_id,
+            hotkeys,
+            ..
+        } => KWinResponse::HotkeysRegistered {
+            operation_id: *operation_id,
+            registered: hotkeys.iter().map(|hotkey| hotkey.id).collect(),
+        },
+        other => panic!("unexpected {other:?}"),
+    });
+    driver
+        .hotkey_register()
+        .expect("register facet")
+        .register(&[binding("k", ShortcutAction::ToggleFloat)])
+        .expect("the script answers");
+    thread.join().expect("the script thread ends");
+
+    let events = driver.events().expect("events");
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, BackendEvent::ShortcutTriggered(_))),
+        "{events:?}"
+    );
+}

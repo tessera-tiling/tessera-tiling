@@ -208,7 +208,7 @@ pub(crate) struct App {
     timers: RefCell<Vec<(TimerId, glib::SourceId)>>,
     /// The listener of the session the AI agents page showed last: a listener that comes or goes
     /// is news the reader hears once, not every second.
-    listener: Cell<(McpListenerState, bool, tessera_settings::McpMode)>,
+    listener: Cell<(McpListenerState, bool, tessera_settings::McpMode, u64)>,
     /// What the notices last told a screen reader, so a retry's answer is heard once.
     heard: RefCell<Option<String>>,
     /// The change running behind the integration group.
@@ -271,6 +271,7 @@ impl App {
                     general.mcp_listener,
                     general.mcp_switch_on(),
                     general.mcp_mode,
+                    general.agent_revision,
                 )),
                 heard: RefCell::default(),
                 job: RefCell::default(),

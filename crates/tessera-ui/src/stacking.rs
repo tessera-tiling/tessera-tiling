@@ -143,6 +143,17 @@ pub enum BackgroundOutcome {
 /// Pattern: Strategy; the composition root injects the implementation, the provider calls it
 /// between creating the window and mapping it.
 pub trait WindowBackground {
+    /// Gives the server the finished card in tightly packed opaque BGRA pixels before map.
+    fn set_background_image(
+        &self,
+        _window: WindowId,
+        _width: u16,
+        _height: u16,
+        _pixels: &[u8],
+    ) -> BackgroundOutcome {
+        BackgroundOutcome::Unsupported
+    }
+
     /// Asks that `window` be filled with `rgb` (red, green, blue) until the toolkit paints it.
     ///
     /// `window` is the id the session's window-control backend names, or `None` when the

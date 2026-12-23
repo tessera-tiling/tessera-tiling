@@ -165,3 +165,40 @@ pub fn selected_border(node: &TreeNode, drawn: &DrawnValues) -> Option<u32> {
     (node.look == Look::AreaCard && node.state == NodeState::Checked(true))
         .then_some(drawn.areas.selected_border_width)
 }
+
+/// Can the columns use one auto-sized header row without flattening other content?
+pub fn shared_heading_row(node: &TreeNode, compact: bool) -> bool {
+    use tessera_ui::toolkit::layout::{SharedExtent, SizeRule, child_form, container_hints};
+
+    let container = |item: &TreeNode| container_hints(item, compact, &DrawnValues::DEFAULT);
+
+    !compact
+        && container(node).axis == Axis::Horizontal
+        && node.children.len() > 1
+        && node.children.iter().all(|column| {
+            let [heading, body] = column.children.as_slice() else {
+                return false;
+            };
+            column.kind == NodeKind::Group
+                && column.text.is_none()
+                && container(column).axis == Axis::Vertical
+                && child_form(&column.layout, compact).size == SizeRule::Fill
+                && container(column).gap == container(&node.children[0]).gap
+                && shown(column, compact)
+                && shown(heading, compact)
+                && shown(body, compact)
+                && child_form(&heading.layout, compact).shared_extent == Some(SharedExtent::Height)
+        })
+}
+
+/// A segment gets its shape from the group. Other chips keep the core radius
+/// regardless of their caption or accent fill.
+pub fn chip_radius(
+    node: &TreeNode,
+    segmented: bool,
+    drawn: &DrawnValues,
+    height: u32,
+) -> Option<f64> {
+    (node.kind == NodeKind::Chip && !segmented)
+        .then(|| f64::from(drawn.chip.radius).min(f64::from(height) / 2.0))
+}

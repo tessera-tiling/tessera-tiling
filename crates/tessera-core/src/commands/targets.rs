@@ -56,6 +56,56 @@ fn judged_output(state: &Session, on: Option<OutputId>) -> Option<OutputId> {
     (state.policy.tiling_enabled && !custom).then_some(own)
 }
 
+/// Checks the built-in layout on an output a command or preference would retile.
+///
+/// # Errors
+/// Returns the placement error when the output cannot accommodate the change.
+pub fn require_room(state: &Session, output: OutputId) -> Result<(), CoreError> {
+    if state.scope_contains(output) && judged_output(state, Some(output)).is_some() {
+        state.placements_for_output(output)?;
+    }
+    Ok(())
+}
+
+/// Keep the current frames when an output lacked room both before and after an edit.
+///
+/// # Errors
+/// Returns a new refusal or any other placement error.
+pub fn retile_after_change(
+    before: &Session,
+    after: &Session,
+    output: OutputId,
+) -> Result<Effect, CoreError> {
+    match require_room(after, output) {
+        Ok(()) => Ok(Effect::Retile { output }),
+        Err(CoreError::Layout(error)) if error.is_refusal() && !floors_fit(before, output) => {
+            Ok(Effect::KeepCrowded { output })
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Outputs to retile after a size change. An already crowded output keeps its
+/// frames until a reduction makes enough room, even over several changes.
+///
+/// # Errors
+/// Names the first output to lose room and the placement error.
+pub fn size_change_outputs(
+    before: &Session,
+    after: &Session,
+) -> Result<Vec<OutputId>, (OutputId, CoreError)> {
+    let mut outputs = Vec::new();
+    for output in after.tiled_outputs() {
+        if matches!(
+            retile_after_change(before, after, output).map_err(|error| (output, error))?,
+            Effect::Retile { .. }
+        ) {
+            outputs.push(output);
+        }
+    }
+    Ok(outputs)
+}
+
 /// Runs `change`, which rearranges the windows of an output, and gives its effects. Every
 /// command that moves windows or sizes inside an output goes through here: it is refused when
 /// `on`, or the output that commands act on, has no room for the result.
@@ -100,10 +150,10 @@ pub(super) fn target_effects(
 ) -> Result<Vec<Effect>, CoreError> {
     match target {
         Target::InScope(outputs) => {
-            if let Some(own) = judged_output(state, on)
+            if let Some(own) = on.or_else(|| state.command_output())
                 && outputs.contains(&own)
             {
-                state.placements_for_output(own)?;
+                require_room(state, own)?;
             }
             let mut effects = frame_effects(state, &outputs)?;
             if layout_hud && state.policy.layout_hud && !state.layout_hud_silenced() {

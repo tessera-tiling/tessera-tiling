@@ -769,16 +769,18 @@ fn minimum_dimensions_adjust_window_geometry_observable_on_reflow() {
     let yaml_before = std::fs::read_to_string(&config_path).unwrap();
     let error = apply_change(&mut session, PreferencesChange::SetWindowMinimumHeight(420))
         .expect_err("a minimum that overlaps neighbours must be refused");
-    // The refusal is a partial preference failure whose detail is the localized
-    // geometry sentence, never the core crate's English `Display`.
-    assert_eq!(
-        error.message_id(),
-        tessera_app::message_ids::PREFERENCES_PARTIAL
-    );
     let localizer = session.localizer();
+    let reason = tessera_ui::hud::HudNotice::new(
+        tessera_ui::HudMessage::MinimumSizeDoesNotFit { output: "A" },
+        localizer,
+    );
     assert_eq!(
-        error.render_cause(localizer),
-        Some(localizer.text("error-app-command-geometry-refused"))
+        error.render(localizer),
+        format!(
+            "{}: {}",
+            localizer.text("error-app-command-geometry-refused"),
+            reason.text
+        )
     );
     // The refused minimum never reaches the driver: no window is moved over a neighbour.
     for placement in &initial_placements {
@@ -1842,4 +1844,38 @@ fn set_bindings_exchanges_two_commands_in_one_write() {
         let (loaded, _) = tessera_config::load_config(&path).unwrap();
         assert_eq!(loaded.bindings().unwrap().commands, table.commands);
     }
+}
+
+#[test]
+fn a_refused_minimum_answers_the_page_without_a_second_notification() {
+    let fx = common::fixture_with(
+        "layouts: [tall]\nfloat-small-windows: false\n",
+        Some(one_output_with_windows(
+            common::rect(0, 0, 1000, 800),
+            &[common::rect(10, 10, 600, 600); 3],
+        )),
+    );
+    let session = Rc::new(RefCell::new(common::reopen(&fx.config, &fx.shared)));
+    let recorder = Rc::new(common::Recorder::default());
+    let notifier =
+        Notifier::with_strategies(NotificationStyle::Hud, recorder.clone(), recorder.clone());
+    let on_change = preferences_on_change(
+        Rc::clone(&session),
+        Rc::default(),
+        Rc::new(RefCell::new(notifier)),
+        Rc::new(Cell::new("en")),
+        tessera_i18n::LocaleEnv::new(Some("en"), &[]),
+    );
+    let before = std::fs::read(&fx.config).unwrap();
+    let failure = on_change(PreferencesChange::SetWindowMinimumWidth(600)).unwrap_err();
+    let ChangeFailure::Rejected(text) = failure else {
+        panic!("the page must reject the edit");
+    };
+    assert!(
+        text.contains("minimum window size in the preferences"),
+        "{text}"
+    );
+    assert!(recorder.0.borrow().is_empty());
+    assert_eq!(session.borrow().config().window_minimum_width, 0);
+    assert_eq!(std::fs::read(&fx.config).unwrap(), before);
 }

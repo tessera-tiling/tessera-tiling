@@ -1,11 +1,8 @@
 # Baseline ratchet: rule:path count. Remove entries or lower counts as violations are fixed.
 # 2026-12-12: the iced preferences work lands live harness tests that keep a watchdog and one
 # settle wait each, and two view units that stay oversized until the iced view work splits them.
-oversized-unit:crates/tessera-ui-iced/src/surface_draw.rs 1
 oversized-unit:crates/tessera-ui-iced/src/view.rs 1
 sleep:crates/tessera-app/tests/preferences_window_process_live.rs 2
-# 2026-12-13: the live accessibility harness keeps a watchdog and polls the OS tree between steps.
-sleep:crates/tessera-ui-iced/tests/a11y_live.rs 2
 sleep:crates/tessera-ui-iced/tests/preferences_live.rs 1
 sleep:crates/tessera-ui-iced/tests/preferences_tour.rs 1
 os-gate:crates/tessera-app/tests/cli/cli/cli_args.rs 8

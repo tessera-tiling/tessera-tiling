@@ -16,6 +16,7 @@ use tessera_ui::{Margins, PreferencesChange};
 fn a_failed_save_is_localized_and_the_new_value_stays() {
     // Each value differs from the default, so the configuration changes.
     let changes = [
+        PreferencesChange::SetNotifyNewVersion(true),
         PreferencesChange::SetMouseFollowsFocus(true),
         PreferencesChange::SetFocusFollowsMouse(true),
         PreferencesChange::SetMouseSwapsWindows(false),

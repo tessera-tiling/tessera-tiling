@@ -97,6 +97,7 @@ pub const HUD_IDS: &[&str] = &[
     "hud-scratchpad-assigned",
     "hud-zoom-on",
     "hud-zoom-off",
+    "hud-new-version",
     "hud-layout-suggestion",
     "hud-profile-switched",
     "hud-profile-default",
@@ -143,6 +144,10 @@ pub trait HudSurface {
     /// How this surface is placed, read after it was shown. There is no default:
     /// every provider answers for its own surface.
     fn placement(&self) -> HudPlacement;
+    /// Runs a move once the manager can accept it. Synchronous surfaces are ready on return.
+    fn after_map(&self, place: Box<dyn FnOnce()>) {
+        place();
+    }
     /// Asks the surface to appear on `area` the next time it is shown: the work
     /// area (screen-root coordinates, top-left origin) of the screen the core
     /// picked ([`hud_screen`]). The root hands every surface one before every
@@ -213,7 +218,8 @@ impl Hud {
     }
     /// Shows the announcement on this surface. A card with an action stays long enough to press.
     pub fn show(&self, tree: &Tree) {
-        self.pressable.set(tree.root().action.is_some());
+        self.pressable
+            .set(tree.nodes().any(|node| node.action.is_some()));
         self.hold();
         self.surface.show(tree);
     }
@@ -237,6 +243,9 @@ impl Hud {
     /// How the HUD is placed; see [`HudSurface::placement`].
     pub fn placement(&self) -> HudPlacement {
         self.surface.placement()
+    }
+    pub(crate) fn after_map(&self, place: Box<dyn FnOnce()>) {
+        self.surface.after_map(place);
     }
     /// Tells the HUD which work area to appear on; see [`HudSurface::place_within`].
     pub fn place_within(&self, area: Rect) {
@@ -264,22 +273,36 @@ impl HudInput {
     }
     pub fn arm(&self, tree: &Tree) -> HudPress {
         self.current.borrow().cancel();
-        let press = HudPress(std::sync::Arc::new(std::sync::Mutex::new(
-            tree.root()
-                .action
-                .clone()
-                .zip(self.callback.borrow().clone()),
-        )));
+        let buttons = tree
+            .nodes()
+            .filter_map(|node| Some((node.id.clone(), node.action.clone()?, node.text.clone()?)))
+            .collect::<Vec<_>>();
+        let callback = if buttons.is_empty() {
+            None
+        } else {
+            self.callback.borrow().clone()
+        };
+        let press = HudPress {
+            buttons: buttons.into(),
+            callback: std::sync::Arc::new(std::sync::Mutex::new(callback)),
+        };
         self.current.replace(press.clone());
         press
     }
 }
 
-type Activation = (crate::tray::TrayAction, crate::tray::TrayActionCallback);
-
-/// Native events can outlive the card or cross threads. Only the first press wins.
+/// A presentation owns one callback shared by its named controls.
 #[derive(Default, Clone)]
-pub struct HudPress(std::sync::Arc<std::sync::Mutex<Option<Activation>>>);
+pub struct HudPress {
+    buttons: std::sync::Arc<
+        [(
+            crate::toolkit::id::NodeId,
+            crate::tray::TrayAction,
+            crate::toolkit::component::TextRef,
+        )],
+    >,
+    callback: std::sync::Arc<std::sync::Mutex<Option<crate::tray::TrayActionCallback>>>,
+}
 
 impl std::fmt::Debug for HudPress {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -291,15 +314,51 @@ impl std::fmt::Debug for HudPress {
 
 impl HudPress {
     pub fn enabled(&self) -> bool {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+        self.callback
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
     }
     pub fn cancel(&self) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+        self.callback
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
     }
     pub fn activate(&self) -> bool {
-        let activation = self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
-        if let Some((action, callback)) = activation {
-            callback(action);
+        self.activate_button(0)
+    }
+    pub fn labels(&self, localizer: &tessera_i18n::Localizer) -> Vec<String> {
+        self.buttons
+            .iter()
+            .map(|(_, _, label)| label.resolve(localizer))
+            .collect()
+    }
+    pub fn control(&self, event: crate::toolkit::event::UiEvent) -> bool {
+        use crate::{preferences::edit::Edit, toolkit::event::UiEvent};
+        let UiEvent::Control {
+            node,
+            input: Edit::Press,
+        } = event
+        else {
+            return false;
+        };
+        self.buttons
+            .iter()
+            .position(|(id, _, _)| *id == node)
+            .is_some_and(|i| self.activate_button(i))
+    }
+    pub fn activate_button(&self, index: usize) -> bool {
+        let Some((_, action, _)) = self.buttons.get(index) else {
+            return false;
+        };
+        let callback = self
+            .callback
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        if let Some(callback) = callback {
+            callback(action.clone());
             true
         } else {
             false

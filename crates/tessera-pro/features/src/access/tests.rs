@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 use super::*;
 
-const FEATURES: [ProFeature; 6] = ProFeature::ALL;
-
 fn free_reasons() -> [ProStatus; 4] {
     [
         ProStatus::Free(FreeReason::Absent),
@@ -18,7 +16,7 @@ fn free_reasons() -> [ProStatus; 4] {
 fn a_licence_makes_every_feature_available_where_pro_is_offered() {
     for holder in [None, Some("Ada".to_owned())] {
         let access = FeatureAccess::offered(ProStatus::Licensed { holder });
-        for feature in FEATURES {
+        for &feature in ProFeature::ALL {
             assert_eq!(access.access(feature), Access::Available, "{feature:?}");
         }
     }
@@ -28,7 +26,7 @@ fn a_licence_makes_every_feature_available_where_pro_is_offered() {
 fn every_free_status_locks_every_feature_where_pro_is_offered() {
     for status in free_reasons() {
         let access = FeatureAccess::offered(status.clone());
-        for feature in FEATURES {
+        for &feature in ProFeature::ALL {
             assert_eq!(
                 access.access(feature),
                 Access::Locked,
@@ -48,7 +46,7 @@ fn windows_gates_every_feature_by_licence() {
         let access = FeatureAccess::offered(status.clone());
         assert_eq!(access.offer(), ProOffer::Offered);
         assert_eq!(access.status(), &status);
-        for feature in FEATURES {
+        for &feature in ProFeature::ALL {
             assert_eq!(access.access(feature), expected, "{status:?} {feature:?}");
         }
     }
@@ -59,7 +57,7 @@ fn an_unknown_platform_makes_every_feature_unsupported() {
     let access = FeatureAccess::unknown_platform();
     assert_eq!(access.offer(), ProOffer::UnknownPlatform);
     assert_eq!(access.status(), &ProStatus::Free(FreeReason::NotRead));
-    for feature in FEATURES {
+    for &feature in ProFeature::ALL {
         assert_eq!(access.access(feature), Access::Unsupported, "{feature:?}");
     }
 }
@@ -84,7 +82,7 @@ fn utc_minute_names_the_civil_date() {
 
 #[test]
 fn every_feature_round_trips_through_its_core_name() {
-    for feature in FEATURES {
+    for &feature in ProFeature::ALL {
         assert_eq!(ProFeature::of(feature.feature()), Some(feature));
     }
     assert_eq!(ProFeature::of(Feature("presets")), None);

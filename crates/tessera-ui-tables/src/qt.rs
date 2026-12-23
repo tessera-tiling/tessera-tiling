@@ -271,7 +271,8 @@ impl TranslationTable for QtTable {
             Measure::SidebarInset | Measure::SearchResultRows => 8,
             Measure::HeaderGap => self.large.round() as u32,
             Measure::SliderNarrowWidth => (self.grid * 6.0).round() as u32,
-            Measure::GroupTitleBand => (Self::TITLE_LINE + Self::TITLE_BELOW).ceil() as u32,
+            // The solver adds `Spacing::Heading` under the line.
+            Measure::GroupTitleBand => Self::TITLE_LINE.ceil() as u32,
             Measure::NavRowHeight => 36,
             Measure::TitlebarHeight => (self.grid * 2.5).round() as u32,
             _ => DesignValues::metric(name).expect("remaining measures are core-owned"),

@@ -4,10 +4,10 @@
 
 use std::path::Path;
 
+use crate::extensions::FeatureGate;
 use tessera_config::AppConfig;
 use tessera_core::profiles::{Explanation, ProfileName};
 use tessera_i18n::Localizer;
-use tessera_ui::extension::FeatureGate;
 
 use super::App;
 use crate::error::AppError;
@@ -86,12 +86,30 @@ impl PageHost for App {
         self.window_session_facts()
     }
 
-    fn save_session(&mut self, name: &str) -> Result<(), AppError> {
+    fn cancel_session(&mut self) {
+        self.cancel_opening();
+    }
+    fn bind_session(&mut self, name: &str, keys: &str) -> Result<(), AppError> {
+        self.require(Feature::WINDOW_SESSIONS)?;
+        self.set_session_keys(name, keys)
+    }
+    fn save_session(&mut self, name: &str, windows: &[u64], replace: bool) -> Result<(), AppError> {
         let saved_at_unix = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.as_secs());
         let name = session_name(name)?;
-        self.save_window_session(self.sessions_dir()?, name, false, saved_at_unix)
+        let ids = windows
+            .iter()
+            .copied()
+            .map(tessera_core::layout::WindowId::new)
+            .collect::<Vec<_>>();
+        self.save_selection(
+            self.sessions_dir()?,
+            name,
+            replace,
+            saved_at_unix,
+            Some(&ids),
+        )
     }
 
     fn restore_session(&mut self, name: &str) -> Result<(), AppError> {
@@ -100,12 +118,14 @@ impl PageHost for App {
 
     fn rename_session(&mut self, from: &str, to: &str) -> Result<(), AppError> {
         let (from, to) = (session_name(from)?, session_name(to)?);
-        self.rename_window_session(self.sessions_dir()?, &from, &to)
+        let dir = self.sessions_dir()?.to_path_buf();
+        self.rename_window_session(&dir, &from, &to)
     }
 
     fn delete_session(&mut self, name: &str) -> Result<(), AppError> {
         let name = session_name(name)?;
-        self.delete_window_session(self.sessions_dir()?, &name, false)
+        let dir = self.sessions_dir()?.to_path_buf();
+        self.delete_window_session(&dir, &name, false)
     }
 }
 
@@ -116,7 +136,10 @@ impl App {
         let name = session_name(name)?;
         let dir = self.sessions_dir()?.to_path_buf();
         let launcher = self.session_launcher();
-        self.restore_window_session(&dir, &name, launcher.as_ref(), true)
+        self.restore_window_session(&dir, &name, launcher, true)?;
+        self.window_sessions.card = true;
+        self.schedule_card_close();
+        Ok(())
     }
 }
 

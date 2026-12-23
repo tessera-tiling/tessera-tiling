@@ -4,7 +4,8 @@
 
 use std::time::{Duration, Instant};
 
-use super::ConfigStore;
+use super::super::startup::first_start;
+use super::{ConfigStore, fault};
 use crate::AppError;
 
 /// How long a change whose save failed waits for the next try, when nothing else writes it before.
@@ -44,9 +45,13 @@ impl ConfigStore {
     /// is stopped no change applies and no tick tries again, so the change goes back.
     pub(in crate::wiring) fn retry_save(&mut self, now: Instant) {
         self.failed_change_stays = self.allow_arrangement().is_ok();
-        if !self.failed_change_stays {
-            return;
+        if self.failed_change_stays {
+            self.save_what_differs(now);
         }
+    }
+
+    /// Schedules a save while the session holds a change that the file lacks.
+    pub(in crate::wiring) fn save_what_differs(&mut self, now: Instant) {
         if self.unsaved_base.is_some() || self.config != self.layered(&self.base()) {
             self.save_due.get_or_insert(now + SAVE_RETRY_DELAY);
         }
@@ -65,6 +70,21 @@ impl ConfigStore {
         self.failed_change_stays && self.save_due.is_some()
     }
 
+    /// Gives up the kept answer to the first question when the person wrote the setting into the
+    /// file after it. The retry of the failed save would put the older answer over that text.
+    fn yield_to_newer_choice(&mut self) {
+        if self.tiling_override().is_some() || first_start::remembered(&self.path).is_none() {
+            return;
+        }
+        let Ok((file, _, text)) = fault::read(&self.path, &self.overrides, false, &self.pause)
+        else {
+            return;
+        };
+        if first_start::fallback(&self.path, text.as_deref()).is_none() {
+            self.config.tiling_enabled = file.tiling_enabled;
+        }
+    }
+
     /// The session reports a failed save without rolling back the visible layout.
     pub(in crate::wiring) fn flush_scheduled_save(
         &mut self,
@@ -74,6 +94,7 @@ impl ConfigStore {
         if self.save_due.is_none_or(|due| !force && due > now) {
             return Ok(());
         }
+        self.yield_to_newer_choice();
         self.save_due = None;
         self.save()
     }

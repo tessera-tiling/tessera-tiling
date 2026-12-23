@@ -268,7 +268,12 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
             role,
         },
         // A key cap is drawn as the recorder draws its caps (`keycap_peer`), not as a pill.
-        Look::Plain | Look::Checkbox | Look::CaptionedCheckbox | Look::AreaCard | Look::Keycap => {
+        Look::Plain
+        | Look::IconTile
+        | Look::Checkbox
+        | Look::CaptionedCheckbox
+        | Look::AreaCard
+        | Look::Keycap => {
             return None;
         }
         // The badge at the end of a sidebar row: filled in its level's colour, no outline.
@@ -287,6 +292,7 @@ fn pill_look(node: &ResolvedNode) -> Option<PillLook<'_>> {
         | Look::RuleRow
         | Look::Reach
         | Look::Segmented
+        | Look::Levels
         | Look::Carded
         | Look::FormRow
         | Look::ShortcutRow

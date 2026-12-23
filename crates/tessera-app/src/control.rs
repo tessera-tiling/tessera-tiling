@@ -28,6 +28,7 @@ use crate::wiring::App;
 mod facts;
 mod pending;
 mod replies;
+mod undo;
 use facts::{Mutation, missing_operation};
 use pending::Pending;
 use replies::{
@@ -37,6 +38,7 @@ use replies::{
 
 /// One request crossing from a listener thread to the GLib thread.
 pub struct ControlJob {
+    pub number: Option<u64>,
     pub request: Request,
     pub deadline: Duration,
     pub reply: oneshot::Sender<Response>,
@@ -47,6 +49,7 @@ pub struct ControlJob {
 pub struct PendingOps {
     pending: Vec<Pending>,
     last_arrangement_snapshot: Option<ArrangementSnapshot>,
+    layout_call: Option<u64>,
 }
 
 impl PendingOps {
@@ -68,6 +71,7 @@ impl PendingOps {
         now: Instant,
     ) {
         let ControlJob {
+            number,
             request,
             deadline,
             reply,
@@ -107,7 +111,7 @@ impl PendingOps {
                 if !permits(tool) {
                     return send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
                 }
-                self.commit(session, mutation, deadline, now, reply);
+                self.commit(session, mutation, deadline, now, reply, number);
             }
             Request::Local(local)
                 if !matches!(
@@ -144,7 +148,10 @@ impl PendingOps {
                     let _ = reply.send(Response::Json(json));
                 }
                 tessera_control::LocalRequest::RunAction(action_id) => {
-                    let json = match session.execute_action(&action_id) {
+                    let json = match session
+                        .execute_action(&action_id)
+                        .inspect_err(|error| session.notify_room_error(error))
+                    {
                         Ok(()) => serde_json::json!({
                             "ok": true,
                             "action": action_id,
@@ -200,7 +207,10 @@ impl PendingOps {
                     let _ = reply.send(Response::Json(json));
                 }
                 tessera_control::LocalRequest::ApplyLayoutSuggestion(output) => {
-                    let json = match session.accept_layout_suggestion(&output) {
+                    let json = match session
+                        .accept_layout_suggestion(&output)
+                        .inspect_err(|error| session.notify_room_error(error))
+                    {
                         Ok(true) => serde_json::json!({ "ok": true }),
                         Ok(false) => serde_json::json!({
                             "ok": false,
@@ -244,7 +254,7 @@ impl PendingOps {
                     let done = session_name(&name).and_then(|name| {
                         let dir = session.sessions_dir()?.to_path_buf();
                         let launcher = session.session_launcher();
-                        session.restore_window_session(&dir, &name, launcher.as_ref(), launch)
+                        session.restore_window_session(&dir, &name, launcher, launch)
                     });
                     let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
                 }
@@ -253,7 +263,8 @@ impl PendingOps {
                 }
                 tessera_control::LocalRequest::DeleteSession { name, force } => {
                     let done = session_name(&name).and_then(|name| {
-                        session.delete_window_session(session.sessions_dir()?, &name, force)
+                        let dir = session.sessions_dir()?.to_path_buf();
+                        session.delete_window_session(&dir, &name, force)
                     });
                     let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
                 }
@@ -261,7 +272,8 @@ impl PendingOps {
                     let done = session_name(&from)
                         .and_then(|from| Ok((from, session_name(&to)?)))
                         .and_then(|(from, to)| {
-                            session.rename_window_session(session.sessions_dir()?, &from, &to)
+                            let dir = session.sessions_dir()?.to_path_buf();
+                            session.rename_window_session(&dir, &from, &to)
                         });
                     let _ = reply.send(session_answer(done.map(|()| serde_json::json!({}))));
                 }
@@ -278,6 +290,7 @@ impl PendingOps {
         deadline: Duration,
         now: Instant,
         reply: oneshot::Sender<Response>,
+        number: Option<u64>,
     ) {
         if session.resync_required() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
@@ -396,7 +409,7 @@ impl PendingOps {
         if restoring {
             self.remember(session, None);
         } else {
-            self.remember_change(session, before);
+            self.remember_change(session, before, number);
         }
         // From here the command is committed: a flush the backend fails leaves
         // the rest queued for the next tick, so the op still waits for its
@@ -505,23 +518,8 @@ impl PendingOps {
             Duration::ZERO,
             Instant::now(),
             reply,
+            None,
         );
-    }
-
-    /// Keeps what an agent action changed since `before` for the undo. An action that changed
-    /// nothing the undo restores leaves the kept state as it is.
-    fn remember_change(&mut self, session: &mut App, before: Session) {
-        let snapshot = ArrangementSnapshot::of_change(before, session.state());
-        if snapshot != ArrangementSnapshot::default() {
-            self.remember(session, Some(snapshot));
-        }
-    }
-
-    /// Keeps `snapshot` as the arrangement an undo puts back and tells the session how many
-    /// the agents page can undo.
-    fn remember(&mut self, session: &mut App, snapshot: Option<ArrangementSnapshot>) {
-        session.set_agent_undo_count(usize::from(snapshot.is_some()));
-        self.last_arrangement_snapshot = snapshot;
     }
 
     /// Ends every pending op as unconfirmed (shutdown, listener stopped).
@@ -555,6 +553,7 @@ fn shortcuts_panel_local_command_opens_without_a_window_operation() {
     let (_dir, mut app) = crate::wiring::session_helpers::session_with_config("");
     let (reply, mut result) = oneshot::channel();
     let job = ControlJob {
+        number: None,
         request: Request::Local(tessera_control::LocalRequest::RunAction(
             "show-shortcuts".into(),
         )),

@@ -56,6 +56,25 @@ pub struct RuleFields {
 /// with its table in [`navigation::SECTIONS`]; this name stays for the model.
 pub type PreferenceTab = navigation::SectionId;
 
+/// The license of the running program, independent of its enabled features.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ProgramLicense {
+    /// Short name for the version line and license fold.
+    #[serde(deserialize_with = "crate::preferences::wire::interned::text")]
+    pub name: crate::preferences::wire::Static,
+    /// Catalog message for the open fold.
+    pub summary: tessera_i18n::Message,
+}
+
+impl Default for ProgramLicense {
+    fn default() -> Self {
+        Self {
+            name: crate::preferences::license_name(),
+            summary: tessera_i18n::ids::UI_ABOUT_LICENSE_SUMMARY,
+        }
+    }
+}
+
 /// Everything the preferences window renders.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PreferencesModel {
@@ -81,9 +100,12 @@ pub struct PreferencesModel {
     pub mouse: MousePaneModel,
     pub debug: DebugPaneModel,
     pub about: AboutPaneModel,
-    /// Whether the reader's own layouts can be used; a model read without it offers none.
+    /// The program license shown on the About page.
     #[serde(default)]
-    pub custom_layouts: crate::extension::FeatureGate,
+    pub program_license: ProgramLicense,
+    /// Features granted when this snapshot was built.
+    #[serde(default)]
+    pub features: crate::extension::FeatureSet,
     /// State an extension writes and only its own pages read; the core carries it unread.
     #[serde(default)]
     pub extension: serde_json::Value,
@@ -132,6 +154,9 @@ pub struct PreferencesModel {
     /// schema (`parse::NumericField::MainPaneRatio`), not in this field's prose.
     pub main_pane_ratio_percent: u32,
     pub per_workspace_layouts: bool,
+    /// Session identity by current workspace number, independent of display names.
+    #[serde(default)]
+    pub workspace_identities: std::collections::BTreeMap<u32, u64>,
     pub workspace_layout_rows: Vec<WorkspaceLayoutRow>,
     /// The saved layout of an area on a monitor: (area, output identifier, layout).
     pub workspace_output_layouts: Vec<(u32, String, LayoutId)>,
@@ -414,7 +439,6 @@ impl PreferencesModel {
             mcp_allowed_tools: prefs.mcp_allowed_tools.clone().into(),
             mcp_listener: McpListenerState::default(),
             mcp_listener_failure: None,
-            mcp_undo_count: 0,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),
             usable_area_copy: None,
@@ -425,6 +449,13 @@ impl PreferencesModel {
             centered_max_width_percent: prefs.centered_max_width_percent,
             adaptive_column_min_width_mm: prefs.adaptive_column_min_width_mm,
             hud: HudOptions::from(prefs),
+            agent_undo: Default::default(),
+            agent_revision: 0,
+            agent_activity: Default::default(),
+            updates: super::Updates {
+                enabled: prefs.notify_new_version,
+                ..Default::default()
+            },
         };
 
         let layouts = LayoutsPaneModel {
@@ -505,7 +536,8 @@ impl PreferencesModel {
             mouse,
             debug,
             about: AboutPaneModel::default(),
-            custom_layouts: crate::extension::FeatureGate::Unsupported,
+            program_license: ProgramLicense::default(),
+            features: Default::default(),
             extension: serde_json::Value::Null,
             pages: BTreeMap::new(),
             active_tab: PreferenceTab::Session,
@@ -537,6 +569,7 @@ impl PreferencesModel {
             main_pane_count: 1,
             main_pane_ratio_percent: 50,
             per_workspace_layouts: prefs.per_workspace_layouts,
+            workspace_identities: Default::default(),
             workspace_layout_rows: Vec::new(),
             workspace_output_layouts: Vec::new(),
             active_workspace: 0,
@@ -554,22 +587,4 @@ fn wire_drawn() -> DrawnValues {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn placeholder_defaults_match_loaded_preferences() {
-        let localizer = Localizer::with_locale("en");
-        let placeholder = PreferencesModel::new(&localizer).general;
-        let loaded = PreferencesModel::from_config(Settings::default(), &localizer).general;
-        assert_eq!(
-            placeholder.follow_space_thrown_windows,
-            loaded.follow_space_thrown_windows
-        );
-        assert_eq!(placeholder.hud, loaded.hud);
-        assert_eq!(
-            tessera_core::model::Policy::default().follow_space_thrown_windows,
-            loaded.follow_space_thrown_windows
-        );
-    }
-}
+mod tests;

@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! One keyboard target per painted pane, shared with the accessibility adapter.
+
+use super::{
+    Item, Message, Msg, NodeId, PANE_TITLE, Scene, Task, a11y, surface_draw, welcome, window,
+};
+use crate::{input::IcedInput, surface_draw::Widget};
+use iced::keyboard::key::Named;
+
+fn ordered(items: &[Item]) -> Vec<&Item> {
+    let mut controls: Vec<_> = items.iter().filter(|item| a11y::focusable(item)).collect();
+    controls.sort_by_key(|item| item.semantics.order.unwrap_or(usize::MAX));
+    controls
+}
+
+pub(super) fn step<'a>(
+    ids: &[&'a NodeId],
+    current: Option<&NodeId>,
+    reverse: bool,
+) -> Option<&'a NodeId> {
+    let Some(at) = ids.iter().position(|id| Some(*id) == current) else {
+        return if reverse { ids.last() } else { ids.first() }.copied();
+    };
+    let delta = if reverse { ids.len() - 1 } else { 1 };
+    Some(ids[(at + delta) % ids.len()])
+}
+
+pub(super) fn initial(items: &[Item], previous: Option<&NodeId>) -> Option<NodeId> {
+    let welcome = welcome::controls(items);
+    if !welcome.is_empty() {
+        return previous
+            .filter(|id| welcome.contains(id))
+            .or_else(|| welcome::advance(&welcome, None, false))
+            .cloned();
+    }
+    previous
+        .filter(|id| {
+            items
+                .iter()
+                .any(|item| &item.id == *id && a11y::focusable(item))
+        })
+        .cloned()
+}
+
+pub(crate) fn next_focus(
+    items: &[Item],
+    current: Option<&NodeId>,
+    reverse: bool,
+) -> Option<NodeId> {
+    let welcome = welcome::controls(items);
+    if !welcome.is_empty() {
+        return welcome::advance(&welcome, current, reverse).cloned();
+    }
+    // The sidebar is one Tab stop. Arrows move among its enabled tabs.
+    let controls = ordered(items);
+    let tabs = || {
+        controls
+            .iter()
+            .copied()
+            .filter(|item| matches!(item.widget, Widget::Tab { .. }))
+    };
+    let stop = tabs()
+        .find(|item| Some(&item.id) == current)
+        .or_else(|| tabs().find(|item| matches!(item.widget, Widget::Tab { open: true, .. })))
+        .or_else(|| tabs().next());
+    let ids: Vec<_> = controls
+        .iter()
+        .filter(|item| {
+            !matches!(item.widget, Widget::Tab { .. }) || stop.is_some_and(|tab| tab.id == item.id)
+        })
+        .map(|item| &item.id)
+        .collect();
+    step(&ids, current, reverse).cloned()
+}
+
+fn adjust(items: &[Item], id: &NodeId, backwards: bool) -> Option<Msg> {
+    let item = items
+        .iter()
+        .find(|item| item.id == *id && a11y::focusable(item))?;
+    let input = match &item.widget {
+        Widget::Slider { value, low, high } => {
+            let next = if backwards {
+                value.saturating_sub(1)
+            } else {
+                value.saturating_add(1)
+            };
+            IcedInput::Number(next.clamp(*low, (*high).max(*low)))
+        }
+        Widget::Choice { options, selected } if !options.is_empty() => {
+            let len = options.len();
+            let index = selected.map_or(if backwards { len - 1 } else { 0 }, |at| {
+                (at + if backwards { len - 1 } else { 1 }) % len
+            });
+            IcedInput::Choice(index)
+        }
+        _ => return None,
+    };
+    Some(Msg(id.clone(), input))
+}
+
+impl Scene {
+    // A pointer press and Escape can change an entry's native editing state
+    // without sending a text change. Read it back without moving the caret.
+    pub(super) fn check_entry(&self, window: window::Id) -> Task<Message> {
+        let checks = self
+            .items
+            .iter()
+            .filter(|item| matches!(item.widget, Widget::Entry { .. }) && a11y::focusable(item))
+            .map(|item| {
+                let id = item.id.clone();
+                iced::widget::operation::is_focused(id.to_string())
+                    .map(move |focused| focused.then(|| id.clone()))
+            });
+        Task::batch(checks)
+            .collect()
+            .map(move |entries| Message::EntryFocus(window, entries.into_iter().flatten().next()))
+    }
+
+    pub(super) fn sync_entry(&mut self, window: window::Id, id: Option<&NodeId>) {
+        let entry = |id: &NodeId| {
+            self.items.iter().any(|item| {
+                item.id == *id
+                    && matches!(item.widget, Widget::Entry { .. })
+                    && a11y::focusable(item)
+            })
+        };
+        if self.focus.as_ref() != id
+            && id.map_or_else(|| self.focus.as_ref().is_some_and(entry), entry)
+        {
+            self.focus = id.cloned();
+            a11y::adapter::update(window, self.tree());
+        }
+    }
+
+    pub(super) fn tree(&self) -> accesskit::TreeUpdate {
+        a11y::tree(
+            &self.items,
+            PANE_TITLE,
+            self.parent.is_some(),
+            self.focus.as_ref(),
+        )
+    }
+
+    pub(super) fn move_focus(&mut self, window: window::Id, id: NodeId) -> Task<Message> {
+        self.focus = Some(id.clone());
+        a11y::adapter::update_focused(window, self.tree());
+        // iced focuses a matching entry and releases every other text input.
+        let native = iced::widget::operation::focus(id.to_string());
+        let Some(y) = surface_draw::focus_offset(&self.items, &id) else {
+            return native;
+        };
+        native.chain(iced::widget::operation::scroll_to(
+            surface_draw::WELCOME_SCROLL,
+            iced::widget::scrollable::AbsoluteOffset { x: 0., y: y as f32 },
+        ))
+    }
+
+    pub(super) fn key(&mut self, window: window::Id, key: Named, shift: bool) -> Task<Message> {
+        if key == Named::Tab {
+            return next_focus(&self.items, self.focus.as_ref(), shift)
+                .map_or_else(Task::none, |id| self.move_focus(window, id));
+        }
+        let Some(id) = &self.focus else {
+            return Task::none();
+        };
+        let msg = if matches!(key, Named::Enter | Named::Space) {
+            a11y::activate(&self.items, id)
+        } else {
+            let reverse = matches!(key, Named::ArrowLeft | Named::ArrowUp);
+            let tabs: Vec<_> = ordered(&self.items)
+                .into_iter()
+                .filter(|item| matches!(item.widget, Widget::Tab { .. }))
+                .map(|item| &item.id)
+                .collect();
+            if tabs.contains(&id)
+                && let Some(next) = step(&tabs, Some(id), reverse).cloned()
+            {
+                let press = Message::Control(window, Msg(next.clone(), IcedInput::Press));
+                return self.move_focus(window, next).chain(Task::done(press));
+            }
+            adjust(&self.items, id, reverse)
+        };
+        msg.map_or_else(Task::none, |msg| Task::done(Message::Control(window, msg)))
+    }
+}

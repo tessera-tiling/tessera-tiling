@@ -367,13 +367,13 @@ impl<L: HudWindowLayer + 'static> HudDriver<L> {
                             timeline, layer, ..
                         } = &mut *guard;
                         timeline.sync_layer(layer, active_bounds);
-                        matches!(
-                            step.phase,
-                            HudPhase::FadingIn { .. } | HudPhase::Visible { .. }
-                        )
+                        matches!(step.phase, HudPhase::FadingIn { .. })
+                            || (hold_duration != Duration::MAX
+                                && matches!(step.phase, HudPhase::Visible { .. }))
                     }),
                 );
             }
+            HudPhase::Visible { .. } if hold_duration == Duration::MAX => {}
             HudPhase::Visible { .. } => {
                 let driver = Rc::clone(&self.inner);
                 timers.once_after(
@@ -410,6 +410,18 @@ impl<L: HudWindowLayer + 'static> HudDriver<L> {
         } else {
             guard.layer.hide();
         }
+    }
+
+    /// Route the actual button id and invalidate all frames of the consumed presentation.
+    pub fn controls(&self, press: super::HudPress) -> crate::toolkit::event::EventSink {
+        let driver = Rc::downgrade(&self.inner);
+        Rc::new(move |event| {
+            if press.control(event)
+                && let Some(inner) = driver.upgrade()
+            {
+                Self { inner }.hide();
+            }
+        })
     }
 
     /// What a press on the card does: it runs the action of `press` once and hides the card, so no

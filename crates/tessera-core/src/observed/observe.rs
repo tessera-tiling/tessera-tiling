@@ -90,7 +90,7 @@ impl Session {
             }
         }
 
-        let old_windows = std::mem::take(&mut self.windows);
+        let mut old_windows = std::mem::take(&mut self.windows);
         let mut windows_added = Vec::new();
         let mut windows_changed = Vec::new();
         let mut new_ids = HashSet::with_capacity(snapshot.windows.len());
@@ -98,6 +98,15 @@ impl Session {
         for win in &mut snapshot.windows {
             let id = win.id();
             new_ids.insert(id);
+            if self.natural_sizes.bind(win) {
+                old_windows.remove(&id);
+                for area in self.areas.values_mut() {
+                    area.rank.retain(|number| *number != id);
+                }
+                if self.zoomed_window == Some(id) {
+                    self.zoomed_window = None;
+                }
+            }
             match old_windows.get(&id) {
                 None => windows_added.push(id),
                 Some(prev) => {

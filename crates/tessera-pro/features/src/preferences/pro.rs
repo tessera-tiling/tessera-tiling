@@ -35,6 +35,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     glyph: Some("⚿"),
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
+    requires: None,
     offered,
 };
 
@@ -308,40 +309,48 @@ fn panel(page: &NodeId, access: &FeatureAccess) -> TreeNode {
 /// name, one explanation and a decorative glyph.
 fn features(page: &NodeId, access: &FeatureAccess) -> TreeNode {
     let id = page.child("features");
-    let items = [
-        (
-            ProFeature::CustomLayouts,
-            "custom-layouts",
-            pro_ids::UI_PRO_FEATURE_CUSTOM_LAYOUTS,
-            pro_ids::UI_PRO_FEATURE_CUSTOM_LAYOUTS_DETAIL,
-            Symbol::Edit,
-        ),
-        (
-            ProFeature::Mcp,
-            "mcp",
-            pro_ids::UI_PRO_FEATURE_MCP,
-            pro_ids::UI_PRO_FEATURE_MCP_DETAIL,
-            Symbol::Section(super::agents::SECTION),
-        ),
-        (
-            ProFeature::LayoutPresets,
-            "presets",
-            pro_ids::UI_PRO_FEATURE_PRESETS,
-            pro_ids::UI_PRO_FEATURE_PRESETS_DETAIL,
-            Symbol::Section(SectionId::Layouts),
-        ),
-        (
-            ProFeature::ContextProfiles,
-            "context-profiles",
-            pro_ids::UI_PRO_FEATURE_CONTEXT_PROFILES,
-            pro_ids::UI_PRO_FEATURE_CONTEXT_PROFILES_DETAIL,
-            Symbol::Section(super::profiles::SECTION),
-        ),
-    ]
-    .into_iter()
-    .filter(|(feature, ..)| access.access(*feature) != Access::Unsupported);
-    let rows = items
-        .map(|(_, key, label, detail, symbol)| {
+    let rows = ProFeature::ALL
+        .iter()
+        .filter(|&&feature| access.access(feature) != Access::Unsupported)
+        .map(|feature| {
+            let (key, label, detail, symbol) = match feature {
+                ProFeature::CustomLayouts => (
+                    "custom-layouts",
+                    pro_ids::UI_PRO_FEATURE_CUSTOM_LAYOUTS,
+                    pro_ids::UI_PRO_FEATURE_CUSTOM_LAYOUTS_DETAIL,
+                    Symbol::Edit,
+                ),
+                ProFeature::Mcp => (
+                    "mcp",
+                    pro_ids::UI_PRO_FEATURE_MCP,
+                    pro_ids::UI_PRO_FEATURE_MCP_DETAIL,
+                    Symbol::Section(super::agents::SECTION),
+                ),
+                ProFeature::LayoutPresets => (
+                    "presets",
+                    pro_ids::UI_PRO_FEATURE_PRESETS,
+                    pro_ids::UI_PRO_FEATURE_PRESETS_DETAIL,
+                    Symbol::Section(SectionId::Layouts),
+                ),
+                ProFeature::ContextProfiles => (
+                    "context-profiles",
+                    pro_ids::UI_PRO_FEATURE_CONTEXT_PROFILES,
+                    pro_ids::UI_PRO_FEATURE_CONTEXT_PROFILES_DETAIL,
+                    Symbol::Section(super::profiles::SECTION),
+                ),
+                ProFeature::ConfigSync => (
+                    "sync",
+                    pro_ids::UI_SYNC_HEADING,
+                    pro_ids::UI_HEADER_DESC_SYNC,
+                    Symbol::Section(super::sync::SECTION),
+                ),
+                ProFeature::WindowSessions => (
+                    "sessions",
+                    pro_ids::UI_PRO_FEATURE_WINDOW_SESSIONS,
+                    pro_ids::UI_HEADER_DESC_WINDOW_SESSIONS,
+                    Symbol::Section(super::window_sessions::SECTION),
+                ),
+            };
             let row = id.child("card").keyed("row", key);
             let copy = row.child("copy");
             let detail_id = copy.child("detail");
@@ -357,12 +366,14 @@ fn features(page: &NodeId, access: &FeatureAccess) -> TreeNode {
                 [],
             )
             .with_described_by([detail_id]);
+            node.layout.gap = Some(Spacing::IconTileGap);
             // The glyph leads the row (`.row.pro-feature`), before its copy.
             node.children.insert(
                 0,
                 TreeNode::new(row.child("glyph"), NodeKind::Diagram)
                     .with_decorative(true)
                     .with_symbol(symbol)
+                    .with_look(Look::IconTile)
                     .with_layout(LayoutSpec {
                         size: SizeRule::Metric(Measure::AppTileSize),
                         ..LayoutSpec::of(NodeKind::Diagram)
@@ -536,13 +547,19 @@ pub(super) fn page_with_feedback(
 ) -> TreeNode {
     let access = super::access(model);
     let id = page_id(content);
+    let note = if licensed(&access) {
+        draft
+            .confirm_remove
+            .then_some(pro_ids::UI_PRO_REMOVE_EFFECT)
+    } else {
+        Some(pro_ids::UI_PRO_DATA_RETAINED)
+    };
     let page = group(id.clone(), Spacing::Section)
-        .with_children([
-            panel(&id, &access),
-            features(&id, &access),
-            license(&id, &access, draft),
-            actions(&id, &access, draft),
-        ])
+        .with_children([panel(&id, &access), features(&id, &access)])
+        .with_children(note.map(|text| {
+            TreeNode::new(id.child("retained"), NodeKind::Note).with_text(TextRef::new(text))
+        }))
+        .with_children([license(&id, &access, draft), actions(&id, &access, draft)])
         .with_children(open_failure.map(|reason| {
             TreeNode::new(id.child("open-failure"), NodeKind::Note)
                 .with_text(TextRef::verbatim(reason))

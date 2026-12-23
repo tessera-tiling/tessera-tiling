@@ -24,8 +24,6 @@ use super::window_sessions_pane::WindowSessionChange;
 pub enum WindowSessionsEffect {
     /// Bring the peers to the rebuilt tree.
     Realize,
-    /// Show this section.
-    Navigate(SectionId),
     /// Send this change through the window's `OnChange`; its answer comes back through
     /// [`WindowSessionsPageState::change_answered`].
     Change(PreferencesChange),
@@ -96,14 +94,14 @@ impl WindowSessionsPageState {
     ) -> Option<Vec<WindowSessionsEffect>> {
         let id = self.page_id();
         let model = (self.snapshot)();
-        let unlocked = page::unlocked(&model);
-        let sessions = page::state(&model).sessions;
-        let of = |button| page::session_of(&id, node, &sessions, button).map(str::to_owned);
+        if !page::SECTION.offered(&model) {
+            return None;
+        }
+        let pane = page::state(&model);
+        let sessions = &pane.sessions;
+        let of = |button| page::session_of(&id, node, sessions, button).map(str::to_owned);
         let change = |change| vec![WindowSessionsEffect::Change(change)];
         Some(match input {
-            Edit::Press if *node == page::go_pro_id(&id) => {
-                vec![WindowSessionsEffect::Navigate(super::pro::SECTION)]
-            }
             Edit::Press => {
                 if let Some(name) = of(page::delete_id) {
                     self.draft.deleting = Some(name);
@@ -113,17 +111,37 @@ impl WindowSessionsPageState {
                     self.draft.deleting = None;
                     return Some(change(sessions_change(&WindowSessionChange::Delete(name))));
                 }
-                if !unlocked {
-                    return None;
+                if *node == page::cancel_id(&id) && pane.restoring {
+                    return Some(change(sessions_change(&WindowSessionChange::Cancel)));
+                }
+                if *node == page::choose_id(&id) && !pane.windows.is_empty() {
+                    self.draft.picks = Some(pane.windows);
+                    return Some(self.rebuild());
+                }
+                if *node == page::dismiss_id(&id) {
+                    self.draft.picks = None;
+                    return Some(self.rebuild());
+                }
+                if let Some(name) = of(page::remove_id) {
+                    return Some(change(sessions_change(&WindowSessionChange::Shortcut {
+                        name,
+                        keys: String::new(),
+                    })));
                 }
                 if *node == page::save_id(&id) {
                     let name = self.draft.name.trim();
                     if name.is_empty() {
                         return Some(Vec::new());
                     }
-                    return Some(change(sessions_change(&WindowSessionChange::Save(
-                        name.to_owned(),
-                    ))));
+                    let windows: Vec<_> = self.draft.selected(&pane).collect();
+                    if windows.is_empty() {
+                        return Some(Vec::new());
+                    }
+                    return Some(change(sessions_change(&WindowSessionChange::Save {
+                        name: name.to_owned(),
+                        windows,
+                        replace: sessions.iter().any(|s| s.name == name),
+                    })));
                 }
                 if let Some(name) = of(page::restore_id) {
                     return Some(change(sessions_change(&WindowSessionChange::Restore(name))));
@@ -153,9 +171,30 @@ impl WindowSessionsPageState {
             // The fields keep their own caret and text; the state keeps a copy to send.
             Edit::Text(text) if *node == page::name_field_id(&id) => {
                 self.draft.name = text;
+                self.rebuild()
+            }
+            Edit::Toggle(checked) if *node != page::launch_id(&id) => {
+                if let Some((key, label)) = pane
+                    .windows
+                    .iter()
+                    .find(|(key, _)| *node == page::pick_id(&id, *key))
+                    && let Some(picks) = self.draft.picks.as_mut()
+                {
+                    picks.retain(|(k, _)| k != key);
+                    if checked {
+                        picks.push((*key, label.clone()));
+                    }
+                    return Some(self.rebuild());
+                }
                 Vec::new()
             }
             Edit::Text(text) => {
+                if let Some(name) = of(page::key_id) {
+                    return Some(change(sessions_change(&WindowSessionChange::Shortcut {
+                        name,
+                        keys: text,
+                    })));
+                }
                 if let Some((from, typed)) = self.draft.renaming.as_mut()
                     && *node == page::rename_field_id(&id, from)
                 {
@@ -165,7 +204,7 @@ impl WindowSessionsPageState {
                 }
                 Vec::new()
             }
-            Edit::Toggle(on) if *node == page::launch_id(&id) && unlocked => {
+            Edit::Toggle(on) if *node == page::launch_id(&id) => {
                 change(PreferencesChange::SetWindowSessionsLaunch(on))
             }
             _ => return None,
@@ -183,7 +222,10 @@ impl WindowSessionsPageState {
             Ok(()) => {
                 self.draft.failure = None;
                 match contributed_of::<WindowSessionChange>(change, page::SECTION) {
-                    Some(WindowSessionChange::Save(_)) => self.draft.name.clear(),
+                    Some(WindowSessionChange::Save { .. }) => {
+                        self.draft.name.clear();
+                        self.draft.picks = None;
+                    }
                     Some(WindowSessionChange::Rename { .. }) => self.draft.renaming = None,
                     _ => {}
                 }
@@ -213,7 +255,7 @@ impl WindowSessionsPageState {
             .into_iter()
             .map(|effect| match effect {
                 WindowSessionsEffect::Realize => PageEffect::Realize,
-                WindowSessionsEffect::Navigate(section) => PageEffect::Navigate(section),
+
                 WindowSessionsEffect::Change(change) => PageEffect::Submit(change),
             })
             .collect()
@@ -237,7 +279,7 @@ impl PreferencesPage for WindowSessionsPageState {
     fn handle_escape(&mut self) -> Vec<PageEffect> {
         let renaming = self.draft.renaming.take().is_some();
         let deleting = self.draft.deleting.take().is_some();
-        if !renaming && !deleting {
+        if self.draft.picks.take().is_none() && !renaming && !deleting {
             return vec![PageEffect::PassEscape];
         }
         Self::page_effects(self.rebuild())

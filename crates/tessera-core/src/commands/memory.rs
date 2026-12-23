@@ -84,6 +84,35 @@ fn ensure_output_slots(
     }
 }
 
+/// The first monitor refusing a workspace pick, including monitors that
+/// currently show a different workspace from the focused one.
+#[must_use]
+pub fn workspace_layout_refusal(
+    state: &Session,
+    workspace: WorkspaceId,
+    layout: LayoutId,
+) -> Option<(OutputId, CoreError)> {
+    let mut candidate = state.clone();
+    let mut effects = set_workspace_layout(&mut candidate, workspace, layout).ok()?;
+    refused_retile(state, &candidate, &mut effects)
+}
+
+pub(super) fn refused_retile(
+    before: &Session,
+    after: &Session,
+    effects: &mut [Effect],
+) -> Option<(OutputId, CoreError)> {
+    for effect in effects {
+        if let Effect::Retile { output } = *effect {
+            match retile_after_change(before, after, output) {
+                Ok(next) => *effect = next,
+                Err(error) => return Some((output, error)),
+            }
+        }
+    }
+    None
+}
+
 /// Sets a workspace's layout: the shared one and, with a layout per output, the one of each
 /// of its outputs. Their main pane options stay. In the shared arrangement the layouts of the
 /// outputs are not shown, and are kept for when each output has its own again. So is the one of
@@ -170,6 +199,7 @@ pub(super) fn set_workspace_output_layout(
         || state.policy.layout_memory == LayoutMemory::Global
     {
         state.slot_mut(Some(output)).pick(layout);
+        require_room(state, output)?;
         return Ok(vec![Effect::Retile { output }]);
     }
     let outputs: Vec<OutputId> = state.work_areas().keys().copied().collect();
@@ -192,7 +222,7 @@ pub(super) fn restore_slot_options(
     options: LayoutOptions,
 ) -> Result<Vec<Effect>, CoreError> {
     check_monitor_slot(state, slot.output)?;
-    state.layouts.entry(slot).or_default().options = options;
+    state.layouts.entry(slot).or_default().user_mut().options = options;
     Ok(Vec::new())
 }
 

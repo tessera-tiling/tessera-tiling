@@ -352,6 +352,21 @@ fn every_action_by_key(
 
 type Observed = (String, Vec<String>, Vec<String>, Vec<u8>);
 
+/// The actions whose card repeats a state that the other routes answer or show themselves. The
+/// menu announces a picked layout in its reply.
+const CARD_ONLY_BY_KEY: &[&str] = &[
+    "assign-scratchpad",
+    "decrease-window-max-count",
+    "disable-tiling",
+    "enable-tiling",
+    "increase-window-max-count",
+    "select-tall-layout",
+    "select-wide-layout",
+    "toggle-new-windows-to-main",
+    "toggle-presentation-mode",
+    "toggle-tiling",
+];
+
 #[rstest]
 fn every_action_from_menu_and_command(
     #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
@@ -373,7 +388,7 @@ fn every_action_from_menu_and_command(
     };
     // The card with the new state is for a key: a command answers, and the menu shows the state.
     let same = |id: &str, actual: Observed, mut expected: Observed| {
-        if actual.1.is_empty() {
+        if actual.1.is_empty() && CARD_ONLY_BY_KEY.contains(&id) {
             expected.1.clear();
         }
         if actual != expected {
@@ -385,7 +400,13 @@ fn every_action_from_menu_and_command(
     assert!(!ids.is_empty());
     for id in ids {
         let (actual, answer) = drive(&id, Input::Action(routes::cli(&id)));
-        if !same(&id, actual, by_key(&id)) || (answer.is_err() && !has_no_target(&id)) {
+        let mut expected = by_key(&id);
+        if !enabled && REARRANGEMENTS.contains(&id.as_str()) {
+            assert_eq!(expected.1, ["Tiling paused"], "{id}");
+            // The command line gets its result without the shortcut card.
+            expected.1.clear();
+        }
+        if !same(&id, actual, expected) || (answer.is_err() && !has_no_target(&id)) {
             faults.record("do", &id);
         }
     }
@@ -464,4 +485,194 @@ fn every_action_from_menu_and_command(
         }
     }
     faults.check(&["do", "tray"], platform, enabled);
+}
+
+#[derive(Clone, Copy, Debug)]
+enum FocusState {
+    TilingOff,
+    AfterPausedSwap,
+    FirstQuestion,
+    BrokenSettings,
+}
+
+fn paused_pair(x: i32, y: i32) -> Fixture {
+    focus_pair(x, y, FocusState::TilingOff)
+}
+
+fn focus_pair(x: i32, y: i32, state: FocusState) -> Fixture {
+    use tessera_app::wiring::{App, StartupEnv, SystemClock};
+    use tessera_backend::BackendRegistry;
+
+    let inventory = mouse::inventory_of(&[rect(400, 300, 200, 200), rect(x, y, 200, 200)], 1);
+    let settings = match state {
+        FocusState::FirstQuestion => "tiling-enabled: true\n",
+        FocusState::BrokenSettings => "window-max-count: ]\n",
+        FocusState::TilingOff | FocusState::AfterPausedSwap => {
+            "tiling-enabled: false\nfloat-small-windows: false\nmouse-follows-focus: false\n"
+        }
+    };
+    let mut fx = fixture_with(settings, Some(inventory));
+    if matches!(state, FocusState::FirstQuestion) {
+        std::fs::write(fx.config.with_file_name("welcome-pending"), []).unwrap();
+        let mut env = StartupEnv::hermetic();
+        env.detect_first_start(&fx.config, None);
+        let factory = Box::leak(Box::new(Factory(fx.shared.clone())));
+        fx.session = App::load_with_registry_and_env(
+            fx.config.clone(),
+            "en",
+            &BackendRegistry::new().register(factory),
+            Box::new(SystemClock),
+            env,
+        )
+        .unwrap()
+        .0;
+    }
+    fx.session.handle(Input::Start).result.unwrap();
+    assert!(!fx.session.state().policy.tiling_enabled);
+    fx.shared.take();
+    fx
+}
+
+#[test]
+fn paused_swap_at_the_edge_explains_why_nothing_moved() {
+    let mut fx = paused_pair(700, 300);
+    assert_eq!(cards(&mut fx, "swap-right"), "Tiling paused");
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
+    assert!(fx.shared.take().is_empty());
+}
+
+#[test]
+fn paused_swap_to_another_monitor_moves_without_a_card() {
+    let mut fx = scene("");
+    press(&mut fx, "disable-tiling");
+    fx.shared.take();
+    assert_eq!(cards(&mut fx, "swap-right"), "");
+    let moves = requested_frames(&fx.shared.take());
+    assert!(
+        moves.iter().any(|&(id, x, _, _, _)| id == 1 && x >= 1000),
+        "{moves:?}"
+    );
+    assert!(moves.iter().all(|entry| entry.0 == 1));
+}
+
+#[rstest]
+#[case("focus-left", 100, 300)]
+#[case("focus-right", 700, 300)]
+#[case("focus-up", 400, 0)]
+#[case("focus-down", 400, 600)]
+fn paused_focus_only_requests_the_neighbour(
+    #[case] id: &str,
+    #[case] x: i32,
+    #[case] y: i32,
+    #[values(
+        FocusState::TilingOff,
+        FocusState::AfterPausedSwap,
+        FocusState::FirstQuestion,
+        FocusState::BrokenSettings
+    )]
+    state: FocusState,
+) {
+    let mut fx = focus_pair(x, y, state);
+    if matches!(state, FocusState::AfterPausedSwap) {
+        assert_eq!(cards(&mut fx, "swap-cw"), "Tiling paused");
+        assert!(requested_frames(&fx.shared.take()).is_empty());
+    }
+    let before = std::fs::read(&fx.config).unwrap();
+    assert!(!fx.session.state().policy.tiling_enabled);
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
+    assert_eq!(cards(&mut fx, id), "");
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(2)));
+    assert_eq!(fx.shared.take(), ["focus:2"]);
+    assert!(!fx.session.state().policy.tiling_enabled);
+    assert_eq!(std::fs::read(&fx.config).unwrap(), before);
+    if matches!(state, FocusState::FirstQuestion) {
+        assert!(fx.session.welcome().is_some());
+        assert!(fx.config.with_file_name("welcome-pending").exists());
+    }
+    if matches!(state, FocusState::BrokenSettings) {
+        assert_eq!(
+            cards(&mut fx, "enable-tiling"),
+            "Fix the file to change settings"
+        );
+    }
+}
+
+const REARRANGEMENTS: &[&str] = &[
+    "swap-cw",
+    "swap-ccw",
+    "swap-main",
+    "flip-bsp-split",
+    "equalize-splits",
+    "expand-main",
+    "shrink-main",
+    "increase-main",
+    "decrease-main",
+];
+
+#[test]
+fn resuming_uses_the_order_and_splits_chosen_while_paused() {
+    for &id in REARRANGEMENTS {
+        let mut fx = routes::on(Platform::Linux, id, false);
+        let output = fx.session.state().focused_output().unwrap();
+        press(&mut fx, id);
+        assert!(requested_frames(&fx.shared.take()).is_empty(), "{id}");
+        press(&mut fx, "enable-tiling");
+        let resumed = fx.session.state();
+        assert!(resumed.policy.tiling_enabled);
+        let order = match id {
+            "swap-cw" | "swap-main" => [2, 1, 4],
+            "swap-ccw" => [4, 2, 1],
+            _ => [1, 2, 4],
+        };
+        assert_eq!(
+            resumed.tiled_window_ids(output),
+            order.map(WindowId::new),
+            "{id}"
+        );
+
+        let mut tiled = routes::on(Platform::Linux, id, true);
+        let before = tiled.session.state().placements_for_output(output).unwrap();
+        press(&mut tiled, id);
+        let expected = tiled.session.state().placements_for_output(output).unwrap();
+        assert_ne!(expected, before, "{id}");
+        assert_eq!(
+            resumed.placements_for_output(output).unwrap(),
+            expected,
+            "{id}"
+        );
+    }
+}
+
+#[rstest]
+fn paused_rearrangements_explain_the_delay_once(
+    #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
+) {
+    for &id in REARRANGEMENTS {
+        let mut fx = routes::on(platform, id, false);
+        assert_eq!(press(&mut fx, id), ["Tiling paused"], "{id}");
+        assert!(requested_frames(&fx.shared.take()).is_empty(), "{id}");
+    }
+}
+
+#[test]
+fn paused_shortcuts_with_a_visible_result_keep_their_own_feedback() {
+    let mut fx = routes::on(Platform::Linux, "", false);
+    assert_eq!(cards(&mut fx, "focus-cw"), "");
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(2)));
+    assert_eq!(
+        cards(&mut fx, "increase-window-max-count"),
+        "Maximum windows: 1"
+    );
+}
+
+#[test]
+fn a_paused_command_reorders_without_shortcut_feedback() {
+    let mut fx = routes::on(Platform::Linux, "", false);
+    let command =
+        tessera_core::actions::action_command_for("swap-cw", fx.session.state().focused_output())
+            .unwrap();
+    let handled = fx.session.handle(Input::Command(command));
+    handled.result.unwrap();
+    assert!(handled.feedback.is_empty());
+    assert!(routes::settle_action(&mut fx).is_empty());
 }

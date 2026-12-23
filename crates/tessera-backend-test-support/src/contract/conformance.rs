@@ -99,6 +99,8 @@ pub enum Check {
     Maximize,
     /// Minimizing is answered and the next inventory shows the window minimized.
     Minimize,
+    /// A focus request restores a minimized window and gives it input focus.
+    FocusMinimized,
     /// `capabilities.derived`: the declaration is what the session's facets derive.
     DerivedCapabilities,
     /// `errors.classified`: a request on a vanished window is a transient error.
@@ -167,7 +169,6 @@ impl Check {
             Self::ClassifiedErrors => {
                 vec![Op::WindowFocusRequest, Op::WindowMove, Op::WindowResize]
             }
-            Self::FocusNoop => vec![Op::WindowFocusRequest],
             Self::EventsOrder
             | Self::EventsLoss
             | Self::SessionRestart
@@ -189,6 +190,7 @@ impl Check {
             | Self::PlacementConfirmation
             | Self::FocusRead
             | Self::FocusRequest
+            | Self::FocusNoop
             | Self::WorkspaceList
             | Self::WorkspaceActivate
             | Self::WorkspaceMove
@@ -204,6 +206,7 @@ impl Check {
             | Self::Decorations
             | Self::Picker
             | Self::Maximize
+            | Self::FocusMinimized
             | Self::Minimize => unreachable!("{self:?} is a facet case listed in CASES"),
         }
     }
@@ -540,12 +543,16 @@ fn steady(
             failures.entry(check).or_default().extend(found(details));
         }
     }
+    let subject = ContractSubject {
+        minimized_window: session.population.window(Role::Minimized),
+        ..session.subject
+    };
     for case in CASES {
         if case_selected(case, &session.subject, &session.declared) {
             failures
                 .entry(case.id)
                 .or_default()
-                .extend(found((case.check)(&session.subject, &session.fixture)));
+                .extend(found((case.check)(&subject, &session.fixture)));
         }
     }
     for check in Check::ALL.iter().filter(|check| {
@@ -597,6 +604,18 @@ mod tests {
         }
         for case in CASES {
             assert_eq!(case.id.case().map(|found| found.rule), Some(case.rule));
+        }
+    }
+
+    #[test]
+    fn the_focus_is_judged_before_a_window_is_kept_above() {
+        let at = |check| CASES.iter().position(|case| case.id == check);
+        let above = at(Check::Above).expect("the case of a window kept above");
+        for check in [Check::FocusRequest, Check::FocusNoop] {
+            assert!(
+                at(check).is_some_and(|focus| focus < above),
+                "{check:?} asks the focus for a window that may refuse it by then"
+            );
         }
     }
 

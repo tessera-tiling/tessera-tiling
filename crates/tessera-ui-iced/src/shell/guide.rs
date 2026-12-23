@@ -159,6 +159,16 @@ pub(super) fn apply_guide(
 }
 
 pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Element<'_, M> {
+    render(g, change)
+}
+
+#[cfg(test)]
+mod observation;
+
+fn render<M: Clone + 'static, R: iced::advanced::text::Renderer<Font = iced::Font> + 'static>(
+    g: &GuideWindow,
+    change: M,
+) -> Element<'_, M, iced::Theme, R> {
     use iced::widget::{Stack, container, mouse_area, text};
     let color = |[r, g, b]: [u8; 3]| iced::Color::from_rgb8(r, g, b);
     let mut layers = Stack::new()
@@ -180,7 +190,7 @@ pub(crate) fn guide_view<M: Clone + 'static>(g: &GuideWindow, change: M) -> Elem
                     .color(color(c.ink)),
                 ..Default::default()
             });
-        let tile: Element<'_, M> = if c.edit {
+        let tile: Element<'_, M, iced::Theme, R> = if c.edit {
             mouse_area(tile).on_press(change.clone()).into()
         } else {
             tile.into()

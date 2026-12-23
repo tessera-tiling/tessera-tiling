@@ -134,7 +134,8 @@ fn session(dir: &Path, rig: &Rig, config: &str) -> (App, Arc<Shared>) {
     };
     let launcher =
         FakeLauncher::default().with_app(gimp, LaunchHandle::Command(vec!["gimp".into()]));
-    app.start_restore(work, &launcher, true).unwrap();
+    app.start_restore(work, std::rc::Rc::new(launcher), true)
+        .unwrap();
     settle(&mut app);
     app.drain_feedback();
     shared.take();
@@ -194,9 +195,7 @@ fn the_end_of_a_refused_lease_suspends_the_custom_layout_and_says_so() {
             .all(|frame| asked.iter().any(|did| did == frame)),
         "the windows stay where the custom layout put them: {asked:?}"
     );
-    let suspended = app
-        .localizer()
-        .text(ids::UI_FEATURE_GATE_CUSTOM_LAYOUT_SUSPENDED);
+    let suspended = app.localizer().text(ids::UI_PRO_ENDED);
     assert_eq!(
         notices.iter().filter(|text| **text == suspended).count(),
         1,

@@ -24,6 +24,7 @@ fn a_pointer_resize_reports_its_final_frame_at_the_release() {
     let mut released = session.events().expect("resize");
     client.set_pointer(false, 1100, 500);
     released.extend(session.events().expect("release"));
+    assert!(session.reports_mouse_resize());
     assert!(released.contains(&BackendEvent::WindowResizedByMouse {
         window: id,
         frame: resized

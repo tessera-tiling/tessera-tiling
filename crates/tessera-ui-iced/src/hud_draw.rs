@@ -67,13 +67,18 @@ pub(crate) fn card_geometry(view: &HudView, work: Rect) -> Option<Rect> {
         Some(detail) => title.height + card.spacing + detail.height,
         None => title.height,
     };
+    let width = view.labels.iter().fold(width, |w, label| {
+        w.max(measure(label, card.title_font_size, first.text_room).width + 32)
+    });
+    let height = height + view.labels.len() as u32 * (card.spacing + card.title_font_size * 2 + 12);
     fit_card(card, work, thumbnail, Some((width, height))).card
 }
 
 /// The card's opacity `age` after it was shown: the core timeline's, held until the shell's
 /// own deadline hides the card.
-fn card_alpha(card: HudCard, age: Duration) -> f32 {
-    let mut timeline = HudTimeline::new(card, Duration::MAX);
+pub(crate) fn card_alpha(view: &HudView, age: Duration) -> f32 {
+    let mut timeline = HudTimeline::new(view.card, Duration::MAX);
+    timeline.set_reduced_motion(view.reduced_motion);
     timeline.trigger();
     timeline.advance(age);
     timeline.opacity() as f32
@@ -81,9 +86,13 @@ fn card_alpha(card: HudCard, age: Duration) -> f32 {
 
 /// The card as widgets: title and detail stacked beside the thumbnail, all on
 /// the card's own look. `age` drives the fade-in the card declares.
-pub(crate) fn card_element<M: 'static>(view: &HudView, age: Duration) -> Element<'static, M> {
+pub(crate) fn card_element<M: Clone + 'static>(
+    view: &HudView,
+    age: Duration,
+    press: impl Fn(usize) -> M,
+) -> Element<'static, M> {
     let card = view.card;
-    let alpha = card_alpha(card, age);
+    let alpha = card_alpha(view, age);
 
     let mut lines = iced::widget::Column::new().spacing(card.spacing as f32);
     if !view.title.is_empty() {
@@ -100,6 +109,21 @@ pub(crate) fn card_element<M: 'static>(view: &HudView, age: Duration) -> Element
                 .size(card.detail_font_size)
                 .color(color(card.detail, alpha))
                 .font(font(card.detail_font_weight)),
+        );
+    }
+    // Keep primary and secondary after one text group even as detail comes and goes.
+    if !view.labels.is_empty() {
+        lines = iced::widget::Column::new()
+            .spacing(card.spacing as f32)
+            .push(lines);
+    }
+    for (index, label) in view.labels.iter().enumerate() {
+        lines = lines.push(
+            iced::widget::button(text(label.clone()).size(card.title_font_size))
+                .width(Length::Fill)
+                .height((card.title_font_size * 2 + 12) as f32)
+                .style(iced::widget::button::secondary)
+                .on_press(press(index)),
         );
     }
     let mut content: Element<'static, M> = lines.width(Length::Fill).into();
@@ -281,14 +305,39 @@ impl Tiles {
     }
 }
 
+mod accessibility;
+
 #[cfg(test)]
 mod tests {
     use tessera_ui::hud::HUD_CARD;
 
     use super::*;
 
-    fn view(title: &str, detail: Option<&str>) -> HudView {
+    #[test]
+    fn progress_keeps_the_cancel_button_when_detail_appears() {
+        use iced::advanced::widget::{Tree, tree};
+        use std::rc::Rc;
+        let mut card = view("Starting", None);
+        card.labels.push("Cancel".into());
+        let render = |card: &HudView| card_element(card, Duration::ZERO, |_| ());
+        let mut widgets = Tree::new(&render(&card));
+        let marker = Rc::new(());
+        widgets.children.last_mut().unwrap().state = tree::State::new(Rc::clone(&marker));
+        let before = card.accessibility();
+        card.title = "One of two".into();
+        card.detail = Some("Opening Mail".into());
+        widgets.diff(&render(&card));
+        assert_eq!(Rc::strong_count(&marker), 2);
+        let after = card.accessibility();
+        assert_eq!(before.nodes[1], after.nodes[1]);
+        assert_eq!(after.nodes[0].1.children(), &[before.nodes[1].0]);
+    }
+
+    pub(super) fn view(title: &str, detail: Option<&str>) -> HudView {
         HudView {
+            labels: vec![],
+            speak: true,
+            reduced_motion: false,
             press: Default::default(),
             title: title.to_string(),
             detail: detail.map(str::to_string),
@@ -321,7 +370,7 @@ mod tests {
             }),
             ..view("Main on left", Some("Work"))
         };
-        let mut card: Element<'_, ()> = card_element(&view, Duration::from_secs(1));
+        let mut card: Element<'_, ()> = card_element(&view, Duration::from_secs(1), |_| ());
         let mut tree = Tree::new(&card);
         let node = card.as_widget_mut().layout(
             &mut tree,
@@ -349,7 +398,7 @@ mod tests {
         let mut reference = HudTimeline::new(HUD_CARD, Duration::from_secs(60));
         reference.trigger();
         for step in 0..=HUD_CARD.fade_in_ms / 16 + 4 {
-            let shown = f64::from(card_alpha(HUD_CARD, frame * step));
+            let shown = f64::from(card_alpha(&view("Layout", None), frame * step));
             assert!(
                 (shown - reference.opacity()).abs() <= 1.0 / 255.0,
                 "frame {step}: the card shows {shown}, the core timeline {}",
@@ -357,7 +406,10 @@ mod tests {
             );
             reference.advance(frame);
         }
-        assert_eq!(card_alpha(HUD_CARD, Duration::from_secs(30)), 1.0);
+        assert_eq!(
+            card_alpha(&view("Layout", None), Duration::from_secs(30)),
+            1.0
+        );
     }
 
     /// The card sits inside the work area the session hands it, and the core's

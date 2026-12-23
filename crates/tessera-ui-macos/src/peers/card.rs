@@ -176,6 +176,7 @@ impl AppKitFactory {
             }
             Look::Reach => scheme_color(drawn, |scheme| scheme.inset_fill),
             Look::Plain
+            | Look::IconTile
             | Look::Checkbox
             | Look::CaptionedCheckbox
             | Look::Tag(_)
@@ -196,6 +197,7 @@ impl AppKitFactory {
             | Look::Code
             | Look::Command
             | Look::Segmented
+            | Look::Levels
             | Look::Carded
             | Look::FormRow
             | Look::ShortcutRow

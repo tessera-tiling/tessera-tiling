@@ -23,7 +23,7 @@ use tessera_ui::toolkit::component::{
     GroupFrame, HeadingLevel, Level, Live, Look, NodeKind, NodeState, Symbol, TagTone, TreeNode,
 };
 use tessera_ui::toolkit::design_values::DesignValues;
-use tessera_ui::toolkit::drawn::{DrawnValues, KeycapValues, NavBadgeValues, TagValues};
+use tessera_ui::toolkit::drawn::{DrawnValues, KeycapValues, TagValues};
 use tessera_ui::toolkit::factory::described_in;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{
@@ -59,6 +59,11 @@ mod measure;
 pub(crate) use look::*;
 use measure::*;
 
+fn exclusive_choice(node: &TreeNode, levels: bool) -> Option<bool> {
+    (node.kind == NodeKind::Radio || (levels && node.kind == NodeKind::Chip))
+        .then_some(matches!(node.state, NodeState::Checked(true)))
+}
+
 /// The UIA heading level the core's heading level maps to: what a screen reader navigates by.
 fn automation_heading_level(level: HeadingLevel) -> AutomationHeadingLevel {
     match level {
@@ -84,7 +89,7 @@ pub(crate) fn render(
     context: &ViewContext<'_, PreferencesWindow>,
     compact: bool,
 ) -> View {
-    render_focused(node, localizer, context, compact, None)
+    render_focused(node, localizer, context, compact, None, None)
 }
 
 /// Like [`render`], and the text field `focus` names takes the keyboard focus once it is on
@@ -95,9 +100,16 @@ pub(crate) fn render_focused(
     context: &ViewContext<'_, PreferencesWindow>,
     compact: bool,
     focus: Option<(NodeId, &ElementRef<TextBox>)>,
+    button: Option<(NodeId, &ElementRef)>,
 ) -> View {
     let room = WinUiTranslation::default().metric(Measure::PageColumnMaxWidth);
-    render_with_focus(node, localizer, context, (compact, room), focus, None)
+    render_with_focus(node, localizer, context, (compact, room), focus, button)
+}
+
+pub(crate) fn focus_in_tree(root: &TreeNode, requested: Option<&NodeId>) -> Option<NodeId> {
+    requested
+        .filter(|id| crate::preferences::window::contains_node(root, id))
+        .cloned()
 }
 
 /// Draws `node` and everything under it with UI Automation IDs and spoken names exposed on
@@ -117,6 +129,7 @@ pub(crate) fn render_inspectable(
         in_area_card: Cell::new(false),
         on_card: Cell::new(false),
         segmented: Cell::new(false),
+        levels: Cell::new(false),
         focus: None,
         focus_button: None,
         room: Cell::new(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth)),
@@ -145,6 +158,7 @@ pub(crate) fn render_with_focus(
         in_area_card: Cell::new(false),
         on_card: Cell::new(false),
         segmented: Cell::new(false),
+        levels: Cell::new(false),
         focus,
         focus_button,
         room: Cell::new(room),
@@ -207,6 +221,7 @@ struct Painter<'a, 'ctx> {
     on_card: Cell<bool>,
     /// Whether the content is a [`Look::Segmented`] group: its chips keep the control radius.
     segmented: Cell<bool>,
+    levels: Cell<bool>,
     /// The text field a dialog focuses when it opens, and the reference that reaches it.
     focus: Option<(NodeId, &'a ElementRef<TextBox>)>,
     /// The opener button that regains focus when an in-window dialog or sheet closes.
@@ -401,14 +416,17 @@ impl Painter<'_, '_> {
                     None => row,
                 }
             }
-            NodeKind::Group if node.look == Look::Segmented => {
+            NodeKind::Group if matches!(node.look, Look::Segmented | Look::Levels) => {
                 let outer = self.segmented.replace(true);
+                let levels = self.levels.replace(node.look == Look::Levels);
                 let view = self.group(node);
+                self.levels.set(levels);
                 self.segmented.set(outer);
                 view
             }
             // The row is a card already: a group of options in it brings no second frame.
             NodeKind::ListRow => self.in_card_group(node),
+            NodeKind::Diagram if node.look == Look::IconTile => monitors::icon_tile(node.symbol),
             NodeKind::Diagram if matches!(node.symbol, Some(Symbol::Application(_))) => {
                 self.application_tile(node)
             }

@@ -4,6 +4,7 @@ use super::*;
 use tessera_ui::color_scheme::SchemeChoice;
 use tessera_ui::toolkit::component::TextRef;
 use tessera_ui::toolkit::id::Surface;
+use tessera_ui::toolkit::layout::LayoutSpec;
 use tessera_ui::toolkit::names::{ColorSpec, Text};
 use tessera_ui_tables::windows::ContrastTheme;
 
@@ -54,11 +55,14 @@ fn a_titled_group_frames_its_rows_unless_a_card_holds_it() {
 #[test]
 fn a_card_that_holds_only_settings_rows_is_a_list_of_cards() {
     let id = NodeId::root(Surface::Preferences).child("card");
-    let mut card = TreeNode::new(id.clone(), NodeKind::Card)
+    let card = TreeNode::new(id.clone(), NodeKind::Card)
+        .with_layout(LayoutSpec {
+            flush: true,
+            ..LayoutSpec::of(NodeKind::Card)
+        })
         .with_child(TreeNode::new(id.child("row"), NodeKind::ListRow))
         // The rules page marks a group of controls as a row (`Unmatched windows`).
         .with_child(TreeNode::new(id.child("mode"), NodeKind::Group).with_look(Look::FormRow));
-    card.layout.flush = true;
     assert!(is_row_list(&card));
     let picture = card.with_child(TreeNode::new(id.child("picture"), NodeKind::Preview));
     assert!(!is_row_list(&picture));
@@ -72,7 +76,10 @@ fn a_text_role_scales_the_body_font_by_its_em() {
     );
     let body = f64::from(Win32Translation::FONT_PIXELS);
     assert_eq!(text_size(&node), body);
-    node.layout.text = Some(Text::Title);
+    node = node.with_layout(LayoutSpec {
+        text: Some(Text::Title),
+        ..LayoutSpec::of(NodeKind::Group)
+    });
     assert_eq!(text_size(&node), body * f64::from(Text::TITLE_EM) / 1000.0);
     assert!(text_size(&node) > body);
 }
@@ -531,4 +538,66 @@ fn a_key_cap_takes_the_drawn_key_cap_padding_radius_and_bottom_border() {
             Thickness::new(2.0, 2.0, 2.0, 7.0)
         )
     );
+}
+
+#[test]
+fn sheet_focus_is_scoped_to_the_open_tree() {
+    let root = NodeId::root(Surface::Preferences);
+    let card = root.child("clients").keyed("client", "selected");
+    let close = root.child("close");
+    let sheet = TreeNode::new(root.clone(), NodeKind::Group)
+        .with_child(TreeNode::new(card.clone(), NodeKind::Radio))
+        .with_child(TreeNode::new(close.clone(), NodeKind::Button));
+    for target in [card, close] {
+        assert_eq!(focus_in_tree(&sheet, Some(&target)), Some(target.clone()));
+    }
+    assert_eq!(focus_in_tree(&sheet, Some(&root.child("undo"))), None);
+}
+
+#[test]
+fn checked_levels_and_cards_remain_exclusive_choices() {
+    let root = NodeId::root(Surface::Preferences);
+    for kind in [NodeKind::Chip, NodeKind::Radio] {
+        let choice = TreeNode::new(root.child("choice"), kind).with_state(NodeState::Checked(true));
+        for _ in 0..2 {
+            assert_eq!(exclusive_choice(&choice, true), Some(true));
+        }
+    }
+    let ordinary =
+        TreeNode::new(root.child("filter"), NodeKind::Chip).with_state(NodeState::Checked(true));
+    assert_eq!(exclusive_choice(&ordinary, false), None);
+}
+
+#[test]
+fn icon_tile_realizes_a_square_border_around_a_font_icon() {
+    use windows_reactor::test::{
+        Mutation, ObjectType, PropertyId, PropertyValue, RecordingAdapter, RelationId, Runtime,
+    };
+    let mut adapter = RecordingAdapter::new();
+    adapter.record_batches(true);
+    let mut runtime = Runtime::new(adapter);
+    runtime.update(monitors::icon_tile(Some(Symbol::Edit)));
+    let graph = runtime.graph();
+    let tile = graph.root().expect("tile");
+    assert_eq!(graph.kind(tile), Some(ObjectType::Border));
+    let icon = graph.child(tile, RelationId::Content).expect("icon");
+    assert_eq!(graph.kind(icon), Some(ObjectType::FontIcon));
+    let properties = runtime
+        .adapter()
+        .batches()
+        .iter()
+        .flatten()
+        .find_map(|change| match change {
+            Mutation::SetProperties { object, set, .. } if *object == tile => Some(set),
+            _ => None,
+        })
+        .expect("tile properties");
+    for dimension in [PropertyId::Width, PropertyId::Height] {
+        assert!(
+            properties
+                .iter()
+                .any(|p| p.id == dimension && p.value == PropertyValue::F64(32.0))
+        );
+    }
+    assert!(properties.iter().any(|p| p.id == PropertyId::Background));
 }

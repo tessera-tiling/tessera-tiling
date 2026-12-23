@@ -530,12 +530,11 @@ pub(crate) mod imp {
         }
         let page = state.map_or(page, |state| state.page);
 
-        // A Free install keeps the custom layouts locked; TESSERA_PREVIEW_PRO_STATE=licensed
-        // grants them. No backend is consulted and no real key exists.
-        model.custom_layouts = match std::env::var("TESSERA_PREVIEW_PRO_STATE").as_deref() {
-            Ok("licensed") => tessera_ui::extension::FeatureGate::Available,
-            _ => tessera_ui::extension::FeatureGate::Locked,
-        };
+        if std::env::var("TESSERA_PREVIEW_PRO_STATE").as_deref() == Ok("licensed") {
+            model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+                .into_iter()
+                .collect();
+        }
         reference(&mut model);
         model.drawn = DrawnValues::for_design(Design::Windows);
         model.layouts.active_cycle = vec![

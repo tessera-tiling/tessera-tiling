@@ -57,6 +57,7 @@ use focused::{
 };
 pub use forwarded::{ForwardedCommand, runs_in_extension};
 use layouts::*;
+pub use memory::workspace_layout_refusal;
 use memory::*;
 use navigation::*;
 pub use routing::{
@@ -69,6 +70,7 @@ use targets::{
     CommandTarget, Target, active_window, excluded_focus, frame_effects, leave_if_excluded,
     rearrange, target_effects, wrap_step,
 };
+pub use targets::{require_room, retile_after_change, size_change_outputs};
 use transfer::*;
 use windows::*;
 
@@ -324,7 +326,7 @@ pub enum Command {
 /// Applies a command atomically.
 pub fn apply_command(state: &mut Session, command: Command) -> Result<Applied, CoreError> {
     let mut candidate = state.clone();
-    let effects = reduce(&mut candidate, command)?;
+    let effects = reduce(state, &mut candidate, command)?;
     let applied = Applied::between(state, &candidate, effects);
     *state = candidate;
     Ok(applied)
@@ -344,7 +346,11 @@ pub fn apply_layout_preset(
     Ok(effects)
 }
 
-fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreError> {
+fn reduce(
+    before: &Session,
+    state: &mut Session,
+    command: Command,
+) -> Result<Vec<Effect>, CoreError> {
     let (explicit, command) = match command {
         Command::OnOutput { output, command } => (Some(output), *command),
         other => (None, other),
@@ -377,7 +383,7 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
     if layout_command && let Some(effects) = target.excluded(state) {
         return Ok(effects);
     }
-    match command {
+    let mut effects = match command {
         Command::AddWindow(window) => add_window(state, *window),
         Command::RemoveWindow(window) => remove_window(state, window),
         Command::SetActiveWindow(window) => set_active_window(state, window),
@@ -434,7 +440,11 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::SelectWorkspace(workspace) => select_workspace(state, workspace),
         Command::SetLayoutMemory(memory) => set_layout_memory(state, memory),
         Command::SetWorkspaceLayout { workspace, layout } => {
-            set_workspace_layout(state, workspace, layout)
+            let mut effects = set_workspace_layout(state, workspace, layout)?;
+            if let Some((_, error)) = refused_retile(before, state, &mut effects) {
+                return Err(error);
+            }
+            Ok(effects)
         }
         Command::SetWorkspaceOutputLayout {
             workspace,
@@ -483,7 +493,20 @@ fn reduce(state: &mut Session, command: Command) -> Result<Vec<Effect>, CoreErro
         Command::FocusMruBack => focus_mru_back(state),
         Command::FocusNextSameApp { forward } => focus_next_same_app(state, forward),
         Command::SaveFocusedWindowRule => save_focused_window_rule(state),
+    }?;
+    // A shared layout can also reach a monitor other than the command target.
+    // Leave existing crowding alone even when the caller permits new overflow.
+    if layout_command && state.policy.arrangement == ArrangementMode::Shared {
+        for effect in &mut effects {
+            if let Effect::Retile { output } = *effect
+                && let Ok(kept @ Effect::KeepCrowded { .. }) =
+                    retile_after_change(before, state, output)
+            {
+                *effect = kept;
+            }
+        }
     }
+    Ok(effects)
 }
 
 #[cfg(test)]

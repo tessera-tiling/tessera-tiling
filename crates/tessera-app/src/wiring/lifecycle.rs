@@ -57,6 +57,8 @@ impl HostServices {
 ///
 /// Pattern: none; a plain value.
 pub struct StartupEnv {
+    pub releases: Option<super::ReleaseReader>,
+    pub update_state: Option<PathBuf>,
     pub first_question: bool,
     /// The login autostart state; `Unavailable` when the platform cannot say.
     pub autostart: AutostartState,
@@ -93,6 +95,8 @@ impl StartupEnv {
             operation_trace: None,
             ui: UiBinding::new(tessera_ui::Design::Gnome),
             platform: tessera_ui::Platform::from_os(std::env::consts::OS),
+            releases: None,
+            update_state: None,
             sync_state: None,
             first_frames: None,
             monitor_arrangements: None,
@@ -221,6 +225,7 @@ impl App {
         }
 
         let mut session = Self {
+            updates: super::new_version::Check::new(env.releases, env.update_state),
             localizer: Localizer::with_locale(locale),
             live_settings: super::live_settings::LiveSettings::of(&store.config),
             store,
@@ -362,6 +367,37 @@ mod accessors;
 mod commands;
 mod project;
 mod reload;
+
+fn workspace_ratios(
+    raw: Option<&tessera_config::RawValue>,
+    active: Option<u32>,
+) -> std::collections::BTreeMap<tessera_core::WorkspaceId, f64> {
+    use tessera_config::RawValue;
+    let Some(RawValue::Mapping(entries)) = raw else {
+        return Default::default();
+    };
+    entries
+        .iter()
+        .filter_map(|(key, value)| {
+            let number = key.parse::<u32>().ok()?;
+            if key.starts_with('+') || Some(number) == active {
+                return None;
+            }
+            let ratio = match value {
+                RawValue::Float(r) if r.is_finite() => *r,
+                // Integer sizes lie on or outside the ends of the unit interval.
+                RawValue::Integer(n) if *n <= 0 => 0.0,
+                RawValue::Integer(_) | RawValue::Unsigned(_) => 1.0,
+                _ => return None,
+            };
+            Some((
+                tessera_core::WorkspaceId::new(number),
+                tessera_core::commands::clamp_main_ratio(ratio),
+            ))
+        })
+        .collect()
+}
+
 fn load_topology_profiles(
     config: &tessera_config::AppConfig,
 ) -> tessera_core::model::TopologyProfileStore {
@@ -403,20 +439,24 @@ fn load_topology_profiles(
             Some(tessera_config::RawValue::Integer(g)) => u32::try_from(*g).unwrap_or(0),
             _ => config.window_margin_size,
         };
-        let scope = match fields.get("scope") {
-            Some(tessera_config::RawValue::String(s)) if s == "all-outputs" => {
-                tessera_core::TilingScope::AllOutputs
+        let scoped_output = match (fields.get("scope"), fields.get("scope-output")) {
+            (
+                Some(tessera_config::RawValue::String(scope)),
+                Some(tessera_config::RawValue::String(output)),
+            ) if scope == "output" && !output.is_empty() => {
+                Some(tessera_core::OutputKey::new(output.clone()))
             }
-            _ => tessera_core::TilingScope::AllOutputs,
+            _ => None,
         };
         store.save(
             tessera_core::model::TopologyKey::from_outputs(keys),
             tessera_core::model::TopologyProfile {
                 layout_memory,
                 workspace: workspace.map(tessera_core::WorkspaceId::new),
+                workspace_ratios: workspace_ratios(fields.get("workspace-ratios"), workspace),
                 main_pane_ratio,
                 gap,
-                scope,
+                scoped_output,
             },
         );
     }

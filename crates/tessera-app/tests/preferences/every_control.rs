@@ -25,6 +25,10 @@ const WITHOUT_A_ROW: &[ControlId] = &[
     ControlId::RuleSmallWindows,
 ];
 
+/// Every named row on the public desk should accept input in some state.
+/// Each exception must name the setting and explain why it stays disabled.
+const ALWAYS_DISABLED: &[(ControlId, &str)] = &[];
+
 #[rstest::rstest]
 #[case::macos(Platform::MacOs)]
 #[case::linux(Platform::Linux)]
@@ -33,6 +37,18 @@ fn every_control_has_the_effect_it_shows(#[case] platform: Platform) {
     let found = walk(Desk::public(DESK, platform));
 
     assert_eq!(found.faults, BTreeSet::new());
+
+    let unexercised: BTreeSet<_> = found
+        .settings
+        .difference(&found.exercised)
+        .copied()
+        .collect();
+    let expected = ALWAYS_DISABLED.iter().map(|(id, _)| id.id()).collect();
+    assert_eq!(unexercised, expected);
+
+    for control in [ControlId::NotifyNewVersion, ControlId::CheckNewVersion] {
+        assert!(found.settings.contains(control.id()), "{control:?}");
+    }
 
     let missing: BTreeSet<&str> = ControlId::ALL
         .iter()
@@ -49,6 +65,14 @@ fn undo_every_control_in_a_temporary_home() {
         DESK,
         Platform::Linux,
     ));
+    assert!(
+        checked.contains(ControlId::NotifyNewVersion.id()),
+        "{checked:?}"
+    );
+    assert!(
+        checked.contains(ControlId::MouseResizesWindows.id()),
+        "{checked:?}"
+    );
     assert!(checked.contains(ControlId::TilingGap.id()), "{checked:?}");
 }
 
@@ -190,5 +214,111 @@ fn every_action_saved_setting(
             id,
             control,
         );
+    }
+}
+
+#[test]
+fn monitor_return_survives_a_restart() {
+    use tessera_ui::preferences::{edit::Edit, navigation::SectionId};
+    use tessera_ui::toolkit::component::{NodeKind, NodeState};
+
+    Desk::public(DESK, Platform::Linux).with_restart(SectionId::Session, |bench, restart| {
+        let tree = bench.tree();
+        let switch = tree.nodes().find(|node| {
+            node.kind == NodeKind::Switch && node.id.key("row") == Some(ControlId::ReturnMonitor.id())
+        }).expect("monitor return switch");
+        assert!(switch.enabled);
+        let wanted = !bench.model().general.return_windows_with_monitor;
+        let before = bench.saved();
+        bench.edit(&(switch.id.clone(), Edit::Toggle(wanted)));
+        assert!(matches!(bench.sent.last(), Some((PreferencesChange::SetReturnMonitor(on), Ok(()))) if *on == wanted));
+        assert_ne!(bench.saved(), before);
+        for desk in [&*bench, &restart()] {
+            assert_eq!(desk.model().general.return_windows_with_monitor, wanted);
+            assert_eq!(desk.tree().get(&switch.id).unwrap().state, NodeState::Checked(wanted));
+        }
+    });
+}
+
+#[test]
+fn shortcut_copy_returns_grouped_keycaps_without_changing_bindings() {
+    use tessera_ui::preferences::{edit::Edit, navigation::SectionId};
+    Desk::public(DESK, Platform::Linux).exercise(SectionId::Shortcuts, |bench| {
+        let id = bench
+            .tree()
+            .nodes()
+            .find(|node| node.id.name() == Some("copy-markdown"))
+            .expect("copy shortcuts")
+            .id
+            .clone();
+        let saved = bench.saved();
+        bench.edit(&(id, Edit::Press));
+        let text = bench.take_copy();
+        assert!(text.starts_with("## "));
+        assert!(
+            text.lines().any(|line| line.starts_with("- **")
+                && line.contains("**: `")
+                && line.ends_with('`'))
+        );
+        assert_eq!(saved, bench.saved());
+    });
+}
+
+/// A row on its own is insufficient. Require a driver and the corresponding session change.
+#[test]
+fn update_size_and_panel_controls_reach_the_session() {
+    use tessera_app_test_support::control_walk::inputs;
+    use tessera_ui::preferences::{edit::Edit, navigation::SectionId};
+    use tessera_ui::toolkit::component::NodeKind;
+
+    for (section, row, kind) in [
+        (
+            SectionId::Application,
+            Some(ControlId::NotifyNewVersion),
+            NodeKind::Switch,
+        ),
+        (
+            SectionId::Application,
+            Some(ControlId::CheckNewVersion),
+            NodeKind::Button,
+        ),
+        (
+            SectionId::Layouts,
+            Some(ControlId::MainPaneRatio),
+            NodeKind::Number,
+        ),
+        (SectionId::Shortcuts, None, NodeKind::Button),
+    ] {
+        Desk::public(DESK, Platform::Linux).exercise(section, |b| {
+            let tree = b.tree();
+            let node = tree
+                .nodes()
+                .find(|n| {
+                    n.enabled
+                        && n.kind == kind
+                        && match row {
+                            Some(id) => n.id.key("row") == Some(id.id()),
+                            None => n.id.name() == Some("cheat-sheet"),
+                        }
+                })
+                .unwrap_or_else(|| panic!("missing {section:?} {row:?}"));
+            let (edit, _) = inputs(node).into_iter().next().expect("missing driver");
+            let expected = match (row, &edit) {
+                (Some(ControlId::NotifyNewVersion), Edit::Toggle(on)) => {
+                    PreferencesChange::SetNotifyNewVersion(*on)
+                }
+                (Some(ControlId::CheckNewVersion), Edit::Press) => {
+                    PreferencesChange::CheckNewVersion
+                }
+                (Some(ControlId::MainPaneRatio), Edit::Number(size)) => {
+                    PreferencesChange::SetMainPaneRatio(*size)
+                }
+                (None, Edit::Press) => PreferencesChange::ShowShortcuts,
+                _ => panic!("wrong driver for {}", node.id),
+            };
+            let start = b.sent.len();
+            b.edit(&(node.id.clone(), edit));
+            assert_eq!(&b.sent[start..], &[(expected, Ok(()))]);
+        });
     }
 }
