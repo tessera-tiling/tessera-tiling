@@ -152,25 +152,17 @@ impl App {
                 Err(BackendError::NoInventory) => return Ok(()),
                 Err(error) => return Err(AppError::backend_operation(error)),
             };
-            let elsewhere = self
-                .recovery
-                .watches
-                .iter()
-                .filter(|(id, (_, target))| {
-                    !held.contains(id)
-                        && snapshot
-                            .window(**id)
-                            .is_some_and(|window| window.frame != *target)
-                })
-                .count();
-            if elsewhere == 0 {
+            let placed = self.recovery.watches.iter().all(|(id, (_, target))| {
+                held.contains(id)
+                    || snapshot
+                        .window(*id)
+                        .is_none_or(|window| window.frame == *target)
+            });
+            if placed {
                 return Ok(());
             }
             if self.clock.now() >= until {
-                return Err(AppError::with_text_args(
-                    crate::message_ids::WINDOWS_NOT_BACK,
-                    vec![("count", elsewhere.to_string())],
-                ));
+                return Err(AppError::new(crate::message_ids::WINDOWS_NOT_BACK));
             }
             self.clock.pause(Duration::from_millis(10));
         }

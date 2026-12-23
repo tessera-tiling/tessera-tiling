@@ -226,7 +226,7 @@ impl App {
                 let outcome = self
                     .restore_initial_geometry(false)
                     .map_err(EffectFailure::Fatal)?;
-                self.confirm_restored().map_err(EffectFailure::Transient)?;
+                self.confirm_restored().map_err(EffectFailure::Fatal)?;
                 let mut notice = HudNotice::restored(outcome, &self.localizer);
                 for refusal in self.feedback.drain(before..) {
                     notice = notice.with_line(&refusal.text);
