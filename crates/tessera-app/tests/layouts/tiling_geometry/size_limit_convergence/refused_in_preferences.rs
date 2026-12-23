@@ -175,12 +175,16 @@ fn a_size_can_go_down_step_by_step_on_a_monitor_that_is_already_full() {
 #[case::loses_room(1280, false)]
 fn a_shared_pick_on_a_checks_only_new_crowding_on_b(#[case] width: u32, #[case] accepted: bool) {
     let mut inventory = desk();
+    inventory.screen = rect(0, 0, AREA + width, 800);
     inventory.outputs[1].frame = Some(rect(AREA as i32, 0, width, 800));
     for window in &mut inventory.windows[3..] {
         window.frame = rect(AREA as i32, 0, width, 700);
+        window.client = window.frame;
     }
+    // Column gives A two 320 px secondary slots and B three of at most 214 px.
+    // A configured minimum grows frames after the split, unlike a learned floor.
     let mut fx = fixture_with(
-        "layouts: [tall, column]\nindependent-layouts-per-output: false\nwindow-minimum-width: 350\nfloat-small-windows: false\n",
+        "layouts: [tall, column]\nindependent-layouts-per-output: false\nwindow-minimum-width: 310\nfloat-small-windows: false\n",
         Some(inventory),
     );
     *fx.shared.apply_frames.lock().unwrap() = true;
@@ -195,7 +199,7 @@ fn a_shared_pick_on_a_checks_only_new_crowding_on_b(#[case] width: u32, #[case] 
         output: a.raw(),
         change: Box::new(PreferencesChange::SelectLayout(LayoutId::Column)),
     }));
-    assert_eq!(result.is_ok(), accepted);
+    assert_eq!(result.is_ok(), accepted, "{result:?}");
     settle(&mut fx);
     let after = frames(&fx);
     assert_eq!(before[3..], after[3..]);
