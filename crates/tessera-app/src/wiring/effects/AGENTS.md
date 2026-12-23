@@ -10,6 +10,7 @@ Effect execution: the queue the reducer fills is run against the backend facets,
 | File | Description |
 |---|---|
 | `execute.rs` | Runs the queued effects against the backend facets. |
+| `execute/save_rule.rs` | The floating or workspace rule learned from a window. |
 | `conciliation.rs` | The frame plan and the corrections the conciliator asks of the backend. |
 | `geometry.rs` | Feedback, settle and the operation trace for a frame request. |
 | `tests.rs` | Unit tests. |
