@@ -2,6 +2,8 @@
 
 mod control_sync;
 mod custom_layout_suspension;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod lease_end;
 mod license;
 mod license_file;
 mod presets;
