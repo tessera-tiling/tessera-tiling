@@ -284,6 +284,23 @@ impl Host {
             }
         }
 
+        if let Some(voice) = self.session.voice()
+            && let Some(words) = voice.accessible_name
+        {
+            items.push(Item {
+                id: voice.id,
+                frame: (0, 0, 0, 0),
+                semantics: surface_draw::Semantics {
+                    role: Some(voice.role),
+                    name: words.resolve(&localizer),
+                    live: voice.live,
+                    ..Default::default()
+                },
+                widget: Widget::Label(String::new()),
+                enabled: true,
+                style: surface_draw::Style::default(),
+            });
+        }
         (self.paint)(items, self.size, self.dark.get());
     }
 

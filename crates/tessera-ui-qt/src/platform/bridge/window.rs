@@ -85,6 +85,8 @@ pub enum Announcement {
     FocusSection(i32),
     /// A notice floats over the window for a few seconds (`PreferencesWindow.say`).
     Toast { message: String, error: bool },
+    /// An assertive voice with no visual change.
+    Alert(String),
     /// The controller's page was drawn again: the panels it feeds read it.
     Rendered,
     /// The controller took the window's own toast away.
@@ -121,6 +123,7 @@ pub fn announce(announcement: Announcement) {
                 }
                 Announcement::Rendered => bus.as_mut().rendered(),
                 Announcement::Close => bus.as_mut().close_window(),
+                Announcement::Alert(words) => bus.as_mut().alert(&QString::from(words.as_str())),
                 Announcement::ToastHidden => bus.as_mut().toast_hidden(),
                 Announcement::Toast { message, error } => {
                     bus.as_mut().toast(&QString::from(message.as_str()), error);

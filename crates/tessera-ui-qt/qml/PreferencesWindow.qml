@@ -470,6 +470,10 @@ QQC2.ApplicationWindow {
     Connections {
         target: Bus
 
+        function onAlert(words) {
+            toast.Accessible.announce(words, Accessible.Assertive);
+        }
+
         function onToast(message, error) {
             const info = JSON.parse(Bus.history("read", "", false) || "{}");
  window.say({ text: message, spoken: info.spoken, undo: info.undo || "", failure: error, undoId: info.undoId || "" },

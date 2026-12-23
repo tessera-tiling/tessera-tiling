@@ -64,7 +64,7 @@ pub struct NoticesState {
     waits_on_permission: bool,
     /// The changes the band's button asked to send again, until their results are recorded.
     resending: Vec<PreferencesChange>,
-    announcement: Option<TextRef>,
+    announcement: Option<(TextRef, Live)>,
     /// The number that keys the voice: each thing said is a new node, so a repeat is told.
     said: u64,
     /// Whether a look was saved, so the window says it applies from the next start.
@@ -200,14 +200,14 @@ impl NoticesState {
         let resending = self.resending.len();
         self.resending.retain(|sent| sent != change);
         let resent = self.resending.len() < resending;
-        self.announcement = resent.then(|| {
-            TextRef::new(if saved {
+        self.announcement = None;
+        if resent {
+            self.announce(TextRef::new(if saved {
                 tessera_i18n::ids::UI_FEEDBACK_RETRY_SAVED
             } else {
                 tessera_i18n::ids::UI_FEEDBACK_RETRY_FAILED
-            })
-        });
-        self.said += u64::from(self.announcement.is_some());
+            }));
+        }
     }
 
     /// Clears what the saved change's control had pending, and floats the notice when the
@@ -241,8 +241,13 @@ impl NoticesState {
             self.float(Level::Failure, toast_id);
             // A band that keeps its words is not told again, so the toast speaks for it.
             self.silent_toast = band_is_new.then_some(self.toasts);
-        } else if self.announcement.is_none() {
-            self.announce(TextRef::new(toast_id));
+        } else if self.announcement.is_none()
+            && let Some(band) = self.refused_band(&self.content)
+            && let Some(words) = band.accessible_name
+        {
+            // A new refusal with unchanged lines has no live-region diff or new toast.
+            self.announcement = Some((words, Live::Assertive));
+            self.said += 1;
         }
         let padding = self
             .write_failures
@@ -549,7 +554,7 @@ impl NoticesState {
     /// (a layout that moved, a rule that was removed). It stands as the [`voice`](Self::voice)
     /// until the next answer of the session or the next thing said.
     pub fn announce(&mut self, text: TextRef) {
-        self.announcement = Some(text);
+        self.announcement = Some((text, Live::Polite));
         self.said += 1;
     }
 
@@ -557,7 +562,7 @@ impl NoticesState {
     /// retry answered: a status that draws nothing, a child of `window` keyed by how many
     /// things were said, so each one is told once, a repeat of the same words included.
     pub fn voice(&self) -> Option<TreeNode> {
-        let text = self.announcement.clone()?;
+        let (text, live) = self.announcement.clone()?;
         Some(
             TreeNode::new(
                 self.window.keyed("voice", self.said.to_string()),
@@ -568,7 +573,7 @@ impl NoticesState {
                 text: None,
                 ..LayoutSpec::of(NodeKind::Note)
             })
-            .with_live(Live::Polite),
+            .with_live(live),
         )
     }
 
@@ -581,7 +586,10 @@ impl NoticesState {
     }
 
     pub const fn announcement(&self) -> Option<&TextRef> {
-        self.announcement.as_ref()
+        match &self.announcement {
+            Some((text, _)) => Some(text),
+            None => None,
+        }
     }
 
     /// Whether the band's button opens the permissions page: the refused change waits on a

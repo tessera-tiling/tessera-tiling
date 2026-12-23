@@ -456,6 +456,9 @@ pub mod qobject {
         /// A notice floats over the window: its text and whether it reports a failure.
         #[qsignal]
         fn toast(self: Pin<&mut Bus>, message: &QString, error: bool);
+        /// The window speaks a new alert without showing another toast.
+        #[qsignal]
+        fn alert(self: Pin<&mut Bus>, words: &QString);
         /// The core's controller drew the page again: the panels read it.
         #[qsignal]
         fn rendered(self: Pin<&mut Bus>);

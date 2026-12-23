@@ -4,6 +4,47 @@
 use super::*;
 use crate::platform::window::prepare_preferences_window;
 
+/// The reactor skips regions that first become live in the current batch.
+/// Keep a single peer mounted across page rebuilds. Only a new refusal
+/// replaces its keyed text when the visible band's words stay the same.
+fn save_alert(
+    page: Option<&mut TreeNode>,
+    voice: &mut Option<TreeNode>,
+    localizer: &Localizer,
+) -> KeyedView {
+    use tessera_ui::toolkit::component::Live;
+    use windows_reactor::AutomationLiveSetting;
+
+    fn find(node: &mut TreeNode) -> Option<&mut TreeNode> {
+        if node.kind == NodeKind::Banner && node.id.key("banner") == Some("save-failed") {
+            return Some(node);
+        }
+        node.children.iter_mut().find_map(find)
+    }
+
+    let words = page
+        .and_then(find)
+        .and_then(|band| {
+            band.live = None;
+            band.accessible_name
+                .as_ref()
+                .map(|name| name.resolve(localizer))
+        })
+        .unwrap_or_default();
+    let repeat = voice.take_if(|node| node.live == Some(Live::Assertive));
+    let text =
+        repeat.map(|node| KeyedView::new(node.id.to_string(), TextBlock::new().text(&words)));
+    KeyedView::new(
+        "save-alert",
+        ScrollViewer::new()
+            .width(0.0)
+            .height(0.0)
+            .automation_name(&words)
+            .automation_live_setting(AutomationLiveSetting::Assertive)
+            .content(StackPanel::new().keyed_children(text)),
+    )
+}
+
 impl PreferencesWindow {
     pub(crate) fn shell(&self, context: &mut ViewContext<Self>) -> View {
         let localizer = self.app.localizer();
@@ -60,6 +101,8 @@ impl PreferencesWindow {
         let shown = self.app.shown();
         let mut page = self.app.page_tree();
         let floating = page.as_mut().map(take_toasts).unwrap_or_default();
+        let mut voice = self.app.notices().voice();
+        let alert = save_alert(page.as_mut(), &mut voice, &localizer);
         let sections = pages::navigation_entries(&localizer, &model);
         // The core puts the focus on a sidebar row (opening the window, or giving it back after a
         // question): the row of that node takes the keyboard focus once it is realized.
@@ -222,7 +265,7 @@ impl PreferencesWindow {
             }))
             .content(self.page(context, page.as_ref(), &localizer, compact));
 
-        let mut children = Vec::new();
+        let mut children = vec![alert];
         // The bar names the application, as the prototype's does; the window keeps its own title
         // for the taskbar and assistive technology. The `Title` of the control would replace that
         // title, so the name stands in its header. Narrow, the name would push the header under
@@ -315,11 +358,7 @@ impl PreferencesWindow {
         }
         let edge_gap = f64::from(DrawnValues::for_design(Design::Windows).toast.edge_gap);
         let notices = self.app.notices();
-        let notice = notices
-            .toast()
-            .into_iter()
-            .chain(notices.voice())
-            .chain(floating);
+        let notice = notices.toast().into_iter().chain(voice).chain(floating);
         drop(notices);
         for toast in notice {
             let enter = toast.id.clone();
