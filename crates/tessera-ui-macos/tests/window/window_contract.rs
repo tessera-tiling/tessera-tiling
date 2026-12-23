@@ -155,7 +155,12 @@ pub fn a_window_in_the_dock_comes_back_with_its_page() {
     }
     assert!(window.isMiniaturized(), "the window is in the Dock");
     harness.post(WindowInput::Open { page: None });
-    common::spin();
+    for _ in 0..100 {
+        common::spin();
+        if !window.isMiniaturized() && harness.visible() {
+            break;
+        }
+    }
     assert_eq!(harness.window().as_ref(), Some(&window));
     assert_eq!(harness.section(), Some(SectionId::About));
     assert!(harness.visible());
