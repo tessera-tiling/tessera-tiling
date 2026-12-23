@@ -605,8 +605,7 @@ crate::support::qt_tests! {
         let (root, changes) = open_at(&probe.url, model, windows(), &[2]);
 
         // The check boxes of the two rows, from the keyboard. The rows redraw when the model
-        // turns over, so the focus after a selection sits on the window list they draw in —
-        // the spot the reader's Tab continues from.
+        // turns over; the box the reader pressed keeps the focus.
         assert!(
             root.invoke_text("tabTo", "areas-window-1", 0),
             "the first check box is not in the tab chain; focus chain was: {}",
@@ -625,8 +624,8 @@ crate::support::qt_tests! {
         );
         assert_eq!(
             root.text("wrapper", "focused"),
-            "areas-list",
-            "the focus after selection is not where the reader's Tab continues"
+            "areas-window-1",
+            "the box lost the focus when the rows were drawn again"
         );
         assert!(
             root.invoke_text("tabTo", "areas-window-2", 0),
