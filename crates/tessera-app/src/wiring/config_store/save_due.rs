@@ -57,6 +57,14 @@ impl ConfigStore {
         }
     }
 
+    /// Whether the user has a change that the file lacks and that is no layout. The active profile
+    /// can cover it, so this compares what is beneath the profile.
+    pub(in crate::wiring) fn a_setting_is_open(&self) -> bool {
+        let mut file = self.base();
+        file.apply_overrides(&self.overrides);
+        self.profile_base().with_layouts_of(&file) != file
+    }
+
     /// Whether the change whose save failed last is in force now and its save is tried again.
     pub(in crate::wiring) fn failed_change_is_open(&self) -> bool {
         self.failed_change_stays && self.save_due.is_some()

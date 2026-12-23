@@ -375,6 +375,7 @@ impl PreferencesChange {
                 | Self::ReloadConfiguration
                 | Self::RegisterShortcuts
                 | Self::OpenLogFolder
+                | Self::ResetLayouts
         )
     }
 
