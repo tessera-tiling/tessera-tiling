@@ -664,11 +664,6 @@ pub fn activations() -> u32 {
     ACTIVATIONS.get()
 }
 
-/// Whether nobody works in this session, so a case may take the focus.
-pub fn alone_at_the_mac() -> bool {
-    std::env::var("TESSERA_ISOLATED_APPKIT").as_deref() == Ok("1")
-}
-
 /// The texts posted to VoiceOver since the last call, oldest first. The first call on a thread
 /// starts the recording, so a test calls it once before the action it checks.
 pub fn take_posted() -> Vec<String> {

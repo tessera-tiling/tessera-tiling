@@ -130,7 +130,12 @@ pub fn single_monitor_model() -> PreferencesModel {
 /// session and laid out.
 pub fn open(adapter: &AppKitRuntimeAdapter, width: u32, section: SectionId) -> Retained<NSWindow> {
     adapter.set_work_area_width_for_test(Some(width));
+    let asked = crate::common::activations();
     adapter.activate_action(&preferences_page_action(section));
+    assert!(
+        crate::common::activations() > asked,
+        "the window that the user asks for does not ask to come forward"
+    );
     let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main"));
     let window = app
         .windows()
