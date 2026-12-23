@@ -285,6 +285,7 @@ fn quit_while_waiting(answers: bool, relaunch: bool) {
     let entry = Entry {
         class: "App1".into(),
         last: rect(7, 7, 300, 300),
+        before_order: None,
         first,
         user_float: None,
         own_size: None,
