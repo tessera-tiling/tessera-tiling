@@ -135,7 +135,7 @@ fn window_sessions_live_puts_an_open_window_back() {
 
     let sessions = dir.path().join("sessions");
     let config = dir.path().join("tessera.yml");
-    // Every window floats: the test moves its own and no other.
+    // Every window floats: Tessera tiles none of them.
     std::fs::write(&config, tiles_only("tessera-no-window")).expect("config");
     let registry = tessera_app::platform::backend_registry().expect("a backend for this session");
     let (mut app, _) = App::load_with_registry_and_env(
@@ -183,6 +183,12 @@ fn window_sessions_live_puts_an_open_window_back() {
         save(&mut app, &sessions, &probe, &class).filter(|(_, entry)| entry.slot != saved.slot)
     });
 
+    // The file holds every open window: only the form may move.
+    let mut session =
+        tessera_config::read_session(&sessions, &name).expect("the saved session reads");
+    session.entries = vec![session.entries.swap_remove(index)];
+    tessera_config::write_session(&sessions, &session).expect("the session of the form");
+
     app.restore_window_session(&sessions, &name, &UnsupportedLauncher, false)
         .expect("the restore starts");
     wait_until("the restore ends", || {
@@ -195,7 +201,7 @@ fn window_sessions_live_puts_an_open_window_back() {
         .outcomes;
     let after = frame_of(window);
     println!("saved {before:?}, restored {after:?}, {outcomes:?}");
-    assert_eq!(outcomes[index], RestoreOutcome::Placed, "{outcomes:?}");
+    assert_eq!(*outcomes, [RestoreOutcome::Placed]);
     assert!(near(after, before), "saved {before:?}, restored {after:?}");
     assert_eq!(shell_frames(), shell_before, "the taskbar and the desktop");
 }
