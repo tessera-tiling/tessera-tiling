@@ -153,6 +153,16 @@ fn a_contributed_section_shows_its_registered_symbol() {
         FAKE_ICONS, FAKE_SECTION, FAKE_SECTIONS,
     };
 
+    // This check needs an empty icon registry and a different section set from navigation.
+    use tessera_backend_test_support::live_session::{is_rerun, rerun_with_env};
+    if !is_rerun() {
+        let thread = std::thread::current();
+        let name = thread.name().expect("the test thread has the case name");
+        let status = rerun_with_env(&["--exact", name], &[], &[]);
+        assert!(status.success(), "{name} failed in the child: {status}");
+        return;
+    }
+
     tessera_ui::register_sections(&FAKE_SECTIONS).expect("the fake slug is free");
     assert_eq!(nav_symbol(Symbol::Section(FAKE_SECTION)), None);
     tessera_ui::extension::register_icons(FAKE_ICONS).expect("the icons register once");
