@@ -313,3 +313,21 @@ fn a_batch_never_continues_on_a_replacement_with_the_same_number() {
     assert!(writes(host).is_empty());
     assert!(!w.can_undo());
 }
+
+#[test]
+fn retry_after_removal_cannot_submit_the_old_inverse() {
+    let (mut w, model) = window(vec![ratio()]);
+    model.borrow_mut().workspace_identities = [(0, 10), (1, 11)].into();
+    w.handle(WindowInput::Undo, &mut vec![]);
+    w.handle(
+        WindowInput::ChangeAnswered(ratio().before, Err(ChangeFailure::Rejected("busy".into()))),
+        &mut vec![],
+    );
+    assert!(w.can_undo());
+    model.borrow_mut().workspace_layout_rows.pop();
+    model.borrow_mut().workspace_identities = [(0, 11)].into();
+    let mut host = vec![];
+    w.retry_history(ratio().before, &mut host);
+    assert!(writes(host).is_empty());
+    assert!(!w.can_undo());
+}

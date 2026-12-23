@@ -42,7 +42,7 @@ fn inventory(s: &mut Snapshot, keys: &[&str], active: u32) {
 fn undo_after_removal(removed: bool) {
     let mut first = snapshot();
     inventory(&mut first, &["a", "b", "c"], 1);
-    let (mut f, clock) = live("layouts: [tall, wide]\n", first);
+    let (mut f, clock) = live("layouts: [tall, wide, maximized]\n", first);
     let model = Rc::new(RefCell::new(delivered(&f)));
     let root = NodeId::root(Surface::Preferences).child("window");
     let mut window = WindowController::new(
@@ -55,6 +55,10 @@ fn undo_after_removal(removed: bool) {
     for area in [1, 2] {
         change(&mut f, |s| inventory(s, &["a", "b", "c"], area));
         run(&mut f, &clock, 6);
+        // Different inverses expose an accidental pop of the older step.
+        if area == 1 {
+            apply_change(&mut f.session, C::SelectLayout(LayoutId::Maximized)).unwrap();
+        }
         *model.borrow_mut() = delivered(&f);
         assert_eq!(model.borrow().active_workspace, area);
         let edit = C::SelectLayout(LayoutId::Wide);
