@@ -287,7 +287,11 @@ fn a_size_or_layout_command_goes_through_where_another_output_refuses_the_window
         let (mut state, output) = state_with_an_output_that_refuses();
         let before = state.effective(None);
         let effects = apply_command(&mut state, command.clone()).unwrap();
-        assert!(effects.contains(&Effect::Retile { output }), "{command:?}");
+        assert!(
+            effects.contains(&Effect::KeepCrowded { output }),
+            "{command:?}"
+        );
+        assert!(!effects.contains(&Effect::Retile { output }), "{command:?}");
         assert_ne!(state.effective(None), before, "{command:?}");
     }
 }
