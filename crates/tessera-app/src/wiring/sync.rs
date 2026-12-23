@@ -341,6 +341,44 @@ impl App {
                 .is_ok()
     }
 
+    /// Record the automatic changes before scheduling the local configuration save.
+    pub(super) fn keep_monitor_settings_local(
+        &self,
+        per_workspace: bool,
+        gap: u32,
+    ) -> Result<(), SyncError> {
+        let Some(link) = self.sync.link.as_ref().filter(|_| self.following_sync()) else {
+            return Ok(());
+        };
+        let mut base = link.recorded();
+        let path = self.store.path();
+        let mut config = self.store.profile_base();
+        let before = shared_keys(path, &config)?;
+        let mut prefs = config.preferences()?;
+        if prefs.per_workspace_layouts != per_workspace {
+            prefs.per_workspace_layouts = per_workspace;
+            config.set_preferences(&prefs)?;
+        }
+        config.window_margin_size = gap;
+        let after = shared_keys(path, &config)?;
+        for key in ["per-workspace-layouts", "window-margin-size"] {
+            if before.get(key) == after.get(key) {
+                continue;
+            }
+            let previous = before.get(key).cloned();
+            let shared = match base.monitor_settings.remove(key) {
+                Some((local, shared)) if local == previous => shared,
+                _ => previous,
+            };
+            let local = after.get(key).cloned();
+            if local != shared {
+                base.monitor_settings
+                    .insert(key.to_owned(), (local, shared));
+            }
+        }
+        link.save_base(&base)
+    }
+
     /// When sync next has work: at once after an unseen save, else the
     /// export or the poll due.
     pub(super) fn sync_deadline(&self) -> Option<Instant> {

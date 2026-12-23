@@ -127,6 +127,14 @@ impl SlotLayout {
         self.beneath.as_deref().unwrap_or(self)
     }
 
+    /// Restore the saved options without changing a profile displayed over them.
+    pub(crate) fn restore_user_options(&mut self, options: LayoutOptions) {
+        match &mut self.beneath {
+            Some(user) => user.options = options,
+            None => self.options = options,
+        }
+    }
+
     /// Whether a profile shows its layout here.
     pub fn shows_profile_layout(&self) -> bool {
         self.beneath.is_some()

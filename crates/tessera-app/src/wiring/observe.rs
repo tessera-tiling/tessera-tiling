@@ -412,6 +412,7 @@ impl App {
                 let changed_memory = self.state.policy.layout_memory != profile.layout_memory;
                 let per_workspace =
                     profile.layout_memory == tessera_core::LayoutMemory::PerWorkspace;
+                self.keep_monitor_settings_local(per_workspace, profile.gap)?;
                 if changed_memory {
                     self.store
                         .edit_prefs(|prefs| prefs.per_workspace_layouts = per_workspace)?;
@@ -425,6 +426,8 @@ impl App {
                     // A start with global memory left the saved workspace slots on disk.
                     self.seed_workspace_layouts()?;
                     self.resume_custom_layouts();
+                } else if changed_memory {
+                    self.seed_missing_global_layout();
                 }
                 if profile.workspace.is_none() {
                     profile.workspace = self.workspace_of_an_old_ratio(profile.main_pane_ratio);
@@ -457,7 +460,7 @@ impl App {
                     if entry.is_none() && !(single_size && slot == active) {
                         continue;
                     }
-                    let mut options = entry.cloned().unwrap_or_default().options;
+                    let mut options = entry.map(|entry| entry.user().options).unwrap_or_default();
                     options.main_pane_ratio = tessera_core::commands::clamp_main_ratio(ratio);
                     self.apply(Command::RestoreSlotOptions {
                         workspace,
@@ -486,7 +489,7 @@ impl App {
         let mut owners = self.state.layouts().iter().filter(|(slot, entry)| {
             slot.output == active.output
                 && slot.workspace.is_some()
-                && (entry.options.main_pane_ratio - ratio).abs() < 1e-9
+                && (entry.user().options.main_pane_ratio - ratio).abs() < 1e-9
         });
         match (owners.next(), owners.next()) {
             (Some((only, _)), None) => only.workspace,

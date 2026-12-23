@@ -96,22 +96,48 @@ impl App {
         Ok(())
     }
 
+    /// Startup skipped global memory when the previous set used workspace layouts.
+    pub(super) fn seed_missing_global_layout(&mut self) {
+        if self.state.stored_layout(None, None).is_some() {
+            return;
+        }
+        let initial = initial_layout(&self.store.profile_base());
+        if let Some(layout) = initial {
+            self.state.store_layout(
+                None,
+                None,
+                SlotLayout::new(layout, None, Default::default()),
+            );
+        }
+        self.restore_global_layout();
+        let shown = initial_layout(&self.store.config);
+        if let Some(layout) = shown.filter(|_| shown != initial) {
+            let entry = self.state.slot_mut(None);
+            *entry = entry.clone().with_profile_layout(layout);
+        }
+        self.resume_custom_layouts();
+    }
+
     /// Restores what one layout for every area keeps outside the entries of the outputs: the
     /// main pane of the shared layout and the splits. A main pane stored for another layout than
     /// the selected one stays in the file.
     fn restore_global_layout(&mut self) {
         let shared = self.state.effective(None);
         if let Some(stored) = self.store.config.every_output_entry()
-            && stored.layout == shared.layout()
+            && stored.layout == shared.user().layout()
         {
+            let mut entry = SlotLayout::new(
+                stored.layout,
+                stored.custom.clone(),
+                seeded_options(shared.user().options, &stored),
+            );
+            if shared.shows_profile_layout() {
+                entry = entry.with_profile_layout(shared.layout());
+            }
             let restored = Command::RestoreSlot {
                 workspace: self.state.layout_slot(None).workspace,
                 output: None,
-                entry: SlotLayout::new(
-                    stored.layout,
-                    stored.custom.clone(),
-                    seeded_options(shared.options, &stored),
-                ),
+                entry,
             };
             if let Err(error) = self.apply(restored) {
                 tracing::warn!(%error, "remembered main pane not restored");
