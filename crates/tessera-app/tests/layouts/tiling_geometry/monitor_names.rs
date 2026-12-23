@@ -202,7 +202,9 @@ fn a_broken_file_is_left_alone_when_an_equal_monitor_connects() {
 #[test]
 fn a_profile_that_names_the_port_gives_the_monitor_back_its_own_layout() {
     let profile = "profiles:\n  - name: evening\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      output-layouts: { A: column }\n";
-    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: wide\n{profile}");
+    let config = format!(
+        "{INDEPENDENT}per-workspace-layouts: false\ntessera-output-layouts:\n  {FIRST}: wide\n{profile}"
+    );
     let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
     let clock = std::sync::Arc::new(FakeWallClock::default());
     let monday = |hour| {
