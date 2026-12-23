@@ -122,6 +122,7 @@ QQC2.ScrollView {
 
 
     ColumnLayout {
+        id: column
         width: root.availableWidth
         readonly property string nodeId: root.page ? root.page.id : ""
         spacing: Ui.space(root.page ? root.page.gap : null)
@@ -130,6 +131,8 @@ QQC2.ScrollView {
         // under them the band that names the scope. The selector is the only monitor control; its
         // nodes report the selected monitor to the controller.
         Rectangle {
+            readonly property string nodeId: root.monitorCard?.id ?? ""
+            readonly property bool placesItself: true
             id: monitorCardBox
             objectName: "areas-monitor-selector"
             readonly property color brand: root.scheme ? root.scheme.accent.fill : Ui.accentColor
@@ -443,25 +446,27 @@ QQC2.ScrollView {
         // The bar sits where the list ends and sticks to the foot of the viewport when that is
         // below the fold (`.bulk { position: sticky; bottom: 14px }`): the slot keeps its room in
         // the column, the bar itself is a child of the scroll view and follows the scroll.
+        // The slot stands for the node: the core places it with the page, and the bar floats.
         Item {
+            readonly property string nodeId: root.selection?.id ?? ""
+            readonly property bool placesItself: true
             id: barSlot
             objectName: "areas-selection-slot"
             Layout.fillWidth: true
-            Layout.preferredHeight: bar.height
+            implicitHeight: bar.implicitHeight
             visible: root.selection !== null
         }
         QQC2.Frame {
-            readonly property string nodeId: root.selection?.id ?? ""
             id: bar
             objectName: "areas-selection-bar"
             readonly property var move: root.part(root.selection, "move")
             parent: root
             z: 4
-            x: 0
+            x: column.x + barSlot.x
             // How far the bar floats above the foot of the page: the gutter the core names.
             readonly property real footGap: Translation.values.spacingFloat
-            y: Math.min(barSlot.y - root.contentItem.contentY, root.height - height - footGap)
-            width: root.availableWidth
+            y: Math.min(column.y + barSlot.y - root.contentItem.contentY, root.height - height - footGap)
+            width: barSlot.width
             visible: root.selection !== null
             background: Rectangle {
                 radius: Translation.values.measureCardRadius
@@ -469,10 +474,12 @@ QQC2.ScrollView {
                 border.width: Translation.measureControlBorder
                 border.color: Ui.accentColor
             }
-            contentItem: RowLayout {
-                spacing: Ui.space(root.selection ? root.selection.gap : null)
+            // The compact window stacks the count and the buttons.
+            contentItem: GridLayout {
+                columns: root.compact && root.selection && root.selection.stack ? 1 : 3
+                columnSpacing: Ui.space(root.selection ? root.selection.gap : null)
+                rowSpacing: columnSpacing
                 QQC2.Label {
-                    readonly property string nodeId: root.part(root.selection, "count")?.id ?? ""
                     objectName: "areas-selection"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
@@ -480,7 +487,6 @@ QQC2.ScrollView {
                     text: root.part(root.selection, "count") ? root.part(root.selection, "count").text : ""
                 }
                 ChoiceBox {
-                    readonly property string nodeId: bar.move?.id ?? ""
                     objectName: "areas-bar-move"
                     visible: bar.move !== null
                     displayText: bar.move ? bar.move.text : ""
@@ -490,7 +496,6 @@ QQC2.ScrollView {
                     onActivated: index => root.choose(bar.move.id, index)
                 }
                 QQC2.Button {
-                    readonly property string nodeId: clear?.id ?? ""
                     objectName: "areas-clear"
                     readonly property var clear: root.part(root.selection, "clear")
                     flat: true

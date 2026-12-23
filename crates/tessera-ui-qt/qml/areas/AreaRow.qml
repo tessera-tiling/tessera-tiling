@@ -11,6 +11,8 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Rectangle {
+    readonly property string nodeId: modelData.id
+    readonly property bool placesItself: true
     id: line
 
     required property var modelData
