@@ -40,7 +40,8 @@ impl App {
     }
 
     /// Applies `commands` and then the custom layout `custom`, all of them or none: a failure
-    /// puts the session and its queued effects back.
+    /// puts the session and its queued effects back. The agent gets the refusal as its answer, so
+    /// a command refused for room shows the user no notice.
     pub(crate) fn apply_control_commands(
         &mut self,
         commands: Vec<Command>,
