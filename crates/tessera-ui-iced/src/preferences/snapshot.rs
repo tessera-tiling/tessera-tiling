@@ -494,10 +494,7 @@ fn the_buttons_of_a_question_share_one_line_at_its_end() {
     };
     use tessera_ui::toolkit::names::Color;
     let text = |words: &str| TextRef::verbatim(words.to_owned());
-    let (cancel, confirm) = (
-        "Integration beibehalten",
-        "Integration vollständig entfernen",
-    );
+    let (cancel, confirm) = ("Beibehalten", "Entfernen");
     for (destructive, fill) in [(false, Color::Accent), (true, Color::Danger)] {
         let asked = question(
             &window_id(),
@@ -547,6 +544,27 @@ fn the_buttons_of_a_question_share_one_line_at_its_end() {
             .0;
         assert_eq!(last.frame.0 + last.frame.2 + pad, size.0, "{last:?}");
         assert_eq!((first.style.fill, last.style.fill), (None, Some(fill)));
+        let mut contrast = iced::Theme::Dark.palette();
+        contrast.background = iced::Color::BLACK;
+        contrast.text = iced::Color::WHITE;
+        contrast.primary = iced::Color::from_rgb8(255, 255, 0);
+        for (native, dark) in [
+            (theme(false), false),
+            (theme(true), true),
+            (iced::Theme::custom("High contrast", contrast), true),
+        ] {
+            use iced::widget::button;
+            let status = button::Status::Active;
+            let expected = if destructive {
+                button::danger(&native, status)
+            } else {
+                crate::surface_draw::accent_button(&native, status)
+            };
+            assert_eq!(
+                crate::surface_draw::button_style(&last.style, &native, status, dark),
+                expected
+            );
+        }
         assert_eq!([first.id.clone(), last.id.clone()], declared);
     }
 }
