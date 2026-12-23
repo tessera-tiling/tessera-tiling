@@ -11,12 +11,23 @@ use crate::types::{Hwnd, ShowState, WinEvent};
 use tessera_core::geometry::Rect;
 use tessera_core::observed::{Observed, Unobserved};
 
-/// Windows starts the same loop for moving and sizing. Only a live change of
-/// size establishes a resize. A snap observed after button-up is still a move.
+/// A title bar move can snap to a different size after button-up. Only a
+/// border grab can establish a resize without a live button sample.
 #[derive(Default)]
 pub(super) struct MoveSize {
     start: Option<LogicalFrame>,
+    border: bool,
     resized: Option<Rect>,
+}
+
+impl MoveSize {
+    fn changed_size(&self, current: LogicalFrame) -> bool {
+        // DPI transitions alone can change the size requested by the application.
+        self.start.is_some_and(|start| {
+            current.dpi == start.dpi
+                && tessera_backend::events::drag::size_differs(start.rect, current.rect)
+        })
+    }
 }
 
 impl<C: Win32Client + 'static> WindowsUser32Session<C> {
@@ -47,20 +58,17 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
     fn motion(&self, h: Hwnd) -> Option<BackendEvent> {
         let window = h.to_window_id();
         let raw = self.client.get_dwm_extended_frame_bounds(h).ok()?;
-        let LogicalFrame { rect: frame, dpi } = self.window_frame_to_logical(raw).ok()?;
+        let current = self.window_frame_to_logical(raw).ok()?;
+        let frame = current.rect;
         let mut held = self.held.borrow_mut();
         if let Some(gesture) = held.observations(window) {
             if self.client.get_window_show_state(h).ok()? == ShowState::Minimized {
                 held.forget(window);
                 return None;
             }
-            // Applications can round or ignore the suggested size on a DPI transition.
-            // Never use a different scale as evidence that a move became a resize.
             if gesture.resized.is_some()
-                || (gesture.start.is_some_and(|start| {
-                    dpi == start.dpi
-                        && tessera_backend::events::drag::size_differs(start.rect, frame)
-                }) && self.client.mouse_button_down())
+                || (gesture.changed_size(current)
+                    && (gesture.border || self.client.mouse_button_down()))
             {
                 gesture.resized = Some(frame);
                 return Some(BackendEvent::WindowResizedByMouse { window, frame });
@@ -72,7 +80,7 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
     fn release(&self, h: Hwnd) -> Option<BackendEvent> {
         let window = h.to_window_id();
         let mut held = self.held.borrow_mut();
-        let resized = held.observations(window)?.resized;
+        let gesture = held.observations(window)?;
         if matches!(
             self.client.get_window_show_state(h),
             Ok(ShowState::Minimized) | Err(crate::error::Win32CallError::WindowGone(_))
@@ -80,15 +88,21 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             held.forget(window);
             return None;
         }
-        if let Some(last) = resized {
-            held.forget(window);
-            let frame = self
+        if gesture.resized.is_some() || gesture.border {
+            // The final location event may be missing. Sample once more before dropping the hold.
+            let current = self
                 .client
                 .get_dwm_extended_frame_bounds(h)
                 .ok()
-                .and_then(|raw| self.window_frame_to_logical(raw).ok())
-                .map_or(last, |current| current.rect);
-            return Some(BackendEvent::WindowResizedByMouse { window, frame });
+                .and_then(|raw| self.window_frame_to_logical(raw).ok());
+            let resized = current
+                .filter(|frame| gesture.resized.is_some() || gesture.changed_size(*frame))
+                .map(|frame| frame.rect)
+                .or(gesture.resized);
+            if let Some(frame) = resized {
+                held.forget(window);
+                return Some(BackendEvent::WindowResizedByMouse { window, frame });
+            }
         }
         let at = self.pointer().ok().map(|point| (point.x, point.y));
         held.ended(window, at)
@@ -110,15 +124,25 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
                 ShellEvent::Foreground(h.map(Hwnd::to_window_id)).into_backend_event(epoch)
             }
             WinEvent::DragStarted(h) | WinEvent::DragStartedAt(h, ..) => {
-                let raw = match event {
-                    WinEvent::DragStartedAt(_, frame, _) => Some(frame),
-                    _ => self.client.get_dwm_extended_frame_bounds(h).ok(),
+                let (raw, border) = match event {
+                    WinEvent::DragStartedAt(_, frame, pointer) => {
+                        // RECT excludes right and bottom. Include the last visible pixel
+                        // even without invisible borders. The top can be the title bar.
+                        let border = pointer.is_some_and(|p| {
+                            p.x <= frame.left
+                                || p.x >= frame.right.saturating_sub(1)
+                                || p.y >= frame.bottom.saturating_sub(1)
+                        });
+                        (Some(frame), border)
+                    }
+                    _ => (self.client.get_dwm_extended_frame_bounds(h).ok(), false),
                 };
                 let start = raw.and_then(|r| self.window_frame_to_logical(r).ok());
                 self.held.borrow_mut().hold(
                     h.to_window_id(),
                     MoveSize {
                         start,
+                        border,
                         resized: None,
                     },
                 );

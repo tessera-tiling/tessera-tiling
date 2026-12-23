@@ -15,11 +15,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_SHOW,
     EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
     EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZESTART, GA_ROOT,
-    GetAncestor, GetDesktopWindow, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, MSLLHOOKSTRUCT, OBJID_WINDOW,
-    SPI_SETWORKAREA, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL,
-    WM_DISPLAYCHANGE, WM_DPICHANGED, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
-    WM_MBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETTINGCHANGE, WM_SYSKEYDOWN, WM_XBUTTONDOWN,
-    WM_XBUTTONUP, WindowFromPoint,
+    GetAncestor, GetDesktopWindow, GetPhysicalCursorPos, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT,
+    MSLLHOOKSTRUCT, OBJID_WINDOW, SPI_SETWORKAREA, SetWindowsHookExW, UnhookWindowsHookEx,
+    WH_KEYBOARD_LL, WH_MOUSE_LL, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETTINGCHANGE,
+    WM_SYSKEYDOWN, WM_XBUTTONDOWN, WM_XBUTTONUP, WindowFromPoint,
 };
 
 use super::conv::*;
@@ -28,6 +28,7 @@ use crate::events::{self, EventSink, HookEvent, Hooked};
 use crate::pick::key_input;
 use crate::types::{Hwnd, WinEvent};
 use tessera_backend::facets::{PickButton, PickInput, PickMachine, PickStep};
+use tessera_core::geometry::Point;
 use tessera_core::rules::PickCandidate;
 
 // ------------------------------------------------------------- event production
@@ -254,7 +255,14 @@ pub(super) unsafe extern "system" fn on_win_event(
         Some(Hooked::Report(WinEvent::DragStarted(window))) => {
             // The session can drain start and motion together, after the size already changed.
             emit(match frame_bounds_of(hwnd) {
-                Ok(rect) => WinEvent::DragStartedAt(window, raw_rect(rect), None),
+                Ok(rect) => {
+                    let mut at = POINT::default();
+                    // SAFETY: at is writable for the call. DWM bounds also use physical pixels.
+                    let pointer = unsafe { GetPhysicalCursorPos(&raw mut at) }
+                        .ok()
+                        .map(|()| Point::new(at.x, at.y));
+                    WinEvent::DragStartedAt(window, raw_rect(rect), pointer)
+                }
                 Err(_) => WinEvent::DragStarted(window),
             });
         }

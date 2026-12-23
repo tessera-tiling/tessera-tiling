@@ -357,3 +357,31 @@ fn quick_title_bar_snap_stays_a_drop_in_one_drain() {
         );
     }
 }
+
+#[test]
+fn border_release_without_motion_still_requires_a_changed_size() {
+    for width in [300, 400] {
+        let (client, session) = session_with_window();
+        client.push_event(WinEvent::DragStartedAt(
+            HWND,
+            RawRect::new(10, 20, 410, 320),
+            Some(Point::new(410, 150)),
+        ));
+        client
+            .set_window_pos(HWND, RawRect::new(10, 20, 10 + width, 320))
+            .unwrap();
+        client.push_event(WinEvent::DragEnded(HWND));
+        let events = session.events().unwrap();
+        if width == 300 {
+            assert!(
+                matches!(events.as_slice(), [BackendEvent::WindowResizedByMouse { frame, .. }] if frame.width() == 300)
+            );
+        } else {
+            assert!(matches!(
+                events.as_slice(),
+                [BackendEvent::WindowDropped { .. }]
+            ));
+        }
+        assert!(session.held_windows().is_empty());
+    }
+}
