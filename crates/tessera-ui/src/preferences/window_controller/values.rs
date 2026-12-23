@@ -320,6 +320,11 @@ pub(in crate::preferences) fn same_target(one: &C, other: &C) -> bool {
             },
         ) => (workspace, output) == (area, monitor),
         (C::Contributed { .. }, C::Contributed { .. }) => one == other,
+        // Each of the two sets the four sides.
+        (
+            C::SetPadding(_) | C::SetPaddingSides { .. },
+            C::SetPadding(_) | C::SetPaddingSides { .. },
+        ) => true,
         _ => std::mem::discriminant(one) == std::mem::discriminant(other),
     }
 }
@@ -363,6 +368,12 @@ fn same_setting(change: &C, before: &Model, now: &Model) -> bool {
         | C::RestoreWorkspaceAssignment { .. } => {
             before.floating.applications == now.floating.applications
                 && before.workspace_assignment_rows == now.workspace_assignment_rows
+        }
+        // The size is the setting; asking for it turns the margins on again.
+        C::SetMargins(_) => {
+            let size = Setting::Control(K::TilingGap);
+            size.value_of(before) == size.value_of(now)
+                && (now.general.window_margins || !before.general.window_margins)
         }
         _ => settings_of(change, before)
             .iter()
