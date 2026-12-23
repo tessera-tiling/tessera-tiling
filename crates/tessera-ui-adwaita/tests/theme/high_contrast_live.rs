@@ -2,7 +2,10 @@
 //! A window open while its provider asks for more contrast draws its secondary text and its lines
 //! stronger at once, and as before when the request ends.
 
-use crate::support::{looks, new_pages};
+use std::mem::DropGuard;
+
+use crate::support::{adwaita_look, looks, new_pages};
+use gtk4::gio;
 use gtk4::prelude::*;
 use tessera_ui::toolkit::names::Color;
 use tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast;
@@ -58,5 +61,47 @@ fn an_open_window_follows_the_contrast_of_its_provider() {
             }
         }
         gtk4::style_context_remove_provider_for_display(&display, &inks);
+    });
+}
+
+/// The "High contrast" switch of the GNOME accessibility settings, turned on and off while the
+/// window is open. The desktop gets its own value back, also when the test fails.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn an_open_window_follows_the_high_contrast_switch_of_gnome() {
+    const TEST: &str = "an_open_window_follows_the_high_contrast_switch_of_gnome";
+    const KEY: &str = "high-contrast";
+    if !(crate::support::test_env::require_profile(TEST, &["gnome-wayland"])
+        && crate::support::libadwaita_or_unrun(TEST))
+    {
+        return;
+    }
+    crate::support::synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let desktop = gio::Settings::new("org.gnome.desktop.a11y.interface");
+        assert!(
+            !desktop.boolean(KEY),
+            "high contrast is on before the test: an earlier run left it, or the user wants it"
+        );
+        let desktop = DropGuard::new(desktop, |desktop| {
+            desktop.reset(KEY);
+            gio::Settings::sync();
+        });
+        let page = new_pages(adwaita_look()).id("high-contrast-switch").open();
+        let probe = gtk4::Label::new(None);
+        probe.add_css_class("tessera-secondary");
+        probe.set_parent(&page.window);
+        let share = || {
+            let share = probe.color().alpha() / page.window.color().alpha();
+            (share * 100.0).round() as i32
+        };
+        assert_eq!(share(), 66, "before the switch");
+        desktop.set_boolean(KEY, true).expect("switch on");
+        gio::Settings::sync();
+        crate::support::settle_until("the stronger secondary text", || share() == 90);
+        desktop.set_boolean(KEY, false).expect("switch off");
+        gio::Settings::sync();
+        crate::support::settle_until("the secondary text of before", || share() == 66);
+        probe.unparent();
     });
 }
