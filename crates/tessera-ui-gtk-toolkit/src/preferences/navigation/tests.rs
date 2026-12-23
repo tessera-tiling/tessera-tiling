@@ -477,29 +477,31 @@ fn pro_pages_follow_the_license_in_an_open_window() {
     if !display_available("pro_pages_follow_the_license_in_an_open_window") {
         return;
     }
-    let _pages = register_fake_extension();
-    let words = Rc::new(Localizer::with_locale("en"));
-    let (shell, _) = shell(&words);
-    let mut model = tessera_ui::PreferencesModel::new(&words);
-    model
-        .pages
-        .insert(FAKE_SECTION.id().into(), Default::default());
-    for visible in [false, true, false] {
-        model.features = visible
-            .then_some(tessera_ui::extension::Feature("fake-extension"))
-            .into_iter()
-            .collect();
-        shell.follow_model(&words, &model);
-        assert_eq!(
-            !shell.index.borrow().entries_for(FAKE_SECTION).is_empty(),
-            visible
-        );
-        let mut row = shell.list.first_child();
-        let mut found = false;
-        while let Some(widget) = row {
-            found |= widget.widget_name().as_str() == FAKE_SECTION.id();
-            row = widget.next_sibling();
+    gtk4::test_synced(|| {
+        let _pages = register_fake_extension();
+        let words = Rc::new(Localizer::with_locale("en"));
+        let (shell, _) = shell(&words);
+        let mut model = tessera_ui::PreferencesModel::new(&words);
+        model
+            .pages
+            .insert(FAKE_SECTION.id().into(), Default::default());
+        for visible in [false, true, false] {
+            model.features = visible
+                .then_some(tessera_ui::extension::Feature("fake-extension"))
+                .into_iter()
+                .collect();
+            shell.follow_model(&words, &model);
+            assert_eq!(
+                !shell.index.borrow().entries_for(FAKE_SECTION).is_empty(),
+                visible
+            );
+            let mut row = shell.list.first_child();
+            let mut found = false;
+            while let Some(widget) = row {
+                found |= widget.widget_name().as_str() == FAKE_SECTION.id();
+                row = widget.next_sibling();
+            }
+            assert_eq!(found, visible);
         }
-        assert_eq!(found, visible);
-    }
+    });
 }

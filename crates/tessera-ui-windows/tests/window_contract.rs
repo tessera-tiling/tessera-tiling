@@ -196,3 +196,30 @@ fn the_winui_app_submits_non_blockingly_and_controller_owns_timeout() {
         "controller surfaces NoAnswer when its timer fires"
     );
 }
+
+#[test]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    use tessera_ui_test_support::test_support::extension::{FAKE_SECTION, register_fake_extension};
+    let _pages = register_fake_extension();
+    let words = tessera_i18n::Localizer::with_locale("en");
+    let mut model = tessera_ui::PreferencesModel::new(&words);
+    model
+        .pages
+        .insert(FAKE_SECTION.id().into(), Default::default());
+    let (app, _owner) = app_for(&words);
+    for visible in [false, true, false] {
+        model.features = visible
+            .then_some(tessera_ui::extension::Feature("fake-extension"))
+            .into_iter()
+            .collect();
+        let (channel, _keep) = OwnerChannel::detached();
+        app.follow(model.clone(), OpenWindows::Unsupported, channel);
+        assert_eq!(app.sections().contains(&FAKE_SECTION), visible);
+        assert_eq!(
+            app.search_hits(&FAKE_SECTION.title(&words))
+                .iter()
+                .any(|hit| hit.section == FAKE_SECTION),
+            visible
+        );
+    }
+}

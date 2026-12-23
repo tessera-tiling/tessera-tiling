@@ -380,3 +380,60 @@ fn a_titled_group_shows_one_level_two_heading_that_labels_its_list() {
         window.destroy();
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    if !crate::test_env::require_profile(
+        "pro_pages_follow_the_license_in_an_open_window",
+        crate::DISPLAY_PROFILES,
+    ) {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use tessera_ui_test_support::test_support::extension::{
+            FAKE_SECTION, register_fake_extension,
+        };
+        let pages = register_fake_extension();
+        let words = tessera_i18n::Localizer::with_locale("en");
+        let mut model = tessera_ui::PreferencesModel::new(&words);
+        model
+            .pages
+            .insert(FAKE_SECTION.id().into(), Default::default());
+        let Some(look) = initialized() else { return };
+        let app = gtk4::Application::builder()
+            .application_id("app.tesseratiling.AdwNavigation")
+            .build();
+        app.register(None::<&gtk4::gio::Cancellable>).unwrap();
+        let state = Rc::new(std::cell::RefCell::new(model.clone()));
+        let snapshot = state.clone();
+        let services = PreferencesServices::new(
+            Rc::new(move || snapshot.borrow().clone()),
+            Rc::new(|_| Ok(())),
+        )
+        .with_sections(pages);
+        let window =
+            tessera_ui_gtk_toolkit::present_preferences_with_services(&app, &look, &services);
+        for visible in [false, true, false] {
+            model.features = visible
+                .then_some(tessera_ui::extension::Feature("fake-extension"))
+                .into_iter()
+                .collect();
+            state.replace(model.clone());
+            assert!(tessera_ui_gtk_toolkit::preferences::show_section(
+                &window,
+                if visible {
+                    SectionId::Layouts
+                } else {
+                    SectionId::Session
+                }
+            ));
+            settle();
+            assert_eq!(
+                named(window.upcast_ref(), FAKE_SECTION.id()).is_some(),
+                visible
+            );
+        }
+        window.close();
+    });
+}

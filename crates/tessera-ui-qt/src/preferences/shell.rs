@@ -280,3 +280,34 @@ mod columns {
         assert_eq!(grid_columns_at(900, 8, 292, u32::MAX, 2), 2);
     }
 }
+
+#[cfg(test)]
+#[test]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    use tessera_ui_test_support::test_support::extension::{FAKE_SECTION, register_fake_extension};
+    let _pages = register_fake_extension();
+    let words = tessera_i18n::Localizer::with_locale("en");
+    let mut model = tessera_ui::PreferencesModel::new(&words);
+    model
+        .pages
+        .insert(FAKE_SECTION.id().into(), Default::default());
+
+    for visible in [false, true, false] {
+        model.features = visible
+            .then_some(tessera_ui::extension::Feature("fake-extension"))
+            .into_iter()
+            .collect();
+        assert_eq!(
+            nav(&model, &words)
+                .iter()
+                .any(|row| row.section == FAKE_SECTION && !row.choice.is_empty()),
+            visible
+        );
+        assert_eq!(
+            search(&model, &words, &FAKE_SECTION.title(&words))
+                .iter()
+                .any(|hit| hit.section == FAKE_SECTION),
+            visible
+        );
+    }
+}
