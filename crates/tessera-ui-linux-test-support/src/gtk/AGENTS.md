@@ -22,6 +22,7 @@ Shared support for GTK widget tests. `../gtk.rs` declares these modules.
 | `error_banner.rs` | Opens a window whose save always fails, then measures and renders the error banner. |
 | `fakes.rs` | HUD test doubles (`ScriptedPicker`) and probes. |
 | `input.rs` | Key events, confirmed text, and the real X pointer and keyboard of an X11 session. |
+| `line_sizes.rs` | Sizes of a title run and of the last line of a wrapped label. |
 | `looks.rs` | The provider looks that tests loop over, and `LookProbe`. |
 | `pages.rs` | Preferences window fixtures and finders; control actions are in `pages/controls.rs`. |
 | `row_padding.rs` | Checks the space a list row keeps above and below its words. |
