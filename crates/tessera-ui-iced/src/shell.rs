@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iced::window;
-use iced::{Element, Subscription, Task, time};
+use iced::{Element, Task};
 
 use tessera_core::geometry::Rect;
 use tessera_ui::hud::HudCard;
@@ -72,12 +72,14 @@ pub(crate) enum PaneCommand {
 /// What a painted window reported, for the main thread to hand to its page.
 #[derive(Clone, Debug)]
 pub(crate) enum PaneEvent {
+    Hover(NodeId, bool),
     Control(Msg),
     /// The reader dragged the cycle row `node` and dropped it onto the row `onto`.
     Drop {
         node: NodeId,
         onto: NodeId,
     },
+    Undo,
     Escape,
     /// The reader closed the window of this pane key (title bar, window manager).
     Closed(u64),
@@ -102,12 +104,15 @@ enum Message {
     Tick,
     Opened(window::Id),
     Sink,
+    Hover(NodeId, bool),
     Control(window::Id, Msg),
     Drag(window::Id, Drag),
     /// The primary button came up in the window.
     Released(window::Id),
     /// The pointer left the window.
     Left(window::Id),
+    CheckUndo,
+    Undo,
     Escape,
     Closed(window::Id),
     Moved(window::Id, iced::Point),
@@ -117,8 +122,10 @@ enum Message {
 
 mod card_window;
 mod drag;
+mod events;
 mod shared;
 use card_window::place;
+use events::{subscription, undo_target};
 pub(crate) use shared::{Shared, register_wake};
 
 /// One HUD card on screen.
@@ -286,39 +293,6 @@ fn window_theme(state: &State, window: window::Id) -> Option<iced::Theme> {
     Some(surface_draw::theme(scene.dark))
 }
 
-fn subscription(state: &State) -> Subscription<Message> {
-    let _ = state;
-    Subscription::batch([
-        time::every(TICK).map(|_| Message::Tick),
-        window::open_events().map(Message::Opened),
-        window::close_events().map(Message::Closed),
-        window::resize_events().map(|(id, size)| Message::Resized(id, size)),
-        window::events().filter_map(|(id, event)| match event {
-            window::Event::Moved(origin) => Some(Message::Moved(id, origin)),
-            _ => None,
-        }),
-        iced::system::theme_changes().filter_map(theme_change),
-        iced::event::listen_with(drag::pointer),
-        iced::keyboard::listen().filter_map(|event| match event {
-            iced::keyboard::Event::KeyPressed {
-                key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
-                ..
-            } => Some(Message::Escape),
-            _ => None,
-        }),
-    ])
-}
-
-/// The scheme a system theme change sets. A change without a preference sets none: an X11
-/// window reports one on opening, which would otherwise drop the dark the portal gave.
-fn theme_change(mode: iced::theme::Mode) -> Option<Message> {
-    match mode {
-        iced::theme::Mode::Dark => Some(Message::Dark(true)),
-        iced::theme::Mode::Light => Some(Message::Dark(false)),
-        iced::theme::Mode::None => None,
-    }
-}
-
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
     if let Message::Press(window, press) = message {
         if let Some(id) = state.windows.get(&window).copied()
@@ -327,6 +301,22 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
             return apply(state, HudCommand::Destroy(id)).unwrap_or_else(Task::none);
         }
         return Task::none();
+    }
+    if matches!(message, Message::CheckUndo) {
+        let mut checks = state
+            .panes
+            .scenes
+            .values()
+            .flat_map(|scene| scene.items.iter())
+            .filter(|item| matches!(item.widget, surface_draw::Widget::Entry { .. }))
+            .map(|item| iced::widget::operation::is_focused(item.id.to_string()))
+            .peekable();
+        if checks.peek().is_none() {
+            return Task::done(undo_target(&[]));
+        }
+        return Task::batch(checks)
+            .collect()
+            .map(|focus| undo_target(&focus));
     }
     if let Message::Closed(window) = message {
         a11y::adapter::detach(window);
@@ -368,6 +358,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
         return Task::none();
     }
     let reported = match &message {
+        Message::Hover(node, held) => Some(PaneEvent::Hover(node.clone(), *held)),
+        Message::Undo => Some(PaneEvent::Undo),
         Message::Escape => Some(PaneEvent::Escape),
         Message::Control(_, msg) => Some(PaneEvent::Control(msg.clone())),
         Message::Dark(dark) => Some(PaneEvent::Dark(*dark)),
@@ -534,6 +526,7 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
             Some(surface_draw::theme(scene.dark)),
             surface_draw::element(&scene.items, scene.dark, scene.drag.as_ref()).map(
                 move |report| match report {
+                    Report::Hover(node, held) => Message::Hover(node, held),
                     Report::Control(msg) => Message::Control(window, msg),
                     Report::Drag(step) => Message::Drag(window, step),
                 },

@@ -20,6 +20,18 @@ pub(super) enum Slot {
     Footer,
 }
 
+/// Whether `widget` is a line of text: a label, or the box that caps one at its wrap limit.
+fn is_text(widget: &gtk4::Widget) -> bool {
+    let capped = widget
+        .layout_manager()
+        .is_some_and(|layout| layout.is::<crate::preferences::pictures::picture::ColumnLayout>());
+    widget.is::<gtk4::Label>()
+        || (capped
+            && widget
+                .first_child()
+                .is_some_and(|text| text.is::<gtk4::Label>()))
+}
+
 /// The parts of a window: the header bar, the middle band that holds the sidebar and the page,
 /// and a layer over all of them.
 pub(super) struct Shell {
@@ -202,7 +214,7 @@ impl Slots {
                 let row = gtk4::ListBoxRow::builder()
                     .activatable(false)
                     .selectable(false)
-                    .focusable(widget.is::<gtk4::Label>() || holds_list(widget))
+                    .focusable(is_text(widget) || holds_list(widget))
                     .child(widget)
                     .css_classes(if widget.has_css_class("tessera-flush") {
                         vec![ROW_CLASS, FLUSH_ROW_CLASS]
@@ -218,7 +230,7 @@ impl Slots {
                 // focus, the box keeps the focus there and Tab never leaves it. A line of text
                 // is such a child, so it is the stop; a control is its own.
                 let item = gtk4::FlowBoxChild::builder()
-                    .focusable(widget.is::<gtk4::Label>())
+                    .focusable(is_text(widget))
                     .child(widget)
                     .css_classes(["tessera-flow-child"])
                     .build();

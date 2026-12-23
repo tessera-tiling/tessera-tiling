@@ -36,6 +36,10 @@ pub struct CheatSheetEntry {
 /// What a page or the tray asks the window to open.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DialogRequest {
+    RestorePage {
+        body: crate::toolkit::component::TextRef,
+        count: usize,
+    },
     /// The request that opens the layout-reset confirmation.
     ResetLayouts,
     /// The consent question of one integration change, on the status the session reports.
@@ -70,6 +74,7 @@ pub enum DialogRefusal {
 /// What an event did to the open dialog.
 #[derive(Debug)]
 pub enum DialogResult {
+    RestorePage,
     /// The event does not fit the dialog: nothing changed.
     Unchanged,
     /// The user answered no, or closed the sheet: the dialog is gone and nothing changed.
@@ -137,6 +142,26 @@ impl DialogsState {
             return Err(DialogRefusal::Busy);
         }
         let node = match &request {
+            DialogRequest::RestorePage { body, count } => {
+                use crate::toolkit::component::{TextArg, TextRef};
+                use tessera_i18n::ids::*;
+                let mut q = super::question(
+                    &self.window,
+                    "restore-page",
+                    super::QuestionContent {
+                        title: TextRef::new(UI_RESTORE_PAGE),
+                        body: body.clone(),
+                        cancel: TextRef::new(UI_RESET_LAYOUTS_CANCEL),
+                        confirm: TextRef::new(UI_RESTORE_CONFIRM)
+                            .arg("count", TextArg::Count(*count as i64)),
+                        destructive: false,
+                    },
+                );
+                q.layout.scrolls = true;
+                q.children[0].layout.scrolls = true;
+                q.children[0].layout.max_height = Some(320);
+                q
+            }
             DialogRequest::ResetLayouts => {
                 self.reset.request();
                 reset_layouts(&self.window)
@@ -249,6 +274,7 @@ impl DialogsState {
             return DialogResult::Unchanged;
         };
         match open.request {
+            DialogRequest::RestorePage { .. } => DialogResult::RestorePage,
             DialogRequest::ResetLayouts => self
                 .reset
                 .confirm()

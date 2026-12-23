@@ -13,6 +13,8 @@ import app.tesseratiling.tessera
 
 ColumnLayout {
     id: problems
+    readonly property string nodeId: warnings?.id ?? ""
+    readonly property bool placesItself: true
     // The warnings group node of the tree, the values of the card and the controller that
     // carries the press back.
     required property var warnings
@@ -27,7 +29,7 @@ ColumnLayout {
     objectName: "diag-warnings-box"
     Layout.fillWidth: true
     visible: problems.warnings !== null
-    spacing: Translation.spacingHeading
+    spacing: Translation.values.spacingHeading
 
     GroupHeading {
         objectName: "diag-warnings-title"
@@ -51,13 +53,13 @@ ColumnLayout {
             anchors.rightMargin: problems.padInline
             anchors.topMargin: problems.padBlock
             anchors.bottomMargin: problems.padBlock
-            spacing: Translation.spacingRelated
+            spacing: Translation.values.spacingRelated
 
             // The rows as one alert: a reader hears every line, the eye sees title and note.
             Column {
                 objectName: "diag-warnings"
                 Layout.fillWidth: true
-                spacing: Translation.spacingRelated
+                spacing: Translation.values.spacingRelated
                 readonly property string text: problems.card ? (problems.card.accessibleName ?? "") : ""
                 Accessible.role: Accessible.AlertMessage
                 Accessible.name: text
@@ -73,7 +75,7 @@ ColumnLayout {
                         readonly property var note: Ui.part(modelData, "description")
                         readonly property var button: Ui.part(modelData, "open-shortcuts")
                         width: parent ? parent.width : 0
-                        spacing: Translation.spacingRow
+                        spacing: Translation.values.spacingRow
 
                         ColumnLayout {
                             objectName: row.button ? "diag-conflicts-copy" : ""

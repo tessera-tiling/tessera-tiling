@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = 주 영역 창 개수는 1 이상이어�
 error-layout-invalid-main-pane-ratio = 주 영역 비율은 0과 1 사이의 유한한 값이어야 함
 error-layout-degenerate-geometry = 요청한 레이아웃에 비해 영역이 너무 작음
 error-layout-floors-exceed-area = 창을 최소 크기로도 영역에 배치할 수 없음
+error-control-stored-no-room = 값은 저장되었지만 움직인 창이 없음: 디스플레이의 창이 모두 들어가지 않음
 
 
 ui-workspace-name = 작업 공간 { $number }
@@ -322,6 +323,8 @@ ui-section-main-pane = 주 영역
 ui-label-small-window-threshold = 너비와 높이가 다음보다 작음
 ui-tooltip-small-window-threshold = 너비와 높이가 모두 이 값보다 작아야 합니다.
 ui-disabled-small-window-threshold = 이 한도를 설정하려면 “{ ui-label-float-small-windows }” 옵션을 켜세요.
+ui-limit-minimum = 최솟값은 { $value }입니다.
+ui-limit-maximum = 최댓값은 { $value }입니다.
 ui-unit-pixels = px
 ui-unit-points = pt
 ui-unit-windows = 창
@@ -1541,6 +1544,9 @@ ui-rules-area-hint = 처음으로 일치하는 규칙이 영역을 정합니다.
 ui-rules-order-moved = { $rule } 규칙이 이제 { $position }번째 영역 규칙입니다.
 ui-rules-move-earlier = 규칙 { $rule }을(를) 앞으로 이동
 ui-rules-move-later = 규칙 { $rule }을(를) 뒤로 이동
+ui-rules-already-first = 이미 첫 번째 규칙입니다.
+ui-rules-already-last = 이미 마지막 규칙입니다.
+ui-rules-only-rule = 유일한 규칙입니다.
 ui-rules-order-keys = 순서를 바꾸려면 끌어 놓거나, 버튼을 사용하거나, 규칙에 포커스를 두고 { $modifier }와 위쪽 또는 아래쪽 화살표를 누르세요.
 ui-rules-order-hint = 순서를 바꾸려면 끌어 놓거나, 버튼을 사용하거나, 규칙에 포커스를 두고 { $alt }+{ $up } 또는 { $down }
 ui-rules-order-key-up = Alt+↑
@@ -1807,6 +1813,28 @@ error-session-partial = 세션 { $name }이(가) 일부만 복원되었습니다
 
 error-access-store-unavailable = 이 컴퓨터에서 좌석 자격 증명을 읽거나 저장할 수 없습니다.
 ui-preferences-license-deactivate = 이 컴퓨터 비활성화
+
+ui-setting-on = 켬
+ui-setting-off = 끔
+ui-setting-changed = 변경 · { $label }: { $old } → { $value }
+ui-setting-undone = 실행 취소{ $page }: { $label } → { $value }.
+ui-setting-empty = 취소할 변경 사항이 없습니다.
+ui-restore-page = 이 페이지 초기화…
+ui-restore-confirm = 초기화 ({ $count })
+ui-restore-standard = 모두 기본값입니다.
+ui-restore-count = 변경된 설정: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = 이 설정만 변경됩니다:
+ui-restore-rules = 규칙은 초기화하지 않습니다.
+ui-restore-done = { $page } — 기본값으로 복원됨 ({ $count }).
+ui-setting-stale = 이후 변경 사항을 유지했습니다.
+ui-restore-unreadable = 설정 파일의 단축키를 확인하세요.
+ui-setting-unbound = 없음
+ui-setting-cycle = 순환
+ui-restore-safe = 규칙, 레이아웃, 세션 및 프로필은 삭제되지 않습니다.
+ui-setting-cycle-removed = 순환 목록에서 ‘{ $name }’을 제거했습니다.
+ui-setting-cycle-added = 순환 목록에 ‘{ $name }’을 추가했습니다.
+ui-setting-cycle-moved = 순환 목록에서 ‘{ $name }’을 { $position }번째로 옮겼습니다.
+
 
 ui-command-restore-window-positions = 창을 원래 위치로 되돌리기
 hud-windows-restored = 창을 원래 위치로 되돌렸습니다. 창 정리가 꺼져 있습니다.

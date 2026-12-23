@@ -352,13 +352,23 @@ impl App {
         // or the reload would bring back the older entry.
         self.flush_scheduled_save(true);
         let mut diagnostics = self.store.reload()?;
+        // The file is in force from here, so its language is too, whatever the steps below answer.
+        self.process_requests.insert(ProcessRequest::FollowLanguage);
         let mut commands = Vec::new();
         let (mut ctx, components) = self.components(&mut commands);
         for component in components {
             component.on_config_changed(&mut ctx);
         }
-        diagnostics.extend(self.project(ProjectionCause::Reload)?);
-        self.process_requests.insert(ProcessRequest::FollowLanguage);
+        match self.project(ProjectionCause::Reload) {
+            Ok(projected) => diagnostics.extend(projected),
+            Err(error) => {
+                // The error takes the place of the answer that carries them.
+                for diagnostic in &diagnostics {
+                    report_diagnostic(&self.localizer, diagnostic);
+                }
+                return Err(error);
+            }
+        }
         Ok(diagnostics)
     }
 }

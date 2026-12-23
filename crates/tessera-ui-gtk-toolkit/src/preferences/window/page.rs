@@ -246,8 +246,11 @@ impl PageView {
     /// # Errors
     ///
     /// The peers could not place the tree.
-    pub(super) fn render_page(&self, page: &dyn PreferencesPage) -> Result<(), RealizeError> {
-        let tree = self.session.with_band(page.tree());
+    pub(super) fn render_page(
+        &self,
+        page: &dyn PreferencesPage,
+        tree: Tree,
+    ) -> Result<(), RealizeError> {
         self.realize(&tree)?;
         *self.order_hint.borrow_mut() = page.order_hint();
         self.name(&tree);

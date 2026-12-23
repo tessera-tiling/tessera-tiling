@@ -5,7 +5,9 @@ use super::*;
 
 impl WindowController {
     pub(super) fn timer(&mut self, id: TimerId, host: &mut dyn WindowHost) {
-        if self.toast == Some(id) {
+        if self.history.join == Some(id) {
+            self.history.join = None;
+        } else if self.toast == Some(id) {
             self.toast = None;
             self.notices.borrow_mut().expire();
             host.apply(WindowCommand::HideToast);
@@ -15,7 +17,7 @@ impl WindowController {
             self.run(effects, host);
         } else if let Some(at) = self.waiting.iter().position(|(timer, _)| *timer == id) {
             // Silence: the change failed, and its answer, if it still comes, is dropped.
-            let (_, change) = self.waiting.remove(at);
+            let change = self.waiting[at].1.clone();
             let failure = ChangeFailure::no_answer(&self.localizer);
             self.dispatch(
                 WindowInput::ChangeAnswered(change.clone(), Err(failure)),
@@ -58,6 +60,18 @@ impl WindowController {
             return;
         }
         let id = self.next_timer();
+        if self.page_action().is_some() {
+            self.history.join = None;
+            if self
+                .notices()
+                .toast()
+                .is_some_and(|n| !n.children.is_empty())
+            {
+                self.notices.borrow_mut().expire();
+                self.toast = None;
+                host.apply(WindowCommand::HideToast);
+            }
+        }
         self.page_toast = Some(PageToast {
             id: PageToastId(id),
             revision,

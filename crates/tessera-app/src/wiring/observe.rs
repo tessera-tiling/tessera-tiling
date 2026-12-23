@@ -177,14 +177,14 @@ impl App {
         let (workspaces, count_known) = self.translator.translate_workspaces(&snapshot);
         let fallback_output = ObservationTranslator::fallback_output(&outputs);
         let observed_workspace = CoreWorkspaceId::new(snapshot.workspace.raw());
-        let observed_active = snapshot
-            .active_window
-            .filter(|active| snapshot.windows.iter().any(|w| w.window == *active));
 
         let previous_order: Vec<WindowId> = self.state.windows.keys().copied().collect();
         let mut refreshed =
             self.refresh_windows(&snapshot, &outputs, fallback_output, &previous_order);
         self.hold_unsatisfied_outputs(&mut refreshed, &outputs);
+        let observed_active = snapshot
+            .active_window
+            .filter(|active| refreshed.iter().any(|window| window.id() == *active));
 
         if self.observed_once {
             let old_map: HashMap<_, _> = self
@@ -291,6 +291,7 @@ impl App {
         self.remember_workspace_numbers();
         self.restore_late_workspaces(&workspaces)?;
         let delta = self.state.observe(change);
+        self.remember_spanning_monitors();
         self.finish_restores();
         // An open Layouts page shows the layout its controls change, which follows the focus.
         if self.state.resolve_scope(None).ok() != target_before {
@@ -431,7 +432,7 @@ impl App {
             );
         }
         self.store.config.extra.insert(
-            "topology-profiles".to_owned(),
+            tessera_config::TOPOLOGY_PROFILES_KEY.to_owned(),
             tessera_config::RawValue::Mapping(map),
         );
         self.schedule_save();

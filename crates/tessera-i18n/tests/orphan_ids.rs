@@ -82,7 +82,9 @@ fn collect_rs(dir: &Path, text: &mut String) {
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            collect_rs(&path, text);
+            if path != workspace_root().join("crates/tessera-pro") {
+                collect_rs(&path, text);
+            }
         } else if path.extension().is_some_and(|ext| ext == "rs")
             && let Ok(file) = fs::read_to_string(&path)
         {

@@ -168,16 +168,6 @@ impl RgbaCanvasPainter {
         }
     }
 
-    /// Returns a cloned [`RgbaIcon`] snapshot of the canvas.
-    #[must_use]
-    pub fn as_icon(&self) -> RgbaIcon {
-        RgbaIcon {
-            width: self.width,
-            height: self.height,
-            pixels: self.pixels.clone(),
-        }
-    }
-
     /// Returns the raw RGBA8888 pixel slice.
     #[must_use]
     pub fn pixels(&self) -> &[u8] {

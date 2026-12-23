@@ -56,8 +56,9 @@ impl AppKitPeer {
         // NSAccessibility has no description relation: the description the core resolved (a
         // box's unit, then the text of the notes that explain the control) is its accessibility
         // help, which a screen reader reads after the name. Nothing is read back from the notes'
-        // views.
-        if node.description.is_some() || !node.described_by.is_empty() {
+        // views. Once the node has none, the help this peer gave goes.
+        let described = self.described.replace(node.description.is_some());
+        if described || node.description.is_some() {
             let help = node.description.as_deref().map(NSString::from_str);
             let help = help.as_deref();
             match &self.native {

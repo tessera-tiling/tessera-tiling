@@ -17,14 +17,15 @@ use tessera_i18n::{BASE_KEYS, Localizer};
 
 use super::super::dialogs::{CheatSheetEntry, DialogRequest};
 use super::{
-    BASES_ANCHOR, SEARCH_ANCHOR, anchor_command, base_key_anchor, base_key_id, cheat_sheet_id,
-    chip_id, command_anchor, command_text, filter_key, keycap_titles_on, page, page_id, search_id,
-    swap_button_id,
+    BASES_ANCHOR, Bindings, Message, SEARCH_ANCHOR, anchor_command, base_key_anchor, base_key_id,
+    bound_page, chip_id, command_anchor, command_text, filter_key, keycap_titles_on, page_id,
+    search_id,
 };
 use crate::preferences::edit::Edit;
 use crate::preferences::pages::awaiting::Awaiting;
 use crate::preferences::pages::driver::PageEffect;
 use crate::preferences::pages::state::Escape;
+use crate::preferences::pages::unsaved::UnsavedInputs;
 use crate::preferences::sections::{
     CommandShortcutRow, ShortcutFilter, base_tick_change, describe_command_shortcuts,
     shortcut_change, shortcut_filter_choices,
@@ -48,10 +49,15 @@ pub struct ShortcutsPageState {
     localizer: Rc<Localizer>,
     awaiting: Awaiting<Self>,
     snapshot: ShortcutsSnapshot,
+    /// The model as the session last held it.
+    saved: PreferencesModel,
+    /// The model the page draws: `saved` with the values the session could not write.
     model: PreferencesModel,
+    unsaved: UnsavedInputs,
     rows: Vec<CommandShortcutRow>,
     state: ShortcutsState,
     tree: Tree,
+    bindings: Bindings,
     announcement: Option<TextRef>,
     reserved: ReservedChord,
     focus_return: Option<NodeId>,
@@ -65,16 +71,19 @@ impl ShortcutsPageState {
         let model = snapshot();
         let rows = describe_command_shortcuts(&localizer, &model);
         let state = ShortcutsState::default();
-        let tree = build(&parent, &model, &rows, &state);
+        let (tree, bindings) = build(&parent, &model, &rows, &state);
         Self {
             parent,
             localizer,
             awaiting: Awaiting::default(),
             snapshot,
+            saved: model.clone(),
             model,
+            unsaved: UnsavedInputs::default(),
             rows,
             state,
             tree,
+            bindings,
             announcement: None,
             reserved: Box::new(|_| false),
             focus_return: None,
@@ -97,8 +106,8 @@ impl ShortcutsPageState {
     }
 
     /// What a screen reader hears after the last input: the combination a command now has, or
-    /// that it is off, as the session confirmed it (a refused combination is never announced
-    /// as the shortcut). A row the reload marked with a conflict says its label and who holds
+    /// that it is off, as the session confirmed it (a combination refused or not saved is never
+    /// announced as the shortcut). A row the reload marked with a conflict says its label and who holds
     /// the combination. An input that leaves the page without a command says the two texts of
     /// the empty group, as two sentences. The next input replaces it, so a library reads it
     /// right after [`on_event`](Self::on_event) and says it through the platform's
@@ -181,7 +190,8 @@ impl ShortcutsPageState {
     /// What the user did to the node `node` of the page. An input that does not fit the node,
     /// or a node the tree does not offer, changes nothing. A combination the grammar refuses
     /// is said under its row; a change the session refused comes back as the failure, for the
-    /// window's feedback band, and the tree shows the confirmed combination.
+    /// window's feedback band, and the tree shows the confirmed combination, or the one the
+    /// session could not write.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
         self.announcement = None;
         self.focus_return = None;
@@ -205,14 +215,23 @@ impl ShortcutsPageState {
         change: &PreferencesChange,
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
-        match self.awaiting.answered(change) {
-            Some(then) => then(self, outcome.clone()),
-            None => Vec::new(),
+        if let Some(then) = self.awaiting.answered(change) {
+            return then(self, outcome.clone());
         }
+        let Some(node) = self.unsaved.retried(change) else {
+            return Vec::new();
+        };
+        self.unsaved.answered(&node, change, outcome);
+        self.session_changed();
+        vec![PageEffect::Realize]
+    }
+
+    pub(crate) fn has_message(&self, node: &NodeId) -> bool {
+        self.bindings.0.contains_key(node)
     }
 
     fn rebuild(&mut self) {
-        self.tree = build(&self.parent, &self.model, &self.rows, &self.state);
+        (self.tree, self.bindings) = build(&self.parent, &self.model, &self.rows, &self.state);
     }
 }
 
@@ -221,9 +240,12 @@ fn build(
     model: &PreferencesModel,
     rows: &[CommandShortcutRow],
     state: &ShortcutsState,
-) -> Tree {
-    Tree::new(page(parent, model, rows, state))
-        .expect("the nodes of the page are unique and nested under it")
+) -> (Tree, Bindings) {
+    let mut bindings = Bindings::default();
+    let tree = Tree::new(bound_page(parent, model, rows, state, &mut bindings))
+        .expect("the nodes of the page are unique and nested under it");
+    bindings.0.retain(|id, _| tree.get(id).is_some());
+    (tree, bindings)
 }
 
 /// Why the keys ticked do not make base combination `group`.

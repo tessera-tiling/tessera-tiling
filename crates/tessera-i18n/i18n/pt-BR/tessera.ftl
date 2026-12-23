@@ -45,6 +45,7 @@ error-layout-invalid-main-pane-count = a área principal precisa ter pelo menos 
 error-layout-invalid-main-pane-ratio = a proporção da área principal precisa ser um valor finito entre 0 e 1
 error-layout-degenerate-geometry = a área é pequena demais para o layout solicitado
 error-layout-floors-exceed-area = as janelas não cabem na área no tamanho mínimo delas
+error-control-stored-no-room = o valor foi salvo, mas nenhuma janela se moveu: as janelas do monitor não cabem
 
 
 ui-workspace-name = Área de trabalho { $number }
@@ -319,6 +320,8 @@ ui-section-main-pane = Área principal
 ui-label-small-window-threshold = Largura e altura menores que
 ui-tooltip-small-window-threshold = As duas medidas precisam estar abaixo do valor.
 ui-disabled-small-window-threshold = Ative “{ ui-label-float-small-windows }” para definir este limite.
+ui-limit-minimum = O mínimo é { $value }.
+ui-limit-maximum = O máximo é { $value }.
 ui-unit-pixels = px
 ui-unit-points = pt
 ui-unit-windows = janelas
@@ -1589,6 +1592,9 @@ ui-rules-area-hint = A primeira regra que corresponde decide a área.
 ui-rules-order-moved = { $rule } agora é a regra de área { $position }.
 ui-rules-move-earlier = Mover a regra { $rule } para antes
 ui-rules-move-later = Mover a regra { $rule } para depois
+ui-rules-already-first = Já é a primeira regra.
+ui-rules-already-last = Já é a última regra.
+ui-rules-only-rule = Esta é a única regra.
 ui-rules-order-keys = Para mudar a ordem, arraste, use os botões ou, com o foco na regra, pressione { $modifier } e a seta para cima ou para baixo.
 ui-rules-order-hint = Para mudar a ordem, arraste, use os botões ou, com o foco na regra, pressione { $alt }+{ $up } ou { $down }
 ui-rules-order-key-up = Alt+↑
@@ -1865,6 +1871,28 @@ error-session-partial = a sessão { $name } foi restaurada só em parte
 
 error-access-store-unavailable = A credencial do assento não pode ser lida nem salva neste computador.
 ui-preferences-license-deactivate = Desativar este computador
+
+ui-setting-on = ligado
+ui-setting-off = desligado
+ui-setting-changed = Alteração · { $label }: { $old } → { $value }
+ui-setting-undone = Desfeito{ $page }: { $label } voltou para { $value }.
+ui-setting-empty = Nada para desfazer. As Preferências estão como quando esta janela abriu.
+ui-restore-page = Restaurar esta página…
+ui-restore-confirm = Restaurar ({ $count })
+ui-restore-standard = Tudo nesta página já está no padrão.
+ui-restore-count = Ajustes fora do padrão: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Só estes ajustes mudam:
+ui-restore-rules = As suas regras não têm padrão e não entram na restauração.
+ui-restore-done = { $page } — Valores padrão restaurados ({ $count }).
+ui-setting-stale = Uma mudança posterior foi mantida.
+ui-restore-unreadable = Confira os atalhos ilegíveis no arquivo de ajustes.
+ui-setting-unbound = Sem atalho
+ui-setting-cycle = Seu ciclo
+ui-restore-safe = Nenhuma regra, layout próprio, sessão ou perfil será apagado.
+ui-setting-cycle-removed = “{ $name }” saiu do ciclo.
+ui-setting-cycle-added = “{ $name }” entrou no ciclo.
+ui-setting-cycle-moved = “{ $name }” foi para a posição { $position } do ciclo.
+
 
 ui-command-restore-window-positions = Devolver as janelas ao lugar
 hud-windows-restored = Janelas devolvidas ao lugar. A organização está desativada.

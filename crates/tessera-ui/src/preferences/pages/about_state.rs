@@ -8,8 +8,10 @@ use std::rc::Rc;
 use tessera_i18n::Localizer;
 
 use super::about::{self, Action};
+use super::awaiting::Awaiting;
 use super::dialogs::DialogRequest;
 use super::driver::{PageEffect, PreferencesPage};
+use super::unsaved::UnsavedInputs;
 use crate::preferences::edit::Edit;
 use crate::preferences::navigation::SectionId;
 use crate::preferences::{AboutState, ChangeFailure, PreferencesChange, PreferencesModel};
@@ -107,7 +109,13 @@ pub struct AboutPageState {
     state: AboutState,
     status: AboutStatus,
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
+    /// The model as the session last held it.
+    saved: PreferencesModel,
+    awaiting: Awaiting<Self>,
+    /// The settings of the page the session could not write.
+    unsaved: UnsavedInputs,
     tree: Tree,
+    bindings: super::state::Bindings<about::Message>,
     /// The copy the clipboard has not answered yet: the version or the report.
     copying: Option<Action>,
     /// What the last input made the status line say, for assistive technology.
@@ -125,16 +133,28 @@ impl AboutPageState {
         let model = snapshot();
         let state = AboutState::new(model.clone(), localizer);
         let status = AboutStatus::default();
-        let tree = Self::build_tree(&parent, &state, &model, &status);
+        let mut bindings = Default::default();
+        let tree = Self::build_tree(&mut bindings, &parent, &state, &model, &status);
         Self {
             parent,
             state,
             status,
             snapshot,
+            saved: model,
+            awaiting: Awaiting::default(),
+            unsaved: UnsavedInputs::default(),
+            bindings,
             tree,
             copying: None,
             said: None,
         }
+    }
+
+    /// The model the page draws: the session's own with the values it could not write.
+    fn shown(&self) -> PreferencesModel {
+        let mut model = (self.snapshot)();
+        self.unsaved.apply(&mut model);
+        model
     }
 
     /// The status line as words, kept for assistive technology.
@@ -143,18 +163,26 @@ impl AboutPageState {
     }
 
     fn build_tree(
+        bindings: &mut super::state::Bindings<about::Message>,
         parent: &NodeId,
         state: &AboutState,
         model: &PreferencesModel,
         status: &AboutStatus,
     ) -> Tree {
-        let page = about::page(parent, state, model);
+        bindings.0.clear();
+        let page = about::build(parent, state, model, bindings);
         let line = about::status_node(&page.id, status);
         Tree::new(page.with_children(line)).expect("valid about page tree")
     }
 
-    fn page_id(&self) -> NodeId {
-        self.parent.keyed("page", SectionId::About.id())
+    fn rebuild(&mut self, model: &PreferencesModel) {
+        self.tree = Self::build_tree(
+            &mut self.bindings,
+            &self.parent,
+            &self.state,
+            model,
+            &self.status,
+        );
     }
 
     /// Current declared node tree for the About page.
@@ -178,29 +206,44 @@ impl AboutPageState {
     /// Records the outcome of a copy action and rebuilds the tree.
     pub fn record_copy(&mut self, action: Action, outcome: Outcome) {
         self.status.copied(action, outcome);
-        let model = (self.snapshot)();
-        self.tree = Self::build_tree(&self.parent, &self.state, &model, &self.status);
+        let model = self.shown();
+        self.rebuild(&model);
     }
 
     /// Records a diagnostic refresh outcome and rebuilds the tree.
     pub fn record_refresh(&mut self, known: bool) {
         self.status.refreshed(known);
-        let model = (self.snapshot)();
-        self.tree = Self::build_tree(&self.parent, &self.state, &model, &self.status);
+        let model = self.shown();
+        self.rebuild(&model);
     }
 
     /// Updates the localizer and rebuilds the tree.
     pub fn set_localizer(&mut self, localizer: Rc<Localizer>) {
         self.state.set_localizer(localizer);
-        let model = (self.snapshot)();
-        self.tree = Self::build_tree(&self.parent, &self.state, &model, &self.status);
+        let model = self.shown();
+        self.rebuild(&model);
     }
 
     /// Refreshes from the session snapshot and rebuilds the tree.
     pub fn session_changed(&mut self) {
-        let model = (self.snapshot)();
+        let saved = (self.snapshot)();
+        self.unsaved.follow(&self.saved, &saved);
+        self.saved = saved;
+        let model = self.shown();
         self.state.session_changed(model.clone());
-        self.tree = Self::build_tree(&self.parent, &self.state, &model, &self.status);
+        self.rebuild(&model);
+    }
+
+    /// The switch shows what the session has now: the new value, the old one after a refusal, or
+    /// the value the session could not write.
+    fn settle(
+        &mut self,
+        change: &PreferencesChange,
+        node: &NodeId,
+        outcome: &Result<(), ChangeFailure>,
+    ) -> Vec<PageEffect> {
+        self.unsaved.answered(node, change, outcome);
+        PreferencesPage::session_changed(self)
     }
 }
 
@@ -209,81 +252,110 @@ impl PreferencesPage for AboutPageState {
         SectionId::About
     }
 
+    fn retext(&mut self, localizer: &Rc<Localizer>) -> bool {
+        self.set_localizer(Rc::clone(localizer));
+        true
+    }
+
     fn tree(&self) -> &Tree {
         &self.tree
     }
 
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         self.said = None;
-        if input != Edit::Press {
-            // A setting the page shows (the debug information switch) sends its change.
-            let model = (self.snapshot)();
-            return self
-                .tree
-                .nodes()
-                .find(|target| &target.id == node)
-                .and_then(|target| {
-                    crate::toolkit::input::control_change(target, input, &model, &model.localizer())
-                })
-                .and_then(Result::ok)
-                .map(|change| vec![PageEffect::Submit(change)])
-                .unwrap_or_default();
-        }
-        let page_id = self.page_id();
-        if self.state.toggle_fold(&page_id, node) {
-            let model = (self.snapshot)();
-            self.tree = Self::build_tree(&self.parent, &self.state, &model, &self.status);
-            return vec![PageEffect::Realize];
-        }
-        if let Some(action) = about::action_of(&page_id, node) {
-            return match action {
-                Action::Install | Action::Remove => {
-                    if self.state.integration_running() {
-                        return Vec::new();
+        let message = self.bindings.0.get(node).copied()?;
+        Some(match message {
+            about::Message::Setting => {
+                // A setting the page shows (the debug information switch) sends its change.
+                let model = self.shown();
+                let change = self
+                    .tree
+                    .nodes()
+                    .find(|target| &target.id == node)
+                    .and_then(|target| {
+                        crate::toolkit::input::control_change(
+                            target,
+                            input,
+                            &model,
+                            &model.localizer(),
+                        )
+                    })
+                    .and_then(Result::ok);
+                change
+                    .map(|change| {
+                        let (asked, node) = (change.clone(), node.clone());
+                        self.awaiting.ask(change, move |page, outcome| {
+                            page.settle(&asked, &node, &outcome)
+                        })
+                    })
+                    .into_iter()
+                    .collect()
+            }
+            about::Message::Fold(open) => {
+                if input != Edit::Press {
+                    return Some(Vec::new());
+                }
+                self.state.folds.toggle(node, open);
+                let model = self.shown();
+                self.rebuild(&model);
+                vec![PageEffect::Realize]
+            }
+            about::Message::Button(action) => {
+                if input != Edit::Press {
+                    return Some(Vec::new());
+                }
+                match action {
+                    Action::Install | Action::Remove => {
+                        if self.state.integration_running() {
+                            return Some(Vec::new());
+                        }
+                        let Some(action) = action.integration() else {
+                            return Some(Vec::new());
+                        };
+                        let model = (self.snapshot)();
+                        let Some(status) = model
+                            .debug
+                            .integration
+                            .as_ref()
+                            .map(|handle| handle.status())
+                        else {
+                            return Some(Vec::new());
+                        };
+                        if !status.state.actions().contains(&action) {
+                            return Some(Vec::new());
+                        }
+                        vec![PageEffect::Ask(DialogRequest::Consent {
+                            action,
+                            status: status.clone(),
+                        })]
                     }
-                    let Some(action) = action.integration() else {
-                        return Vec::new();
-                    };
-                    let model = (self.snapshot)();
-                    let Some(status) = model
-                        .debug
-                        .integration
-                        .as_ref()
-                        .map(|handle| handle.status())
-                    else {
-                        return Vec::new();
-                    };
-                    if !status.state.actions().contains(&action) {
-                        return Vec::new();
+                    Action::OpenShortcuts => vec![PageEffect::ShowShortcutConflicts],
+                    Action::Copy => {
+                        self.copying = Some(Action::Copy);
+                        vec![PageEffect::Copy(CopyRequest {
+                            text: self.state.copy_text(),
+                            confirmation: tessera_i18n::ids::UI_ABOUT_COPY_CONFIRMED,
+                        })]
                     }
-                    vec![PageEffect::Ask(DialogRequest::Consent {
-                        action,
-                        status: status.clone(),
-                    })]
+                    Action::CopyReport => {
+                        self.copying = Some(Action::CopyReport);
+                        vec![PageEffect::AboutAction(Action::CopyReport)]
+                    }
+                    Action::Refresh => {
+                        Self::session_changed(self);
+                        let known = (self.snapshot)().debug.diagnostic_summary.is_some();
+                        self.record_refresh(known);
+                        self.say_status();
+                        vec![PageEffect::Realize]
+                    }
+                    Action::ResetLayouts
+                    | Action::Relaunch
+                    | Action::Quit
+                    | Action::ViewLicense
+                    | Action::ThirdPartyLicenses => vec![PageEffect::AboutAction(action)],
                 }
-                Action::OpenShortcuts => vec![PageEffect::ShowShortcutConflicts],
-                Action::Copy => {
-                    self.copying = Some(Action::Copy);
-                    vec![PageEffect::Copy(CopyRequest {
-                        text: self.state.copy_text(),
-                        confirmation: tessera_i18n::ids::UI_ABOUT_COPY_CONFIRMED,
-                    })]
-                }
-                Action::CopyReport => {
-                    self.copying = Some(Action::CopyReport);
-                    vec![PageEffect::AboutAction(Action::CopyReport)]
-                }
-                Action::Refresh => {
-                    Self::session_changed(self);
-                    let known = (self.snapshot)().debug.diagnostic_summary.is_some();
-                    self.record_refresh(known);
-                    self.say_status();
-                    vec![PageEffect::Realize]
-                }
-                other => vec![PageEffect::AboutAction(other)],
-            };
-        }
-        Vec::new()
+            }
+        })
     }
 
     fn handle_escape(&mut self) -> Vec<PageEffect> {
@@ -292,9 +364,15 @@ impl PreferencesPage for AboutPageState {
 
     fn reveal(&mut self, anchor: &str) -> Vec<PageEffect> {
         let parent = self.parent.clone();
-        let model = (self.snapshot)();
+        let model = self.shown();
         let opened = self.state.reveal(&mut self.tree, anchor, |state| {
-            Some(Self::build_tree(&parent, state, &model, &self.status))
+            Some(Self::build_tree(
+                &mut self.bindings,
+                &parent,
+                state,
+                &model,
+                &self.status,
+            ))
         });
         if opened {
             vec![PageEffect::Realize]
@@ -341,13 +419,18 @@ impl PreferencesPage for AboutPageState {
         PreferencesPage::session_changed(self)
     }
 
-    /// The switch shows what the session has now: the new value, or the old one after a refusal.
     fn change_answered(
         &mut self,
-        _change: &PreferencesChange,
-        _outcome: &Result<(), ChangeFailure>,
+        change: &PreferencesChange,
+        outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
-        PreferencesPage::session_changed(self)
+        if let Some(then) = self.awaiting.answered(change) {
+            return then(self, outcome.clone());
+        }
+        match self.unsaved.retried(change) {
+            Some(node) => self.settle(change, &node, outcome),
+            None => PreferencesPage::session_changed(self),
+        }
     }
 
     fn session_changed(&mut self) -> Vec<PageEffect> {

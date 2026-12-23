@@ -322,6 +322,21 @@ impl HudWindow {
                     tracing::debug!(?outcome, "{}", self.background_log);
                 }
             }
+            // The port also marks the window as one that takes no focus, not even on a press. The
+            // manager reads that mark when it maps the window, so the port is asked before the map
+            // and again after it, when the manager lists the window and can keep it above.
+            let stacking = self.stacking.borrow().borrow().clone();
+            let keep_above = || {
+                if let Some(stacking) = &stacking {
+                    // The backend has its own connection: the server must have the window.
+                    WidgetExt::display(window).sync();
+                    stacking.apply(
+                        Surface::Hud,
+                        Some(tessera_core::layout::WindowId::new(x11.xid())),
+                    );
+                }
+            };
+            keep_above();
             // The manager raises a window it maps, and maps it on the
             // workspace in use; a window that is already on screen is left
             // where it is, hence the withdraw above, which is the path every
@@ -335,13 +350,7 @@ impl HudWindow {
             // The window is on the server: realize the stacking the surface declares. The port
             // answers `Unconfirmed` for a window the manager does not list yet, and the next
             // announcement, which withdraws and maps the window again, asks once more.
-            let stacking = self.stacking.borrow().borrow().clone();
-            if let Some(stacking) = stacking {
-                stacking.apply(
-                    Surface::Hud,
-                    Some(tessera_core::layout::WindowId::new(x11.xid())),
-                );
-            }
+            keep_above();
             return;
         }
         window.present();

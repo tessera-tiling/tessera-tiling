@@ -47,6 +47,10 @@ pub fn dump_swept_page(
             SessionState::PopulatedEmptyArea => "-populated-empty-area",
             SessionState::PopulatedMonitors => "-populated-monitors",
             SessionState::ShortcutsBasesOpen => "-bases-open",
+            SessionState::LayoutSuggestion => "-suggestion",
+            SessionState::RuleEditor => "-rule-editor",
+            SessionState::ShortcutCollision => "-collision",
+            SessionState::ControlsOff => "-controls-off",
         }
     ));
     let text = serde_json::to_string_pretty(&node_dump(platform, page, tree, inventory))

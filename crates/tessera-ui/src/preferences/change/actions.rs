@@ -44,7 +44,9 @@ pub fn preference_control_id(
         }
         PreferencesChange::SetRuleEnabled { .. } => tessera_i18n::ids::UI_RULE_ENABLED,
         PreferencesChange::SetShortcut { shortcut, .. } => shortcut.message_id(),
-        PreferencesChange::SetCommandShortcut { .. } => tessera_i18n::ids::UI_TAB_SHORTCUTS,
+        PreferencesChange::SetBindings(_) | PreferencesChange::SetCommandShortcut { .. } => {
+            tessera_i18n::ids::UI_TAB_SHORTCUTS
+        }
         PreferencesChange::SetModifierGroup { .. } => tessera_i18n::ids::UI_SHORTCUTS_BASES_TITLE,
         PreferencesChange::ActivateLicense(_) => {
             tessera_i18n::ids::UI_PREFERENCES_LICENSE_KEY_LABEL

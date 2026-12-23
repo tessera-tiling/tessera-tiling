@@ -4,6 +4,16 @@
 use super::*;
 
 impl WinUiApp {
+    pub(super) fn hold_notice(&self, id: NodeId, held: bool) {
+        let page = self.controller.borrow().page_toast_id();
+        if id.key("page").is_some() {
+            if let Some(toast) = page {
+                self.post(WindowInput::PageToastHeld { toast, held });
+            }
+        } else {
+            self.post(WindowInput::ToastHeld { toast: id, held });
+        }
+    }
     /// The controller's current host mirror.
     pub fn host(&self) -> Ref<'_, WinUiHost> {
         self.host.borrow()
@@ -145,7 +155,7 @@ impl WinUiApp {
     pub fn page_tree(&self) -> Option<TreeNode> {
         let renderer = self.renderer.borrow();
         let tree = renderer.tree()?;
-        Some(with_band(tree, &self.notices.borrow()).root().clone())
+        Some(tree.root().clone())
     }
 
     /// The controller's open question or sheet tree, if any.

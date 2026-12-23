@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use tessera_config::persistence::{SaveRequest, save_with};
 use tessera_config::sync::{apply_shared, decode_shared, encode_shared, shared_keys};
-use tessera_config::{AppConfig, CONFIG_KEYS, KeyKind, RawValue, load_config};
+use tessera_config::{AppConfig, RawValue, load_config};
 
 use crate::support::TempConfig;
 
@@ -117,10 +117,8 @@ fn an_import_keeps_comments_unknown_and_local_keys_in_one_save() {
 
 /// A setting without a sync key counts as unknown, so it would stay on this machine unnoticed.
 #[test]
-fn every_user_setting_has_a_sync_key() {
-    let unclassified: Vec<&str> = CONFIG_KEYS
-        .iter()
-        .filter(|entry| matches!(entry.kind, KeyKind::Setting | KeyKind::Preference))
+pub(super) fn every_user_setting_has_a_sync_key() {
+    let unclassified: Vec<&str> = tessera_config::schema::user_settings()
         .map(|entry| entry.key)
         .filter(|key| key.parse::<tessera_core::sync::ConfigKey>().is_err())
         .collect();

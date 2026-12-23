@@ -50,7 +50,7 @@ use tessera_ui::toolkit::profile::{Profile, RoleSite};
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
 use tessera_ui::view_model::{ControlKind, ControlOption, PreferencesDraft};
-use tessera_ui_gtk_toolkit::peers::{GtkFactory, PeerRecord, launcher_image};
+use tessera_ui_gtk_toolkit::peers::{GtkFactory, PeerRecord};
 use tessera_ui_gtk_toolkit::profile::GtkProfile;
 use tessera_ui_tables::gtk::GnomeHig;
 
@@ -358,46 +358,6 @@ fn every_colour_role_is_a_named_colour_of_the_theme() {
             "{name:?} is {css}, not a named colour"
         );
     }
-}
-
-/// The icon a launcher the system does not know gets: the generic executable icon.
-const GENERIC_LAUNCHER_ICON: &str = "application-x-executable-symbolic";
-
-/// An icon of the shipped resource bundle, which the theme has once the bundle is registered.
-const SHIPPED_ICON: &str = "app.tesseratiling.Tessera-rules-symbolic";
-
-#[test]
-#[ignore = "live session: run with --ignored under the live-session harness"]
-fn a_launcher_the_system_does_not_know_gets_the_generic_executable_icon() {
-    gtk4::test_synced(|| {
-        gtk4::init().expect("GTK display is available");
-
-        let image = launcher_image(&gio::AppInfo::all(), "no-such-launcher.desktop", 32);
-
-        assert_eq!(image.icon_name().as_deref(), Some(GENERIC_LAUNCHER_ICON));
-        assert_eq!(image.pixel_size(), 32);
-    });
-}
-
-#[test]
-#[ignore = "live session: run with --ignored under the live-session harness"]
-fn a_name_the_theme_has_is_the_icon_of_the_image() {
-    gtk4::test_synced(|| {
-        gtk4::init().expect("GTK display is available");
-        let bytes = gtk4::glib::Bytes::from_static(include_bytes!(concat!(
-            env!("OUT_DIR"),
-            "/tessera-icons.gresource"
-        )));
-        gio::resources_register(&gio::Resource::from_data(&bytes).expect("icon resource"));
-        let display = gtk4::gdk::Display::default().expect("a display");
-        gtk4::IconTheme::for_display(&display)
-            .add_resource_path("/app/tesseratiling/Tessera/icons");
-
-        let image = launcher_image(&gio::AppInfo::all(), SHIPPED_ICON, 16);
-
-        assert_eq!(image.icon_name().as_deref(), Some(SHIPPED_ICON));
-        assert_eq!(image.pixel_size(), 16);
-    });
 }
 
 /// A sink that keeps every event it is given.

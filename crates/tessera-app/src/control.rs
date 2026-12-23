@@ -23,6 +23,7 @@ use tessera_core::commands::{Command, Effect};
 use tessera_core::layout::WindowId;
 use tessera_core::mcp::{Basis, Outcome, RejectCode, UnconfirmedReason, reject_code};
 use tessera_core::model::OutputId;
+use tessera_i18n::ids;
 use tokio::sync::oneshot;
 
 use crate::wiring::App;
@@ -46,6 +47,8 @@ struct Pending {
     expectations: Vec<Expectation>,
     /// The outputs the change arranged.
     arranged: Vec<OutputId>,
+    /// The change is stored on an output whose windows have no room to show it.
+    crowded: bool,
     due: Instant,
     /// Only a snapshot observed after the request can confirm it.
     observed_after: u64,
@@ -417,9 +420,12 @@ impl PendingOps {
         if scratch == *session.state()
             && in_force
             && (restoring
-                || all_effects
-                    .iter()
-                    .all(|e| matches!(e, Effect::LeaveUntouched { .. })))
+                || all_effects.iter().all(|e| {
+                    matches!(
+                        e,
+                        Effect::LeaveUntouched { .. } | Effect::KeepCrowded { .. }
+                    )
+                }))
         {
             if restoring {
                 self.remember(session, None);
@@ -447,7 +453,7 @@ impl PendingOps {
         // A custom layout, an undo and a new evaluation of the windows arrange every output.
         let everywhere =
             restoring || custom.is_some() || all_effects.contains(&Effect::ReevaluateWindows);
-        let arranged = if everywhere {
+        let arranged: Vec<_> = if everywhere {
             session.state().tiled_outputs()
         } else {
             all_effects
@@ -460,6 +466,9 @@ impl PendingOps {
                 })
                 .collect()
         };
+        let crowded = all_effects.iter().any(
+            |effect| matches!(effect, Effect::KeepCrowded { output } if !arranged.contains(output)),
+        );
         // A throw that returns the user later only visits the destination: its
         // activation is no steady state to wait for.
         let returns = all_effects
@@ -472,6 +481,7 @@ impl PendingOps {
                 .filter(|e| !(returns && matches!(e, Expectation::ActiveWorkspace { .. })))
                 .collect(),
             arranged,
+            crowded,
             due: now + deadline,
             observed_after: session.observation_count(),
             in_part,
@@ -497,6 +507,13 @@ impl PendingOps {
                     reason: UnconfirmedReason::Divergence,
                     windows: pending.diverged(session),
                     detail: Some(failure.to_owned()),
+                }
+            } else if pending.crowded && pending.confirmed(session) {
+                let detail = session.localizer().text(ids::ERROR_CONTROL_STORED_NO_ROOM);
+                Outcome::Unconfirmed {
+                    reason: UnconfirmedReason::Divergence,
+                    windows: Vec::new(),
+                    detail: Some(detail),
                 }
             } else if pending.confirmed(session) {
                 Outcome::Confirmed {

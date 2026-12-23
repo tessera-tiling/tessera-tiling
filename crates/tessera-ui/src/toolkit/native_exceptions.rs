@@ -348,7 +348,7 @@ pub const TRANSLATION_TABLES: &[TranslationTable] = &[
     },
     TranslationTable {
         provider: "tessera-ui-qt",
-        path: "crates/tessera-ui-qt/qml/Translation.qml",
+        path: "crates/tessera-ui-tables/src/qt.rs",
     },
     TranslationTable {
         provider: "tessera-ui-macos",

@@ -471,6 +471,7 @@ fn main() -> std::process::ExitCode {
             ("hud_card_native", hud_card_native::run),
             ("hud_icon_unbundled", hud_icon_unbundled::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
+            ("hud_notice_press", hud_notice_lifecycle::run_press),
             ("layouts_cycle_drag", layouts_cycle_drag::run),
             ("layouts_cycle_row_cjk", layouts_cycle_row_cjk::run),
             ("layouts_cycle_row_columns", layouts_cycle_row_columns::run),

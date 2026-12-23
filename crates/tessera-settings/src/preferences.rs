@@ -124,7 +124,7 @@ impl Default for Preferences {
             layout_suggestions: true,
             active_layout: String::new(),
             new_windows_to_main: false,
-            follow_space_thrown_windows: true,
+            follow_space_thrown_windows: tessera_core::Policy::FOLLOW_SPACE_THROWN_WINDOWS_DEFAULT,
             follow_monitor_thrown_windows: false,
             return_windows_with_monitor: true,
             disable_padding_on_builtin_display: DISABLE_PADDING_ON_BUILTIN_DISPLAY_DEFAULT,

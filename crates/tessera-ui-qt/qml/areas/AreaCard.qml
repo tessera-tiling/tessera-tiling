@@ -10,6 +10,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 QQC2.ItemDelegate {
+    readonly property string nodeId: modelData?.id ?? ""
     id: card
 
     required property var modelData
@@ -34,7 +35,7 @@ QQC2.ItemDelegate {
 
     objectName: "areas-card-" + modelData.key
     Layout.fillWidth: true
-    Layout.preferredWidth: Translation.measureAreaCardMinWidth
+    Layout.preferredWidth: Translation.values.measureAreaCardMinWidth
     // The cards of a row stand as tall as the tallest of them (`.board` grid, `align-items: stretch`).
     Layout.fillHeight: true
     // The card is drawn with the values of the realization: the chosen one with
@@ -63,10 +64,10 @@ QQC2.ItemDelegate {
     // one card node, drawn with the card values of tessera-ui.
     background: Rectangle {
         readonly property bool activeOutline: card.checked || drop.containsDrag || card.activeFocus || card.visualFocus
-        radius: Translation.measureCardRadius
+        radius: Translation.values.measureCardRadius
         color: Kirigami.Theme.backgroundColor
         // The card takes the live theme surface and ink; the pane chooses the roles.
-        border.width: activeOutline ? (card.drawn && card.drawn.areas ? card.drawn.areas.selectedBorderWidth : Translation.measureCardBorder) : (card.drawn ? card.drawn.card.borderWidth : Translation.measureCardBorder)
+        border.width: activeOutline ? (card.drawn && card.drawn.areas ? card.drawn.areas.selectedBorderWidth : Translation.values.measureCardBorder) : (card.drawn ? card.drawn.card.borderWidth : Translation.values.measureCardBorder)
         border.color: activeOutline ? Kirigami.Theme.highlightColor : Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutlineMid)
     }
     DropArea {
@@ -79,6 +80,7 @@ QQC2.ItemDelegate {
         Kirigami.Theme.colorSet: Kirigami.Theme.View
         spacing: Ui.space(card.modelData.gap)
         Canvas {
+            readonly property string nodeId: card.part(card.modelData, "thumbnail")?.id ?? ""
             id: canvas
             objectName: "areas-card-preview-" + card.modelData.key
             Layout.fillWidth: true
@@ -88,7 +90,7 @@ QQC2.ItemDelegate {
             readonly property real aspect: card.thumbnail && card.thumbnail.miniature ? card.thumbnail.miniature.pictureAspect ?? 0 : 0
             readonly property real pictureWidth: aspect > 0 ? Math.min(width, height / aspect) : width
             readonly property real pictureLeft: (width - pictureWidth) / 2
-            Layout.preferredHeight: card.drawn && card.drawn.areas ? width * card.drawn.areas.thumbnailAspect : 0
+            implicitHeight: card.drawn && card.drawn.areas ? width * card.drawn.areas.thumbnailAspect : 0
             Accessible.ignored: true
             readonly property color cell: card.scheme ? card.scheme.window.stroke : "transparent"
             onWidthChanged: requestPaint()
@@ -172,6 +174,7 @@ QQC2.ItemDelegate {
             }
         }
         RowLayout {
+            readonly property string nodeId: card.head?.id ?? ""
             objectName: "areas-card-head-" + card.modelData.key
             Layout.fillWidth: true
             // As tall with the mark as without it: the cards of a row keep their lines level.
@@ -193,6 +196,7 @@ QQC2.ItemDelegate {
                 Accessible.ignored: true
             }
             Pill {
+                readonly property string nodeId: card.here?.id ?? ""
                 id: headMark
                 objectName: "areas-card-here-" + card.modelData.key
                 visible: card.here !== null
@@ -201,6 +205,7 @@ QQC2.ItemDelegate {
             }
         }
         QQC2.Label {
+            readonly property string nodeId: card.caption?.id ?? ""
             objectName: "areas-card-caption-" + card.modelData.key
             Layout.fillWidth: true
             // The caption takes what a taller card of the row leaves: the selectors stand level.
@@ -214,15 +219,16 @@ QQC2.ItemDelegate {
             Accessible.ignored: true
         }
         ChoiceBox {
+            readonly property string nodeId: card.layoutChoice?.id ?? ""
             id: layoutBox
             objectName: "areas-card-layout-" + card.modelData.key
             font.pointSize: Translation.fontPointSizeBody
             background: Rectangle {
                 implicitWidth: Translation.measureFieldWidth
-                implicitHeight: Translation.measureControlHeight
+                implicitHeight: Translation.values.measureControlHeight
                 radius: Translation.measureControlRadius
                 color: Ui.surfaceBackground
-                border.width: Translation.measureCardBorder
+                border.width: Translation.values.measureCardBorder
                 border.color: layoutBox.activeFocus || layoutBox.pressed ? Kirigami.Theme.highlightColor : Ui.borderColor
             }
             Layout.fillWidth: true

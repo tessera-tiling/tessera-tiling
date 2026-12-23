@@ -160,6 +160,7 @@ fn row_text(table: &NSTableView, row: isize) -> String {
 }
 
 fn main() {
+    tessera_ui_test_support::conformance::assert_undo_conforms::<tessera_ui_macos::AppKitProfile>();
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
     NSApplication::sharedApplication(mtm)
         .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
@@ -351,6 +352,11 @@ fn main() {
         mtm,
         "the_title_bar_and_the_granted_page_follow_the_permission",
         || the_title_bar_and_the_granted_page_follow_the_permission(mtm)
+    ));
+    assert!(common::run_case(
+        mtm,
+        "a_control_that_is_off_says_why",
+        || a_control_that_is_off_says_why(mtm)
     ));
 }
 
@@ -1137,7 +1143,7 @@ fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
         announced: String::new(),
     };
     assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
-    tessera_ui_test_support::conformance::assert_notice_press(&hud.surface);
+    common::assert_notice_press(mtm, &hud.surface);
     common::close_all(mtm);
 }
 
@@ -1316,4 +1322,53 @@ fn the_reorder_hint_draws_the_core_keycaps(mtm: MainThreadMarker) {
         }
         None
     });
+}
+
+fn a_control_that_is_off_says_why(mtm: MainThreadMarker) {
+    use tessera_ui_test_support::conformance::{ShownReason, assert_disabled_reason_conforms};
+
+    let localizer = Localizer::with_locale("en");
+    let mut realizer = Realizer::new(AppKitFactory::new(
+        mtm,
+        Arc::new(UnsupportedOpener),
+        std::rc::Rc::new(|_| {}),
+    ));
+    assert_disabled_reason_conforms::<tessera_ui_macos::AppKitProfile>(
+        tessera_ui::Platform::MacOs,
+        |step| {
+            realizer
+                .realize(
+                    &step.tree,
+                    &DrawnValues::DEFAULT,
+                    &localizer,
+                    Placement::Containers,
+                )
+                .expect("the page realizes");
+            let peers = realizer.factory().peers();
+            let object = |id: &tessera_ui::toolkit::id::NodeId| {
+                peers
+                    .iter()
+                    .rev()
+                    .find(|record| record.id == *id)
+                    .and_then(|record| record.object.as_deref())
+            };
+            step.rows
+                .iter()
+                .map(|row| ShownReason {
+                    line: realizer
+                        .factory()
+                        .view_of(&row.line)
+                        .filter(|line| !line.isHidden())
+                        .and_then(|_| object(&row.line))
+                        .map(text_of),
+                    description: object(&row.control)
+                        .and_then(|control| control.downcast_ref::<NSView>())
+                        .expect("the control stays")
+                        .accessibilityHelp()
+                        .map(|help| help.to_string())
+                        .unwrap_or_default(),
+                })
+                .collect()
+        },
+    );
 }

@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = Anzahl der Fenster im Hauptbereich muss m
 error-layout-invalid-main-pane-ratio = Größenverhältnis des Hauptbereichs muss ein endlicher Wert zwischen 0 und 1 sein
 error-layout-degenerate-geometry = Bereich ist zu klein für die angeforderte Anordnung
 error-layout-floors-exceed-area = die Fenster passen in ihrer Mindestgröße nicht in den Bereich
+error-control-stored-no-room = der Wert ist gespeichert, aber kein Fenster wurde bewegt: Die Fenster des Bildschirms passen nicht
 
 
 ui-workspace-name = Arbeitsfläche { $number }
@@ -323,6 +324,8 @@ ui-section-main-pane = Hauptbereich
 ui-label-small-window-threshold = Breite und Höhe kleiner als
 ui-tooltip-small-window-threshold = Breite und Höhe müssen beide unter dem Wert liegen.
 ui-disabled-small-window-threshold = Aktivieren Sie „{ ui-label-float-small-windows }“, um diese Grenze festzulegen.
+ui-limit-minimum = Das Minimum ist { $value }.
+ui-limit-maximum = Das Maximum ist { $value }.
 ui-unit-pixels = px
 ui-unit-points = pt
 ui-unit-windows = Fenster
@@ -1568,6 +1571,9 @@ ui-rules-area-hint = Die erste passende Regel bestimmt die Arbeitsfläche.
 ui-rules-order-moved = { $rule } ist jetzt Arbeitsflächenregel { $position }.
 ui-rules-move-earlier = Regel { $rule } nach vorn verschieben
 ui-rules-move-later = Regel { $rule } nach hinten verschieben
+ui-rules-already-first = Das ist bereits die erste Regel.
+ui-rules-already-last = Das ist bereits die letzte Regel.
+ui-rules-only-rule = Das ist die einzige Regel.
 ui-rules-order-keys = Um die Reihenfolge zu ändern, ziehen Sie die Regel, nutzen Sie die Schaltflächen oder drücken Sie bei fokussierter Regel { $modifier } und die Pfeiltaste nach oben oder unten.
 ui-rules-order-hint = Um die Reihenfolge zu ändern, ziehen Sie die Regel, nutzen Sie die Schaltflächen oder drücken Sie bei fokussierter Regel { $alt }+{ $up } oder { $down }
 ui-rules-order-key-up = Alt+↑
@@ -1842,6 +1848,28 @@ error-session-partial = die Sitzung { $name } wurde nur teilweise wiederhergeste
 
 error-access-store-unavailable = Die Platz-Anmeldedaten können auf diesem Computer weder gelesen noch gespeichert werden.
 ui-preferences-license-deactivate = Diesen Computer deaktivieren
+
+ui-setting-on = an
+ui-setting-off = aus
+ui-setting-changed = Geändert · { $label }: { $old } → { $value }
+ui-setting-undone = Rückgängig{ $page }: { $label } → { $value }.
+ui-setting-empty = Nichts rückgängig zu machen.
+ui-restore-page = Diese Seite zurücksetzen…
+ui-restore-confirm = Zurücksetzen ({ $count })
+ui-restore-standard = Alle Einstellungen haben den Standardwert.
+ui-restore-count = Geänderte Einstellungen: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Nur diese Einstellungen ändern sich:
+ui-restore-rules = Ihre Regeln bleiben erhalten.
+ui-restore-done = { $page } — Standardwerte wiederhergestellt ({ $count }).
+ui-setting-stale = Eine spätere Änderung wurde beibehalten.
+ui-restore-unreadable = Prüfen Sie unlesbare Tastenkürzel in der Datei.
+ui-setting-unbound = Kein Kürzel
+ui-setting-cycle = Ihr Zyklus
+ui-restore-safe = Regeln, Layouts, Sitzungen und Profile bleiben erhalten.
+ui-setting-cycle-removed = „{ $name }“ wurde aus dem Zyklus entfernt.
+ui-setting-cycle-added = „{ $name }“ wurde zum Zyklus hinzugefügt.
+ui-setting-cycle-moved = „{ $name }“ steht im Zyklus jetzt an Position { $position }.
+
 
 ui-command-restore-window-positions = Fenster zurücksetzen
 hud-windows-restored = Die Fenster sind wieder an ihrem Platz. Die Anordnung ist deaktiviert.

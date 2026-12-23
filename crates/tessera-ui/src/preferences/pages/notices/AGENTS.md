@@ -18,7 +18,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - The toast and banner trees are in `../notices.rs`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test pages_notices --test pages_notices_state`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^pages_notices::/)) or (binary(=ui_a) and test(/^pages_notices_state::/))'`.
 
 ## Dependencies
 

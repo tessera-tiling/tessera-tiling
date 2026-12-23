@@ -12,10 +12,10 @@ import app.tesseratiling.tessera
 FormCard.AbstractFormDelegate {
     id: control
 
-    leftPadding: Translation.spacingControlPadH
-    rightPadding: Translation.spacingControlPadH
-    topPadding: Translation.spacingControlPadV
-    bottomPadding: Translation.spacingControlPadV
+    leftPadding: Translation.values.spacingControlPadH
+    rightPadding: Translation.values.spacingControlPadH
+    topPadding: Translation.values.spacingControlPadV
+    bottomPadding: Translation.values.spacingControlPadV
     implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.measureFoldMinHeight)
 
     property string label: ""
@@ -89,11 +89,11 @@ FormCard.AbstractFormDelegate {
     }
 
     contentItem: ColumnLayout {
-        spacing: Translation.spacingTight
+        spacing: Translation.values.spacingTight
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
 
             QQC2.Label {
                 objectName: control.objectName + "-title"

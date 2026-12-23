@@ -25,7 +25,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - Delivery mechanisms (D-Bus, `UserNotifications`, toasts) belong in provider crates, not here.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --all-features`; `cargo nextest run --locked -p tessera-ui --test notification --test notification_dispatch --test notification_tree`.
+`cargo nextest run --locked -p tessera-ui --all-features`; `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^notification::/)) or (binary(=ui_d) and test(/^notification_dispatch::/)) or (binary(=ui_c) and test(/^notification_tree::/))'`.
 
 ## Dependencies
 

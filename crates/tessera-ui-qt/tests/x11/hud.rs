@@ -80,6 +80,74 @@ crate::support::qt_tests! {
         root.invoke("dismiss");
     }
 
+    /// A press held on the card leaves the keyboard with the window in use, for two cards in a
+    /// row, and its release runs the action.
+    fn a_press_on_the_card_does_not_take_the_focus() {
+        use tessera_ui::hud::{Hud, HudNotice, HudSurface, NoticeAction};
+        use tessera_ui::toolkit::component::TextRef;
+        use tessera_ui::tray::TrayAction;
+
+        let xdotool = |args: &[&str]| {
+            let output = std::process::Command::new("xdotool")
+                .args(args)
+                .output()
+                .expect("xdotool runs");
+            assert!(output.status.success(), "xdotool {args:?}: {}", output.status);
+            String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        };
+        let focus = || (xdotool(&["getwindowfocus", "-f"]), xdotool(&["getactivewindow"]));
+        let en = tessera_i18n::Localizer::with_locale("en");
+        let problem = Hud::tree(&HudNotice::from("Problem".to_owned()).with_actions(
+            NoticeAction {
+                label: TextRef::verbatim("Open"),
+                action: TrayAction::OpenPreferences,
+            },
+            None,
+            &en,
+        ));
+        let (_state, in_use) = crate::window::open("en", |_| Ok(()));
+        let hud = tessera_ui_qt::hud::QtHud::detached(
+            std::time::Duration::from_secs(8),
+            std::sync::Arc::new(en),
+            DrawnValues::DEFAULT,
+        );
+        let (pressed, actions) = std::sync::mpsc::channel();
+        hud.input().expect("the card hears a press").bind(std::sync::Arc::new(move |action| {
+            let _ = pressed.send(action);
+        }));
+        hud.place_within(tessera_core::geometry::Rect::new(0, 0, 800, 600).expect("a work area"));
+        for card in ["first card", "second card"] {
+            xdotool(&["windowfocus", "--sync", &in_use.window_id().to_string()]);
+            support::settle();
+            let before = focus();
+            hud.show(&problem);
+            support::settle();
+            let root = shim::top_window("hud").expect("the HUD window is loaded");
+            let id = root.window_id();
+            let (width, height) = x11::geometry(id);
+            xdotool(&[
+                "mousemove",
+                "--window",
+                &id.to_string(),
+                &(width / 2).to_string(),
+                &(height / 2).to_string(),
+            ]);
+            support::settle();
+            xdotool(&["mousedown", "1"]);
+            support::settle();
+            let held = focus();
+            xdotool(&["mouseup", "1"]);
+            support::settle();
+            assert_eq!(held, before, "{card}: the held press took the focus");
+            assert_eq!(focus(), before, "{card}: the press took the focus");
+            assert_eq!(actions.try_recv(), Ok(TrayAction::OpenPreferences), "{card}");
+            assert_eq!(root.text_of("hud", "visible").as_deref(), Some("false"), "{card}");
+        }
+        hud.destroy();
+        assert!(in_use.set_bool("visible", false));
+        support::settle();
+    }
+
     /// The Preferences window is an ordinary window: the core gives only the HUD the stacking
     /// above, so the manager never sets `_NET_WM_STATE_ABOVE` on it (the window is shown, and
     /// the HUD test above proves the manager sets that state when the hint is asked for).

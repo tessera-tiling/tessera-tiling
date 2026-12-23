@@ -39,11 +39,6 @@ impl WinUiRenderer {
         self.revision
     }
 
-    /// Nodes explicitly refreshed since the last call.
-    pub fn take_refreshed(&mut self) -> Vec<NodeId> {
-        std::mem::take(&mut self.refreshed)
-    }
-
     /// Clears the rendered tree (when the window closes).
     pub fn clear(&mut self) {
         self.tree = None;

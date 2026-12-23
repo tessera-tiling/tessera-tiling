@@ -23,6 +23,10 @@ use tessera_ui::toolkit::names::Color;
 use crate::input::IcedInput;
 use crate::picture::{Picture, PictureProgram};
 
+mod icon;
+pub(crate) use icon::TabIcon;
+mod parts;
+use parts::{keycap, title_bar, words};
 mod plan;
 pub(crate) use plan::{glyph, plan};
 mod row_drag;
@@ -57,11 +61,11 @@ pub(crate) enum Widget {
         icon: Option<(&'static str, u32)>,
     },
     Button(String),
-    /// A navigation row: its section's glyph before the label, `open` when it is the open
+    /// A navigation row: its section's icon before the label, `open` when it is the open
     /// section, in the sidebar row's drawn values.
     Tab {
         label: String,
-        icon: Option<&'static str>,
+        icon: Option<TabIcon>,
         open: bool,
         row: tessera_ui::toolkit::drawn::SidebarItemValues,
     },
@@ -117,6 +121,8 @@ pub(crate) struct Semantics {
     pub(crate) role: Option<tessera_ui::toolkit::component::Role>,
     /// The core's accessible name, else the node's text.
     pub(crate) name: String,
+    /// What a reader hears after the name: the unit, the notes and why the control is off.
+    pub(crate) description: Option<String>,
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
 }
 
@@ -132,6 +138,7 @@ impl Semantics {
                 .clone()
                 .or_else(|| node.text.clone())
                 .unwrap_or_default(),
+            description: node.description.clone(),
             live: node.live,
         }
     }
@@ -141,6 +148,7 @@ impl Semantics {
 /// and what an empty choice says.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Style {
+    pub(crate) scrolls: bool,
     pub(crate) ink: Option<Color>,
     pub(crate) size: Option<f32>,
     pub(crate) bold: bool,
@@ -164,7 +172,9 @@ pub(crate) const FONT: iced::Font = iced::Font::with_name(SYSTEM_SANS);
 /// The painter's body text size; the measurer shapes at the same size.
 pub(crate) const BODY: f32 = 16.0;
 pub(crate) const HEADING_ONE: f32 = 28.0;
-pub(crate) const HEADING_TWO: f32 = 17.0;
+pub(crate) const HEADING_TWO: f32 = tessera_ui::toolkit::design_values::DesignValues::text(
+    tessera_ui::toolkit::names::Text::Subhead,
+) as f32;
 /// The side of a check box, and the gap between it and its caption.
 pub(crate) const CHECK_SIDE: u32 = 16;
 pub(crate) const CHECK_GAP: u32 = 9;
@@ -269,6 +279,11 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         | Widget::TitleBar { title: content, .. } => {
             let label = words(content.as_str()).size(item.style.size.unwrap_or(BODY));
             let mut label = label;
+            if item.style.scrolls {
+                return iced::widget::scrollable(label.width(Length::Fill))
+                    .height(Length::Fill)
+                    .into();
+            }
             if item.style.bold {
                 label = label.font(iced::Font {
                     weight: iced::font::Weight::Bold,
@@ -363,6 +378,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         Widget::Entry { value, icon } => {
             let mut field =
                 text_input(item.style.placeholder.as_deref().unwrap_or_default(), value)
+                    .id(id.to_string())
                     .size(BODY)
                     .on_input_maybe(
                         on.then_some(move |typed| Msg(id.clone(), IcedInput::Text(typed))),
@@ -413,7 +429,10 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             row: values,
         } => button(
             row(icon
-                .map(|glyph| words(glyph).size(BODY).into())
+                .map(|icon| match icon {
+                    TabIcon::Glyph(text) => words(text).size(BODY).into(),
+                    TabIcon::Svg(svg) => icon::drawn(svg, *open, dark),
+                })
                 .into_iter()
                 .chain([words(label.as_str())
                     .size(BODY)
@@ -438,61 +457,6 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         .into(),
         Widget::Placeholder(label) => text(label.as_str()).color(role(Color::Danger, true)).into(),
     }
-}
-
-/// The window's title bar: the title over the sidebar fill, `inset` from the start and centred
-/// in the bar's height, over iced's own separator.
-fn title_bar<'a>(title: text::Text<'a>, inset: u32, dark: bool) -> Element<'a, Msg> {
-    container(column![
-        container(title)
-            .padding(iced::Padding::ZERO.left(inset as f32))
-            .center_y(Length::Fill),
-        iced::widget::rule::horizontal(1),
-    ])
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(role(Color::Sidebar, dark).into()),
-        ..container::Style::default()
-    })
-    .into()
-}
-
-/// A key hint drawn as the key cap the core names, at the end of its frame and in its middle.
-fn keycap<'a>(
-    content: &'a str,
-    cap: tessera_ui::toolkit::drawn::KeycapValues,
-    dark: bool,
-) -> Element<'a, Msg> {
-    let label = words(content)
-        .size(BODY * cap.text_percent as f32 / 100.0)
-        .color(role(cap.ink, dark))
-        .font(iced::Font {
-            weight: iced::font::Weight::Medium,
-            ..FONT
-        });
-    let shape = cap.shape;
-    container(
-        container(label)
-            .padding([shape.padding_block as f32, shape.padding_inline as f32])
-            .style(move |_: &Theme| container::Style {
-                background: Some(role(cap.fill, dark).into()),
-                border: iced::Border {
-                    color: role(Color::Outline, dark),
-                    width: shape.border_width as f32,
-                    radius: (shape.radius as f32).into(),
-                },
-                ..container::Style::default()
-            }),
-    )
-    .align_right(Length::Fill)
-    .center_y(Length::Fill)
-    .into()
-}
-
-/// A text shaped as `measure` shapes it: without the kerning it can wrap in its own width.
-fn words<'a>(content: impl text::IntoFragment<'a>) -> iced::widget::Text<'a> {
-    text(content).shaping(text::Shaping::Advanced)
 }
 
 /// The height the items need: the lowest bottom edge.
@@ -534,7 +498,12 @@ pub(crate) fn element<'a>(
         let (x, y, width, height) = item.frame;
         let y = y - top;
         let drawn = control(item, dark).map(Report::Control);
-        let drawn = if matches!(item.widget, Widget::CycleRow(_)) {
+        let drawn = if matches!(item.widget, Widget::Button(_)) {
+            mouse_area(drawn)
+                .on_enter(Report::Hover(item.id.clone(), true))
+                .on_exit(Report::Hover(item.id.clone(), false))
+                .into()
+        } else if matches!(item.widget, Widget::CycleRow(_)) {
             mouse_area(drawn)
                 .on_press(Report::Drag(Drag::Grab(item.id.clone())))
                 .on_enter(Report::Drag(Drag::Over(item.id.clone())))
@@ -720,6 +689,29 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_navigation_row_without_a_glyph_draws_the_registered_svg() {
+        use tessera_ui::toolkit::component::Symbol;
+        use tessera_ui_test_support::test_support::extension::{FAKE_ICONS, FAKE_SECTION};
+        tessera_ui::extension::register_icons(FAKE_ICONS).expect("first registration");
+        let store = MirrorStore::new();
+        let id = NodeId::root(Surface::Preferences).child("section");
+        put_node(
+            &store,
+            &TreeNode::new(id.clone(), NodeKind::NavItem)
+                .with_symbol(Symbol::Section(FAKE_SECTION)),
+        );
+        let items = plan(&store, Surface::Preferences);
+        let row = items
+            .iter()
+            .find(|item| item.id == id)
+            .expect("navigation row");
+        assert!(
+            matches!(row.widget, Widget::Tab { icon: Some(TabIcon::Svg(bytes)), .. }
+            if bytes == FAKE_ICONS.icons[0].svg)
+        );
+    }
+
     /// An icon button the core gives no text draws its symbol's glyph, and the icon of an
     /// application with no picture of its own draws the initial of its name, not a blank square.
     #[test]
@@ -756,7 +748,7 @@ mod tests {
         };
         assert_eq!(
             widget("rule"),
-            Widget::Button(SectionId::Rules.glyph().to_owned())
+            Widget::Button(SectionId::Rules.glyph().expect("core glyph").to_owned())
         );
         assert_eq!(widget("edit"), Widget::Button("✎".to_owned()));
         assert_eq!(widget("icon"), Widget::Label("F".to_owned()));

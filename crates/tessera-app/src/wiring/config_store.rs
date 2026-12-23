@@ -6,9 +6,11 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use tessera_config::persistence::{SaveRequest, SavedSession, SessionSave, save_with};
+use tessera_config::persistence::{
+    SaveRequest, SavedSession, SessionSave, is_lost, read_present_config_text, save_with,
+};
 use tessera_config::sync::apply_shared;
 use tessera_config::{
     AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MalformedExtension, RawValue,
@@ -42,7 +44,7 @@ pub(super) struct ConfigStore {
     save_due: Option<Instant>,
     /// The command-line overrides. They govern the run and are applied again
     /// on reload, but never written.
-    overrides: ConfigOverrides,
+    pub(super) overrides: ConfigOverrides,
     /// The malformed layout value was already logged for this reading of the
     /// file, so a stream of layout changes logs it once.
     malformed_reported: bool,
@@ -54,6 +56,8 @@ pub(super) struct ConfigStore {
     unsynced: Option<AppError>,
     /// Flushes the directory after the rename; the platform knows how.
     flush_directory: fn(&Path) -> std::io::Result<()>,
+    /// Waits between two looks for a file that is away; a test puts the file back here.
+    pause: Box<dyn Fn(Duration)>,
     /// One successful floating-rule removal, with its raw pre-removal document.
     floating_undo: Option<(RemovedFloatingRule, Option<String>)>,
     /// The active profile, layered between the file and the overrides. Its
@@ -68,7 +72,8 @@ impl ConfigStore {
         path: PathBuf,
         overrides: &ConfigOverrides,
     ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
-        let (file_config, diagnostics, file_text) = load_or_default(&path)?;
+        let (file_config, diagnostics, file_text) =
+            load_or_default(&path, false, &std::thread::sleep)?;
         let mut config = file_config.clone();
         config.apply_overrides(overrides);
         let store = Self {
@@ -83,6 +88,7 @@ impl ConfigStore {
             successful_saves: Cell::new(0),
             unsynced: None,
             flush_directory: crate::platform::flush_directory,
+            pause: Box::new(std::thread::sleep),
             floating_undo: None,
             profile: None,
         };
@@ -93,7 +99,8 @@ impl ConfigStore {
     /// and applies the overrides again. An unreadable or invalid file changes
     /// nothing and is the error.
     pub(super) fn reload(&mut self) -> Result<Vec<ConfigDiagnostic>, AppError> {
-        let (file_config, diagnostics, file_text) = load_or_default(&self.path)?;
+        let (file_config, diagnostics, file_text) =
+            load_or_default(&self.path, self.file_text.is_some(), &self.pause)?;
         self.file_config = file_config;
         self.config = self.layered(&self.file_config);
         self.file_text = file_text;
@@ -104,7 +111,7 @@ impl ConfigStore {
 
     /// The active profile's overlay, read from the file as it is now; `None`
     /// when no profile is active or the file no longer declares it.
-    fn overlay(&self) -> Option<ProfileOverlay> {
+    pub(super) fn overlay(&self) -> Option<ProfileOverlay> {
         let name = self.profile.as_ref()?;
         let (profiles, _) = self.file_config.profiles();
         profiles
@@ -141,17 +148,22 @@ impl ConfigStore {
         &self.file_config
     }
 
-    /// Whether there was no file when the session last read it.
+    /// Whether the file was gone or blank when the session last read it.
     pub(super) fn file_is_missing(&self) -> bool {
-        self.file_text.is_none()
+        is_lost(self.file_text.as_deref())
+    }
+
+    /// The text of the file now. One the session knew is waited for before it counts as removed.
+    fn present_text(&self) -> std::io::Result<Option<String>> {
+        read_present_config_text(&self.path, self.file_text.is_some(), &self.pause)
     }
 
     /// Whether somebody edited the file since the session read or wrote it. A file that is
-    /// gone is no edit: the next write brings it back whole.
+    /// gone or blank is no edit: the next write brings it back whole.
     pub(super) fn edited_outside(&mut self) -> std::io::Result<bool> {
-        let text = read_file_text(&self.path)?;
-        if text.is_none() {
-            self.file_text = None;
+        let text = self.present_text()?;
+        if is_lost(text.as_deref()) {
+            self.file_text.clone_from(&text);
         }
         Ok(text != self.file_text)
     }
@@ -186,6 +198,14 @@ impl ConfigStore {
     /// The configuration file.
     pub(super) fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// A Preferences inverse must not cover an edit waiting for reload.
+    pub(super) fn changed_on_disk(&self) -> bool {
+        match std::fs::read_to_string(&self.path) {
+            Ok(text) => self.file_text.as_ref() != Some(&text),
+            Err(e) => e.kind() != std::io::ErrorKind::NotFound || self.file_text.is_some(),
+        }
     }
 
     /// How many writes succeeded so far.
@@ -253,6 +273,9 @@ impl ConfigStore {
         floating_source: Option<&str>,
         before_write: impl FnMut(),
     ) -> Result<(), AppError> {
+        // Another program may be replacing the file: a save now would put a new one in its place.
+        // An error shows again in the save, which reports it.
+        let _ = self.present_text();
         // The profile's values stay out of the file like the overrides do.
         let config = match self.overlay() {
             Some(overlay) => self.config.without_profile(&overlay, &self.file_config),
@@ -427,11 +450,14 @@ impl ConfigStore {
 /// configuration is decoded from the returned text, which is what the store
 /// later compares the disk against.
 ///
-/// Startup and reload both read through it, so both see the same file.
+/// Startup and reload both read through it, so both see the same file. `known` says that the
+/// session read the file before, so one that is away for a moment is waited for.
 fn load_or_default(
     config_path: &Path,
+    known: bool,
+    pause: &dyn Fn(Duration),
 ) -> Result<(AppConfig, Vec<ConfigDiagnostic>, Option<String>), AppError> {
-    let text = read_file_text(config_path).map_err(|source| {
+    let text = read_present_config_text(config_path, known, pause).map_err(|source| {
         AppError::config_error(&ConfigError::Read {
             path: config_path.to_path_buf(),
             source,
@@ -454,15 +480,6 @@ fn load_or_default(
             }],
             None,
         )),
-    }
-}
-
-/// The text of the configuration file, `None` when there is no file.
-fn read_file_text(path: &Path) -> std::io::Result<Option<String>> {
-    match tessera_config::persistence::read_config_text(path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
     }
 }
 

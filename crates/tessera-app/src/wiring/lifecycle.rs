@@ -13,12 +13,42 @@ use super::*;
 use crate::runtime::hud_controller::{report, report_diagnostic, report_shortcut_collisions};
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_core::LayoutMemory;
-use tessera_ui::autostart::{AutostartError, AutostartState};
+use tessera_ui::autostart::{
+    AutostartError, AutostartProvider, AutostartState, UnsupportedAutostartProvider,
+};
 
 const LOG_OPERATION_TRACE_START_FAILED: &str = "log-warning-operation-trace-start-failed";
 pub(super) const LOG_BACKEND_REOPEN_FAILED: &str = "log-warning-events-backend-reopen-failed";
 pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
     crate::message_ids::BACKEND_EXPERIMENTAL;
+
+/// Builds the start-at-login provider of a session; its errors speak the given locale.
+pub type AutostartSource = fn(&'static str) -> Result<Box<dyn AutostartProvider>, AppError>;
+
+/// What a session can do to the computer outside its windows.
+pub struct HostServices {
+    /// What changes start at login.
+    pub autostart: AutostartSource,
+    /// Opens a folder in the file manager.
+    pub opener: std::rc::Rc<dyn tessera_ui::Opener>,
+    /// Shows the notification settings of the system.
+    pub open_notification_settings: fn() -> Result<(), tessera_ui::NotificationError>,
+}
+
+impl HostServices {
+    /// Refuses every request, so the session leaves the computer as it is.
+    pub fn unsupported() -> Self {
+        Self {
+            autostart: |_| {
+                Ok(Box::new(UnsupportedAutostartProvider::new(
+                    std::env::consts::OS,
+                )))
+            },
+            opener: std::rc::Rc::new(tessera_ui::UnsupportedOpener),
+            open_notification_settings: || Err(tessera_ui::NotificationError::UnsupportedPlatform),
+        }
+    }
+}
 
 /// Host facts a session starts with, read once by the composition root
 /// (`startup.rs::load_session`) so the loaders never reach the platform or
@@ -28,6 +58,8 @@ pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
 pub struct StartupEnv {
     /// The login autostart state; `Unavailable` when the platform cannot say.
     pub autostart: AutostartState,
+    /// What the session can do to the computer.
+    pub host: HostServices,
     /// The operation trace the harness asked for, if any.
     pub operation_trace: Option<OperationTraceSpec>,
     /// The UI, toolkit, integration and environment the controller runs on.
@@ -54,6 +86,7 @@ impl StartupEnv {
     pub fn hermetic() -> Self {
         Self {
             autostart: AutostartState::Disabled,
+            host: HostServices::unsupported(),
             operation_trace: None,
             ui: UiBinding::new(tessera_ui::Design::Gnome),
             platform: tessera_ui::Platform::from_os(std::env::consts::OS),
@@ -266,14 +299,17 @@ impl App {
             discovered_layouts: Vec::new(),
             failed_layouts: BTreeMap::new(),
             process_requests: BTreeSet::new(),
-            autostart: {
+            host: {
                 let state = env.autostart;
                 if let AutostartState::Unavailable { reason } = &state {
                     let text = Localizer::with_locale(locale)
                         .text(crate::message_ids::AUTOSTART_STATE_UNREADABLE);
                     tracing::warn!(error = %reason, "{text}");
                 }
-                state
+                Host {
+                    autostart: state,
+                    services: env.host,
+                }
             },
             tray_availability: Default::default(),
             pending_workspace_return: None,
@@ -371,7 +407,9 @@ fn load_topology_profiles(
     config: &tessera_config::AppConfig,
 ) -> tessera_core::model::TopologyProfileStore {
     let mut store = tessera_core::model::TopologyProfileStore::default();
-    let Some(tessera_config::RawValue::Mapping(map)) = config.extra.get("topology-profiles") else {
+    let Some(tessera_config::RawValue::Mapping(map)) =
+        config.extra.get(tessera_config::TOPOLOGY_PROFILES_KEY)
+    else {
         return store;
     };
     for (storage_id, raw_profile) in map {

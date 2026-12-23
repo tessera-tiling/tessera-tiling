@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = メインペインのウィンドウ数�
 error-layout-invalid-main-pane-ratio = メインペインの比率は 0 から 1 の間の有限の値にしてください
 error-layout-degenerate-geometry = 領域が小さすぎて、要求されたレイアウトを適用できません
 error-layout-floors-exceed-area = ウィンドウを最小サイズにしても領域に収まりません
+error-control-stored-no-room = 値は保存されましたが、ウィンドウは動いていません: ディスプレイのウィンドウが収まりません
 
 
 ui-workspace-name = ワークスペース { $number }
@@ -322,6 +323,8 @@ ui-section-main-pane = メインペイン
 ui-label-small-window-threshold = 幅と高さが次より小さい
 ui-tooltip-small-window-threshold = 幅と高さの両方がこの値より小さい必要があります。
 ui-disabled-small-window-threshold = 「{ ui-label-float-small-windows }」をオンにすると、この上限を設定できます。
+ui-limit-minimum = 最小値は { $value } です。
+ui-limit-maximum = 最大値は { $value } です。
 ui-unit-pixels = px
 ui-unit-points = pt
 ui-unit-windows = ウィンドウ
@@ -1541,6 +1544,9 @@ ui-rules-area-hint = 最初に一致したルールがエリアを決めます�
 ui-rules-order-moved = { $rule } は現在 { $position } 番目のエリアルールです。
 ui-rules-move-earlier = ルール { $rule } を前へ移動
 ui-rules-move-later = ルール { $rule } を後ろへ移動
+ui-rules-already-first = すでに最初のルールです。
+ui-rules-already-last = すでに最後のルールです。
+ui-rules-only-rule = これが唯一のルールです。
 ui-rules-order-keys = 順序を変えるには、ドラッグするか、ボタンを使うか、ルールにフォーカスを置いて { $modifier } と上矢印または下矢印を押します。
 ui-rules-order-hint = 順序を変えるには、ドラッグするか、ボタンを使うか、ルールにフォーカスを置いて { $alt }+{ $up } または { $down }
 ui-rules-order-key-up = Alt+↑
@@ -1807,6 +1813,28 @@ error-session-partial = セッション { $name } は一部だけ復元されま
 
 error-access-store-unavailable = このコンピューターではシートの資格情報を読み込むことも保存することもできません。
 ui-preferences-license-deactivate = このコンピューターの認証を解除
+
+ui-setting-on = オン
+ui-setting-off = オフ
+ui-setting-changed = 変更 · { $label }: { $old } → { $value }
+ui-setting-undone = 元に戻しました{ $page }: { $label } → { $value }.
+ui-setting-empty = 元に戻す変更はありません。
+ui-restore-page = このページをリセット…
+ui-restore-confirm = リセット ({ $count })
+ui-restore-standard = すべて初期値です。
+ui-restore-count = 変更された設定: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = 変更される設定:
+ui-restore-rules = ルールは対象外です。
+ui-restore-done = { $page } — 初期値に戻しました ({ $count }).
+ui-setting-stale = 後の変更を保持しました。
+ui-restore-unreadable = 設定ファイルのショートカットを確認してください。
+ui-setting-unbound = なし
+ui-setting-cycle = サイクル
+ui-restore-safe = ルール、レイアウト、セッション、プロファイルは削除されません。
+ui-setting-cycle-removed = 「{ $name }」をサイクルから削除しました。
+ui-setting-cycle-added = 「{ $name }」をサイクルに追加しました。
+ui-setting-cycle-moved = 「{ $name }」をサイクルの { $position } 番目に移動しました。
+
 
 ui-command-restore-window-positions = ウィンドウを元の位置に戻す
 hud-windows-restored = ウィンドウを元の位置に戻しました。 ウィンドウの整理はオフです。

@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = le nombre de fenêtres dans la zone princ
 error-layout-invalid-main-pane-ratio = la proportion de la zone principale doit être une valeur finie comprise entre 0 et 1
 error-layout-degenerate-geometry = la zone est trop petite pour la disposition demandée
 error-layout-floors-exceed-area = les fenêtres ne tiennent pas dans la zone à leur taille minimale
+error-control-stored-no-room = la valeur est enregistrée, mais aucune fenêtre n’a bougé : les fenêtres de l’écran ne tiennent pas
 
 
 ui-workspace-name = Espace de travail { $number }
@@ -323,6 +324,8 @@ ui-section-main-pane = Zone principale
 ui-label-small-window-threshold = Largeur et hauteur inférieures à
 ui-tooltip-small-window-threshold = La largeur et la hauteur doivent toutes deux être sous la valeur.
 ui-disabled-small-window-threshold = Pour fixer cette limite, activez « { ui-label-float-small-windows } ».
+ui-limit-minimum = Le minimum est { $value }.
+ui-limit-maximum = Le maximum est { $value }.
 ui-unit-pixels = px
 ui-unit-points = pt
 ui-unit-windows = fenêtres
@@ -1577,6 +1580,9 @@ ui-rules-area-hint = La première règle qui correspond décide de l’espace.
 ui-rules-order-moved = { $rule } est maintenant la règle d’espace { $position }.
 ui-rules-move-earlier = Déplacer la règle { $rule } plus tôt
 ui-rules-move-later = Déplacer la règle { $rule } plus tard
+ui-rules-already-first = C’est déjà la première règle.
+ui-rules-already-last = C’est déjà la dernière règle.
+ui-rules-only-rule = C’est la seule règle.
 ui-rules-order-keys = Pour changer l’ordre, faites glisser, utilisez les boutons ou, avec le focus sur la règle, appuyez sur { $modifier } et la flèche haut ou bas.
 ui-rules-order-hint = Pour changer l’ordre, faites glisser, utilisez les boutons ou, avec le focus sur la règle, appuyez sur { $alt }+{ $up } ou { $down }
 ui-rules-order-key-up = Alt+↑
@@ -1851,6 +1857,28 @@ error-session-partial = la session { $name } n’a été restaurée qu’en part
 
 error-access-store-unavailable = L’identifiant du poste ne peut être ni lu ni enregistré sur cet ordinateur.
 ui-preferences-license-deactivate = Désactiver cet ordinateur
+
+ui-setting-on = activé
+ui-setting-off = désactivé
+ui-setting-changed = Modification · { $label }: { $old } → { $value }
+ui-setting-undone = Annulé{ $page }: { $label } → { $value }.
+ui-setting-empty = Rien à annuler.
+ui-restore-page = Réinitialiser cette page…
+ui-restore-confirm = Réinitialiser ({ $count })
+ui-restore-standard = Tous les réglages ont leur valeur par défaut.
+ui-restore-count = Réglages modifiés: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Seuls ces réglages changent:
+ui-restore-rules = Vos règles ne sont pas réinitialisées.
+ui-restore-done = { $page } — Valeurs par défaut rétablies ({ $count }).
+ui-setting-stale = Une modification ultérieure a été conservée.
+ui-restore-unreadable = Vérifiez les raccourcis illisibles du fichier.
+ui-setting-unbound = Aucun raccourci
+ui-setting-cycle = Votre cycle
+ui-restore-safe = Aucune règle, disposition, session ou profil ne sera supprimé.
+ui-setting-cycle-removed = « { $name } » a été retiré du cycle.
+ui-setting-cycle-added = « { $name } » a été ajouté au cycle.
+ui-setting-cycle-moved = « { $name } » passe en position { $position } dans le cycle.
+
 
 ui-command-restore-window-positions = Remettre mes fenêtres en place
 hud-windows-restored = Les fenêtres ont retrouvé leur place. La disposition automatique est désactivée.

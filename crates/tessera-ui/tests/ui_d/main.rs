@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#[path = "../common/mod.rs"]
+mod common;
+
+mod application_icon;
+mod capture_second_monitor;
+mod command_message_ids;
+mod conformance_peers;
+mod debug_report_backend;
+mod fill_wraps_in_its_room;
+mod hud_layout_names;
+mod hud_text_room;
+mod layout_invariants;
+mod layout_meta_consistency;
+mod layout_thumbnail;
+mod layouts_knob_gap;
+mod mouse_controls_unreachable;
+mod nav_icons;
+mod navigation_rows;
+mod notification;
+mod notification_dispatch;
+mod pages_application;
+mod pages_dialogs;
+mod pages_rules;
+mod pages_shell;
+mod pages_shortcuts;
+mod pages_unsaved_value;
+mod pane_context;
+mod paragraph_cap;
+mod preferences_config_defaults;
+mod preferences_remote;
+mod preview;
+mod preview_animates;
+mod preview_decorative;
+mod probe_follows;
+mod probe_scope;
+mod rows_state;
+mod rule_tester;
+mod rules_edit;
+mod rules_state;
+mod settings_requests;
+mod spacing_platform_copy;
+mod surface_hosts;
+mod surfaces_hud;
+mod toolkit_diff;
+mod toolkit_model;
+mod toolkit_profile;
+mod traits_contract;
+mod tray_menu_localization;
+mod ui_provider_registry;
+mod ux_prefs_polish;

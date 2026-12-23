@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The search field of the Shortcuts page fills the content column, as the core declares
 //! (`SizeRule::Fill`) and the prototype draws it. In the narrow and the wide window, light and
 //! dark, for the GTK and the libadwaita look.

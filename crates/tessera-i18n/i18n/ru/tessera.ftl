@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = число окон в главной о�
 error-layout-invalid-main-pane-ratio = доля главной области должна быть конечным значением от 0 до 1
 error-layout-degenerate-geometry = область слишком мала для запрошенной раскладки
 error-layout-floors-exceed-area = окна не помещаются в область при своём минимальном размере
+error-control-stored-no-room = значение сохранено, но ни одно окно не сдвинулось: окна дисплея не помещаются
 
 
 ui-workspace-name = Рабочее пространство { $number }
@@ -325,6 +326,8 @@ ui-section-main-pane = Главная область
 ui-label-small-window-threshold = Ширина и высота меньше
 ui-tooltip-small-window-threshold = И ширина, и высота должны быть меньше этого значения.
 ui-disabled-small-window-threshold = Включите «{ ui-label-float-small-windows }», чтобы задать этот предел.
+ui-limit-minimum = Минимум — { $value }.
+ui-limit-maximum = Максимум — { $value }.
 ui-unit-pixels = px
 ui-unit-points = pt
 ui-unit-windows = окон
@@ -1635,6 +1638,9 @@ ui-rules-area-hint = Первое подходящее правило опред
 ui-rules-order-moved = { $rule } теперь правило рабочего пространства № { $position }.
 ui-rules-move-earlier = Переместить правило { $rule } выше
 ui-rules-move-later = Переместить правило { $rule } ниже
+ui-rules-already-first = Это уже первое правило.
+ui-rules-already-last = Это уже последнее правило.
+ui-rules-only-rule = Это единственное правило.
 ui-rules-order-keys = Чтобы изменить порядок, перетащите правило, используйте кнопки или, при фокусе на правиле, нажмите { $modifier } и стрелку вверх или вниз.
 ui-rules-order-hint = Чтобы изменить порядок, перетащите правило, используйте кнопки или, при фокусе на правиле, нажмите { $alt }+{ $up } или { $down }
 ui-rules-order-key-up = Alt+↑
@@ -1917,6 +1923,28 @@ error-session-partial = сеанс { $name } восстановлен лишь �
 
 error-access-store-unavailable = Учётные данные места нельзя прочитать или сохранить на этом компьютере.
 ui-preferences-license-deactivate = Деактивировать этот компьютер
+
+ui-setting-on = вкл.
+ui-setting-off = выкл.
+ui-setting-changed = Изменено · { $label }: { $old } → { $value }
+ui-setting-undone = Отменено{ $page }: { $label } → { $value }.
+ui-setting-empty = Нечего отменять.
+ui-restore-page = Сбросить эту страницу…
+ui-restore-confirm = Сбросить ({ $count })
+ui-restore-standard = Все параметры по умолчанию.
+ui-restore-count = Изменённые параметры: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Изменятся только эти параметры:
+ui-restore-rules = Правила не сбрасываются.
+ui-restore-done = { $page } — Восстановлены исходные значения ({ $count }).
+ui-setting-stale = Более позднее изменение сохранено.
+ui-restore-unreadable = Проверьте сочетания клавиш в файле.
+ui-setting-unbound = Не назначено
+ui-setting-cycle = Ваш цикл
+ui-restore-safe = Правила, раскладки, сеансы и профили не удаляются.
+ui-setting-cycle-removed = «{ $name }» удалено из цикла.
+ui-setting-cycle-added = «{ $name }» добавлено в цикл.
+ui-setting-cycle-moved = «{ $name }» перемещено на позицию { $position } в цикле.
+
 
 ui-command-restore-window-positions = Вернуть окна на место
 hud-windows-restored = Окна возвращены на место. Раскладка отключена.

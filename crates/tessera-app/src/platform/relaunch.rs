@@ -37,7 +37,18 @@ const GUI_EXECUTABLE: &str = "tessera-gui.exe";
 /// any host.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn gui_executable_beside(current: &Path) -> PathBuf {
-    current.with_file_name(GUI_EXECUTABLE)
+    match current.file_stem().and_then(|stem| stem.to_str()) {
+        Some(name) if name.to_ascii_lowercase().ends_with("-gui") => current.to_owned(),
+        Some(name) => current.with_file_name(format!("{name}-gui.exe")),
+        None => current.with_file_name(GUI_EXECUTABLE),
+    }
+}
+
+/// Whether `image`, the file of a running process, is Tessera as installed with `current`: a
+/// restart ends no other program, whatever process id it was told.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn is_tessera(image: &Path, current: &Path) -> bool {
+    image == current || image == gui_executable_beside(current)
 }
 
 /// What `service restart` does once it asked a running instance to relaunch itself.

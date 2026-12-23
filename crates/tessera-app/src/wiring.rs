@@ -89,6 +89,12 @@ struct PreferencesSeen {
     config: AppConfig,
 }
 
+/// The computer outside the windows: the start-at-login state it verified, and what acts on it.
+struct Host {
+    autostart: tessera_ui::autostart::AutostartState,
+    services: HostServices,
+}
+
 /// The controller session: configuration, core state, backend and UI bindings, owned by the main loop.
 pub struct App {
     /// The finished startup language, kept with the session so UI helpers and
@@ -145,16 +151,16 @@ pub struct App {
     backends: BackendRegistry,
     /// The custom layouts and their evaluations.
     layouts: Box<dyn crate::CustomLayoutPort>,
-    /// The scripts of the last discovery and whether each one loads, `None` until the engine
+    /// The scripts of the last discovery and whether each one works, `None` until the engine
     /// answers: a page snapshot reads no file and runs no script.
-    discovered_layouts: Vec<(String, Option<Result<(), AppError>>)>,
+    discovered_layouts: Vec<(String, Option<Result<(), custom_layouts::ScriptFailure>>)>,
     /// The outputs whose latest custom-layout evaluation failed, with its report.
     failed_layouts: BTreeMap<OutputId, String>,
     /// What the session asked of the process; the poll loop honours each.
     process_requests: BTreeSet<ProcessRequest>,
     /// What the platform last verified about start-at-login, kept so the poll does
     /// not call systemctl again; `Unavailable` when it could not be read.
-    autostart: tessera_ui::autostart::AutostartState,
+    host: Host,
     /// The last tray registration result, independent of the icon visibility preference.
     tray_availability: tessera_ui::tray::TrayAvailability,
     /// The workspace the user is scheduled to be brought back to, when a throw
@@ -449,7 +455,7 @@ pub use stacking::SessionStacking;
 mod lifecycle;
 mod monitor_return;
 mod recovery;
-pub use lifecycle::{OperationTraceSpec, StartupEnv};
+pub use lifecycle::{AutostartSource, HostServices, OperationTraceSpec, StartupEnv};
 
 mod license;
 

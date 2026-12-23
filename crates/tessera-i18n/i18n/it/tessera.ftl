@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = il numero di finestre nel riquadro princi
 error-layout-invalid-main-pane-ratio = la proporzione del riquadro principale deve essere un valore finito tra 0 e 1
 error-layout-degenerate-geometry = l'area è troppo piccola per il layout richiesto
 error-layout-floors-exceed-area = le finestre non rientrano nell'area alla loro dimensione minima
+error-control-stored-no-room = il valore è salvato, ma nessuna finestra si è spostata: le finestre dello schermo non ci stanno
 
 
 ui-workspace-name = Spazio di lavoro { $number }
@@ -323,6 +324,8 @@ ui-section-main-pane = Riquadro principale
 ui-label-small-window-threshold = Larghezza e altezza inferiori a
 ui-tooltip-small-window-threshold = Larghezza e altezza devono essere entrambe inferiori al valore.
 ui-disabled-small-window-threshold = Attiva «{ ui-label-float-small-windows }» per impostare questo limite.
+ui-limit-minimum = Il minimo è { $value }.
+ui-limit-maximum = Il massimo è { $value }.
 ui-unit-pixels = px
 ui-unit-points = pt
 ui-unit-windows = finestre
@@ -1574,6 +1577,9 @@ ui-rules-area-hint = La prima regola che corrisponde decide lo spazio di lavoro.
 ui-rules-order-moved = { $rule } è ora la regola di spazio di lavoro { $position }.
 ui-rules-move-earlier = Sposta la regola { $rule } prima
 ui-rules-move-later = Sposta la regola { $rule } dopo
+ui-rules-already-first = È già la prima regola.
+ui-rules-already-last = È già l’ultima regola.
+ui-rules-only-rule = È l’unica regola.
 ui-rules-order-keys = Per cambiare l’ordine, trascina, usa i pulsanti o, con il focus sulla regola, premi { $modifier } e la freccia su o giù.
 ui-rules-order-hint = Per cambiare l’ordine, trascina, usa i pulsanti o, con il focus sulla regola, premi { $alt }+{ $up } o { $down }
 ui-rules-order-key-up = Alt+↑
@@ -1848,6 +1854,28 @@ error-session-partial = la sessione { $name } è stata ripristinata solo in part
 
 error-access-store-unavailable = La credenziale del posto non può essere letta né salvata su questo computer.
 ui-preferences-license-deactivate = Disattiva questo computer
+
+ui-setting-on = attivo
+ui-setting-off = disattivo
+ui-setting-changed = Modifica · { $label }: { $old } → { $value }
+ui-setting-undone = Annullato{ $page }: { $label } → { $value }.
+ui-setting-empty = Niente da annullare.
+ui-restore-page = Ripristina questa pagina…
+ui-restore-confirm = Ripristina ({ $count })
+ui-restore-standard = Tutte le impostazioni sono predefinite.
+ui-restore-count = Impostazioni modificate: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = Cambiano solo queste impostazioni:
+ui-restore-rules = Le regole restano invariate.
+ui-restore-done = { $page } — Valori predefiniti ripristinati ({ $count }).
+ui-setting-stale = Una modifica successiva è stata mantenuta.
+ui-restore-unreadable = Verifica le scorciatoie illeggibili nel file.
+ui-setting-unbound = Nessuna scorciatoia
+ui-setting-cycle = Il tuo ciclo
+ui-restore-safe = Nessuna regola, disposizione, sessione o profilo verrà eliminato.
+ui-setting-cycle-removed = «{ $name }» è stato rimosso dal ciclo.
+ui-setting-cycle-added = «{ $name }» è stato aggiunto al ciclo.
+ui-setting-cycle-moved = «{ $name }» è passato alla posizione { $position } del ciclo.
+
 
 ui-command-restore-window-positions = Rimetti le finestre al loro posto
 hud-windows-restored = Le finestre sono tornate al loro posto. La disposizione è disattivata.

@@ -145,6 +145,8 @@ pub enum PreferencesChange {
         modifiers: Vec<String>,
     },
     SetMouseFollowsFocus(bool),
+    /// Changes the shortcut table with one save and one registration.
+    SetBindings(Box<tessera_settings::shortcuts::Bindings>),
     SetFocusFollowsMouse(bool),
     SetMouseSwapsWindows(bool),
     SetMouseResizesWindows(bool),
@@ -309,7 +311,8 @@ pub enum PreferencesChange {
 }
 
 impl PreferencesChange {
-    /// The notice for a failed write: rule switches revert rather than applying in memory.
+    /// The notice for a failed write: a rule keeps its previous state in force, while any other
+    /// setting already applies.
     pub fn not_saved_toast_id(&self) -> tessera_i18n::Message {
         match self {
             Self::SetRuleEnabled { .. } => tessera_i18n::ids::UI_FEEDBACK_RULE_NOT_SAVED_TOAST,
@@ -380,7 +383,7 @@ impl PreferencesChange {
             | Self::SetRuleEnabled { .. }
             | Self::SetShortcut { .. }
             | Self::SetCommandShortcut { .. }
-            | Self::SetModifierGroup { .. }
+            | Self::SetBindings(_) | Self::SetModifierGroup { .. }
             | Self::SetMouseFollowsFocus(_)
             | Self::SetFocusFollowsMouse(_)
             | Self::SetMouseSwapsWindows(_)

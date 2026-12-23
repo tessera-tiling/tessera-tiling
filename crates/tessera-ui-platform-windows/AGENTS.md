@@ -13,7 +13,7 @@ The Windows OS service mechanisms of Tessera's user interface: the notification-
 
 - `src/tray.rs`, `src/tray/`: `Win32TrayHost` (`NativeTrayBackend`, `NativeNotificationBackend`), menu planning, layout thumbnails, `.ico`/PNG encoding, and WinUI `MenuFlyout` declaration (`flyout.rs`).
 - `src/notification.rs`, `src/notification/app_notification.rs`: `AppNotificationPayload` and Windows App SDK `AppNotificationManager` delivery.
-- `src/autostart.rs`, `src/autostart/registry.rs`: `WindowsRegistryRunAutostartProvider`, `NativeWindowsRegistryBackend`, `WindowsServiceManager`, and the `test-support` `InMemoryWindowsRegistryBackend`.
+- `src/autostart.rs`, `src/autostart/registry.rs`: `WindowsRegistryRunAutostartProvider`, `NativeWindowsRegistryBackend`, and the `test-support` `InMemoryWindowsRegistryBackend`.
 - `src/hud.rs`, `src/hud/stage.rs`, `src/hud/window.rs`: `Win32HudSurface`, monitor/DPI staging, and the WinUI overlay HUD card window.
 - `src/shell.rs`, `src/shell/native.rs`, `src/shell/probe.rs`, `src/shell/lifetime.rs`: the process-wide `windows-reactor` shell application owning the `NotifyIcon` and `HudWindow` and exposing a window-declarator slot for provider windows, plus the WinUI runtime probe and anchor lifetime.
 - `src/runtime.rs`, `src/runtime/native.rs`, `src/window.rs`: hidden Win32 message-loop window implementing `Timers`, wake triggers, and clipboard ownership.

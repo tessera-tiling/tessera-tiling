@@ -6,12 +6,13 @@
 use std::path::Path;
 
 use crate::extensions::Feature;
-use tessera_backend::BackendOperation;
+use tessera_backend::{BackendOperation, InspectionRequest, InspectionScope, TitleVisibility};
 use tessera_config::{self as session_files, SessionFileError};
 use tessera_core::observed::WindowTitle;
+use tessera_core::rules::WindowRuleSet;
 use tessera_core::saved_session::{
     LaunchError, Launcher, OpenWindow, PlacementStep, Resolution, RestoreOutcome, RestoreReport,
-    RestoreRun, SavedSession, SessionName, plan_entry,
+    RestoreRun, SavedSession, SessionName, capturable, plan_entry,
 };
 
 use super::*;
@@ -134,9 +135,29 @@ impl App {
         };
         let windows = self.open_windows(&restore.run);
         restore.run.claim(&windows);
-        for app in restore.run.unmatched_apps() {
-            let launched = if !launch {
+        let missing = restore.run.unmatched_apps();
+        let unmanaged = if missing.is_empty() {
+            Ok(HashSet::new())
+        } else {
+            self.unmanaged_apps()
+        };
+        for app in missing {
+            let has_window = windows
+                .iter()
+                .any(|window| window.identity.get_field(app.field) == Some(app.value.as_str()));
+            let launched = if !has_window
+                && unmanaged
+                    .as_ref()
+                    .is_ok_and(|apps| apps.contains(&app.value))
+            {
+                Err(RestoreOutcome::Unmanaged)
+            } else if !launch {
                 Err(RestoreOutcome::NotRunning)
+            } else if let Err(error) = &unmanaged {
+                // It may be a part of the desktop that already runs: never start it unseen.
+                Err(RestoreOutcome::Failed {
+                    error: error.message_id().as_str().to_owned(),
+                })
             } else if let Resolution::Launchable(handle) = launcher.resolve(&app) {
                 launcher.launch(&handle).map_err(|error| match error {
                     LaunchError::NotFound | LaunchError::Unsupported => {
@@ -332,6 +353,26 @@ impl App {
         self.push_feedback(text);
     }
 
+    /// The applications with an open window that Tessera does not manage, as a panel, a dock or
+    /// the desktop. A backend that cannot inspect names none.
+    fn unmanaged_apps(&self) -> Result<HashSet<String>, AppError> {
+        let Ok(inspection) = self.backend.inspection() else {
+            return Ok(HashSet::new());
+        };
+        let request = InspectionRequest {
+            scope: InspectionScope::All,
+            titles: TitleVisibility::Redacted,
+        };
+        let windows = inspection
+            .windows(request, &WindowRuleSet::default())
+            .map_err(AppError::backend_operation)?;
+        Ok(windows
+            .into_iter()
+            .filter(|window| !window.is_managed)
+            .map(|window| window.app_name)
+            .collect())
+    }
+
     /// The windows a restore may claim, with the titles only when an entry asks for one.
     fn open_windows(&self, run: &RestoreRun) -> Vec<OpenWindow> {
         let titles = run
@@ -341,6 +382,7 @@ impl App {
         self.state
             .windows
             .values()
+            .filter(|window| capturable(window))
             .map(|window| OpenWindow {
                 id: window.id(),
                 // The session keeps no stacking order: ties go to the lowest window id.

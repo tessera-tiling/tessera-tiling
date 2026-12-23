@@ -42,7 +42,7 @@ impl<P: Profile> LayoutsPageState<P> {
 
     /// `change` for the monitor whose layout the page shows, when it changes that layout.
     pub(super) fn on_shown_monitor(&self, change: PreferencesChange) -> PreferencesChange {
-        match (self.model().layout_output, change) {
+        match (self.shown().model.preferences.layout_output, change) {
             (
                 Some(output),
                 change @ (PreferencesChange::SelectLayout(_)
@@ -77,12 +77,13 @@ impl<P: Profile> LayoutsPageState<P> {
     ) -> Vec<PageEffect> {
         match outcome {
             Err(failure) if failure.is_not_saved() => self.unsaved.failed(node, change),
-            answer => {
+            Err(failure) => {
                 self.unsaved.remove(node);
-                if let Err(failure) = answer {
-                    let gallery = node.is_under(&detail_id(&page_id(&self.content)));
-                    self.refuse(gallery, Some(refused(&failure)));
-                }
+                let gallery = node.is_under(&detail_id(&page_id(&self.content)));
+                self.refuse(gallery, Some(refused(&failure)));
+            }
+            Ok(()) => {
+                self.unsaved.remove(node);
             }
         }
         self.finished()

@@ -722,87 +722,6 @@ fn a_workspace_inserted_before_the_last_moves_the_last_one() {
     assert_eq!(shown(&fx.session), (Wide, 0.62));
 }
 
-/// A session on a system that names its desktops, started on `first`.
-fn opened_by_name(yaml: &str, first: tessera_backend::Snapshot) -> Fixture {
-    let mut fx = fixture_with(yaml, Some(first));
-    *fx.shared.apply_frames.lock().unwrap() = true;
-    *fx.shared.names_workspaces.lock().unwrap() = true;
-    fx.session = restart(&fx);
-    fx
-}
-
-fn restored(fx: &Fixture) -> (Vec<(String, u32)>, u32) {
-    let restored = fx.shared.restored_workspaces.lock().unwrap();
-    let (known, next) = restored.clone().expect("the session restored the numbers");
-    let known = known.into_iter().map(|(key, id)| (key, id.raw()));
-    (known.collect(), next.raw())
-}
-
-/// The file names the desktops, so a restart on another one gives each its own layout.
-#[test]
-fn a_named_desktop_has_its_layout_after_a_restart_on_another_one() {
-    let mut fx = opened_by_name("", keyed(desk(&[1], 1, 1), &["a"]));
-    assert_eq!(restored(&fx), (vec![], 1));
-    plug(&mut fx, keyed(desk(&[1, 2], 2, 2), &["a", "b"]));
-    fx.handle(Input::Command(Command::SelectLayout(Wide)))
-        .unwrap();
-    fx.write_scheduled_save();
-    let again = restart(&fx);
-    assert_eq!(restored(&fx), (vec![("a".into(), 1), ("b".into(), 2)], 3));
-    assert_eq!(shown(&again).0, Wide);
-    // The other desktop has no window at this start, which is no fault of the file.
-    *fx.shared.inventory.lock().unwrap() = Some(keyed(desk(&[1], 1, 1), &["a"]));
-    let debug = tessera_app::wiring::preferences_model(&restart(&fx)).debug;
-    let warnings = debug.diagnostic_summary.unwrap().workspace_layout_warnings;
-    assert!(warnings.is_empty(), "{warnings:?}");
-}
-
-/// The new session counts from the start again, so it needs the numbers as well.
-#[test]
-fn a_named_desktop_keeps_its_number_when_the_backend_is_opened_again() {
-    let mut fx = opened_by_name("", keyed(desk(&[1, 2], 2, 2), &["a", "b"]));
-    *fx.shared.restored_workspaces.lock().unwrap() = None;
-    fx.push_event(tessera_backend::BackendEvent::SessionInvalidated {
-        epoch: tessera_core::SessionEpoch::initial(),
-        reason: tessera_backend::SessionInvalidation::PermissionGranted,
-    });
-    fx.handle(Input::Tick).unwrap();
-    assert_eq!(restored(&fx), (vec![("a".into(), 1), ("b".into(), 2)], 3));
-}
-
-/// One old entry and one desktop belong together; the entry is moved, not copied.
-#[rstest]
-#[case::alone("")]
-#[case::beside_the_layout_from_before_the_first_inventory("  \"0\": tall\n")]
-fn the_only_entry_of_an_old_file_goes_to_the_only_desktop(#[case] no_desktop: &str) {
-    let old = format!(
-        "tessera-workspace-layouts:\n{no_desktop}  \"1\": {{ layout: wide, main-pane-ratio: 0.62 }}\n"
-    );
-    let mut fx = opened_by_name(&old, keyed(desk(&[2], 2, 2), &["a"]));
-    assert_eq!(restored(&fx), (vec![], 2));
-    assert_eq!(shown(&fx.session), (Wide, 0.62));
-    fx.write_scheduled_save();
-    assert_eq!(shown(&restart(&fx)), (Wide, 0.62), "restart");
-    assert_eq!(restored(&fx), (vec![("a".into(), 2)], 3));
-}
-
-/// Nothing says which desktop an old entry belongs to: no desktop takes it, and it stays.
-#[rstest]
-#[case::two_entries(SAVED_AREAS, &[3], &["a"])]
-#[case::two_desktops("layouts: [tall, wide]\ntessera-workspace-layouts:\n  \"1\": wide\n", &[2, 3], &["a", "b"])]
-fn an_old_entry_of_an_unknown_desktop_stays_in_the_file(
-    #[case] yaml: &str,
-    #[case] ids: &[u32],
-    #[case] keys: &[&str],
-) {
-    let mut fx = opened_by_name(yaml, keyed(desk(ids, ids[0], ids[0]), keys));
-    assert_eq!(restored(&fx).1, ids[0]);
-    assert_eq!(shown(&fx.session).0, Tall);
-    fx.write_scheduled_save();
-    let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
-    assert_eq!(saved.workspace_layouts().get(&1), Some(&Wide));
-}
-
 /// The fixture desk with three workspaces, on `active`. The windows of B are on the active
 /// workspace when it shows the same ones on each.
 fn beside_b(fx: &Fixture, active: u32, spans: bool) -> tessera_backend::Snapshot {
@@ -977,24 +896,19 @@ fn a_monitor_without_workspaces_keeps_its_script_when_another_workspace_gets_a_l
     assert_eq!(on_b(&restart(&fx)), before, "after a restart");
 }
 
-/// The desktop removes the first workspace once it is empty. B shows the same windows before and
-/// after, so it keeps its layout, although the workspace that is the first one now has another.
-fn first_workspace_goes(mut fx: Fixture) {
-    let desk = keyed(beside_b(&fx, 1, true), &["a", "b", "c"]);
-    plug(&mut fx, desk);
-    let before = "B: column 0.700 x1";
-    assert_eq!(seen(&fx.session)[3], before);
-    let mut desk = beside_b(&fx, 0, true);
-    desk.workspaces.pop();
-    desk.workspace_names.pop();
-    plug(&mut fx, keyed(desk, &["b", "c"]));
-    assert_eq!(seen(&fx.session)[3], before);
-    fx.write_scheduled_save();
-    assert_eq!(seen(&restart(&fx))[3], before, "after a restart");
+/// B without workspaces, on `active`, with the workspaces `keys`.
+fn docked(fx: &Fixture, active: u32, keys: &[&str]) -> tessera_backend::Snapshot {
+    let mut desk = beside_b(fx, active, true);
+    desk.workspaces.truncate(keys.len());
+    desk.workspace_names.truncate(keys.len());
+    keyed(desk, keys)
 }
 
-#[test]
-fn a_monitor_without_workspaces_keeps_its_own_layout_when_the_first_one_goes() {
+/// What B shows on the first workspace of [`own_layouts`].
+const FIRST_OF_B: &str = "B: column 0.700 x1";
+
+/// B has a layout of its own on the first workspace and another one on the second.
+fn own_layouts() -> Fixture {
     let mut fx = started(&base(true, true), 0, false);
     for (workspace, layout, ratio) in [(0, Column, 0.7), (1, Wide, 0.62)] {
         let desk = beside_b(&fx, workspace, false);
@@ -1009,7 +923,25 @@ fn a_monitor_without_workspaces_keeps_its_own_layout_when_the_first_one_goes() {
                 .unwrap();
         }
     }
-    first_workspace_goes(fx);
+    let desk = docked(&fx, 1, &["a", "b", "c"]);
+    plug(&mut fx, desk);
+    assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
+    fx
+}
+
+/// The desktop removes the first workspace once it is empty. B shows the same windows before and
+/// after, so it keeps its layout, although the workspace that is the first one now has another.
+fn first_workspace_goes(mut fx: Fixture) {
+    let desk = docked(&fx, 0, &["b", "c"]);
+    plug(&mut fx, desk);
+    assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
+    fx.write_scheduled_save();
+    assert_eq!(seen(&restart(&fx))[3], FIRST_OF_B, "after a restart");
+}
+
+#[test]
+fn a_monitor_without_workspaces_keeps_its_own_layout_when_the_first_one_goes() {
+    first_workspace_goes(own_layouts());
 }
 
 #[test]
@@ -1017,5 +949,205 @@ fn a_monitor_without_workspaces_keeps_the_shared_layout_when_the_first_one_goes(
     let saved = "tessera-workspace-layouts:
   \"0\": { layout: column, main-pane-ratio: 0.7 }
   \"1\": { layout: wide, main-pane-ratio: 0.62 }\n";
-    first_workspace_goes(started(&(base(true, true) + saved), 1, true));
+    let mut fx = started(&(base(true, true) + saved), 1, true);
+    let desk = docked(&fx, 1, &["a", "b", "c"]);
+    plug(&mut fx, desk);
+    first_workspace_goes(fx);
+}
+
+/// The desktop with the workspaces `keys` while B is unplugged.
+fn plug_without_b(fx: &mut Fixture, active: u32, keys: &[&str]) {
+    let mut desk = docked(fx, active, keys);
+    desk.outputs.retain(|output| output.output != SCREEN_B);
+    for window in &mut desk.windows {
+        window.output = Some(SCREEN_A);
+    }
+    fx.shared.spanning.lock().unwrap().clear();
+    plug(fx, desk);
+}
+
+/// B is unplugged while the first workspace goes, and comes back without workspaces.
+#[rstest]
+fn an_unplugged_monitor_without_workspaces_keeps_its_layout_when_the_first_one_goes(
+    #[values(false, true)] restarted: bool,
+) {
+    let mut fx = own_layouts();
+    for (active, keys) in [(1, &["a", "b", "c"][..]), (0, &["b", "c"])] {
+        plug_without_b(&mut fx, active, keys);
+    }
+    if restarted {
+        fx.write_scheduled_save();
+        fx.session = restart(&fx);
+    }
+    let desk = docked(&fx, 0, &["b", "c"]);
+    plug(&mut fx, desk);
+    assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
+}
+
+/// While the monitors share one layout, only the file knows the one of B.
+#[test]
+fn the_file_keeps_the_layout_of_a_monitor_without_workspaces_when_the_first_one_goes() {
+    let mut fx = own_layouts();
+    other_arrangement(&mut fx.session);
+    fx.write_scheduled_save();
+    fx.session = restart(&fx);
+    let desk = docked(&fx, 0, &["b", "c"]);
+    plug(&mut fx, desk);
+    fx.write_scheduled_save();
+    fx.session = restart(&fx);
+    other_arrangement(&mut fx.session);
+    assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
+}
+
+/// The file holds a layout for the first workspace alone, and the desktop removes that workspace
+/// in the same moment in which it shows the next one.
+#[rstest]
+#[case::one_layout_for_all_monitors(false)]
+#[case::a_layout_for_each_monitor_while_b_is_unplugged(true)]
+fn a_monitor_without_workspaces_keeps_its_layout_when_the_next_workspace_has_none_stored(
+    #[case] unplugged: bool,
+) {
+    let saved = "tessera-workspace-layouts:
+  \"0\": { layout: tall, outputs: { B: { layout: column, main-pane-ratio: 0.7 } } }\n";
+    let mut fx = started(&(base(true, unplugged) + saved), 0, true);
+    let desk = docked(&fx, 0, &["a", "b", "c"]);
+    plug(&mut fx, desk);
+    if unplugged {
+        plug_without_b(&mut fx, 0, &["b", "c"]);
+    } else {
+        let desk = docked(&fx, 0, &["b", "c"]);
+        plug(&mut fx, desk);
+    }
+    fx.write_scheduled_save();
+    fx.session = restart(&fx);
+    if unplugged {
+        let desk = docked(&fx, 0, &["b", "c"]);
+        plug(&mut fx, desk);
+    } else {
+        other_arrangement(&mut fx.session);
+    }
+    assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
+}
+
+#[test]
+fn an_unplugged_monitor_without_workspaces_keeps_its_layout_when_a_workspace_comes_first() {
+    let mut fx = own_layouts();
+    plug_without_b(&mut fx, 1, &["a", "b", "c"]);
+    plug_without_b(&mut fx, 1, &["new", "a", "b"]);
+    fx.write_scheduled_save();
+    fx.session = restart(&fx);
+    let desk = docked(&fx, 1, &["new", "a", "b"]);
+    plug(&mut fx, desk);
+    assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
+}
+
+/// The session starts while B is unplugged, so it has never seen whether B has workspaces. The
+/// first workspace goes, and B comes back.
+#[rstest]
+#[case::without_workspaces(true, FIRST_OF_B)]
+#[case::with_workspaces(false, "B: wide 0.620 x1")]
+fn a_monitor_unplugged_since_before_the_start_has_its_layout_when_the_first_workspace_goes(
+    #[case] spans: bool,
+    #[case] expected: &str,
+) {
+    let mut fx = own_layouts();
+    let with_b = |fx: &Fixture, active, keys: &[&str]| {
+        let mut desk = docked(fx, active, keys);
+        if !spans {
+            desk.windows = beside_b(fx, active, false).windows;
+        }
+        desk
+    };
+    let desk = with_b(&fx, 1, &["a", "b", "c"]);
+    plug(&mut fx, desk);
+    plug_without_b(&mut fx, 1, &["a", "b", "c"]);
+    fx.write_scheduled_save();
+    fx.session = restart(&fx);
+    plug_without_b(&mut fx, 0, &["b", "c"]);
+    fx.write_scheduled_save();
+    fx.session = restart(&fx);
+    let desk = with_b(&fx, 0, &["b", "c"]);
+    plug(&mut fx, desk);
+    assert_eq!(seen(&fx.session)[3], expected);
+}
+
+/// A session on a system that names its desktops, started on `first`.
+fn opened_by_name(yaml: &str, first: tessera_backend::Snapshot) -> Fixture {
+    let mut fx = fixture_with(yaml, Some(first));
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    *fx.shared.names_workspaces.lock().unwrap() = true;
+    fx.session = restart(&fx);
+    fx
+}
+
+fn restored(fx: &Fixture) -> (Vec<(String, u32)>, u32) {
+    let restored = fx.shared.restored_workspaces.lock().unwrap();
+    let (known, next) = restored.clone().expect("the session restored the numbers");
+    let known = known.into_iter().map(|(key, id)| (key, id.raw()));
+    (known.collect(), next.raw())
+}
+
+/// The file names the desktops, so a restart on another one gives each its own layout.
+#[test]
+fn a_named_desktop_has_its_layout_after_a_restart_on_another_one() {
+    let mut fx = opened_by_name("", keyed(desk(&[1], 1, 1), &["a"]));
+    assert_eq!(restored(&fx), (vec![], 1));
+    plug(&mut fx, keyed(desk(&[1, 2], 2, 2), &["a", "b"]));
+    fx.handle(Input::Command(Command::SelectLayout(Wide)))
+        .unwrap();
+    fx.write_scheduled_save();
+    let again = restart(&fx);
+    assert_eq!(restored(&fx), (vec![("a".into(), 1), ("b".into(), 2)], 3));
+    assert_eq!(shown(&again).0, Wide);
+    // The other desktop has no window at this start, which is no fault of the file.
+    *fx.shared.inventory.lock().unwrap() = Some(keyed(desk(&[1], 1, 1), &["a"]));
+    let debug = tessera_app::wiring::preferences_model(&restart(&fx)).debug;
+    let warnings = debug.diagnostic_summary.unwrap().workspace_layout_warnings;
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+/// The new session counts from the start again, so it needs the numbers as well.
+#[test]
+fn a_named_desktop_keeps_its_number_when_the_backend_is_opened_again() {
+    let mut fx = opened_by_name("", keyed(desk(&[1, 2], 2, 2), &["a", "b"]));
+    *fx.shared.restored_workspaces.lock().unwrap() = None;
+    fx.push_event(tessera_backend::BackendEvent::SessionInvalidated {
+        epoch: tessera_core::SessionEpoch::initial(),
+        reason: tessera_backend::SessionInvalidation::PermissionGranted,
+    });
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(restored(&fx), (vec![("a".into(), 1), ("b".into(), 2)], 3));
+}
+
+/// One old entry and one desktop belong together; the entry is moved, not copied.
+#[rstest]
+#[case::alone("")]
+#[case::beside_the_layout_from_before_the_first_inventory("  \"0\": tall\n")]
+fn the_only_entry_of_an_old_file_goes_to_the_only_desktop(#[case] no_desktop: &str) {
+    let old = format!(
+        "tessera-workspace-layouts:\n{no_desktop}  \"1\": {{ layout: wide, main-pane-ratio: 0.62 }}\n"
+    );
+    let mut fx = opened_by_name(&old, keyed(desk(&[2], 2, 2), &["a"]));
+    assert_eq!(restored(&fx), (vec![], 2));
+    assert_eq!(shown(&fx.session), (Wide, 0.62));
+    fx.write_scheduled_save();
+    assert_eq!(shown(&restart(&fx)), (Wide, 0.62), "restart");
+    assert_eq!(restored(&fx), (vec![("a".into(), 2)], 3));
+}
+
+/// Nothing says which desktop an old entry belongs to: no desktop takes it, and it stays.
+#[rstest]
+#[case::two_entries(SAVED_AREAS, &[3], &["a"])]
+#[case::two_desktops("layouts: [tall, wide]\ntessera-workspace-layouts:\n  \"1\": wide\n", &[2, 3], &["a", "b"])]
+fn an_old_entry_of_an_unknown_desktop_stays_in_the_file(
+    #[case] yaml: &str,
+    #[case] ids: &[u32],
+    #[case] keys: &[&str],
+) {
+    let mut fx = opened_by_name(yaml, keyed(desk(ids, ids[0], ids[0]), keys));
+    assert_eq!(restored(&fx).1, ids[0]);
+    assert_eq!(shown(&fx.session).0, Tall);
+    fx.write_scheduled_save();
+    let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
+    assert_eq!(saved.workspace_layouts().get(&1), Some(&Wide));
 }

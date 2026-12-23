@@ -47,12 +47,31 @@ impl App {
         if moved.is_empty() {
             return;
         }
+        let first = self.known_workspaces().first().map_or(0, |it| it.raw());
+        let numbers = moved.iter().map(|(old, new)| (old.raw(), new.raw()));
+        let config = &mut self.store.config;
+        let stored = config.renumber_workspaces(&numbers.collect(), first);
         self.state.renumber_workspaces(moved);
         self.monitors.renumber_workspaces(moved);
-        let numbers = moved.iter().map(|(old, new)| (old.raw(), new.raw()));
-        if self.store.config.renumber_workspaces(&numbers.collect()) {
-            // The file does not know which monitors have no workspaces; the session does.
+        if stored {
+            // A monitor that showed the shared layout of the removed workspace has its own now.
             self.persist_workspace_layouts();
+            self.schedule_save();
+        }
+    }
+
+    /// Writes which connected monitors show the same windows on every workspace, for the time when
+    /// one of them is unplugged.
+    pub(super) fn remember_spanning_monitors(&mut self) {
+        let keys = self.translator.output_keys().iter();
+        let seen = keys
+            .flat_map(|(output, key)| {
+                let spans = self.state.spans_workspaces(*output);
+                let names = std::iter::once(&key.key).chain(&key.legacy);
+                names.map(move |name| (name.as_str(), spans))
+            })
+            .collect();
+        if self.store.config.remember_spanning_outputs(&seen) {
             self.schedule_save();
         }
     }
@@ -94,7 +113,7 @@ impl App {
         {
             self.store
                 .config
-                .renumber_workspaces(&[(*old, *new)].into());
+                .renumber_workspaces(&[(*old, *new)].into(), 0);
         }
         if self.store.config.remember_desktops(&numbers) {
             self.schedule_save();

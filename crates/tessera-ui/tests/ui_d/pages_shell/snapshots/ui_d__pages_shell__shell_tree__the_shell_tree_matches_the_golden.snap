@@ -1,0 +1,37 @@
+---
+source: crates/tessera-ui/tests/ui_d/pages_shell/shell_tree.rs
+expression: out
+---
+preferences/window Window Window ui-preferences-title
+  preferences/window/header Header Region ui-tab-application
+    preferences/window/header/organization Info Label ui-header-tiling-on
+    preferences/window/header/row:application.tiling Switch Switch ui-header-tiling-switch
+  preferences/window/sidebar Sidebar Navigation ui-nav-sections-label
+    preferences/window/sidebar/search Search Search ui-nav-search-placeholder
+      preferences/window/sidebar/search/popup SearchPopup List 
+    preferences/window/sidebar/list List List 
+      preferences/window/sidebar/list/group:ui-nav-label-general Info Label ui-nav-label-general
+      preferences/window/sidebar/list/nav-item:application NavItem NavigationItem ui-tab-application
+      preferences/window/sidebar/list/group:ui-nav-label-organization Info Label ui-nav-label-organization
+      preferences/window/sidebar/list/nav-item:session NavItem NavigationItem ui-tab-session
+      preferences/window/sidebar/list/nav-item:layouts NavItem NavigationItem ui-tab-layouts
+      preferences/window/sidebar/list/nav-item:rules NavItem NavigationItem ui-tab-rules
+      preferences/window/sidebar/list/nav-item:spacing NavItem NavigationItem ui-tab-spacing
+      preferences/window/sidebar/list/group:ui-nav-label-input Info Label ui-nav-label-input
+      preferences/window/sidebar/list/nav-item:shortcuts NavItem NavigationItem ui-tab-shortcuts
+      preferences/window/sidebar/list/nav-item:mouse NavItem NavigationItem ui-tab-mouse
+      preferences/window/sidebar/list/nav-item-separator Separator Separator 
+      preferences/window/sidebar/list/nav-item:about NavItem NavigationItem ui-tab-about-diagnostics
+  preferences/window/compact-nav Group Group 
+    preferences/window/compact-nav/selector-caption Info Label ui-nav-section
+    preferences/window/compact-nav/selector Choice ComboBox ui-nav-section
+      * application ui-tab-application
+      - session ui-tab-session
+      - layouts ui-tab-layouts
+      - rules ui-tab-rules
+      - spacing ui-tab-spacing
+      - shortcuts ui-tab-shortcuts
+      - mouse ui-tab-mouse
+      - about ui-tab-about-diagnostics
+  preferences/window/separator Group Group 
+  preferences/window/content Page Region

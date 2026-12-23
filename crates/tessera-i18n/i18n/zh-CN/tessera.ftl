@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = 主窗格窗口数必须至少为 1
 error-layout-invalid-main-pane-ratio = 主窗格比例必须是 0 到 1 之间的有限值
 error-layout-degenerate-geometry = 区域太小，无法容纳所请求的布局
 error-layout-floors-exceed-area = 窗口按最小尺寸也无法放入该区域
+error-control-stored-no-room = 值已保存，但没有窗口移动：显示器上的窗口放不下
 
 
 ui-workspace-name = 工作区 { $number }
@@ -322,6 +323,8 @@ ui-section-main-pane = 主窗格
 ui-label-small-window-threshold = 宽度和高度小于
 ui-tooltip-small-window-threshold = 宽度和高度都必须小于该值。
 ui-disabled-small-window-threshold = 打开“{ ui-label-float-small-windows }”后，才能设置此限值。
+ui-limit-minimum = 最小值为 { $value }。
+ui-limit-maximum = 最大值为 { $value }。
 ui-unit-pixels = px
 ui-unit-points = pt
 ui-unit-windows = 窗口
@@ -1541,6 +1544,9 @@ ui-rules-area-hint = 第一条匹配的规则决定工作区。
 ui-rules-order-moved = { $rule } 现在是第 { $position } 条工作区规则。
 ui-rules-move-earlier = 将规则 { $rule } 上移
 ui-rules-move-later = 将规则 { $rule } 下移
+ui-rules-already-first = 已经是第一条规则。
+ui-rules-already-last = 已经是最后一条规则。
+ui-rules-only-rule = 这是唯一的规则。
 ui-rules-order-keys = 要更改顺序，请拖动、使用按钮，或在焦点位于规则上时按 { $modifier } 加向上或向下箭头键。
 ui-rules-order-hint = 要更改顺序，请拖动、使用按钮，或在焦点位于规则上时按 { $alt }+{ $up } 或 { $down }
 ui-rules-order-key-up = Alt+↑
@@ -1807,6 +1813,28 @@ error-session-partial = 会话 { $name } 仅部分恢复
 
 error-access-store-unavailable = 无法在这台电脑上读取或保存席位凭据。
 ui-preferences-license-deactivate = 停用这台电脑
+
+ui-setting-on = 开
+ui-setting-off = 关
+ui-setting-changed = 更改 · { $label }: { $old } → { $value }
+ui-setting-undone = 已撤销{ $page }: { $label } → { $value }.
+ui-setting-empty = 没有可撤销的更改。
+ui-restore-page = 重置此页…
+ui-restore-confirm = 重置 ({ $count })
+ui-restore-standard = 所有设置均为默认值。
+ui-restore-count = 已更改的设置: { $count }. { $key } — { ui-toast-undo }.
+ui-restore-only = 只更改以下设置:
+ui-restore-rules = 不会重置您的规则。
+ui-restore-done = { $page } — 已恢复默认值 ({ $count }).
+ui-setting-stale = 已保留后续更改。
+ui-restore-unreadable = 请检查文件中无法读取的快捷键。
+ui-setting-unbound = 无快捷键
+ui-setting-cycle = 您的循环
+ui-restore-safe = 不会删除规则、布局、会话或配置文件。
+ui-setting-cycle-removed = 已从循环中移除“{ $name }”。
+ui-setting-cycle-added = 已将“{ $name }”添加到循环。
+ui-setting-cycle-moved = 已将“{ $name }”移至循环中的第 { $position } 位。
+
 
 ui-command-restore-window-positions = 将窗口放回原位
 hud-windows-restored = 窗口已放回原位。 窗口整理已关闭。

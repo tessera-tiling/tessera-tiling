@@ -15,8 +15,8 @@ QQC2.Dialog {
     background: Rectangle {
         objectName: "sheet-background"
         color: Kirigami.Theme.backgroundColor
-        radius: Translation.measureCardRadius
-        border.width: Translation.measureCardBorder
+        radius: Translation.values.measureCardRadius
+        border.width: Translation.values.measureCardBorder
         border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutlineSoft)
     }
 
@@ -69,10 +69,10 @@ QQC2.Dialog {
 
     header: RowLayout {
         objectName: "sheet-header"
-        spacing: Translation.spacingRelated
+        spacing: Translation.values.spacingRelated
 
         QQC2.Label {
-            Layout.margins: Translation.spacingRelated
+            Layout.margins: Translation.values.spacingRelated
             Layout.fillWidth: true
             text: sheet.title
         }
@@ -83,7 +83,7 @@ QQC2.Dialog {
             QQC2.Button {
                 required property var modelData
 
-                Layout.margins: Translation.spacingRelated
+                Layout.margins: Translation.values.spacingRelated
                 objectName: modelData.id
                 text: modelData.text
                 // The core's `Clear` on the sheet's close button is a dismiss `×`; Breeze draws

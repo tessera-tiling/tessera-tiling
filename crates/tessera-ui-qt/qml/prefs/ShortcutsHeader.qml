@@ -10,6 +10,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 RowLayout {
+    readonly property string nodeId: page?.id ?? ""
     id: header
     // The node of the field, the page's node and the controller that carries what the reader
     // did back.
@@ -18,28 +19,30 @@ RowLayout {
     required property var controller
 
     Layout.fillWidth: true
-    spacing: Translation.spacingTight
+    spacing: Translation.values.spacingTight
 
     // The field and the example the tree gives it: one box, the example inside it, gone while
     // the reader types. The tree's name is what a reader hears (`Accessible.name`).
-    Item {
+    FocusScope {
+        readonly property string nodeId: header.search?.id ?? ""
         Layout.fillWidth: true
         implicitHeight: filter.implicitHeight
 
         QQC2.TextField {
             id: filter
+            focus: true
             objectName: "shortcuts-filter"
             readonly property var node: header.search
             anchors.fill: parent
             enabled: node ? node.enabled : true
-            implicitHeight: Translation.measureControlHeight
-            leftPadding: Translation.spacingControlPadH
-            rightPadding: Translation.spacingControlPadH
+            implicitHeight: Translation.values.measureControlHeight
+            leftPadding: Translation.values.spacingControlPadH
+            rightPadding: Translation.values.spacingControlPadH
             background: Rectangle {
                 objectName: "shortcuts-filter-background"
                 radius: Translation.measureControlRadius
                 color: Ui.surfaceBackground
-                border.width: filter.activeFocus ? Translation.spacingHairline : Translation.measureCardBorder
+                border.width: filter.activeFocus ? Translation.spacingHairline : Translation.values.measureCardBorder
                 border.color: filter.activeFocus ? Translation.colorAccent : Ui.borderColor
             }
             Accessible.name: node && node.accessibleName ? node.accessibleName : Ui.text(node)
@@ -65,6 +68,7 @@ RowLayout {
         }
     }
     QQC2.Button {
+        readonly property string nodeId: node?.id ?? ""
         objectName: "shortcuts-filter-clear"
         readonly property var node: Ui.part(header.page, "clear")
         visible: node !== null

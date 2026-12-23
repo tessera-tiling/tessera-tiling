@@ -39,7 +39,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - `layout.rs` and `drawn.rs` are large; add a focused module rather than growing them.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test toolkit_layout --test toolkit_factory --test toolkit_model --test toolkit_names --test toolkit_diff --test toolkit_input --test toolkit_profile --test native_exceptions --test drawn_tokens --test color_roles`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_a) and test(/^toolkit_layout::/)) or (binary(=ui_c) and test(/^toolkit_factory::/)) or (binary(=ui_d) and test(/^toolkit_model::/)) or (binary(=ui_a) and test(/^toolkit_names::/)) or (binary(=ui_d) and test(/^toolkit_diff::/)) or (binary(=ui_a) and test(/^toolkit_input::/)) or (binary(=ui_d) and test(/^toolkit_profile::/)) or (binary(=ui_a) and test(/^native_exceptions::/)) or (binary(=ui_b) and test(/^drawn_tokens::/)) or (binary(=ui_c) and test(/^color_roles::/))'`.
 
 ## Dependencies
 
