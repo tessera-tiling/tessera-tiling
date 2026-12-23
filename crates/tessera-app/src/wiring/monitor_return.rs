@@ -255,7 +255,8 @@ impl MonitorReturn {
     ) {
         self.until = None;
         self.candidate = None;
-        if self.disabled {
+        // Without a set of monitors no window was looked for, so none of them is gone.
+        if self.disabled || self.topology.is_none() {
             return;
         }
         for (id, slot) in &self.slots {
@@ -268,7 +269,8 @@ impl MonitorReturn {
                 *frame = last;
             }
         }
-        if !self.waiting.is_empty() {
+        // While the desktop does not answer, a window that is missing can still be open.
+        if !self.waiting.is_empty() && snapshot.is_some() {
             self.data
                 .entries
                 .retain(|slot, _| !self.waiting.contains(slot));
