@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::{GtkLook, PreferencesServices, TreeRealizer};
+use crate::peers::px;
 use gtk4::{glib, prelude::*};
 use std::{cell::RefCell, rc::Rc};
 use tessera_ui::{
     preferences::{PreferencesChange as C, WelcomePress as P, welcome},
     toolkit::{
-        component::{NodeKind, Tree},
-        event::UiEvent,
+        component::Tree, event::UiEvent, layout::TranslationTable, names::Spacing,
         realize::Placement,
     },
 };
+use tessera_ui_tables::gtk::GnomeHig;
 
 #[cfg(test)]
 #[test]
@@ -23,16 +24,24 @@ fn welcome_window_uses_one_scroll_body_and_a_fixed_footer() {
         start_at_login: Some(true),
         needs_permission: false,
     });
-    let (body, footer) = parts(welcome::tree(&model).unwrap());
-    assert!(body.nodes().any(|n| n.kind == NodeKind::Switch));
+    let (body, footer, _) = parts(welcome::tree(&model).unwrap());
+    assert!(
+        body.nodes()
+            .any(|n| n.kind == tessera_ui::toolkit::component::NodeKind::Switch)
+    );
     assert!(footer.nodes().any(|n| n.id == welcome::main_button()));
 }
 
-fn parts(mut root: tessera_ui::toolkit::component::TreeNode) -> (Tree, Tree) {
-    let mut footer = root.children.pop().expect("welcome footer");
-    root.kind = NodeKind::Group;
-    footer.kind = NodeKind::Group;
-    (Tree::of(root), Tree::of(footer))
+/// The content, the answers and the margin around both. The buttons of the answers stand as far
+/// apart as the parts of the content.
+fn parts(root: tessera_ui::toolkit::component::TreeNode) -> (Tree, Tree, i32) {
+    let (body, mut footer, margin) = welcome::split(root).expect("welcome footer");
+    footer.layout.gap = body.layout.gap;
+    (Tree::of(body), Tree::of(footer), space(margin))
+}
+
+fn space(name: Option<Spacing>) -> i32 {
+    name.map_or(0, |name| px(GnomeHig.spacing(name)))
 }
 
 /// The window and what draws its parts.
@@ -72,7 +81,7 @@ impl Host {
             return false;
         }
         let words = Rc::new(model.localizer());
-        let (body, footer) = parts(root);
+        let (body, footer, margin) = parts(root);
         let mut slot = self.open.borrow_mut();
         if slot.is_none() {
             let window = gtk4::ApplicationWindow::builder()
@@ -148,23 +157,30 @@ impl Host {
                 .expect("native containers");
             view.show_miniatures(tree);
         }
+        let content = open.body.native(&body.root().id).expect("native body");
+        let answers = open
+            .footer
+            .native(&footer.root().id)
+            .expect("native footer");
+        for widget in [&content, &answers] {
+            widget.set_margin_start(margin);
+            widget.set_margin_end(margin);
+        }
+        content.set_margin_top(margin);
+        answers.set_halign(gtk4::Align::End);
+        answers.set_margin_top(space(footer.root().layout.gap));
+        answers.set_margin_bottom(margin);
         // Unparenting a button cancels GTK's pending keyboard activation.
         // Both group roots are stable, so mount them only once.
         if window.child().is_none() {
             let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-            let content = open.body.native(&body.root().id).expect("native body");
             column.append(
                 &gtk4::ScrolledWindow::builder()
                     .vexpand(true)
                     .child(&content)
                     .build(),
             );
-            column.append(
-                &open
-                    .footer
-                    .native(&footer.root().id)
-                    .expect("native footer"),
-            );
+            column.append(&answers);
             window.set_child(Some(&column));
         }
         if raise {
@@ -252,5 +268,7 @@ impl Host {
     }
 }
 
+#[cfg(test)]
+mod margins;
 #[cfg(test)]
 mod tests;
