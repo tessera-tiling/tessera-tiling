@@ -73,3 +73,34 @@ pub fn assert_launcher_contract(launcher: &dyn Launcher, installed: &AppKey) {
     };
     assert_eq!(launcher.resolve(&process_only), Resolution::NotFound);
 }
+
+/// One desktop executable and one packaged application on the disposable Windows image.
+#[cfg(windows)]
+pub fn windows_system_session() -> tessera_core::saved_session::SavedSession {
+    use tessera_core::{
+        model::OutputKey,
+        saved_session::{
+            SESSION_FORMAT_VERSION, SavedSession, SessionEntry, SessionName, SlotPlacement,
+            WindowStateFlags,
+        },
+    };
+    SavedSession {
+        version: SESSION_FORMAT_VERSION,
+        name: SessionName::new("system").unwrap(),
+        saved_at_unix: 1,
+        entries: ["mstsc.exe", "Microsoft.Paint_8wekyb3d8bbwe!App"]
+            .into_iter()
+            .map(|value| SessionEntry {
+                app: AppKey {
+                    field: IdentityField::AppUserModelId,
+                    value: value.into(),
+                },
+                output: OutputKey::new("primary"),
+                workspace: None,
+                title_pattern: None,
+                slot: SlotPlacement::Floating { frame: None },
+                state: WindowStateFlags::default(),
+            })
+            .collect(),
+    }
+}
