@@ -142,13 +142,33 @@ fn title_bar(frame: Rect) -> (i32, i32) {
     )
 }
 
+#[path = "../common/mouse_resize.rs"]
+mod mouse_resize;
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
+    exercise(None);
+}
+
+fn exercise(resize: Option<mouse_resize::Case>) {
     if !test_env::require_profile("gnome_drag_retile_live", &["gnome-wayland"]) {
         return;
     }
+    if let Some(case) = resize {
+        case.prepare(&["python3"]);
+        if !socket().exists() {
+            tessera_backend_test_support::live_session::exit_unrun(
+                "mouse_resize",
+                "extension",
+                "no Shell socket",
+            );
+        }
+    }
     let (dir, config) = scratch();
+    if let Some(case) = resize {
+        std::fs::write(config.join("tessera/tessera.yml"), case.config()).unwrap();
+    }
     assert_fixture_ready();
 
     // The named diagnosis of this run: the fixture windows, the controller binary the extension
@@ -219,6 +239,21 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
     // 1) Drag A and release where no other window is under the pointer (inside A's own half, so
     // not over B): A must be back in its planned cell, and B must not move.
     let mut pointer = Pointer::start(&dir);
+    if let Some(case) = resize {
+        let mut ids = ids;
+        let mut third = None;
+        case.check(&mut pointer, &cells, |open| {
+            if open {
+                let title = "tessera-retile-c";
+                third = Some(Client::spawn(&[], &dir, title));
+                let (mut observer, _) = connect_observer(&socket());
+                ids.push(window_titled(&mut observer, title).window.raw());
+            }
+            observed_frames(&socket(), &ids).unwrap()
+        });
+        drop(third);
+        return;
+    }
     let log_path = dir.join("tessera.log");
     let mark = std::fs::metadata(&log_path).unwrap().len();
     pointer.drag(
