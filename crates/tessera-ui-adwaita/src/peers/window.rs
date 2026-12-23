@@ -241,7 +241,7 @@ impl AdwFactory {
 
     pub(super) fn realize_toast(&mut self, node: &ResolvedNode) -> AdwToastPeer {
         // AdwToastOverlay announces every toast. When the band already speaks,
-        // show the GTK toast in the same page layer without a second announcement.
+        // show the GTK toast over the window without a second announcement.
         if node.live.is_none() {
             return AdwToastPeer(Box::new(self.gtk.toast(node)));
         }
