@@ -384,7 +384,15 @@ fn profile_editor_saves_reorders_and_confirms_deletion() {
         let before = b.saved();
         press(b, list.child("new"));
         b.edit(&(editor.child("name"), Edit::Text("Walk desk".into())));
-        b.edit(&(editor.child("gap"), Edit::Text("17".into())));
+        let gap = editor.child("gap");
+        let tree = b.tree();
+        let (edit, expected) =
+            tessera_app_test_support::control_walk::inputs(tree.get(&gap).unwrap())
+                .pop()
+                .unwrap();
+        let expected = expected.unwrap();
+        assert!(expected.parse::<u8>().is_ok_and(|value| value <= 100));
+        b.edit(&(gap, edit));
         press(b, editor.child("preview"));
         assert_eq!(
             b.tree().get(&editor.child("preview")).unwrap().state,
@@ -409,7 +417,7 @@ fn profile_editor_saves_reorders_and_confirms_deletion() {
         press(b, action(next, "edit"));
         assert_eq!(
             b.tree().get(&editor.child("gap")).unwrap().state,
-            NodeState::Text("17".into())
+            NodeState::Text(expected)
         );
         press(b, editor.child("delete"));
         press(b, delete.child("cancel"));
