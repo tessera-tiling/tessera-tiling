@@ -366,12 +366,14 @@ fn features(page: &NodeId, access: &FeatureAccess) -> TreeNode {
                 [],
             )
             .with_described_by([detail_id]);
+            node.layout.gap = Some(Spacing::IconTileGap);
             // The glyph leads the row (`.row.pro-feature`), before its copy.
             node.children.insert(
                 0,
                 TreeNode::new(row.child("glyph"), NodeKind::Diagram)
                     .with_decorative(true)
                     .with_symbol(symbol)
+                    .with_look(Look::IconTile)
                     .with_layout(LayoutSpec {
                         size: SizeRule::Metric(Measure::AppTileSize),
                         ..LayoutSpec::of(NodeKind::Diagram)

@@ -511,11 +511,49 @@ mod native {
         }
     }
 
+    fn icon_tile_wraps_a_tinted_image(mtm: MainThreadMarker) {
+        use tessera_ui::toolkit::component::{Look, Symbol};
+        let page = NodeId::root(Surface::Preferences).child("page");
+        let id = page.child("tile");
+        let tree = Tree::new(
+            TreeNode::new(page, NodeKind::Group).with_child(
+                TreeNode::new(id.clone(), NodeKind::Diagram)
+                    .with_look(Look::IconTile)
+                    .with_symbol(Symbol::Edit)
+                    .with_decorative(true),
+            ),
+        )
+        .expect("tree");
+        let mut realizer = realizer(mtm);
+        realize(&mut realizer, &tree, "en");
+        let object = record(&realizer, &id).object.expect("stack");
+        let views = object
+            .downcast_ref::<objc2_app_kit::NSStackView>()
+            .expect("stack")
+            .arrangedSubviews();
+        let view = views.objectAtIndex(0);
+        let tile = view.downcast_ref::<NSBox>().expect("tile");
+        assert_eq!(
+            tile.cornerRadius(),
+            f64::from(DrawnValues::DEFAULT.control_radius)
+        );
+        assert_eq!(tile.fittingSize().width, 32.0);
+        let content = tile.contentView().expect("content");
+        let icon = content
+            .downcast_ref::<objc2_app_kit::NSImageView>()
+            .expect("icon");
+        assert!(icon.contentTintColor().is_some());
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        let cases: [Case; 14] = [
+        let cases: [Case; 15] = [
+            (
+                "icon_tile_wraps_a_tinted_image",
+                icon_tile_wraps_a_tinted_image,
+            ),
             (
                 "choice_item_announces_its_full_name",
                 choice_item_announces_its_full_name,

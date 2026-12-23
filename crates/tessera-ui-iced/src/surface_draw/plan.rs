@@ -161,6 +161,12 @@ fn widget_of(node: &ResolvedNode) -> Widget {
         return Widget::Button(glyph.to_owned());
     }
     if node.kind == NodeKind::Diagram
+        && node.look == Look::IconTile
+        && let Some(icon) = tab_icon(node.symbol)
+    {
+        return Widget::IconTile(icon, node.drawn.icon_tile());
+    }
+    if node.kind == NodeKind::Diagram
         && node.diagram.is_none()
         && matches!(node.symbol, Some(Symbol::Application(_)))
     {

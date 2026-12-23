@@ -42,6 +42,7 @@ fn spacing_index(name: Spacing) -> usize {
         Spacing::OptionColumn => 31,
         Spacing::RowDescription => 32,
         Spacing::Keycap => 33,
+        Spacing::IconTileGap => 35,
         Spacing::RowCompact => 34,
     }
 }
