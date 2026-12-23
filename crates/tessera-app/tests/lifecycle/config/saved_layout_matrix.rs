@@ -1274,7 +1274,8 @@ fn each_monitor_set_restores_both_workspace_ratios(
 
 fn laptop_with_dock_settings(extra: &str) -> Fixture {
     let config = format!(
-        r#"{}tessera-workspace-layouts:
+        r#"{}active-layout: wide
+tessera-workspace-layouts:
   "0": {{ layout: column, main-pane-ratio: 0.48 }}
   "1": {{ layout: wide, main-pane-ratio: 0.62 }}
 topology-profiles:
@@ -1358,15 +1359,20 @@ fn dock_memory_survives_restart() {
     start(&mut fx.session);
     let clock = fx.manual_clock();
     monitor_set(&mut fx, &clock, 1, true);
-    assert_eq!(
-        fx.session.state().policy.layout_memory,
-        LayoutMemory::Global
-    );
+    let check_global = |fx: &Fixture| {
+        let state = fx.session.state();
+        assert_eq!(state.policy.layout_memory, LayoutMemory::Global);
+        assert_eq!(state.effective(None).layout(), Wide);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.7);
+        let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+        assert_eq!(file.active_layout(), Some(Wide));
+        let shared = file.every_output_entry().unwrap();
+        assert_eq!(shared.layout, Wide);
+        assert_eq!(shared.main_pane_ratio, Some(0.7));
+    };
+    check_global(&fx);
     fx.session = restart(&fx);
-    assert_eq!(
-        fx.session.state().policy.layout_memory,
-        LayoutMemory::Global
-    );
+    check_global(&fx);
     let clock = fx.manual_clock();
     monitor_set(&mut fx, &clock, 1, false);
     assert_eq!(
