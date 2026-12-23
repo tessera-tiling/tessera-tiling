@@ -110,8 +110,9 @@ fn in_list(
     Some(next)
 }
 
-/// For each wanted entry the held one it comes from: the same value first, then the one most like
-/// it. With as many entries as before, an entry like no other is an edit in its place.
+/// For each wanted entry the held one it comes from: the same value first, then the same name, then
+/// the one most like it. With as many entries as before, an entry like no other is an edit in its
+/// place.
 fn pair(held: &[RawValue], wanted: &[RawValue]) -> Vec<Option<usize>> {
     let mut free = vec![true; held.len()];
     let mut order: Vec<Option<usize>> = wanted
@@ -126,6 +127,22 @@ fn pair(held: &[RawValue], wanted: &[RawValue]) -> Vec<Option<usize>> {
             Some(from)
         })
         .collect();
+    // Before the likeness: a new profile can share its priority with the old place of another one.
+    // Two rules can have one name, for windows with different titles.
+    for (at, want) in wanted.iter().enumerate() {
+        if order[at].is_none()
+            && let Some(called) = name(want)
+            && let Some(from) = (0..held.len())
+                .filter(|from| free[*from] && name(&held[*from]) == Some(called))
+                .max_by_key(|from| {
+                    let like = likeness(&held[*from], want);
+                    (like, *from == at, std::cmp::Reverse(*from))
+                })
+        {
+            free[from] = false;
+            order[at] = Some(from);
+        }
+    }
     let in_place = held.len() == wanted.len();
     for (at, want) in wanted.iter().enumerate() {
         if order[at].is_some() {
@@ -147,31 +164,33 @@ fn pair(held: &[RawValue], wanted: &[RawValue]) -> Vec<Option<usize>> {
     order
 }
 
-/// How much two entries have in common; the name of a rule outweighs its other fields.
-fn likeness(one: &RawValue, other: &RawValue) -> usize {
-    let name = |value: &RawValue| match value {
-        RawValue::String(name) => Some(name.clone()),
-        RawValue::Mapping(fields) => match fields.get("id") {
-            Some(RawValue::String(name)) => Some(name.clone()),
-            _ => None,
-        },
-        _ => None,
+/// What an entry is called: a rule by its `id`, or by the one word it is, a profile by its `name`.
+fn name(entry: &RawValue) -> Option<&str> {
+    let called = match entry {
+        RawValue::Mapping(fields) => fields.get("id").or_else(|| fields.get("name"))?,
+        word => word,
     };
-    let named = name(one).is_some() && name(one) == name(other);
-    let shared = match (one, other) {
+    match called {
+        RawValue::String(name) => Some(name),
+        _ => None,
+    }
+}
+
+/// How many fields two entries have in common.
+fn likeness(one: &RawValue, other: &RawValue) -> usize {
+    match (one, other) {
         (RawValue::Mapping(one), RawValue::Mapping(other)) => one
             .iter()
             .filter(|(key, value)| other.get(*key) == Some(value))
             .count(),
         _ => 0,
-    };
-    shared + if named { 100 } else { 0 }
+    }
 }
 
 /// The lines of one entry of a list: the comments above it, then its own.
-struct Lines {
+pub(super) struct Lines {
     comments: std::ops::Range<usize>,
-    dash: usize,
+    pub(super) dash: usize,
     end: usize,
 }
 
@@ -224,7 +243,7 @@ fn emptied(list: &Sequence, text: &str) -> Option<String> {
         .then(|| [key, " []", &above[key.len()..], &comments, below].concat())
 }
 
-fn lines_of(list: &Sequence, text: &str) -> Option<Vec<Lines>> {
+pub(super) fn lines_of(list: &Sequence, text: &str) -> Option<Vec<Lines>> {
     let line_start = |at: usize| text[..at].rfind('\n').map_or(0, |line| line + 1);
     let starts_with = |at: usize, sign: char| text[at..].trim_start_matches(' ').starts_with(sign);
     let mut entries: Vec<Lines> = Vec::new();

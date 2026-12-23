@@ -102,16 +102,6 @@ pub(super) fn decode(
     Ok((config, diagnostics, Some(text)))
 }
 
-impl Fault {
-    /// Whether the file itself is wrong. A value of the command line that is not valid is no
-    /// error of the file, and no edit of the file repairs it.
-    pub(super) fn is_of_the_file(&self, path: &Path) -> bool {
-        self.text.as_ref().is_none_or(|text| {
-            decode(path, &ConfigOverrides::default(), Some(text.clone())).is_err()
-        })
-    }
-}
-
 impl ConfigStore {
     pub(in crate::wiring) fn refuse_while_broken(&self) -> Result<(), AppError> {
         if self.fault.is_some() {

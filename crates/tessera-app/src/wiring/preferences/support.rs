@@ -57,6 +57,7 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SaveNow => {
+            session.store.refuse_while_broken()?;
             session.save().inspect_err(|error| {
                 session.report_write_failure(error);
             })?;

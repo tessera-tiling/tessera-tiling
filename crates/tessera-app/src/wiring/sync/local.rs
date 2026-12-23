@@ -160,12 +160,15 @@ impl App {
     }
 
     /// The Shared keys and synced files of this machine, as snapshot files. `base` is what it
-    /// recorded: the settings of a lost file are the recorded ones until they come back, and a
+    /// recorded: the settings of a lost or broken file are the recorded ones until they come back, and a
     /// folder that holds none of its files, of two or more, was lost, also when only one of them
     /// has a place here. So was one that another folder without some of its files replaced. It
     /// stays lost until all of them are back.
     pub(super) fn local_sync_files(&self, base: &Base) -> Result<LocalFiles, SyncError> {
-        let recorded = base.files.get(SHARED_FILE).filter(|_| base.lost);
+        let recorded = base
+            .files
+            .get(SHARED_FILE)
+            .filter(|_| base.lost || self.store.fault.is_some());
         let shared = recorded.map_or_else(|| self.shared_text(), |text| Ok(text.clone()))?;
         let mut files = LocalFiles {
             texts: BTreeMap::from([(SHARED_FILE.to_owned(), shared)]),

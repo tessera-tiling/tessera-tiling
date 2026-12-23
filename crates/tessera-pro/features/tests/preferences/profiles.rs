@@ -623,6 +623,33 @@ fn profiles_handwritten_time_extension_survives_disabling_the_condition() {
 }
 
 #[test]
+fn profiles_the_sheet_says_which_fields_become_comments() {
+    tessera_pro::i18n::register();
+    let mut editor = state(with_profiles(editor_model(), |p| {
+        p.entries[0]["set"]["window-margn-size"] = 4.into();
+    }));
+    editor.handle_event(
+        &page()
+            .child("list")
+            .child("card")
+            .keyed("actions", "0")
+            .keyed("edit", "0"),
+        Edit::Press,
+    );
+    let id = page().keyed("sheet", "edit");
+    let text = |part: &'static str| {
+        node(editor.dialog().unwrap(), &id.child(part))
+            .text
+            .unwrap()
+            .resolve(&Localizer::with_locale("en"))
+    };
+    let unknown = text("unknown");
+    assert!(unknown.contains("become comments"), "{unknown}");
+    assert!(unknown.contains("window-margn-size: 4"), "{unknown}");
+    assert!(!text("kept").contains("margn"), "it is not kept as a field");
+}
+
+#[test]
 fn profiles_sheet_and_order_use_the_window_contract_at_both_widths() {
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::layout::{Direction, Size, Viewport, solve};

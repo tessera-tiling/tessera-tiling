@@ -93,6 +93,8 @@ pub(crate) fn connector(name: &str) -> tessera_backend::facets::OutputId {
 #[ignore = "requires a private D-Bus session"]
 fn private_bus_refuses_occupied_names() {
     use std::{env, process::Command};
+    use tessera_backend_kwin::protocol::{BUS_NAME, KWIN_NAME};
+    use tessera_backend_test_support::live_session::{EXIT_UNRUN, skip_line};
 
     test_env::private_session_bus(env!("CARGO_CRATE_NAME"));
     let claim = || {
@@ -101,25 +103,26 @@ fn private_bus_refuses_occupied_names() {
     };
     if let Ok(peer) = env::var("TESSERA_TEST_COLLISION") {
         if peer == "script" {
-            let _second = Script::connect();
+            let _second = crate::fake_script::connect_script();
         } else {
             let _second = claim();
         }
         panic!("a second {peer} claimed the same name");
     }
-    let _script = Script::connect();
+    let _script = crate::fake_script::connect_script();
     let _daemon = claim();
-    for peer in ["script", "daemon"] {
+    for (peer, name) in [("script", KWIN_NAME), ("daemon", BUS_NAME)] {
         let output = Command::new(env::current_exe().expect("contract binary"))
             .args(env::args_os().skip(1))
             .env("TESSERA_TEST_COLLISION", peer)
             .output()
             .expect("second claimant");
-        assert_eq!(output.status.code(), Some(3), "{output:?}");
+        assert_eq!(output.status.code(), Some(EXIT_UNRUN), "{output:?}");
         let error = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            error.contains("UNRUN:") && error.contains("already taken"),
-            "{error}"
+        let line = skip_line(
+            "KWin",
+            &format!("{name} already taken (needs private D-Bus)"),
         );
+        assert!(error.contains(&line), "{error}");
     }
 }

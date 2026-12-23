@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A nonactivating key panel. Ordering it out returns AppKit's key window.
+use crate::platform::AppKitEnvironmentAppearance;
 use objc2::{
     DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained,
     runtime::AnyObject,
@@ -13,7 +14,7 @@ use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::NSString;
 use std::cell::Cell;
 use tessera_core::geometry::Rect;
-use tessera_ui::panel::{Panel, PanelEvent, PanelSurface, Scene};
+use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
 
 struct Input(Cell<Option<PanelEvent>>);
 define_class!(
@@ -73,6 +74,10 @@ fn paint(field: &NSTextField, c: &tessera_ui::panel::Cell) {
     if let (Some(fill), Some(layer)) = (c.fill, field.layer()) {
         layer.setCornerRadius(c.radius.into());
         layer.setBackgroundColor(Some(&color(fill).CGColor()));
+        if let Some((width, line)) = c.line {
+            layer.setBorderWidth(width.into());
+            layer.setBorderColor(Some(&color(line).CGColor()));
+        }
     }
 }
 impl Guide {
@@ -104,7 +109,7 @@ impl PanelSurface for Guide {
     }
     fn show(&mut self, panel: &Panel) {
         let mtm = self.window.mtm();
-        let scene = panel.scene(&[]);
+        let scene = panel.scene_in(&[], Contrast::asked_by(&AppKitEnvironmentAppearance));
         if let Some((earlier, fields)) = &mut self.shown
             && scene.recolors(earlier)
         {

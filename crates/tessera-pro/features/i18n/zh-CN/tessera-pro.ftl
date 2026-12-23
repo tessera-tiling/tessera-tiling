@@ -338,6 +338,7 @@ ui-pe-layout = { $value } 的布局
 ui-pe-gap = 窗口间距 (px)
 ui-pe-pad = 屏幕边距 (px)
 ui-pe-kept = 文件中手动编写的内容
+ui-pe-unknown = Tessera 无法识别这些字段。保存后，它们会变成文件中的注释：
 ui-pe-preview = 写入文件的内容
 ui-pe-save = 保存配置
 ui-pe-delete = 删除配置

@@ -338,6 +338,7 @@ ui-pe-layout = { $value } 배치
 ui-pe-gap = 창 간격 (px)
 ui-pe-pad = 화면 여백 (px)
 ui-pe-kept = 파일에 직접 작성한 내용
+ui-pe-unknown = Tessera가 알 수 없는 항목입니다. 저장하면 파일에서 주석으로 바뀝니다:
 ui-pe-preview = 파일에 저장할 내용
 ui-pe-save = 프로필 저장
 ui-pe-delete = 프로필 삭제

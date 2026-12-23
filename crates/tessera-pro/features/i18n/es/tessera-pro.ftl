@@ -344,6 +344,7 @@ ui-pe-layout = Diseño en { $value }
 ui-pe-gap = Espacio entre ventanas (px)
 ui-pe-pad = Margen de pantalla (px)
 ui-pe-kept = Escrito a mano en el archivo
+ui-pe-unknown = Tessera no conoce estos campos. Al guardar, se convierten en comentarios en el archivo:
 ui-pe-preview = Contenido del archivo
 ui-pe-save = Guardar perfil
 ui-pe-delete = Eliminar perfil

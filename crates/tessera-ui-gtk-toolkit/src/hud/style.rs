@@ -68,13 +68,22 @@ pub fn hud_shadow_margin(card: HudCard) -> u32 {
 /// `tests/hud_card_wm_shadow.rs`). The margin is the card's CSS margin, so
 /// the window measures it with the card.
 pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
+    // A CSS border would take room from the content; an inner shadow draws the same line without.
+    let edge = (card.border_width > 0).then(|| {
+        format!(
+            "inset 0 0 0 {}px {}",
+            card.border_width,
+            css_color(card.text)
+        )
+    });
     let (window_background, card_background, card_shadow, card_radius, card_margin) = if composited
     {
         (
             "transparent".to_owned(),
             css_color(card.background),
             format!(
-                "0 {}px {}px {}",
+                "{}0 {}px {}px {}",
+                edge.map_or(String::new(), |edge| edge + ", "),
                 card.shadow_offset_y,
                 card.shadow_blur,
                 css_rgba(card.shadow)
@@ -84,7 +93,8 @@ pub fn hud_stylesheet(card: HudCard, composited: bool) -> String {
         )
     } else {
         let solid = css_color(card.background.alpha(100));
-        (solid.clone(), solid, "none".to_owned(), 0, 0)
+        let edge = edge.unwrap_or_else(|| "none".to_owned());
+        (solid.clone(), solid, edge, 0, 0)
     };
     let [x1, y1, x2, y2] = card.fade_in_points();
     format!(

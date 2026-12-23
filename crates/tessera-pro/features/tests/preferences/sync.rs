@@ -405,7 +405,8 @@ fn the_page_shows_no_control_character_of_a_script() {
     assert!(all.contains("one\ntwo"), "{all:?}");
     let id = sync::page_id(&content());
     assert_eq!(
-        page.handle_event(&sync::take_id(&id, key, true), Edit::Press),
+        page.handle_event(&sync::take_id(&id, key, true), Edit::Press)
+            .expect("a bound control"),
         vec![SyncEffect::Change(change(SyncChange::Resolve {
             key: key.into(),
             take_remote: true,
@@ -435,7 +436,8 @@ fn the_notice_of_what_came_back_names_it_until_it_is_closed() {
         "{spoken}"
     );
     assert_eq!(
-        page.handle_event(&close, Edit::Press),
+        page.handle_event(&close, Edit::Press)
+            .expect("a bound control"),
         vec![SyncEffect::Change(change(SyncChange::CloseRestored))]
     );
     assert!(with(&[]).tree().get(&close).is_none());
