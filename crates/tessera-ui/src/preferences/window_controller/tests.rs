@@ -641,6 +641,35 @@ mod with_pages {
     }
 
     #[test]
+    fn an_open_window_shows_the_stop_and_the_broken_file_when_the_session_has_them() {
+        let words = Rc::new(Localizer::with_locale("en"));
+        let model = Rc::new(RefCell::new(PreferencesModel::new(&words)));
+        let read = model.clone();
+        let mut w = controller_with_snapshot(words, Rc::new(move || read.borrow().clone()));
+        let mut h = Vec::new();
+        w.handle(WindowInput::Open { page: None }, &mut h);
+        let mut bands = |stopped: bool, fault: Option<crate::preferences::ConfigurationFault>| {
+            model.borrow_mut().stopped = stopped;
+            model.borrow_mut().configuration_fault = fault;
+            w.handle(WindowInput::ModelChanged, &mut h);
+            let page = w.finished_page().expect("the shown page");
+            page.nodes()
+                .filter(|node| node.kind == NodeKind::Banner)
+                .filter_map(|node| node.id.key("banner").map(str::to_owned))
+                .collect::<Vec<_>>()
+        };
+        let fault = crate::preferences::ConfigurationFault {
+            title: "Line 2".into(),
+            code: None,
+            reason: "Invalid input".into(),
+        };
+        assert_eq!(bands(false, None), Vec::<String>::new());
+        assert_eq!(bands(true, None), ["stopped"]);
+        assert_eq!(bands(false, Some(fault)), ["configuration"]);
+        assert_eq!(bands(false, None), Vec::<String>::new());
+    }
+
+    #[test]
     fn restore_page_dialog_and_undo_key_use_only_confirmed_values() {
         let words = Rc::new(Localizer::with_locale("en"));
         let mut base = PreferencesModel::from_config(tessera_settings::Settings::default(), &words);
