@@ -459,8 +459,12 @@ fn a_window_move_shows_a_centered_round_toast_with_a_white_undo() {
     let localizer = Localizer::with_locale("pt-BR");
     let destinations: Vec<String> = DESTINATIONS.iter().map(|name| (*name).to_owned()).collect();
 
+    let mut model = areas_model(&localizer);
+    // With the setting on, its default, the page goes to the area of the moved window, and the
+    // list no longer holds the other one.
+    model.general.follow_space_thrown_windows = false;
     let adapter = open_host(
-        areas_model(&localizer),
+        model,
         OpenWindows::Listed(vec![
             common::window(10, "Firefox", 1),
             common::window(11, "Terminal", 1),
