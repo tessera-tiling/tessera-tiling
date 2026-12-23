@@ -15,6 +15,7 @@ use serde::Deserialize;
 use crate::codec::encode_config;
 use crate::{AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides};
 
+pub use super::config_text::{read_config_text, read_present_config_text};
 pub use super::merge_config;
 pub use crate::codec::decode_config;
 pub use crate::raw::RawValue;
@@ -61,31 +62,6 @@ fn read_source(path: &Path) -> Result<String, ConfigError> {
             source,
         }),
     }
-}
-
-/// The largest configuration file Tessera reads: 1 MiB.
-///
-/// A real file is a few kilobytes (the reference sample is under 10 KiB);
-/// the ceiling leaves two orders of magnitude of headroom while keeping a
-/// hostile or runaway file from being loaded whole into the daemon.
-const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
-
-/// Reads the configuration file at `path`, refusing one past
-/// `MAX_CONFIG_BYTES` (1 MiB) with [`ErrorKind::InvalidData`] after reading at most
-/// one byte beyond the ceiling.
-pub fn read_config_text(path: &Path) -> std::io::Result<String> {
-    use std::io::Read;
-    let mut bytes = Vec::new();
-    fs::File::open(path)?
-        .take(MAX_CONFIG_BYTES + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_CONFIG_BYTES {
-        return Err(std::io::Error::new(
-            ErrorKind::InvalidData,
-            format!("file exceeds the {MAX_CONFIG_BYTES}-byte configuration limit"),
-        ));
-    }
-    String::from_utf8(bytes).map_err(|error| std::io::Error::new(ErrorKind::InvalidData, error))
 }
 
 /// Whether the configuration file, with this `text`, holds nothing the user wrote: it is gone
