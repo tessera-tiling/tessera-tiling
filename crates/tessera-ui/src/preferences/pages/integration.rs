@@ -95,8 +95,16 @@ fn feedback(parent: &NodeId, strip: &IntegrationStrip) -> Option<TreeNode> {
     if strip.running {
         return Some(note.with_text(TextRef::new(tessera_i18n::ids::UI_INTEGRATION_WORKING)));
     }
-    let (level, text) = strip.outcome.clone()?;
-    Some(note.with_level(level).with_state(NodeState::Text(text)))
+    let (level, text) = strip.outcome.as_ref()?;
+    if *level == crate::toolkit::component::Level::Failure
+        && strip.status.as_ref()?.state == IntegrationState::Connected
+    {
+        return None;
+    }
+    Some(
+        note.with_level(*level)
+            .with_state(NodeState::Text(text.clone())),
+    )
 }
 
 /// The sentence that names the state, with the location the state names.
