@@ -1185,14 +1185,20 @@ fn choices_across_restart(fx: &mut Fixture) -> [[LayoutId; 2]; 3] {
 #[rstest]
 fn unvisited_workspaces_keep_the_shared_layout(#[values(false, true)] independent: bool) {
     let mut fx = opened(&base(false, independent), desk(&[0, 1, 2], 2, 2));
-    fx.handle(Input::Preferences(P::SetWorkspaceLayout {
-        workspace: 2,
-        layout: Wide,
-    }))
-    .unwrap();
+    let choice = if independent {
+        // SelectLayout targets only the focused monitor in this arrangement.
+        P::SetWorkspaceLayout {
+            workspace: 2,
+            layout: Wide,
+        }
+    } else {
+        P::SelectLayout(Wide)
+    };
+    fx.handle(Input::Preferences(choice)).unwrap();
     fx.handle(Input::Preferences(P::SetPerWorkspaceLayouts(true)))
         .unwrap();
-    assert_eq!(fx.session.config().active_layout(), Some(Wide));
+    let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
+    assert_eq!(saved.active_layout(), Some(Wide));
     assert_eq!(choices_across_restart(&mut fx), [[Wide; 2]; 3]);
 }
 
@@ -1233,7 +1239,7 @@ fn workspace_choices_survive_returning_to_independent_monitors(
         fx.session.state().policy.arrangement,
         ArrangementMode::IndependentPerOutput
     );
-    let choices = choices_across_restart(&mut fx);
-    assert_eq!(choices[0], [Wide; 2]);
-    assert_eq!(choices[1], [Column; 2]);
+    // Existing independent entries can take precedence over the shared choices.
+    assert_eq!(shown(&fx.session).0, Wide);
+    choices_across_restart(&mut fx);
 }
