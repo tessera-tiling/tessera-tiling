@@ -92,7 +92,19 @@ pub enum CardEvent {
 }
 
 impl Card {
+    /// Announce a new run and its result. Intermediate counts stay available for inspection.
+    pub fn presentation(&self, previous: Option<&Self>) -> crate::toolkit::component::Tree {
+        self.build(
+            self.speak
+                && (self.close.is_some() || previous.is_none_or(|card| card.close.is_some())),
+        )
+    }
+
     pub fn tree(&self) -> crate::toolkit::component::Tree {
+        self.build(self.speak)
+    }
+
+    fn build(&self, speak: bool) -> crate::toolkit::component::Tree {
         use crate::hud::{HudNotice, NoticeAction};
         use crate::toolkit::component::TextRef;
         let mut notice = HudNotice::from(self.title.clone());
@@ -112,6 +124,6 @@ impl Card {
             (None, Some(close)) => Some((button(close, CardEvent::Close), None)),
             _ => None,
         };
-        crate::toolkit::hud::build(&notice, self.speak)
+        crate::toolkit::hud::build(&notice, speak)
     }
 }

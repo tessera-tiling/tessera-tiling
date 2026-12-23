@@ -53,7 +53,7 @@ impl WorkingSetSurface {
             return;
         }
         let Some(area) = app.hud_area() else { return };
-        let first = self.visible.is_none();
+        let presentation = card.presentation(self.visible.as_ref().map(|old| &old.card));
         let shown = self.visible.get_or_insert_with(|| {
             let surface = application.hud().create_hud(
                 Duration::MAX,
@@ -80,9 +80,7 @@ impl WorkingSetSurface {
             }
         });
         shown.surface.place_within(area);
-        let mut presentation = card.clone();
-        presentation.speak = card.close.is_some() || shown.card.close.is_some() || first;
-        shown.surface.show(&presentation.tree());
+        shown.surface.show(&presentation);
         if let Some(window) = shown.surface.placement().window() {
             app.place_hud(window);
         }

@@ -118,6 +118,8 @@ pub(crate) fn card_element<M: Clone + 'static>(
         };
         lines = lines.push(
             iced::widget::button(text(label.clone()).size(card.title_font_size))
+                .width(Length::Fill)
+                .height((card.title_font_size * 2 + 12) as f32)
                 .style(style)
                 .on_press(press(index)),
         );
