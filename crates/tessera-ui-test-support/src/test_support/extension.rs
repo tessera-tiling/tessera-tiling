@@ -165,11 +165,6 @@ pub fn fake_page(
     let id = fake_page_id(content);
     let panel = TreeNode::new(fake_panel_id(&id), NodeKind::Group)
         .with_child(
-            TreeNode::new(id.child("connect"), NodeKind::Button)
-                .with_text(TextRef::verbatim(CONNECT))
-                .with_anchor("fake.connect"),
-        )
-        .with_child(
             TreeNode::new(fake_entry_id(&id), NodeKind::TextField)
                 .with_accessible_name(TextRef::verbatim(FAKE_SUBMIT))
                 .with_state(NodeState::Text(text.to_owned())),
@@ -202,7 +197,13 @@ pub fn fake_page(
                 }),
         );
     headed(
-        TreeNode::new(id, NodeKind::Group).with_child(panel),
+        TreeNode::new(id.clone(), NodeKind::Group)
+            .with_child(
+                TreeNode::new(id.child("connect"), NodeKind::Button)
+                    .with_text(TextRef::verbatim(CONNECT))
+                    .with_anchor("fake.connect"),
+            )
+            .with_child(panel),
         FAKE_SECTION,
         model,
         None,
@@ -476,17 +477,14 @@ pub mod navigation_fixture {
     pub fn update(model: &mut PreferencesModel, active: bool) -> Vec<(SectionId, bool)> {
         model.features = GROUP
             .iter()
-            .filter(|d| active && !(cfg!(windows) && d.slug == "agents"))
+            .filter(|_| active)
             .filter_map(|d| d.requires)
             .collect();
         GROUP
             .iter()
             .map(|d| {
                 model.pages.insert(d.slug.into(), Default::default());
-                (
-                    d.id,
-                    d.slug == "pro" || (active && !(cfg!(windows) && d.slug == "agents")),
-                )
+                (d.id, d.slug == "pro" || active)
             })
             .collect()
     }
