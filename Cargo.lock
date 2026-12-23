@@ -6301,6 +6301,7 @@ dependencies = [
  "gdk4-x11",
  "glib",
  "gtk4",
+ "serde_json",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",

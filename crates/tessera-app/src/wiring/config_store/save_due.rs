@@ -45,9 +45,13 @@ impl ConfigStore {
     /// is stopped no change applies and no tick tries again, so the change goes back.
     pub(in crate::wiring) fn retry_save(&mut self, now: Instant) {
         self.failed_change_stays = self.allow_arrangement().is_ok();
-        if !self.failed_change_stays {
-            return;
+        if self.failed_change_stays {
+            self.save_what_differs(now);
         }
+    }
+
+    /// Schedules a save while the session holds a change that the file lacks.
+    pub(in crate::wiring) fn save_what_differs(&mut self, now: Instant) {
         if self.config != self.layered(&self.base()) {
             self.save_due.get_or_insert(now + SAVE_RETRY_DELAY);
         }
