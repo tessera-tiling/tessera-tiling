@@ -13,7 +13,7 @@ fn first_start_keeps_both_frames_until_answered() {
         let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
         let root = conn.setup().roots[screen].root;
         let windows = ["welcome-a", "welcome-b"]
-            .map(|title| x11_session::map_titled_window(&display, title).unwrap());
+            .map(|title| x11_session::map_sized_window(&display, title, (700, 520)).unwrap());
         first_start::check(dir.path(), scenario, || {
             windows
                 .each_ref()
@@ -41,7 +41,7 @@ fn first_start_consent_keeps_the_question_open() {
     let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
     let root = conn.setup().roots[screen].root;
     let windows = ["welcome-install-a", "welcome-install-b"]
-        .map(|title| x11_session::map_titled_window(&display, title).unwrap());
+        .map(|title| x11_session::map_sized_window(&display, title, (700, 520)).unwrap());
     first_start::check(dir.path(), "kwin", || {
         windows
             .each_ref()
