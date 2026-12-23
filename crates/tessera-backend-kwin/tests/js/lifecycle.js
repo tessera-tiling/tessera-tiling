@@ -66,7 +66,11 @@ function boot(initial, refusePush = () => false, absent = () => false, epochs = 
 }
 
 const failed = [];
+const only = process.env.TESSERA_SCENARIO;
+let ran = 0;
 function scenario(name, run) {
+    if (only && name !== only) { return; }
+    ran += 1;
     try { run(); } catch (error) { failed.push(`${name}: ${error.message.split('\n')[0]}`); }
 }
 
@@ -346,5 +350,6 @@ scenario('a late answer from a restarted daemon leaves the same-numbered new ses
     assert.equal(s.responses().length, 1, 'the new session still serves commands');
 });
 
+assert.ok(ran, `no scenario is named ${only}`);
 assert.deepEqual(failed, []);
 console.log('lifecycle: ok');

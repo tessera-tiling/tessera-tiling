@@ -80,8 +80,7 @@ impl McpListenerPort for McpPort {
             .follower
             .follow(session.borrow().config(), access, localizer, |policy| {
                 let waker = require_waker(waker)?;
-                let runtime_dir = tessera_mcp::ipc::default_runtime_dir();
-                McpHost::start(runtime_dir.as_deref(), policy, waker)
+                McpHost::start(&tessera_mcp::ipc::endpoint()?, policy, waker)
             });
         let presentation_mode = session.borrow().state().presentation_mode;
         if !presentation_mode {

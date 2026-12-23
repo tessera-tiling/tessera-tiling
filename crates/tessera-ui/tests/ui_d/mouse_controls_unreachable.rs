@@ -222,3 +222,21 @@ fn the_native_tiling_warning_sits_after_the_drag_rows_with_its_translated_text()
         assert_eq!(note.label, ID.text(&localizer), "{locale}");
     }
 }
+
+#[test]
+fn integration_band_gives_disabled_mouse_controls_a_route() {
+    use tessera_ui::view_model::{PreferencesDraft, UiModel};
+    let localizer = Localizer::with_locale("en");
+    let mut ui = UiModel::for_locale("en");
+    tessera_ui::preferences::capture::missing_integration(&mut ui.preferences);
+    let page = PreferencesDraft::from_model(ui)
+        .pages(&localizer)
+        .into_iter()
+        .find(|page| page.section == tessera_ui::SectionId::Mouse)
+        .unwrap();
+    assert_eq!(page.controls.len(), 4);
+    for row in page.controls {
+        assert!(!row.enabled);
+        assert!(row.description.contains("Areas and windows"));
+    }
+}

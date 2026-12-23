@@ -26,6 +26,10 @@ use common::test_env;
 
 use gnome_live::{Client, connect, connect_observer, socket, wait_for, window_titled};
 use live_harness::{Controller, tessera};
+use tessera_backend_gnome::doubles::gnome_pointer::Pointer;
+
+/// Left edge of the second virtual monitor of the live Shell.
+const SECOND_MONITOR_X: i32 = 1920;
 
 /// A scratch directory with a configuration that lets an MCP agent drive the layout and shows
 /// the announcements as the HUD.
@@ -447,6 +451,8 @@ fn preferences_and_the_layout_hud_open_over_the_gnome_adapter() {
         return;
     }
     let (dir, config) = scratch("surfaces");
+    // The captures show the first monitor.
+    Pointer::on_the_first_monitor(&dir);
     let _windows = [
         Client::spawn(&[], &dir, "tessera-surface-a"),
         Client::spawn(&[], &dir, "tessera-surface-b"),
@@ -673,4 +679,38 @@ fn preferences_and_the_layout_hud_open_over_the_gnome_adapter() {
         frame,
         hud_opaque_area(frame),
     );
+}
+
+/// By default a window of another monitor is on every workspace of GNOME. The preferences window
+/// that opens there is a window of the snapshot like any other.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn preferences_on_the_second_monitor_are_in_the_snapshot() {
+    if !test_env::require_profile("gnome_surfaces_live", &["gnome-wayland"]) {
+        return;
+    }
+    let (dir, config) = scratch("second-monitor");
+    let run = |arguments: &[&str]| {
+        let mut command = tessera(
+            env!("CARGO_BIN_EXE_tessera"),
+            env!("CARGO_TARGET_TMPDIR"),
+            &config,
+        );
+        command
+            .args(arguments)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        Controller(command.spawn().expect("tessera starts"))
+    };
+    let _controller = run(&["--autostart", "--tiling-enabled"]);
+    wait_for("the controller to own its application id", || {
+        controller_owns_the_bus().then_some(())
+    });
+    Pointer::start(&dir).move_to(SECOND_MONITOR_X + 960, 540);
+    let _preferences = run(&["--preferences"]);
+    let title = tessera_i18n::Localizer::with_locale(tessera_i18n::FALLBACK_LOCALE)
+        .text("ui-preferences-title");
+    let (mut observer, _epoch) = connect_observer(&socket());
+    let window = window_titled(&mut observer, &title);
+    assert!(window.frame.x() >= SECOND_MONITOR_X, "{window:?}");
 }

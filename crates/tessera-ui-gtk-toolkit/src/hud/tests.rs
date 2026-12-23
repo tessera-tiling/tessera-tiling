@@ -39,6 +39,20 @@ fn hud_stylesheet_with_compositor_has_transparent_window_margin() {
     );
 }
 
+/// The outline is an inner shadow: a CSS border would make the card larger.
+#[test]
+fn hud_stylesheet_draws_the_outline_of_the_stronger_card_inside_it() {
+    let strong = HUD_CARD.with_more_contrast();
+    let line = "inset 0 0 0 1px #ffffff";
+    for composited in [true, false] {
+        let css = hud_stylesheet(strong, composited);
+        assert!(css.contains(line), "composited {composited}: {css}");
+        assert!(css.contains("background-color: #1c1c1f;"), "solid: {css}");
+        assert!(css.contains("border: none;"), "no room is taken: {css}");
+        assert!(!hud_stylesheet(HUD_CARD, composited).contains("inset"));
+    }
+}
+
 struct HudStyleGuard {
     display: gtk4::gdk::Display,
     provider: gtk4::CssProvider,
@@ -564,6 +578,30 @@ fn display_style_of(hud: &GtkHud) -> (gtk4::gdk::Display, gtk4::CssProvider) {
     let style = style.as_ref().expect("a HUD on a live display styles it");
 
     (style.display.clone(), style.provider.clone())
+}
+
+/// A notice reads the request for more contrast when it opens; the next one after the request
+/// ended has the card of before.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_notice_opens_with_the_contrast_that_is_asked_for() {
+    if !display_available("a_notice_opens_with_the_contrast_that_is_asked_for") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        use crate::preferences::set_provider_high_contrast;
+        let hud = hud_on("contrast");
+        hud.place_within(Rect::new(0, 0, 1280, 720).expect("a work area"));
+        let outlined = |asked: bool| {
+            set_provider_high_contrast(asked);
+            hud.show(&Hud::tree(&HudNotice::from("Layout: Tall".to_owned())));
+            display_style_of(&hud).1.to_str().contains("inset")
+        };
+        assert!(!outlined(false), "no request, no outline");
+        assert!(outlined(true), "the request draws the outline");
+        assert!(!outlined(false), "the request ended");
+        hud.destroy();
+    });
 }
 
 /// The composition root builds a new HUD on every language switch, so what

@@ -280,7 +280,7 @@ pub(super) const PREFERENCES: &[ConfigKey] = &[
         kind: KeyKind::Preference,
         value: ValueType::Bool,
         default: Some("false"),
-        doc: "Whether the embedded MCP server accepts AI agents. An agent can see the desktop and, in control mode, change it. The `tessera mcp` bridge the agent runs is built for Linux and macOS.",
+        doc: "Whether the embedded MCP server accepts AI agents. An agent can see the desktop and, in control mode, change it. The `tessera mcp` bridge the agent runs is built for Linux, macOS and Windows.",
     },
     ConfigKey {
         key: "mcp-mode",

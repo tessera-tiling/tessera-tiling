@@ -25,6 +25,8 @@ use crate::picture::{Picture, PictureProgram};
 
 mod icon;
 pub(crate) use icon::TabIcon;
+mod notice;
+use notice::notice_ink;
 mod parts;
 use parts::{keycap, title_bar, words};
 mod plan;
@@ -150,8 +152,11 @@ impl Semantics {
 pub(crate) struct Style {
     pub(crate) scrolls: bool,
     pub(crate) ink: Option<Color>,
+    /// Surface against which a notice glyph must retain graphical contrast.
+    contrast_ground: Option<Color>,
     pub(crate) size: Option<f32>,
     pub(crate) bold: bool,
+    pub(crate) monospace: bool,
     pub(crate) placeholder: Option<String>,
     /// A button with no frame of its own: a bare glyph or text.
     pub(crate) flat: bool,
@@ -258,6 +263,17 @@ fn surface_style(theme: &Theme, fill: Color, dark: bool) -> container::Style {
     }
 }
 
+fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
+    let [r, g, b, _] = theme.extended_palette().primary.base.color.into_rgba8();
+    let ([r, g, b], [red, green, blue]) = tessera_ui::accent::accent_fill([r, g, b]);
+    let mut style = button::primary(theme, status);
+    if status != button::Status::Disabled {
+        style.background = Some(Rgb::from_rgb8(r, g, b).into());
+        style.text_color = Rgb::from_rgb8(red, green, blue);
+    }
+    style
+}
+
 /// A navigation row: plain text, tinted while its section is open.
 fn tab_style(theme: &Theme, status: button::Status, open: bool, dark: bool) -> button::Style {
     let mut style = button::text(theme, status);
@@ -284,14 +300,19 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                     .height(Length::Fill)
                     .into();
             }
-            if item.style.bold {
+            if item.style.monospace {
+                label = label.font(iced::Font::MONOSPACE);
+            } else if item.style.bold {
                 label = label.font(iced::Font {
                     weight: iced::font::Weight::Bold,
                     ..FONT
                 });
             }
             if let Some(ink) = item.style.ink {
-                label = label.color(role(ink, dark));
+                label = label.color(match item.style.contrast_ground {
+                    Some(ground) => notice_ink(ink, ground, dark),
+                    None => role(ink, dark),
+                });
             }
             // A pill's text sits in the middle of its tint, inside the padding it was measured with.
             if item.style.ink == Some(Color::OnSelection) {
@@ -396,6 +417,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         }
         Widget::Button(label) => {
             // A pill (tinted backdrop) is its own surface: the button adds no chrome over it.
+            let primary = item.style.ink == Some(Color::OnAccent);
             let pill = item.style.ink == Some(Color::OnSelection);
             let flat = item.style.flat;
             button(
@@ -408,7 +430,9 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(move |theme: &Theme, status| {
-                if pill {
+                if primary {
+                    accent_button(theme, status)
+                } else if pill {
                     let mut style = button::text(theme, status);
                     style.text_color = role(Color::OnSelection, dark);
                     style
@@ -882,6 +906,73 @@ mod tests {
         let items = plan(&store, Surface::Secondary);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].frame, (4, 8, 120, 32));
+    }
+
+    #[test]
+    fn accent_fill_is_for_prominent_buttons_and_chosen_segments() {
+        use tessera_ui::toolkit::component::{Look, NodeState};
+        let store = MirrorStore::new();
+        let root = NodeId::root(Surface::Preferences);
+        put_node(
+            &store,
+            &TreeNode::new(root.clone(), NodeKind::Group).with_look(Look::Segmented),
+        );
+        put_node(
+            &store,
+            &TreeNode::new(root.child("action"), NodeKind::Button).with_prominent(),
+        );
+        put_node(
+            &store,
+            &TreeNode::new(root.child("plain"), NodeKind::Button),
+        );
+        for (name, chosen) in [("on", true), ("off", false)] {
+            let chip = TreeNode::new(root.child(name), NodeKind::Chip)
+                .with_state(NodeState::Checked(chosen));
+            let resolved = ResolvedNode::of(
+                &chip,
+                Some(root.clone()),
+                0,
+                Position::Frame(FRAME),
+                &Localizer::with_locale("en"),
+                Rc::new(DrawnValues::DEFAULT),
+            );
+            IcedPeer::new(&resolved, &store).update(&resolved);
+        }
+        let items = plan(&store, Surface::Preferences);
+        for (name, filled) in [
+            ("action", true),
+            ("plain", false),
+            ("on", true),
+            ("off", false),
+        ] {
+            let item = items
+                .iter()
+                .find(|item| item.id == root.child(name))
+                .expect("button");
+            assert_eq!(item.style.ink == Some(Color::OnAccent), filled, "{name}");
+        }
+    }
+
+    #[test]
+    fn accent_fill_contrast_in_both_themes() {
+        for dark in [false, true] {
+            let native = theme(dark);
+            let base = native.extended_palette().primary.base;
+            let original = base.color.relative_contrast(base.text);
+            for status in [
+                button::Status::Active,
+                button::Status::Pressed,
+                button::Status::Hovered,
+            ] {
+                let style = accent_button(&native, status);
+                let Some(iced::Background::Color(fill)) = style.background else {
+                    panic!("missing accent fill");
+                };
+                let ratio = fill.relative_contrast(style.text_color);
+                println!("dark={dark} {status:?} primary={original} action and segment={ratio}");
+                assert!(ratio >= 4.5);
+            }
+        }
     }
 
     /// The surface draws iced's own light and dark theme: its roles are the system palette.

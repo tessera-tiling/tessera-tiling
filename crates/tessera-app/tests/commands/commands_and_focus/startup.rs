@@ -440,6 +440,10 @@ fn headless(arguments: &[&str], locale: &str) -> std::process::Command {
     command
         .args(arguments)
         .env("TESSERA_LANG", locale)
+        .env(
+            "XDG_STATE_HOME",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/state"),
+        )
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("XDG_SESSION_TYPE")

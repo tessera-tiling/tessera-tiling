@@ -55,9 +55,9 @@ pub struct KwinCompositorPackage;
 impl CompositorPackage for KwinCompositorPackage {
     fn metadata(&self) -> PackageDescriptor {
         PackageDescriptor {
-            title_id: "ui-integration-kwin-title",
-            description_id: "ui-integration-kwin-description",
-            group_title_id: "ui-integration-group-title",
+            title_id: "ui-integration-script-title",
+            description_id: "ui-integration-script-description",
+            group_title_id: "ui-section-integration",
         }
     }
 
