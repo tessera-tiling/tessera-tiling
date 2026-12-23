@@ -697,6 +697,7 @@ fn profiles_handwritten_time_extension_survives_disabling_the_condition() {
 
 #[test]
 fn profiles_the_sheet_says_which_fields_become_comments() {
+    tessera_pro::i18n::register();
     let mut editor = state(with_profiles(editor_model(), |p| {
         p.entries[0]["set"]["window-margn-size"] = 4.into();
     }));

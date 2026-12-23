@@ -579,7 +579,7 @@ profiles:
     /// A list on one line has no place for the comment.
     #[test]
     fn a_save_that_would_lose_an_unknown_field_is_refused() {
-        let text = "profiles: [{ name: a, future: 1, set: { window-margin-size: 1 } }]\n";
+        let text = "profiles: [{ name: a, future: 1, when: { network: { ssid: x } }, set: { window-margin-size: 1 } }]\n";
         let file = crate::support::TempConfig::with(text);
         let (mut config, _) = file.load();
         config

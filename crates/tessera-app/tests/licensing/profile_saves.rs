@@ -354,17 +354,20 @@ fn a_saved_profile_edit_is_not_reported_as_unsaved() {
         ))));
     fx.session.with_feature_access(pro());
     PageHost::use_profile(&mut fx.session, Some("evening")).unwrap();
+    // The windows are arranged, so the new padding moves them.
+    fx.session.handle(Input::Start).result.unwrap();
+    fx.session.handle(Input::Tick).result.unwrap();
     let rev = fx.session.profile_facts().revision;
     *fx.shared.faults.fail_geometry_connection.lock().unwrap() = true;
     let answer = fx.session.save_profiles(
         &rev,
         &ProfileEdit::Save {
             index: Some(0),
-            fields: serde_json::json!({"name":"desk","set":{"window-margin-size":31}}),
+            fields: serde_json::json!({"name":"desk","set":{"screen-padding-top":90}}),
         },
     );
     let text = fs::read_to_string(&fx.config).unwrap();
-    assert!(text.contains("name: desk"), "{text}");
+    assert!(text.contains("name: desk"), "{answer:?}\n{text}");
     assert!(
         answer.is_ok(),
         "saved, but the page hears a failure: {answer:?}"
