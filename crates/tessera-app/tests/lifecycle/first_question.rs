@@ -102,7 +102,8 @@ fn first_question_newer_manual_choice_survives_load_reload_and_save() {
             } else {
                 Command::DisableTiling
             };
-            fx.session.handle(Input::Command(command));
+            // The feedback about the blocked file is not the subject here.
+            let _ = fx.session.handle(Input::Command(command));
             let marker = fx.config.with_file_name("welcome-pending");
             assert_eq!(
                 std::fs::read_to_string(&marker).unwrap(),

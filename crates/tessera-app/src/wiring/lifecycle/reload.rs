@@ -17,6 +17,7 @@ impl App {
     /// back what the user asked not to restore.
     pub(crate) fn reload_config(&mut self) -> Result<Vec<ConfigDiagnostic>, AppError> {
         self.reload_license();
+        self.store.yield_to_newer_choice();
         // A layout change still waiting for its save goes into the file first,
         // or the reload would bring back the older entry.
         self.flush_scheduled_save(true);
