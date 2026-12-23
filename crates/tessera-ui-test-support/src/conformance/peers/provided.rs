@@ -2,7 +2,7 @@
 //! Checks that a provider repeats no value the core already decides: the trees a provider
 //! builds for them and the comparison of what it reports against the tree.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 
 use tessera_i18n::Localizer;
@@ -265,10 +265,17 @@ pub(super) fn assert_provider_values_match(
         }
     }
     let (mut checked, mut controls, mut rule_checked, mut texts) = (0, 0, 0, 0);
-    for node in trees.iter().flat_map(Tree::nodes) {
+    let expected = trees.iter().flat_map(|tree| {
+        let realized: HashSet<_> = tree.realized_nodes(false).map(|node| &node.id).collect();
+        tree.nodes()
+            .map(move |node| (node, realized.contains(&node.id)))
+    });
+    for (node, realized) in expected {
         let id = node.id.to_string();
         let Some(got) = by_id.get_mut(id.as_str()).and_then(|kept| kept.pop_front()) else {
-            panic!("{id}: no native peer");
+            // The body of a closed fold has no peer.
+            assert!(!realized, "{id}: no native peer");
+            continue;
         };
         checked += 1;
         assert_eq!(got.kind, format!("{:?}", node.kind), "kind of {id}");
