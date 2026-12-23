@@ -376,13 +376,10 @@ impl Host {
         self.sync_sheet();
     }
 
-    /// The rule editor is a sheet the Rules page keeps: it gets the dialog window while no
+    /// The page owns its sheet: it gets the dialog window while no
     /// question of the core is open.
     fn sync_sheet(&mut self) {
-        let tree = self
-            .controller
-            .question()
-            .or_else(|| self.controller.page().and_then(PreferencesPage::dialog));
+        let tree = active_sheet(self.controller.question(), self.controller.page());
         let dark = self.dark.get();
         match tree {
             Some(tree) => {
@@ -584,3 +581,17 @@ mod tests;
 
 #[cfg(test)]
 mod snapshot;
+
+fn active_sheet<'a>(
+    question: Option<&'a Tree>,
+    page: Option<&'a dyn PreferencesPage>,
+) -> Option<&'a Tree> {
+    question.or_else(|| page.and_then(PreferencesPage::dialog))
+}
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        active_sheet(None, Some(page)).map(|tree| tree.root().clone())
+    });
+}

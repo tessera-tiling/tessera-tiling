@@ -167,11 +167,7 @@ impl WinUiApp {
     /// The active page's own modal dialog tree (e.g. the Rules editor), if any.
     #[must_use]
     pub fn page_dialog(&self) -> Option<Tree> {
-        self.controller
-            .borrow()
-            .page()
-            .and_then(|page| page.dialog())
-            .cloned()
+        self.controller.borrow().page().and_then(page_sheet)
     }
 
     /// Whether any modal surface (controller question or page dialog) is open.
@@ -185,4 +181,15 @@ impl WinUiApp {
     pub const fn change_port(&self) -> &WinUiChangePort {
         &self.port
     }
+}
+
+fn page_sheet(page: &dyn tessera_ui::preferences::pages::driver::PreferencesPage) -> Option<Tree> {
+    page.dialog().cloned()
+}
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        page_sheet(page).map(|tree| tree.root().clone())
+    });
 }

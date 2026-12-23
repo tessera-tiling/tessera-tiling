@@ -559,6 +559,19 @@ fn profiles_discard_confirmation_keeps_handwritten_fields_and_unsaved_text() {
             .contains("hand")
     );
     assert!(node(page_state.dialog().unwrap(), &id.child("save")).enabled);
+    assert_eq!(page_state.focus_return(), Some(id.child("delete")));
+    page_state.handle_escape();
+    assert!(page_state.dialog().is_none());
+    assert_eq!(
+        page_state.focus_return(),
+        Some(
+            page()
+                .child("list")
+                .child("card")
+                .keyed("actions", "0")
+                .keyed("edit", "0")
+        )
+    );
 }
 
 #[test]
