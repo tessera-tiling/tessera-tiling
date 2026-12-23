@@ -38,7 +38,6 @@ pub struct Palette {
     /// The ink of a verdict's words, of the scheme of its fill.
     pub verdict_ink: String,
     pub danger: String,
-    pub failure_fill: String,
     pub toast: String,
     pub toast_ink: String,
     pub toast_error: String,
@@ -53,7 +52,6 @@ impl Palette {
         let line = GnomeHig.color(Color::Separator);
         // The border of the banner of an edit that was not saved: the core's failure colour.
         let danger = GnomeHig::spec_theme_css(scheme.danger);
-        let failure_fill = GnomeHig::spec_theme_css(scheme.failure.background);
         // The floating notice takes its pill and its ink from the scheme of the core's drawn
         // values: the core declares the two pills and the ink, the look draws them.
         Self {
@@ -73,7 +71,6 @@ impl Palette {
             verdict_danger: GnomeHig::spec_css(scheme.verdict_fill(Level::Failure), dark),
             verdict_ink: GnomeHig::spec_css(ColorSpec::role(Color::Text), dark),
             danger,
-            failure_fill,
             toast: GnomeHig::spec_theme_css(scheme.toast_fill(Level::Info)),
             toast_ink: GnomeHig::spec_theme_css(scheme.toast.text),
             toast_error: GnomeHig::spec_theme_css(scheme.toast_fill(Level::Failure)),

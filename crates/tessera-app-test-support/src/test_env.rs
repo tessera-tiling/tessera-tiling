@@ -6,6 +6,15 @@ pub use tessera_backend_test_support::live_session::{
     is_rerun, require_profile, skip, tool_listed, tool_required, under_test_env, unrun, unrun_line,
 };
 
+/// On a GNOME Shell session the extension serves only listed executables: lists this test binary.
+/// Every other session serves it as it is.
+pub fn admit_live_peer() {
+    #[cfg(target_os = "linux")]
+    if tessera_backend_gnome::doubles::gnome_live::shell_answers() {
+        tessera_backend_gnome::doubles::gnome_live::admit_once();
+    }
+}
+
 /// Runs this test binary again with `args`, its environment given as `envs` (set) and `removed`
 /// (unset), and waits for it. A test that needs another process environment never changes its
 /// own: when [`is_rerun`] is false it prepares what the child needs, calls this, asserts the

@@ -15,6 +15,8 @@ mod kwin_multi_output_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_kwin/kwin_script_absent_live.rs"]
 mod kwin_script_absent_live;
+#[path = "smoke_kwin/kwin_script_install_live.rs"]
+mod kwin_script_install_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_kwin/kwin_tessera_log_live.rs"]
 mod kwin_tessera_log_live;
@@ -32,6 +34,8 @@ mod kwin_debug_windows;
 #[path = "smoke_kwin/platform_integrations.rs"]
 mod platform_integrations;
 
+#[path = "support/integration_window.rs"]
+mod integration_window;
 #[path = "smoke_shared/restore.rs"]
 mod restore;
 #[path = "smoke_shared/restore_linux.rs"]
@@ -81,3 +85,6 @@ fn windows_return_with_the_script_of_an_earlier_release() {
     });
     kwin_drag_retile_live::reload_kwin_script();
 }
+
+#[path = "smoke_kwin/kwin_first_start_live.rs"]
+mod kwin_first_start_live;

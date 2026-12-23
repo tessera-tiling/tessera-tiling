@@ -223,3 +223,192 @@ fn keeping_the_local_value_drops_the_record_only() {
     assert!(desk.config_text().contains("hud-duration-ms: 2500"));
     assert_eq!(kept["sync"]["conflicts"], json!([]));
 }
+
+fn files(root: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut result = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(root).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            result.extend(files(&path));
+        } else {
+            result.insert(path.clone(), std::fs::read(path).unwrap());
+        }
+    }
+    result
+}
+
+#[test]
+fn broken_configuration_keeps_the_real_folder_and_conflict_until_correction() {
+    use tessera_control::LocalRequest as Local;
+    use tessera_pro::preferences::{sync::SECTION, sync_pane::SyncChange};
+    use tessera_ui::extension::contributed_change;
+    let folder = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let mut laptop = Machine::new("");
+    let mut desk = Machine::new("");
+    laptop.join(folder.path());
+    desk.join(folder.path());
+    laptop.edit("hud-duration-ms: 1500\n");
+    assert_eq!(
+        ask(&mut laptop.app, Request::Local(Local::SyncNow))["ok"],
+        true
+    );
+    desk.edit("hud-duration-ms: 2500\n");
+    assert_eq!(
+        ask(&mut desk.app, Request::Local(Local::SyncNow))["ok"],
+        true
+    );
+    let mut paused = Machine::new("window-max-count: ]");
+    paused.app.open_sync(Some(desk.state.path().join("sync")));
+    assert_eq!(
+        paused.app.sync_report()["conflicts"][0]["key"],
+        "hud-duration-ms"
+    );
+    let bytes = paused.config_text();
+    let shared = files(folder.path());
+    let state = files(desk.state.path());
+    let unchanged = |machine: &Machine| {
+        assert_eq!(machine.config_text(), bytes);
+        assert_eq!(files(folder.path()), shared);
+        assert_eq!(files(desk.state.path()), state);
+        assert!(files(other.path()).is_empty());
+    };
+    paused.app.handle(Input::Tick).result.unwrap();
+    unchanged(&paused);
+    let key = "hud-duration-ms".to_owned();
+    let folder_name = other.path().to_string_lossy().into_owned();
+    for (request, change) in [
+        (
+            Local::SetSyncFolder(folder_name.clone()),
+            SyncChange::SetFolder(folder_name),
+        ),
+        (Local::SyncNow, SyncChange::Now),
+        (
+            Local::ResolveSyncConflict {
+                key: key.clone(),
+                take_remote: true,
+            },
+            SyncChange::Resolve {
+                key: key.clone(),
+                take_remote: true,
+            },
+        ),
+        (
+            Local::ResolveSyncConflict {
+                key: key.clone(),
+                take_remote: false,
+            },
+            SyncChange::Resolve {
+                key,
+                take_remote: false,
+            },
+        ),
+    ] {
+        let response = ask(&mut paused.app, Request::Local(request));
+        assert_eq!(response["ok"], false);
+        assert_eq!(response["error_id"], "error-config-paused");
+        unchanged(&paused);
+        let error = paused
+            .app
+            .handle(Input::Preferences(contributed_change(
+                SECTION, &change, false,
+            )))
+            .result
+            .unwrap_err();
+        assert_eq!(error.message_id().as_str(), "error-config-paused");
+        unchanged(&paused);
+    }
+    paused.edit("hud-duration-ms: 2500\nwindow-margin-size: 17\n");
+    assert_eq!(
+        ask(&mut paused.app, Request::Local(Local::SyncNow))["ok"],
+        true
+    );
+    assert_eq!(
+        ask(&mut laptop.app, Request::Local(Local::SyncNow))["ok"],
+        true
+    );
+    assert!(laptop.config_text().contains("window-margin-size: 17"));
+    let published = files(folder.path());
+    for page in [false, true] {
+        let mut broken = Machine::new("window-max-count: ]");
+        broken.app.open_sync(Some(
+            if page {
+                desk.state.path()
+            } else {
+                laptop.state.path()
+            }
+            .join("sync"),
+        ));
+        assert_eq!(broken.app.sync_report()["enabled"], true);
+        if page {
+            broken
+                .app
+                .handle(Input::Preferences(contributed_change(
+                    SECTION,
+                    &SyncChange::Disable,
+                    false,
+                )))
+                .result
+                .unwrap();
+        } else {
+            assert_eq!(
+                ask(&mut broken.app, Request::Local(Local::DisableSync))["ok"],
+                true
+            );
+        }
+        assert_eq!(broken.app.sync_report()["enabled"], false);
+        assert_eq!(files(folder.path()), published);
+        assert_eq!(broken.config_text(), bytes);
+    }
+}
+
+#[test]
+fn broken_configuration_commands_edits_deadlines_and_quit_never_publish() {
+    use tessera_ui::preferences::PreferencesChange as Edit;
+    let folder = tempfile::tempdir().unwrap();
+    let mut owner = Machine::new("window-margin-size: 12\n");
+    assert_eq!(owner.join(folder.path())["ok"], true);
+    let mut paused = Machine::new("window-max-count: ]");
+    let clock = FakeClock::new();
+    paused.app.set_clock(Box::new(clock.clone()));
+    paused.app.open_sync(Some(owner.state.path().join("sync")));
+    assert_eq!(paused.app.sync_report()["enabled"], true);
+    let original = paused.config_text();
+    let shared = files(folder.path());
+    let state = files(owner.state.path());
+    let check = |machine: &Machine| {
+        assert_eq!(machine.config_text(), original);
+        assert_eq!(files(folder.path()), shared);
+        assert_eq!(files(owner.state.path()), state);
+    };
+    let actions = [
+        "select-tall-layout",
+        "select-custom-spiral",
+        "toggle-tiling",
+        "toggle-focus-follows-mouse",
+        "toggle-new-windows-to-main",
+        "save-focused-window-rule",
+    ];
+    let edits = [
+        Edit::SetTilingEnabled(true),
+        Edit::SetWindowMargins(true),
+        Edit::SetWindowMaxCount(4),
+        Edit::SetFocusFollowsMouse(true),
+        Edit::SetNewWindowsToMain(true),
+        Edit::ResetLayouts,
+    ];
+    for input in actions
+        .into_iter()
+        .map(|id| Input::Action(id.into()))
+        .chain(edits.into_iter().map(Input::Preferences))
+    {
+        let error = paused.app.handle(input).result.unwrap_err();
+        assert_eq!(error.message_id().as_str(), "error-config-paused");
+        check(&paused);
+        clock.advance(std::time::Duration::from_secs(60));
+        paused.app.handle(Input::Tick).result.unwrap();
+        check(&paused);
+    }
+    paused.app.shut_down_for_exit().result.unwrap();
+    check(&paused);
+}

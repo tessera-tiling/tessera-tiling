@@ -443,7 +443,7 @@ impl Painter<'_, '_> {
     /// The frame of a card: the drawn border, fill and radius, shared by boxed lists,
     /// boxed rows and framed groups.
     /// A list the reader reorders: its rows are the items of a native `ListView` that drags
-    /// them, and a drop goes back to the core as the place a row left and the place it landed.
+    /// them, and a drop goes back to the core as the dragged row and the row whose place it took.
     /// The children that are no row (the row that adds one) stay under the list, in place.
     pub(super) fn reorderable_list(&self, node: &TreeNode) -> View {
         let (rows, rest): (Vec<&TreeNode>, Vec<&TreeNode>) = node
@@ -457,6 +457,7 @@ impl Painter<'_, '_> {
             .iter()
             .map(|row| Key::from(row.id.to_string()))
             .collect();
+        let ids: Vec<NodeId> = rows.iter().map(|row| row.id.clone()).collect();
         let sender = self.context.sender();
         let list = ListView::new()
             .automation_name(self.spoken(node))
@@ -470,7 +471,7 @@ impl Painter<'_, '_> {
             }))
             .on_reordered(move |after: Vec<Key>| {
                 if let Some((from, to)) = dragged(&before, &after) {
-                    let _ = sender.send(Message::Reorder(from, to));
+                    let _ = sender.send(Message::Reorder(ids[from].clone(), ids[to].clone()));
                 }
             });
         let mut views = vec![KeyedView::new("rows", list)];

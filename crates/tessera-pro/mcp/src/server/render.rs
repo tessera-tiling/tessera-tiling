@@ -320,6 +320,7 @@ pub(crate) enum MutationOut {
     },
     Unsupported {
         facet: String,
+        detail: String,
         state: StateOut,
     },
     Unconfirmed {
@@ -341,6 +342,12 @@ fn mutation(outcome: &Outcome, state: &StateView) -> CallToolResult {
     let mut body = to_json(outcome);
     if let Some(map) = body.as_object_mut() {
         map.insert("state".into(), to_json(state));
+        if let Outcome::Unsupported { facet } = &outcome {
+            map.insert(
+                "detail".into(),
+                json!(tessera_control::unsupported_text(facet)),
+            );
+        }
     }
     if matches!(outcome, Outcome::Rejected { .. }) {
         CallToolResult::structured_error(body)
@@ -421,10 +428,7 @@ impl TesseraServer {
         let Some(spec) = found else {
             // The unknown name is caller-controlled text: it stays out of the log.
             self.audit_tool("<unknown>", "unknown_tool", started);
-            return Err(McpError::invalid_params(
-                format!("unknown tool `{}`", request.name),
-                None,
-            ));
+            return Err(McpError::invalid_params("unknown tool", None));
         };
         let policy = self.policy.get();
         let result = if policy.permits(spec) {
@@ -477,10 +481,7 @@ impl TesseraServer {
         }
         let Some(spec) = resources::find(&request.uri) else {
             self.audit_resource("<unknown>", "unknown_resource", started);
-            return Err(McpError::invalid_params(
-                format!("unknown resource `{}`", request.uri),
-                None,
-            ));
+            return Err(McpError::invalid_params("unknown resource", None));
         };
         if !self.policy.get().permits_resource(spec.uri) {
             self.audit_resource(spec.uri, "policy_denied", started);
@@ -533,10 +534,7 @@ impl TesseraServer {
         }
         let Some(spec) = resources::find(&request.uri) else {
             self.audit_resource("<unknown>", "unknown_resource", started);
-            return Err(McpError::invalid_params(
-                format!("unknown resource `{}`", request.uri),
-                None,
-            ));
+            return Err(McpError::invalid_params("unknown resource", None));
         };
         if !self.policy.get().permits_resource(spec.uri) {
             self.audit_resource(spec.uri, "policy_denied", started);
@@ -568,10 +566,7 @@ impl TesseraServer {
         }
         let Some(spec) = resources::find(&request.uri) else {
             self.audit_resource("<unknown>", "unknown_resource", started);
-            return Err(McpError::invalid_params(
-                format!("unknown resource `{}`", request.uri),
-                None,
-            ));
+            return Err(McpError::invalid_params("unknown resource", None));
         };
         self.subscriptions
             .lock()

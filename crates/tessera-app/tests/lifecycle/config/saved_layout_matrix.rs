@@ -13,6 +13,7 @@ use tessera_app::wiring::{App, StartupEnv, SystemClock};
 use tessera_app_test_support::extension::FakeLicense;
 use tessera_app_test_support::{FakeContextProfiles, FakeCustomLayouts, FakeWallClock};
 use tessera_backend::BackendRegistry;
+use tessera_config::RawValue;
 use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, StateView};
 use tessera_core::layout::LayoutId::{self, Bsp, Column, Tall, Wide};
 use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
@@ -1153,4 +1154,192 @@ fn an_old_entry_of_an_unknown_desktop_stays_in_the_file(
     fx.write_scheduled_save();
     let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
     assert_eq!(saved.workspace_layouts().get(&1), Some(&Wide));
+}
+
+/// B is unplugged on one workspace and returns on another one: each workspace keeps the main area
+/// it had, in the session and after a restart.
+#[rstest]
+fn a_monitor_that_returns_on_another_workspace_keeps_the_main_area_of_each(
+    #[values(true, false)] independent: bool,
+    #[values(true, false)] restarts: bool,
+    #[values(true, false)] windows_return: bool,
+) {
+    let config = format!(
+        "{}return-windows-with-monitor: {windows_return}\n",
+        base(true, independent)
+    );
+    let mut fx = started(&config, 0, false);
+    for (workspace, layout, ratio) in [(0, Column, 0.7), (1, Wide, 0.62)] {
+        let desk = beside_b(&fx, workspace, false);
+        plug(&mut fx, desk);
+        for name in ["A", "B"] {
+            let output = output_id(&fx.session, name);
+            for command in [
+                Command::SelectLayout(layout),
+                Command::SetMainPaneRatio(ratio),
+            ] {
+                let command = Box::new(command);
+                fx.handle(Input::Command(Command::OnOutput { output, command }))
+                    .unwrap();
+            }
+        }
+    }
+    let mut clock = fx.manual_clock();
+    let on = |fx: &mut Fixture, clock: &ManualClock, active, with_b: bool| -> Vec<String> {
+        let mut desk = beside_b(fx, active, false);
+        if !with_b {
+            desk.outputs.retain(|output| output.output != SCREEN_B);
+            for window in &mut desk.windows {
+                window.output = Some(SCREEN_A);
+            }
+        }
+        plug(fx, desk);
+        // The return waits until the monitors are quiet.
+        for _ in 0..6 {
+            clock.advance(std::time::Duration::from_secs(1));
+            fx.handle(Input::Tick).unwrap();
+        }
+        let lines = seen(&fx.session).into_iter();
+        lines.filter(|line| !line.contains("frames")).collect()
+    };
+    let before = [on(&mut fx, &clock, 1, true), on(&mut fx, &clock, 0, true)];
+    on(&mut fx, &clock, 0, false);
+    on(&mut fx, &clock, 1, false);
+    if restarts {
+        fx.write_scheduled_save();
+        fx.session = restart(&fx);
+        clock = fx.manual_clock();
+    }
+    let after = [on(&mut fx, &clock, 1, true), on(&mut fx, &clock, 0, true)];
+    assert_eq!(after, before);
+}
+
+/// A version that did not save the workspace of a main area left its size in the file. The only
+/// workspace that has this size, or else the active one, owns it from then on, and no other one
+/// gets it.
+#[rstest]
+#[case::of_the_workspace_that_has_it(0.7, [0.7, 0.62], 0)]
+#[case::of_the_active_workspace(0.55, [0.7, 0.55], 1)]
+fn the_main_area_in_an_old_file_goes_to_one_workspace(
+    #[case] saved: f64,
+    #[case] expected: [f64; 2],
+    #[case] owner: i64,
+) {
+    let config = format!(
+        "{}tessera-workspace-layouts:\n  \"0\": {{ layout: column, main-pane-ratio: 0.7 }}\n  \"1\": {{ layout: wide, main-pane-ratio: 0.62 }}\n\
+topology-profiles:\n  A+B: {{ gap: 12, layout-memory: per-workspace, main-pane-ratio: {saved}, scope: all-outputs }}\n",
+        base(true, false)
+    );
+    let without_b = |mut desk: tessera_backend::Snapshot| {
+        desk.outputs.retain(|output| output.output != SCREEN_B);
+        for window in &mut desk.windows {
+            window.output = Some(SCREEN_A);
+        }
+        desk
+    };
+    let mut fx = fixture_with(&config, Some(without_b(snapshot())));
+    // The settings of the monitors apply when these are quiet.
+    let connect = |fx: &mut Fixture, desk| {
+        let clock = fx.manual_clock();
+        plug(fx, desk);
+        for _ in 0..6 {
+            clock.advance(std::time::Duration::from_secs(1));
+            fx.handle(Input::Tick).unwrap();
+        }
+    };
+    let alone = without_b(beside_b(&fx, 1, false));
+    *fx.shared.inventory.lock().unwrap() = Some(alone.clone());
+    start(&mut fx.session);
+    let ratios = |fx: &Fixture| {
+        [0, 1].map(|workspace| {
+            let layouts = fx.session.state().layouts().iter();
+            let own = layouts.filter(|(slot, _)| {
+                slot.workspace == Some(WorkspaceId::new(workspace)) && slot.output.is_none()
+            });
+            own.map(|(_, entry)| entry.options.main_pane_ratio).next()
+        })
+    };
+    assert_eq!(ratios(&fx), [Some(0.7), Some(0.62)], "before the monitor");
+
+    let both = beside_b(&fx, 1, false);
+    connect(&mut fx, both);
+    assert_eq!(ratios(&fx), expected.map(Some));
+    fx.write_scheduled_save();
+    let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+    let Some(RawValue::Mapping(profiles)) = file.extra.get("topology-profiles") else {
+        panic!("{:?}", file.extra);
+    };
+    let Some(RawValue::Mapping(profile)) = profiles.get("A+B") else {
+        panic!("{profiles:?}");
+    };
+    assert_eq!(profile.get("workspace"), Some(&RawValue::Integer(owner)));
+    assert_eq!(
+        profile.get("main-pane-ratio"),
+        Some(&RawValue::Float(saved))
+    );
+
+    connect(&mut fx, alone);
+    let both = beside_b(&fx, 0, false);
+    connect(&mut fx, both);
+    assert_eq!(
+        ratios(&fx),
+        expected.map(Some),
+        "back on the other workspace"
+    );
+}
+
+/// The desktops are counted while the file cannot be read, in another order than the file has.
+#[test]
+fn a_corrected_file_gives_the_named_desktops_their_numbers_and_layouts() {
+    let mut fx = opened_by_name("layouts: ]\n", keyed(desk(&[1, 2], 1, 1), &["a", "b"]));
+    assert_eq!(restored(&fx), (vec![], 1));
+    let corrected = "layouts: [tall]\ntessera-desktops: { a: 2, b: 1 }\n\
+                     tessera-workspace-layouts: { \"1\": wide, \"2\": column }\n";
+    std::fs::write(&fx.config, corrected).unwrap();
+    // What the backend lists once the session gave it the numbers of the file.
+    *fx.shared.inventory.lock().unwrap() = Some(keyed(desk(&[1, 2], 2, 2), &["b", "a"]));
+    fx.handle(Input::Reload).unwrap();
+    assert_eq!(restored(&fx), (vec![("a".into(), 2), ("b".into(), 1)], 3));
+    assert_eq!(shown(&fx.session).0, Column, "on the desktop a");
+    fx.write_scheduled_save();
+    plug(&mut fx, keyed(desk(&[1, 2], 1, 1), &["b", "a"]));
+    assert_eq!(shown(&fx.session).0, Wide, "on the desktop b");
+    fx.write_scheduled_save();
+    let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
+    assert_eq!(
+        saved.desktop_numbers(),
+        [("a".into(), 2), ("b".into(), 1)].into()
+    );
+    assert_eq!(saved.workspace_layouts(), [(1, Wide), (2, Column)].into());
+}
+
+/// The desktop in front was counted as number 1, and the file gives this number to the other one.
+#[rstest]
+#[case::the_other_desktop_has_one("\"1\": wide", Column)]
+#[case::the_desktop_in_front_has_one("\"2\": wide", Wide)]
+fn a_corrected_file_gives_the_layouts_of_a_normal_start(
+    #[case] stored: &str,
+    #[case] in_front: LayoutId,
+) {
+    let numbers = "tessera-desktops: { a: 2, b: 1 }";
+    let file = format!("layouts: [column]\n{numbers}\ntessera-workspace-layouts: {{ {stored} }}\n");
+    let on = |number| keyed(desk(&[1, 2], number, number), &["b", "a"]);
+    let mut fx = opened_by_name("layouts: ]\n", keyed(desk(&[1, 2], 1, 1), &["a", "b"]));
+    std::fs::write(&fx.config, &file).unwrap();
+    *fx.shared.inventory.lock().unwrap() = Some(on(2));
+    fx.handle(Input::Reload).unwrap();
+    let mut fresh = opened_by_name(&file, on(2));
+    assert_eq!(shown(&fx.session).0, in_front);
+    assert_eq!(
+        shown(&fx.session),
+        shown(&fresh.session),
+        "on the desktop a"
+    );
+    plug(&mut fx, on(1));
+    plug(&mut fresh, on(1));
+    assert_eq!(
+        shown(&fx.session),
+        shown(&fresh.session),
+        "on the desktop b"
+    );
 }

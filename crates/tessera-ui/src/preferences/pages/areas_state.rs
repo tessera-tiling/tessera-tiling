@@ -22,6 +22,9 @@ use crate::preferences::{
 use crate::toolkit::component::{NodeKind, NodeState, TextRef, Tree};
 use crate::toolkit::id::NodeId;
 
+mod opening;
+use opening::{load, tabs_of};
+
 /// Reads the session: the confirmed model and the windows open now.
 pub type AreasSnapshot = Box<dyn Fn() -> (PreferencesModel, OpenWindows)>;
 
@@ -35,13 +38,14 @@ pub enum AreasRequest {
 
 /// The "Areas and windows" page under `parent`, with the state it shows.
 pub struct AreasPageState {
+    pub(super) change: super::integration::Change,
     parent: NodeId,
     awaiting: Awaiting<Self>,
     snapshot: AreasSnapshot,
     /// The model as the session last held it.
     saved: PreferencesModel,
     /// The model the page draws: `saved` with the values the session could not write.
-    model: PreferencesModel,
+    pub(super) model: PreferencesModel,
     unsaved: UnsavedInputs,
     state: AreasState,
     tabs: MonitorTabs,
@@ -65,8 +69,18 @@ impl AreasPageState {
         let (model, windows) = snapshot();
         let unavailable = areas::unavailable(&windows);
         let (state, tabs) = load(&model, &rows_of(windows));
-        let (tree, bindings) = build(&parent, &state, &model, &tabs, unavailable.clone(), None);
+        let change = super::integration::Change::default();
+        let (tree, bindings) = build(
+            &parent,
+            &state,
+            &model,
+            &tabs,
+            unavailable.clone(),
+            None,
+            &change,
+        );
         Self {
+            change,
             parent,
             awaiting: Awaiting::default(),
             snapshot,
@@ -196,10 +210,7 @@ impl AreasPageState {
 
     /// The page draws `saved`, the model of the session, with the values it could not write.
     fn take(&mut self, saved: PreferencesModel) {
-        self.unsaved.follow(&self.saved, &saved);
-        self.model = saved.clone();
-        self.unsaved.apply(&mut self.model);
-        self.saved = saved;
+        self.model = self.unsaved.refresh(&mut self.saved, saved);
     }
 
     pub(crate) fn has_message(&self, id: &NodeId) -> bool {
@@ -244,6 +255,16 @@ impl AreasPageState {
                     && let Some(change) = follow_change(control, on)
                 {
                     return self.follow(node, change);
+                }
+            }
+            Message::Integration(action) => {
+                if press {
+                    return self.change.ask(&self.model, action);
+                }
+            }
+            Message::CloseIntegration => {
+                if press {
+                    self.change.result = None;
                 }
             }
             Message::CycleMonitor => {
@@ -379,7 +400,7 @@ impl AreasPageState {
         &mut self,
         plan: Vec<MoveStep>,
         at: usize,
-        failed: Vec<tessera_core::layout::WindowId>,
+        failed: Vec<(tessera_core::layout::WindowId, String)>,
         undo: bool,
     ) -> Vec<PageEffect> {
         let Some(step) = plan.get(at) else {
@@ -402,8 +423,8 @@ impl AreasPageState {
         };
         vec![self.awaiting.ask(change, move |state, outcome| {
             let mut failed = failed;
-            if outcome.is_err() {
-                failed.push(window);
+            if let Err(failure) = outcome {
+                failed.push((window, failure.message().to_owned()));
             }
             state.send_step(plan, at + 1, failed, undo)
         })]
@@ -435,8 +456,15 @@ impl AreasPageState {
     }
 
     /// What the page shows of a move whose steps were all answered.
-    fn record(&mut self, plan: &[MoveStep], failed: &[tessera_core::layout::WindowId], undo: bool) {
-        let outcome = self.state.record_move(plan, failed);
+    fn record(
+        &mut self,
+        plan: &[MoveStep],
+        failed: &[(tessera_core::layout::WindowId, String)],
+        undo: bool,
+    ) {
+        let windows: Vec<_> = failed.iter().map(|(window, _)| *window).collect();
+        let mut outcome = self.state.record_move(plan, &windows);
+        outcome.reason = failed.first().map(|(_, reason)| reason.clone());
         if undo {
             self.state.forget_undo();
             if let Some((filter, context)) = self.undo_view.take() {
@@ -469,6 +497,7 @@ impl AreasPageState {
             &self.tabs,
             self.unavailable.clone(),
             self.moved.as_ref(),
+            &self.change,
         );
     }
 }
@@ -480,9 +509,10 @@ fn build(
     tabs: &MonitorTabs,
     unavailable: Option<TextRef>,
     moved: Option<&AreaMoveOutcome>,
+    change: &super::integration::Change,
 ) -> (Tree, Bindings) {
     let mut bindings = Bindings::default();
-    let tree = Tree::new(areas::bound_page(
+    let mut page = areas::bound_page(
         parent,
         state,
         model,
@@ -490,8 +520,19 @@ fn build(
         unavailable,
         moved,
         &mut bindings,
-    ))
-    .expect("the nodes of the page are unique and nested under it");
+    );
+    super::integration::feedback_band(&mut page, model, change);
+    let id = page.id.clone();
+    let tree = Tree::new(page).expect("the nodes of the page are unique and nested under it");
+    let close = super::integration::group_id(&id).child("close");
+    if tree.get(&close).is_some() {
+        bindings.0.insert(close, Message::CloseIntegration);
+    }
+    let action = crate::IntegrationAction::Install;
+    let button = super::integration::action_id(&id, action);
+    if tree.get(&button).is_some() {
+        bindings.0.insert(button, Message::Integration(action));
+    }
     (tree, bindings)
 }
 
@@ -500,57 +541,4 @@ fn rows_of(windows: OpenWindows) -> Vec<OpenWindowRow> {
         OpenWindows::Listed(rows) => rows,
         OpenWindows::Unsupported | OpenWindows::Failed(_) => Vec::new(),
     }
-}
-
-/// The monitor scopes the page offers: none when cards are already monitors,
-/// otherwise the offered monitors keeping `current` when it is still listed and taking the
-/// first otherwise.
-fn tabs_of(model: &PreferencesModel, state: &AreasState, current: Option<u32>) -> MonitorTabs {
-    let monitors = if state.moves_to_monitors() {
-        Vec::new()
-    } else {
-        model.monitor_move_targets.clone()
-    };
-    let current = current
-        .filter(|id| monitors.iter().any(|(monitor, _)| monitor == id))
-        .or_else(|| monitors.first().map(|(id, _)| *id));
-    MonitorTabs { current, monitors }
-}
-
-/// The state the page opens with: its area cards (or monitors when areas cannot
-/// be moved between), the selected card, move destination and monitor scope.
-fn load(model: &PreferencesModel, rows: &[OpenWindowRow]) -> (AreasState, MonitorTabs) {
-    let areas = model
-        .workspace_layout_rows
-        .iter()
-        .map(|row| (row.workspace, row.name.clone()))
-        .collect();
-    let mut state = AreasState::new(areas, rows, model.active_workspace);
-    state.use_monitors_of(model);
-    let current = if state.moves_to_monitors() {
-        let board = state.board();
-        board
-            .iter()
-            .find(|(id, _)| Some(*id) == model.focused_output)
-            .or_else(|| board.first())
-            .map(|(id, _)| *id)
-    } else {
-        state.context_area()
-    };
-    if let Some(card) = current {
-        state.set_filter(AreaFilter::Area(card));
-    }
-    let destination = if state.moves_to_monitors() {
-        state.destinations().first().map(|(id, _)| *id)
-    } else {
-        state
-            .areas()
-            .iter()
-            .map(|(area, _)| *area)
-            .find(|area| Some(*area) != state.context_area())
-            .or_else(|| state.context_area())
-    };
-    state.set_destination(destination);
-    let tabs = tabs_of(model, &state, None);
-    (state, tabs)
 }

@@ -31,7 +31,7 @@ use crate::preferences::navigation::{SECTIONS, build_search_index};
 use crate::preferences::sections::{AdjustmentDestination, main_pane_destination};
 use crate::preferences::{
     ArrangementChoice, ChangeFailure, Margins, PreferencesChange, PreferencesModel, RuleFields,
-    ScopeChoice, ShortcutAction, preference_control_id,
+    ShortcutAction, preference_control_id,
 };
 use crate::view_model::{PreferencesDraft, UiModel};
 
@@ -44,11 +44,9 @@ pub enum RowAction {
     /// Saved in the configuration: the two variants save different values and
     /// each survives a reload from disk.
     Persisted(Variant),
-    /// Applied to the running session only: the configuration is unchanged.
-    Session(Variant),
     /// The main pane rows: saved with the area (round trip, as `Persisted`)
     /// when [`main_pane_destination`] of the configuration says so, kept to
-    /// the session (as `Session`) otherwise.
+    /// the session otherwise.
     MainPane(Variant),
     /// Opens something on the host (a folder): checked for its control id only.
     Launches(PreferencesChange),

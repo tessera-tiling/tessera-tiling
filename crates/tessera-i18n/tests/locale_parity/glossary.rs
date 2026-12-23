@@ -141,8 +141,12 @@ fn the_retired_tiling_terms_appear_only_as_search_synonyms() {
                 }
             }
             if locale != "en" {
+                // The name of the site and the name of a setting in the file are no words of a text.
+                let words = value
+                    .replace("tesseratiling", "")
+                    .replace("tiling-enabled", "");
                 assert!(
-                    !holds(&value.replace("tesseratiling", ""), "tiling"),
+                    !holds(&words, "tiling"),
                     "{locale}: {id} '{value}' borrows the English word 'tiling'"
                 );
             }

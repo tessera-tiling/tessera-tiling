@@ -13,6 +13,7 @@ mod shortcuts;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use about::IntegrationChange;
 pub use about::{
     AboutField, AboutState, LICENSE_URL, copyright_line, license_name, license_text,
     third_party_licenses_file,

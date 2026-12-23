@@ -32,42 +32,16 @@ pub trait McpListenerPort {
     fn notify_changes(&mut self, session: &RefCell<App>);
 }
 
-/// Why a build has no MCP listener: the status and the notice name this reason.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum McpUnavailable {
-    /// The build has no MCP server: the core build, on every operating system.
-    NotInBuild,
-    /// The build has an MCP server, but this operating system cannot host it.
-    Platform,
-}
-
-impl McpUnavailable {
-    /// The listener state an asked-for listener shows for this reason.
-    const fn state(self) -> McpListenerState {
-        match self {
-            Self::NotInBuild => McpListenerState::NotInBuild,
-            Self::Platform => McpListenerState::Unsupported,
-        }
-    }
-}
-
-/// No listener: the preferences show the switch as unavailable, for the reason
-/// the builder gave, while the configuration asks for one, and no socket is made.
-#[derive(Debug)]
+/// Public builds cannot start an MCP listener.
+#[derive(Debug, Default)]
 pub struct NoMcpListener {
-    /// Why there is no listener.
-    reason: McpUnavailable,
     /// Whether the last tick observed the listener as unavailable.
     unsupported: bool,
 }
 
 impl NoMcpListener {
-    /// No listener, for `reason`.
-    pub fn new(reason: McpUnavailable) -> Self {
-        Self {
-            reason,
-            unsupported: false,
-        }
+    pub fn new() -> Self {
+        Self::default()
     }
 }
 
@@ -82,7 +56,7 @@ impl McpListenerPort for NoMcpListener {
     ) {
         let unsupported = session.borrow().config().mcp_enabled();
         let state = if unsupported {
-            self.reason.state()
+            McpListenerState::NotInBuild
         } else {
             McpListenerState::Stopped
         };
@@ -125,35 +99,20 @@ mod tests {
     #[test]
     fn the_unsupported_listener_is_announced_once_on_the_transition() {
         let localizer = Localizer::with_locale("en");
-        for reason in [McpUnavailable::NotInBuild, McpUnavailable::Platform] {
-            let state = reason.state();
-            let status = state.status_message_id().map(|id| id.text(&localizer));
-            assert!(status.is_some(), "{reason:?} has a status line");
-            for (was, is, expected) in [
-                (false, state, status.clone()),
-                (true, state, None),
-                (true, McpListenerState::Stopped, None),
-                (false, McpListenerState::Stopped, None),
-            ] {
-                assert_eq!(
-                    unsupported_feedback(was, is, &localizer),
-                    expected,
-                    "was {was}, is {is:?}"
-                );
-            }
+        let state = McpListenerState::NotInBuild;
+        let status = state.status_message_id().map(|id| id.text(&localizer));
+        assert!(status.is_some(), "the listener has a status line");
+        for (was, is, expected) in [
+            (false, state, status.clone()),
+            (true, state, None),
+            (true, McpListenerState::Stopped, None),
+            (false, McpListenerState::Stopped, None),
+        ] {
+            assert_eq!(
+                unsupported_feedback(was, is, &localizer),
+                expected,
+                "was {was}, is {is:?}"
+            );
         }
-    }
-
-    /// Only the build that has a server but not on this system blames the system.
-    #[test]
-    fn each_reason_names_its_own_status() {
-        assert_eq!(
-            McpUnavailable::NotInBuild.state().status_message_id(),
-            Some(tessera_i18n::ids::UI_PREFERENCES_MCP_STATUS_NOT_IN_BUILD)
-        );
-        assert_eq!(
-            McpUnavailable::Platform.state().status_message_id(),
-            Some(tessera_i18n::ids::UI_PREFERENCES_MCP_STATUS_UNSUPPORTED)
-        );
     }
 }

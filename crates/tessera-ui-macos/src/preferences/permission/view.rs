@@ -112,7 +112,9 @@ pub fn permission_page(
             input: Edit::Press,
         } = event
         {
-            if node == request_id {
+            if node == permission_page_id(&content_id()).child("arrange") {
+                crate::preferences::window::arrange_first();
+            } else if node == request_id {
                 request();
             } else if node == settings_id {
                 open_settings();

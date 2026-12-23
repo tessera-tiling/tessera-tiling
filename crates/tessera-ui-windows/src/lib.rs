@@ -15,6 +15,7 @@
 #![cfg_attr(not(windows), allow(dead_code))]
 
 mod hud;
+mod panel;
 mod peers;
 #[cfg(windows)]
 pub mod platform;

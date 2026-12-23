@@ -11,6 +11,7 @@ Session side of the daemon control channel. A listener thread (the local control
 |---|---|
 | `../control.rs` | `ControlJob` (the request, the grant name that admitted it, the deadline and the reply) and `PendingOps`, which runs jobs against the live grant check the caller passes and confirms mutations only from observed state. |
 | `facts.rs` | The `SessionFacts` the port reads. |
+| `pending.rs` | `Pending`: a mutation that waits for an observation, and what confirms it. |
 | `replies.rs` | The answers sent back: JSON replies of reads and sync, and the outcome of a mutation with the state view after it. |
 
 ## For AI Agents

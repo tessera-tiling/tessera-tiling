@@ -16,6 +16,30 @@ const LOG_STARTUP_FIRST_LAYOUT_PASS_FAILED: &str = "log-warning-startup-first-la
 /// serve tiling) instead of the duplicate exiting without tiling.
 pub const REOPEN_BACKEND_ACTION: &str = "reopen-backend";
 
+fn recovery_feedback(
+    session: &App,
+    open_preferences: bool,
+    restarted: bool,
+) -> Vec<tessera_ui::hud::HudNotice> {
+    let mut startup_feedback = Vec::new();
+    let localizer = session.localizer();
+    if restarted {
+        startup_feedback.push(
+            localizer
+                .text(if session.state().policy.tiling_enabled {
+                    "ui-config-resumed"
+                } else {
+                    "ui-config-restarted"
+                })
+                .into(),
+        );
+    }
+    if !open_preferences && let Some(fault) = &session.store.fault {
+        startup_feedback.push(fault.notice(localizer));
+    }
+    startup_feedback
+}
+
 pub(crate) fn terminal_backend_result(error: Option<AppError>) -> Result<(), AppError> {
     error.map_or(Ok(()), Err)
 }
@@ -69,6 +93,12 @@ pub(crate) fn run_mode_with_config(
     run_mode_with_ui_config(mode, choice, selection.application, startup, extensions)
 }
 
+fn wait_without_window(mode: crate::StartupMode, wait: impl FnOnce()) {
+    if !mode.presents_preferences_on_start() {
+        wait();
+    }
+}
+
 pub(crate) fn run_mode_with_ui_config(
     mode: crate::StartupMode,
     ui: UiChoice,
@@ -106,6 +136,7 @@ pub(crate) fn run_mode_with_ui_config(
     let language = crate::ProcessLanguage::default();
     language.follow_switches();
     crate::platform::serve_integrations(&language)?;
+    wait_without_window(mode, crate::platform::wait_for_integrations);
 
     // Capture the launch path while this executable still exists. After a
     // package update or rebuild, /proc/self/exe may name a deleted inode. A relaunch
@@ -119,7 +150,15 @@ pub(crate) fn run_mode_with_ui_config(
     let localizer = loaded.localizer;
     let locale = localizer.locale();
     let mut startup_feedback = loaded.startup_feedback;
-    let session = loaded.session;
+    let mut session = loaded.session;
+    if !open_preferences {
+        session.wait_for_welcome_at_login();
+    }
+    startup_feedback.extend(recovery_feedback(
+        &session,
+        open_preferences,
+        crate::platform::restarted_after_loss(),
+    ));
     let initial_style = session
         .config()
         .preferences()
@@ -250,6 +289,7 @@ pub(crate) fn run_mode_with_ui_config(
         mirror_tray: Box::new(mirror_tray),
         reconcile_tray: Box::new(reconcile_tray),
         startup_feedback,
+        supervised: crate::platform::supervised(),
     });
 
     // The app-specific `--preferences` and `--autostart` arguments were already
@@ -265,6 +305,9 @@ pub(crate) fn run_mode_with_ui_config(
         super::tray::report_tray_failure(&error, &Localizer::with_locale(active_locale.get()));
     }
 
+    // Before a relaunch too: the replaced process answers no call.
+    crate::platform::leave_integrations();
+
     if exit_code != 0 {
         return Err(AppError::with_detail(
             message_ids::GTK,
@@ -278,7 +321,7 @@ pub(crate) fn run_mode_with_ui_config(
         // exec() skips destructors, so the hold, application and tray are released explicitly.
         drop(hold);
         drop(application);
-        return crate::platform::relaunch(&executable);
+        return crate::platform::relaunch_marked(&executable, session.borrow().stopped());
     }
 
     Ok(())
@@ -290,7 +333,7 @@ struct LoadedSession {
     startup_feedback: Vec<HudNotice>,
 }
 
-mod first_run_autostart;
+pub(super) mod first_start;
 mod preferences_window;
 mod ui_bridge;
 use ui_bridge::ui_provider_messages;

@@ -63,7 +63,16 @@ impl PreferencesWindow {
                 }
             }
             Message::Control(node, edit) => {
-                self.app.post(WindowInput::Edit(node, edit));
+                if self.welcome {
+                    use tessera_ui::preferences::welcome;
+                    if let Some(state) = self.app.model().welcome
+                        && let Some(welcome::Action::Change(c)) = welcome::event(state, &node, edit)
+                    {
+                        self.app.submit(c);
+                    }
+                } else {
+                    self.app.post(WindowInput::Edit(node, edit));
+                }
             }
             Message::Drop(card, dragged) => {
                 if let Some((node, edit)) = self.app.page_tree().and_then(|root| {
@@ -73,8 +82,8 @@ impl PreferencesWindow {
                     self.app.post(WindowInput::Edit(node, edit));
                 }
             }
-            Message::Reorder(from, to) => {
-                self.app.post(WindowInput::MoveItem { from, to });
+            Message::Reorder(node, onto) => {
+                self.app.post(WindowInput::Drop { node, onto });
             }
             Message::Order(node, arrow) => {
                 self.app.post(WindowInput::Reorder { node, arrow });
@@ -200,10 +209,16 @@ impl PreferencesWindow {
                 open_windows,
                 channel,
             }) => {
-                if let Some(window) = preferences_window() {
+                if !self.secondary
+                    && let Some(window) = preferences_window()
+                {
                     apply_preferences_size(window, false);
                 }
+                self.welcome = model.welcome.is_some();
                 self.app.open_page(page, *model, open_windows, channel);
+                if self.welcome {
+                    self.app.submit(PreferencesChange::WelcomeShown);
+                }
             }
             Message::Remote(RemoteEvent::Reload {
                 model,
@@ -223,6 +238,16 @@ impl PreferencesWindow {
                 self.handle_external_ask(question, reply);
             }
             Message::Remote(RemoteEvent::Closed) => {
+                if self.secondary && !self.welcome {
+                    return;
+                }
+                if self.welcome {
+                    self.welcome = false;
+                    self.app.submit(PreferencesChange::PressWelcome(
+                        tessera_ui::preferences::WelcomePress::Closed,
+                    ));
+                    self.pending.close.set(true);
+                }
                 self.timers.clear();
                 if let Some(ask) = self.external_ask.take() {
                     let _ = ask.reply.send(ask.question.cancel.0);

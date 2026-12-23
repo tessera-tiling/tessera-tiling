@@ -26,6 +26,7 @@ fn texts_interpolate_their_arguments_in_every_locale() {
         failed: 0,
         destination: 1,
         app: None,
+        reason: None,
     };
     let card = AreaCard {
         area: 0,

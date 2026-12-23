@@ -11,14 +11,14 @@ use tessera_app_test_support::harness::gnome_live as live_harness;
 #[cfg(target_os = "linux")]
 use tessera_backend_gnome::doubles::gnome_live;
 
-#[cfg(target_os = "linux")]
-#[path = "smoke_gnome/gnome_autostart_default_live.rs"]
-mod gnome_autostart_default_live;
 #[path = "smoke_gnome/gnome_drag_retile_live.rs"]
 mod gnome_drag_retile_live;
 #[cfg(target_os = "linux")]
 #[path = "smoke_gnome/gnome_extension_live.rs"]
 mod gnome_extension_live;
+#[cfg(target_os = "linux")]
+#[path = "smoke_gnome/gnome_first_start_live.rs"]
+mod gnome_first_start_live;
 #[path = "smoke_gnome/gnome_multi_output_live.rs"]
 mod gnome_multi_output_live;
 #[cfg(target_os = "linux")]
@@ -56,6 +56,8 @@ use tessera_app_test_support::harness::adwaita as support;
 #[allow(unused_imports)]
 use tessera_app_test_support::harness::shell_control;
 
+#[path = "support/integration_window.rs"]
+mod integration_window;
 #[path = "smoke_shared/restore.rs"]
 mod restore;
 #[path = "smoke_shared/restore_linux.rs"]

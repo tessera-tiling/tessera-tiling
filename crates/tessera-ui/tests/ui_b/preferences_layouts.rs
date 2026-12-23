@@ -228,7 +228,10 @@ fn a_pending_suggestion_is_offered_with_apply_and_dismiss(
         .find(|node| node.id.is_under(&banner.id) && node.id.name() == Some(button))
         .expect("the button is drawn")
         .clone();
-    assert_eq!(pressed.text, Some(TextRef::new(label)));
+    assert_eq!(
+        pressed.accessible_name.or(pressed.text),
+        Some(TextRef::new(label))
+    );
     assert_eq!(
         notices.on_event(&pressed.id, Edit::Press),
         Some(NoticesRequest::Resend(vec![change]))

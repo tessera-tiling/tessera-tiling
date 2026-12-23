@@ -19,17 +19,17 @@ use tessera_control::{
     ArrangementSnapshot, Expectation, MAX_MUTATE_BATCH, Request, Response, read_response,
 };
 use tessera_core::Session;
-use tessera_core::commands::{Command, Effect};
-use tessera_core::layout::WindowId;
+use tessera_core::commands::Effect;
 use tessera_core::mcp::{Basis, Outcome, RejectCode, UnconfirmedReason, reject_code};
-use tessera_core::model::OutputId;
 use tessera_i18n::ids;
 use tokio::sync::oneshot;
 
 use crate::wiring::App;
 mod facts;
+mod pending;
 mod replies;
-use facts::missing_operation;
+use facts::{Mutation, missing_operation};
+use pending::Pending;
 use replies::{
     failure, known_outputs, one_layout_for_all, refused, rejected, send_answer, send_outcome,
     session_answer, session_name, sync_reply, sync_result, unconfirmed,
@@ -40,70 +40,6 @@ pub struct ControlJob {
     pub request: Request,
     pub deadline: Duration,
     pub reply: oneshot::Sender<Response>,
-}
-
-struct Pending {
-    /// Empty: a policy-owned change, confirmed by the absence of divergence on `arranged`.
-    expectations: Vec<Expectation>,
-    /// The outputs the change arranged.
-    arranged: Vec<OutputId>,
-    /// The change is stored on an output whose windows have no room to show it.
-    crowded: bool,
-    due: Instant,
-    /// Only a snapshot observed after the request can confirm it.
-    observed_after: u64,
-    /// An undo that left what was changed after the agent.
-    in_part: bool,
-    reply: oneshot::Sender<Response>,
-}
-
-impl Pending {
-    fn confirmed(&self, session: &App) -> bool {
-        self.observed(session)
-            && self.expectations.iter().all(|e| e.holds(session))
-            && (self.arranged().is_empty() || session.pending_custom_layouts() == 0)
-            && self.diverged(session).is_empty()
-    }
-
-    fn observed(&self, session: &App) -> bool {
-        session.observation_count() > self.observed_after
-    }
-
-    /// The outputs whose windows confirm the change: none when it has expectations of its own.
-    fn arranged(&self) -> &[OutputId] {
-        if self.expectations.is_empty() {
-            &self.arranged
-        } else {
-            &[]
-        }
-    }
-
-    /// The windows off the plan on the outputs of a policy-owned change. A window the session
-    /// no longer knows has no output to rule it out. Before an observation none is known.
-    fn diverged(&self, session: &App) -> Vec<WindowId> {
-        if !self.expectations.is_empty() || !self.observed(session) {
-            return Vec::new();
-        }
-        let state = session.state();
-        let mut windows: Vec<_> = session
-            .divergences()
-            .iter()
-            .map(|divergence| divergence.window)
-            .filter(|id| {
-                state
-                    .window(*id)
-                    .is_none_or(|window| self.arranged.contains(&window.output()))
-            })
-            .collect();
-        windows.dedup();
-        windows
-    }
-}
-
-enum Mutation {
-    Commands(Vec<Command>),
-    Custom(String),
-    Restore,
 }
 
 /// The mutations waiting for an observation.
@@ -346,6 +282,11 @@ impl PendingOps {
         if session.resync_required() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }
+        if matches!(mutation, Mutation::Custom(_) | Mutation::Restore)
+            && let Err(error) = session.allow_arrangement()
+        {
+            return send_outcome(session, reply, refused(session, &error));
+        }
         if session.end_monitor_wait().is_err() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }
@@ -372,6 +313,18 @@ impl PendingOps {
                 None,
             ),
         };
+        if let Some(operation) = commands
+            .iter()
+            .find_map(|cmd| facts::missing_for_command(session, cmd))
+        {
+            return send_outcome(
+                session,
+                reply,
+                Outcome::Unsupported {
+                    facet: operation.as_str().to_owned(),
+                },
+            );
+        }
         let mut scratch: Session = session.state().clone();
         let mut all_effects = Vec::new();
         for command in &commands {
@@ -594,4 +547,21 @@ impl PendingOps {
             let _ = reply.send(Response::Refused(refusal.clone()));
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn shortcuts_panel_local_command_opens_without_a_window_operation() {
+    let (_dir, mut app) = crate::wiring::session_helpers::session_with_config("");
+    let (reply, mut result) = oneshot::channel();
+    let job = ControlJob {
+        request: Request::Local(tessera_control::LocalRequest::RunAction(
+            "show-shortcuts".into(),
+        )),
+        deadline: Duration::from_secs(1),
+        reply,
+    };
+    PendingOps::default().submit(&mut app, &|_| true, job, Instant::now());
+    assert!(matches!(result.try_recv(), Ok(Response::Json(value)) if value["ok"] == true));
+    assert!(app.panel_requested());
 }

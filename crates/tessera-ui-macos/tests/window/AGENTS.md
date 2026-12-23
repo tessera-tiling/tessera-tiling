@@ -9,7 +9,7 @@ Preferences window behavior.
 ## Key Files
 | File | Description |
 |---|---|
-| `accent_well_click.rs` | A real CGEvent click on the accent well opens the colour panel. |
+| `accent_well_click.rs` | A click on the accent well, sent inside the process, opens the colour panel; a picked colour reaches the settings. |
 | `dock_while_prefs.rs` | App is regular (Dock, Cmd-Tab) while Preferences is on screen. |
 | `header_unreadable_refresh.rs` | Unreadable-windows warning follows the session. |
 | `preferences_open_failures.rs` | Open actions report failures. Own target `preferences_open_failures`. |

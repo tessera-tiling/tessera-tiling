@@ -130,7 +130,7 @@ fn every_state_operation_reports_a_refusal_as_failure_never_applied() {
         let Some(daemon) = Daemon::start(QUICK) else {
             return;
         };
-        let script = Script::connect();
+        let script = crate::fake_script::connect_script();
         let epoch = script.hello_announcing(&ANNOUNCED);
         resync(&daemon.client, &script, epoch);
 
@@ -186,7 +186,7 @@ fn every_state_operation_reports_a_timeout_as_an_unknown_outcome_never_applied()
         }) else {
             return;
         };
-        let script = Script::connect();
+        let script = crate::fake_script::connect_script();
         let epoch = script.hello_announcing(&ANNOUNCED);
         resync(&daemon.client, &script, epoch);
         // Nobody polls, so nobody answers: the script may still apply it, so the outcome is unknown.

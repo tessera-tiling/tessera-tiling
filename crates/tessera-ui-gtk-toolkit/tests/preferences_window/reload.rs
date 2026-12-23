@@ -80,3 +80,9 @@ fn opening_the_shown_window_keeps_the_open_editor() {
 fn opening_the_shown_window_shows_what_changed_outside_it() {
     each_look(scenarios::opening_the_shown_window_shows_what_changed_outside_it);
 }
+
+#[test]
+#[ignore = "live session: requires a display"]
+fn a_reload_updates_the_organization_header() {
+    each_look(scenarios::a_reload_updates_the_organization_header);
+}

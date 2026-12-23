@@ -8,6 +8,9 @@ use tessera_app_test_support::{assert_eq, assert_ne};
 use tessera_i18n::{FALLBACK_LOCALE, FluentArgs, Localizer, check_bundles, shipped_locales};
 use tessera_pro::i18n::{BUNDLE, ids, register};
 
+#[path = "../../../tessera-i18n/tests/support/address_form.rs"]
+mod address_form;
+
 /// Ids any language may leave as in English: the name of the paid edition and the command line
 /// the agent is configured with.
 const SHARED_TEXT_KEYS: &[&str] = &[
@@ -155,4 +158,19 @@ fn every_pro_id_resolves_in_each_locale_once_registered() {
             assert_eq!(tessera_i18n::Message::new(id.as_str()), Ok(*id));
         }
     }
+}
+
+#[test]
+fn every_pro_catalog_addresses_the_person_in_one_form() {
+    let wrong: Vec<_> = shipped_locales()
+        .into_iter()
+        .flat_map(|locale| {
+            entries(source(locale))
+                .into_iter()
+                .filter_map(move |(id, (_, text))| {
+                    address_form::wrong_form(locale, &text).map(|word| (locale, id, word))
+                })
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
