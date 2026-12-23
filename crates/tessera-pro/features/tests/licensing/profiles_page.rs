@@ -278,7 +278,6 @@ profiles:
             ("Дом 2", TWO, "profile-1"),
             ("Офис 2", taken.as_str(), "profile-2"),
             ("自宅", TWO, "profile-1"),
-            ("Дом 2", TWO, "profile-1"),
             ("회의실", taken.as_str(), "profile-2"),
             ("Casa", TWO, "casa"),
         ] {
