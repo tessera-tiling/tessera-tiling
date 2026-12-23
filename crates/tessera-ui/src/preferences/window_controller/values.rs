@@ -380,7 +380,7 @@ pub(in crate::preferences) fn same_target(one: &C, other: &C) -> bool {
 
 /// Whether what `change` sets is the same in `before` and in `now`. A change that names a rule by
 /// its place fits only while the list is the same.
-fn same_setting(change: &C, before: &Model, now: &Model) -> bool {
+pub(in crate::preferences) fn same_setting(change: &C, before: &Model, now: &Model) -> bool {
     let shortcut = |command: &str| {
         let held = |m: &Model| m.shortcuts.command_accelerators.get(command).cloned();
         held(before) == held(now)

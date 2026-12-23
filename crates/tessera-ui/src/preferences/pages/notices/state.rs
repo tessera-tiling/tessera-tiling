@@ -13,7 +13,9 @@ use std::collections::BTreeMap;
 use super::{Failure, failure_band, layout_suggestion_band, toast};
 use crate::preferences::edit::Edit;
 use crate::preferences::pages::unsaved::TakenBack;
-use crate::preferences::window_controller::values::{asked_over, in_force, same_target};
+use crate::preferences::window_controller::values::{
+    asked_over, in_force, same_setting, same_target,
+};
 use crate::preferences::{
     ChangeFailure, PreferencesChange, PreferencesModel, SessionTerms, preference_control_id,
 };
@@ -281,9 +283,13 @@ impl NoticesState {
                     } else {
                         WriteRetry::Resend
                     };
+                } else if failure.retry == WriteRetry::Save
+                    && !same_setting(&failure.change, before, now)
+                {
+                    // A reload replaced the edit that SaveNow was meant to write.
+                    return None;
                 }
                 if failure.retry == WriteRetry::Save {
-                    // SaveNow writes the current settings, including newer edits.
                     return (!recovered).then_some(failure);
                 }
                 failure.change = asked_over(failure.change, before, now)?;

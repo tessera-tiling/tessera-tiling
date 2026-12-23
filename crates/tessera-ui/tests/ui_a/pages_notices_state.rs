@@ -1124,3 +1124,36 @@ fn a_successful_write_clears_only_the_value_held_by_the_session() {
         Some(NoticesRequest::Resend(vec![panes()]))
     );
 }
+
+#[test]
+fn a_reload_that_replaces_the_hud_duration_drops_the_save_retry() {
+    let mut notices = state();
+    fail_kept_hud(&mut notices);
+    let held = blocked_settings();
+    let mut reloaded = held.clone();
+    reloaded.general.hud.duration_ms = 1500;
+    notices.follow(&held, &reloaded);
+
+    assert!(notices.band().is_none());
+    assert!(notices.on_event(&action(), Edit::Press).is_none());
+}
+
+#[test]
+fn a_reload_that_keeps_the_hud_duration_preserves_the_save_retry() {
+    let mut notices = state();
+    let held = blocked_settings();
+    let mut before = held.clone();
+    before.general.hud.duration_ms = 1500;
+    fail(&mut notices, &hud(), not_saved("disk full"));
+    notices.follow(&before, &held);
+
+    let mut reloaded = held.clone();
+    reloaded.main_pane_count = 1;
+    notices.follow(&held, &reloaded);
+
+    assert!(notices.band().is_some());
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![PreferencesChange::SaveNow]))
+    );
+}
