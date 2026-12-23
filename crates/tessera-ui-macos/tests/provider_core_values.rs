@@ -25,7 +25,7 @@ use tessera_ui::preferences::chord::NamedKey;
 use tessera_ui::preferences::chord::{ChordKey, ChordMods};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::window_controller::WindowInput;
-use tessera_ui::toolkit::component::{NodeKind, Tree};
+use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
 use tessera_ui::toolkit::reference::reference_trees;
@@ -172,17 +172,9 @@ fn main() {
         || {
             let localizer = Localizer::with_locale("en");
             let mut trees = reference_trees();
-            // The panel of the HUD and the notification of the system are no views of the factory,
-            // and the text of the tray menu is the one of its icon in the menu bar.
+            // The panel of the HUD and the notification of the system are no views of the factory.
             trees
                 .retain(|tree| !matches!(tree.root().kind, NodeKind::Hud | NodeKind::Notification));
-            for tree in &mut trees {
-                if tree.root().kind == NodeKind::TrayMenu {
-                    let mut menu = tree.root().clone();
-                    menu.text = None;
-                    *tree = Tree::new(menu).expect("the menu without its text is a tree");
-                }
-            }
             trees.push(control_and_rule_form_tree());
             trees.push(contributed_page_tree());
             trees.push(layout_suggestion_page_tree::<tessera_ui_macos::AppKitProfile>());
@@ -214,16 +206,6 @@ fn main() {
                 let mut table_rows: isize = -1;
                 for record in &records {
                     let Some(object) = record.object.as_deref() else {
-                        // The menu of the tray, which shows no value of its own.
-                        provided.push(ProvidedNode {
-                            id: record.id.to_string(),
-                            kind: format!("{:?}", record.kind),
-                            default_button: None,
-                            row_body: "plain".to_owned(),
-                            key: None,
-                            text: String::new(),
-                            selected: None,
-                        });
                         continue;
                     };
                     let id = record.id.to_string();
@@ -263,7 +245,10 @@ fn main() {
                     });
                 }
             }
-            assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+            // The menu of the tray is no view, and its text is the one of the icon in the menu bar.
+            assert_provider_repeats_no_core_value(&trees, &localizer, &provided, &|node| {
+                node.kind == NodeKind::TrayMenu
+            });
         }
     ));
     assert!(common::run_case(

@@ -146,7 +146,10 @@ fn the_provider_repeats_no_value_the_core_decides() {
             }
         }
 
-        assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+        // The tray menu and the notification are drawn by the desktop, not by a widget.
+        assert_provider_repeats_no_core_value(&trees, &localizer, &provided, &|node| {
+            matches!(node.kind, NodeKind::TrayMenu | NodeKind::Notification)
+        });
     });
 }
 

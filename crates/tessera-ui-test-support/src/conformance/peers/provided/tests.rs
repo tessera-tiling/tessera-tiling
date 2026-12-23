@@ -9,8 +9,7 @@ use super::{
 };
 use crate::preferences::edit::{ControlId, row_body};
 use crate::preferences::pages::dialogs;
-use crate::toolkit::component::NodeKind;
-use crate::toolkit::component::Tree;
+use crate::toolkit::component::{NodeKind, Tree, TreeNode};
 use crate::toolkit::profile::Profile;
 
 struct UnitProfile;
@@ -87,7 +86,9 @@ fn the_contributed_page_is_checked_against_its_own_nodes() {
     let localizer = Localizer::with_locale("en");
     let trees = [control_and_rule_form_tree(), contributed_page_tree()];
 
-    assert_provider_values_match(&trees, &localizer, &faithful(&trees, &localizer));
+    assert_provider_values_match(&trees, &localizer, &faithful(&trees, &localizer), &|_| {
+        false
+    });
 }
 
 #[test]
@@ -102,7 +103,7 @@ fn a_provider_that_rewords_the_refusal_of_a_contributed_page_fails_the_core_valu
     refusal.text = "rejected".to_owned();
 
     let failed = catch_unwind(AssertUnwindSafe(|| {
-        assert_provider_values_match(&trees, &localizer, &provided);
+        assert_provider_values_match(&trees, &localizer, &provided, &|_| false);
     }));
     assert!(failed.is_err());
 }
@@ -113,7 +114,7 @@ fn a_provider_that_rewords_any_suggestion_text_fails_the_core_values_check() {
     let suggestion = layout_suggestion_page_tree::<UnitProfile>();
     let trees = [control_and_rule_form_tree(), suggestion.clone()];
     let provided = faithful(&trees, &localizer);
-    assert_provider_values_match(&trees, &localizer, &provided);
+    assert_provider_values_match(&trees, &localizer, &provided, &|_| false);
 
     let worded: Vec<String> = suggestion
         .nodes()
@@ -128,7 +129,7 @@ fn a_provider_that_rewords_any_suggestion_text_fails_the_core_values_check() {
                 node.text.push_str(" (provider)");
             }
             catch_unwind(AssertUnwindSafe(|| {
-                assert_provider_values_match(&trees, &localizer, &reworded);
+                assert_provider_values_match(&trees, &localizer, &reworded, &|_| false);
             }))
             .is_ok()
         })
@@ -149,7 +150,7 @@ fn a_missing_contributed_node_fails_the_core_values_check() {
         .position(|node| node.text == "refused")
         .unwrap();
     provided.remove(refusal);
-    assert_provider_values_match(&trees, &localizer, &provided);
+    assert_provider_values_match(&trees, &localizer, &provided, &|_| false);
 }
 
 #[test]
@@ -163,5 +164,19 @@ fn the_body_of_a_closed_fold_needs_no_peer() {
         .position(|node| node.id.ends_with("/custom/note:hint"))
         .expect("the reference trees have a closed fold with a note");
     provided.remove(body);
-    assert_provider_values_match(&trees, &localizer, &provided);
+    assert_provider_values_match(&trees, &localizer, &provided, &|_| false);
+}
+
+#[test]
+fn only_a_named_node_may_have_no_peer() {
+    let localizer = Localizer::with_locale("en");
+    let mut trees = crate::toolkit::reference::reference_trees();
+    trees.push(control_and_rule_form_tree());
+    let mut provided = faithful(&trees, &localizer);
+    provided.retain(|node| node.kind != "TrayMenu");
+    let check = |without_peer: &dyn Fn(&TreeNode) -> bool| {
+        assert_provider_values_match(&trees, &localizer, &provided, without_peer);
+    };
+    check(&|node| node.kind == NodeKind::TrayMenu);
+    assert!(catch_unwind(AssertUnwindSafe(|| check(&|_| false))).is_err());
 }
