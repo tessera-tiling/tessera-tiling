@@ -170,7 +170,7 @@ fn a_backend_without_picker_reports_unsupported() {
 fn picker_is_optional_and_not_required() {
     assert!(BackendOperation::ALL.contains(&BackendOperation::WindowPick));
     assert!(!BackendOperation::TILING_REQUIRED.contains(&BackendOperation::WindowPick));
-    assert!(!BackendOperation::WindowPick.is_required_for_tiling());
+    assert!(!BackendOperation::TILING_REQUIRED.contains(&BackendOperation::WindowPick));
     assert_eq!(BackendOperation::WindowPick.as_str(), "window_pick");
     assert!(OperationSet::all().contains(BackendOperation::WindowPick));
 

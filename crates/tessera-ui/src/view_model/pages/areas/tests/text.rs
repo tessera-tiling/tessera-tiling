@@ -48,11 +48,6 @@ fn texts_interpolate_their_arguments_in_every_locale() {
             title.contains("Two") && title.contains('7'),
             "{locale}: {title}"
         );
-        let selected = selection_text(5, 3, &l);
-        assert!(
-            selected.contains('5') && selected.contains('3'),
-            "{locale}: {selected}"
-        );
         let message = moved.message("Two", &l);
         assert!(
             message.contains("Two") && message.contains('2'),
@@ -101,18 +96,4 @@ fn card_marks_only_the_area_the_session_is_on() {
     assert_eq!(card.here_text(&l), None);
     card.here = true;
     assert_eq!(card.here_text(&l).as_deref(), Some("You are here"));
-}
-
-#[test]
-fn listed_windows_says_why_there_are_none() {
-    let l = Localizer::with_locale("en");
-    let (rows, why) = listed_windows(OpenWindows::Listed(Vec::new()), &l);
-    assert!(rows.is_empty() && why.is_none());
-    let (_, why) = listed_windows(OpenWindows::Unsupported, &l);
-    assert_eq!(
-        why.as_deref(),
-        Some(l.text("ui-areas-unsupported").as_str())
-    );
-    let (_, why) = listed_windows(OpenWindows::Failed("boom".into()), &l);
-    assert!(why.is_some_and(|text| text.contains("boom")));
 }

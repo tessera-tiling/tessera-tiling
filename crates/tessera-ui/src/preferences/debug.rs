@@ -13,7 +13,7 @@ use super::sections::SnapshotState;
 mod recovery;
 mod report;
 
-pub use recovery::{RESET_LAYOUTS_DONE_ID, ResetLayoutsConfirmation, reset_layouts_prompt};
+pub use recovery::{RESET_LAYOUTS_DONE_ID, ResetLayoutsConfirmation};
 pub use report::{
     REPORT_LOCALE_PREFIX, REPORT_TILING_ENABLED_FIELD, REPORT_WINDOWS_FIELD, debug_short_report,
     debug_summary, layout_preview_slug,

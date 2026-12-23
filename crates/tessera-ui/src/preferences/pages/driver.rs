@@ -251,7 +251,11 @@ pub trait PreferencesPage {
     }
 
     /// The running integration change ended with `result`.
-    fn integration_finished(&mut self, _result: &IntegrationResult) -> Vec<PageEffect> {
+    fn integration_finished(
+        &mut self,
+        _action: crate::IntegrationAction,
+        _result: &IntegrationResult,
+    ) -> Vec<PageEffect> {
         Vec::new()
     }
 

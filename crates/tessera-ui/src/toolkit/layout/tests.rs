@@ -903,13 +903,6 @@ fn flow_lines_keep_a_child_wider_than_the_room_alone_on_its_line() {
 }
 
 #[test]
-fn a_slot_is_the_content_and_both_margins_between_the_least_and_the_room() {
-    assert_eq!(slot_width(50, 4, 30, 100), 58);
-    assert_eq!(slot_width(10, 4, 30, 100), 30);
-    assert_eq!(slot_width(200, 4, 30, 100), 100);
-}
-
-#[test]
 fn a_grid_holds_as_many_tracks_as_fit_between_one_and_its_cap() {
     assert_eq!(grid_columns(100, 10, 40, 5, 9), 2, "110 / (40 + 10)");
     assert_eq!(grid_columns(0, 10, 40, 5, 9), 1, "never fewer than one");

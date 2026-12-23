@@ -147,8 +147,12 @@ impl PreferencesPage for AreasPageState {
         self.change.start_install(&self.model);
         PreferencesPage::session_changed(self)
     }
-    fn integration_finished(&mut self, result: &crate::IntegrationResult) -> Vec<PageEffect> {
-        self.change.finish(result);
+    fn integration_finished(
+        &mut self,
+        action: crate::IntegrationAction,
+        result: &crate::IntegrationResult,
+    ) -> Vec<PageEffect> {
+        self.change.finish(action, result);
         PreferencesPage::session_changed(self)
     }
     fn section(&self) -> SectionId {

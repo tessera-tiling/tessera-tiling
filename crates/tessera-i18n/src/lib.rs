@@ -182,16 +182,6 @@ pub struct Localizer {
 }
 
 impl Localizer {
-    /// Builds a localizer for explicit locale inputs without reading the
-    /// process environment or a `language` preference.
-    pub fn from_locale_inputs(tessera_lang: Option<&str>, system: &[String]) -> Self {
-        Self::with_locale(requested_locale_from(LocaleSources {
-            tessera_lang,
-            language: None,
-            system,
-        }))
-    }
-
     /// Builds a localizer for `tag` after normalizing it to a shipped locale.
     ///
     /// The normalization is a lookup in the shipped locales: a tag this build

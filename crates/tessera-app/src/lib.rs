@@ -83,7 +83,7 @@ pub use extensions::{
     ProfileFacts, SessionLauncherFactory, SyncComputer, SyncConflict, SyncFacts, SyncFolderFactory,
     TrayContribution, WindowSessionFacts, source_hash, uniform_gate, uniform_state,
 };
-pub use wiring::{OperationTraceSpec, StartupEnv, run_mode, run_mode_with_ui};
+pub use wiring::{OperationTraceSpec, StartupEnv, run_mode};
 
 /// Stable `GApplication` id of the controller.
 ///
