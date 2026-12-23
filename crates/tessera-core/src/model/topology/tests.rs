@@ -15,8 +15,7 @@ fn recapture_keeps_unseen_workspace_sizes_after_removal() {
         TopologyProfile {
             workspace: Some(former),
             main_pane_ratio: Some(0.7),
-            workspace_ratios: [(active, 0.4), (unseen, 0.55), (removed, 0.8), (moved, 0.58)]
-                .into(),
+            workspace_ratios: [(active, 0.4), (unseen, 0.55), (removed, 0.8), (moved, 0.58)].into(),
             ..TopologyProfile::capture(&session, 5)
         },
     );
@@ -53,8 +52,7 @@ fn a_set_is_found_by_the_other_names_of_its_monitors() {
         gap,
         scoped_output: None,
     };
-    let set =
-        |keys: &[&str]| TopologyKey::from_outputs(keys.iter().copied().map(OutputKey::new));
+    let set = |keys: &[&str]| TopologyKey::from_outputs(keys.iter().copied().map(OutputKey::new));
     let first = ["k-dp-1", "DP-1", "k"].map(str::to_owned);
     let second = ["k-dp-2", "DP-2", "k"].map(str::to_owned);
     let names: [&[String]; 2] = [&first, &second];
@@ -131,8 +129,7 @@ fn a_profile_follows_the_number_of_its_workspace_and_forgets_a_removed_one() {
         scoped_output: None,
     };
     // Workspace 0 was removed: 1 and 2 are 0 and 1 now.
-    let moved =
-        [(1, 0), (2, 1)].map(|(old, new)| (WorkspaceId::new(old), WorkspaceId::new(new)));
+    let moved = [(1, 0), (2, 1)].map(|(old, new)| (WorkspaceId::new(old), WorkspaceId::new(new)));
     for (old, new) in [(0, None), (1, Some(0)), (2, Some(1))] {
         let mut store = TopologyProfileStore::default();
         store.save(key.clone(), on(old));
