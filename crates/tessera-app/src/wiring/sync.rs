@@ -190,9 +190,7 @@ pub(super) fn write_atomic(file: &Path, bytes: &[u8]) -> Result<(), SyncError> {
     let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(file_error(dir))?;
     temp.write_all(bytes).map_err(file_error(file))?;
     temp.as_file().sync_all().map_err(file_error(file))?;
-    temp.persist(file)
-        .map(drop)
-        .map_err(|error| file_error(file)(error.error))
+    tessera_config::replace_file(temp, file).map_err(file_error(file))
 }
 
 /// Removes `file`; an absent one is removed already.
