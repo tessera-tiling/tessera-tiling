@@ -132,6 +132,7 @@ mod tests {
         assert_eq!(edit_of(transition, &escape), Some(Edit::Toggle(false)));
     }
 
+    #[cfg(windows)]
     #[test]
     fn session_recorder_installs_capture_only_while_listening() {
         use super::super::component::recording_recorder;
