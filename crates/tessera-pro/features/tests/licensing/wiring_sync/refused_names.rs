@@ -149,6 +149,8 @@ fn a_name_of_another_file_touches_no_file(#[case] name: &str, #[values(false, tr
     let other = "0123456789abcdef0123456789abcdef";
     let dir = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();
+    // `C:` names the current folder of that drive, so it must be the folder of this test.
+    assert!(cwd.path().starts_with(r"C:\"), "{cwd:?}");
     std::env::set_current_dir(cwd.path()).unwrap();
     let mut laptop = Machine::new(dir.path(), "laptop", "");
     laptop.tick();

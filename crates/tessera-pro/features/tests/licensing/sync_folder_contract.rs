@@ -112,10 +112,13 @@ fn the_folder_tells_whether_two_names_have_one_place() {
 #[cfg(windows)]
 #[rstest::rstest]
 #[case::drive("layouts/C:victim.js")]
+#[case::drive_in_capitals("layouts/C:VICTIM.js")]
 #[case::stream("layouts/plain:victim.js")]
 #[case::device("layouts/con.js")]
 fn a_name_that_windows_cannot_hold_is_refused_before_a_file_is_touched(#[case] name: &str) {
     let dir = tempfile::tempdir().unwrap();
+    // `C:` names the current folder of that drive, so it must be the folder of this test.
+    assert!(dir.path().starts_with(r"C:\"), "{dir:?}");
     std::env::set_current_dir(dir.path()).unwrap();
     std::fs::write("victim.js", b"mine").unwrap();
     let folder = FolderSync::new(dir.path(), OWN);
