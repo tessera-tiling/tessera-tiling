@@ -29,6 +29,7 @@ fn snapshot(
         workspaces: Vec::new(),
         count_known: false,
         active_workspace,
+        outputs_on_every_workspace: Vec::new(),
         windows,
         active_window: None,
     }

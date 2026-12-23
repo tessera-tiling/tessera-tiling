@@ -92,7 +92,11 @@ impl Session {
 
     /// Makes `id` current under `key`, keeping the former current as previous.
     fn note_focus(&mut self, key: (OutputId, WorkspaceId), id: WindowId) {
-        let history = &mut self.areas.entry((key.1, key.0)).or_default().focus_history;
+        let history = &mut self
+            .areas
+            .entry(self.area_key(key.1, key.0))
+            .or_default()
+            .focus_history;
         if history.current != Some(id) {
             history.previous = history.current;
             history.current = Some(id);
@@ -133,7 +137,7 @@ impl Session {
     /// Focus history of `output` on the active workspace.
     pub(crate) fn focus_history_on(&self, output: OutputId) -> Option<&FocusHistory> {
         self.areas
-            .get(&(self.workspace, output))
+            .get(&self.area_key(self.workspace, output))
             .map(|area| &area.focus_history)
     }
 

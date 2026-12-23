@@ -251,6 +251,17 @@ impl App {
                 side.edits.entry(name).or_insert(clock);
             }
         }
+        // The other machine has an open conflict on it, so the value here is one of the two that
+        // the user has to choose from.
+        for name in &manifest.open {
+            if remote.edits.contains_key(name) && local.values.get(name) != remote.values.get(name)
+            {
+                local
+                    .edits
+                    .entry(name.clone())
+                    .or_insert_with(|| Clock::from([(link.machine.clone(), now)]));
+            }
+        }
         // An edit to the newer value the other machine already has is no edit.
         for (key, before) in edited {
             let theirs = remote.edits.entry(key.clone()).or_default();

@@ -686,3 +686,57 @@ fn an_update_brings_the_sessions_already_shared(#[case] own: Option<u64>) {
         assert_eq!(listed, own.is_some());
     }
 }
+
+/// The laptop starts sync with the released version while it holds another value, saved or built
+/// in: that version lists a conflict and keeps the value. Both update before anybody answers.
+/// Then the answer of either computer reaches the other one.
+#[rstest::rstest]
+fn an_update_does_not_answer_an_open_conflict(
+    #[values(false, true)] desk_first: bool,
+    #[values(None, Some(5))] own: Option<u32>,
+    #[values(false, true)] desk_answers: bool,
+    #[values(false, true)] take_remote: bool,
+) {
+    use super::format_1::Former;
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let own = own.map_or_else(String::new, |own| format!("window-margin-size: {own}\n"));
+    let mut desk = Machine::new(f, "desk", "window-margin-size: 13\n");
+    let mut laptop = Machine::new(f, "laptop", &own);
+    Former::new(&desk, f).poll();
+    Former::new(&laptop, f).poll();
+    assert_eq!(laptop.conflicts()[0]["remote"], 13);
+    restart(&mut desk);
+    restart(&mut laptop);
+    if desk_first {
+        rounds(&mut [&mut desk, &mut laptop]);
+    } else {
+        rounds(&mut [&mut laptop, &mut desk]);
+    }
+    assert!(gap(&desk) == Some(13) && gap(&laptop) != Some(13));
+    for machine in [&desk, &laptop] {
+        assert_eq!(machine.conflicts()[0]["key"], "window-margin-size");
+    }
+
+    let (answers, other) = match desk_answers {
+        true => (&mut desk, &laptop),
+        false => (&mut laptop, &desk),
+    };
+    let want = gap(if take_remote { other } else { answers });
+    resolve(answers, "window-margin-size", take_remote);
+    rounds(&mut [&mut desk, &mut laptop]);
+    for machine in [&desk, &laptop] {
+        assert_eq!(gap(machine), want);
+        assert_eq!(machine.conflicts(), serde_json::json!([]));
+    }
+}
+
+/// The saved gap; an explicit 0 is the built-in value, like an absent key.
+fn gap(machine: &Machine) -> Option<u32> {
+    let text = machine.config_text();
+    let line = text
+        .lines()
+        .find_map(|line| line.strip_prefix("window-margin-size: "));
+    line.map(|value| value.parse().unwrap())
+        .filter(|value| *value != 0)
+}

@@ -134,14 +134,18 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
     w1.clientRect = { x: 1, y: 2, width: 8, height: 7 };
     w1.get_workspace = () => null;
     w1.get_monitor = () => 0;
+    Object.assign(w1, { shadow: 20, get_min_size: () => [true, 440, 340], get_max_size: () => [true, 840, 2147483647] });
     const w2 = makeWindow(2);
+    Object.assign(w2, { shadow: -5, get_min_size: () => [true, 400, 300], get_max_size: () => [true, 800, 0] });
     w2.get_monitor = () => 1;
 
-    const h = await boot({}, () => { state.windows = [w1, w2]; });
-    h.conn.send({ op: 'request_snapshot_page', payload: { epoch: h.epoch, page_index: 0 } });
+    const h = await boot({ onlyOnPrimary: true }, () => { state.windows = [w1, w2]; });
+    h.conn.send({ op: 'request_snapshot_page', payload: { epoch: h.epoch, page_index: 0, include_workspace_spans: true } });
     await tick();
     const page = h.conn.frames().find(f => f.type === 'snapshot_page').payload;
 
+    // A limit is one of the frame: without a shadow the window draws, with the borders of the Shell.
+    assert.deepEqual(page.windows.map(w => [w.min_size, w.max_size]), [[[400, 300], [800, 0]], [[410, 310], [810, 0]]]);
     assert.equal(page.outputs.length, 2);
     assert.deepEqual(page.outputs[0], {
         connector: 'DP-1',
@@ -149,6 +153,7 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
         work_area: { x: 0, y: 32, width: 1920, height: 1048 },
         scale: 1,
         primary: true,
+        spans_workspaces: false,
         size_mm: [597, 336],
     });
     assert.deepEqual(page.outputs[1], {
@@ -157,6 +162,7 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
         work_area: { x: 1920, y: 0, width: 1280, height: 720 },
         scale: 1.5,
         primary: false,
+        spans_workspaces: true,
         size_mm: null,
     });
     assert.equal(gnome.displayConfig.calls, 1, 'one asynchronous GetCurrentState read at enable');
@@ -338,6 +344,18 @@ const { boot, state, display, manager, monitors, workspaces, makeWindow } = gnom
     assert.deepEqual(await ask('request_snapshot_page', { include_titles: true }), ['w7']);
     assert.deepEqual(await ask('request_inspection', {}), [null]);
     assert.deepEqual(await ask('request_inspection', { include_titles: true }), ['w7']);
+}
+// An older Tessera refuses a page with a field it does not know, so it gets `spans_workspaces` only when it asks.
+{
+    const h = await boot();
+    for (const [payload, sent] of [[{}, false], [{ include_workspace_spans: 'yes' }, false], [{ include_workspace_spans: true }, true]]) {
+        h.conn.send({ op: 'request_snapshot_page', payload: { epoch: h.epoch, page_index: 0, ...payload } });
+        await tick();
+        assert.ok(h.conn.frames().at(-1).payload.outputs.every(output => 'spans_workspaces' in output === sent));
+    }
+    h.conn.send({ op: 'request_inspection', payload: { epoch: h.epoch, page_index: 0 } });
+    await tick();
+    assert.ok(h.conn.frames().at(-1).payload.outputs.every(output => !('spans_workspaces' in output)));
 }
 
 gnome.done('ops_geometry');

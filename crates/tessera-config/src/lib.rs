@@ -137,6 +137,9 @@ pub const WORKSPACE_LAYOUTS_KEY: &str = "tessera-workspace-layouts";
 /// Tessera-owned extension holding the workspace number of each desktop of this computer, by the
 /// identifier the system gives the desktop. It means nothing on another computer.
 pub const DESKTOPS_KEY: &str = "tessera-desktops";
+/// Tessera-owned extension listing the storage keys of the outputs of this computer that show the
+/// same windows on every workspace, as each was last observed.
+pub const SPANNING_OUTPUTS_KEY: &str = "tessera-outputs-on-every-workspace";
 /// Tessera-owned extension recording, per output storage key, the output
 /// classes whose layout suggestion the user dismissed.
 pub const LAYOUT_SUGGESTIONS_KEY: &str = "tessera-layout-suggestions";

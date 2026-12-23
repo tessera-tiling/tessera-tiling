@@ -50,8 +50,8 @@ GLib.MainLoop().run()
     )
 }
 
-const MIN_WIDTH: u32 = 400;
-const MIN_HEIGHT: u32 = 300;
+pub const MIN_WIDTH: u32 = 400;
+pub const MIN_HEIGHT: u32 = 300;
 
 /// A GTK4 main window, a modal dialog transient for it (the documented way to ask for a modal) and,
 /// as a control, a transient window that is not modal.

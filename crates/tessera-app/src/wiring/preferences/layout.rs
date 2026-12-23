@@ -253,9 +253,16 @@ pub(in crate::wiring) fn set_workspace_output_layout(
             Command::SelectArrangement(tessera_core::ArrangementMode::IndependentPerOutput),
         )?;
     }
+    let area = CoreWorkspaceId::new(workspace);
     let saved = if session.per_workspace_layouts_enabled() {
+        // On the active workspace the pick is for what the monitor shows.
+        let area = if area == session.state.workspace {
+            session.state.live_workspace(Some(id))
+        } else {
+            area
+        };
+        let workspace = area.raw();
         let entry = tessera_config::WorkspaceLayoutEntry::plain(layout);
-        let area = CoreWorkspaceId::new(workspace);
         // The output entry needs the area's own entry first; it takes the layout
         // the area shows now.
         let own = session
@@ -294,7 +301,6 @@ pub(in crate::wiring) fn set_workspace_output_layout(
     // The pick is for this monitor alone: the core command gives the monitor an independent
     // arrangement entry of its own and retiles only it. Narrowing the scope or storing the
     // pick as the global `active-layout` would reach the other monitors too.
-    let area = CoreWorkspaceId::new(workspace);
     let follows = session.state.workspace == area || !session.per_workspace_layouts_enabled();
     dispatch(
         session,
