@@ -192,6 +192,7 @@ impl WindowController {
         }
         self.run(effects, host);
         if let Some(node) = focus_return {
+            self.focus = Some(node.clone());
             host.apply(WindowCommand::Focus(node));
         }
         if let Some((next, _)) = self.questions.front().cloned() {

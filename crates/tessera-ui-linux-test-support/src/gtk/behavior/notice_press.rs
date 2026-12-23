@@ -13,7 +13,7 @@ pub fn assert_notice_press(hud: &LiveHud) {
             .card()
             .expect("the window holds the card")
             .observe_controllers()
-            .iter::<gtk4::EventController>()
+            .iter::<gtk4::glib::Object>()
             .filter_map(Result::ok)
             .find_map(|controller| controller.downcast::<gtk4::GestureClick>().ok())
             .expect("the card hears a click");

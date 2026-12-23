@@ -37,13 +37,17 @@ FocusScope {
 
     visible: !!node
     Layout.fillWidth: true
-    implicitWidth: card.implicitWidth
-    implicitHeight: card.implicitHeight
+    readonly property real pad: Ui.space(node ? node.pad : null)
+    implicitWidth: card.implicitWidth + 2 * pad
+    implicitHeight: card.implicitHeight + 2 * pad
     Accessible.role: Accessible.Pane
     Accessible.name: title
-    // A new rule starts on the application, as the GTK editor does.
-    onNodeChanged: {
-        if (node)
+    // A rule starts on the application, as the GTK editor does. Each edit hands over a new `node`,
+    // so only the opening moves the focus; the page calls `start` for a rule opened over another.
+    readonly property bool open: !!node
+    onOpenChanged: start()
+    function start() {
+        if (open)
             Qt.callLater(() => appField.forceActiveFocus());
     }
     // Escape goes to the page as Escape: it closes the editor and drops the draft.
@@ -53,7 +57,7 @@ FocusScope {
     ColumnLayout {
         id: card
         anchors.fill: parent
-        anchors.margins: Ui.space(dialog.node ? dialog.node.pad : null)
+        anchors.margins: dialog.pad
         spacing: Ui.space(dialog.node ? dialog.node.gap : null)
 
         ColumnLayout {

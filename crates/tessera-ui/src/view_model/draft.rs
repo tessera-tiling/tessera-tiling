@@ -92,6 +92,19 @@ impl PreferencesDraft {
                         prefs.general.follow_space_thrown_windows,
                     )
                     .in_group(&on_move),
+                    toggle_row(
+                        localizer,
+                        ControlId::ReturnMonitor.id(),
+                        (
+                            tessera_i18n::ids::UI_LABEL_RETURN_MONITOR,
+                            super::pages::areas::return_monitor_description(prefs),
+                        ),
+                        prefs.general.return_windows_with_monitor,
+                    )
+                    .in_group(&ControlGroup {
+                        id: tessera_i18n::ids::UI_SECTION_RETURN_MONITORS,
+                        title: tessera_i18n::ids::UI_SECTION_RETURN_MONITORS.text(localizer),
+                    }),
                 ];
                 controls
             }

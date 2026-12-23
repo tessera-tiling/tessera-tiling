@@ -27,8 +27,8 @@ Item {
 
     // The title with its rule, as the other groups of the page draw theirs.
     GroupHeading {
+        readonly property string titleOf: group.nodeId
         objectName: "layouts-where-heading"
-        Layout.fillWidth: true
         title: Ui.text(group.where)
     }
 

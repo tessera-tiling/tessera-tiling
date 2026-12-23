@@ -4,6 +4,7 @@
 mod areas_board;
 mod areas_common;
 mod areas_layout;
+mod areas_window;
 mod contributed_panel;
 mod declared_nodes;
 mod fake_section;
@@ -18,6 +19,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
     [
         areas_board::TESTS,
         areas_layout::TESTS,
+        areas_window::TESTS,
         contributed_panel::TESTS,
         declared_nodes::TESTS,
         fake_section::TESTS,
