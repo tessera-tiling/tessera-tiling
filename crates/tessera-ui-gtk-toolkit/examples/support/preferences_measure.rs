@@ -592,6 +592,20 @@ mod tests {
         assert!(entry.contains(r#""surface_rgba":[0, 0, 0, 0]"#));
     }
 
+    #[test]
+    fn a_transparent_boxed_list_reports_its_measured_alpha() {
+        gtk4::init().expect("GTK display is available");
+        let list = gtk4::ListBox::new();
+        list.add_css_class("boxed-list");
+        list.append(&gtk4::Label::new(Some("Row")));
+        let entry = entry_of(
+            ".boxed-list { background: transparent; }",
+            &list,
+            "boxed-list",
+        );
+        assert!(entry.contains(r#""surface_rgba":[0, 0, 0, 0]"#));
+    }
+
     /// The list draws the ground and the corner once, around the card that holds the rows. A card
     /// on a larger surface shows no face of its own and stays unmeasured.
     #[test]
