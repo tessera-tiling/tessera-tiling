@@ -71,12 +71,23 @@ fn a_kde_wayland_session_selects_the_kwin_backend() {
 
 /// A GNOME Wayland session selects the GNOME adapter, but with no extension connected the
 /// probe is `Unavailable` and selection fails with `UnavailableBackend`; support is never
-/// reported.
+/// reported. The adapter reads `$XDG_DATA_HOME` once per process, so the test runs again as a
+/// child with an empty one: an extension installed on this machine does not count.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_gnome_wayland_session_selects_the_gnome_adapter_but_never_reports_support() {
     use tessera_backend::{BackendError, UnavailableReason};
+    use tessera_ui_test_support::test_support::test_env::{is_rerun, rerun_with_env};
 
+    if !is_rerun() {
+        let data = tempfile::tempdir().expect("tempdir");
+        let test = "platform_backend_selection::a_gnome_wayland_session_selects_the_gnome_adapter_but_never_reports_support";
+        let args = [test, "--exact", "--nocapture", "--test-threads=1"];
+        let envs = [("XDG_DATA_HOME", data.path().as_os_str())];
+        let status = rerun_with_env(&args, &envs, &[]);
+        assert!(status.success(), "the child run failed: {status}");
+        return;
+    }
     for display in [None, Some(":0")] {
         let session = facts(Some("GNOME"), Some("wayland"), display);
         let registry = backend_registry_for(session).expect("GNOME/wayland is served");
@@ -84,18 +95,11 @@ fn a_gnome_wayland_session_selects_the_gnome_adapter_but_never_reports_support()
         match registry.select(None) {
             Err(BackendError::UnavailableBackend { id, reason }) => {
                 assert_eq!(id, GNOME_WAYLAND);
-                // No extension is connected here: absent, or a drifted install on a dev host.
-                assert!(
-                    matches!(
-                        reason,
-                        UnavailableReason::IntegrationAbsent {
-                            kind: tessera_backend::IntegrationKind::ShellExtension
-                        } | UnavailableReason::PeerUnverified {
-                            kind: tessera_backend::IntegrationKind::ShellExtension,
-                            ..
-                        }
-                    ),
-                    "{reason:?}"
+                assert_eq!(
+                    reason,
+                    UnavailableReason::IntegrationAbsent {
+                        kind: tessera_backend::IntegrationKind::ShellExtension
+                    }
                 );
             }
             Err(other) => panic!("expected UnavailableBackend, got {other:?}"),
