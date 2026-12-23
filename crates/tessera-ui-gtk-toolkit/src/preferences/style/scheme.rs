@@ -105,10 +105,12 @@ pub fn scheme_from_gtk_value(value: i32) -> Option<EffectiveScheme> {
 /// the settings carry, as it does for GTK itself, whose `gtk-theme-name` property keeps the
 /// desktop's value while the environment overrides the theme.
 pub fn theme_scheme(environment: Option<&str>, property: Option<&str>) -> ColorScheme {
-    classify_color_scheme(
-        environment.filter(|name| !name.is_empty()).or(property),
-        None,
-    )
+    let name = environment.filter(|name| !name.is_empty()).or(property);
+    // GTK draws its dark high-contrast variant for this name, which does not say "dark".
+    if name == Some("HighContrastInverse") {
+        return ColorScheme::Dark;
+    }
+    classify_color_scheme(name, None)
 }
 
 pub fn settings_theme_scheme(settings: &gtk4::Settings) -> ColorScheme {
