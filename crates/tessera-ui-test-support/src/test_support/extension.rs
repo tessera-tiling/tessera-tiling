@@ -171,11 +171,13 @@ pub fn fake_page(
     let id = fake_page_id(content);
     let panel = TreeNode::new(fake_panel_id(&id), NodeKind::Group)
         .with_child(
-            TreeNode::new(id.child("levels"), NodeKind::Group)
+            TreeNode::new(fake_panel_id(&id).child("levels"), NodeKind::Group)
                 .with_look(tessera_ui::toolkit::component::Look::Levels)
                 .with_child(
                     TreeNode::new(
-                        id.child("levels").keyed("level", "selected"),
+                        fake_panel_id(&id)
+                            .child("levels")
+                            .keyed("level", "selected"),
                         NodeKind::Chip,
                     )
                     .with_text(TextRef::verbatim("See"))
@@ -183,9 +185,12 @@ pub fn fake_page(
                     .with_prominent(),
                 )
                 .with_child(
-                    TreeNode::new(id.child("levels").keyed("level", "other"), NodeKind::Chip)
-                        .with_text(TextRef::verbatim("Change"))
-                        .with_state(NodeState::Checked(false)),
+                    TreeNode::new(
+                        fake_panel_id(&id).child("levels").keyed("level", "other"),
+                        NodeKind::Chip,
+                    )
+                    .with_text(TextRef::verbatim("Change"))
+                    .with_state(NodeState::Checked(false)),
                 ),
         )
         .with_child(
@@ -222,8 +227,11 @@ pub fn fake_page(
         );
     let panel = if model.general.agent_revision > 0 {
         panel.with_children((0..60).map(|i| {
-            TreeNode::new(id.keyed("event", i.to_string()), NodeKind::Note)
-                .with_text(TextRef::verbatim(format!("Event {i}")))
+            TreeNode::new(
+                fake_panel_id(&id).keyed("event", i.to_string()),
+                NodeKind::Note,
+            )
+            .with_text(TextRef::verbatim(format!("Event {i}")))
         }))
     } else {
         panel

@@ -451,7 +451,6 @@ QQC2.ScrollView {
                 roleValue: "note"
 
                 QQC2.Label {
-                    textFormat: Text.PlainText
                     readonly property string nodeId: spec.node?.id ?? ""
                     required property string key
                     readonly property var spec: root.specs[key] ?? ({ name: "", node: null })
