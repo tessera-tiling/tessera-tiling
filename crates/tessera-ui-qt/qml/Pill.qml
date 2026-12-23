@@ -23,6 +23,7 @@ Rectangle {
     Accessible.ignored: true
 
     QQC2.Label {
+        textFormat: Text.PlainText
         id: label
 
         anchors.centerIn: parent

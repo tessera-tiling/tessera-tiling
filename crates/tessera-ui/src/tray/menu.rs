@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The protocol-neutral status menu: actions, entries and their labels.
 
-use crate::extension::FeatureGate;
 use tessera_core::layout::LayoutId;
 
 use super::TrayShortcut;
@@ -17,6 +16,7 @@ pub const TRAY_ACTIONS_MIN_COUNT: usize = 9;
 /// User actions that can be triggered from the system tray menu.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum TrayAction {
+    OpenConfigFile,
     /// Toggle global tiling on or off.
     ToggleTiling,
     /// Switch active layout on the focused output.
@@ -25,17 +25,21 @@ pub enum TrayAction {
     SelectCustomLayout(String),
     /// Open the Preferences window where the reader left off.
     OpenPreferences,
+    OpenWelcome,
     /// Open the Preferences window on this page; one already open comes
     /// forward on it.
     OpenPage(SectionId),
     /// Open the Preferences window on the permissions page (the tray's route
     /// when the OS withholds a grant tiling needs).
     OpenPermissions,
+    /// Open the release advertised by a notification, even after another check.
+    NewVersionNotes(String),
     /// Reevaluate the open windows against the current rules and layout,
     /// keeping manual adjustments.
     Reevaluate,
     RestoreWindowPositions,
     ArrangeAgain,
+    ShowShortcuts,
     /// Copy the diagnostic report to the clipboard.
     CopyReport,
     /// Ask to reset the runtime layout assignments to the configuration; the
@@ -240,6 +244,8 @@ impl TrayMenuItem {
 /// Model encapsulating the runtime state necessary to generate the tray menu.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrayMenuModel {
+    pub waiting_for_answer: bool,
+    pub integration: Option<crate::IntegrationStatus>,
     /// Whether global tiling is currently enabled.
     pub tiling_enabled: bool,
     /// The currently active layout on the focused output.
@@ -251,6 +257,7 @@ pub struct TrayMenuModel {
     pub toggle_shortcut: Option<TrayShortcut>,
     /// The configured key combination of "Reorganize windows now"; `None`
     /// when that command is unbound. A disabled entry keeps the hint.
+    pub panel_shortcut: Option<TrayShortcut>,
     pub reevaluate_shortcut: Option<TrayShortcut>,
     /// The optional shortcut for returning windows to their original positions.
     pub restore_shortcut: Option<TrayShortcut>,
@@ -262,6 +269,8 @@ pub struct TrayMenuModel {
     /// windows" is marked for attention, unchecked, and opens the permissions
     /// page, and "Layout" and "Reorganize windows now" are unavailable.
     pub permission_missing: bool,
+    pub configuration_broken: Option<String>,
+    pub stopped: bool,
     /// Keys of the discovered custom (JS) layouts, offered after the native
     /// ones in the layout submenu.
     pub custom_layouts: Vec<String>,
@@ -271,17 +280,11 @@ pub struct TrayMenuModel {
     /// The place the active layout applies to; the layout submenu then reads
     /// `"Layout in <place>"`. `None` keeps `"Layout: <name>"`.
     pub layout_place: Option<TrayLayoutPlace>,
-    /// Whether the session may use custom layouts: `Locked` lists them inert beside one entry
-    /// that opens the Pro page, `Unsupported` lists none.
-    pub custom_layout_access: FeatureGate,
     /// The context profiles the Profile submenu offers; `None` where profiles
     /// are not offered, which leaves the submenu out.
     pub profiles: Option<TrayProfiles>,
-    /// Whether window sessions are offered here and licensed: `Unsupported` shows no
-    /// "Restore session" submenu, `Locked` lists the sessions inert.
-    pub window_sessions_access: FeatureGate,
-    /// The names of the saved window sessions, in the order the submenu lists them.
-    pub window_sessions: Vec<String>,
+    /// Ready-to-render entries from extensions.
+    pub entries: Vec<crate::toolkit::component::TreeNode>,
 }
 
 /// The context profiles as the tray offers them.
@@ -291,9 +294,6 @@ pub struct TrayProfiles {
     pub names: Vec<String>,
     /// The profile chosen by hand; `None` is Automatic.
     pub manual: Option<String>,
-    /// Whether choosing needs Pro: the entries show but nobody can choose
-    /// them, and the submenu leads to the Pro page.
-    pub locked: bool,
 }
 
 /// The place a layout applies to: a workspace or a monitor.
@@ -307,6 +307,12 @@ pub enum TrayLayoutPlace {
 }
 
 impl TrayMenuModel {
+    pub fn with_configuration(mut self, fault: Option<String>, stopped: bool) -> Self {
+        self.configuration_broken = fault;
+        self.stopped = stopped;
+        self
+    }
+
     /// Creates a new model.
     pub fn new(
         tiling_enabled: bool,
@@ -319,21 +325,25 @@ impl TrayMenuModel {
             layout_cycle.push(active_layout);
         }
         Self {
+            integration: None,
+            waiting_for_answer: false,
             tiling_enabled,
             active_layout,
             layout_cycle,
             toggle_shortcut: None,
             restore_shortcut: None,
+            panel_shortcut: None,
             reevaluate_shortcut: None,
             layout_shortcuts: Vec::new(),
             permission_missing: false,
+            configuration_broken: None,
+            stopped: false,
             custom_layouts: Vec::new(),
             active_custom_layout: None,
             layout_place: None,
-            custom_layout_access: FeatureGate::Unsupported,
+
             profiles: None,
-            window_sessions_access: FeatureGate::Unsupported,
-            window_sessions: Vec::new(),
+            entries: Vec::new(),
         }
     }
 
@@ -346,6 +356,10 @@ impl TrayMenuModel {
 
     /// The same model with the shortcut hint of "Reorganize windows now" set.
     #[must_use]
+    pub fn with_panel_shortcut(mut self, shortcut: Option<TrayShortcut>) -> Self {
+        self.panel_shortcut = shortcut;
+        self
+    }
     pub fn with_reevaluate_shortcut(mut self, shortcut: Option<TrayShortcut>) -> Self {
         self.reevaluate_shortcut = shortcut;
         self
@@ -378,18 +392,12 @@ impl TrayMenuModel {
         self
     }
 
-    /// The same model with the discovered custom layouts, the active one, and whether the
-    /// session may use them.
+    /// The same model with the discovered custom layouts, the active one last in the arguments.
     #[must_use]
-    pub fn with_custom_layouts(
-        mut self,
-        keys: Vec<String>,
-        active: Option<String>,
-        access: FeatureGate,
-    ) -> Self {
+    pub fn with_custom_layouts(mut self, keys: Vec<String>, active: Option<String>) -> Self {
         self.custom_layouts = keys;
         self.active_custom_layout = active;
-        self.custom_layout_access = access;
+
         self
     }
 
@@ -397,14 +405,6 @@ impl TrayMenuModel {
     #[must_use]
     pub fn with_layout_place(mut self, place: Option<TrayLayoutPlace>) -> Self {
         self.layout_place = place;
-        self
-    }
-
-    /// The same model with the saved window sessions and the access to them.
-    #[must_use]
-    pub fn with_window_sessions(mut self, access: FeatureGate, names: Vec<String>) -> Self {
-        self.window_sessions_access = access;
-        self.window_sessions = names;
         self
     }
 
@@ -419,7 +419,10 @@ impl TrayMenuModel {
     /// system withholds stops it. The icon shows this, never `tiling_enabled`
     /// alone.
     pub fn organizing(&self) -> bool {
-        self.tiling_enabled && !self.permission_missing
+        self.tiling_enabled
+            && !self.permission_missing
+            && self.configuration_broken.is_none()
+            && !self.stopped
     }
 
     /// The icon the tray shows: [`Self::organizing`] decides.

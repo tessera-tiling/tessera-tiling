@@ -9,7 +9,8 @@ use tessera_backend::facets::{OutputEnumeration, WorkAreaSource};
 use tessera_backend::registry::{BackendError, BackendEvent, BackendFactory};
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendSlug, CapabilityReport, OutputId, SessionDriver, SupportProfile, WindowId,
+    BackendSlug, CapabilityReport, OutputHandle, OutputId, OutputInfo, SessionDriver,
+    SupportProfile, WindowId,
 };
 use tessera_backend_macos::client::{
     AxAttribute, AxClient, AxDisplaySnapshot, AxWindowSnapshot, AxWindowState, output_id_of,
@@ -23,6 +24,7 @@ use tessera_backend_test_support::contract::conformance::{
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
 };
+use tessera_backend_test_support::contract::monitors::{NativeMonitor, listed_monitors};
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
@@ -169,6 +171,7 @@ fn display(uuid: &str, x: i32, rotation: Rotation) -> AxDisplaySnapshot {
         scale: Ok(RationalScale::ONE),
         builtin: false,
         rotation: Ok(rotation),
+        edid_numbers: tessera_backend::Redacted::default(),
         uuid: Some(uuid.to_owned()),
     }
 }
@@ -264,6 +267,19 @@ impl ConformanceHarness for MacOsHarness {
             geometry: before,
             native_rotation: Some(Rotation::Rotate90),
         }
+    }
+
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let displays = (0..)
+            .step_by(1920)
+            .zip(DISPLAYS)
+            .zip(connected)
+            .map(|((x, uuid), monitor)| AxDisplaySnapshot {
+                edid_numbers: tessera_backend::Redacted(monitor.numbers),
+                ..display(uuid, x, Rotation::Normal)
+            })
+            .collect();
+        listed_monitors(session_over(displays))
     }
 
     /// A display under the 25-point menu bar; macOS keeps windows out of it.

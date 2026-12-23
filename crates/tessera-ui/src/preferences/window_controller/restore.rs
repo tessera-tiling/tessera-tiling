@@ -189,6 +189,8 @@ impl WindowController {
                 .say(Level::Info, TextRef::new(UI_SETTING_STALE));
             return;
         }
+        self.history.follow(&m);
+        self.history.preview_area = Some(m.active_workspace);
         self.history.preview = changes(self.shown(), &m);
         let mut rows = lines(&self.history.preview, &self.localizer, &m);
         let count = rows.len();
@@ -279,7 +281,7 @@ fn shown(key: &Setting, c: &C, l: &Localizer, m: &Model) -> String {
                 UI_TAB_SHORTCUTS.text(l)
             }
         }
-        C::SetMcpAllowedTools(v) => v.len().to_string(),
+        C::SetMcpPermissions { tools: v, .. } => v.len().to_string(),
         C::SelectScope(s) => s.label(l),
         C::SetArrangement(a) => a.message_id().text(l),
         C::SetWindowSessionsLaunch(v) => on(*v),

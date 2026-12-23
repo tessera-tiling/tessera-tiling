@@ -16,13 +16,17 @@ fn put_windows_back_live() {
     run("put_windows_back_live", "restore");
 }
 
-fn run(test: &'static str, mode: &str) {
+pub(super) fn run(test: &'static str, mode: &str) {
     if !common::test_env::require_profile(test, &["windows"]) {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("drag.ps1");
-    std::fs::write(&script, SCRIPT).unwrap();
+    std::fs::write(
+        &script,
+        SCRIPT.replace("# FIRST_START_SCENARIO", include_str!("first_start.ps1")),
+    )
+    .unwrap();
     let output = Command::new("powershell.exe")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(&script)
@@ -44,7 +48,7 @@ const SCRIPT: &str = r#"
 param($App, $Dir, $Fixture)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
-if ($Fixture -notin @("drag","restore")) {
+if ($Fixture -notin @("drag","restore","welcome")) {
     $form = New-Object System.Windows.Forms.Form
     $form.Text = $Fixture
     $form.Width = 500; $form.Height = 400
@@ -112,6 +116,10 @@ try {
     } while ($true)
     $env:APPDATA = Join-Path $Dir 'config'; $env:LOCALAPPDATA = Join-Path $Dir 'local'
     New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'tessera') | Out-Null
+    if ($Fixture -eq 'welcome') {
+        # FIRST_START_SCENARIO
+        return
+    }
     Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nmouse-swaps-windows: true`nfloat-small-windows: false"
     if ($Fixture -eq 'restore') {
         $env:XDG_CONFIG_HOME = $env:APPDATA

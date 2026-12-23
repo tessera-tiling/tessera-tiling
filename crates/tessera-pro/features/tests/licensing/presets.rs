@@ -57,7 +57,7 @@ fn a_free_session_refuses_saving_and_applying_presets_but_deletes_them() {
 fn an_unknown_platform_refuses_saving_a_preset_as_unavailable() {
     let (_dir, mut app) = session_with_access(
         "",
-        tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Unsupported),
+        tessera_app::uniform_state(tessera_app::FeatureGate::Unsupported),
     );
     assert_eq!(
         act(&mut app, "save-preset-desk"),
@@ -74,6 +74,7 @@ fn ask(app: &mut App, request: Request) -> Option<tessera_control::Response> {
         app,
         &|_| true,
         ControlJob {
+            number: None,
             request,
             deadline: tessera_control::CONFIRM_DEADLINE,
             reply,

@@ -11,6 +11,7 @@ publish = false
 workspace = true
 
 [dependencies]
+getrandom = "0.3"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 tessera-backend = { workspace = true }
@@ -21,3 +22,4 @@ thiserror.workspace = true
 [dev-dependencies]
 # The backend conformance kit the `contract` target runs over the shared driver.
 tessera-backend-test-support.workspace = true
+tempfile.workspace = true

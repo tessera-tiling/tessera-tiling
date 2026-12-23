@@ -92,6 +92,22 @@ fn the_fake_reads_what_another_machine_published() {
     );
 }
 
+/// Linux keeps two names that differ only in upper and lower case; macOS and Windows keep one.
+#[test]
+fn the_folder_tells_whether_two_names_have_one_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = FolderSync::new(dir.path(), OWN);
+    let [upper, lower] = ["layouts/Grid.js", "layouts/grid.js"];
+    let files = [upper, lower].map(|name| (name.to_owned(), name.into()));
+    folder.publish(&files.into(), b"{}").unwrap();
+
+    let one_place = folder.is_one_place(OWN, upper, lower).unwrap();
+
+    assert_eq!(one_place, cfg!(any(target_os = "macos", windows)));
+    let read = folder.read(OWN, upper).unwrap().unwrap();
+    assert_eq!(read, if one_place { lower } else { upper }.as_bytes());
+}
+
 fn machine_dir(root: &Path, machine: &str) -> std::path::PathBuf {
     root.join("Tessera").join("machines").join(machine)
 }
@@ -208,6 +224,9 @@ fn a_manifest_with_the_largest_number_of_files_is_read() {
         system: None,
         before_update: BTreeMap::new(),
         open: Vec::new(),
+        unsure: Vec::new(),
+        history: std::collections::BTreeMap::new(),
+        included: std::collections::BTreeMap::new(),
         machine: OWN.to_owned(),
         label: "desk".to_owned(),
         generation: 1,
@@ -237,5 +256,8 @@ fn a_manifest_with_the_largest_number_of_files_is_read() {
 
     let read: Manifest = serde_json::from_slice(&read).unwrap();
     assert!(read == manifest);
-    assert_eq!(read.verify(|_| Some(Vec::new())), Ok(()));
+    assert_eq!(
+        read.verify(|_| Some(Vec::new()), |_, _| false),
+        Ok(Vec::new())
+    );
 }

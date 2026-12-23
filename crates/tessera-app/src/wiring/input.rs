@@ -18,7 +18,7 @@ type TickStep = fn(&mut App) -> Result<(), AppError>;
 
 /// The tick's steps in order. Every step runs even when an earlier one
 /// failed; the tick returns the first failure.
-const TICK: [TickStep; 7] = [
+const TICK: [TickStep; 8] = [
     |app| app.reconcile_backend_events().map(drop),
     |app| {
         app.diagnostics.expire_geometry_pending();
@@ -29,6 +29,10 @@ const TICK: [TickStep; 7] = [
         Ok(())
     },
     App::follow_sync,
+    |app| {
+        app.check_versions(false);
+        Ok(())
+    },
     App::follow_profiles,
     |app| {
         app.advance_restore();
@@ -184,7 +188,9 @@ impl App {
         };
         let result = before.and_then(|()| match input {
             Input::Tick => self.tick(),
-            Input::Start => self.start(),
+            Input::Start => self
+                .start()
+                .inspect_err(|error| self.record_first_failure(error)),
             Input::Action(id) => self.action(&id),
             Input::Command(command) => self.execute(command).map(|()| Reply::Applied),
             Input::Preferences(change) => self.preferences(change),
@@ -201,6 +207,15 @@ impl App {
         });
         if tells_permission
             && let Err(error) = &result
+            && matches!(
+                error.message_id().as_str(),
+                "error-config-paused" | "error-window-stopped"
+            )
+        {
+            self.push_feedback(error.render(&self.localizer));
+        }
+        if tells_permission
+            && let Err(error) = &result
             && let Some(notice) = error.permission_notice(&self.localizer)
         {
             self.push_feedback(notice);
@@ -211,6 +226,7 @@ impl App {
         if let Some(warning) = self.store.take_unsynced() {
             self.push_feedback(warning.render(&self.localizer));
         }
+        self.tell_problems();
         Handled {
             result,
             feedback: self.drain_feedback(),
@@ -219,6 +235,9 @@ impl App {
 
     /// One poll: runs [`TICK`], then re-reads the built-in display.
     fn tick(&mut self) -> Result<Reply, AppError> {
+        if self.stopped() {
+            return Ok(Reply::Applied);
+        }
         if self.state.policy.focus_follows_mouse {
             self.observe_pointer_output();
         }
@@ -229,6 +248,12 @@ impl App {
         }
         self.monitors.tick = None;
         let inventory_failure = self.inventory_failure();
+        if result.is_ok()
+            && inventory_failure.is_none()
+            && let Some(notice) = self.first_arrangement()
+        {
+            self.push_feedback(notice);
+        }
         result.map(|()| Reply::Ticked { inventory_failure })
     }
 
@@ -252,6 +277,7 @@ impl App {
     /// layout pass tiles every output. A failed pass is the answer; a
     /// registration failure that comes with it is reported here, so it is not lost.
     fn start(&mut self) -> Result<Reply, AppError> {
+        self.problems.start(self.clock.now());
         self.shortcuts.wanted = true;
         let shortcuts = self.register_shortcuts();
         match self.backend.snapshot() {
@@ -277,6 +303,9 @@ impl App {
 
     /// A preferences change, from the preferences window or the tray.
     fn preferences(&mut self, change: PreferencesChange) -> Result<Reply, AppError> {
+        if change.writes_preference() || matches!(change, PreferencesChange::ResetLayouts) {
+            self.store.refuse_while_broken()?;
+        }
         apply_change(self, change)
             .map(|announcement| announcement.map_or(Reply::Applied, Reply::Announce))
     }
@@ -297,6 +326,7 @@ impl App {
             }
             // "Preferences…" opens on the page the model names, resolved here, when the
             // item is used, not when the menu was built.
+            TrayAction::OpenConfigFile => self.preferences(PreferencesChange::OpenConfigFile),
             TrayAction::OpenPreferences => Ok(Reply::OpenPage(preferences_model(self).active_tab)),
             TrayAction::OpenPage(section) => Ok(Reply::OpenPage(section)),
             TrayAction::OpenPermissions => Ok(Reply::OpenPermissions),
@@ -304,6 +334,10 @@ impl App {
                 self.action(tessera_core::actions::ids::RESTORE_WINDOW_POSITIONS)
             }
             TrayAction::ArrangeAgain => self.action(tessera_core::actions::ids::ENABLE_TILING),
+            TrayAction::NewVersionNotes(version) => {
+                super::new_version::open_notes(&version, crate::platform::opener().as_ref())?;
+                Ok(Reply::Applied)
+            }
             TrayAction::Reevaluate => self.action(tessera_core::actions::ids::REEVALUATE_WINDOWS),
             TrayAction::CopyReport => Ok(Reply::CopyReport(self.report_text())),
             // The tray asks first, as the About page does: the prompt's yes sends
@@ -316,7 +350,16 @@ impl App {
             TrayAction::RestoreSession(name) => {
                 self.restore_session_named(&name).map(|()| Reply::Applied)
             }
+            TrayAction::ShowShortcuts => self.action(tessera_core::actions::ids::SHOW_SHORTCUTS),
             TrayAction::Relaunch => self.action(tessera_core::actions::ids::RELAUNCH_CONTROLLER),
+            TrayAction::OpenWelcome => {
+                if !self.first_question && !self.state.policy.tiling_enabled {
+                    self.revisiting = true;
+                    self.welcome_login = self.autostart_enabled();
+                }
+                self.welcome_requested = self.welcome().is_some();
+                Ok(Reply::Applied)
+            }
             TrayAction::Quit => Ok(Reply::Quit),
         }
     }
@@ -346,14 +389,22 @@ impl App {
     /// extents it had when it was first seen.
     fn shut_down(&mut self) -> Result<Reply, AppError> {
         self.flush_scheduled_save(true);
+        if self.stopped() {
+            return Ok(Reply::Applied);
+        }
         self.shortcuts.wanted = false;
         let released = self.unregister_shortcuts();
         self.monitors.cancel_wait();
-        let restored = self.restore_initial_geometry(true).map(drop);
-        self.monitors.finish(
-            self.backend.snapshot().ok().as_ref(),
-            &self.recovery.watches,
-        );
+        let restored = if self.store.fault.is_none() {
+            let restored = self.restore_initial_geometry(true).map(drop);
+            self.monitors.finish(
+                self.backend.snapshot().ok().as_ref(),
+                &self.recovery.watches,
+            );
+            restored
+        } else {
+            Ok(())
+        };
         let mut commands = Vec::new();
         let (mut ctx, mut components) = self.components(&mut commands);
         let stopped = shut_down_reversed(&mut components, &mut ctx);
@@ -409,5 +460,23 @@ impl App {
     /// it, so reading it does not reset it.
     pub fn quit_requested(&self) -> bool {
         self.process_requests.contains(&ProcessRequest::Quit)
+    }
+}
+
+#[cfg(test)]
+mod problem_tests {
+    use super::*;
+    use crate::wiring::session_helpers::session_with_config;
+
+    #[test]
+    fn problem_notice_waits_for_start_and_keeps_file() {
+        let (_home, mut app) = session_with_config("not-a-setting: 1\n");
+        let before = std::fs::read(app.store.path()).unwrap();
+        assert!(app.handle(Input::Language("en".into())).feedback.is_empty());
+        let now = app.clock.now();
+        let answer = app.handle(Input::Start);
+        assert!(answer.feedback.is_empty());
+        assert!(app.next_deadline().is_some_and(|due| due >= now));
+        assert_eq!(before, std::fs::read(app.store.path()).unwrap());
     }
 }

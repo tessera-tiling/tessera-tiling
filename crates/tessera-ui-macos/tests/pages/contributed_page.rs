@@ -52,7 +52,8 @@ mod native {
         let adapter = AppKitRuntimeAdapter::new();
         grant(&adapter);
         adapter.set_sections(vec![Arc::new(FakeSection)]);
-        let model = crate::common::mac_model(&Localizer::with_locale("en"));
+        let mut model = crate::common::mac_model(&Localizer::with_locale("en"));
+        tessera_ui_test_support::test_support::extension::offer_fake_page(&mut model);
         let held = Rc::new(RefCell::new(model.clone()));
         let sent: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
         adapter.configure_preferences(
@@ -186,6 +187,37 @@ mod native {
             "the folder button mounts"
         );
         assert!(label(&content, REFUSED).is_none(), "nothing refused yet");
+        use tessera_ui_test_support::test_support::extension::{CONNECT, check_connection_sheet};
+        check_connection_sheet(
+            |text| {
+                let owner = if text == CONNECT {
+                    window.clone()
+                } else {
+                    window.attachedSheet().unwrap()
+                };
+                click(&button(&self::content(&owner), text).unwrap());
+                assert!(until(
+                    || window.attachedSheet().is_some() == (text == CONNECT)
+                ));
+            },
+            |text| {
+                window.attachedSheet().is_some_and(|sheet| {
+                    let body = self::content(&sheet);
+                    button(&body, text).is_some() || label(&body, text).is_some()
+                })
+            },
+        );
+        assert!(until(|| {
+            let opener = button(&self::content(&window), CONNECT).unwrap();
+            window
+                .firstResponder()
+                .and_then(|v| v.downcast::<NSView>().ok())
+                .is_some_and(|v| v.isDescendantOf(&opener))
+        }));
+        assert_eq!(
+            entry(&self::content(&window)).stringValue().to_string(),
+            tessera_ui_test_support::test_support::extension::CARDS[0]
+        );
         window.close();
     }
 
@@ -310,6 +342,84 @@ mod native {
         window.close();
     }
 
+    pub fn tab_walk() {
+        use tessera_backend_test_support::live_session::unrun;
+        let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main thread"));
+        if std::env::var("TESSERA_ISOLATED_APPKIT").as_deref() != Ok("1")
+            || !app.isFullKeyboardAccessEnabled()
+        {
+            unrun(
+                "tab_walk",
+                "AppKit",
+                "requires a dedicated session with keyboard navigation",
+            );
+        }
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        let _ = tessera_ui::register_sections(&FAKE_SECTIONS);
+        let session = session();
+        let model = session.held.borrow().clone();
+        let window = present(&session);
+        window.setContentSize(NSSize::new(1120.0, 780.0));
+        for &section in tessera_ui::SectionId::all() {
+            if !section.offered(&model) {
+                continue;
+            }
+            session
+                .adapter
+                .activate_action(&preferences_page_action(section));
+            assert!(session.adapter.take_failures().is_empty(), "{section:?}");
+            settle(&window);
+            let root = content(&window);
+            let nav = find(&root, &|v| {
+                v.downcast_ref::<objc2_app_kit::NSTableView>().is_some()
+            })
+            .expect("sidebar");
+            let page = find(&root, &|v| {
+                v.class().name().to_str() == Ok("TesseraPrefsPageView")
+            })
+            .expect("page");
+            assert!(window.makeFirstResponder(Some(&nav)));
+            for reverse in [false, true] {
+                let mut seen = Vec::new();
+                let mut entered = false;
+                loop {
+                    use objc2_app_kit::{NSControl, NSEvent, NSEventModifierFlags, NSEventType};
+                    let flags = if reverse {
+                        NSEventModifierFlags::Shift
+                    } else {
+                        NSEventModifierFlags::empty()
+                    };
+                    let event=NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+                        NSEventType::KeyDown,objc2_foundation::NSPoint::ZERO,flags,0.0,window.windowNumber(),None,
+                        &NSString::from_str(if reverse {"\u{19}"} else {"\t"}), &NSString::from_str("\t"),false,48
+                    ).expect("Tab event");
+                    window.sendEvent(&event);
+                    let responder = window.firstResponder().expect("lost focus");
+                    let focused = responder.downcast::<NSView>().expect("focus left controls");
+                    // Text controls share a field editor. Count its current owner.
+                    let view = find(&root, &|v| {
+                        v.downcast_ref::<NSControl>()
+                            .and_then(NSControl::currentEditor)
+                            .is_some_and(|editor| std::ptr::eq::<NSView>(&**editor, &*focused))
+                    })
+                    .unwrap_or(focused);
+                    if *view == *nav {
+                        assert!(entered, "{section:?} skipped page");
+                        println!("{section:?} reverse={reverse} presses={}", seen.len() + 1);
+                        break;
+                    }
+                    assert!(view.isDescendantOf(&root), "{section:?} left window");
+                    entered |= *view != *page && view.isDescendantOf(&page);
+                    assert!(
+                        !seen.contains(&view),
+                        "{section:?} reverse={reverse} repeated {view:?}"
+                    );
+                    seen.push(view);
+                }
+            }
+        }
+        window.close();
+    }
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
@@ -345,3 +455,6 @@ mod native {
 pub fn run() {
     native::main();
 }
+
+#[cfg(target_os = "macos")]
+pub use native::tab_walk;

@@ -555,8 +555,26 @@ pub fn set_about_handler(handler: std::rc::Rc<dyn Fn()>) {
     imp::set_about_handler(handler);
 }
 
+/// What takes the requests of a test program for the activation.
+pub type ActivationTap = std::rc::Rc<dyn Fn()>;
+
+thread_local! {
+    static ACTIVATION_TAP: std::cell::RefCell<Option<ActivationTap>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Gives each request of this thread to come forward to `tap`, and the system gets none: the port
+/// of a test program, which must not take the keyboard from the person at the Mac. With `None`,
+/// as in the product, the requests go to the system.
+pub fn set_activation_tap(tap: Option<ActivationTap>) {
+    ACTIVATION_TAP.set(tap);
+}
+
 pub fn activate() {
-    imp::activate();
+    match ACTIVATION_TAP.with_borrow(Clone::clone) {
+        Some(tap) => tap(),
+        None => imp::activate(),
+    }
 }
 
 pub fn every(interval: Duration, callback: Box<dyn FnMut() -> bool>) {
@@ -577,10 +595,22 @@ pub fn register_wake(
 
 #[cfg(test)]
 mod tests {
-    use super::is_login_item_launch;
+    use super::{activate, is_login_item_launch, set_activation_tap};
 
     fn code(four: &[u8; 4]) -> u32 {
         u32::from_be_bytes(*four)
+    }
+
+    /// A test thread is not the main thread, so a request that reached AppKit would panic.
+    #[test]
+    fn a_tapped_request_to_come_forward_does_not_reach_the_system() {
+        let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+        let count = std::rc::Rc::clone(&asked);
+        set_activation_tap(Some(std::rc::Rc::new(move || count.set(count.get() + 1))));
+        activate();
+        activate();
+        set_activation_tap(None);
+        assert_eq!(asked.get(), 2);
     }
 
     #[test]

@@ -103,13 +103,11 @@ pub(super) struct Prefs {
     pub heads: RefCell<Vec<String>>,
     /// Window title of each page: the localized section title.
     pub titles: RefCell<Vec<String>>,
-    /// Compact selector names: the locked label while access is locked, else the title.
+    /// Names of the offered pages in the compact selector.
     pub picker_titles: RefCell<Vec<String>>,
     pub head_title: Retained<NSTextField>,
-    /// Index of the permissions page among the pages.
-    pub permission_index: usize,
     /// Index of each section's page.
-    pub sections: Vec<(SectionId, usize)>,
+    pub sections: RefCell<Vec<(SectionId, usize)>>,
     pub permission_page: PermissionPanel,
     pub permission_scroller: Retained<NSView>,
     pub parts: Parts,
@@ -133,17 +131,7 @@ pub(super) struct Prefs {
 impl Prefs {
     /// The index of the page the window shows.
     pub(super) fn shown_index(&self) -> usize {
-        self.shown
-            .get()
-            .and_then(|section| self.page_index(section))
-            .unwrap_or(self.permission_index)
-    }
-
-    pub(super) fn page_index(&self, section: SectionId) -> Option<usize> {
-        self.sections
-            .iter()
-            .find(|(listed, _)| *listed == section)
-            .map(|&(_, index)| index)
+        super::plan::shown_index(self.shown.get(), &self.sections.borrow())
     }
 
     /// The organization switch, its line and the line of the granted permissions page follow the
@@ -161,12 +149,18 @@ impl Prefs {
             && let Some(header) = header_switch(words, model.tiling_enabled, missing)
         {
             organization_switch(switch.view(), &header);
+            if !missing && let Some(message) = model.organization_warning() {
+                switch.view().setEnabled(false);
+                set_text(state, &words.text(message));
+                return;
+            }
             organization_state(
                 state,
                 words,
                 model.tiling_enabled,
                 missing,
                 model.window_lists_unreadable,
+                model.welcome.is_some(),
                 model.permission_pane,
             );
         }
@@ -339,6 +333,8 @@ impl App {
         // Outside any borrow of `PREFS`: closing ends the editing of a text box.
         let old = PREFS.take();
         if let Some(old) = &old {
+            // The controller stays open across the rebuild: a close reported here would end its page.
+            old.window.native().setDelegate(None);
             old.window.close();
         }
         drop(old);
@@ -403,6 +399,7 @@ impl App {
         PREFS.with_borrow(|prefs| {
             let Some(prefs) = prefs else { return };
             prefs.shown.set(section);
+            self.refresh_navigation(prefs);
             // Outside the borrow of the old page: dropping its sheets reports back.
             let old = prefs.mounted.borrow_mut().take();
             if let Some(mut old) = old {
@@ -465,8 +462,7 @@ impl App {
         });
     }
 
-    /// The sidebar and the compact selector follow access: a lock or unlock rewords the
-    /// rows without rebuilding the window, and nothing reloads when they are unchanged.
+    /// Keep the picker, search hits and sidebar on the same snapshot.
     fn refresh_navigation(&self, prefs: &Prefs) {
         let words = self.ctx.spoken();
         let model = (self.host.snapshot)();
@@ -474,28 +470,27 @@ impl App {
             let controller = self.controller.borrow();
             listing_of_model(controller.shell(), &model, &words)
         };
-        // The accent in force may have changed under the selected row.
+        let index = crate::preferences::pages::search_index(&words, &model);
+        if *prefs.search_index.borrow() != index {
+            prefs.search_index.replace(index);
+            if prefs.results.visible() {
+                if !prefs.results.has_keys() && !prefs.compact {
+                    search::refresh_results(prefs, self.mtm(), &self.ctx);
+                } else {
+                    prefs.results.hide();
+                }
+            }
+        }
         prefs.sidebar.repaint_selection();
-        if prefs.sidebar.shows_rows(&listing.rows) {
-            return;
+        if !prefs.sidebar.shows_rows(&listing.rows) {
+            Self::update_listing(prefs, &words, listing);
         }
-        size_sidebar_column(&prefs.window, &prefs.sidebar, &listing.rows);
-        prefs
-            .sidebar
-            .speak(&words.text("ui-preferences-title"), listing.rows);
-        *prefs.picker_titles.borrow_mut() = listing
-            .sections
-            .iter()
-            .map(|section| section.picker.clone())
-            .chain([words.text("ui-permissions-title")])
-            .collect();
-        if let Some(picker) = &prefs.section_picker {
-            crate::preferences::widgets::fill_popup(
-                picker.view(),
-                &prefs.picker_titles.borrow(),
-                prefs.shown_index(),
-            );
-        }
-        prefs.sidebar.select_page(prefs.shown_index());
+    }
+}
+
+pub(crate) fn arrange_first() {
+    use tessera_ui::preferences::{PreferencesChange, WelcomePress};
+    if let Some(app) = APP.with_borrow(Clone::clone) {
+        let _ = (app.host.on_change)(PreferencesChange::PressWelcome(WelcomePress::Arrange));
     }
 }

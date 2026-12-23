@@ -34,6 +34,7 @@ FieldRow {
         spacing: Translation.values.spacingRelated
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: root.objectName + "-text"
             visible: root.tagPill === null || root.tagText !== root.body
             Layout.fillWidth: true
@@ -61,6 +62,7 @@ FieldRow {
             Accessible.ignored: true
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 id: pillLabel
                 anchors.centerIn: parent
                 text: root.tagText

@@ -8,21 +8,30 @@ impl PreferencesWindow {
     pub(crate) fn shell(&self, context: &mut ViewContext<Self>) -> View {
         let localizer = self.app.localizer();
         let compact = self.app.host().narrow();
-        let title = self.app.window_title();
-        context.window_title(title);
+        let secondary = self.secondary;
+        context.window_title(if secondary {
+            localizer.text(tessera_i18n::ids::UI_WELCOME_TITLE)
+        } else {
+            self.app.window_title()
+        });
+        let (width, height) = if secondary {
+            (640., 540.)
+        } else {
+            (
+                f64::from(WindowSpec::PREFERENCES.width()),
+                f64::from(WindowSpec::PREFERENCES.height()),
+            )
+        };
         context.window_visuals(
             WindowVisuals::new()
                 .backdrop(WindowBackdrop::Mica)
                 .theme(theme::window_theme(self.scheme))
-                .client_size(
-                    f64::from(WindowSpec::PREFERENCES.width()),
-                    f64::from(WindowSpec::PREFERENCES.height()),
-                ),
+                .client_size(width, height),
         );
         // The native window exists only after the first layout: fix its frame when its size is
         // first reported.
-        context.on_window_size(context.callback(|size: windows_reactor::WindowSize| {
-            prepare_preferences_window();
+        context.on_window_size(context.callback(move |size: windows_reactor::WindowSize| {
+            prepare_preferences_window(secondary);
             Message::WindowWidth(size.width as u32)
         }));
         if let Some(trees) = &self.custom_trees {
@@ -44,6 +53,9 @@ impl PreferencesWindow {
             return StackPanel::new().keyed_children(views).into();
         }
         let model = self.app.model();
+        if secondary {
+            return self.welcome_view(&model, context);
+        }
         let tree = self.app.shell_tree();
         let shown = self.app.shown();
         let mut page = self.app.page_tree();
@@ -156,7 +168,7 @@ impl PreferencesWindow {
         };
         let dark = WindowsEnvironmentAppearance::default().color_scheme() == ColorScheme::Dark;
         let caption = |group: NavGroup| {
-            let bgr = Win32Translation::color(
+            let ink = crate::peers::tree::ink(
                 ColorSpec::role(tessera_ui::toolkit::names::Color::SecondaryText),
                 dark,
             );
@@ -171,11 +183,7 @@ impl PreferencesWindow {
                 .font_size(11.0)
                 .font_weight(FontWeight::SEMI_BOLD)
                 .padding(Thickness::new(10.0, 12.0, 10.0, 4.0))
-                .foreground(Color::rgb(
-                    bgr as u8,
-                    (bgr >> 8) as u8,
-                    (bgr >> 16) as u8,
-                )),
+                .foreground(ink),
             )
         };
         let (menu_slots, footer_entries) = pages::navigation_panes(&sections);
@@ -190,7 +198,8 @@ impl PreferencesWindow {
         let rule = (!footer_entries.is_empty()).then(|| {
             let rule = pages::pane_rule(&DrawnValues::for_design(Design::Windows), dark);
             let [left, top, right, bottom] = rule.margin;
-            let (alpha, ink) = rule.fill;
+            let (alpha, ink) =
+                theme::contrast().map_or(rule.fill, |contrast| (u8::MAX, contrast.window_text));
             Border::new()
                 .height(rule.height)
                 .margin(Thickness::new(left, top, right, bottom))
@@ -368,6 +377,7 @@ impl PreferencesWindow {
                         context,
                         compact,
                         target.map(|target| (target, &focus)),
+                        None,
                     ))
                     .is_open(true)
                     .on_closed(
@@ -393,6 +403,17 @@ impl PreferencesWindow {
                 );
             }
             let generation = self.page_dialog_gen;
+            let item = ElementRef::new();
+            let host = self.app.host();
+            let requested = crate::peers::tree::focus_in_tree(dialog.root(), host.focused());
+            if requested.is_some() {
+                let reference = item.clone();
+                context.use_effect("sheet-focus", (generation, host.focus_seq()), move || {
+                    let _ = reference.request_focus();
+                    None
+                });
+            }
+            drop(host);
             children.push(KeyedView::new(
                 format!("page-dialog-{generation}"),
                 Border::new().grid_row(3).content_dialog(
@@ -404,6 +425,7 @@ impl PreferencesWindow {
                             context,
                             compact,
                             target.map(|target| (target, &focus)),
+                            requested.map(|id| (id, &item)),
                         ))
                         .is_open(true)
                         .on_closed(

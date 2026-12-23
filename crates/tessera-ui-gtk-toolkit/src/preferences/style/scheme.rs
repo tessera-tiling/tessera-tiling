@@ -172,6 +172,9 @@ impl EnvironmentAppearance for GtkEnvironmentAppearance {
     }
 
     fn prefers_high_contrast(&self) -> bool {
+        if super::contrast::PROVIDER.get() {
+            return true;
+        }
         if !gtk4::is_initialized_main_thread() {
             return false;
         }
@@ -302,7 +305,6 @@ pub fn install(window: &impl IsA<gtk4::Widget>, drawn: &DrawnValues, choice: Sch
     window.add_css_class(WINDOW_CLASS);
     super::install_user_accent();
     super::contrast::install(&settings);
-    let sync_badge = super::badge_ink::install(window.upcast_ref(), drawn);
     let sync = {
         let weak = window.upcast_ref::<gtk4::Widget>().downgrade();
         move |settings: &gtk4::Settings| {
@@ -310,7 +312,6 @@ pub fn install(window: &impl IsA<gtk4::Widget>, drawn: &DrawnValues, choice: Sch
                 return;
             };
             sync_dark(&window, settings, false);
-            sync_badge();
         }
     };
     // The probe runs once, for a theme that is dark without saying so; a later notify cannot

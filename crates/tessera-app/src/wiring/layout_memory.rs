@@ -25,6 +25,8 @@ impl App {
     /// not run and the outputs keep the layout the configuration selects, the
     /// same one a first execution gets.
     pub(super) fn restore_output_layouts(&mut self) {
+        self.output_layouts_unseeded =
+            self.restore_layouts_on_launch() && self.translator.output_keys().is_empty();
         if !self.restore_layouts_on_launch() {
             return;
         }
@@ -36,18 +38,13 @@ impl App {
 
     /// Restores the entry the file holds for each connected monitor `include` names.
     fn restore_monitor_entries(&mut self, include: impl Fn(OutputId) -> bool) {
-        let stored = self.store.config.output_layout_entries();
+        let stored = self.store.profile_base().output_layout_entries();
         let found: Vec<_> = self
             .translator
             .output_keys()
             .iter()
             .filter(|(output, _)| include(**output))
-            .filter_map(|(output, key)| {
-                let entry = std::iter::once(&key.key)
-                    .chain(&key.legacy)
-                    .find_map(|name| stored.get(name))?;
-                Some((*output, entry.clone()))
-            })
+            .filter_map(|(output, key)| Some((*output, stored.get(&key.key)?.clone())))
             .collect();
         for (output, stored) in found {
             if self.state.policy.arrangement == ArrangementMode::Shared {
@@ -70,6 +67,33 @@ impl App {
                 tracing::warn!(%error, "remembered output layout not restored");
             }
         }
+    }
+
+    /// Shows the layouts that the active profile gives to monitors, on every workspace, over what
+    /// the user has there. It runs after the entries of the user are restored.
+    pub(super) fn show_profile_layouts(&mut self) -> Result<(), AppError> {
+        if self.state.policy.arrangement == ArrangementMode::Shared {
+            return Ok(());
+        }
+        for (key, layout) in self.store.profile_layouts() {
+            let Some(output) = self.output_of_key(&key) else {
+                continue;
+            };
+            self.state.slot_mut(Some(output));
+            let entries = self.state.layouts().iter();
+            let shown: Vec<_> = entries
+                .filter(|(slot, _)| slot.output == Some(output))
+                .map(|(slot, entry)| (*slot, entry.clone().with_profile_layout(layout)))
+                .collect();
+            for (slot, entry) in shown {
+                self.apply(Command::RestoreSlot {
+                    workspace: slot.workspace,
+                    output: slot.output,
+                    entry,
+                })?;
+            }
+        }
+        Ok(())
     }
 
     /// Restores what one layout for every area keeps outside the entries of the outputs: the
@@ -115,6 +139,7 @@ impl App {
             self.seed_splits(&self.known_workspaces(), |output| late.contains(&output));
         }
         self.seed_layouts_from_config(true, None, Some(late))?;
+        self.show_profile_layouts()?;
         if self.state.custom_layout_keys() != loaded {
             self.resume_custom_layouts();
         }
@@ -131,7 +156,7 @@ impl App {
     /// The stored preference decides; a configuration whose preferences cannot
     /// be decoded keeps the default, so a broken preference never drops the
     /// remembered layouts behind the user's back.
-    fn restore_layouts_on_launch(&self) -> bool {
+    pub(super) fn restore_layouts_on_launch(&self) -> bool {
         self.store
             .config
             .preferences()
@@ -180,7 +205,8 @@ impl App {
             return Ok(());
         }
         self.restore_output_layouts();
-        self.seed_layouts_from_config(true, None, Some(&self.connected_monitors()))
+        self.seed_layouts_from_config(true, None, Some(&self.connected_monitors()))?;
+        self.show_profile_layouts()
     }
 
     /// Writes the arrangement in force to the configuration.
@@ -215,16 +241,17 @@ impl App {
         let global = self.state.policy.layout_memory == LayoutMemory::Global;
         for (output, key) in self.translator.output_keys() {
             let workspace = (!global).then(|| self.state.live_workspace(Some(*output)));
+            let shown = self
+                .state
+                .layouts()
+                .iter()
+                .find(|(slot, _)| (slot.workspace, slot.output) == (workspace, Some(*output)));
+            // Under the layout of a profile the entry of the file stays as it is.
             if include(*output)
-                && let Some(entry) = self.state.stored_layout(workspace, Some(*output))
+                && let Some((_, entry)) = shown
+                && !entry.shows_profile_layout()
             {
-                let entry = stored_entry(
-                    tessera_core::OutputLayout {
-                        layout: entry.layout(),
-                        options: entry.options,
-                    },
-                    entry.custom_key().map(str::to_owned),
-                );
+                let entry = stored_entry(entry);
                 changed |= self.store.layout_changed(
                     |config| config.set_output_layout_entry(&key.key, entry),
                     &self.localizer,
@@ -328,22 +355,15 @@ impl App {
             let Some(saved) = self.state.workspace_layout(workspace) else {
                 continue;
             };
-            let custom = |output| {
-                self.state
-                    .stored_layout(Some(workspace), output)?
-                    .custom_key()
-                    .map(str::to_owned)
+            let entry = |output| {
+                let entry = self.state.stored_layout(Some(workspace), output);
+                stored_entry(entry.unwrap_or(&SlotLayout::default()))
             };
             changed |= self.store.layout_changed(
-                |config| {
-                    config.set_workspace_layout_entry(
-                        workspace.raw(),
-                        stored_entry(saved.shared, custom(None)),
-                    )
-                },
+                |config| config.set_workspace_layout_entry(workspace.raw(), entry(None)),
                 &self.localizer,
             );
-            for (output, layout) in &saved.per_output {
+            for output in saved.per_output.keys() {
                 if let Some(key) = self.translator.output_keys().get(output) {
                     let name = &key.key;
                     changed |= self.store.layout_changed(
@@ -351,7 +371,7 @@ impl App {
                             config.set_workspace_output_layout_entry(
                                 workspace.raw(),
                                 name,
-                                stored_entry(*layout, custom(Some(*output))),
+                                entry(Some(*output)),
                             )
                         },
                         &self.localizer,
@@ -371,24 +391,16 @@ impl App {
     /// of each output, or the shared ones, and the splits.
     fn persist_global_layout(&mut self) {
         self.persist_output_layouts();
-        let shared = self.state.effective(None);
+        let shared = self.state.effective(None).without_profile_layout();
         // The next start selects this layout, and gives it the main pane stored below.
-        let mut changed = initial_layout(&self.store.config) != Some(shared.layout())
+        let mut changed = initial_layout(&self.store.profile_base()) != Some(shared.layout())
             && self
                 .store
                 .edit_prefs(|prefs| shared.layout().key().clone_into(&mut prefs.active_layout))
                 .is_ok();
         if self.state.policy.arrangement == ArrangementMode::Shared {
             changed |= self.store.layout_changed(
-                |config| {
-                    config.set_every_output_entry(stored_entry(
-                        tessera_core::OutputLayout {
-                            layout: shared.layout(),
-                            options: shared.options,
-                        },
-                        self.state.custom_layout_key(None).map(str::to_owned),
-                    ))
-                },
+                |config| config.set_every_output_entry(stored_entry(&shared)),
                 &self.localizer,
             );
         }
@@ -486,23 +498,20 @@ impl App {
             let base_options = self.state.effective(None).options;
             let options = seeded_options(base_options, &entry);
             let stays = |output| !apply_active && target_ws == self.state.live_workspace(output);
-            // An entry an earlier build wrote under the legacy key goes first, so the entry
-            // under the current key wins when both exist.
-            let mut entries: Vec<_> = self
+            let entries: Vec<_> = self
                 .store
                 .config
                 .workspace_output_layout_entries(index)
                 .into_iter()
                 .filter_map(|(name, stored)| {
-                    let (output, legacy) = self.output_of_key(&name)?;
+                    let output = self.output_of_key(&name)?;
                     (monitors.is_none_or(|monitors| monitors.contains(&output))
                         && !stays(Some(output)))
-                    .then_some((output, legacy, stored))
+                    .then_some((output, stored))
                 })
                 .collect();
             let shared_stays = monitors.is_some() || stays(None);
-            entries.sort_by_key(|(_, legacy, _)| !legacy);
-            for (output, _, stored) in entries {
+            for (output, stored) in entries {
                 if self.state.policy.arrangement == ArrangementMode::Shared {
                     continue;
                 }
@@ -525,35 +534,23 @@ impl App {
         Ok(())
     }
 
-    /// The output a stored key names, and whether that key is a legacy one an earlier build
-    /// wrote (see `OutputStorageKey`).
-    pub(super) fn output_of_key(&self, name: &str) -> Option<(OutputId, bool)> {
+    /// The connected output with the storage key `name`. The store has put the entries of its
+    /// other names under this key.
+    pub(super) fn output_of_key(&self, name: &str) -> Option<OutputId> {
         self.translator
             .output_keys()
             .iter()
-            .find_map(|(output, key)| {
-                if key.key == name {
-                    Some((*output, false))
-                } else {
-                    key.legacy
-                        .iter()
-                        .any(|legacy| legacy == name)
-                        .then_some((*output, true))
-                }
-            })
+            .find_map(|(output, key)| (key.key == name).then_some(*output))
     }
 }
 
 /// The configuration form of a layout, its options and the custom layout over it.
-fn stored_entry(
-    layout: tessera_core::OutputLayout,
-    custom: Option<String>,
-) -> WorkspaceLayoutEntry {
+fn stored_entry(entry: &SlotLayout) -> WorkspaceLayoutEntry {
     WorkspaceLayoutEntry {
-        layout: layout.layout,
-        main_pane_ratio: Some(layout.options.main_pane_ratio),
-        main_pane_count: u32::try_from(layout.options.main_pane_count).ok(),
-        custom,
+        layout: entry.layout(),
+        main_pane_ratio: Some(entry.options.main_pane_ratio),
+        main_pane_count: u32::try_from(entry.options.main_pane_count).ok(),
+        custom: entry.custom_key().map(str::to_owned),
     }
 }
 

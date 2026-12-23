@@ -159,6 +159,7 @@ disable-padding-on-builtin-display: true
 hide-menu-bar-icon: true
 ignore-menu-bar: true
 language: pt-BR
+notify-new-version: true
 notification-style: hud
 overflow-policy: float
 overflow-hud-warning: true
@@ -413,5 +414,22 @@ fn arrangement_switch_defaults_on_and_round_trips() {
     assert_eq!(
         class_of(&ConfigKey::ReturnWindowsWithMonitor),
         SyncClass::Shared
+    );
+}
+#[test]
+fn notify_new_version_requires_consent() {
+    assert!(
+        !load("language: en\n")
+            .unwrap()
+            .preferences()
+            .unwrap()
+            .notify_new_version
+    );
+    assert!(
+        load("notify-new-version: true\n")
+            .unwrap()
+            .preferences()
+            .unwrap()
+            .notify_new_version
     );
 }

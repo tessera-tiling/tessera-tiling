@@ -2,7 +2,7 @@
 //! The items a surface's resolved nodes draw as: their widget, style and backdrop, at the frames
 //! the core solved.
 
-use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Symbol};
+use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState, Symbol};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::id::Surface;
 use tessera_ui::toolkit::layout::{TranslationTable as _, describes_row};
@@ -19,6 +19,7 @@ use crate::picture::Picture;
 fn backdrop(node: &ResolvedNode) -> Option<Color> {
     use tessera_ui::toolkit::component::GroupFrame;
     match node.look {
+        Look::StatusLine => None,
         Look::AreaCard
         | Look::WindowRow
         | Look::Boxed
@@ -53,6 +54,13 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
     let size = pill(node.look, &node.drawn).map(pill_text).or(size);
     Style {
         scrolls: tessera_ui::toolkit::layout::child_form(&node.layout, node.compact).scrolls,
+        levels: (node.id.key("level").is_some() && node.kind == NodeKind::Chip)
+            .then(|| (node.drawn.levels(), node.prominent)),
+        badge: if let Look::NavBadge(level) = node.look {
+            Some((node.drawn.nav_badge, level))
+        } else {
+            None
+        },
         ink: if node.dimmed {
             Some(Color::DisabledText)
         } else if matches!(backdrop(node), Some(Color::Selection)) {
@@ -65,12 +73,16 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         },
         size,
         bold,
+        monospace: node.look == Look::Command,
         placeholder: node
             .text
             .clone()
             .filter(|_| matches!(node.kind, NodeKind::Choice | NodeKind::Search)),
         flat: node.look == Look::Borderless,
+        fill: node.prominent.then_some(Color::Accent),
+        wrap_answer: false,
         keycap: None,
+        contrast_ground: None,
     }
     .placed_in(node, above)
 }
@@ -342,6 +354,33 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                 style: Style::default(),
                 semantics: Semantics::default(),
             });
+            // The solver reserves the leading glyph separately from the text group.
+            let icon = (node.kind == NodeKind::Banner && node.symbol.is_some()).then(|| {
+                let (mark, ink) = notice_icon(node.symbol);
+                let side = IcedTable.metric(Measure::IconSide);
+                let inset = node
+                    .drawn
+                    .look_box(node.look)
+                    .map_or(0, |values| values.padding_inline);
+                Item {
+                    id: node.id.child("icon"),
+                    frame: (
+                        frame.0 + inset,
+                        frame.1 + frame.3.saturating_sub(side) / 2,
+                        side,
+                        side,
+                    ),
+                    widget: Widget::Label(mark.to_owned()),
+                    enabled: true,
+                    style: Style {
+                        ink: Some(ink),
+                        contrast_ground: Some(backdrop(node).unwrap_or(Color::WindowBackground)),
+                        size: Some(side as f32),
+                        ..Style::default()
+                    },
+                    semantics: Semantics::default(),
+                }
+            });
             let item = Item {
                 widget,
                 frame,
@@ -350,7 +389,7 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                 style,
                 semantics: Semantics::of(node),
             };
-            behind.into_iter().chain(std::iter::once(item))
+            behind.into_iter().chain(icon).chain(std::iter::once(item))
         })
         .collect()
 }
@@ -372,5 +411,48 @@ fn row_inset(node: &ResolvedNode) -> u32 {
         Some(Inset::Space(name) | Inset::Start(name)) => IcedTable.spacing(name),
         Some(Inset::Metric(name)) => IcedTable.metric(name),
         None => 0,
+    }
+}
+
+fn notice_icon(symbol: Option<Symbol>) -> (&'static str, Color) {
+    match symbol {
+        Some(Symbol::Level(Level::Info)) => ("ⓘ", Color::Accent),
+        Some(Symbol::Level(Level::Failure)) => ("!", Color::Danger),
+        Some(Symbol::Level(Level::Warning)) => ("⚠", Color::Warning),
+        Some(Symbol::Level(Level::Success)) => ("✓", Color::Success),
+        Some(Symbol::StatusDenied) => ("⊘", Color::DisabledText),
+        _ => ("ⓘ", Color::Text),
+    }
+}
+
+#[test]
+fn information_icon_uses_the_theme_accent() {
+    assert_eq!(
+        notice_icon(Some(Symbol::Level(Level::Info))).1,
+        Color::Accent
+    );
+}
+
+#[test]
+fn broken_configuration_only_the_source_line_uses_a_fixed_pitch_font() {
+    use std::rc::Rc;
+    use tessera_ui::toolkit::{drawn::DrawnValues, layout::Rect};
+    let tree = tessera_ui_test_support::conformance::broken_configuration_tree();
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    for (index, line) in tree.root().children[0].children.iter().enumerate() {
+        let resolved = ResolvedNode::of(
+            line,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 400,
+                height: 22,
+            }),
+            &localizer,
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        assert_eq!(style_of(&resolved, [None, None]).monospace, index == 3);
     }
 }

@@ -402,6 +402,7 @@ fn diagnostics_and_errors_carry_ids_that_exist_in_every_catalog() {
                 source: std::io::Error::other("denied"),
             },
             ConfigError::Parse {
+                line: None,
                 path: PathBuf::from("broken.yml"),
                 message: "unexpected document".to_owned(),
             },

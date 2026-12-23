@@ -384,6 +384,10 @@ pub struct DebugPaneModel {
     /// be written for; `None` when no write failed. Never shown on the
     /// feedback line: only the diagnostic report may carry it.
     pub last_write_failure: Option<String>,
+    pub window_sizes_unsaved: bool,
+    pub file_warnings: Vec<String>,
+    pub first_arrangement_failure: Option<String>,
+    pub log_folder: Option<String>,
     /// The opt-in window-manager integration this session offers (for example a shell
     /// extension); `None` where the platform has none, and the page shows no row.
     /// On the wire as its state only; a remote window binds the provider of its own connection.
@@ -400,12 +404,22 @@ impl DebugPaneModel {
     /// Whether the session reaches a window manager at all: false only when a backend is
     /// reported and claims no operation (the extension is absent), so the controls that act
     /// through it are shown disabled. A session that reports no backend is not judged.
+    pub fn integration_reason(&self) -> Option<tessera_i18n::Message> {
+        if self.window_manager_reachable() {
+            return None;
+        }
+        Some(self.integration.as_ref()?.status().reason())
+    }
     pub fn window_manager_reachable(&self) -> bool {
         self.backend.as_ref().is_none_or(|backend| {
             backend
                 .capabilities
                 .iter()
-                .any(|(_, code)| CapabilityState::from_code(code).is_available())
+                // Event support says nothing about the connection to the window manager.
+                .any(|(name, code)| {
+                    name != super::debug::MOUSE_RESIZE
+                        && CapabilityState::from_code(code).is_available()
+                })
         })
     }
 }

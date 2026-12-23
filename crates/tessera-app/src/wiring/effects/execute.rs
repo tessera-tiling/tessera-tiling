@@ -45,7 +45,7 @@ impl App {
             // A command the user gave must say so, or nothing would tell why no window moved.
             // It comes last: a card of the command itself must not cover it.
             if restoring {
-                self.restore_notice(None);
+                self.push_feedback(self.restore_notice(None));
             } else if dropped {
                 let notice = self
                     .localizer
@@ -117,6 +117,13 @@ impl App {
             )
         {
             self.frames.owe(RelayoutCause::OutputGeometry);
+            return Ok(());
+        }
+        // Queued while the output was connected. A backend that lists no outputs still has an area.
+        if let Effect::Retile { output } | Effect::ApplyFrames { output, .. } = &effect
+            && self.state.output(*output).is_none()
+            && self.state.output_work_area(*output).is_none()
+        {
             return Ok(());
         }
         match effect {
@@ -214,11 +221,13 @@ impl App {
                     &self.localizer,
                 ));
             }
-            Effect::SetTilingEnabled { .. } | Effect::SetNewWindowsToMain { .. } => {}
+            Effect::SetTilingEnabled { enabled } => self.answer_first_question(enabled),
+            Effect::SetNewWindowsToMain { .. } => {}
             // The relaunch leaves the loop without the shutdown, so a scheduled
             // save is written here.
             Effect::Relaunch => {
                 self.flush_scheduled_save(true);
+                self.record_for_relaunch();
                 self.process_requests.insert(ProcessRequest::Relaunch);
             }
             Effect::RestoreWindowPositions => {
@@ -226,11 +235,26 @@ impl App {
                 let outcome = self
                     .restore_initial_geometry(false)
                     .map_err(EffectFailure::Fatal)?;
-                let mut notice = HudNotice::restored(outcome, &self.localizer);
+                let confirmed = self.confirm_restored();
+                let mut notice = match &confirmed {
+                    Ok(()) => self.restore_notice(outcome),
+                    Err(error) => error.render(&self.localizer).into(),
+                };
                 for refusal in self.feedback.drain(before..) {
                     notice = notice.with_line(&refusal.text);
                 }
                 self.push_feedback(notice);
+                confirmed.map_err(EffectFailure::Fatal)?;
+            }
+            Effect::ShowShortcuts => {
+                if let Some(wake) = &self.shortcuts.panel_waker {
+                    wake.wake();
+                }
+                if self.panel_requested() {
+                    self.close_panel();
+                } else {
+                    self.process_requests.insert(ProcessRequest::ShowShortcuts);
+                }
             }
             Effect::ReevaluateWindows if !self.state.policy.tiling_enabled => {
                 self.push_feedback(
@@ -362,78 +386,6 @@ impl App {
         self.conciliate(now)
     }
 
-    /// Learns and persists a floating/workspace rule from `window`'s current state.
-    fn save_rule_for_window(&mut self, window: WindowId) {
-        let Some(snapshot) = self.state.window(window).cloned() else {
-            return;
-        };
-        let class = snapshot.observed.identity.class.trim().to_owned();
-        if class.is_empty() {
-            self.push_feedback(HudNotice::new(HudMessage::RuleNotSaved, &self.localizer));
-            return;
-        }
-        let is_floating = snapshot.is_floating();
-        let is_sticky =
-            self.state.effective_membership(&snapshot) == tessera_core::WindowMembership::All;
-        let float_placement = if is_floating {
-            snapshot.observed.frame.and_then(|frame| {
-                self.state
-                    .output_work_area(snapshot.output())
-                    .and_then(|work_area| {
-                        tessera_core::rules::FloatPlacement::from_frame(frame, work_area)
-                    })
-            })
-        } else {
-            None
-        };
-        if is_floating || is_sticky {
-            let mut bundle = tessera_settings::FloatingBundle::new(class.clone());
-            bundle.sticky = is_sticky;
-            bundle.float_placement = float_placement;
-            if let Some(existing) = self
-                .store
-                .config
-                .floating
-                .iter_mut()
-                .find(|entry| entry.bundle_id.eq_ignore_ascii_case(&class))
-            {
-                existing.sticky = is_sticky;
-                existing.float_placement = float_placement;
-                existing.enabled = true;
-            } else {
-                self.store.config.floating.push(bundle);
-            }
-        }
-        if !is_sticky {
-            let workspace = snapshot
-                .observed
-                .membership
-                .workspace_or(self.state.workspace)
-                .raw();
-            let mut assignments = self.store.config.window_workspaces();
-            if let Some(existing) = assignments
-                .iter_mut()
-                .find(|entry| entry.id.eq_ignore_ascii_case(&class))
-            {
-                existing.workspace = workspace;
-                existing.enabled = true;
-            } else {
-                assignments.push(tessera_core::rules::WorkspaceRule::new(class, workspace));
-            }
-            self.store.config.set_window_workspaces(&assignments);
-        }
-        let saved = self.save();
-        if saved.is_ok()
-            && let Some(app) = self.window_app_label(window)
-        {
-            self.push_feedback(HudNotice::new(
-                HudMessage::RuleSaved { app: &app },
-                &self.localizer,
-            ));
-        }
-        self.report_failed_save(saved);
-    }
-
     /// Reports a save a toggle could not make (`error-app-config-save`, as the
     /// Preferences window does) on the HUD and in the log. The toggle stays
     /// applied: the rest of its effects, the retile among them, still run.
@@ -444,6 +396,7 @@ impl App {
     }
 
     /// Keep the system reason in diagnostics, and notify once until a save succeeds.
+    /// The notice says whether the change is in force ([`ConfigStore::failed_change_is_open`]).
     pub(in crate::wiring) fn report_write_failure(&mut self, error: &AppError) -> String {
         report(&self.localizer, error);
         let detail = if error.message_id() == message_ids::CONFIG_SAVE {
@@ -451,14 +404,18 @@ impl App {
         } else {
             error.render(&self.localizer)
         };
-        if self
-            .store
-            .last_write_failure
-            .replace(detail.clone())
-            .is_none()
-        {
-            self.push_feedback(self.localizer.text(message_ids::CONFIG_SAVE));
-        }
+        self.record_preferences_change(tessera_ui::SessionChange::Values);
+        let path = self.store.path().display().to_string();
+        let reason = detail
+            .strip_prefix(&path)
+            .map_or(detail.as_str(), |s| s.trim_start_matches(": "));
+        self.store.last_write_failure = Some(if reason.is_empty() {
+            self.localizer.text(error.message_id())
+        } else {
+            reason.to_owned()
+        });
+        self.store.window_sizes_unsaved = false;
+        self.problems.found(self.clock.now());
         detail
     }
 
@@ -575,78 +532,6 @@ impl App {
     }
 }
 
+mod save_rule;
 #[cfg(test)]
-mod tests {
-    use crate::wiring::Clock;
-    use crate::wiring::session_helpers::{
-        IsolatedFactory, Script, scripted_session, session_with_config,
-    };
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::{Duration, Instant};
-    use tessera_backend::WindowInfo;
-    use tessera_core::geometry::Rect;
-    use tessera_core::layout::WindowId;
-    use tessera_core::{Effect, WorkspaceId};
-
-    /// Counts its readings: a drain judged against one `now` reads none.
-    struct CountingClock(Arc<AtomicUsize>, Instant);
-
-    impl Clock for CountingClock {
-        fn now(&self) -> Instant {
-            self.0.fetch_add(1, Ordering::SeqCst);
-            self.1
-        }
-
-        fn pause(&self, _: Duration) {}
-    }
-
-    #[test]
-    fn a_throw_in_a_drain_is_judged_against_the_drains_now() {
-        let (_dir, mut session) = session_with_config("");
-        let now = Instant::now();
-        let reads = Arc::new(AtomicUsize::new(0));
-        session.set_clock(Box::new(CountingClock(Arc::clone(&reads), now)));
-        session.effects.push(Effect::SetWindowWorkspace {
-            window: WindowId::new(1),
-            workspace: WorkspaceId::new(1),
-        });
-
-        session.flush_effects_at(now).unwrap();
-
-        assert_eq!(reads.load(Ordering::SeqCst), 0, "the drain read the clock");
-    }
-
-    #[test]
-    fn a_move_to_output_in_a_drain_is_judged_against_the_drains_now() {
-        static SCRIPT: Script = Script::new();
-        let frame = Rect::new(0, 0, 500, 700).unwrap();
-        *SCRIPT.windows.lock().unwrap() = vec![WindowInfo {
-            window: WindowId::new(1),
-            frame,
-            client: frame,
-            extents: Some(tessera_backend::FrameExtents::default()),
-            state: tessera_backend_test_support::ordinary(),
-            membership: WorkspaceId::new(0).into(),
-            output: None,
-        }];
-        static FACTORY: IsolatedFactory = IsolatedFactory(Some(&SCRIPT));
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("tessera.yml");
-        std::fs::write(&path, "layouts: [tall]\n").unwrap();
-        let mut session = scripted_session(path, &FACTORY);
-        session.observe_backend().unwrap();
-        let output = session.state.tiled_outputs()[0];
-        let now = Instant::now();
-        let reads = Arc::new(AtomicUsize::new(0));
-        session.set_clock(Box::new(CountingClock(Arc::clone(&reads), now)));
-        session.effects.push(Effect::MoveWindowToOutput {
-            window: WindowId::new(1),
-            output,
-        });
-
-        session.flush_effects_at(now).unwrap();
-
-        assert_eq!(reads.load(Ordering::SeqCst), 0, "the drain read the clock");
-    }
-}
+mod tests;

@@ -351,6 +351,10 @@ impl Results {
     pub fn has_keys(&self) -> bool {
         self.panel.isKeyWindow()
     }
+
+    pub(crate) fn visible(&self) -> bool {
+        self.panel.isVisible()
+    }
 }
 
 impl Drop for Results {

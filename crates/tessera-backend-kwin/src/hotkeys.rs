@@ -48,7 +48,7 @@ fn qt_key(key: &str) -> Option<(String, bool)> {
 }
 
 /// The Qt key sequence of `chord`, or the reason it has none.
-fn key_sequence(chord: &KeyChord) -> Result<String, UnresolvedReason> {
+pub(crate) fn key_sequence(chord: &KeyChord) -> Result<String, UnresolvedReason> {
     let (key, types_text) = qt_key(&chord.key).ok_or(UnresolvedReason::KeysymUnmapped)?;
     let Modifiers {
         control,

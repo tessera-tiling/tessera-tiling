@@ -19,17 +19,18 @@ use tessera_control::{
     ArrangementSnapshot, Expectation, MAX_MUTATE_BATCH, Request, Response, read_response,
 };
 use tessera_core::Session;
-use tessera_core::commands::{Command, Effect};
-use tessera_core::layout::WindowId;
+use tessera_core::commands::Effect;
 use tessera_core::mcp::{Basis, Outcome, RejectCode, UnconfirmedReason, reject_code};
-use tessera_core::model::OutputId;
 use tessera_i18n::ids;
 use tokio::sync::oneshot;
 
 use crate::wiring::App;
 mod facts;
+mod pending;
 mod replies;
-use facts::missing_operation;
+mod undo;
+use facts::{Mutation, missing_operation};
+use pending::Pending;
 use replies::{
     failure, known_outputs, one_layout_for_all, refused, rejected, send_answer, send_outcome,
     session_answer, session_name, sync_reply, sync_result, unconfirmed,
@@ -37,73 +38,10 @@ use replies::{
 
 /// One request crossing from a listener thread to the GLib thread.
 pub struct ControlJob {
+    pub number: Option<u64>,
     pub request: Request,
     pub deadline: Duration,
     pub reply: oneshot::Sender<Response>,
-}
-
-struct Pending {
-    /// Empty: a policy-owned change, confirmed by the absence of divergence on `arranged`.
-    expectations: Vec<Expectation>,
-    /// The outputs the change arranged.
-    arranged: Vec<OutputId>,
-    /// The change is stored on an output whose windows have no room to show it.
-    crowded: bool,
-    due: Instant,
-    /// Only a snapshot observed after the request can confirm it.
-    observed_after: u64,
-    /// An undo that left what was changed after the agent.
-    in_part: bool,
-    reply: oneshot::Sender<Response>,
-}
-
-impl Pending {
-    fn confirmed(&self, session: &App) -> bool {
-        self.observed(session)
-            && self.expectations.iter().all(|e| e.holds(session))
-            && (self.arranged().is_empty() || session.pending_custom_layouts() == 0)
-            && self.diverged(session).is_empty()
-    }
-
-    fn observed(&self, session: &App) -> bool {
-        session.observation_count() > self.observed_after
-    }
-
-    /// The outputs whose windows confirm the change: none when it has expectations of its own.
-    fn arranged(&self) -> &[OutputId] {
-        if self.expectations.is_empty() {
-            &self.arranged
-        } else {
-            &[]
-        }
-    }
-
-    /// The windows off the plan on the outputs of a policy-owned change. A window the session
-    /// no longer knows has no output to rule it out. Before an observation none is known.
-    fn diverged(&self, session: &App) -> Vec<WindowId> {
-        if !self.expectations.is_empty() || !self.observed(session) {
-            return Vec::new();
-        }
-        let state = session.state();
-        let mut windows: Vec<_> = session
-            .divergences()
-            .iter()
-            .map(|divergence| divergence.window)
-            .filter(|id| {
-                state
-                    .window(*id)
-                    .is_none_or(|window| self.arranged.contains(&window.output()))
-            })
-            .collect();
-        windows.dedup();
-        windows
-    }
-}
-
-enum Mutation {
-    Commands(Vec<Command>),
-    Custom(String),
-    Restore,
 }
 
 /// The mutations waiting for an observation.
@@ -111,6 +49,7 @@ enum Mutation {
 pub struct PendingOps {
     pending: Vec<Pending>,
     last_arrangement_snapshot: Option<ArrangementSnapshot>,
+    layout_call: Option<u64>,
 }
 
 impl PendingOps {
@@ -132,6 +71,7 @@ impl PendingOps {
         now: Instant,
     ) {
         let ControlJob {
+            number,
             request,
             deadline,
             reply,
@@ -171,7 +111,7 @@ impl PendingOps {
                 if !permits(tool) {
                     return send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
                 }
-                self.commit(session, mutation, deadline, now, reply);
+                self.commit(session, mutation, deadline, now, reply, number);
             }
             Request::Local(local)
                 if !matches!(
@@ -342,9 +282,15 @@ impl PendingOps {
         deadline: Duration,
         now: Instant,
         reply: oneshot::Sender<Response>,
+        number: Option<u64>,
     ) {
         if session.resync_required() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
+        }
+        if matches!(mutation, Mutation::Custom(_) | Mutation::Restore)
+            && let Err(error) = session.allow_arrangement()
+        {
+            return send_outcome(session, reply, refused(session, &error));
         }
         if session.end_monitor_wait().is_err() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
@@ -455,7 +401,7 @@ impl PendingOps {
         if restoring {
             self.remember(session, None);
         } else {
-            self.remember_change(session, before);
+            self.remember_change(session, before, number);
         }
         // From here the command is committed: a flush the backend fails leaves
         // the rest queued for the next tick, so the op still waits for its
@@ -564,23 +510,8 @@ impl PendingOps {
             Duration::ZERO,
             Instant::now(),
             reply,
+            None,
         );
-    }
-
-    /// Keeps what an agent action changed since `before` for the undo. An action that changed
-    /// nothing the undo restores leaves the kept state as it is.
-    fn remember_change(&mut self, session: &mut App, before: Session) {
-        let snapshot = ArrangementSnapshot::of_change(before, session.state());
-        if snapshot != ArrangementSnapshot::default() {
-            self.remember(session, Some(snapshot));
-        }
-    }
-
-    /// Keeps `snapshot` as the arrangement an undo puts back and tells the session how many
-    /// the agents page can undo.
-    fn remember(&mut self, session: &mut App, snapshot: Option<ArrangementSnapshot>) {
-        session.set_agent_undo_count(usize::from(snapshot.is_some()));
-        self.last_arrangement_snapshot = snapshot;
     }
 
     /// Ends every pending op as unconfirmed (shutdown, listener stopped).
@@ -606,4 +537,22 @@ impl PendingOps {
             let _ = reply.send(Response::Refused(refusal.clone()));
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn shortcuts_panel_local_command_opens_without_a_window_operation() {
+    let (_dir, mut app) = crate::wiring::session_helpers::session_with_config("");
+    let (reply, mut result) = oneshot::channel();
+    let job = ControlJob {
+        number: None,
+        request: Request::Local(tessera_control::LocalRequest::RunAction(
+            "show-shortcuts".into(),
+        )),
+        deadline: Duration::from_secs(1),
+        reply,
+    };
+    PendingOps::default().submit(&mut app, &|_| true, job, Instant::now());
+    assert!(matches!(result.try_recv(), Ok(Response::Json(value)) if value["ok"] == true));
+    assert!(app.panel_requested());
 }

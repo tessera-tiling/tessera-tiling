@@ -20,9 +20,6 @@ use crate::toolkit::names::Spacing;
 
 /// Catalog id of the caption of the permissions group.
 pub const GROUP_TITLE: tessera_i18n::Message = tessera_i18n::ids::UI_PERMISSIONS_TITLE;
-/// Catalog id of the title of the Accessibility permission.
-pub const ACCESSIBILITY_TITLE: tessera_i18n::Message =
-    tessera_i18n::ids::UI_PERMISSION_ACCESSIBILITY_TITLE;
 
 /// How often the grant is read again while the window watches it.
 pub const POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -177,9 +174,13 @@ pub struct PermissionPageState {
     state: PermissionState,
     pane: PermissionPane,
     tiling: bool,
+    waiting: bool,
 }
 
 impl PermissionPageState {
+    pub fn set_waiting(&mut self, waiting: bool) {
+        self.waiting = waiting;
+    }
     /// The page under `content`, before the grant was read.
     pub fn new(content: &NodeId) -> Self {
         Self {
@@ -187,6 +188,7 @@ impl PermissionPageState {
             state: PermissionState::Unknown,
             pane: PermissionPane::Accessibility,
             tiling: false,
+            waiting: false,
         }
     }
 
@@ -266,7 +268,9 @@ impl PermissionPageState {
         ));
         let granted = !self.listed();
         let (status_text, detail) = if granted {
-            let line = if self.tiling {
+            let line = if self.waiting {
+                tessera_i18n::ids::UI_WELCOME_GRANTED
+            } else if self.tiling {
                 tessera_i18n::ids::UI_PERMISSION_GRANTED_TILING_ON
             } else {
                 tessera_i18n::ids::UI_PERMISSION_GRANTED_TILING_OFF
@@ -315,6 +319,13 @@ impl PermissionPageState {
             ))
             .with_child(purpose)
             .with_child(status);
+        if granted && self.waiting {
+            return page.with_child(
+                TreeNode::new(id.child("arrange"), NodeKind::Button)
+                    .with_prominent()
+                    .with_text(TextRef::new(tessera_i18n::ids::UI_WELCOME_ARRANGE)),
+            );
+        }
         if granted {
             return page;
         }

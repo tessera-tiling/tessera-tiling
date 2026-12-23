@@ -462,16 +462,9 @@ mod with_pages {
         let input = inbox.borrow_mut().pop().expect("the refusal was posted");
         host.clear();
         window.handle(input, &mut host);
-        assert!(window.notices().band().is_some(), "the refusal is surfaced");
-        assert!(
-            window.notices().toast().is_none(),
-            "no restore success notice"
-        );
-        assert!(
-            !host
-                .iter()
-                .any(|command| matches!(command, WindowCommand::ShowToast(_)))
-        );
+        assert!(window.notices().band().is_none(), "no setting is unsaved");
+        let said = window.notices().toast().and_then(|toast| toast.text);
+        assert_eq!(said, Some(TextRef::verbatim("restore refused")));
     }
     use crate::preferences::pages::page_set::PageSet;
     use crate::preferences::{PreferencesModel, WindowSession};
@@ -694,6 +687,71 @@ mod with_pages {
         );
     }
 
+    #[test]
+    fn problem_link_focuses_the_issues_heading() {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        model.debug.file_warnings.push("unknown".into());
+        let mut window = controller_with_snapshot(localizer, Rc::new(move || model.clone()));
+        let mut host = Vec::new();
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::About.id().into()),
+            },
+            &mut host,
+        );
+        let heading = window
+            .page()
+            .unwrap()
+            .tree()
+            .root()
+            .id
+            .keyed("group", "warnings");
+        assert_eq!(host.last(), Some(&WindowCommand::Focus(heading)));
+    }
+    /// "Try again" of a failed save that fails again: the page answers beside its row, and the
+    /// window adds no band and no toast.
+    #[test]
+    fn a_save_that_fails_again_is_said_once() {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        model.debug.last_write_failure = Some("disk full".into());
+        let mut window =
+            controller_with_snapshot(Rc::clone(&localizer), Rc::new(move || model.clone()));
+        let mut host = Vec::new();
+        let page = Some(SectionId::About.id().into());
+        window.handle(WindowInput::Open { page }, &mut host);
+        use crate::preferences::pages::about::{Action, action_of};
+        let tree = window.page().unwrap().tree();
+        let button = tree
+            .nodes()
+            .find(|node| action_of(&tree.root().id, &node.id) == Some(Action::SaveNow))
+            .expect("the row has its button")
+            .id
+            .clone();
+        host.clear();
+        window.handle(WindowInput::Edit(button, Edit::Press), &mut host);
+        assert!(host.contains(&WindowCommand::Submit(PreferencesChange::SaveNow)));
+
+        let refused = Err(ChangeFailure::NotSaved {
+            message: localizer.text("ui-feedback-not-saved"),
+            detail: "disk full".to_owned(),
+        });
+        window.handle(
+            WindowInput::ChangeAnswered(PreferencesChange::SaveNow, refused),
+            &mut host,
+        );
+        assert!(window.notices().band().is_none());
+        assert!(window.notices().toast().is_none());
+        let tree = window.page().unwrap().tree();
+        let answers = tree
+            .nodes()
+            .filter_map(|node| node.text.as_ref())
+            .filter(|text| text.resolve(&localizer) == localizer.text("ui-problem-failed"))
+            .count();
+        assert_eq!(answers, 1);
+    }
+
     fn opened_on(section: SectionId) -> (WindowController, Vec<WindowCommand>) {
         let mut window = controller();
         let mut host = Vec::new();
@@ -726,29 +784,25 @@ mod with_pages {
     }
 
     #[test]
-    fn the_cheat_sheet_opens_from_the_shortcuts_page_and_copies_itself() {
-        use crate::preferences::pages::{dialogs, shortcuts};
-
+    fn shortcuts_panel_and_copy_are_separate_page_actions() {
+        use crate::preferences::pages::shortcuts;
         let (mut window, mut host) = opened_on(SectionId::Shortcuts);
-        let button = shortcuts::cheat_sheet_id(&shortcuts::page_id(&content()));
-
-        window.handle(WindowInput::Edit(button, Edit::Press), &mut host);
-
-        assert!(host.iter().any(|command| matches!(
-            command,
-            WindowCommand::OpenQuestion(DialogRequest::ShortcutsCheatSheet { entries, .. })
-                if !entries.is_empty()
-        )));
+        let page = shortcuts::page_id(&content());
+        window.handle(
+            WindowInput::Edit(shortcuts::cheat_sheet_id(&page), Edit::Press),
+            &mut host,
+        );
+        assert!(host.contains(&WindowCommand::Submit(PreferencesChange::ShowShortcuts)));
         host.clear();
-        let copy = dialogs::cheat_sheet_copy_button(&dialogs::window_id());
-        window.handle(WindowInput::Edit(copy, Edit::Press), &mut host);
+        window.handle(
+            WindowInput::Edit(shortcuts::copy_id(&page), Edit::Press),
+            &mut host,
+        );
         assert!(
-            host.iter().any(
-                |command| matches!(command, WindowCommand::Copy(text) if text.contains("- **"))
-            )
+            host.iter()
+                .any(|c| matches!(c,WindowCommand::Copy(text) if text.contains("- **")))
         );
     }
-
     fn about_copy() -> NodeId {
         let page = content().keyed("page", SectionId::About.id());
         card_id(&page, "identity").child("actions").child("copy")
@@ -967,13 +1021,54 @@ mod with_pages {
             confirmed: crate::Confirmed,
         ) -> Result<crate::IntegrationOutcome, crate::IntegrationError> {
             Ok(match confirmed.action() {
-                crate::IntegrationAction::Install => crate::IntegrationOutcome::Installed {
-                    enable_failure: None,
-                },
+                crate::IntegrationAction::Install => crate::IntegrationOutcome::NextLogin,
                 crate::IntegrationAction::Remove => crate::IntegrationOutcome::Removed {
                     cleanup_failures: Vec::new(),
                 },
             })
+        }
+    }
+
+    #[test]
+    fn integration_band_requires_consent_on_the_first_page() {
+        use crate::preferences::pages::{dialogs::confirm_button_id, integration};
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        crate::preferences::capture::missing_integration(&mut model);
+        let mut window = controller_with_snapshot(localizer, Rc::new(move || model.clone()));
+        let mut host = Vec::new();
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::Session.id().into()),
+            },
+            &mut host,
+        );
+        let tree = window.page().unwrap().tree();
+        let button = integration::action_id(&tree.root().id, crate::IntegrationAction::Install);
+        assert!(tree.get(&button).is_some());
+        for yes in [false, true] {
+            host.clear();
+            window.handle(WindowInput::Edit(button.clone(), Edit::Press), &mut host);
+            let confirm = confirm_button_id(&window.question().expect("consent").root().id);
+            assert!(
+                !host
+                    .iter()
+                    .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
+            );
+            window.handle(
+                if yes {
+                    WindowInput::Edit(confirm, Edit::Press)
+                } else {
+                    WindowInput::Escape
+                },
+                &mut host,
+            );
+            assert_eq!(
+                host.iter()
+                    .filter(|c| matches!(c, WindowCommand::RunIntegration(_)))
+                    .count(),
+                usize::from(yes)
+            );
         }
     }
 
@@ -1576,6 +1671,14 @@ mod with_pages {
         assert!(host.is_empty(), "a row dropped on itself stays: {host:?}");
 
         window.handle(dropped(&rows, 0, 2), &mut host);
+        let change = host
+            .iter()
+            .find_map(|command| match command {
+                WindowCommand::Submit(change) => Some(change.clone()),
+                _ => None,
+            })
+            .expect("move submitted");
+        window.handle(WindowInput::ChangeAnswered(change, Ok(())), &mut host);
         assert_eq!(
             cycle_rows(&window)[..3],
             [rows[1].clone(), rows[2].clone(), rows[0].clone()]
@@ -1697,6 +1800,48 @@ mod with_pages {
         }
     }
 
+    #[test]
+    fn a_lost_page_leaves_before_its_next_refresh() {
+        struct Lost;
+        impl PageOpener for Lost {
+            fn resolve(&self, _: SectionId) -> SectionId {
+                super::OPENING_PAGE
+            }
+            fn open(&self, section: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
+                SpyPages(Default::default()).open(section)
+            }
+            fn set_localizer(&self, _: Rc<Localizer>) {}
+        }
+        let (mut window, mut host, left) = spied();
+        window.shell.select(SectionId::Rules);
+        window.pages = Some(Box::new(Lost));
+        window.handle(
+            WindowInput::Ask {
+                request: DialogRequest::ResetLayouts,
+                focus_return: None,
+            },
+            &mut host,
+        );
+        host.clear();
+        window.handle(WindowInput::ModelChanged, &mut host);
+        assert_eq!(left.get(), 1);
+        assert_eq!(window.shell.shown(), super::OPENING_PAGE);
+        assert!(host.contains(&WindowCommand::CloseQuestion));
+        assert!(host.contains(&WindowCommand::Focus(window.shell.selected_nav_row())));
+        // Rules has no required feature. Losing it cannot signal licence expiry.
+        assert!(!host.contains(&WindowCommand::Announce(TextRef::new(
+            tessera_i18n::ids::UI_PRO_ENDED
+        ))));
+        assert!(!host.contains(&WindowCommand::Present));
+        window.handle(
+            WindowInput::Open {
+                page: Some("rules".into()),
+            },
+            &mut host,
+        );
+        assert_eq!(window.shell.shown(), super::OPENING_PAGE);
+    }
+
     struct SpyPages(Rc<std::cell::Cell<u32>>);
 
     impl PageOpener for SpyPages {
@@ -1812,9 +1957,19 @@ mod with_pages {
             WindowInput::Edit(about_button(Action::Refresh), Edit::Press),
             &mut host,
         );
-        assert!(
-            host.iter().any(|c| matches!(c, WindowCommand::Announce(_))),
-            "{host:?}"
+        assert!(host.contains(&WindowCommand::Submit(
+            PreferencesChange::ReloadConfiguration
+        )));
+        assert!(!host.iter().any(|c| matches!(c, WindowCommand::Announce(_))));
+        window.handle(
+            WindowInput::ChangeAnswered(PreferencesChange::ReloadConfiguration, Ok(())),
+            &mut host,
+        );
+        assert_eq!(
+            host.iter()
+                .filter(|c| matches!(c, WindowCommand::Announce(_)))
+                .count(),
+            1
         );
         let shows = |window: &WindowController, text: TextRef, level| {
             window

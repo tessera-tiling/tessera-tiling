@@ -9,6 +9,9 @@ pub const LIMIT: usize = 256;
 pub struct Entry {
     pub class: String,
     pub last: Rect,
+    /// Last observation when a pending move supplied `last` at relaunch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_order: Option<Rect>,
     pub first: InitialFrame,
     /// What the user chose for the window: floated, tiled (`false`), or nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -85,10 +85,11 @@ impl Toasts {
         });
         toasts.realize(None);
         let holder = toasts.toast.borrow().native(&toasts.layer)?;
-        // The layer only carries a toast: the sections under it keep the pointer.
+        // The layer lies over the whole page: the sections under it keep the pointer. The toast is
+        // put beside the layer in the overlay, so its button takes the pointer all the same.
         // Its place (bottom centre, edge gap) is set by the tree's Anchor::BottomCenter,
         // realised by the GTK peer; no native alignment or size is declared here.
-        holder.set_can_target(true);
+        holder.set_can_target(false);
 
         let before = page.prev_sibling();
         parent.remove(&page);
@@ -167,7 +168,8 @@ impl Toasts {
         }
         self.shown.replace(Some(toast.id.clone()));
         // A peer that draws no widget of its own (the `AdwToast`) announces itself.
-        if let Some(widget) = self.toast.borrow().native(&toast.id)
+        if toast.live.is_some()
+            && let Some(widget) = self.toast.borrow().native(&toast.id)
             && widget.is_visible()
             && let Some(text) = &toast.text
         {

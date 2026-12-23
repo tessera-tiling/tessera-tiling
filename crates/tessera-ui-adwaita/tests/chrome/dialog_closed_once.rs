@@ -147,6 +147,7 @@ fn requests() -> [(&'static str, DialogRequest); 2] {
         (
             "sheet",
             DialogRequest::AddToCycle {
+                custom: false,
                 outside: Vec::new(),
                 drawn: Box::new(DrawnValues::DEFAULT),
             },

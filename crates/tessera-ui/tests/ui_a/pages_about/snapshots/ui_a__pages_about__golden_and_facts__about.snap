@@ -162,6 +162,11 @@ preferences/window/content/page:about Group Group Info
     preferences/window/content/page:about/page-head/title Info Label Info ui-tab-about-diagnostics
     preferences/window/content/page:about/page-head/line Group Group Info
       preferences/window/content/page:about/page-head/line/description Note Label Info ui-header-desc-about
+  preferences/window/content/page:about/banner:new-version Banner Status Success
+    preferences/window/content/page:about/banner:new-version/text Group Group Info
+      preferences/window/content/page:about/banner:new-version/text/line:0 Note Label Info ui-new-version-available(version="9.0.0")
+      preferences/window/content/page:about/banner:new-version/text/line:1 Note Label Info ui-new-version-card(version="[version]")
+    preferences/window/content/page:about/banner:new-version/action Button Button Info ui-button-new-version-notes
   preferences/window/content/page:about/card:identity Card Group Info ui-nav-brand
     preferences/window/content/page:about/card:identity/head Group Group Info
       preferences/window/content/page:about/card:identity/head/mark Diagram Image Info
@@ -211,11 +216,12 @@ preferences/window/content/page:about Group Group Info
     preferences/window/content/page:about/group:warnings/card Card Group Info
       preferences/window/content/page:about/group:warnings/card/row:problem-0 ListRow ListItem Info ui-debug-divergence-wrong-workspace(window="0x00000042", named="true", app="Firefox", attempts=3, exhausted="true", expected=ui-workspace-name(number=1), observed=ui-workspace-name(number=3))
       preferences/window/content/page:about/group:warnings/card/row:problem-1 ListRow ListItem Info ui-debug-workspace-index-out-of-range(index="7")
-      preferences/window/content/page:about/group:warnings/card/row:conflicts ListRow ListItem Info ui-debug-conflicts-count(count=1)
-        preferences/window/content/page:about/group:warnings/card/row:conflicts/description Note Label Info ui-shortcuts-conflict-system-uses
+      preferences/window/content/page:about/group:warnings/card/row:conflicts ListRow ListItem Info hud-problem-keys(count=1)
+        preferences/window/content/page:about/group:warnings/card/row:conflicts/description Note Label Info hud-problem-held
         preferences/window/content/page:about/group:warnings/card/row:conflicts/open-shortcuts Button Button Info ui-button-debug-open-shortcuts
       preferences/window/content/page:about/group:warnings/card/row:save-failed ListRow ListItem Info ui-about-warning-save-failed-title
         preferences/window/content/page:about/group:warnings/card/row:save-failed/description Note Label Info = Text("read-only file system")
+        preferences/window/content/page:about/group:warnings/card/row:save-failed/retry Button Button Info ui-problem-retry
   preferences/window/content/page:about/help Group Group Info ui-section-about-help
     preferences/window/content/page:about/help/card Card Group Info
       preferences/window/content/page:about/help/card/report Fold Group Info ui-section-debug-details | ui-about-fold-report-note = Checked(false)

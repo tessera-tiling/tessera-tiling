@@ -67,6 +67,7 @@ fn put_windows_back_after_crash_and_user_move() {
 }
 
 use std::time::Duration;
+use tessera_app::message_ids::WINDOWS_NOT_BACK;
 use tessera_backend::{BackendEvent, WindowId};
 use tessera_config::first_frames::{Entry, load, save};
 use tessera_core::observed::InitialFrame;
@@ -95,6 +96,34 @@ fn back(fx: &mut Fixture) -> String {
     assert_eq!(handled.feedback.len(), 1);
     handled.feedback[0].text.clone()
 }
+/// The put-back that cannot place a window: it says so.
+fn incomplete(fx: &mut Fixture) {
+    let handled = fx
+        .session
+        .handle(Input::Action("restore-window-positions".into()));
+    let error = handled.result.unwrap_err();
+    assert_eq!(error.message_id(), WINDOWS_NOT_BACK);
+    shown_not_back(&handled.feedback);
+    assert!(!fx.session.state().policy.tiling_enabled);
+}
+/// The user reads it once, from the tray and from a shortcut as well.
+fn shown_not_back(feedback: &[tessera_ui::hud::HudNotice]) {
+    let text = tessera_i18n::Localizer::with_locale("en").text(WINDOWS_NOT_BACK);
+    let cards = feedback.iter().filter(|card| card.text.contains(&text));
+    assert_eq!(cards.count(), 1, "{feedback:?}");
+}
+/// A key that cannot put a window back is an answer to the user, not a failure of the session.
+#[test]
+fn a_shortcut_that_cannot_put_a_window_back_says_so_and_the_session_goes_on() {
+    let mut fx = recorded();
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    fx.push_event(BackendEvent::ShortcutTriggered(
+        tessera_backend::ShortcutAction::RestoreWindowPositions,
+    ));
+    let handled = fx.session.handle(Input::Tick);
+    handled.result.unwrap();
+    shown_not_back(&handled.feedback);
+}
 #[test]
 fn a_late_window_claims_its_entry_only_by_class_and_frame() {
     for command_first in [false, true] {
@@ -107,6 +136,7 @@ fn a_late_window_claims_its_entry_only_by_class_and_frame() {
         let row = Entry {
             class: "Editor".into(),
             last: OFF_PLAN_FRAME,
+            before_order: None,
             first: InitialFrame {
                 frame: expected,
                 extents: None,
@@ -222,7 +252,7 @@ fn ignored_orders_can_be_retried_and_reenabling_preserves_the_original() {
         let mut fx = recorded();
         let clock = fx.manual_clock();
         *fx.shared.apply_frames.lock().unwrap() = false;
-        assert!(back(&mut fx).contains("Tiling is off"));
+        incomplete(&mut fx);
         if enable {
             fx.handle(Input::Command(Command::EnableTiling)).unwrap();
         }
@@ -442,7 +472,7 @@ fn a_refusal_does_not_block_other_windows() {
     let mut fx = recorded();
     let id = WindowId::new(1);
     *fx.shared.faults.deny_geometry_window.lock().unwrap() = Some(id);
-    back(&mut fx);
+    incomplete(&mut fx);
     fx.tick();
     assert!(
         fx.session
@@ -472,7 +502,7 @@ fn quit_leaves_a_window_the_user_moved_after_an_ignored_put_back() {
     let mut fx = recorded();
     let clock = fx.manual_clock();
     *fx.shared.apply_frames.lock().unwrap() = false;
-    back(&mut fx);
+    incomplete(&mut fx);
     for _ in 0..20 {
         clock.advance(Duration::from_secs(2));
         fx.tick();
@@ -531,4 +561,86 @@ fn a_damaged_file_stays_until_a_window_is_arranged() {
         fx.tick();
     }
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
+}
+
+fn crash_fixture(small: bool) -> Fixture {
+    let mut inventory = inventory_with_window_four();
+    if small {
+        *inventory.windows.last_mut().unwrap() = window(4, SCREEN_A, rect(20, 20, 300, 200));
+    }
+    let mut fx = fixture_with("layouts:\n  - tall\n", Some(inventory));
+    for id in 1..=4 {
+        fx.shared
+            .metadata
+            .lock()
+            .unwrap()
+            .insert(WindowId::new(id), app_metadata("app", "Editor", "x"));
+    }
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    fx.handle(Input::Start).unwrap();
+    fx.handle(Input::Action("expand-main".into())).unwrap();
+    fx.tick();
+    fx.write_scheduled_save();
+    fx
+}
+
+#[test]
+fn small_tiles_stay_tiles_after_a_crash() {
+    let mut fx = crash_fixture(false);
+    let frames = |fx: &Fixture| {
+        [1, 2, 4].map(|n| {
+            let w = fx.session.state().window(WindowId::new(n)).unwrap();
+            assert!(!w.is_floating(), "{n}: {:?}", w.float_cause());
+            w.observed.frame.unwrap()
+        })
+    };
+    let before = frames(&fx);
+    assert_eq!((before[1].width(), before[1].height()), (450, 400));
+    fx.session = reopen(&fx.config, &fx.shared);
+    fx.handle(Input::Start).unwrap();
+    fx.tick();
+    assert_eq!(frames(&fx), before);
+}
+
+#[test]
+fn a_small_window_floats_after_a_crash() {
+    let mut fx = crash_fixture(true);
+    let check = |fx: &Fixture| {
+        let w = fx.session.state().window(WindowId::new(4)).unwrap();
+        assert!(w.is_floating());
+        assert_eq!(w.observed.frame, Some(rect(20, 20, 300, 200)));
+    };
+    check(&fx);
+    fx.session = reopen(&fx.config, &fx.shared);
+    fx.handle(Input::Start).unwrap();
+    fx.tick();
+    check(&fx);
+}
+
+#[test]
+fn broken_configuration_put_windows_back_restores_the_recorded_frames_without_saving() {
+    let mut fx = recorded();
+    fx.session
+        .handle(Input::Command(Command::Relaunch))
+        .result
+        .unwrap();
+    let bad = b"window-max-count: ]";
+    std::fs::write(&fx.config, bad).unwrap();
+    fx.session = reopen(&fx.config, &fx.shared);
+    settle(&mut fx.session);
+    assert!(back(&mut fx).contains("paused"));
+    settle(&mut fx.session);
+    assert!(
+        fx.shared
+            .inventory
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .windows
+            .iter()
+            .all(|w| w.frame == OFF_PLAN_FRAME)
+    );
+    assert_eq!(std::fs::read(&fx.config).unwrap(), bad);
+    assert!(!fx.session.state().policy.tiling_enabled);
 }

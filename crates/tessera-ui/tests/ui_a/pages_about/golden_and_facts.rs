@@ -284,7 +284,7 @@ fn a_troubled_session_lists_its_problems_and_offers_the_way_to_the_shortcuts() {
         [
             "ui-debug-divergence-wrong-workspace",
             "ui-debug-workspace-index-out-of-range",
-            "ui-debug-conflicts-count",
+            "hud-problem-keys",
             "ui-about-warning-save-failed-title"
         ],
         "the orders that diverged first, then the conflicts, then the failure"
@@ -297,10 +297,7 @@ fn a_troubled_session_lists_its_problems_and_offers_the_way_to_the_shortcuts() {
         .collect();
     assert_eq!(
         words,
-        [
-            "ui-shortcuts-conflict-system-uses",
-            "ui-button-debug-open-shortcuts"
-        ],
+        ["hud-problem-held", "ui-button-debug-open-shortcuts"],
         "the line under the title, then the way to the Shortcuts page"
     );
     let failed = find(card, &card.id.keyed("row", "save-failed"));

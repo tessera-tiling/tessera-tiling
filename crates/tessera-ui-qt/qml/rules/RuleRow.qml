@@ -134,6 +134,7 @@ Item {
             Accessible.ignored: true
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             id: pillLabel
             visible: pill.glyph === ""
             anchors.centerIn: parent
@@ -235,6 +236,7 @@ Item {
                     }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: line.base + "place-" + line.index
                     visible: line.gripNode !== null
                     Layout.preferredWidth: Translation.measureOrdinalWidth
@@ -272,6 +274,7 @@ Item {
                     spacing: Translation.values.spacingTight
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "app-" + line.index
                         visible: line.appNode !== null
                         width: Math.min(implicitWidth, parent.width)
@@ -282,6 +285,7 @@ Item {
                     }
                     // What the rule reaches: the catalog text opens with the one " · ".
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "text-" + line.index
                         readonly property string said: Ui.text(line.conditionNode ?? line.beforeNode)
                         visible: said !== ""
@@ -292,6 +296,7 @@ Item {
                         Accessible.ignored: true
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "pattern-" + line.index
                         visible: line.patternNode !== null
                         width: Math.min(implicitWidth, parent.width)
@@ -301,6 +306,7 @@ Item {
                         Accessible.ignored: true
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: line.base + "after-" + line.index
                         visible: line.afterNode !== null
                         color: Ui.mutedText
@@ -317,6 +323,7 @@ Item {
                         }
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         visible: line.arrowNode !== null
                         text: Ui.text(line.arrowNode)
                         Accessible.ignored: true
@@ -332,6 +339,7 @@ Item {
                     Repeater {
                         model: ["only", "first", "last"]
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             required property string modelData
                             objectName: line.base + modelData + "-" + line.index
                             visible: text !== ""

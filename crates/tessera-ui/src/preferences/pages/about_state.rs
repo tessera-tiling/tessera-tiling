@@ -118,6 +118,8 @@ pub struct AboutPageState {
     bindings: super::state::Bindings<about::Message>,
     /// The copy the clipboard has not answered yet: the version or the report.
     copying: Option<Action>,
+    /// The reader asked from the sheet of the ignored settings to read the file again.
+    reading_sheet: bool,
     /// What the last input made the status line say, for assistive technology.
     said: Option<TextRef>,
 }
@@ -146,6 +148,7 @@ impl AboutPageState {
             bindings,
             tree,
             copying: None,
+            reading_sheet: false,
             said: None,
         }
     }
@@ -304,29 +307,26 @@ impl PreferencesPage for AboutPageState {
                 }
                 match action {
                     Action::Install | Action::Remove => {
-                        if self.state.integration_running() {
-                            return Some(Vec::new());
-                        }
                         let Some(action) = action.integration() else {
                             return Some(Vec::new());
                         };
-                        let model = (self.snapshot)();
-                        let Some(status) = model
-                            .debug
-                            .integration
-                            .as_ref()
-                            .map(|handle| handle.status())
-                        else {
-                            return Some(Vec::new());
-                        };
-                        if !status.state.actions().contains(&action) {
-                            return Some(Vec::new());
-                        }
-                        vec![PageEffect::Ask(DialogRequest::Consent {
-                            action,
-                            status: status.clone(),
-                        })]
+                        self.state.change.ask(&(self.snapshot)(), action)
                     }
+                    Action::NewVersionNotes => (self.snapshot)()
+                        .general
+                        .updates
+                        .url()
+                        .map(|url| PageEffect::Open(crate::OpenTarget::Url(url)))
+                        .into_iter()
+                        .collect(),
+                    Action::SaveNow => vec![PageEffect::Submit(PreferencesChange::SaveNow)],
+                    Action::Arrange => {
+                        vec![PageEffect::Submit(PreferencesChange::ReevaluateWindows)]
+                    }
+                    Action::OpenLog => vec![PageEffect::Submit(PreferencesChange::OpenLogFolder)],
+                    Action::ViewFile => vec![PageEffect::Ask(DialogRequest::FileWarnings(
+                        (self.snapshot)().debug.file_warnings.clone(),
+                    ))],
                     Action::OpenShortcuts => vec![PageEffect::ShowShortcutConflicts],
                     Action::Copy => {
                         self.copying = Some(Action::Copy);
@@ -340,11 +340,7 @@ impl PreferencesPage for AboutPageState {
                         vec![PageEffect::AboutAction(Action::CopyReport)]
                     }
                     Action::Refresh => {
-                        Self::session_changed(self);
-                        let known = (self.snapshot)().debug.diagnostic_summary.is_some();
-                        self.record_refresh(known);
-                        self.say_status();
-                        vec![PageEffect::Realize]
+                        vec![PageEffect::Submit(PreferencesChange::ReloadConfiguration)]
                     }
                     Action::ResetLayouts
                     | Action::Relaunch
@@ -412,9 +408,21 @@ impl PreferencesPage for AboutPageState {
         PreferencesPage::session_changed(self)
     }
 
-    fn integration_finished(&mut self, result: &crate::IntegrationResult) -> Vec<PageEffect> {
-        self.state.integration_finished(result);
+    fn integration_finished(
+        &mut self,
+        action: crate::IntegrationAction,
+        result: &crate::IntegrationResult,
+    ) -> Vec<PageEffect> {
+        self.state.integration_finished(action, result);
         PreferencesPage::session_changed(self)
+    }
+
+    fn question_answered(&mut self, answer: &super::dialogs::DialogResult) -> Vec<PageEffect> {
+        self.reading_sheet = matches!(
+            answer,
+            super::dialogs::DialogResult::Submit(PreferencesChange::ReloadConfiguration)
+        );
+        Vec::new()
     }
 
     fn change_answered(
@@ -425,10 +433,55 @@ impl PreferencesPage for AboutPageState {
         if let Some(then) = self.awaiting.answered(change) {
             return then(self, outcome.clone());
         }
-        match self.unsaved.retried(change) {
-            Some(node) => self.settle(change, &node, outcome),
-            None => PreferencesPage::session_changed(self),
+        if let Some(node) = self.unsaved.retried(change) {
+            return self.settle(change, &node, outcome);
         }
+        let ok = outcome.is_ok();
+        let message = match change {
+            PreferencesChange::SaveNow => Some(if ok {
+                "ui-problem-saved"
+            } else {
+                "ui-problem-failed"
+            }),
+            PreferencesChange::ReevaluateWindows if ok => Some("ui-problem-arranged"),
+            PreferencesChange::ReloadConfiguration => {
+                self.status.clear();
+                if ok {
+                    self.status
+                        .refreshed((self.snapshot)().debug.diagnostic_summary.is_some());
+                }
+                None
+            }
+            _ => None,
+        };
+        if let Some(id) = message {
+            self.status.line = Some(StatusLine {
+                message: StatusMessage::Catalog(tessera_i18n::Message::from_bundle(id)),
+                failure: !ok,
+            });
+        }
+        let mut effects = PreferencesPage::session_changed(self);
+        if matches!(change, PreferencesChange::ReloadConfiguration)
+            && std::mem::take(&mut self.reading_sheet)
+        {
+            let remaining = (self.snapshot)().debug.file_warnings.clone();
+            if !remaining.is_empty() {
+                self.status.clear();
+                effects.push(PageEffect::Ask(DialogRequest::FileWarnings(remaining)));
+            } else if ok {
+                self.status.line = Some(StatusLine {
+                    message: StatusMessage::Catalog(tessera_i18n::Message::from_bundle(
+                        "ui-problem-read",
+                    )),
+                    failure: false,
+                });
+            }
+            Self::session_changed(self);
+        }
+        if message.is_some() || ok && matches!(change, PreferencesChange::ReloadConfiguration) {
+            self.say_status();
+        }
+        effects
     }
 
     fn session_changed(&mut self) -> Vec<PageEffect> {
@@ -459,5 +512,116 @@ impl AboutState {
             return None;
         }
         self.ask_consent(super::about::action_of(page, node)?.integration()?)
+    }
+}
+
+#[cfg(test)]
+mod integration_tests {
+    use super::*;
+    use crate::integration::{
+        IntegrationAction, IntegrationError, IntegrationFault, IntegrationHandle,
+        IntegrationOutcome, IntegrationState,
+    };
+    use crate::toolkit::id::Surface;
+
+    use crate::integration::{
+        Confirmed, IntegrationProvider, IntegrationResult, IntegrationStatus,
+    };
+    use crate::preferences::pages::integration;
+    use crate::toolkit::component::{Level, NodeState};
+    use std::sync::Arc;
+
+    struct Probe(IntegrationState);
+
+    impl IntegrationProvider for Probe {
+        fn status(&self) -> IntegrationStatus {
+            IntegrationStatus {
+                state: self.0.clone(),
+                ..IntegrationStatus::unreachable()
+            }
+        }
+
+        fn apply(&self, _: Confirmed) -> IntegrationResult {
+            unreachable!("the test delivers the result directly")
+        }
+    }
+
+    #[test]
+    fn integration_failure_disappears_only_for_an_install_that_connects() {
+        let parent = NodeId::root(Surface::Preferences);
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let model = PreferencesModel::new(&localizer);
+        let state = Rc::new(std::cell::RefCell::new(IntegrationState::Installed));
+        let current = Rc::clone(&state);
+        let snapshot = Rc::new(move || {
+            let mut model = model.clone();
+            model.debug.integration = Some(IntegrationHandle::new(Arc::new(Probe(
+                current.borrow().clone(),
+            ))));
+            model
+        });
+        let mut page = AboutPageState::new(parent, snapshot, localizer);
+        let id = integration::result_id(&page.tree().root().id);
+        let failure = Err(IntegrationError {
+            fault: IntegrationFault::Files,
+            detail: "read only".into(),
+        });
+        let assert_reason = |page: &AboutPageState| {
+            let note = page.tree().get(&id).expect("the failure is visible");
+            assert_eq!(note.level, Level::Failure);
+            assert!(matches!(&note.state, NodeState::Text(text) if text.contains("read only")));
+        };
+        for result in [
+            failure.clone(),
+            Ok(IntegrationOutcome::NotEnabled("read only".into())),
+        ] {
+            *state.borrow_mut() = IntegrationState::Installed;
+            page.session_changed();
+            page.integration_started();
+            page.integration_finished(IntegrationAction::Install, &result);
+            assert_reason(&page);
+            *state.borrow_mut() = IntegrationState::Connected;
+            page.session_changed();
+            assert!(page.tree().get(&id).is_none());
+            *state.borrow_mut() = IntegrationState::Installed;
+            page.session_changed();
+            assert!(page.tree().get(&id).is_none());
+        }
+        *state.borrow_mut() = IntegrationState::Connected;
+        page.session_changed();
+        page.integration_started();
+        page.integration_finished(IntegrationAction::Remove, &failure);
+        page.session_changed();
+        assert_reason(&page);
+    }
+
+    #[test]
+    fn integration_failure_already_resolved_does_not_return_after_disconnect() {
+        use crate::preferences::OpenWindows;
+        use crate::preferences::pages::areas_state::AreasPageState;
+        let parent = NodeId::root(Surface::Preferences);
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let snapshot = |state| {
+            let mut model = PreferencesModel::new(&localizer);
+            model.debug.integration = Some(IntegrationHandle::new(Arc::new(Probe(state))));
+            model
+        };
+        let connected = snapshot(IntegrationState::Connected);
+        let mut about = AboutState::new(connected.clone(), localizer.clone());
+        let mut areas = AreasPageState::new(
+            parent,
+            Box::new(move || (connected.clone(), OpenWindows::Listed(Vec::new()))),
+        );
+        let failure = Ok(IntegrationOutcome::NotEnabled("late".into()));
+        about.integration_started();
+        about.integration_finished(IntegrationAction::Install, &failure);
+        about.session_changed(snapshot(IntegrationState::Installed));
+        assert!(about.integration().outcome.is_none());
+        areas.integration_started();
+        areas.integration_finished(IntegrationAction::Install, &failure);
+        assert!(matches!(
+            areas.change.feedback,
+            crate::view_model::IntegrationFeedback::Idle
+        ));
     }
 }

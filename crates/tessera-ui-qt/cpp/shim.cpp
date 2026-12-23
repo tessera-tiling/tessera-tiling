@@ -15,6 +15,7 @@
 #include <QtCore/QLocale>
 #include <QtCore/QUrl>
 #include <QtCore/QFileInfo>
+#include <QtGui/QAccessibilityHints>
 #include <QtGui/QClipboard>
 #include <QtGui/QColor>
 #include <QtGui/QGuiApplication>
@@ -721,11 +722,43 @@ static QPalette palette_from_color_scheme(const QString &path) {
     return palette;
 }
 
+// The palette of an appearance the desktop has no colours for. Qt derives the roles `colors`
+// does not name from the two faces; the accent stays the one of `theme`.
+static QPalette palette_from_appearance(const tessera_qt_appearance &colors, const QPalette &theme) {
+    QPalette palette(rgb(colors.control), rgb(colors.window));
+    palette.setColor(QPalette::Base, rgb(colors.field));
+    for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) {
+        palette.setColor(role, rgb(colors.ink));
+        palette.setColor(QPalette::Disabled, role, rgb(colors.weak_ink));
+    }
+    palette.setColor(QPalette::PlaceholderText, rgb(colors.weak_ink));
+    palette.setColor(QPalette::Link, rgb(colors.link));
+    for (const auto role : {QPalette::Highlight, QPalette::HighlightedText, QPalette::Accent}) {
+        palette.setColor(role, theme.color(role));
+    }
+    return palette;
+}
+
+// `theme` when it shows the appearance already, and when the reader asked the system for high
+// contrast: neither a scheme file nor `fallback` has the contrast of that palette. Else the named
+// scheme file, and `fallback` on a desktop that ships none.
+extern "C++" QPalette tessera_qt::palette_of_scheme(int code, const QPalette &theme,
+                                                    bool high_contrast,
+                                                    const tessera_qt_appearance &fallback) {
+    const QColor face = theme.color(QPalette::Window);
+    const bool dark = 0.299 * face.redF() + 0.587 * face.greenF() + 0.114 * face.blueF() <= 0.5;
+    if (code == 0 || high_contrast || (code == 2) == dark) {
+        return theme;
+    }
+    const QString path = color_scheme_path(code);
+    return path.isEmpty() ? palette_from_appearance(fallback, theme) : palette_from_color_scheme(path);
+}
+
 // Puts the appearance `code` names (0 System, 1 Light, 2 Dark) in force. The platform theme is
-// asked for its palette in that appearance, never a palette of our own; when the hint is
-// ignored the named scheme file of that appearance is read instead. Kirigami then draws from
-// the window roles of the palette the same way a theme switch publishes them.
-void tessera_qt_apply_scheme(int code) {
+// asked for its palette in that appearance; `palette_of_scheme` answers when the hint is ignored.
+// Kirigami then draws from the window roles of the palette the same way a theme switch publishes
+// them.
+void tessera_qt_apply_scheme(int code, tessera_qt_appearance fallback) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     QGuiApplication::styleHints()->setColorScheme(code == 1   ? Qt::ColorScheme::Light
                                                   : code == 2 ? Qt::ColorScheme::Dark
@@ -739,17 +772,9 @@ void tessera_qt_apply_scheme(int code) {
         theme = QGuiApplication::palette();
         QGuiApplication::setPalette(kept);
     }
-    if (code != 0) {
-        const QColor face = theme.color(QPalette::Window);
-        const bool dark =
-            0.299 * face.redF() + 0.587 * face.greenF() + 0.114 * face.blueF() <= 0.5;
-        if ((code == 2) != dark) {
-            const QString path = color_scheme_path(code);
-            if (!path.isEmpty()) {
-                theme = palette_from_color_scheme(path);
-            }
-        }
-    }
+    const bool high_contrast = QGuiApplication::styleHints()->accessibility()->contrastPreference()
+        == Qt::ContrastPreference::HighContrast;
+    theme = palette_of_scheme(code, theme, high_contrast, fallback);
     {
         Painting painting;
         *g_native_palette = theme;

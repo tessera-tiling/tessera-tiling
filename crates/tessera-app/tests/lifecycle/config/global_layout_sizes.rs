@@ -23,10 +23,10 @@ tessera-workspace-layouts:
     layout: column
     main-pane-ratio: 0.35
     outputs:
-      A: { layout: column, main-pane-ratio: 0.305 }
-      B: { layout: tall, main-pane-ratio: 0.7, main-pane-count: 2 }
+      port-a: { layout: column, main-pane-ratio: 0.305 }
+      port-b: { layout: tall, main-pane-ratio: 0.7, main-pane-count: 2 }
     bsp-splits:
-      \"A:column\": [300, 700]
+      \"port-a:column\": [300, 700]
 ";
 
 /// Where each monitor puts its windows, and the main pane it has.
@@ -260,7 +260,7 @@ fn review_an_explicit_choice_replaces_the_layout_the_file_remembers() {
     run(&mut fx, Command::SelectLayout(LayoutId::Tall));
     fx.write_scheduled_save();
     let (saved, _) = tessera_config::load_config(&fx.config).expect("the file reads back");
-    assert_eq!(saved.output_layouts().get("A"), Some(&LayoutId::Tall));
+    assert_eq!(saved.output_layouts().get("port-a"), Some(&LayoutId::Tall));
 }
 
 enum Choice {
@@ -316,6 +316,7 @@ fn the_shared_layout_is_kept_whatever_input_chose_it(#[case] choice: Choice) {
                 &mut fx.session,
                 &|_| true,
                 ControlJob {
+                    number: None,
                     request: Request::Agent(AgentRequest::Mutate {
                         tool: "agent",
                         command,

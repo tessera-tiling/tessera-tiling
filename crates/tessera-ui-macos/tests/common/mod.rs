@@ -40,7 +40,9 @@ pub fn mac_model(localizer: &Localizer) -> PreferencesModel {
     model.drawn = DrawnValues::for_design(Design::MacOs);
     model.general.terms.modifier_names = tessera_ui::preferences::ModifierNames::Glyphs;
     // A licensed Mac session: every gated page is in the sidebar and unlocked.
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model
 }
 
@@ -646,6 +648,70 @@ thread_local! {
         posted
     };
     static FRONT: Cell<Option<tessera_ui_macos::FrontOrdered>> = const { Cell::new(None) };
+    static ACTIVATIONS: Cell<u32> = const { Cell::new(0) };
+    static TOOK_THE_KEYS: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Keeps the focus of the Mac with the person: the program asks to come forward, and only the
+/// request is counted. [`run_cases`] calls this before any case, and so does a program without it.
+///
+/// A panel that does not activate its program can still take the keyboard, and the program in front
+/// stays the same: [`assert_the_keys_stayed`] finds it.
+pub fn keep_the_focus() {
+    use objc2_app_kit::NSWindowDidBecomeKeyNotification;
+    use objc2_foundation::{NSNotification, NSNotificationCenter};
+    tessera_ui_platform_macos::runloop::set_activation_tap(Some(Rc::new(|| {
+        ACTIVATIONS.set(ACTIVATIONS.get() + 1);
+    })));
+    let note = block2::RcBlock::new(|note: std::ptr::NonNull<NSNotification>| {
+        // SAFETY: AppKit passes a live notification, on the main thread that posts it.
+        let window = unsafe { note.as_ref() }.object();
+        let said = window.map_or_else(String::new, |window| format!("{window:?}"));
+        TOOK_THE_KEYS.with_borrow_mut(|took| took.push(said));
+    });
+    // SAFETY: the name is an AppKit constant, and the block touches only this thread's record.
+    let observer = unsafe {
+        NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(NSWindowDidBecomeKeyNotification),
+            None,
+            None,
+            &note,
+        )
+    };
+    // The center keeps the observer until the program ends.
+    drop(observer);
+}
+
+/// Whether no window of this program had the keyboard since [`keep_the_focus`]; prints the ones that
+/// had. On a disposable desktop nobody works, so a window may take it.
+pub fn the_keys_stayed() -> bool {
+    let took = TOOK_THE_KEYS.take();
+    if took.is_empty() || std::env::var("TESSERA_DISPOSABLE_DESKTOP").as_deref() == Ok("1") {
+        return true;
+    }
+    eprintln!("a window took the keyboard: {took:?}");
+    false
+}
+
+/// The shared runner for a program of native cases: it leaves the focus and the keyboard with the
+/// person, and a case whose window takes the keyboard fails.
+pub fn run_cases(
+    binary: &str,
+    cases: &[tessera_backend_test_support::runner::Case],
+) -> std::process::ExitCode {
+    keep_the_focus();
+    let code = tessera_backend_test_support::runner::run_cases(binary, cases);
+    if the_keys_stayed() {
+        code
+    } else {
+        std::process::ExitCode::FAILURE
+    }
+}
+
+/// How often the program asked to come forward since [`keep_the_focus`].
+pub fn activations() -> u32 {
+    ACTIVATIONS.get()
 }
 
 /// The texts posted to VoiceOver since the last call, oldest first. The first call on a thread

@@ -18,7 +18,7 @@ thread_local! {
     /// The provider holding the rules, made on first use.
     static STATE: RefCell<Option<gtk4::CssProvider>> = const { RefCell::new(None) };
     /// Whether the look's own style manager asks for more contrast.
-    static PROVIDER: Cell<bool> = const { Cell::new(false) };
+    pub(super) static PROVIDER: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Loads the rules for the contrast in force into the display's provider.
@@ -26,7 +26,7 @@ fn sync() {
     let Some(display) = gtk4::gdk::Display::default() else {
         return;
     };
-    let asked = PROVIDER.get() || GtkEnvironmentAppearance.prefers_high_contrast();
+    let asked = GtkEnvironmentAppearance.prefers_high_contrast();
     STATE.with_borrow_mut(|state| {
         let provider = state.get_or_insert_with(|| {
             let provider = gtk4::CssProvider::new();

@@ -2,8 +2,7 @@
 //! The platform adapter that serves a pane window's tree to the OS accessibility API: AT-SPI
 //! (Linux), UI Automation (Windows), NSAccessibility (macOS). One adapter per pane window,
 //! held on the event-loop thread.
-//! shortcut: the window's focus is not reported to the adapter (the core owns focus); report it
-//! when a screen-reader check needs the focused window.
+//! The shell reports activation to AT-SPI. The other adapters observe it directly.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -123,6 +122,23 @@ pub(crate) fn attach(handle: &dyn window::Window, id: window::Id, shared: Arc<Sh
     });
 }
 
+/// [`attach`] for a layer-shell surface, which has no window handle; AT-SPI needs none.
+#[cfg(target_os = "linux")]
+pub(crate) fn attach_surface(id: window::Id, tree: TreeUpdate, shared: Arc<Shared>) {
+    let latest = Latest(Arc::new(Mutex::new(tree)));
+    let actions = Actions { shared, window: id };
+    let adapter = accesskit_unix::Adapter::new(latest.clone(), actions, Deactivated);
+    ADAPTERS.with_borrow_mut(|adapters| {
+        adapters.insert(
+            id,
+            Attached {
+                adapter: Some(adapter),
+                latest,
+            },
+        )
+    });
+}
+
 /// Serves the repainted tree of window `id`, if an assistive technology listens.
 pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
     #[cfg(not(target_os = "linux"))]
@@ -149,9 +165,32 @@ pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
     }
 }
 
+/// Serves `tree` of the panel `id`, which has the keyboard: AT-SPI tells the focus of a window
+/// only when it knows that; the other adapters learn it from the window.
+pub(crate) fn update_focused(id: window::Id, tree: TreeUpdate) {
+    window_focus(id, true);
+    update(id, tree);
+}
+
+pub(crate) fn window_focus(id: window::Id, focused: bool) {
+    #[cfg(not(target_os = "linux"))]
+    let _ = (id, focused);
+    #[cfg(target_os = "linux")]
+    ADAPTERS.with_borrow_mut(|adapters| {
+        if let Some(adapter) = adapters.get_mut(&id).and_then(|a| a.adapter.as_mut()) {
+            adapter.update_window_focus_state(focused);
+        }
+    });
+}
+
 /// Drops the adapter of window `id`, before the window closes.
 pub(crate) fn detach(id: window::Id) {
     ADAPTERS.with_borrow_mut(|adapters| adapters.remove(&id));
+}
+
+#[cfg(test)]
+pub(crate) fn initial_tree(id: window::Id) -> Option<TreeUpdate> {
+    ADAPTERS.with_borrow(|adapters| adapters.get(&id)?.latest.clone().request_initial_tree())
 }
 
 #[cfg(test)]
@@ -165,7 +204,7 @@ mod tests {
     #[test]
     fn a_repaint_before_the_window_is_made_is_the_first_tree_read() {
         let window = window::Id::unique();
-        let titled = |title| crate::a11y::tree(&[], title, false);
+        let titled = |title| crate::a11y::tree(&[], title, false, None);
         expect(window, titled("Areas and windows"));
         update(window, titled("About and diagnostics"));
         let mut latest = ADAPTERS.with_borrow(|adapters| adapters[&window].latest.clone());
@@ -198,5 +237,56 @@ mod tests {
             matches!(queued.as_slice(), [Queued::Action(at, sent)] if *at == window && *sent == request),
             "{queued:?}"
         );
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs a running AT-SPI bus and screen reader support"]
+fn native_failure_announcements() {
+    use tessera_ui::preferences::pages::notices::{Failure, failure_band};
+    use tessera_ui::toolkit::{
+        component::TextRef,
+        id::{NodeId, Surface},
+    };
+    let mut client = tessera_ui_test_support::conformance::NoticeEvents::listen();
+    let window = window::Id::unique();
+    let empty = super::tree(&[], "Preferences", false, None);
+    let latest = Latest(Arc::new(Mutex::new(empty.clone())));
+    let mut adapter = Platform::new(
+        latest,
+        Actions {
+            shared: Shared::new(),
+            window,
+        },
+        Deactivated,
+    );
+    // The adapter invokes the factory only once AT-SPI has activated the tree.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let mut initial = Some(empty);
+    while initial.is_some() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "AT-SPI did not activate"
+        );
+        adapter.update_if_active(|| initial.take().unwrap());
+        std::thread::yield_now();
+    }
+    for (reason, changed) in [
+        ("Disk full", true),
+        ("Disk full", false),
+        ("Volume read only", true),
+    ] {
+        let band = failure_band(
+            &NodeId::root(Surface::Preferences),
+            &Failure {
+                title: None,
+                lines: vec![TextRef::verbatim(reason)],
+                retry: TextRef::verbatim("Retry"),
+            },
+        );
+        let update = super::tree(&super::tests::items(&[band]), "Preferences", false, None);
+        adapter.update_if_active(|| update);
+        client.wait_for_announcement(changed.then_some(reason));
     }
 }

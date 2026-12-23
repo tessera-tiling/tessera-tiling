@@ -6,6 +6,7 @@ use super::*;
 /// What the buttons of the About page ask for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
+    NewVersionNotes,
     /// Copy the version and the environment.
     Copy,
     /// Read the session's snapshot again.
@@ -24,6 +25,10 @@ pub enum Action {
     ThirdPartyLicenses,
     /// Go to the Shortcuts page, where the conflicts are fixed.
     OpenShortcuts,
+    SaveNow,
+    ViewFile,
+    Arrange,
+    OpenLog,
     /// Install the integration of the session.
     Install,
     /// Remove the integration of the session.
@@ -43,7 +48,8 @@ impl Action {
 }
 
 /// Every action of the page.
-pub(super) const ACTIONS: [Action; 11] = [
+pub(super) const ACTIONS: [Action; 16] = [
+    Action::NewVersionNotes,
     Action::Copy,
     Action::Refresh,
     Action::ResetLayouts,
@@ -53,6 +59,10 @@ pub(super) const ACTIONS: [Action; 11] = [
     Action::ViewLicense,
     Action::ThirdPartyLicenses,
     Action::OpenShortcuts,
+    Action::SaveNow,
+    Action::ViewFile,
+    Action::Arrange,
+    Action::OpenLog,
     Action::Install,
     Action::Remove,
 ];
@@ -61,6 +71,7 @@ pub(super) const ACTIONS: [Action; 11] = [
 /// button with this id, so a node and the action it asks for cannot drift apart.
 pub(super) fn button_id(page: &NodeId, action: Action) -> NodeId {
     match action {
+        Action::NewVersionNotes => page.keyed("banner", "new-version").child("action"),
         Action::Copy => cards::card_id(page, "identity")
             .child("actions")
             .child("copy"),
@@ -90,6 +101,22 @@ pub(super) fn button_id(page: &NodeId, action: Action) -> NodeId {
             .child("actions")
             .child("third-party-licenses"),
         // The conflicts line of the warnings holds the way to the Shortcuts page.
+        Action::SaveNow => warnings_id(page)
+            .child("card")
+            .keyed("row", "save-failed")
+            .child("retry"),
+        Action::ViewFile => warnings_id(page)
+            .child("card")
+            .keyed("row", "file")
+            .child("view"),
+        Action::Arrange => warnings_id(page)
+            .child("card")
+            .keyed("row", "arrangement")
+            .child("retry"),
+        Action::OpenLog => help_id(page)
+            .child("card")
+            .keyed("row", "log")
+            .child("open"),
         Action::OpenShortcuts => conflicts_row(page).child("open-shortcuts"),
         Action::Install => integration::action_id(page, IntegrationAction::Install),
         Action::Remove => integration::action_id(page, IntegrationAction::Remove),
@@ -126,9 +153,15 @@ pub const fn anchor_of(action: Action) -> Option<&'static str> {
         Action::Quit => Some("debug.recovery-quit"),
         Action::CopyReport => Some(DEBUG_COPY),
         Action::ViewLicense => Some("about.license-view"),
-        Action::OpenShortcuts | Action::Install | Action::Remove | Action::ThirdPartyLicenses => {
-            None
-        }
+        Action::NewVersionNotes
+        | Action::SaveNow
+        | Action::ViewFile
+        | Action::Arrange
+        | Action::OpenLog
+        | Action::OpenShortcuts
+        | Action::Install
+        | Action::Remove
+        | Action::ThirdPartyLicenses => None,
     }
 }
 
@@ -140,7 +173,11 @@ pub(super) fn action_button(
     action: Action,
     text: TextRef,
 ) -> TreeNode {
-    let button = action_button_node(bindings, page, action).with_text(text);
+    let mut button = action_button_node(bindings, page, action).with_text(text);
+    button.read_only = !matches!(
+        action,
+        Action::ResetLayouts | Action::SaveNow | Action::Arrange
+    );
     match anchor_of(action) {
         Some(anchor) => button.with_anchor(anchor),
         None => button,

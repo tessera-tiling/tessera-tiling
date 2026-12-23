@@ -4,10 +4,10 @@
 
 use std::path::Path;
 
+use crate::extensions::FeatureGate;
 use tessera_config::AppConfig;
 use tessera_core::profiles::{Explanation, ProfileName};
 use tessera_i18n::Localizer;
-use tessera_ui::extension::FeatureGate;
 
 use super::App;
 use crate::error::AppError;
@@ -76,6 +76,10 @@ impl PageHost for App {
 
     fn resolve_sync_conflict(&mut self, key: &str, take_remote: bool) -> Result<(), AppError> {
         Ok(App::resolve_sync_conflict(self, key, take_remote)?)
+    }
+
+    fn close_restored_notice(&mut self) -> Result<(), AppError> {
+        Ok(App::close_restored_notice(self)?)
     }
 
     fn window_sessions(&self) -> Option<WindowSessionFacts> {

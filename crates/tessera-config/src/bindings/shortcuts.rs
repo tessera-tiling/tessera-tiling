@@ -48,6 +48,9 @@ impl AppConfig {
             if !is_command_key(command) {
                 return Err(InvalidReason::UnknownCommand.at(command));
             }
+            if bindings.yielded.contains(command) && *binding == CommandBinding::Disabled {
+                continue;
+            }
             values.insert(
                 command.clone(),
                 command_to_raw(binding, bindings.extra.get(command))?,
@@ -138,6 +141,7 @@ impl AppConfig {
                 key,
             })
         };
+        bindings.yielded.remove(command);
         bindings.commands.insert(command.to_owned(), replacement);
         self.set_bindings(&bindings).map_err(ShortcutError::Config)
     }

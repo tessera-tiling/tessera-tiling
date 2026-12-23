@@ -111,7 +111,7 @@ fn the_hint_of_the_open_base_combinations_sits_at_the_prototype_inset() {
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_buttons_of_a_command_row_keep_their_side_padding_in_every_language() {
     let least = DesignValues::spacing(Spacing::ControlPadH) as f32;
-    crate::support::synced(|| {
+    crate::support::synced(move || {
         for (style, look) in looks().into_iter().filter(|(style, _)| *style == "adwaita") {
             for locale in tessera_i18n::shipped_locales() {
                 let open = OpenPreferences::builder(Rc::clone(&look))
@@ -131,12 +131,14 @@ fn the_buttons_of_a_command_row_keep_their_side_padding_in_every_language() {
                         return;
                     }
                     buttons += 1;
-                    let text = first_label(w).compute_bounds(w).expect("bounds");
-                    let after = w.width() as f32 - text.x() - text.width();
+                    // The coordinates of a widget leave out its padding: compare on the page.
+                    let edges = |w: &gtk4::Widget| w.compute_bounds(&page).expect("bounds");
+                    let (button, text) = (edges(w), edges(&first_label(w)));
+                    let before = text.x() - button.x();
+                    let after = button.x() + button.width() - text.x() - text.width();
                     assert!(
-                        text.x() >= least && after >= least,
-                        "{locale}: {} px before the text and {after} px after it, not {least}",
-                        text.x()
+                        before >= least && after >= least,
+                        "{locale}: {before} px before the text and {after} px after it, not {least}"
                     );
                 });
                 assert!(buttons > 0, "{locale}: no command row shows a button");

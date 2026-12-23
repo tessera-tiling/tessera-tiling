@@ -44,7 +44,7 @@ impl Profile for Plain {
 /// A Preferences window over a session of the fake backend.
 pub struct Bench {
     pub(super) app: Rc<RefCell<App>>,
-    clock: ManualClock,
+    pub(super) clock: ManualClock,
     notices: Rc<Recorder>,
     pub license_answer: Result<tessera_app::LicenseState, ChangeFailure>,
     config: std::path::PathBuf,
@@ -61,9 +61,16 @@ pub struct Bench {
 pub(super) fn leaves_the_process(change: &PreferencesChange) -> bool {
     matches!(
         change,
-        PreferencesChange::SetAutostart(_)
+        PreferencesChange::PressWelcome(_)
+            | PreferencesChange::SetAutostart(_)
             | PreferencesChange::OpenAutostartSettings
             | PreferencesChange::OpenConfigFolder
+            | PreferencesChange::OpenConfigFile
+            | PreferencesChange::OpenLogFolder
+            | PreferencesChange::SaveNow
+            | PreferencesChange::ReevaluateWindows
+            | PreferencesChange::ReloadConfiguration
+            | PreferencesChange::RegisterShortcuts
             | PreferencesChange::OpenCustomLayoutsFolder
             | PreferencesChange::OpenNotificationSettings
             | PreferencesChange::TestNotification
@@ -95,7 +102,7 @@ impl Bench {
                 reason: AutostartError::ApprovalRequired,
             };
         }
-        env.host.autostart = |_| Ok(Box::new(Login(CellState::new(false))));
+        env.host.autostart = Rc::new(|_| Ok(Box::new(Login(CellState::new(false)))));
         env.host.open_notification_settings = || {
             OPENED.set(Some("notifications"));
             Ok(())
@@ -106,6 +113,7 @@ impl Bench {
             &registry,
             Box::new(clock.clone()),
             StartupEnv {
+                releases: Some(Arc::new(|_| Some((200, b"[]".to_vec())))),
                 platform: Some(running.desk.platform),
                 extensions,
                 ..env
@@ -195,6 +203,14 @@ impl Bench {
         bench
     }
 
+    /// Follow a direct link and report the section the window actually opened.
+    pub fn open_page(&mut self, section: SectionId) -> SectionId {
+        self.input(WindowInput::Open {
+            page: Some(section.id().into()),
+        });
+        self.window.shown()
+    }
+
     /// Hands `input` to the window and answers every change it sends, as a provider does.
     pub(super) fn input(&mut self, input: WindowInput) {
         let mut inputs = vec![input];
@@ -214,12 +230,23 @@ impl Bench {
                             self.license_answer
                                 .clone()
                                 .map(|access| self.app.borrow_mut().with_feature_access(access))
-                        } else if matches!(change, C::OpenConfigFolder | C::OpenCustomLayoutsFolder)
+                        } else if leaves_the_process(&change)
+                            && !matches!(
+                                change,
+                                C::SetAutostart(_)
+                                    | C::OpenAutostartSettings
+                                    | C::OpenNotificationSettings
+                                    | C::TestNotification
+                            )
                         {
+                            // Only these four reach a fake; the others would open a program.
                             Ok(())
                         } else {
                             (self.on_change)(change.clone())
                         };
+                        if matches!(change, PreferencesChange::ShowShortcuts) {
+                            assert!(self.app.borrow().panel_requested());
+                        }
                         if leaves_the_process(&change) {
                             assert!(answer.is_ok(), "{change:?}: {answer:?}");
                             match &change {
@@ -245,8 +272,13 @@ impl Bench {
                         self.sent.push((change.clone(), answer.clone()));
                         inputs.push(WindowInput::ChangeAnswered(change, answer));
                     }
+                    WindowCommand::Copy(text) => {
+                        assert!(!text.is_empty());
+                        self.asked.push(WindowCommand::Copy(text));
+                    }
                     WindowCommand::ChooseFolder(id, _) => {
-                        let folder = self.config.with_file_name("walk-sync");
+                        let own = self.config.parent().unwrap();
+                        let folder = own.with_file_name("walk-sync");
                         std::fs::create_dir_all(&folder).unwrap();
                         inputs.push(WindowInput::FolderChosen(
                             id,
@@ -268,12 +300,46 @@ impl Bench {
         }
     }
 
+    /// Feed a provider observation into the session and refresh the open page.
+    pub fn observe(&mut self, update: impl FnOnce(&mut App)) {
+        update(&mut self.app.borrow_mut());
+        self.settle();
+        self.input(WindowInput::ModelChanged);
+    }
+
+    /// The fake host consumes a copy request without accessing a clipboard.
+    pub fn take_copy(&mut self) -> String {
+        match self.asked.pop() {
+            Some(WindowCommand::Copy(text)) => {
+                self.input(WindowInput::Copied(Ok(())));
+                text
+            }
+            _ => panic!("no copy request"),
+        }
+    }
+
     pub fn model(&self) -> tessera_ui::PreferencesModel {
         preferences_model(&self.app.borrow())
     }
 
     pub fn saved(&self) -> Vec<u8> {
         std::fs::read(&self.config).unwrap()
+    }
+
+    /// Block replacement while keeping the last saved file for a restart.
+    pub fn with_blocked_saves(&mut self, run: impl FnOnce(&mut Self)) {
+        let original = self.config.with_extension("saved");
+        std::fs::rename(&self.config, &original).unwrap();
+        std::fs::create_dir(&self.config).unwrap();
+        run(self);
+        std::fs::remove_dir(&self.config).unwrap();
+        std::fs::rename(original, &self.config).unwrap();
+    }
+
+    /// A change made outside of the window, which the window keeps no step of.
+    pub(super) fn pick_elsewhere(&mut self, change: PreferencesChange) {
+        (self.on_change)(change).expect("the session takes the change");
+        self.settle();
     }
 
     fn tick(&mut self) {
@@ -349,31 +415,47 @@ impl AutostartProvider for Login {
 }
 
 impl Bench {
-    /// Try disabled peers even though a provider normally filters their events.
-    pub fn check_locked(&mut self) {
-        let tree = self.tree();
-        let mut count = 0;
-        for node in tree.nodes().filter(|n| !n.enabled) {
-            for (edit, _) in super::inputs::inputs(node) {
-                count += 1;
-                assert!(
-                    node.disabled_reason.is_some()
-                        || tree
-                            .nodes()
-                            .any(|n| n.id.to_string().contains("locked") && n.text.is_some()),
-                    "{}: no explanation",
-                    node.id
-                );
-                let before = (self.saved(), self.model());
-                self.edit(&(node.id.clone(), edit));
-                assert_eq!(
-                    before,
-                    (self.saved(), self.model()),
-                    "{}: changed while locked",
-                    node.id
-                );
-            }
-        }
-        assert!(count > 0, "{:?}: no locked control", self.window.shown());
+    pub fn has_tray_entries(&self) -> bool {
+        !tessera_app::wiring::tray_model(&self.app.borrow())
+            .entries
+            .is_empty()
+    }
+}
+
+impl Bench {
+    /// Submit a persistent setting through the shared window. Tiling only dispatches a runtime command.
+    pub fn check_window_states(&mut self) {
+        use tessera_ui::preferences::pages::dialogs::DialogRequest;
+        let section = self.window.shown();
+        let wanted = !self.model().general.new_windows_to_main;
+        crate::harness::block_saves(&self.config);
+        self.input(WindowInput::Submit(PreferencesChange::SetNewWindowsToMain(
+            wanted,
+        )));
+        assert!(
+            self.sent
+                .last()
+                .is_some_and(|(_, answer)| answer.as_ref().is_err_and(ChangeFailure::is_not_saved)),
+            "{section:?}: {:?}",
+            self.sent
+        );
+        assert!(self.window.notices().band().is_some());
+        assert!(
+            self.tree()
+                .nodes()
+                .any(|n| n.id.key("banner") == Some("save-failed")),
+            "{section:?}"
+        );
+        let count = self.sent.len();
+        self.input(WindowInput::Ask {
+            request: DialogRequest::ResetLayouts,
+            focus_return: None,
+        });
+        assert!(self.window.question().is_some());
+        self.input(WindowInput::Escape);
+        assert!(self.window.question().is_none());
+        assert_eq!(self.sent.len(), count);
+        assert_eq!(self.window.shown(), section);
+        assert!(self.window.notices().band().is_some());
     }
 }

@@ -220,7 +220,7 @@ fn a_command_on_another_output_owes_what_the_command_owes() {
 }
 
 #[test]
-fn pane_and_split_commands_change_only_layout_memory() {
+fn pane_and_split_commands_change_layout_memory_and_the_arrangement() {
     use tessera_core::apply_command;
     for command in [
         Command::SetMainPaneRatio(0.6),
@@ -241,6 +241,7 @@ fn pane_and_split_commands_change_only_layout_memory() {
             changed,
             tessera_core::commands::Changed {
                 layouts: true,
+                rearranged: true,
                 workspaces: [workspace].into(),
                 ..Default::default()
             },

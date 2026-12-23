@@ -67,6 +67,14 @@ impl KWinWaylandAdapter {
         self.client.serve(builder)
     }
 
+    /// See [`KWinIpcClient::wake_script`].
+    pub fn wake_script(
+        &self,
+        bus: &zbus::Connection,
+        chord: &tessera_backend::facets::KeyChord,
+    ) -> Result<bool, zbus::Error> {
+        self.client.wake_script(bus, chord)
+    }
     /// Ends the script session and the service of [`Self::serve`]; see [`KWinIpcClient::leave`].
     pub fn leave(&self, connection: zbus::Connection) {
         self.client.leave(connection);
@@ -78,6 +86,12 @@ impl KWinWaylandAdapter {
     }
 
     /// Drains the wakeup pipe.
+    pub fn reset_refusal(&self) {
+        self.client.reset_refusal();
+    }
+    pub fn hello_refused(&self) -> bool {
+        self.client.last_refused_hello().is_some()
+    }
     pub fn drain_wake(&self) {
         self.client.drain_wake();
     }

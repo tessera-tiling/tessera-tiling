@@ -62,8 +62,12 @@ mod values {
     fn the_provider_repeats_no_value_the_core_decides() {
         let localizer = Localizer::with_locale("en");
         let mut trees = reference_trees();
+        trees.push(tessera_ui_test_support::conformance::welcome_window_tree());
         trees.push(control_and_rule_form_tree());
         trees.push(contributed_page_tree());
+        trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
+        trees.extend(tessera_ui_test_support::conformance::problem_trees());
+        trees.push(tessera_ui_test_support::conformance::integration_page_tree());
         trees.push(layout_suggestion_page_tree::<QtProfile>());
         let mut given = Vec::new();
         for tree in &trees {
@@ -291,6 +295,29 @@ mod values {
                 })
                 .collect()
         });
+        let shortcuts = &open;
+        shortcuts.show(tessera_ui::SectionId::Shortcuts);
+        support::settle();
+        let mut first = true;
+        tessera_ui_test_support::conformance::assert_shortcut_states::<QtProfile>(
+            tessera_ui::Platform::Linux, |tree| {
+                if !first {
+                    shortcuts.click("shortcuts-bases", "toggle base combinations");
+                }
+                first = false;
+                tree.realized_nodes(false).filter_map(|node| {
+                    use tessera_ui::toolkit::component::NodeKind;
+                    let on = match node.kind {
+                        NodeKind::Fold => shortcuts.root.accessible_expanded("shortcuts-bases")?,
+                        NodeKind::Chip => shortcuts.root.accessible_selected(
+                            &format!("shortcuts-group-{}", node.id.key("chip")?)
+                        )?,
+                        _ => return None,
+                    };
+                    Some((node.id.clone(), on))
+                }).collect()
+            },
+        );
     }
 
     /// Native keys reach the production Preferences window through Qt's own event path, and
@@ -768,6 +795,11 @@ fn qt_colors_come_from_kirigami_theme_not_hex() {
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 fn main() -> std::process::ExitCode {
+    tessera_ui_test_support::conformance::assert_page_notices(
+        &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Kde),
+        12,
+        70,
+    );
     support::run_binary("provider_core_values", values::TESTS)
 }
 

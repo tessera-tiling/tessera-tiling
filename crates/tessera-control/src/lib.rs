@@ -333,7 +333,16 @@ pub fn read_response(facts: &impl SessionFacts, request: &ReadRequest) -> Respon
                 .map(|(id, name)| {
                     // The name comes from the monitor or AirPlay receiver: untrusted.
                     let name = sanitize_text(&name, WINDOW_LABEL_MAX_CHARS);
-                    serde_json::json!({ "id": id.raw(), "name": name })
+                    let output = state.output(id);
+                    let work_area = output.and_then(|o| {
+                        o.work_area(state.policy.ignore_menu_bar, state.work_area_source)
+                    });
+                    serde_json::json!({
+                        "id": id.raw(),
+                        "name": name,
+                        "frame": output.and_then(|o| o.frame).map(frame_view),
+                        "work_area": work_area.map(frame_view),
+                    })
                 })
                 .collect(),
         )),

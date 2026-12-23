@@ -30,17 +30,15 @@
 mod state;
 
 pub use state::{
-    CheatSheetEntry, DialogGeneration, DialogRefusal, DialogRequest, DialogResult, DialogsState,
+    DialogGeneration, DialogRefusal, DialogRequest, DialogResult, DialogsState, file_warnings,
 };
 
 use tessera_core::layout::LayoutId;
 
 use super::{cards, previews};
-use crate::integration::{IntegrationAction, IntegrationStatus, action_label_id};
+use crate::integration::{IntegrationAction, IntegrationState, IntegrationStatus};
 use crate::preferences::{layout_entry, layout_message};
-use crate::toolkit::component::{
-    Level, Look, NodeKind, Symbol, TagTone, TextArg, TextRef, TreeNode,
-};
+use crate::toolkit::component::{Level, Look, NodeKind, Symbol, TextArg, TextRef, TreeNode};
 use crate::toolkit::design_values::DesignValues;
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::id::{NodeId, Surface};
@@ -63,8 +61,6 @@ pub const FOOTER_KEY: &str = "footer";
 pub const SAVE_KEY: &str = "save";
 /// The key of the sheet "Add to the cycle".
 const ADD_KEY: &str = "add-to-cycle";
-/// The key of the keyboard shortcuts cheat sheet.
-const CHEAT_SHEET_KEY: &str = "shortcuts-cheat-sheet";
 
 /// The window every secondary surface of Preferences sits under.
 pub fn window_id() -> NodeId {
@@ -269,16 +265,25 @@ pub fn reset_layouts(window: &NodeId) -> TreeNode {
 /// The consent question of `action` on the integration `status` reports. Removing is
 /// destructive, installing is not.
 pub fn consent(window: &NodeId, action: IntegrationAction, status: &IntegrationStatus) -> TreeNode {
+    use tessera_i18n::ids as m;
+    let texts = status.kind.texts();
     let (title, body, confirm) = match action {
-        IntegrationAction::Install => (
-            action_label_id(action, &status.state),
-            tessera_i18n::ids::UI_INTEGRATION_CONSENT_INSTALL,
-            tessera_i18n::ids::UI_INTEGRATION_CONFIRM_INSTALL,
-        ),
+        IntegrationAction::Install => {
+            let (title, confirm) = match status.state {
+                IntegrationState::Installed => {
+                    (texts.enable_title, m::UI_INTEGRATION_CONFIRM_ENABLE)
+                }
+                IntegrationState::Outdated => {
+                    (texts.update_title, m::UI_INTEGRATION_CONFIRM_UPDATE)
+                }
+                _ => (texts.install_title, m::UI_INTEGRATION_CONFIRM_INSTALL),
+            };
+            (title, texts.install, confirm)
+        }
         IntegrationAction::Remove => (
-            tessera_i18n::ids::UI_INTEGRATION_ACTION_REMOVE,
-            tessera_i18n::ids::UI_INTEGRATION_CONSENT_REMOVE,
-            tessera_i18n::ids::UI_INTEGRATION_CONFIRM_REMOVE,
+            texts.remove_title,
+            texts.remove,
+            m::UI_INTEGRATION_CONFIRM_REMOVE,
         ),
     };
     question(
@@ -418,6 +423,10 @@ fn family_id(grid: &NodeId, family: LayoutFamily) -> NodeId {
 /// keyed by the layout's action name. Pressing a card adds that layout. With no layout left, the
 /// sheet says so.
 pub fn add_to_cycle(window: &NodeId, outside: &[LayoutId], drawn: &DrawnValues) -> TreeNode {
+    gallery(window, outside, drawn, false)
+}
+
+fn gallery(window: &NodeId, outside: &[LayoutId], drawn: &DrawnValues, custom: bool) -> TreeNode {
     let id = sheet_id(window, ADD_KEY);
     let grid = id.child(CATALOG_KEY);
     let make_card = |layout: LayoutId| {
@@ -500,9 +509,13 @@ pub fn add_to_cycle(window: &NodeId, outside: &[LayoutId], drawn: &DrawnValues) 
     });
     let count = (!outside.is_empty()).then(|| {
         TreeNode::new(id.child("count"), NodeKind::Note).with_text(
-            TextRef::new(tessera_i18n::ids::UI_LAYOUTS_GALLERY_COUNT)
-                .arg("available", TextArg::Count(outside.len() as i64))
-                .arg("total", TextArg::Count(LayoutId::ALL.len() as i64)),
+            TextRef::new(if custom {
+                tessera_i18n::ids::UI_LAYOUTS_GALLERY_COUNT_CUSTOM
+            } else {
+                tessera_i18n::ids::UI_LAYOUTS_GALLERY_COUNT
+            })
+            .arg("available", TextArg::Count(outside.len() as i64))
+            .arg("total", TextArg::Count(LayoutId::ALL.len() as i64)),
         )
     });
     let mut gallery = sheet(
@@ -515,85 +528,4 @@ pub fn add_to_cycle(window: &NodeId, outside: &[LayoutId], drawn: &DrawnValues) 
     gallery.layout.buttons_beside = true;
     gallery.layout.scrolls = true;
     gallery
-}
-
-/// The "Copy Markdown" button id on the shortcuts cheat sheet.
-pub fn cheat_sheet_copy_button(window: &NodeId) -> NodeId {
-    sheet_id(window, CHEAT_SHEET_KEY).child("copy-markdown")
-}
-
-/// The keyboard shortcuts cheat sheet grouped by section with keycaps and a "Copy Markdown" button.
-pub fn shortcuts_cheat_sheet(window: &NodeId, entries: &[CheatSheetEntry]) -> TreeNode {
-    let id = sheet_id(window, CHEAT_SHEET_KEY);
-    let mut section_order: Vec<tessera_i18n::Message> = Vec::new();
-    for entry in entries {
-        if !section_order.contains(&entry.section) {
-            section_order.push(entry.section);
-        }
-    }
-    let groups: Vec<TreeNode> = section_order
-        .into_iter()
-        .map(|section| {
-            let group_id = id.keyed("section", section.as_str());
-            let rows: Vec<TreeNode> = entries
-                .iter()
-                .filter(|entry| entry.section == section)
-                .enumerate()
-                .map(|(index, entry)| {
-                    let row_id = group_id.keyed("row", index.to_string());
-                    let caps = TreeNode::new(row_id.child("keycaps"), NodeKind::Group)
-                        .with_layout(LayoutSpec {
-                            axis: Axis::Horizontal,
-                            gap: Some(Spacing::Tight),
-                            ..LayoutSpec::of(NodeKind::Group)
-                        })
-                        .with_children(entry.keycaps.iter().enumerate().map(|(cap_idx, cap)| {
-                            TreeNode::new(
-                                row_id.child("keycaps").keyed("cap", cap_idx.to_string()),
-                                NodeKind::Info,
-                            )
-                            .with_look(Look::Tag(TagTone::Muted))
-                            .with_text(TextRef::verbatim(cap))
-                        }));
-                    TreeNode::new(row_id, NodeKind::ListRow)
-                        .with_look(Look::ShortcutRow)
-                        .with_layout(LayoutSpec {
-                            divider: index > 0,
-                            ..LayoutSpec::of(NodeKind::ListRow)
-                        })
-                        .with_text(TextRef::verbatim(&entry.label))
-                        .with_child(caps)
-                })
-                .collect();
-            TreeNode::new(group_id.clone(), NodeKind::Group)
-                .with_layout(LayoutSpec {
-                    gap: Some(Spacing::Tight),
-                    ..LayoutSpec::of(NodeKind::Group)
-                })
-                .with_child(
-                    TreeNode::new(group_id.child("heading"), NodeKind::Info)
-                        .with_text(TextRef::new(section))
-                        .with_layout(LayoutSpec {
-                            weight: Weight::Semibold,
-                            ..LayoutSpec::of(NodeKind::Info)
-                        }),
-                )
-                .with_children(rows)
-        })
-        .collect();
-    let copy_button = TreeNode::new(cheat_sheet_copy_button(window), NodeKind::Button)
-        .with_symbol(Symbol::Copy)
-        .with_text(TextRef::new(
-            tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET_COPY,
-        ))
-        .with_prominent();
-    let mut s = sheet(
-        window,
-        CHEAT_SHEET_KEY,
-        TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET_TITLE),
-        groups.into_iter().chain(std::iter::once(copy_button)),
-    );
-    s.layout.size = SizeRule::Metric(Measure::WideDialogWidth);
-    s.layout.scrolls = true;
-    s
 }

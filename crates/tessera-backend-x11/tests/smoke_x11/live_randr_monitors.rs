@@ -307,7 +307,7 @@ fn logical_tiles_land_on_the_physical_monitor_within_one_pixel() {
     );
 
     for output in outputs {
-        let name = &output.name;
+        let name = output.connector.as_ref().expect("the port");
         let monitor = physical[name];
         assert_eq!(output.frame, Some(monitor), "{name}: logical frame");
         let work = geometry.work_area(output.output).expect("read work area");

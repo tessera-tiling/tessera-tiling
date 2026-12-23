@@ -205,3 +205,70 @@ fn settle_gives_each_answer_back_to_the_page_in_order() {
     assert_eq!(*asked.borrow(), [key]);
     assert_eq!(rest, vec![PageEffect::Realize, PageEffect::PassEscape]);
 }
+
+#[test]
+fn agents_only_the_window_requesting_undo_moves_focus_once() {
+    use tessera_core::mcp::activity::AgentUndo;
+    use tessera_pro::preferences::agents;
+    for local in [false, true] {
+        registered();
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        tessera_pro::preferences::set_access(
+            &mut model,
+            &FeatureAccess::offered(ProStatus::Licensed { holder: None }),
+        );
+        model.general.agent_undo = AgentUndo::Ready(Some(7));
+        let snapshot = Rc::new(std::cell::RefCell::new(model));
+        let read = Rc::clone(&snapshot);
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let session = WindowSession::new(
+            Rc::clone(&localizer),
+            Rc::new(|_| Ok(())),
+            Rc::new(move || read.borrow().clone()),
+            NoticesState::new(window.clone(), content(), true, false),
+        )
+        .with_sections(tessera_pro::preferences::pages());
+        let notices = session.shared_notices();
+        let mut window =
+            WindowController::sharing(notices, SessionTerms::default(), localizer).with_pages(
+                Box::new(PageSet::<UnitProfile>::new(session, window, content())),
+            );
+        let mut host = Vec::new();
+        window.handle(WindowInput::Open { page: None }, &mut host);
+        window.handle(WindowInput::SectionPicked(agents::SECTION), &mut host);
+        host.clear();
+
+        if local {
+            window.handle(
+                WindowInput::Edit(agents::undo_id(&content()), Edit::Press),
+                &mut host,
+            );
+            assert!(host.iter().any(|cmd| matches!(
+                cmd,
+                WindowCommand::Submit(PreferencesChange::UndoLastAgentAction)
+            )));
+            window.handle(
+                WindowInput::ChangeAnswered(PreferencesChange::UndoLastAgentAction, Ok(())),
+                &mut host,
+            );
+        }
+        host.clear();
+        snapshot.borrow_mut().general.agent_undo = AgentUndo::Undone(Some(7));
+        window.handle(WindowInput::ModelChanged, &mut host);
+        assert_eq!(
+            host.iter()
+                .filter(|cmd| matches!(cmd,WindowCommand::Focus(id) if id.name()==Some("undone")))
+                .count(),
+            usize::from(local)
+        );
+        host.clear();
+        window.handle(WindowInput::ModelChanged, &mut host);
+        assert!(host.iter().any(|cmd| matches!(cmd, WindowCommand::Render)));
+        assert!(
+            !host
+                .iter()
+                .any(|cmd| matches!(cmd, WindowCommand::Focus(_)))
+        );
+    }
+}

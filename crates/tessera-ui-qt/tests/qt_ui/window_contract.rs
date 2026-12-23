@@ -71,7 +71,9 @@ mod contract {
             DrawnValues::DEFAULT,
             {
                 let mut model = PreferencesModel::new(localizer);
-                model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+                model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+                    .into_iter()
+                    .collect();
                 Rc::new(move || model.clone())
             },
             Rc::new(|_| Ok(())),

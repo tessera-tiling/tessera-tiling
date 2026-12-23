@@ -22,6 +22,8 @@ use tessera_ui_iced::runtime::IcedRenderer;
 const HOLD: Duration = Duration::from_secs(14 * 10 + 4);
 
 fn main() -> ExitCode {
+    #[cfg(target_os = "macos")]
+    tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("preferences_tour");
     // A session whose event loop never wakes would hang this check: the process kills itself.
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(HOLD.as_secs() + 60));
@@ -31,7 +33,9 @@ fn main() -> ExitCode {
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
     // Pro is sold here, so the sidebar draws the Pro group with its pages.
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     // Three areas and four windows, so the Areas page has a board and a list to draw.
     model.per_workspace_layouts = true;
     model.workspace_layout_rows = [

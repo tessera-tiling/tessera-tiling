@@ -39,7 +39,9 @@ fn english_model() -> PreferencesModel {
     };
     let mut model = PreferencesModel::from_config(config, &localizer);
     model.selected_layout = LayoutId::Tall;
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model
 }
 
@@ -236,8 +238,13 @@ fn check_sidebar_groups_follow_the_table(app: &gtk4::Application) {
                     tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Gnome)
                         .sidebar_separator;
                 assert_eq!(
-                    (header.margin_top(), header.margin_bottom()),
-                    (rule.gap_above as i32, rule.gap_below as i32),
+                    [
+                        header.margin_top(),
+                        header.margin_bottom(),
+                        header.margin_start(),
+                        header.margin_end()
+                    ],
+                    [rule.gap_above, rule.gap_below, rule.inset, rule.inset].map(|gap| gap as i32),
                     "the line keeps the core gaps to the rows around it",
                 );
                 let content_top = |row: &gtk4::ListBoxRow| row.child().map(|c| c.margin_top());

@@ -4,9 +4,11 @@
 //!
 //! Time enters as the duration since the restore started; the caller owns the clock.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::layout::WindowId;
+use crate::observed::WindowOwner;
 
 use super::{AppKey, OpenWindow, RestoreOutcome, RestoreReport, SessionEntry, match_windows};
 
@@ -25,6 +27,8 @@ enum Progress {
         window: WindowId,
         launched: bool,
     },
+    /// The claimed number changed hands. Let the closed window time out.
+    Closed,
     Done(RestoreOutcome),
 }
 
@@ -33,7 +37,7 @@ enum Progress {
 pub struct RestoreRun {
     entries: Vec<SessionEntry>,
     progress: Vec<Progress>,
-    claimed: Vec<WindowId>,
+    claimed: BTreeMap<WindowId, WindowOwner>,
 }
 
 impl RestoreRun {
@@ -42,7 +46,7 @@ impl RestoreRun {
         Self {
             entries,
             progress,
-            claimed: Vec::new(),
+            claimed: BTreeMap::new(),
         }
     }
 
@@ -53,9 +57,29 @@ impl RestoreRun {
     /// Pairs the waiting entries with the windows no entry took yet, and returns the
     /// new pairs. Each pair is placed, then confirmed or failed.
     pub fn claim(&mut self, windows: &[OpenWindow]) -> Vec<(usize, WindowId)> {
+        for window in windows {
+            if let Some(owner) = self.claimed.get_mut(&window.id)
+                && update_owner(owner, window)
+            {
+                self.claimed.remove(&window.id);
+            }
+        }
+        for (index, id) in self.placing() {
+            let app = &self.entries[index].app;
+            // A live window can still cease to match a saved selector.
+            if !self.claimed.contains_key(&id)
+                || windows
+                    .iter()
+                    .find(|window| window.id == id)
+                    .and_then(|window| window.identity.get_field(app.field))
+                    .is_some_and(|current| !current.is_empty() && current != app.value)
+            {
+                self.progress[index] = Progress::Closed;
+            }
+        }
         let free: Vec<OpenWindow> = windows
             .iter()
-            .filter(|window| !self.claimed.contains(&window.id))
+            .filter(|window| !self.claimed.contains_key(&window.id))
             .cloned()
             .collect();
         let waiting: Vec<usize> = (0..self.entries.len())
@@ -75,7 +99,9 @@ impl RestoreRun {
                 window,
                 launched: launched.is_some(),
             };
-            self.claimed.push(window);
+            if let Some(current) = free.iter().find(|current| current.id == window) {
+                update_owner(self.claimed.entry(window).or_default(), current);
+            }
             claims.push((index, window));
         }
         claims
@@ -193,4 +219,19 @@ impl RestoreRun {
             .collect::<Option<Vec<_>>>()
             .map(|outcomes| RestoreReport { outcomes })
     }
+}
+
+fn update_owner(owner: &mut WindowOwner, window: &OpenWindow) -> bool {
+    let identity = &window.identity;
+    owner.observe(
+        identity
+            .reported_class
+            .as_deref()
+            .or(identity.wm_class.as_deref())
+            .or(identity.app_id.as_deref())
+            .or(identity.bundle_id.as_deref())
+            .or(identity.app_user_model_id.as_deref())
+            .unwrap_or_default(),
+        identity.process_name.as_deref().unwrap_or_default(),
+    )
 }

@@ -260,6 +260,31 @@ impl WindowAbove for Xfwm4Session {
 }
 
 impl WindowBackground for Xfwm4Session {
+    fn set_background_image(
+        &self,
+        window: WindowId,
+        width: u16,
+        height: u16,
+        pixels: &[u8],
+    ) -> Result<OperationResult<WindowBackgroundOutcome>, BackendError> {
+        self.drive_reread(|| {
+            let _op = TracedOp::begin(self);
+            if ewmh::install_background_image(
+                &self.connection,
+                raw_window(window)?,
+                width,
+                height,
+                pixels,
+            )? {
+                Ok(OperationResult::unconfirmed())
+            } else {
+                Ok(OperationResult::Unsupported {
+                    reason: tessera_backend::DiagnosticCode::CapabilityUnavailable,
+                })
+            }
+        })
+    }
+
     /// Core protocol `ChangeWindowAttributes` with `CWBackPixel`, which works before the window
     /// is mapped or managed (xfwm4 reparents it into a frame and shows black until the first
     /// paint, because GDK creates its windows without a background).

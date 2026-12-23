@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use super::{Failure, failure_band, layout_suggestion_band, toast};
 use crate::preferences::edit::Edit;
 use crate::preferences::pages::unsaved::TakenBack;
-use crate::preferences::window_controller::values::{asked_over, same_target};
+use crate::preferences::window_controller::values::{asked_over, in_force, same_target};
 use crate::preferences::{
     ChangeFailure, PreferencesChange, PreferencesModel, SessionTerms, preference_control_id,
 };
@@ -40,6 +40,8 @@ struct Kept {
 
 /// The state of the window notices.
 pub struct NoticesState {
+    pub(super) fault: Option<crate::preferences::ConfigurationFault>,
+    pub(super) stopped: bool,
     window: NodeId,
     content: NodeId,
     saved_toast: bool,
@@ -47,13 +49,15 @@ pub struct NoticesState {
     /// The toast on the window, with the number that keys it: each toast is a new node.
     floating: Option<(u64, Level, TextRef, bool)>,
     toasts: u64,
+    /// The failure band already speaks this toast, including the reason.
+    silent_toast: Option<u64>,
     /// Why the edit of each refused control is not applied, by the control id.
     pending: BTreeMap<tessera_i18n::Message, ChangeFailure>,
     /// The last refused change, sent again by the band's button.
     retry: Option<Kept>,
     /// The changes the configuration could not write, the last one last, with the session's
     /// message. Each stays, with its retry, until its setting is answered or changes elsewhere.
-    write_failures: Vec<(PreferencesChange, String)>,
+    write_failures: Vec<WriteFailure>,
     /// Whether the refused change in `retry` waits on a permission the user has not granted.
     waits_on_permission: bool,
     /// The changes the band's button asked to send again, until their results are recorded.
@@ -63,12 +67,35 @@ pub struct NoticesState {
     said: u64,
     /// Whether a look was saved, so the window says it applies from the next start.
     restart_pending: bool,
+    /// A retry can clear the band before the model confirms which look reached the file.
+    unsaved_style: Option<tessera_settings::UiStyle>,
+    /// The look before the first failed choice, even across further choices.
+    original_style: Option<tessera_settings::UiStyle>,
     /// The pending layout suggestion shown in the band: the output's storage key, its display
     /// name and the layout it suits.
-    layout_suggestion: Option<(String, String, tessera_core::layout::LayoutId)>,
+    layout_suggestion: Option<crate::preferences::LayoutSuggestionRow>,
+}
+
+struct WriteFailure {
+    change: PreferencesChange,
+    message: String,
+    retry: WriteRetry,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WriteRetry {
+    /// Only the snapshot after the answer can confirm that a save alone is enough.
+    AwaitingModel,
+    Save,
+    Resend,
 }
 
 impl NoticesState {
+    pub fn follow_configuration(&mut self, model: &crate::preferences::PreferencesModel) {
+        self.fault = model.configuration_fault.clone();
+        self.stopped = model.stopped;
+    }
+
     /// The notices of the window `window` whose pages sit under `content`. `saved_toast` says
     /// whether a saved preference floats the "Saved" toast; `permissions_page` whether the
     /// window has a permissions page to open.
@@ -85,6 +112,7 @@ impl NoticesState {
             permissions_page,
             floating: None,
             toasts: 0,
+            silent_toast: None,
             pending: BTreeMap::new(),
             retry: None,
             write_failures: Vec::new(),
@@ -93,6 +121,10 @@ impl NoticesState {
             announcement: None,
             said: 0,
             restart_pending: false,
+            unsaved_style: None,
+            original_style: None,
+            fault: None,
+            stopped: false,
             layout_suggestion: None,
         }
     }
@@ -104,6 +136,23 @@ impl NoticesState {
         outcome: &Result<(), ChangeFailure>,
         terms: SessionTerms,
     ) {
+        // The About page speaks for its own SaveNow. Only a band retry has an announcement.
+        if *change == PreferencesChange::SaveNow {
+            self.answer_retry(change, outcome.is_ok());
+            if outcome.is_ok() {
+                self.write_failures
+                    .retain(|failure| failure.retry != WriteRetry::Save);
+            }
+            return;
+        }
+        // A button that holds no value has nothing to keep: its refusal is one sentence. The page
+        // that asked to save again says the answer itself.
+        if change.holds_no_value() {
+            if let Err(reason) = outcome {
+                self.say(Level::Failure, TextRef::verbatim(reason.message()));
+            }
+            return;
+        }
         // The licence field shows the answer to its own activation and removal: neither is a
         // refusal or a save for the band or the toast.
         if matches!(
@@ -119,20 +168,19 @@ impl NoticesState {
             return;
         }
         // A new look applies from the next start; the window says so until then.
-        self.restart_pending |=
-            outcome.is_ok() && matches!(change, PreferencesChange::SetUiStyle(_));
+        if let PreferencesChange::SetUiStyle(style) = change {
+            match outcome {
+                Ok(()) => {
+                    self.restart_pending |= self.original_style.as_ref() != Some(style);
+                    self.original_style = None;
+                    self.unsaved_style = None;
+                }
+                Err(ChangeFailure::NotSaved { .. }) => self.unsaved_style = Some(style.clone()),
+                Err(_) => {}
+            }
+        }
         let control = preference_control_id(change, terms);
-        let resending = self.resending.len();
-        self.resending.retain(|sent| sent != change);
-        let resent = self.resending.len() < resending;
-        self.announcement = resent.then(|| {
-            TextRef::new(if outcome.is_ok() {
-                tessera_i18n::ids::UI_FEEDBACK_RETRY_SAVED
-            } else {
-                tessera_i18n::ids::UI_FEEDBACK_RETRY_FAILED
-            })
-        });
-        self.said += u64::from(self.announcement.is_some());
+        self.answer_retry(change, outcome.is_ok());
         let kept = Kept {
             change: change.clone(),
             control,
@@ -142,6 +190,20 @@ impl NoticesState {
             Err(ChangeFailure::NotSaved { message, .. }) => self.not_saved(kept, message),
             Err(failure) => self.refused(kept, failure),
         }
+    }
+
+    fn answer_retry(&mut self, change: &PreferencesChange, saved: bool) {
+        let resending = self.resending.len();
+        self.resending.retain(|sent| sent != change);
+        let resent = self.resending.len() < resending;
+        self.announcement = resent.then(|| {
+            TextRef::new(if saved {
+                tessera_i18n::ids::UI_FEEDBACK_RETRY_SAVED
+            } else {
+                tessera_i18n::ids::UI_FEEDBACK_RETRY_FAILED
+            })
+        });
+        self.said += u64::from(self.announcement.is_some());
     }
 
     /// Clears what the saved change's control had pending, and floats the notice when the
@@ -169,30 +231,64 @@ impl NoticesState {
     /// the failure is new to the reader.
     fn not_saved(&mut self, kept: Kept, message: &str) {
         let toast_id = kept.change.not_saved_toast_id();
-        let news = self.write_failures.last().is_none_or(|(old, old_message)| {
-            old_message != message || old.not_saved_toast_id() != toast_id
-        });
-        if news {
+        let last = self.write_failures.last();
+        let band_is_new = last.is_none_or(|old| old.message != message);
+        if band_is_new || last.is_some_and(|old| old.change.not_saved_toast_id() != toast_id) {
             self.float(Level::Failure, toast_id);
+            // A band that keeps its words is not told again, so the toast speaks for it.
+            self.silent_toast = band_is_new.then_some(self.toasts);
         } else if self.announcement.is_none() {
             self.announce(TextRef::new(toast_id));
         }
         self.forget(&kept.change);
-        self.write_failures.push((kept.change, message.to_owned()));
+        self.write_failures.push(WriteFailure {
+            change: kept.change,
+            message: message.to_owned(),
+            retry: WriteRetry::AwaitingModel,
+        });
     }
 
     /// The setting of `change` has a newer answer than the write that failed.
     fn forget(&mut self, change: &PreferencesChange) {
         self.write_failures
-            .retain(|(failed, _)| !same_target(failed, change));
+            .retain(|failure| !same_target(&failure.change, change));
     }
 
     /// The session went from `before` to `now`: a write that failed is offered again only while
     /// its setting is the one it was asked over.
     pub fn follow(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
-        let failures = std::mem::take(&mut self.write_failures).into_iter();
-        self.write_failures = failures
-            .filter_map(|(change, message)| Some((asked_over(change, before, now)?, message)))
+        if let Some(style) = &self.unsaved_style {
+            if now.debug.last_write_failure.is_some() {
+                if before.general.ui_style != *style {
+                    self.original_style
+                        .get_or_insert_with(|| before.general.ui_style.clone());
+                }
+            } else {
+                self.restart_pending |=
+                    now.general.ui_style == *style && self.original_style.as_ref() != Some(style);
+                self.original_style = None;
+                self.unsaved_style = None;
+            }
+        }
+        let recovered =
+            before.debug.last_write_failure.is_some() && now.debug.last_write_failure.is_none();
+        self.write_failures = std::mem::take(&mut self.write_failures)
+            .into_iter()
+            .filter_map(|mut failure| {
+                if failure.retry == WriteRetry::AwaitingModel {
+                    failure.retry = if in_force(&failure.change, before, now) {
+                        WriteRetry::Save
+                    } else {
+                        WriteRetry::Resend
+                    };
+                }
+                if failure.retry == WriteRetry::Save {
+                    // SaveNow writes the current settings, including newer edits.
+                    return (!recovered).then_some(failure);
+                }
+                failure.change = asked_over(failure.change, before, now)?;
+                Some(failure)
+            })
             .collect();
     }
 
@@ -200,12 +296,13 @@ impl NoticesState {
     /// left of it.
     pub(crate) fn take_back(&mut self, taken: TakenBack) {
         let TakenBack { change, left } = taken;
-        self.write_failures.retain_mut(|(failed, _)| {
-            if !same_target(failed, &change) {
+        self.write_failures.retain_mut(|failure| {
+            if !same_target(&failure.change, &change) {
                 return true;
             }
             left.clone().is_some_and(|left| {
-                *failed = left;
+                failure.change = left;
+                failure.retry = WriteRetry::Resend;
                 true
             })
         });
@@ -218,8 +315,11 @@ impl NoticesState {
         let Some(asked) = asked else {
             return Some(change.clone());
         };
+        if *change == PreferencesChange::SaveNow && self.needs_save() {
+            return Some(PreferencesChange::SaveNow);
+        }
         self.resending.remove(asked);
-        let failed = self.write_failures.iter().map(|(failed, _)| failed);
+        let failed = self.write_failures.iter().map(|failure| &failure.change);
         let refused = self.retry.iter().map(|kept| &kept.change);
         let current = failed
             .chain(refused)
@@ -263,30 +363,62 @@ impl NoticesState {
     /// The toast on the window, a child of `window`; `None` when there is none.
     pub fn toast(&self) -> Option<TreeNode> {
         let (key, level, text, undo) = self.floating.as_ref()?;
-        Some(toast(
+        let mut notice = toast(
             &self.window,
             &key.to_string(),
             *level,
             text.clone(),
             undo.then(|| TextRef::new(tessera_i18n::ids::UI_TOAST_UNDO)),
-        ))
+        );
+        if self.silent_toast == Some(*key) {
+            notice.live = None;
+        }
+        Some(notice)
     }
 
-    /// The failure band, a child of `content`, for a reader of its words; `None` while it has
-    /// no line. See [`band_under`](Self::band_under).
+    /// The first failure band, a child of `content`, for a reader of its words; `None` while
+    /// there is none. See [`bands_under`](Self::bands_under).
     pub fn band(&self) -> Option<TreeNode> {
-        self.band_under(&self.content)
+        self.bands_under(&self.content).into_iter().next()
     }
 
-    /// The failure band, a child of `parent` (the head of the page shown, through
-    /// [`with_band`](super::with_band)); `None` while it has no line. A change the
-    /// configuration could not write gives it its title (the session's own message) and the
+    /// The failure bands, children of `parent` (the head of the page shown, through
+    /// [`with_band`](super::with_band)), the widest failure first: the stop, the broken file, the
+    /// change that was not saved. None hides another: each one has a way out of its own.
+    pub fn bands_under(&self, parent: &NodeId) -> Vec<TreeNode> {
+        let stopped = self.stopped.then(|| {
+            let mut band = super::banner_row(
+                parent.keyed("banner", "stopped"),
+                Level::Failure,
+                [
+                    TextRef::new(tessera_i18n::ids::ERROR_WINDOW_STOPPED),
+                    TextRef::new(tessera_i18n::ids::UI_CONFIG_STILL),
+                ],
+                Some(TextRef::new(tessera_i18n::ids::UI_TRAY_RELAUNCH)),
+            );
+            super::band_shape(&mut band, true);
+            band
+        });
+        let fault = self
+            .fault
+            .as_ref()
+            .map(|fault| super::configuration_band(parent, fault));
+        let mut refused = self.refused_band(parent);
+        // Nothing can be written into a broken file; the permissions page still opens.
+        if fault.is_some() && !self.permission_remedy() {
+            refused.iter_mut().for_each(super::lock_while_broken);
+        }
+        stopped.into_iter().chain(fault).chain(refused).collect()
+    }
+
+    /// The band of the changes the session did not take; `None` while it has no line. A change
+    /// the configuration could not write gives it its title (the session's own message) and the
     /// hint under it, ahead of the controls whose edit waits.
-    pub fn band_under(&self, parent: &NodeId) -> Option<TreeNode> {
+    fn refused_band(&self, parent: &NodeId) -> Option<TreeNode> {
         let title = self
             .write_failures
             .last()
-            .map(|(_, message)| TextRef::verbatim(message.clone()));
+            .map(|failure| TextRef::verbatim(failure.message.clone()));
         let hint = title
             .is_some()
             .then(|| TextRef::new(tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED_DETAIL_HINT));
@@ -318,13 +450,16 @@ impl NoticesState {
     pub fn offer_layout_suggestion(&mut self, rows: &[crate::preferences::LayoutSuggestionRow]) {
         self.layout_suggestion = rows
             .iter()
-            .find_map(|row| Some((row.output.clone(), row.name.clone(), row.layout?)));
+            .find(|row| {
+                row.layout.is_some() && row.class != tessera_core::layout::OutputClass::Standard
+            })
+            .cloned();
     }
 
     /// The layout suggestion band, a child of `parent`; `None` while no suggestion is pending.
     pub fn layout_suggestion_band_under(&self, parent: &NodeId) -> Option<TreeNode> {
-        let (_, name, layout) = self.layout_suggestion.as_ref()?;
-        Some(layout_suggestion_band(parent, name, *layout))
+        let row = self.layout_suggestion.as_ref()?;
+        Some(layout_suggestion_band(parent, row, row.layout?))
     }
 
     /// The toast goes: the library calls this when [`lifetime`](super::lifetime) ends.
@@ -332,15 +467,31 @@ impl NoticesState {
         self.floating = None;
     }
 
+    fn needs_save(&self) -> bool {
+        self.write_failures
+            .iter()
+            .any(|failure| failure.retry == WriteRetry::Save)
+    }
+
     /// The press of the band's button, wherever the band stands, or nothing for any other node
     /// or input.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Option<NoticesRequest> {
+        if input == Edit::Press && node.key("banner") == Some("stopped") {
+            return Some(NoticesRequest::Resend(vec![PreferencesChange::Relaunch]));
+        }
+        if input == Edit::Press && node.key("banner") == Some("configuration") {
+            return Some(NoticesRequest::Resend(vec![match node.name()? {
+                "action" => PreferencesChange::OpenConfigFile,
+                "retry" => PreferencesChange::RetryConfiguration,
+                _ => return None,
+            }]));
+        }
         if input != Edit::Press {
             return None;
         }
         if node.key("banner") == Some("layout-suggestion") {
             let output = match node.name() {
-                Some("action" | "dismiss") => self.layout_suggestion.take()?.0,
+                Some("action" | "dismiss") => self.layout_suggestion.take()?.output,
                 _ => return None,
             };
             return Some(NoticesRequest::Resend(vec![
@@ -359,8 +510,15 @@ impl NoticesState {
             return Some(NoticesRequest::OpenPermissions);
         }
         // The changes the write failed for, else the last refused one.
-        let failed = self.write_failures.iter().map(|(change, _)| change.clone());
-        let mut again: Vec<_> = failed.collect();
+        let mut again = Vec::new();
+        if self.needs_save() {
+            again.push(PreferencesChange::SaveNow);
+        }
+        for failure in &self.write_failures {
+            if failure.retry != WriteRetry::Save {
+                again.push(failure.change.clone());
+            }
+        }
         if again.is_empty() {
             again.push(self.retry.as_ref()?.change.clone());
         }

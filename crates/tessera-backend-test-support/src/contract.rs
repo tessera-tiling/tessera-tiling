@@ -72,6 +72,7 @@ mod focus;
 mod geometry;
 mod inspection;
 mod model;
+pub mod monitors;
 mod outputs;
 mod picker;
 mod session;
@@ -81,8 +82,6 @@ mod workspace;
 pub use self::workspace::OPAQUE_BACKGROUND;
 
 pub use self::cases::CASES;
-pub use self::decorations::decoration_violations;
-pub use self::focus::focus_violations;
 pub use self::geometry::{GeometryTarget, geometry_targets, geometry_violations, rect};
 pub use self::inspection::{
     inspection_violations, no_display_violations, unreadable_frame_violations,

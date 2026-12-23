@@ -159,6 +159,25 @@ fn monitors_model() -> PreferencesModel {
 }
 
 crate::support::qt_tests! {
+    fn integration_band_asks_before_applying_once() {
+        let provider=tessera_ui_test_support::test_support::FakeIntegration::new(tessera_ui::IntegrationState::Absent);
+        let mut session=model();
+        session.debug.backend=Some(Default::default());
+        session.debug.integration=Some(tessera_ui::IntegrationHandle::new(provider.clone()));
+        // The whole window: a question opens in its overlay.
+        let window=OpenWindow::builder().model(session).windows(OpenWindows::Unsupported).open();
+        window.show(tessera_ui::SectionId::Session);
+        let root=window.root;
+        for answer in ["cancel","confirm"] {
+            assert!(root.emit("areas-integration","triggered"));
+            assert!(support::until(||root.text_of("areas-consent","opened").as_deref()==Some("true")));
+            assert_eq!(provider.applied(),0);
+            assert!(root.emit(&format!("areas-consent-{answer}"),"triggered"));
+            assert!(support::until(||root.text_of("areas-consent","opened").as_deref()==Some("false")));
+        }
+        assert!(support::until(|| provider.applied()==1));
+    }
+
     fn each_area_is_a_card_with_its_layout_and_window_count() {
         let (root, _) = open(windows(), &[]);
         let board = find(root, "/board").expect("the board");
@@ -681,6 +700,27 @@ crate::support::qt_tests! {
         assert_eq!(listed(root), vec![1, 2]);
     }
 
+    /// With one other monitor the arrows of the closed box have nowhere to go: the open list
+    /// takes the window to it.
+    fn the_open_list_of_the_move_box_reaches_the_only_destination() {
+        let probe = keyboard();
+        let (root, changes) = open_at(&probe.url, monitors_model, on_monitors(), &[]);
+        select(root, 1);
+        assert_eq!(options(root, "/selection/move").0.len(), 1);
+        assert!(root.invoke_text("tabTo", "areas-bar-move", 0));
+        assert!(root.invoke("keySpace"));
+        support::settle();
+        assert!(root.invoke("keyReturn"));
+        support::settle();
+        assert_eq!(
+            changes.borrow().as_slice(),
+            [PreferencesChange::MoveWindowToMonitor {
+                window: tessera_core::layout::WindowId::new(1),
+                output: 9
+            }]
+        );
+    }
+
     fn a_session_that_cannot_list_windows_says_so() {
         let (root, _) = open(OpenWindows::Unsupported, &[]);
         assert_eq!(
@@ -730,7 +770,11 @@ crate::support::qt_tests! {
             Localizer::with_locale("en")
                 .text(PreferencesChange::SetFollowSpaceThrownWindows(target).not_saved_toast_id().as_str())
         );
-        assert_eq!(root.text(&follow(ControlId::FollowThrown), "checked"), (!target).to_string());
+        assert_eq!(
+            root.text(&follow(ControlId::FollowThrown), "checked"),
+            target.to_string(),
+            "the page keeps the value that waits for its retry"
+        );
     }
 
     fn a_card_layout_is_a_change_of_that_area() {
@@ -738,7 +782,6 @@ crate::support::qt_tests! {
         // entry is Wide, not the second layout of the whole table.
         let toast = toasting();
         let (root, changes) = open_at(&toast.url, model, windows(), &[]);
-        assert!(root.set_text("areas-card-layout-1", "currentIndex", "1"));
         choose(root, "areas-card-layout-1", 1);
         assert!(
             changes.borrow().iter().any(|change| matches!(
@@ -749,8 +792,12 @@ crate::support::qt_tests! {
             "{:?}",
             changes.borrow()
         );
-        assert_eq!(options(root, "/board/card:1/layout").1, Some(0));
-        assert_eq!(root.text("areas-card-layout-1", "currentIndex"), "0", "the change was not saved");
+        assert_eq!(options(root, "/board/card:1/layout").1, Some(1));
+        assert_eq!(
+            root.text("areas-card-layout-1", "currentIndex"),
+            "1",
+            "the page keeps the value that waits for its retry"
+        );
         assert_eq!(
             plain(&root.text("toast-message", "text")),
             Localizer::with_locale("en").text(

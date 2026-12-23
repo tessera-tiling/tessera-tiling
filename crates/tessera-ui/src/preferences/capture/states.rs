@@ -4,7 +4,34 @@
 use super::*;
 
 pub const STATES: &[State] = &[
+    with(
+        broken_configuration,
+        on(
+            "broken-configuration",
+            SectionId::Application,
+            Mode::Reject,
+            &[],
+        ),
+    ),
+    with(
+        missing_integration,
+        on(
+            "areas-sem-integracao",
+            SectionId::Session,
+            Mode::Accept,
+            &[],
+        ),
+    ),
     // Application (S3e, S5)
+    with(
+        |model| model.general.updates.answer = crate::preferences::VersionAnswer::Failed,
+        on(
+            "aplicativo-lista-de-versoes-nao-lida",
+            SectionId::Application,
+            Mode::Reject,
+            &[],
+        ),
+    ),
     on(
         "aplicativo-salvo",
         SectionId::Application,
@@ -338,6 +365,13 @@ pub const STATES: &[State] = &[
         )],
     ),
     // About (S3f, S4)
+    with(
+        |model| {
+            model.general.updates.checked = true;
+            model.general.updates.available = Some("1.1".into());
+        },
+        on("sobre-versao-nova", SectionId::About, Mode::Reject, &[]),
+    ),
     on(
         "sobre-dobras-abertas",
         SectionId::About,

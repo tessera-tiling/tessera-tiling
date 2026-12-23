@@ -2,10 +2,6 @@
 //! A restore request asks before acting, from the About page
 //! and from the tray alike.
 
-use tessera_i18n::Localizer;
-
-use crate::integration::ConsentPrompt;
-
 use crate::preferences::PreferencesChange;
 
 /// Catalog id of the sentence a provider announces once the restore succeeded.
@@ -38,16 +34,6 @@ impl ResetLayoutsConfirmation {
     /// The person said no (or closed the prompt): nothing was restored.
     pub fn cancel(&mut self) {
         self.asking = false;
-    }
-}
-
-/// Words the prompt that asks before the layouts are restored.
-pub fn reset_layouts_prompt(localizer: &Localizer) -> ConsentPrompt {
-    ConsentPrompt {
-        title: localizer.text("ui-reset-layouts-confirm-title"),
-        body: localizer.text("ui-reset-layouts-confirm-body"),
-        confirm: localizer.text("ui-reset-layouts-confirm"),
-        cancel: localizer.text("ui-reset-layouts-cancel"),
     }
 }
 

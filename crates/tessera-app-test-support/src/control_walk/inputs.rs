@@ -24,7 +24,7 @@ pub(super) type Step = (NodeId, Edit);
 /// it has to show then; `None` when it holds no value to show.
 ///
 /// A long list is walked at its first, middle and last other option.
-pub(super) fn inputs(node: &TreeNode) -> Vec<(Edit, Option<String>)> {
+pub fn inputs(node: &TreeNode) -> Vec<(Edit, Option<String>)> {
     let on = || Some("true".to_owned());
     match (node.kind, &node.state) {
         (NodeKind::Switch, NodeState::Checked(on)) => {
@@ -60,7 +60,25 @@ pub(super) fn inputs(node: &TreeNode) -> Vec<(Edit, Option<String>)> {
         .map(|value| (Edit::Number(value), Some(value.to_string())))
         .collect(),
         (NodeKind::Entry | NodeKind::TextField, _) => {
-            let text = "org.example.New".to_owned();
+            // Keep a valid draft so its preview and save controls can become enabled.
+            let current = shown(node);
+            let (first, other) = match current.as_deref() {
+                Some(value) if value.parse::<u8>().is_ok() => ("17", "23"),
+                Some(value) if value.len() == 5 && value.as_bytes()[2] == b':' => {
+                    if node.id.name() == Some("to") {
+                        ("21:30", "22:30")
+                    } else {
+                        ("08:30", "09:30")
+                    }
+                }
+                _ => ("org.example.New", "renamed"),
+            };
+            let text = if current.as_deref() == Some(first) {
+                other
+            } else {
+                first
+            }
+            .to_owned();
             vec![(Edit::Text(text.clone()), Some(text))]
         }
         (NodeKind::Color, _) => {
@@ -89,4 +107,22 @@ pub(super) fn inputs(node: &TreeNode) -> Vec<(Edit, Option<String>)> {
         }
         _ => Vec::new(),
     }
+}
+
+/// Only non-editable peers may be left out. New kinds need a driver or an explanation.
+pub fn skip_reason(node: &TreeNode) -> Option<&'static str> {
+    use NodeKind::*;
+    Some(match node.kind {
+        Radio | Chip if node.state == NodeState::Checked(true) => "already selected",
+        Choice | MenuButton if node.options.len() <= 1 => "no alternate selection",
+        Number if matches!(&node.state,NodeState::Number(n) if n.low==n.high) => "fixed range",
+        Window | Header | Footer | Sidebar | Page | Group | List | Table | Dialog | Question
+        | Sheet | SecondarySurface | TrayMenu | SearchPopup => {
+            "container, children walked separately"
+        }
+        Diagram | Preview | Note | Feedback | Info | Banner | Toast | Hud | Notification
+        | Separator => "display only",
+        AreaBoard => "pointer geometry belongs to the areas provider tests",
+        _ => return None,
+    })
 }

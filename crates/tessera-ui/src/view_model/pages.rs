@@ -13,6 +13,7 @@ mod shortcuts;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use about::IntegrationChange;
 pub use about::{
     AboutField, AboutState, LICENSE_URL, copyright_line, license_name, license_text,
     third_party_licenses_file,
@@ -20,13 +21,14 @@ pub use about::{
 pub(crate) use diagnostics::DEBUG_INFO_COMMAND;
 pub use diagnostics::{DiagnosticsState, HiddenControlsGroup, WarningKind, split_sentence};
 pub use layouts::{
-    LayoutGalleryEntry, LayoutTable, LayoutTableRow, LayoutsGallery, cycle_moved, cycle_toggled,
-    layout_position_changed_text, layout_table, layout_use_in_text, layout_used_in,
-    layout_used_in_text, no_main_pane_note,
+    LayoutGalleryEntry, LayoutTable, LayoutTableRow, LayoutsGallery, cycle_toggled, layout_table,
+    layout_use_in_text, layout_used_in, layout_used_in_text, no_main_pane_note,
 };
 pub(crate) use rules::RuleEditor;
 pub use rules::{RulesRequest, RulesSnapshot};
-pub use settings::{IntegrationStrip, McpSectionState, SettingsRequest, integration_outcome};
+pub use settings::{
+    IntegrationFeedback, IntegrationStrip, McpSectionState, SettingsRequest, integration_outcome,
+};
 pub use shortcuts::{ReservedChord, ShortcutsSnapshot, ShortcutsState};
 
 use crate::toolkit::id::NodeId;

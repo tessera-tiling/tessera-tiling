@@ -42,6 +42,7 @@ QQC2.Frame {
     contentItem: ColumnLayout {
         spacing: tester.drawn ? tester.drawn.tester.gap : 0
         QQC2.Label {
+            textFormat: Text.PlainText
             readonly property string nodeId: tester.labelNode?.id ?? ""
             Layout.fillWidth: true
             // The core's `Look::TesterTitle` least height; the line sits in the middle of it.
@@ -116,6 +117,7 @@ QQC2.Frame {
                         visible: tester.chainNode !== null
                         spacing: Ui.space(tester.chainNode ? tester.chainNode.gap : null)
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "rules-verdict-trail"
                             readonly property string nodeId: tester.trailNode ? tester.trailNode.id : ""
                             width: Math.min(implicitWidth, parent.width)
@@ -146,6 +148,7 @@ QQC2.Frame {
                             Layout.preferredHeight: Math.max(childrenRect.height, least)
                             spacing: Translation.values.spacingTight
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 readonly property string nodeId: Ui.part(modelData, "what")?.id ?? ""
                                 objectName: "rules-verdict-" + modelData.key
                                 width: Math.min(implicitWidth, parent.width)
@@ -156,6 +159,7 @@ QQC2.Frame {
                                 text: Ui.text(Ui.part(modelData, "what"))
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 readonly property string nodeId: Ui.part(modelData, "why")?.id ?? ""
                                 objectName: "rules-verdict-why-" + modelData.key
                                 width: Math.min(implicitWidth, parent.width)
@@ -171,6 +175,7 @@ QQC2.Frame {
             }
         }
         QQC2.Label {
+            textFormat: Text.PlainText
             readonly property string nodeId: Ui.part(tester.node, "none")?.id ?? ""
             objectName: "rules-test-none"
             Layout.fillWidth: true

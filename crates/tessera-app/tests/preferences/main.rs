@@ -3,6 +3,7 @@
 
 mod every_control;
 mod fake_application;
+mod new_version;
 mod platform_ui;
 mod platform_ui_selection;
 mod preferences_appearance;
@@ -11,4 +12,5 @@ mod preferences_model_about;
 mod preferences_model_collision;
 mod startup_claim_application;
 mod ui_and_parity;
+mod welcome;
 mod wiring_language;

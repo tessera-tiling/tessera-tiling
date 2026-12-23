@@ -274,7 +274,7 @@ impl Libadwaita {
             .replace("%SIDEBAR_INSET%", &px(Measure::SidebarInset))
             .replace("%NUMBER_WIDTH%", &px(Measure::NumberBoxWidth))
             .replace("%SLIDER_WIDTH%", &px(Measure::SliderWidth))
-            .replace("%BANNER_BAR%", &px(Measure::BannerBar));
+            .replace("%BANNER_BAR%", &px(Measure::HealthBar));
         for (name, value) in NATIVE_LENGTHS {
             css = css.replace(&format!("%{name}%"), value);
         }
@@ -296,7 +296,7 @@ impl Libadwaita {
         format!(
             "window.tessera-adw toast {{ border-radius: {}px; padding: {}px {}px {}px {}px; \
              margin: 0 0 {}px; min-height: 0; box-shadow: 0 {}px {}px rgba({}, {}, {}, {}); }}\n\
-             window.tessera-adw toast label {{ margin: 0; font-size: {}%; min-height: {}em; }}\n\
+             window.tessera-adw toast label {{ color: inherit; margin: 0; font-size: {}%; min-height: {}em; }}\n\
              window.tessera-adw toast button.circular {{ min-width: 0; min-height: 0; margin: 0; \
              padding: 0; opacity: 0; -gtk-icon-size: 0; }}\n\
              {}{}",

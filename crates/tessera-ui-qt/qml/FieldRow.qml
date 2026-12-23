@@ -111,6 +111,7 @@ FormCard.AbstractFormDelegate {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
 
             objectName: root.unitObjectName
             readonly property string nodeId: root.unitNodeId

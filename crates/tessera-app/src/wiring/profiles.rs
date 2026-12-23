@@ -4,12 +4,13 @@
 //! answers which profile is in force is the build's [`ContextProfilePort`].
 
 use crate::extensions::Feature;
+use crate::extensions::FeatureGate;
 use tessera_core::profiles::{ConnectedOutput, InvalidProfileName, ProfileName, ProfileRule};
-use tessera_ui::extension::FeatureGate;
 use tessera_ui::hud::HudMessage;
 
 use super::*;
 use crate::extensions::{ContextProfilePort, ObservedContext};
+use crate::runtime::hud_controller::report;
 
 /// Why an explicit profile choice is refused.
 #[derive(Debug, thiserror::Error)]
@@ -60,7 +61,12 @@ impl App {
             .output_keys()
             .iter()
             .map(|(output, storage)| ConnectedOutput {
-                key: storage.key.clone(),
+                names: storage
+                    .names
+                    .iter()
+                    .chain(connectors.get(output))
+                    .cloned()
+                    .collect(),
                 connector: connectors.get(output).cloned(),
             })
             .collect();
@@ -85,7 +91,7 @@ impl App {
         if self.feature_gate(Feature::CONTEXT_PROFILES) != FeatureGate::Available {
             self.profiles.forget();
             if self.store.profile().is_some() {
-                self.apply_profile_change(None)?;
+                self.project_profile(None)?;
             }
             return Ok(());
         }
@@ -150,8 +156,9 @@ impl App {
 
     /// Sets the user's explicit choice, or clears it with `None`, and follows
     /// it at once. The choice wins until it is cleared. Refused without
-    /// access to context profiles.
+    /// access to context profiles, and while the file that names them is broken.
     pub(crate) fn use_profile(&mut self, name: Option<&str>) -> Result<(), ProfileChoiceError> {
+        self.store.refuse_while_broken()?;
         self.require(Feature::CONTEXT_PROFILES)?;
         let manual = name.map(ProfileName::parse).transpose()?;
         if let Some(name) = &manual {
@@ -189,15 +196,19 @@ impl App {
         &mut self,
         profile: Option<ProfileName>,
     ) -> Result<(), AppError> {
-        // Rebuilding from the file drops unsaved changes, so they are written first.
-        self.flush_scheduled_save(true);
-        self.store.set_profile(profile);
-        self.project(ProjectionCause::ProfileSwitch)?;
+        self.project_profile(profile)?;
         let name = self.store.profile().map(|name| name.as_str().to_owned());
         self.push_feedback(HudNotice::new(
             HudMessage::ProfileSwitched(name.as_deref()),
             &self.localizer,
         ));
+        Ok(())
+    }
+    fn project_profile(&mut self, profile: Option<ProfileName>) -> Result<(), AppError> {
+        // Rebuilding from the file drops unsaved changes, so they are written first.
+        self.flush_scheduled_save(true);
+        self.store.set_profile(profile);
+        self.project(ProjectionCause::ProfileSwitch)?;
         Ok(())
     }
 }
@@ -330,8 +341,14 @@ impl App {
             }
         }
         self.store.set_profile(active);
-        self.project(ProjectionCause::ProfileSwitch)?;
-        self.follow_profiles()
+        // The file holds the edit: a failure to arrange the windows now is no failure to save.
+        if let Err(error) = self
+            .project(ProjectionCause::ProfileSwitch)
+            .and_then(|_| self.follow_profiles())
+        {
+            report(&self.localizer, &error);
+        }
+        Ok(())
     }
 }
 

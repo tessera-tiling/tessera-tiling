@@ -26,7 +26,7 @@ Native cases `tests/permission/permission_page.rs` and `tests/a11y/permission_*.
 `tessera-ui`, `tessera-ui-platform-macos`
 
 ### External
-`objc2`, `objc2-app-kit`, `objc2-foundation`, `objc2-application-services`
+`objc2`, `objc2-app-kit`, `objc2-foundation`
 
 ## Manual Notes
 

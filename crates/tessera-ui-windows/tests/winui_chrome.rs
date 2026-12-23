@@ -14,18 +14,18 @@ use std::time::Duration;
 use common::uia::{has_named_element, process_window, wait_until, with_uia};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::navigation::SectionId;
-use tessera_ui::preferences::{OpenWindows, PreferencesModel};
+use tessera_ui::preferences::{OpenWindows, PreferencesModel, Welcome};
 use tessera_ui::{ActionBus, PREFERENCES_ACTION, PreferencesHost};
 use tessera_ui_windows::Win32RuntimeAdapter;
 use tessera_ui_windows::platform;
-use windows::Win32::Foundation::RECT;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::{TreeScope_Descendants, UIA_TextControlTypeId};
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, GetWindowTextW};
 
 const APPEAR: Duration = Duration::from_secs(30);
 
 /// The screen rectangle of the first element named `name`.
-fn rect_of(window: windows::Win32::Foundation::HWND, name: &str) -> Option<RECT> {
+fn rect_of(window: HWND, name: &str) -> Option<RECT> {
     with_uia(window, |automation, root| {
         let found = common::uia::named_element(automation, root, name)?;
         // SAFETY: plain query over the live UI Automation tree.
@@ -33,11 +33,11 @@ fn rect_of(window: windows::Win32::Foundation::HWND, name: &str) -> Option<RECT>
     })
 }
 
-#[test]
-fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortcut() {
+fn open_window(welcome: Option<Welcome>) -> (Win32RuntimeAdapter, Localizer, HWND) {
     let adapter = Win32RuntimeAdapter::new();
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
+    model.welcome = welcome;
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
     let held = Rc::new(RefCell::new(model.clone()));
     adapter.configure_preferences(
@@ -51,6 +51,38 @@ fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortc
     let window =
         wait_until(APPEAR, process_window).expect("the preferences window appears in the session");
 
+    (adapter, localizer, window)
+}
+
+fn assert_title(window: HWND, expected: &str) {
+    let mut title = [0_u16; 128];
+    // SAFETY: the window is live and the buffer writable.
+    let length = unsafe { GetWindowTextW(window, &mut title) };
+    assert_eq!(
+        String::from_utf16_lossy(&title[..usize::try_from(length).unwrap_or(0)]),
+        expected,
+        "the taskbar and assistive technology read the title of the window"
+    );
+}
+
+#[test]
+fn welcome_renders_the_login_control_and_both_answers() {
+    let (_adapter, localizer, window) = open_window(Some(Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    }));
+    for key in ["ui-welcome-login", "ui-welcome-later", "ui-welcome-arrange"] {
+        let name = localizer.text(key);
+        wait_until(APPEAR, || has_named_element(window, &name).then_some(()))
+            .unwrap_or_else(|| panic!("missing welcome control {name}"));
+    }
+    assert_title(window, &localizer.text("ui-welcome-title"));
+}
+
+#[test]
+fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortcut() {
+    let (_adapter, localizer, window) = open_window(None);
     let shortcut = localizer.text("ui-nav-search-shortcut");
     wait_until(APPEAR, || {
         has_named_element(window, &shortcut).then_some(())
@@ -112,14 +144,7 @@ fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortc
         brand.bottom <= item.top && brand.right <= switch.left,
         "the name of the application is in the title bar: brand={brand:?} item={item:?}"
     );
-    let mut title = [0_u16; 128];
-    // SAFETY: the window is live and the buffer writable.
-    let length = unsafe { GetWindowTextW(window, &mut title) };
-    assert_eq!(
-        String::from_utf16_lossy(&title[..usize::try_from(length).unwrap_or(0)]),
-        localizer.text("ui-preferences-title"),
-        "the taskbar and assistive technology read the title of the window"
-    );
+    assert_title(window, &localizer.text("ui-preferences-title"));
     assert!(
         capsule.top >= switch.bottom && capsule.right <= item.right,
         "the capsule stands in the search box of the pane: capsule={capsule:?} item={item:?}"

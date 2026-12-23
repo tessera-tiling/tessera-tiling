@@ -10,7 +10,7 @@ pub(super) const BINDINGS: &[ConfigKey] = &[
         kind: KeyKind::Layout,
         value: ValueType::Map,
         default: None,
-        doc: "Map of output connector names to layout keys for persistent assignments.",
+        doc: "Map monitor names to layout keys. Use the name Tessera writes for the monitor, or a port such as DP-1.",
     },
     ConfigKey {
         key: "tessera-workspace-layouts",
@@ -286,6 +286,13 @@ pub(super) const BINDINGS: &[ConfigKey] = &[
         value: ValueType::Map,
         default: Some("{\"mod\": \"mod1\", \"key\": \"z\"}"),
         doc: "Re-query windows and re-evaluate layout geometry.",
+    },
+    ConfigKey {
+        key: "show-shortcuts",
+        kind: KeyKind::Binding,
+        value: ValueType::Map,
+        default: Some("{\"mod\": \"mod1\", \"key\": \"/\"}"),
+        doc: "Show the shortcuts on screen.",
     },
     ConfigKey {
         key: "toggle-focus-follows-mouse",

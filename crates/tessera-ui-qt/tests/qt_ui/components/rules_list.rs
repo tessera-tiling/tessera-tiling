@@ -14,7 +14,10 @@ fn band() -> String {
     bridge::app()
         .expect("the window has its controller")
         .feedback()
-        .text
+        .bands
+        .first()
+        .map(|band| band.text.clone())
+        .unwrap_or_default()
 }
 
 use super::common::{Session, firefox_session, floating_model, opening, plain, rules_page_on};

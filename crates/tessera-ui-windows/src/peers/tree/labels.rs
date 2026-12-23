@@ -29,13 +29,11 @@ impl Painter<'_, '_> {
 
     /// A line of heading text: wrapped, `size` pixels high, at `weight`, in the text role.
     pub(super) fn heading_text(&self, node: &TreeNode, size: u32, weight: Weight) -> TextBlock {
-        let dark = is_dark();
-        let ink = Win32Translation::role(Role::Text, dark);
         let mut block = TextBlock::new()
             .text(self.text(node))
             .text_wrapping(TextWrapping::Wrap)
             .font_size(f64::from(size))
-            .foreground(Color::rgb(ink as u8, (ink >> 8) as u8, (ink >> 16) as u8));
+            .foreground(role(Role::Text));
         if let Some(weight) = FontWeight::new(weight.css()) {
             block = block.font_weight(weight);
         }
@@ -120,7 +118,14 @@ impl Painter<'_, '_> {
         if let Some(level) = node.heading {
             text = text.automation_heading_level(automation_heading(level));
         }
-        let text: View = with_heading_level(self.capped(text, node), node).into();
+        let text = with_heading_level(self.capped(text, node), node);
+        let text: View = match &self.focus_button {
+            Some((target, reference)) if *target == node.id => text
+                .is_text_selection_enabled(true)
+                .element_ref(*reference)
+                .into(),
+            _ => text.is_text_selection_enabled(node.selectable).into(),
+        };
         // A help line under a radio stands in line with the radio's label.
         let text: View = match self.child_hint(node).note_inset {
             Some(inset) => Border::new()

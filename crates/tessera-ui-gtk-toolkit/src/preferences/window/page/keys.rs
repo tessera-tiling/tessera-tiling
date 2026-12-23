@@ -169,7 +169,13 @@ impl PageView {
             keys.append(&part);
         }
         match (&slot, &flow) {
-            (Some(slot), Some(flow)) => flow.insert(&keys, slot.index() + 1),
+            (Some(slot), Some(flow)) => {
+                flow.insert(&keys, slot.index() + 1);
+                // The child that GTK puts around the keys has the padding of the theme.
+                if let Some(item) = keys.parent() {
+                    item.add_css_class("tessera-flow-child");
+                }
+            }
             _ => keys.insert_after(&parent, Some(&label)),
         }
     }

@@ -67,7 +67,7 @@ Iterate `shipped_locales()` and assert per locale; read ids through `tessera_i18
 `tessera-i18n`.
 
 ### External
-`fluent`, `fluent-syntax`, `tempfile`, `unicode-normalization`.
+`fluent`, `fluent-syntax`, `unicode-normalization`.
 
 ## Manual Notes
 

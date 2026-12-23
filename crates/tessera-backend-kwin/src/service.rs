@@ -225,6 +225,7 @@ impl KWinService {
             // unproven; any other bus peer is refused without touching the status.
             if from_owner {
                 state.last_refused_hello = Some(HelloRefusal::Unverified(full_reason.clone()));
+                self.shared.wake();
             }
             return refused(full_reason);
         }
@@ -238,6 +239,7 @@ impl KWinService {
                 self.shared
                     .notify_hello_refusal(&peer, HelloRefusal::Incompatible(reason.clone()));
                 state.last_refused_hello = Some(HelloRefusal::Incompatible(reason.clone()));
+                self.shared.wake();
                 return refused(reason);
             }
         };
@@ -252,6 +254,7 @@ impl KWinService {
             self.shared
                 .notify_hello_refusal(&peer, HelloRefusal::Incompatible(detail.clone()));
             state.last_refused_hello = Some(HelloRefusal::Incompatible(detail.clone()));
+            self.shared.wake();
             return refused(format!("incompatible peer: {detail}"));
         }
         close_session(&mut state);
@@ -377,7 +380,14 @@ impl KWinService {
         let (push, session, mut state) =
             match self.admit::<KWinPush>(peer.as_deref(), answer, frame) {
                 Ok(admitted) => admitted,
-                Err(reply) => return reply,
+                Err(reply) => {
+                    if let Ok(KWinPush::Event(KWinEvent::HotkeyTriggered { .. })) =
+                        serde_json::from_str(frame)
+                    {
+                        self.shared.state().woken.refused();
+                    }
+                    return reply;
+                }
             };
 
         match push {
@@ -760,6 +770,10 @@ mod hello_sink_refusal_tests {
         let reply =
             service.open_session(Some(":1.kwin".to_owned()), owned_by(":1.kwin", 0), &frame);
         assert!(matches!(reply, KWinReply::Refused { .. }));
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        let fd = shared.wake_fd().unwrap();
+        let mut fds = [PollFd::new(&fd, PollFlags::IN)];
+        assert_eq!(poll(&mut fds, Some(&Timespec::default())).unwrap(), 1);
         let seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
         assert!(
             matches!(

@@ -85,6 +85,18 @@ QQC2.ScrollView {
         }
     }
 
+    QuestionPrompt {
+        id: consentPrompt
+        objectName: "areas-consent"
+        actionPrefix: "areas-consent"
+        question: root.model.dialog ?? null
+        onAnswered: name => {
+            const node = Ui.part(question, name)
+            if (node)
+                root.press(node.id)
+        }
+    }
+
     AreasController {
         id: areas
         objectName: "areas-controller"
@@ -95,6 +107,10 @@ QQC2.ScrollView {
             const shown = root.model.notice;
             const noticed = next.notice !== null && (shown === null || next.notice.id !== shown.id || next.notice.text !== shown.text);
             Ui.redraw(column, () => { root.model = next; });
+            if (next.dialog && !consentPrompt.opened)
+                consentPrompt.open();
+            else if (!next.dialog && consentPrompt.opened)
+                consentPrompt.close();
             const window = root.host;
             if (noticed && window && window.say) {
                 const undoId = next.notice.undoId;
@@ -126,6 +142,24 @@ QQC2.ScrollView {
         width: root.availableWidth
         readonly property string nodeId: root.page ? root.page.id : ""
         spacing: Ui.space(root.page ? root.page.gap : null)
+
+        Kirigami.InlineMessage {
+            readonly property var band: root.part(root.page, "integration")
+            readonly property var button: band && band.children.length > 1 ? band.children[1] : null
+            Layout.fillWidth: true
+            visible: !!band
+            text: band ? band.children[0].children.map(line => line.text).join("\n") : ""
+            actions: [
+                Kirigami.Action {
+                    objectName: "areas-integration"
+                    enabled: !!parentBand.button && parentBand.button.enabled
+                    visible: !!parentBand.button
+                    text: parentBand.button ? parentBand.button.text : ""
+                    onTriggered: root.press(parentBand.button.id)
+                }
+            ]
+            id: parentBand
+        }
 
         // The map of monitors (`.mon-scope`): the nodes centred, each sized from its screen, and
         // under them the band that names the scope. The selector is the only monitor control; its
@@ -198,6 +232,7 @@ QQC2.ScrollView {
                                         width: parent.width
                                         spacing: Translation.measureMonitorNodeLineGap
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             objectName: monitor.objectName + "-name"
                                             Layout.fillWidth: true
                                             text: monitor.text
@@ -208,6 +243,7 @@ QQC2.ScrollView {
                                             elide: Text.ElideRight
                                         }
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             objectName: monitor.objectName + "-connector"
                                             Layout.fillWidth: true
                                             visible: !!monitor.modelData.connector
@@ -256,7 +292,7 @@ QQC2.ScrollView {
                         spacing: Translation.values.spacingTight
 
                         // The whole sentence is `text`; the monitor's name inside it is drawn bold.
-                        Row {
+                        Flow {
                             id: scopeText
                             objectName: "areas-monitor-scope"
                             readonly property string text: root.monitorScopeLabel ? root.monitorScopeLabel.text : ""
@@ -266,16 +302,25 @@ QQC2.ScrollView {
                             Accessible.name: text
                             Accessible.role: Accessible.StaticText
                             QQC2.Label {
+                                textFormat: Text.PlainText
+                                width: Math.min(implicitWidth, scopeText.width)
+                                wrapMode: Text.Wrap
                                 text: scopeText.at < 0 ? scopeText.text : scopeText.text.slice(0, scopeText.at)
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
+                                width: Math.min(implicitWidth, scopeText.width)
+                                wrapMode: Text.Wrap
                                 visible: scopeText.at >= 0
                                 text: scopeText.monitorName
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
                                 font.weight: Font.Bold
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
+                                width: Math.min(implicitWidth, scopeText.width)
+                                wrapMode: Text.Wrap
                                 visible: scopeText.at >= 0
                                 text: scopeText.at < 0 ? "" : scopeText.text.slice(scopeText.at + scopeText.monitorName.length)
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
@@ -330,6 +375,7 @@ QQC2.ScrollView {
             Layout.topMargin: Ui.lead(root.head, root.page ? root.page.gap : null)
             columns: root.compact && root.head && root.head.stack ? 1 : 2
             QQC2.Label {
+                textFormat: Text.PlainText
                 readonly property string nodeId: root.part(root.head, "title")?.id ?? ""
                 objectName: "areas-heading"
                 Layout.fillWidth: true
@@ -379,6 +425,7 @@ QQC2.ScrollView {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             readonly property string nodeId: root.unavailable?.id ?? ""
             objectName: "areas-unavailable"
             Layout.fillWidth: true
@@ -426,6 +473,7 @@ QQC2.ScrollView {
                     Layout.margins: Translation.values.spacingSection
                     visible: node !== null
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: root.part(empty.node, "title")?.id ?? ""
                         objectName: "areas-empty-text"
                         Layout.fillWidth: true
@@ -435,6 +483,7 @@ QQC2.ScrollView {
                         text: root.part(empty.node, "title") ? root.part(empty.node, "title").text : ""
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: root.part(empty.node, "hint")?.id ?? ""
                         objectName: "areas-empty-hint"
                         Layout.fillWidth: true
@@ -484,6 +533,7 @@ QQC2.ScrollView {
                 columnSpacing: Ui.space(root.selection ? root.selection.gap : null)
                 rowSpacing: columnSpacing
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "areas-selection"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
@@ -496,6 +546,8 @@ QQC2.ScrollView {
                     displayText: bar.move ? bar.move.text : ""
                     Accessible.name: bar.move ? (bar.move.accessibleName || displayText) : ""
                     model: bar.move ? bar.move.options.map(option => option.text) : []
+                    // The arrow keys of the closed box start at the first option.
+                    selected: 0
                     onActivated: index => root.choose(bar.move.id, index)
                 }
                 QQC2.Button {

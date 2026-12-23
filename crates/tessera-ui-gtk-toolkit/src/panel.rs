@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! GTK and Adwaita share this guide window.
+use crate::preferences::GtkEnvironmentAppearance;
+use gtk4::{self as gtk, prelude::*};
+use std::{cell::Cell, rc::Rc};
+use tessera_ui::panel::{Contrast, Panel, PanelEvent, PanelSurface, Scene};
+
+pub struct Guide {
+    window: gtk::Window,
+    event: Rc<Cell<Option<PanelEvent>>>,
+    /// The scene on the window and the style of each of its cells.
+    shown: Option<(Scene, Vec<gtk::CssProvider>)>,
+}
+fn put(cell: &Cell<Option<PanelEvent>>, event: PanelEvent) {
+    cell.set(Some(event.after(cell.take())));
+}
+fn css(c: &tessera_ui::panel::Cell) -> String {
+    // An inner shadow: a border needs room and would move the text.
+    let line = c.line.map_or_else(String::new, |(width, color)| {
+        format!(" box-shadow: inset 0 0 0 {width}px {};", hex(color))
+    });
+    format!(
+        "* {{ color: {}; background: {}; border-radius: {}px; font-size: {}px; border:0; padding:0; min-width:0; min-height:0;{line} }}",
+        hex(c.ink),
+        c.fill.map_or_else(|| "transparent".into(), hex),
+        c.radius,
+        c.size
+    )
+}
+impl Guide {
+    pub fn new(app: &gtk::Application) -> Self {
+        let window = gtk::Window::builder()
+            .application(app)
+            .decorated(false)
+            .resizable(true)
+            .accessible_role(gtk::AccessibleRole::Dialog)
+            .build();
+        let event = Rc::new(Cell::new(None));
+        let out = event.clone();
+        window.connect_is_active_notify(move |w| {
+            if !w.is_active() && w.is_visible() {
+                w.set_visible(false);
+                put(&out, PanelEvent::Closed);
+            }
+        });
+        let keys = gtk::EventControllerKey::new();
+        let out = event.clone();
+        keys.connect_key_pressed(move |k, key, _, _| {
+            if key == gtk::gdk::Key::Escape {
+                put(&out, PanelEvent::Closed);
+                if let Some(w) = k.widget() {
+                    w.set_visible(false);
+                }
+                return gtk::glib::Propagation::Stop;
+            }
+            gtk::glib::Propagation::Proceed
+        });
+        let out = event.clone();
+        keys.connect_modifiers(move |_, mods| {
+            use gtk::gdk::ModifierType as M;
+            let held = tessera_ui::panel::Held {
+                ctrl: mods.contains(M::CONTROL_MASK),
+                alt: mods.contains(M::ALT_MASK),
+                shift: mods.contains(M::SHIFT_MASK),
+                meta: mods.contains(M::SUPER_MASK),
+            };
+            put(&out, PanelEvent::Held(held));
+            gtk::glib::Propagation::Proceed
+        });
+        window.add_controller(keys);
+        Self {
+            window,
+            event,
+            shown: None,
+        }
+    }
+}
+fn hex(color: [u8; 3]) -> String {
+    tessera_ui::accent::to_hex(color)
+}
+
+impl PanelSurface for Guide {
+    fn show(&mut self, panel: &Panel) {
+        let scene = panel.scene_in(&[], Contrast::asked_by(&GtkEnvironmentAppearance));
+        if let Some((earlier, styles)) = &mut self.shown
+            && scene.recolors(earlier)
+        {
+            for ((cell, old), style) in scene.cells.iter().zip(&earlier.cells).zip(styles) {
+                if cell != old {
+                    style.load_from_string(&css(cell));
+                }
+            }
+            *earlier = scene;
+            return;
+        }
+        let mut styles = Vec::new();
+        self.window.set_title(Some(&panel.title));
+        let canvas = gtk::Fixed::new();
+        canvas.set_size_request(scene.width, scene.height);
+        for c in &scene.cells {
+            let widget: gtk::Widget = if c.edit {
+                let button = gtk::Button::with_label(&c.text);
+                let event = self.event.clone();
+                button.connect_clicked(move |b| {
+                    put(&event, PanelEvent::Change);
+                    if let Some(w) = b.root().and_downcast::<gtk::Window>() {
+                        w.set_visible(false);
+                    }
+                });
+                button.upcast()
+            } else {
+                let label = gtk::Label::new(Some(&c.text));
+                label.set_xalign(if c.fill.is_some() { 0.5 } else { 0. });
+                label.set_wrap(true);
+                label.set_lines(c.lines());
+                label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                label.set_max_width_chars(1);
+                label.upcast()
+            };
+            widget.set_size_request(c.width, c.height);
+            widget.update_property(&[gtk::accessible::Property::Label(&c.name)]);
+            let provider = gtk::CssProvider::new();
+            provider.load_from_string(&css(c));
+            #[allow(deprecated)]
+            widget
+                .style_context()
+                .add_provider(&provider, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+            canvas.put(&widget, f64::from(c.x), f64::from(c.y));
+            styles.push(provider);
+        }
+        let scroll = gtk::ScrolledWindow::builder().child(&canvas).build();
+        self.window.set_child(Some(&scroll));
+        self.window.set_default_size(scene.width, scene.height);
+        self.window.present();
+        self.shown = Some((scene, styles));
+    }
+    fn close(&mut self) {
+        self.window.destroy();
+    }
+    fn event(&mut self) -> Option<PanelEvent> {
+        self.event.take()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::preferences::set_provider_high_contrast;
+
+    /// The scroll position and the place of the screen reader live in the widgets.
+    #[test]
+    fn a_held_key_paints_the_widgets_that_stand() {
+        gtk::init().expect("GTK display required");
+        let app = gtk::Application::new(None::<&str>, gtk::gio::ApplicationFlags::NON_UNIQUE);
+        app.register(gtk::gio::Cancellable::NONE).unwrap();
+        let l = tessera_i18n::Localizer::with_locale("en");
+        let model = tessera_ui::PreferencesModel::new(&l);
+        let mut panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+        let mut guide = Guide::new(&app);
+        guide.show(&panel);
+        let first = guide.window.child();
+        panel.held = panel.bands[0].chord;
+        guide.show(&panel);
+        assert_eq!(guide.window.child(), first);
+        assert_eq!(guide.shown.as_ref().unwrap().0, panel.scene(&[]));
+        panel.bands.pop();
+        guide.show(&panel);
+        assert_ne!(guide.window.child(), first);
+
+        let plain = guide.shown.as_ref().unwrap().0.clone();
+        assert!(!css(&plain.cells[0]).contains("inset"));
+        set_provider_high_contrast(true);
+        guide.show(&panel);
+        set_provider_high_contrast(false);
+        let strong = &guide.shown.as_ref().unwrap().0;
+        assert!(css(&strong.cells[0]).contains("box-shadow: inset 0 0 0 1px #ffffff;"));
+        guide.show(&panel);
+        assert_eq!(guide.shown.as_ref().unwrap().0, plain, "the request ended");
+        guide.close();
+    }
+}

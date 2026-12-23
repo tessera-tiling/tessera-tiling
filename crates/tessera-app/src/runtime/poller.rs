@@ -95,6 +95,8 @@ pub(crate) struct PollContext {
     /// The wake-up handle the MCP listener needs; without one the listener
     /// cannot start and the wake channel's error is what gets reported.
     pub(crate) mcp_waker: Result<crate::platform::LoopWaker, super::wakeup::WakeUnavailable>,
+    /// The control port, open since the controller claimed its name.
+    pub(crate) control: crate::platform::ControlPort,
     /// Woken by the tray and signal threads after they queued an input.
     pub(crate) wakes: Option<crate::platform::WakeReceiver>,
     /// Pushes a fresh tray menu to the running tray item, when one exists.
@@ -103,6 +105,8 @@ pub(crate) struct PollContext {
     pub(crate) reconcile_tray: Box<dyn FnMut()>,
     /// Feedback the startup inputs produced, shown on the first tick.
     pub(crate) startup_feedback: Vec<HudNotice>,
+    /// Whether a service manager starts the controller again when it fails.
+    pub(crate) supervised: bool,
 }
 
 /// Applies a reload request to the running session.
@@ -270,10 +274,12 @@ pub(crate) fn install(context: PollContext) {
         readiness,
         tray_requests,
         mcp_waker,
+        control,
         wakes,
         mirror_tray,
         reconcile_tray,
         startup_feedback,
+        supervised,
     } = context;
     let last_tray_model = tray_model(&session.borrow());
     // Backend events and inventory reconciliation run on the UI main loop, before tray
@@ -330,6 +336,7 @@ pub(crate) fn install(context: PollContext) {
         .extensions()
         .mcp_listener(mcp_waker.clone());
     let mut state = TickState {
+        panel: Default::default(),
         session,
         app_notifier,
         application,
@@ -340,13 +347,14 @@ pub(crate) fn install(context: PollContext) {
         notifier,
         readiness,
         tray_requests,
-        control: crate::platform::ControlPort::start(mcp_waker.clone()),
+        control,
         prefs_service,
         mcp,
         pending_mcp,
         tray_mirror: mirror_tray,
         reconcile_tray,
         startup_feedback,
+        supervised,
         last_tray_model,
         autostart_checked: Instant::now(),
         backend_failures: FailureStreak::new(BACKEND_FAILURE_LIMIT),

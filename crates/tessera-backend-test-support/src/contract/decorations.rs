@@ -3,7 +3,7 @@
 
 use super::{ContractFixture, ContractSubject};
 use tessera_backend::facets::{DecorationFacet, Decorations, FrameExtents};
-use tessera_backend::operation::{OperationResult, SystemClock};
+use tessera_backend::operation::OperationResult;
 use tessera_backend::registry::{BackendError, SessionDriver};
 use tessera_backend::{DecorationOutcome, WindowId};
 use tessera_core::ops::POLL_STEP;
@@ -70,14 +70,6 @@ fn restore_until_applied(
 /// hiding removes the decorations, and restoring brings back exactly the
 /// extents the window had before (the saved original, not a default), also
 /// after a second hide.
-pub fn decoration_violations(
-    facet: &dyn DecorationFacet,
-    driver: Option<&dyn SessionDriver>,
-    fixture: &ContractFixture,
-) -> Vec<String> {
-    decoration_violations_on(&SystemClock, facet, driver, fixture)
-}
-
 fn decoration_violations_on(
     timeline: &dyn Timeline,
     facet: &dyn DecorationFacet,

@@ -117,7 +117,7 @@ impl Painter<'_, '_> {
             .padding(Thickness::uniform(self.padding(node) + stroke - border))
             .border_thickness(Thickness::uniform(border));
         let card = if selected.is_some() {
-            card.border_brush(brand_color(tessera_ui_platform_windows::system_accent()))
+            card.border_brush(brand_color(accent()))
         } else {
             card.border_brush(ThemeBrush::CardStroke)
         };

@@ -133,6 +133,8 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
             "wiring/config_apply.rs::apply_settings",
             "wiring/layout_memory.rs::follow_saved_arrangement",
             "wiring/layout_memory.rs::sync_layout_memory",
+            // Asks `admit` for the command first.
+            "wiring/preferences/layout.rs::stage_independent_layouts",
         ])
     );
     assert_eq!(
@@ -145,11 +147,18 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
     // The MCP dry runs apply to a scratch copy, never to the session.
     assert_eq!(
         sites(".run_command(&mut scratch"),
-        set(&["control.rs::commit"])
+        set(&[
+            "control.rs::commit",
+            "wiring/config_store/fault.rs::check_paused"
+        ])
     );
     assert_eq!(
         sites("session.run_command("),
-        sites(".run_command(&mut scratch")
+        set(&[
+            "control.rs::commit",
+            // Looks for room on a copy; the change itself goes through `dispatch`.
+            "wiring/preferences/layout.rs::dispatch_layout",
+        ])
     );
 }
 
@@ -185,6 +194,7 @@ fn the_exported_files_come_only_from_the_classification() {
             "wiring/sync.rs::resolve_sync_conflict",
             "wiring/sync/export.rs::sync_export",
             "wiring/sync/import.rs::sync_import",
+            "wiring/sync/local.rs::record_removed_files",
             "wiring/sync/local.rs::restore_lost",
             "wiring/sync/pane.rs::sync_conflicts",
         ])
@@ -231,4 +241,38 @@ fn an_application_is_launched_only_by_a_restore_behind_the_session_gate() {
         sites(".start_restore("),
         set(&["wiring/window_sessions.rs::restore_window_session"])
     );
+}
+
+#[test]
+fn only_projections_and_access_transitions_consult_the_grant_snapshot() {
+    let allowed = set(&[
+        "wiring/license.rs::apply_feature_access",
+        "wiring/preferences/model.rs::preferences_model_with",
+        "wiring/tray.rs::tray_model",
+    ]);
+    for needle in [".granted(", ".shows("] {
+        assert_eq!(sites(needle), allowed);
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    for provider in [
+        "gtk-toolkit",
+        "gtk",
+        "adwaita",
+        "macos",
+        "qt",
+        "windows",
+        "iced",
+    ] {
+        for file in production_files(&root.join(format!("tessera-ui-{provider}/src"))) {
+            let source = std::fs::read_to_string(&file).unwrap();
+            let lines: Vec<_> = source.lines().collect();
+            for (line, hidden) in lines.iter().zip(test_only_lines(&lines)) {
+                assert!(
+                    hidden || !line.contains(".features") && !line.contains("FeatureSet"),
+                    "{}",
+                    file.display()
+                );
+            }
+        }
+    }
 }

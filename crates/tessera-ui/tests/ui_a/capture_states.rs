@@ -246,7 +246,7 @@ fn the_reference_conflict_shows_only_where_the_session_has_areas() {
     let counted = |model: &PreferencesModel| {
         [
             (SectionId::Shortcuts, "ui-shortcuts-filter-conflicts"),
-            (SectionId::About, "ui-debug-conflicts-count"),
+            (SectionId::About, "hud-problem-keys"),
             (SectionId::About, "ui-about-health-shortcuts-collision"),
         ]
         .map(|(section, id)| {
@@ -280,9 +280,10 @@ fn the_reference_model_offers_every_prototype_page_with_its_sample_rows() {
     tessera_ui::preferences::preview_monitors(&mut model);
     tessera_ui::preferences::capture::reference(&mut model);
 
-    assert_eq!(
-        model.custom_layouts,
-        tessera_ui::extension::FeatureGate::Available,
+    assert!(
+        model
+            .features
+            .shows(Some(tessera_ui::extension::Feature::CUSTOM_LAYOUTS)),
         "the custom layouts are granted"
     );
     let names = |rows: Vec<&str>| rows.join(", ");
@@ -313,5 +314,219 @@ fn the_reference_model_offers_every_prototype_page_with_its_sample_rows() {
         pending,
         [Some(tessera_core::layout::LayoutId::Centered), None],
         "the prototype offers Centered for the primary monitor"
+    );
+}
+
+#[test]
+fn broken_configuration_and_stopped_on_every_page() {
+    use tessera_ui::preferences::{
+        ChangeFailure, ConfigurationFault, PreferencesChange as Change, SessionTerms,
+        edit::Edit,
+        pages::{
+            notices::{
+                state::{NoticesRequest, NoticesState},
+                with_band,
+            },
+            shell,
+        },
+    };
+    use tessera_ui::toolkit::component::{Look, NodeState};
+    let l = localizer();
+    for stopped in [false, true] {
+        for (title, code) in [
+            ("Line 14", Some("14  gap: ]")),
+            ("Invalid gap", None),
+            ("Cannot read", None),
+            ("", None),
+        ] {
+            if title.is_empty() && !stopped {
+                continue;
+            }
+            let mut model = PreferencesModel::new(&l);
+            tessera_ui::preferences::capture::reference(&mut model);
+            model.stopped = stopped;
+            model.configuration_fault = (!title.is_empty()).then(|| ConfigurationFault {
+                title: title.into(),
+                code: code.map(str::to_owned),
+                reason: "Invalid input".into(),
+            });
+            let mut notices = NoticesState::new(window_id(), content(), false, false);
+            notices.follow_configuration(&model);
+            let status = l.text(model.organization_warning().unwrap());
+            let shell = shell::shell_with(
+                |_| true,
+                SectionId::Application,
+                Some(false),
+                &shell::ShellOptions {
+                    pause_reason: model.pause_reason(),
+                    ..Default::default()
+                },
+            );
+            assert!(shell.get(&shell::paused_resume_id()).is_none());
+            assert!(shell.nodes().any(|n| n.kind == NodeKind::Switch
+                && !n.enabled
+                && n.state == NodeState::Checked(false)));
+            assert!(
+                shell
+                    .nodes()
+                    .any(|n| n.text.as_ref().is_some_and(|s| s.resolve(&l) == status))
+            );
+            for &section in SectionId::all() {
+                let tree = with_band(&page_tree(section, &model), &notices);
+                let bands: Vec<_> = tree
+                    .nodes()
+                    .filter(|n| {
+                        n.kind == NodeKind::Banner
+                            && matches!(n.id.key("banner"), Some("configuration" | "stopped"))
+                    })
+                    .collect();
+                assert_eq!(
+                    bands.len(),
+                    usize::from(stopped) + usize::from(!title.is_empty()),
+                    "{section:?}"
+                );
+                if stopped {
+                    let first = bands[0];
+                    assert_eq!(first.id.key("banner"), Some("stopped"));
+                    assert_eq!(
+                        notices.on_event(&first.children[1].id, Edit::Press),
+                        Some(NoticesRequest::Resend(vec![Change::Relaunch]))
+                    );
+                }
+                if !title.is_empty() {
+                    let band = bands.last().unwrap();
+                    let lines = &band.children[0].children;
+                    assert_eq!(lines[0].text.as_ref().unwrap().resolve(&l), title);
+                    assert!(
+                        lines
+                            .iter()
+                            .any(|n| n.text.as_ref().unwrap().resolve(&l) == "Invalid input")
+                    );
+                    assert_eq!(
+                        lines.iter().find(|n| n.look == Look::Command).map(|n| n
+                            .text
+                            .as_ref()
+                            .unwrap()
+                            .resolve(&l)),
+                        code.map(str::to_owned)
+                    );
+                    for (button, change) in
+                        [(1, Change::OpenConfigFile), (2, Change::RetryConfiguration)]
+                    {
+                        assert_eq!(
+                            notices.on_event(&band.children[button].id, Edit::Press),
+                            Some(NoticesRequest::Resend(vec![change.clone()]))
+                        );
+                        notices.record(
+                            &change,
+                            &Err(ChangeFailure::Rejected("failed".into())),
+                            SessionTerms::default(),
+                        );
+                        assert!(notices.toast().is_some());
+                        notices.expire();
+                    }
+                }
+                if section == SectionId::About {
+                    let rows: Vec<_> = tree
+                        .nodes()
+                        .filter(|n| n.kind == NodeKind::ListRow)
+                        .filter_map(|n| n.text.as_ref().map(|t| t.resolve(&l)))
+                        .collect();
+                    if stopped {
+                        assert!(rows.contains(&l.text("ui-config-lost")), "{rows:?}");
+                    }
+                    if !title.is_empty() {
+                        assert!(
+                            rows.contains(&format!("{title} — Invalid input")),
+                            "{rows:?}"
+                        );
+                    }
+                    let health = l.text(if stopped {
+                        "ui-config-no-contact"
+                    } else {
+                        "ui-config-state-paused"
+                    });
+                    assert!(
+                        tree.nodes()
+                            .any(|n| n.id.key("card") == Some("reconciliation")
+                                && n.text.as_ref().is_some_and(|t| t.resolve(&l) == health))
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// A button that writes nothing helps the reader out of the state: it stays on.
+#[test]
+fn broken_configuration_leaves_the_buttons_that_write_nothing_on() {
+    let l = localizer();
+    let mut model = PreferencesModel::new(&l);
+    tessera_ui::preferences::capture::reference(&mut model);
+    model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+        title: "Line 14".into(),
+        code: None,
+        reason: "Invalid input".into(),
+    });
+    model.debug.log_folder = Some("/tmp/logs".into());
+    model.debug.last_write_failure = Some("full".into());
+    model.debug.file_warnings = vec!["3  a - b".into()];
+    model.debug.first_arrangement_failure = Some("x".into());
+    let mut on = std::collections::BTreeSet::new();
+    let mut off = std::collections::BTreeSet::new();
+    for &section in SectionId::all() {
+        for node in page_tree(section, &model).nodes() {
+            if node.kind == NodeKind::Button
+                && let Some(text) = &node.text
+            {
+                let set = if node.enabled { &mut on } else { &mut off };
+                set.insert(text.resolve(&l));
+            }
+        }
+    }
+    for text in [
+        "Open the log folder",
+        "View in Shortcuts",
+        "View in the file",
+        "View license",
+        "Third-party licenses",
+        "Quit Tessera",
+        "Restart Tessera",
+        "Refresh diagnostics",
+        "Test notice",
+        "Open folder",
+        "Shortcut guide",
+        "Register again",
+    ] {
+        assert!(on.contains(text), "{text} is off; on: {on:?}");
+    }
+    for text in ["Restore layouts…", "Try again", "Arrange again", "New rule"] {
+        assert!(off.contains(text), "{text} is on; off: {off:?}");
+    }
+}
+
+#[test]
+fn new_version_captures_represent_one_time_checks_without_daily_consent() {
+    use tessera_ui::preferences::{Updates, VersionAnswer};
+
+    let offline = find("aplicativo-lista-de-versoes-nao-lida").expect("offline answer");
+    assert_eq!(offline.page, SectionId::Application);
+    assert_eq!(
+        prepared(offline).general.updates,
+        Updates {
+            answer: VersionAnswer::Failed,
+            ..Updates::default()
+        }
+    );
+
+    let card = find("sobre-versao-nova").expect("release card");
+    assert_eq!(card.page, SectionId::About);
+    assert_eq!(
+        prepared(card).general.updates,
+        Updates {
+            checked: true,
+            available: Some("1.1".into()),
+            ..Updates::default()
+        }
     );
 }

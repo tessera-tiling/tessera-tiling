@@ -84,10 +84,7 @@ impl Xfwm4Session {
         if has_logical_monitors(version) {
             for monitor in &monitors {
                 let mut rotation = Rotation::Normal;
-                for connector in monitor
-                    .identity_connectors()
-                    .chain(monitor.connectors.iter().map(String::as_str))
-                {
+                for connector in &monitor.connectors {
                     if let Some(output_xid) = self.find_output_by_name(&resources, connector)? {
                         let info = self.output_info(output_xid, resources.config_timestamp)?;
                         if info.crtc != 0 {
@@ -106,17 +103,12 @@ impl Xfwm4Session {
                         }
                     }
                 }
-                result.push((monitor.identity.id(), rotation));
+                result.push((monitor.id(), rotation));
             }
         } else {
             for output in self.connected_crtcs(&resources)? {
-                let identity = randr::identity_for_output(
-                    &output.connector,
-                    &output.connector,
-                    output.edid.as_deref(),
-                );
                 result.push((
-                    identity.id(),
+                    OutputId::from_stable_key(&output.connector),
                     randr::map_randr_rotation(output.crtc.rotation),
                 ));
             }
@@ -210,33 +202,15 @@ impl Xfwm4Session {
         Ok(monitors
             .into_iter()
             .map(|monitor| OutputInfo {
-                identity: match &monitor.identity {
-                    crate::xfwm4::randr::OutputIdentity::Edid {
-                        manufacturer,
-                        product,
-                        serial,
-                        ..
-                    } => tessera_backend::MonitorIdentity::new(
-                        manufacturer,
-                        &product.to_string(),
-                        &serial.to_string(),
-                    ),
-                    crate::xfwm4::randr::OutputIdentity::EdidWithoutSerial {
-                        manufacturer,
-                        product,
-                        ..
-                    } => tessera_backend::MonitorIdentity::new(
-                        manufacturer,
-                        &product.to_string(),
-                        "",
-                    ),
-                    _ => None,
-                },
+                output: monitor.id(),
                 physical_size: monitor.physical_size(),
-                output: monitor.identity.id(),
                 // The RandR output name is the connector the X server exposes.
-                connector: Some(monitor.name.clone()),
-                name: monitor.name,
+                name: tessera_backend::EdidIdentity::name_on_screen(
+                    monitor.edid.as_ref(),
+                    &monitor.name,
+                ),
+                identity: monitor.edid,
+                connector: Some(monitor.name),
                 frame: Rect::new(
                     monitor.geometry.x,
                     monitor.geometry.y,

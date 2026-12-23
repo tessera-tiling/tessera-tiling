@@ -66,9 +66,8 @@ pub struct DrawnValues {
     pub banner_icon_size: u32,
     /// Space between the status banner's glyph and text.
     pub banner_icon_gap: u32,
-    /// Width of the bar a failure banner keeps on its leading edge, beyond its outline
-    /// (`.banner.error`).
-    pub banner_bar_width: u32,
+    /// Level colour mixed into the card ground of a page notice, in percent.
+    pub notice_fill_percent: u8,
     /// Padding around the page of a preferences window, in logical pixels.
     pub page_padding: u32,
     /// Side padding of the page when the navigation is compact, in logical pixels.
@@ -84,8 +83,8 @@ pub struct DrawnValues {
     pub group_heading_gap: u32,
     /// Padding of the button of a chip, both sides together, in logical pixels.
     pub chip_padding: u32,
-    /// Opacity of the success or warning banner border, in percent.
-    pub banner_status_border_alpha_percent: u8,
+    /// Level colour in the notice outline, in percent. Zero uses the neutral line.
+    pub notice_outline_percent: u8,
     /// A pill button (`.btn.pill`), and a ratio preset of the layout card (`.chip-btn`).
     pub pill: SmallValues,
     /// A chip that stands alone (`.chip-btn`): a pill. A segment and a monitor of the map are
@@ -216,6 +215,16 @@ impl DrawnValues {
         if let (Some(light), Some(dark)) = (painted(false), painted(true)) {
             self.light.preview = self.light.preview.with_accent(light);
             self.dark.preview = self.dark.preview.with_accent(dark);
+        }
+        self
+    }
+
+    /// The values a notice that opens now is drawn with, on a system that looks like
+    /// `appearance`: the provider says whether more contrast is asked for, never what changes.
+    #[must_use]
+    pub fn for_notice(mut self, appearance: &dyn super::appearance::EnvironmentAppearance) -> Self {
+        if appearance.prefers_high_contrast() {
+            self.hud = self.hud.with_more_contrast();
         }
         self
     }
@@ -426,7 +435,7 @@ impl DrawnValues {
                 gap: None,
                 min_height: None,
             }),
-            Look::Segmented => match self.segmented_gap {
+            Look::Levels | Look::Segmented => match self.segmented_gap {
                 Some(gap) => Some(LookBox {
                     padding_inline: 0,
                     padding_block: 0,
@@ -492,5 +501,47 @@ mod tests {
         assert_eq!(xfce.thickness, 1);
         assert_eq!(xfce.gap_above, 8);
         assert_eq!(xfce.gap_below, 2);
+    }
+}
+
+#[test]
+fn level_contrast() {
+    for &design in Design::ALL {
+        for dark in [false, true] {
+            let (track, chosen, _) = DrawnValues::for_design(design).levels();
+            assert!(
+                crate::wcag::contrast_ratio(
+                    track.srgb(dark).map(f64::from),
+                    chosen.srgb(dark).map(f64::from)
+                ) >= 3.
+            );
+        }
+    }
+}
+
+impl DrawnValues {
+    /// Track, selected fill and selected text of permission levels.
+    pub const fn levels(&self) -> (Color, Color, Color) {
+        (Color::Card, Color::Accent, Color::OnAccent)
+    }
+}
+
+#[test]
+fn nav_badge_contrast() {
+    for &design in Design::ALL {
+        let badge = DrawnValues::for_design(design).nav_badge;
+        for dark in [false, true] {
+            for level in [Level::Info, Level::Success, Level::Warning, Level::Failure] {
+                for background in [Color::Card, Color::Selection] {
+                    let fill = badge.fill(level);
+                    assert_eq!(fill.alpha, 100, "{background:?}");
+                    let (ground, ink) = badge.colors(level, dark);
+                    assert!(
+                        crate::wcag::contrast_ratio(ground.map(f64::from), ink.map(f64::from))
+                            >= 4.5
+                    );
+                }
+            }
+        }
     }
 }

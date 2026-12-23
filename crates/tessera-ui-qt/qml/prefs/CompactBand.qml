@@ -37,6 +37,7 @@ Rectangle {
         spacing: Translation.spacingBand
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: "section-label"
             text: Ui.tr("ui-nav-section-label")
             font: Kirigami.Theme.smallFont

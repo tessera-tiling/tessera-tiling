@@ -43,6 +43,7 @@ fn submit(fx: &mut Fixture, ops: &mut PendingOps, request: Request) -> oneshot::
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request,
             deadline: CONFIRM_DEADLINE,
             reply,
@@ -117,6 +118,45 @@ fn entry(fx: &Fixture, workspace: u32, monitor: &str) -> SlotLayout {
 }
 
 #[test]
+fn mcp_undo_keeps_the_layout_call_across_focus() {
+    use tessera_core::mcp::activity::AgentUndo;
+    let (mut fx, mut ops) = pointer_on_b();
+    assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
+    assert_eq!(
+        preferences_model(&fx.session).general.agent_undo,
+        AgentUndo::Empty
+    );
+    for (number, command) in [(7, Command::SetMainPaneRatio(0.7)), (8, Command::FocusMain)] {
+        let (reply, _answer) = oneshot::channel();
+        ops.submit(
+            &mut fx.session,
+            &|_| true,
+            ControlJob {
+                number: Some(number),
+                request: mutate(command),
+                deadline: CONFIRM_DEADLINE,
+                reply,
+            },
+            Instant::now(),
+        );
+    }
+    assert_eq!(
+        preferences_model(&fx.session).general.agent_undo,
+        AgentUndo::Ready(Some(7))
+    );
+    ops.undo_last_arrangement(&mut fx.session);
+    assert_eq!(
+        preferences_model(&fx.session).general.agent_undo,
+        AgentUndo::Undone(Some(7))
+    );
+    assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
+    assert_eq!(
+        preferences_model(&fx.session).general.agent_undo,
+        AgentUndo::Undone(Some(7))
+    );
+}
+
+#[test]
 fn the_undo_restores_the_monitor_the_agent_changed() {
     let (mut fx, mut ops) = pointer_on_b();
     let (a, b) = (entry(&fx, 0, "A"), entry(&fx, 0, "B"));
@@ -126,6 +166,10 @@ fn the_undo_restores_the_monitor_the_agent_changed() {
 
     point_at(&mut fx, "A");
     assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    assert_eq!(
+        preferences_model(&fx.session).general.agent_undo,
+        tessera_core::mcp::activity::AgentUndo::Undone(None)
+    );
     assert_eq!((entry(&fx, 0, "A"), entry(&fx, 0, "B")), (a, b));
 }
 
@@ -242,7 +286,10 @@ fn a_later_step_without_a_layout_change_keeps_the_undo() {
     ] {
         submit(&mut fx, &mut ops, mutate(command));
     }
-    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
+    assert!(matches!(
+        preferences_model(&fx.session).general.agent_undo,
+        tessera_core::mcp::activity::AgentUndo::Ready(_)
+    ));
     // The fake leaves its windows where they are, so no observation confirms this undo.
     submit(
         &mut fx,
@@ -256,7 +303,10 @@ fn a_later_step_without_a_layout_change_keeps_the_undo() {
 fn an_undo_that_restores_nothing_says_so() {
     let (mut fx, mut ops) = pointer_on_b();
     submit(&mut fx, &mut ops, mutate(Command::ToggleFloat));
-    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
+    assert!(!matches!(
+        preferences_model(&fx.session).general.agent_undo,
+        tessera_core::mcp::activity::AgentUndo::Ready(_)
+    ));
     assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
 
     // The user put the layout back by hand before the undo.
@@ -538,4 +588,62 @@ fn the_undo_of_a_custom_layout_keeps_the_count_the_user_set() {
         (before.layout(), before.choice())
     );
     assert_eq!(after.options.main_pane_count, 3);
+}
+
+#[test]
+fn first_question_undo_of_a_layout_never_votes_on_tiling() {
+    use tessera_app::wiring::{App, StartupEnv, SystemClock};
+    use tessera_app_test_support::harness::Factory;
+    let (mut fx, mut ops) = pointer_on_b();
+    let marker = fx.config.with_file_name("welcome-pending");
+    std::fs::write(&marker, "").unwrap();
+    let factory = Box::leak(Box::new(Factory(fx.shared.clone())));
+    fx.session = App::load_with_registry_and_env(
+        fx.config.clone(),
+        "en",
+        &tessera_backend::BackendRegistry::new().register(factory),
+        Box::new(SystemClock),
+        StartupEnv {
+            first_question: true,
+            ..StartupEnv::hermetic()
+        },
+    )
+    .unwrap()
+    .0;
+    fx.session.handle(Input::Start).result.unwrap();
+    fx.shared.take();
+    let _answer = submit(
+        &mut fx,
+        &mut ops,
+        mutate(Command::SelectLayout(LayoutId::Grid)),
+    );
+    assert!(fx.session.welcome().is_some());
+    let before = std::fs::read(&fx.config).unwrap();
+    ops.undo_last_arrangement(&mut fx.session);
+    assert_eq!(std::fs::read(&fx.config).unwrap(), before);
+    assert_eq!(std::fs::read(&marker).unwrap(), Vec::<u8>::new());
+    assert!(fx.session.welcome().is_some());
+    assert!(fx.session.config().tiling_enabled);
+    assert!(marker.is_file());
+    let log = fx.shared.take();
+    assert!(
+        !log.iter()
+            .any(|s| s.starts_with("geometry:") || s.starts_with("minimize:")),
+        "{log:?}"
+    );
+    assert!(!fx.session.state().policy.tiling_enabled);
+}
+
+#[test]
+fn first_question_undo_skips_a_switch_already_restored() {
+    let (fx, _) = pointer_on_b();
+    let mut state = fx.session.state().clone();
+    state.update_policy(|policy| policy.tiling_enabled = false);
+    let snapshot = tessera_control::ArrangementSnapshot {
+        tiling_enabled: Some(false),
+        ..Default::default()
+    };
+    assert!(snapshot.commands(&state).is_empty());
+    state.update_policy(|policy| policy.tiling_enabled = true);
+    assert_eq!(snapshot.commands(&state), vec![Command::DisableTiling]);
 }

@@ -385,7 +385,7 @@ pub(super) fn focus_cardinal(
         .window(window)
         .map(crate::observed::Window::output)
         .ok_or(CoreError::UnknownWindow(window))?;
-    let placements = state.placements_for_output(output)?;
+    let placements = focus_candidates(state, output)?;
     if let Some(target) = neighbor_in_direction(&placements, window, direction.into()) {
         state.request_focus(Some(target))?;
         return Ok(vec![Effect::FocusWindow { window: target }]);

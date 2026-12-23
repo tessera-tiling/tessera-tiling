@@ -205,6 +205,13 @@ crate::support::qt_tests! {
         }
         let open_row = open.page_of(SectionId::Spacing);
         open.choose(SectionId::Spacing);
+        for row in 0..pages.len() {
+            assert_eq!(
+                open.root.accessible_selected(&format!("section-{row}")),
+                Some(row == open_row),
+                "selection of row {row}"
+            );
+        }
         let highlighted = || open.text(&format!("section-{open_row}"), "highlighted");
         assert_eq!(highlighted(), "true", "the open row has no native highlight");
         assert!(open.root.emit(&format!("section-{open_row}"), "pressed"));
@@ -235,8 +242,9 @@ crate::support::qt_tests! {
     /// is a deviation.
     fn the_open_row_is_the_prototype_accent_tint_with_an_outline() {
         let open = open();
-        open.choose(SectionId::Spacing);
         let row = format!("section-{}", open.page_of(SectionId::Spacing));
+        assert!(open.root.emit(&row, "pressed"));
+        open.choose(SectionId::Spacing);
         assert_eq!(open.number(&row, "background.border.width"), 1.0);
         let accent = open.text(&row, "background.border.color");
         let fill = open.text(&row, "background.color");

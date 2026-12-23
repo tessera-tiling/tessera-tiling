@@ -102,6 +102,8 @@ control_ids! {
     RuleBlacklist => "window-rules.blacklist", tessera_i18n::ids::UI_LABEL_FLOATING_IS_BLACKLIST,
     RuleSmallWindows => "window-rules.small-windows", tessera_i18n::ids::UI_LABEL_FLOAT_SMALL_WINDOWS,
     RuleSmallThreshold => "window-rules.small-threshold", tessera_i18n::ids::UI_LABEL_SMALL_WINDOW_THRESHOLD,
+    NotifyNewVersion => "application.notify-new-version", tessera_i18n::ids::UI_LABEL_NOTIFY_NEW_VERSION,
+    CheckNewVersion => "application.check-new-version", tessera_i18n::ids::UI_BUTTON_CHECK_NEW_VERSION,
     TestNotification => "application.test-notification", tessera_i18n::ids::UI_LABEL_TEST_NOTIFICATION,
     OpenNotificationSettings => "application.open-notification-settings", tessera_i18n::ids::UI_LABEL_OPEN_NOTIFICATION_SETTINGS,
     OpenAutostartSettings => "application.open-autostart-settings", tessera_i18n::ids::UI_LABEL_OPEN_AUTOSTART_SETTINGS,

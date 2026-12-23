@@ -7,7 +7,7 @@ error-custom-layout-unsupported-operation = a operação do layout personalizado
 error-custom-layout-internal = o processo auxiliar do layout personalizado falhou
 error-custom-layout-sandbox-unavailable = o isolamento de sistema operacional do layout personalizado não está disponível
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = Ferramentas liberadas para agentes
+ui-search-entry-agent-tools = O que um agente pode fazer
 log-warning-custom-layout-load-failed = não foi possível carregar o script de um layout personalizado
 log-warning-custom-layout-too-large = o script do layout personalizado ultrapassa o limite de tamanho
 log-warning-mcp-allowed-tool-unknown = a ferramenta MCP permitida configurada é desconhecida nesta compilação
@@ -25,31 +25,13 @@ ui-tab-agents = Agentes de IA
 ui-header-desc-agents = Deixe um agente de IA que você configurou ver suas janelas e, se você permitir, organizá-las.
 ui-search-entry-agents = Agentes de IA (MCP)
 ui-preferences-mcp-enabled-help = Desligado por padrão. Só agentes que você mesmo configurar se conectam.
-ui-mcp-tools-scope = Quais ferramentas o agente enxerga
 ui-search-synonym-mcp = agentes IA MCP assistente
 ui-mcp-permission-title = Permissão
-ui-mcp-mode-read-only-help = Vê a lista de janelas, áreas e layouts. Não muda nada.
-ui-mcp-mode-control-help = Também move, foca, flutua e fixa janelas. Use só com agentes em que você confia.
-ui-mcp-tools-all-help = { $count } ferramentas no modo { $mode }.
-ui-mcp-tools-chosen-help = O agente não enxerga as outras.
-ui-mcp-connect-title = Como conectar
-ui-label-mcp-command = Comando do agente
-ui-tooltip-mcp-command = Informe este comando na configuração do seu agente.
-ui-mcp-command-copied = Comando copiado.
+ui-mcp-connect-title = Conectar um agente
+ui-mcp-command-copied = Texto copiado.
 ui-button-mcp-copy = Copiar
-ui-mcp-activity-title = Atividade e desfazer
-ui-mcp-activity-undo-title = Reverter última alteração do agente
-ui-mcp-undo-nothing = Nenhuma ação do agente para desfazer.
-ui-mcp-undo-snapshots = { $count ->
-    [one] { $count } estado reversível
-   *[other] { $count } estados reversíveis
-}
-ui-mcp-badge-read = Leitura
-ui-mcp-badge-mutation = Mutação
-ui-mcp-tools-allow-read-only = Permitir apenas leitura
-ui-mcp-tools-select-all = Selecionar todas
-ui-mcp-tools-unknown = Nomes desconhecidos
-ui-mcp-badge-unknown = Fora desta versão
+ui-mcp-activity-title = O que os agentes fizeram
+ui-mcp-activity-undo-title = Última mudança de layout
 ui-mcp-connect-format-cli = Comando CLI
 ui-mcp-connect-format-json = JSON mcpServers
 ui-mcp-connect-format-label = Formato de conexão
@@ -124,7 +106,6 @@ ui-profiles-fact-unknown = { $fact ->
         [focused-app] O aplicativo em foco
        *[network] A rede
     } não pode ser lido aqui, então condições sobre isso não valem.
-ui-profiles-requires-pro-note = Perfis de contexto requerem o Tessera Pro.
 ui-pro-feature-context-profiles = Perfis de contexto
 # Configuration sync through a folder: `tessera sync` and its refusals.
 cli-sync-off = Sincronização: desligada
@@ -151,24 +132,21 @@ ui-sync-status-waiting-client = Aguardando o cliente de sincronização entregar
 ui-sync-last-export = Última exportação: há { $minutes } min
 ui-sync-last-import = Última importação: há { $minutes } min
 ui-sync-last-exchange = { $export } · { $import }
-ui-sync-machines = Máquinas vistas: { $machines }
 ui-sync-take-local = Manter o daqui
 ui-sync-take-remote = Usar o de { $label }
+ui-sync-restored = Estes arquivos ou pastas não existiam mais, por isso o Tessera trouxe de volta o que sincronizou por último.
 ui-sync-conflict-notice = Até você escolher, cada computador fica com o seu valor. As outras mudanças dos dois já entraram.
 ui-sync-privacy-note = A pasta guarda suas configurações em arquivos de texto, sem criptografia. Sessões salvas citam os aplicativos que você usa.
-ui-pro-feature-config-sync = Sincronizar entre máquinas requer o Tessera Pro.
 # Window sessions: the Preferences page, tray submenu, restore report and session file errors.
 ui-tab-window-sessions = Sessões de janelas
 ui-header-desc-window-sessions = Salve os aplicativos abertos e onde está cada janela, e restaure tudo depois.
 ui-window-sessions-heading = Salvar sessão atual
-ui-window-sessions-description = Salva cada janela aberta: o aplicativo, o monitor, a área de trabalho, a posição e o tamanho.
-ui-window-sessions-requires-pro = Salvar e restaurar sessões fazem parte do Tessera Pro. Suas sessões salvas continuam aqui.
-ui-window-sessions-see-pro = Ver Tessera Pro
 ui-window-sessions-name = Nome
 ui-window-sessions-name-help = Letras minúsculas, números e hífen.
 ui-window-sessions-launch-missing-help = Ao restaurar, abre os aplicativos instalados que não estão abertos.
 ui-window-sessions-saved-heading = Sessões salvas
 ui-window-sessions-empty = Nenhuma sessão salva
+ui-window-sessions-misnamed = Arquivos fora da lista: { $files }. O nome de uma sessão só pode ter letras minúsculas de a a z, números e hífen, com no máximo 64 caracteres.
 ui-window-sessions-delete-confirm = A sessão “{ $name }” será excluída. Os aplicativos e as janelas não mudam.
 ui-window-sessions-entries = { $count ->
     [0] { $count } janelas
@@ -216,10 +194,10 @@ ui-pro-activation-note = A ativação é feita online e usa um dos 3 assentos da
 ui-pro-license-waiting = Aguardando o serviço de ativação. O Tessera continua organizando suas janelas.
 ui-pro-lease-until = Concessão do assento válida até { $time }
 ui-pro-deactivate-confirm = Liberar o assento deste computador
+ui-pro-data-retained = Seus dados ficam salvos e voltam a ficar disponíveis quando você reativa o Pro.
 ui-pro-remove-note = Remover a chave funciona offline e não libera o assento; desative primeiro para liberá-lo para outro computador.
 cli-license-lease = Concessão do assento válida até { $time }
 
-ui-mcp-copy-confirmed = Comando copiado para a área de transferência.
 ui-mcp-tool-description-get-tiling-state = Layout atual, proporção e quantidade de janelas principais e estado da organização.
 ui-mcp-tool-description-list-windows = Janelas gerenciadas e localização; títulos não são expostos.
 ui-mcp-tool-description-list-workspaces = Áreas de trabalho conhecidas pelo backend.
@@ -311,6 +289,114 @@ ui-sync-style = Visual das Preferências
 ui-sync-tiling = Organizar janelas
 ui-sync-paths = Caminhos de pastas e arquivos
 ui-sync-permissions = Chave da licença e permissões dos agentes
+ui-mcp-action-apply-batch = Juntar mudanças
+ui-mcp-action-list-windows = Ver as janelas, sem títulos
+ui-mcp-action-get-active-window = Ver a janela em foco
+ui-mcp-action-focus-window = Focar uma janela
+ui-mcp-action-focus-direction = Focar a janela ao lado
+ui-mcp-action-focus-main = Focar a área principal
+ui-mcp-action-focus-previous-window = Voltar à janela anterior
+ui-mcp-action-focus-same-app = Focar outra janela do mesmo aplicativo
+ui-mcp-action-swap-direction = Trocar com a janela ao lado
+ui-mcp-action-swap-main = Trocar com a área principal
+ui-mcp-action-swap-windows = Trocar duas janelas
+ui-mcp-action-set-window-floating = Deixar flutuante ou organizada
+ui-mcp-action-set-window-sticky = Fixar em todas as áreas
+ui-mcp-action-toggle-zoom-focused = Ampliar a janela em foco
+ui-mcp-action-assign-scratchpad = Guardar a janela na gaveta
+ui-mcp-action-toggle-scratchpad = Mostrar ou ocultar a gaveta
+ui-mcp-action-get-tiling-state = Ver o layout em uso
+ui-mcp-action-list-presets = Ver as predefinições
+ui-mcp-action-get-reconciliation = Conferir se as janelas estão no lugar
+ui-mcp-action-select-layout = Escolher um layout
+ui-mcp-action-select-custom-layout = Escolher um layout personalizado
+ui-mcp-action-cycle-layout = Ir para o próximo layout
+ui-mcp-action-apply-preset = Usar um arranjo salvo
+ui-mcp-action-set-main-ratio = Definir o tamanho da área principal
+ui-mcp-action-adjust-main-pane = Aumentar ou reduzir a área principal
+ui-mcp-action-set-main-pane-count = Definir quantas janelas ficam na área principal
+ui-mcp-action-equalize-splits = Igualar os tamanhos
+ui-mcp-action-flip-bsp-split = Girar a divisão
+ui-mcp-action-restore-last-arrangement = Desfazer a última mudança do agente
+ui-mcp-action-list-workspaces = Ver as áreas de trabalho
+ui-mcp-action-list-outputs = Ver os monitores
+ui-mcp-action-move-window-to-output = Mover para outro monitor
+ui-mcp-action-move-window-to-workspace = Mover uma janela para uma área
+ui-mcp-action-throw-focused-to-workspace = Enviar a janela em foco para uma área
+ui-mcp-action-select-previous-workspace = Voltar à área anterior
+ui-mcp-action-session-rules = Ver as regras
+ui-mcp-action-config-current = Ver as preferências
+ui-mcp-action-get-capabilities = Ver o que este sistema permite
+ui-mcp-action-save-focused-window-rule = Criar uma regra para a janela
+ui-mcp-action-save-preset = Salvar o arranjo
+ui-mcp-action-set-tiling = Ligar ou desligar a organização
+ui-mcp-action-toggle-presentation-mode = Modo de apresentação
+ui-mcp-subject-windows = Janelas
+ui-mcp-subject-layouts = Layouts de janelas
+ui-mcp-subject-places = Áreas de trabalho e monitores
+ui-mcp-subject-settings = Ajustes do Tessera
+ui-mcp-subject-monitors = Monitores
+ui-mcp-level-none = Nada
+ui-mcp-level-see = Ver
+ui-mcp-level-change = Mudar
+ui-mcp-tools-title = O que um agente pode fazer
+ui-mcp-when-on = Ao ligar os agentes
+ui-mcp-keep-one = Mantenha uma permissão. Para bloquear todo o acesso, desligue a opção acima.
+ui-mcp-batch-help = Até 8 mudanças permitidas. Layout personalizado e desfazer ficam de fora.
+ui-mcp-unknown-title = Nomes que o Tessera não conhece
+ui-mcp-no-access = Não dá acesso
+ui-mcp-remove = Remover
+ui-mcp-undo = Desfazer
+ui-mcp-undone = Desfeita
+ui-mcp-retry = Tentar de novo
+ui-mcp-choose = Escolha o seu e copie um texto para ele.
+ui-mcp-connect-button = Conectar um agente…
+ui-mcp-which = Qual agente você usa?
+ui-mcp-other = Outro agente
+ui-mcp-terminal = Rode isto no terminal.
+ui-mcp-open-claude = Abra uma nova sessão do Claude Code.
+ui-mcp-open-codex = Abra uma nova sessão do Codex.
+ui-mcp-file = No Claude, abra Configurações, Desenvolvedor, Editar configuração. Junte isto ao arquivo.
+ui-mcp-open-desktop = Feche o Claude por completo e abra de novo.
+ui-mcp-server = Cole isto na configuração de servidores MCP do agente.
+ui-mcp-restart = Reinicie o agente.
+ui-mcp-keep-others = Se já houver mcpServers, acrescente só a parte “tessera” e deixe as outras.
+ui-mcp-check = Para conferir a conexão, rode
+ui-mcp-active = Ativo
+
+ui-mcp-none-connected = Nenhum agente conectado
+ui-mcp-connected = Conexão: { $names }
+ui-mcp-away = { $name } está sem conexão. Último contato { $time }. Volta quando usado.
+ui-mcp-reported = Cada agente informa o próprio nome.
+ui-mcp-another = Conectar outro…
+ui-mcp-unnamed = Agente sem nome
+ui-mcp-now = agora
+ui-mcp-minutes = { $count ->
+    [one] há { $count } minuto
+   *[other] há { $count } minutos
+    }
+ui-mcp-wait = Esperando a conexão. Ela aparece aqui sozinha.
+ui-mcp-arrived = { $name } se conectou. Já pode fechar esta janela.
+
+ui-mcp-recent = { $count ->
+    [one] { $count } ação recente
+   *[other] { $count } ações recentes
+    }
+ui-mcp-see-all = Ver todas…
+ui-mcp-done = Feito
+ui-mcp-no-change = Já estava assim
+ui-mcp-refused = Recusado
+ui-mcp-unconfirmed = Sem confirmação
+ui-mcp-history = Atividade dos agentes
+ui-mcp-history-note = As últimas 50 ações desde que o Tessera abriu. Títulos de janelas não são guardados.
+ui-mcp-kept = Suas alterações posteriores são mantidas.
+ui-mcp-refused-count = { $count ->
+    [one] { $count } recusada
+   *[other] { $count } recusadas
+}
+ui-mcp-no-subject = Os agentes não têm acesso a { $subject }.
+ui-mcp-see-subject = Os agentes podem ver { $subject }.
+ui-mcp-change-subject = Os agentes podem alterar { $subject }.
 
 ui-pe-new = Novo perfil…
 ui-pe-edit = Editar perfil
@@ -346,6 +432,7 @@ ui-pe-layout = Layout em { $value }
 ui-pe-gap = Espaço entre janelas (px)
 ui-pe-pad = Margem da tela (px)
 ui-pe-kept = Escrito à mão no arquivo
+ui-pe-unknown = O Tessera não conhece estes campos. Ao salvar, eles viram comentários no arquivo:
 ui-pe-preview = O que vai para o arquivo
 ui-pe-save = Salvar perfil
 ui-pe-delete = Apagar perfil

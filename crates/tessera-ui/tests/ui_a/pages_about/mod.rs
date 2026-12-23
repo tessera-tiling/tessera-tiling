@@ -44,3 +44,4 @@ mod support;
 mod warnings;
 
 use support::*;
+mod new_version;

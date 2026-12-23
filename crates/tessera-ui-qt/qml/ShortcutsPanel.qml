@@ -32,7 +32,6 @@ QQC2.ScrollView {
     readonly property var drawn: model.drawn
     readonly property var pageHead: Ui.part(page, "page-head")
     readonly property var pageHeadLine: Ui.part(pageHead, "line")
-    readonly property var cheatSheet: Ui.part(pageHeadLine, "cheat-sheet")
     // The title row's slot the guide button moves into (set by the window).
     property Item headerSlot: null
     readonly property var filterRow: Ui.part(page, "filter-row")
@@ -199,6 +198,7 @@ QQC2.ScrollView {
                 Layout.alignment: Qt.AlignVCenter
                 spacing: Translation.values.spacingTight
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     id: nameLabel
                     objectName: "shortcuts-name-" + row.modelData.key
                     Layout.fillWidth: true
@@ -209,6 +209,7 @@ QQC2.ScrollView {
                     Accessible.ignored: true
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: row.conflict?.id ?? ""
                     objectName: "shortcuts-conflict-" + row.modelData.key
                     Layout.fillWidth: true
@@ -238,6 +239,7 @@ QQC2.ScrollView {
                             Accessible.ignored: true
                         }
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "shortcuts-duplicate-" + row.modelData.key
                             readonly property string nodeId: row.duplicate ? row.duplicate.id : ""
                             Layout.fillWidth: true
@@ -258,6 +260,7 @@ QQC2.ScrollView {
                     }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: row.refusal?.id ?? ""
                     objectName: "shortcuts-refusal-" + row.modelData.key
                     Layout.fillWidth: true
@@ -423,6 +426,7 @@ QQC2.ScrollView {
                                 }
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 id: promptLabel
                                 objectName: "shortcuts-recprompt-" + row.modelData.key
                                 anchors.centerIn: parent
@@ -448,6 +452,7 @@ QQC2.ScrollView {
                                     required property string modelData
                                     spacing: Translation.values.spacingTight
                                     QQC2.Label {
+                                        textFormat: Text.PlainText
                                         visible: index > 0
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: "+"
@@ -546,6 +551,7 @@ QQC2.ScrollView {
         // What the last input said (a recorded combination, a restored default), for the screen
         // reader.
         QQC2.Label {
+            textFormat: Text.PlainText
             readonly property string nodeId: root.page ? root.page.id + "/said" : ""
             readonly property bool placesItself: true
             objectName: "shortcuts-announcement"
@@ -558,30 +564,42 @@ QQC2.ScrollView {
             Accessible.name: text
         }
 
-        // The guide of the head line (`.btn`): right of the title in the wide window, where the
-        // title row's slot holds it; the compact window keeps it under the description.
-        QQC2.Button {
-            id: cheatSheetButton
-            objectName: "shortcuts-cheat-sheet"
-            readonly property string nodeId: root.cheatSheet ? root.cheatSheet.id : ""
+        // The buttons of the head line (`.btn`): right of the title in the wide window, where the
+        // title row's slot holds them; the compact window keeps them under the description, where
+        // they wrap.
+        Flow {
+            Layout.fillWidth: root.compact
             Layout.alignment: root.compact ? Qt.AlignLeft : Qt.AlignRight
             // `.page-head` leaves 16px under the description: the window's band gap and this.
             Layout.topMargin: root.compact ? Translation.values.spacingRelated : 0
-            Layout.preferredHeight: Translation.values.measureControlHeight
             parent: !root.compact && root.headerSlot ? root.headerSlot : body
-            visible: root.cheatSheet !== null
-            text: root.cheatSheet ? Ui.text(root.cheatSheet) : ""
-            leftPadding: Translation.values.spacingControlPadH
-            rightPadding: Translation.values.spacingControlPadH
-            font.weight: Font.Medium
-            background: Rectangle {
-                radius: Translation.measureControlRadius
-                color: cheatSheetButton.down ? Ui.hoverColor : Ui.surfaceBackground
-                border.width: cheatSheetButton.visualFocus ? Translation.values.measureHairline : Translation.values.measureCardBorder
-                border.color: cheatSheetButton.visualFocus ? Translation.colorAccent : Ui.borderColor
+            spacing: Translation.values.spacingRelated
+
+            Repeater {
+                model: ["cheat-sheet", "copy-markdown"]
+
+                delegate: QQC2.Button {
+                    id: headButton
+                    required property string modelData
+                    objectName: "shortcuts-" + modelData
+                    readonly property var node: Ui.part(root.pageHeadLine, modelData)
+                    readonly property string nodeId: node ? node.id : ""
+                    height: Translation.values.measureControlHeight
+                    visible: node !== null
+                    text: node ? Ui.text(node) : ""
+                    leftPadding: Translation.values.spacingControlPadH
+                    rightPadding: Translation.values.spacingControlPadH
+                    font.weight: Font.Medium
+                    background: Rectangle {
+                        radius: Translation.measureControlRadius
+                        color: headButton.down ? Ui.hoverColor : Ui.surfaceBackground
+                        border.width: headButton.visualFocus ? Translation.values.measureHairline : Translation.values.measureCardBorder
+                        border.color: headButton.visualFocus ? Translation.colorAccent : Ui.borderColor
+                    }
+                    Accessible.name: text
+                    onClicked: root.press(nodeId)
+                }
             }
-            Accessible.name: text
-            onClicked: root.press(root.cheatSheet.id)
         }
 
         // That the shortcuts did not reach the desktop: over the filter row, as the prototype stacks it.
@@ -669,10 +687,12 @@ QQC2.ScrollView {
                         font.pointSize: Translation.fontPointSizeBody
                         checked: selected
                         Accessible.checked: selected
+                        Accessible.selected: chip.selected
                         text: modelData.text
                         Accessible.name: modelData.text
                         onClicked: root.press(modelData.id)
                         contentItem: QQC2.Label {
+                            textFormat: Text.PlainText
                             text: chip.text
                             font.family: chip.font.family
                             font.pointSize: chip.font.pointSize
@@ -713,6 +733,7 @@ QQC2.ScrollView {
             Layout.margins: Translation.values.spacingSection
             visible: root.empty !== null
             QQC2.Label {
+                textFormat: Text.PlainText
                 readonly property string nodeId: Ui.part(root.empty, "title")?.id ?? ""
                 objectName: "shortcuts-empty-title"
                 Layout.fillWidth: true
@@ -722,6 +743,7 @@ QQC2.ScrollView {
                 text: Ui.text(Ui.part(root.empty, "title"))
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 readonly property string nodeId: Ui.part(root.empty, "hint")?.id ?? ""
                 objectName: "shortcuts-empty-hint"
                 Layout.fillWidth: true
@@ -761,6 +783,7 @@ QQC2.ScrollView {
                 width: parent.width
                 spacing: Ui.space(root.bases ? root.bases.gap : null)
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: Ui.part(root.bases, "hint")?.id ?? ""
                     objectName: "shortcuts-bases-hint"
                     Layout.fillWidth: true
@@ -778,6 +801,7 @@ QQC2.ScrollView {
                         Layout.fillWidth: true
                         spacing: Ui.space(modelData.gap)
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "shortcuts-combination-title-" + modelData.key
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
@@ -785,6 +809,7 @@ QQC2.ScrollView {
                             text: modelData.text || Ui.text(Ui.part(modelData, "title"))
                         }
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             readonly property string nodeId: Ui.part(modelData, "uses")?.id ?? ""
                             objectName: "shortcuts-combination-uses-" + modelData.key
                             Layout.fillWidth: true
@@ -807,6 +832,7 @@ QQC2.ScrollView {
                             }
                         }
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             readonly property string nodeId: Ui.part(modelData, "refusal")?.id ?? ""
                             objectName: "shortcuts-combination-refusal-" + modelData.key
                             Layout.fillWidth: true

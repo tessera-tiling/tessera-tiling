@@ -148,6 +148,7 @@
       <Component><File Source="$(var.RuntimeDir)\Microsoft.UI.dll" /></Component>
       <Component><File Source="$(var.RuntimeDir)\Microsoft.UI.pri" /></Component>
       <Component><File Source="$(var.RuntimeDir)\Microsoft.Windows.ApplicationModel.Resources.dll" /></Component>
+      <Component><File Source="$(var.RuntimeDir)\Microsoft.WindowsAppRuntime.Insights.Resource.dll" /></Component>
       <Component><File Source="$(var.RuntimeDir)\Microsoft.WindowsAppRuntime.dll" /></Component>
       <Component><File Source="$(var.RuntimeDir)\Microsoft.WindowsAppRuntime.pri" /></Component>
       <Component><File Source="$(var.RuntimeDir)\Microsoft.ui.xaml.dll" /></Component>

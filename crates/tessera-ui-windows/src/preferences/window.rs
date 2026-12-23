@@ -287,22 +287,27 @@ impl WinUiApp {
             .page()
             .map_or(Follow::Nothing, |page| page.follows());
         let shown = self.model();
-        let changed = match follows {
-            Follow::Nothing => false,
-            Follow::Session => model != shown,
-            Follow::Listener => {
-                let line = |model: &PreferencesModel| {
-                    let general = &model.general;
-                    (
-                        general.mcp_listener,
-                        general.mcp_switch_on(),
-                        general.mcp_mode,
-                    )
-                };
-                line(&model) != line(&shown)
-            }
-        };
-        if changed {
+        // A page can ignore session changes while its navigation still changes.
+        let navigation_changed = SectionId::all()
+            .iter()
+            .any(|section| section.offered(&model) != section.offered(&shown));
+        let changed = navigation_changed
+            || match follows {
+                Follow::Nothing => false,
+                Follow::Session => model != shown,
+                Follow::Listener => {
+                    let line = |model: &PreferencesModel| {
+                        let general = &model.general;
+                        (
+                            general.mcp_listener,
+                            general.mcp_switch_on(),
+                            general.mcp_mode,
+                        )
+                    };
+                    line(&model) != line(&shown)
+                }
+            };
+        if changed || model.welcome != shown.welcome {
             self.reload(model, open_windows, channel);
         }
     }
@@ -431,4 +436,33 @@ impl WinUiApp {
 #[must_use]
 pub fn settings_undo(key: u32, control_only: bool, editing: bool, recording: bool) -> bool {
     key == 0x5a && control_only && !editing && !recording
+}
+
+/// Keep the action row outside the vertical scroller.
+#[cfg(windows)]
+fn welcome_parts(model: &PreferencesModel) -> Option<(TreeNode, TreeNode)> {
+    let mut body = tessera_ui::preferences::welcome::tree(model)?;
+    let mut footer = body.children.pop()?;
+    body.kind = tessera_ui::toolkit::component::NodeKind::Group;
+    footer.kind = tessera_ui::toolkit::component::NodeKind::Group;
+    Some((body, footer))
+}
+
+#[test]
+#[cfg(windows)]
+fn welcome_window_keeps_actions_outside_scrolling_content() {
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    assert!(welcome_parts(&model).is_none());
+    model.welcome = Some(tessera_ui::preferences::Welcome {
+        start_at_login: Some(true),
+        needs_permission: false,
+        can_arrange: true,
+    });
+    let (body, footer) = welcome_parts(&model).unwrap();
+    assert_eq!(footer.children.len(), 2);
+    assert_eq!(
+        footer.children[1].id,
+        tessera_ui::preferences::welcome::main_button()
+    );
+    assert!(body.children.iter().all(|n| n.id != footer.id));
 }

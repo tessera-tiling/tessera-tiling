@@ -57,6 +57,7 @@ fn saved_by_a_session(text: &str, edit: impl FnOnce(&mut AppConfig)) -> SavedFil
         file_config: &file_config,
         file_text: Some(text),
         overrides: &ConfigOverrides::default(),
+        monitors: &[],
         floating_source: None,
         flush_directory: &|_| Ok(()),
     }

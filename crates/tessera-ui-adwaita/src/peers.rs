@@ -227,6 +227,9 @@ impl AdwFactory {
     /// control (`row:<id>`, the anchor the search jump and the accessibility tree find it by).
     fn row(node: &ResolvedNode, name: &str) -> gtk4::Widget {
         let row = Self::widget(name);
+        if row.find_property("use-markup").is_some() {
+            row.set_property("use-markup", false);
+        }
         // A title wraps instead of ending in an ellipsis beside the value of the row.
         if row.find_property("title-lines").is_some() {
             row.set_property("title-lines", 0i32);

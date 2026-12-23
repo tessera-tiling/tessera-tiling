@@ -294,7 +294,9 @@ fn only_the_lines_under_the_title_of_a_band_are_muted() {
     };
 
     let band = failure_band(&content(), &failure);
-    assert_eq!(band.children[0].children[0].level, Level::Failure);
+    assert_eq!(band.children[0].children[0].level, Level::Info);
+    assert_eq!(band.children[0].children[0].layout.weight, Weight::Semibold);
+    assert!(!band.children[1].prominent);
 
     // `.banner p` is muted; `.banner strong` is not.
     let inks: Vec<Option<Color>> = band.children[0]
@@ -587,4 +589,82 @@ fn the_failure_band_is_a_status_banner_with_the_banner_gap() {
         (drawn.banner.padding_block, drawn.banner.padding_inline)
     );
     assert_eq!(boxed.gap, Some(drawn.banner_icon_gap));
+}
+
+#[test]
+fn notices_distinguish_states_from_requests_without_an_accent_button_or_bar() {
+    for (level, look) in [
+        (Level::Warning, Look::StatusBanner),
+        (Level::Failure, Look::StatusBanner),
+        (Level::Info, Look::StatusLine),
+        (Level::Success, Look::StatusLine),
+    ] {
+        let node = banner(&content(), "notice", level, two_lines(), None);
+        assert_eq!(node.look, look);
+        assert_eq!(node.layout.bar, None);
+        assert_eq!(node.symbol, Some(Symbol::Level(level)));
+        if look == Look::StatusLine {
+            assert_eq!(node.layout.pad, None);
+            assert!(DrawnValues::DEFAULT.look_box(look).is_none());
+        }
+    }
+}
+
+#[test]
+fn notice_ground_and_outline_follow_the_design() {
+    use tessera_ui::provider::Design;
+    for (design, fill, outline) in [
+        (Design::MacOs, 0, 0),
+        (Design::Gnome, 0, 0),
+        (Design::Kde, 12, 70),
+        (Design::Windows, 9, 0),
+        (Design::Xfce, 18, 0),
+    ] {
+        let drawn = DrawnValues::for_design(design);
+        assert_eq!(drawn.notice_fill_percent, fill);
+        assert_eq!(drawn.notice_outline_percent, outline);
+        assert_eq!(drawn.banner.border_width, 1);
+        assert_eq!(drawn.banner.radius, drawn.card.radius);
+    }
+}
+
+#[test]
+fn a_save_alert_speaks_once_per_changed_failure() {
+    use tessera_ui::toolkit::component::Live;
+
+    let mut realizer = Realizer::new(RecordingFactory::default());
+    let localizer = Localizer::with_locale("en");
+    let mut draw = |tree: &Tree| {
+        realizer
+            .realize(
+                tree,
+                &DrawnValues::DEFAULT,
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("the page realizes");
+        realizer.factory().take_told()
+    };
+    assert!(draw(&tree_of([], vec![])).is_empty());
+    for reason in ["Disk full", "Read only"] {
+        let band = failure_band(
+            &content(),
+            &Failure {
+                title: Some(TextRef::verbatim("Save failed".to_owned())),
+                lines: vec![TextRef::verbatim(reason.to_owned())],
+                retry: text(tessera_i18n::ids::UI_FEEDBACK_RETRY),
+            },
+        );
+        let id = band.id.clone();
+        let page = tree_of([band], vec![]);
+        let heard = draw(&page);
+        assert_eq!(heard.len(), 1, "{heard:?}");
+        let (source, words, live) = &heard[0];
+        assert_eq!(source, &id);
+        assert_eq!(*live, Live::Assertive);
+        for part in ["Save failed", reason] {
+            assert_eq!(words.matches(part).count(), 1, "{words}");
+        }
+        assert!(draw(&page).is_empty(), "refresh repeated {reason}");
+    }
 }

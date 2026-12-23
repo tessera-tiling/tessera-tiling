@@ -180,10 +180,10 @@ fn every_sidebar_icon_is_a_system_symbol() {
         Some("viewfinder")
     );
     assert_eq!(nav_symbol(Symbol::Disclosure), None);
-    let glyphs = SectionId::all()
+    // A contributed section, which another test can register in this process, brings its own icon.
+    let glyphs = SECTIONS
         .iter()
-        .copied()
-        .map(Symbol::Section)
+        .map(|section| Symbol::Section(section.id))
         .chain([Symbol::Permission]);
     for glyph in glyphs {
         let name = nav_symbol(glyph).expect("the table names every nav glyph");
@@ -202,7 +202,9 @@ fn every_sidebar_icon_is_a_system_symbol() {
 #[test]
 fn the_sidebar_follows_the_shared_section_order() {
     let mut ui = tessera_ui::view_model::UiModel::for_locale("en");
-    ui.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let provider = AppKitUiProvider::new(ui);
     let localizer = Localizer::with_locale("en");
     let plan = plan(&provider, &localizer);
@@ -225,7 +227,9 @@ fn the_sidebar_follows_the_shared_section_order() {
 #[test]
 fn every_section_of_the_table_has_a_page_with_its_heading() {
     let mut ui = tessera_ui::view_model::UiModel::for_locale("en");
-    ui.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let provider = AppKitUiProvider::new(ui);
     let localizer = Localizer::with_locale("en");
     let pages = pages(&provider);
@@ -335,4 +339,49 @@ fn the_section_table_has_no_permissions_page() {
             .iter()
             .all(|descriptor| descriptor.slug != tessera_ui::PERMISSIONS_PAGE)
     );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+    let _pages = register();
+    let words = tessera_i18n::Localizer::with_locale("en");
+    let mut model = tessera_ui::PreferencesModel::new(&words);
+
+    let shell = ShellState::default();
+    for active in [false, true, false, true] {
+        let expected = update(&mut model, active);
+        let listing = super::plan::listing_of_model(&shell, &model, &words);
+        for (section, visible) in expected {
+            assert_eq!(
+                listing.sections.iter().any(|row| row.slug == section.id()),
+                visible
+            );
+            let index = crate::preferences::pages::search_index(&words, &model);
+            assert_eq!(
+                index
+                    .search(&section.title(&words))
+                    .iter()
+                    .any(|hit| hit.entry.section == section),
+                visible
+            );
+            assert_eq!(
+                listing.positions().iter().any(|(id, _)| *id == section),
+                visible
+            );
+        }
+    }
+}
+
+#[test]
+fn the_shown_page_follows_its_new_position_after_reload() {
+    use super::plan::shown_index;
+    use tessera_ui::SectionId::{About, Application, Layouts};
+    let short = [(Application, 0), (About, 1)];
+    let long = [(Application, 0), (Layouts, 1), (About, 2)];
+    assert_eq!(shown_index(Some(About), &short), 1);
+    assert_eq!(shown_index(Some(About), &long), 2);
+    assert_eq!(shown_index(Some(Application), &short), 0);
+    assert_eq!(shown_index(None, &short), 2);
 }

@@ -19,6 +19,7 @@
 | `src/lib.rs` | Module list and the public re-exports (including `gate`) |
 | `Cargo.toml` | Manifest; the conformance kit (`tessera-backend-test-support`) is a dev-dependency only |
 | `src/preapply.rs` | Geometry rules decided from the last snapshot before a request is sent |
+| `src/kernel_edid.rs` | `kernel_edid`: the EDID of a port from `/sys/class/drm`, for both compositors |
 | `src/wire.rs` | Wire types, `OperationReply`, `WireRect` conversions |
 | `src/driver.rs` | `BridgeSessionDriver` and its `SessionDriver` implementation |
 | `src/driver/platform.rs` | `CompositorPlatform`: what a compositor supplies |
@@ -43,7 +44,7 @@
 
 ## Must not
 
-- Become an adapter: no I/O, no `BackendFactory`, no code that talks to a compositor.
+- Become an adapter: no I/O except files that the Linux kernel publishes under `/proc` and `/sys`, no `BackendFactory`, no code that talks to a compositor.
 - Name a concrete adapter, depend on `tessera-backend-*`, or expose OS, display-server or toolkit handles.
 - Let `tessera-backend` depend on this crate.
 - Take a third compositor's differences: a platform that differs from GNOME and KWin adds an associated item to `CompositorPlatform`, never a branch on a name.
