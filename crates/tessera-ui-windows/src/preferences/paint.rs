@@ -166,14 +166,46 @@ pub fn selected_border(node: &TreeNode, drawn: &DrawnValues) -> Option<u32> {
         .then_some(drawn.areas.selected_border_width)
 }
 
+fn shares_height(part: &TreeNode, compact: bool) -> bool {
+    use tessera_ui::toolkit::layout::{SharedExtent, child_form};
+    matches!(
+        child_form(&part.layout, compact).shared_extent,
+        Some(SharedExtent::Height | SharedExtent::Both)
+    )
+}
+
+/// Minimum heights for native peers. Measure each visible part once, keeping the
+/// positions in a column independent. WinUI can still grow an automatic row.
+pub fn shared_heights(
+    root: &TreeNode,
+    compact: bool,
+    measure: impl Fn(&TreeNode) -> u32,
+) -> std::collections::HashMap<NodeId, u32> {
+    use tessera_ui::toolkit::layout::shared_groups;
+
+    let mut heights = std::collections::HashMap::new();
+    for mut parts in shared_groups(root, compact) {
+        parts.retain(|part| shown(part, compact) && shares_height(part, compact));
+        if parts.len() < 2 {
+            continue;
+        }
+        let tallest = parts
+            .iter()
+            .map(|part| measure(part))
+            .max()
+            .unwrap_or_default();
+        heights.extend(parts.into_iter().map(|part| (part.id.clone(), tallest)));
+    }
+    heights
+}
+
 /// Can the columns use one auto-sized header row without flattening other content?
 pub fn shared_heading_row(node: &TreeNode, compact: bool) -> bool {
-    use tessera_ui::toolkit::layout::{SharedExtent, SizeRule, child_form, container_hints};
+    use tessera_ui::toolkit::layout::{SizeRule, child_form, container_hints};
 
     let container = |item: &TreeNode| container_hints(item, compact, &DrawnValues::DEFAULT);
 
-    !compact
-        && container(node).axis == Axis::Horizontal
+    container(node).axis == Axis::Horizontal
         && node.children.len() > 1
         && node.children.iter().all(|column| {
             let [heading, body] = column.children.as_slice() else {
@@ -187,7 +219,7 @@ pub fn shared_heading_row(node: &TreeNode, compact: bool) -> bool {
                 && shown(column, compact)
                 && shown(heading, compact)
                 && shown(body, compact)
-                && child_form(&heading.layout, compact).shared_extent == Some(SharedExtent::Height)
+                && shares_height(heading, compact)
         })
 }
 
