@@ -185,3 +185,15 @@ fn profile_rules() {
         assert_eq!(state(b).active.as_deref(), Some("evening"));
     });
 }
+
+#[test]
+fn locked_pages() {
+    for section in [
+        preferences::sync::SECTION,
+        preferences::agents::SECTION,
+        preferences::window_sessions::SECTION,
+        preferences::profiles::SECTION,
+    ] {
+        desk(false).exercise(section, Bench::check_locked);
+    }
+}
