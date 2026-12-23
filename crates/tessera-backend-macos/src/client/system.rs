@@ -498,6 +498,35 @@ fn replayed(state: AxWindowSnapshot, off_space: bool) -> AxWindowSnapshot {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn quiet_probe_is_opt_in_and_excludes_the_driver_and_other_apps() {
+        use super::{SystemAxClient, takes_app};
+        let driver = std::process::id();
+        let host = driver + 1;
+        let normal = SystemAxClient::default().only_app;
+        assert_eq!(normal, None);
+        let bundle = || Some("app.probe".to_owned());
+        assert!(takes_app(normal, true, host, bundle));
+        assert!(!takes_app(normal, false, host, bundle));
+        let probe = Some("app.probe");
+        assert!(takes_app(probe, false, host, bundle));
+        assert!(!takes_app(probe, false, driver, bundle));
+        assert!(!takes_app(probe, true, host, || Some("app.other".into())));
+        assert!(!takes_app(probe, false, host, || None));
+    }
+
+    #[test]
+    fn quiet_probe_has_no_desktop_or_pointer_until_given_a_host_window() {
+        use super::{AxClient, SystemAxClient};
+        let client = SystemAxClient::default().with_only_app("app.probe");
+        assert_eq!(client.pointer_location(), None);
+        assert!(client.screen_windows().unwrap().is_empty());
+        assert!(!client.any_button_down());
+        assert!(!client.left_button_down());
+        client.point_at_host(42, (15, 16));
+        assert_eq!(client.pointer_location(), Some((15, 16)));
+    }
+
+    #[test]
     fn scan_outcome_records_unlisted_and_unreadable_subrole_apps() {
         let mut scan = ScanOutcome::default();
         scan.list_unreadable(7, "app.a".to_owned(), &crate::AxError::NoValue);
