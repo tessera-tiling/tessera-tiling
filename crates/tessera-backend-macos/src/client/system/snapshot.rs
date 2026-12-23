@@ -172,12 +172,7 @@ pub(super) fn snapshot(entry: &Entry<Element>) -> Result<AxWindowSnapshot, AxErr
         .collect();
     let size_settable = settable_attributes.contains(&AxAttribute::Size);
     let resizable = is_resizable(size_settable, !size_settable && zoom_button_enabled(el));
-    let kind = AxWindowKind::from_ax(
-        read_string(el, AxAttribute::Role).as_deref(),
-        read_string(el, AxAttribute::Subrole).as_deref(),
-        read_string(el, AxAttribute::Custom("AXIdentifier")).as_deref(),
-    )
-    .unwrap_or_default();
+    let kind = window_kind(el).unwrap_or_default();
     let app_hidden = i32::try_from(entry.pid).is_ok_and(|pid| {
         // SAFETY: a valid pid; the call has no other preconditions.
         let app = unsafe { AXUIElement::new_application(pid) };
@@ -243,6 +238,14 @@ pub(super) fn check_managed(el: &AXUIElement) -> AppWindowVerdict {
     is_app_window(kind)
 }
 
+pub(super) fn window_kind(el: &AXUIElement) -> Option<AxWindowKind> {
+    AxWindowKind::from_ax(
+        read_string(el, AxAttribute::Role).as_deref(),
+        read_string(el, AxAttribute::Subrole).as_deref(),
+        read_string(el, AxAttribute::Custom("AXIdentifier")).as_deref(),
+    )
+}
+
 /// The tracked window under the point `(x, y)` of the global top-left space: the public
 /// hit-test (`AXUIElementCopyElementAtPosition`) climbed to its window, matched against the
 /// registry. `None` for a point on no tracked window, which includes this process's own.
@@ -250,6 +253,15 @@ pub(super) fn window_at(
     registry: &Mutex<TrackedWindows<Element>>,
     x: i32,
     y: i32,
+) -> Option<WindowId> {
+    window_at_matching(registry, x, y, |_| true)
+}
+
+pub(super) fn window_at_matching(
+    registry: &Mutex<TrackedWindows<Element>>,
+    x: i32,
+    y: i32,
+    accept: impl FnOnce(&AXUIElement) -> bool,
 ) -> Option<WindowId> {
     // SAFETY: the system-wide element is a process-global token.
     let system = unsafe { AXUIElement::new_system_wide() };
@@ -274,6 +286,10 @@ pub(super) fn window_at(
             .downcast::<AXUIElement>()
             .ok()?
     };
+    // The filter may read AX attributes. Never hold the registry lock across IPC.
+    if !accept(&window) {
+        return None;
+    }
     let target = Element(window);
     registry
         .lock()

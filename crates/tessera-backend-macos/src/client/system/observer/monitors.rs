@@ -77,14 +77,56 @@ pub(super) fn notifications(
     }
 }
 
+pub(super) enum MouseEdge {
+    Down(Option<(i32, i32)>),
+    Up,
+}
+
+impl MouseEdge {
+    pub(super) fn resolve(
+        self,
+        hit: impl FnOnce((i32, i32)) -> Option<WindowId>,
+    ) -> AxNotification {
+        match self {
+            Self::Down(Some(point)) => match hit(point) {
+                Some(window) => AxNotification::LeftButtonDownOn(window, point),
+                None => AxNotification::LeftButtonDown(Some(point)),
+            },
+            Self::Down(None) => AxNotification::LeftButtonDown(super::super::current_pointer()),
+            Self::Up => AxNotification::LeftButtonUp,
+        }
+    }
+}
+
+pub(super) fn clickable(kind: Option<crate::client::AxWindowKind>) -> bool {
+    matches!(kind, Some(crate::client::AxWindowKind::Standard))
+}
+
+/// Both edges travel together so a release cannot overtake a slow AX hit test.
+pub(super) fn mouse_channel(
+    waker: Arc<Waker>,
+) -> (
+    impl Fn(MouseEdge) + Clone,
+    std::sync::mpsc::Receiver<MouseEdge>,
+) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    (
+        move |edge| {
+            if tx.send(edge).is_ok() {
+                waker.wake();
+            }
+        },
+        rx,
+    )
+}
+
 /// Global left-button monitors need no TCC grant (only key events do) and run on the main
 /// run loop. Releasing a button posts no Accessibility notification, so without these the
 /// end of a drag is seen only on the next heartbeat.
 pub(super) fn mouse_monitors(
-    sink: &AxSink,
-    registry: Arc<Mutex<TrackedWindows<Element>>>,
+    send: impl Fn(MouseEdge) + Clone + 'static,
 ) -> Vec<Retained<AnyObject>> {
-    let down_sink = sink.clone();
+    let down = send.clone();
     let down_block = RcBlock::new(move |event: NonNull<NSEvent>| {
         // The press point is the event's: the pointer read when this block runs has already
         // moved on, past the edge of the window being resized.
@@ -93,16 +135,10 @@ pub(super) fn mouse_monitors(
             let point = CGEvent::location(Some(&event));
             (point.x.round() as i32, point.y.round() as i32)
         });
-        // A frame alone can belong to a window behind a panel or card.
-        let hit = point.and_then(|(x, y)| super::super::window_at(&registry, x, y));
-        down_sink(match (hit, point) {
-            (Some(window), Some(point)) => AxNotification::LeftButtonDownOn(window, point),
-            _ => AxNotification::LeftButtonDown(point.or_else(super::super::current_pointer)),
-        });
+        down(MouseEdge::Down(point));
     });
-    let up_sink = sink.clone();
     let up_block = RcBlock::new(move |_: NonNull<NSEvent>| {
-        up_sink(AxNotification::LeftButtonUp);
+        send(MouseEdge::Up);
     });
     [
         (NSEventMask::LeftMouseDown, &down_block),

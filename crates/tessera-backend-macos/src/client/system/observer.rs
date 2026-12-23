@@ -237,11 +237,28 @@ fn take(flag: &AtomicBool) -> bool {
     flag.swap(false, Ordering::AcqRel)
 }
 
-fn run(shared: &Shared, stop: &AtomicBool, wakeups: &Wakeups, clock: &dyn Clock) {
+fn run(
+    shared: &Shared,
+    stop: &AtomicBool,
+    wakeups: &Wakeups,
+    clock: &dyn Clock,
+    mouse: std::sync::mpsc::Receiver<MouseEdge>,
+) {
     let mut apps = Apps::new();
     let mut heartbeat = Heartbeat::observer();
     wakeups.waker.install();
     while !stop.load(Ordering::Acquire) {
+        // Registry IDs are local counters, unrelated to AppKit window numbers.
+        if let Ok(edge) = mouse.try_recv() {
+            let note = edge.resolve(|(x, y)| {
+                super::window_at_matching(&shared.registry, x, y, |el| {
+                    clickable(super::window_kind(el))
+                })
+            });
+            (shared.sink)(note);
+            // Signals coalesce. Check for another edge after servicing the run loop.
+            wakeups.waker.wake();
+        }
         let requested = take(&wakeups.resync) || apps.retry_due(clock.now());
         if heartbeat.due(requested, clock) {
             apps.sync(&wakeups.waker, clock);
@@ -346,12 +363,12 @@ pub(super) fn start(
     let stop = Arc::new(AtomicBool::new(false));
     let wakeups = Wakeups::new(inventory)?;
     let sink = shared.sink.clone();
-    let registry = shared.registry.clone();
+    let (send_mouse, mouse) = mouse_channel(wakeups.waker.clone());
     let thread = {
         let (stop, wakeups) = (stop.clone(), wakeups.clone());
         std::thread::Builder::new()
             .name("tessera-ax-observer".to_owned())
-            .spawn(move || run(&shared, &stop, &wakeups, clock.as_ref()))
+            .spawn(move || run(&shared, &stop, &wakeups, clock.as_ref(), mouse))
             .ok()?
     };
 
@@ -371,7 +388,7 @@ pub(super) fn start(
         thread: Some(thread),
         center,
         tokens,
-        monitors: mouse_monitors(&sink, registry),
+        monitors: mouse_monitors(send_mouse),
         display_sink: std::ptr::null_mut(),
     };
 
