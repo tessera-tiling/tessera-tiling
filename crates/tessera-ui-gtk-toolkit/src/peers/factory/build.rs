@@ -343,6 +343,16 @@ pub(crate) fn icon_pixels_for_artwork(box_side: i32) -> i32 {
     (wanted + WINDOW_ICON_ARTWORK_PERMILLE / 2) / WINDOW_ICON_ARTWORK_PERMILLE
 }
 
+/// The role of the picture of `node`. A decorative one is `Presentation`, which GTK never shows
+/// to assistive technology; the `Hidden` state is no substitute, since GTK clears it on each map.
+pub(super) fn picture_role(node: &ResolvedNode) -> gtk4::AccessibleRole {
+    if node.decorative {
+        gtk4::AccessibleRole::Presentation
+    } else {
+        gtk4::AccessibleRole::Img
+    }
+}
+
 pub(super) fn brand_mark_size(_drawn: &DrawnValues) -> (i32, i32) {
     let side = px(GnomeHig.metric(Measure::BrandMarkSize));
     (side, side)
