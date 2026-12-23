@@ -43,6 +43,7 @@ fn submit(fx: &mut Fixture, ops: &mut PendingOps, request: Request) -> oneshot::
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request,
             deadline: CONFIRM_DEADLINE,
             reply,
@@ -117,6 +118,35 @@ fn entry(fx: &Fixture, workspace: u32, monitor: &str) -> SlotLayout {
 }
 
 #[test]
+fn mcp_undo_keeps_the_layout_call_across_focus() {
+    use tessera_core::mcp::activity::AgentUndo;
+    let (mut fx, mut ops) = pointer_on_b();
+    for (number, command) in [(7, Command::SetMainPaneRatio(0.7)), (8, Command::FocusMain)] {
+        let (reply, _answer) = oneshot::channel();
+        ops.submit(
+            &mut fx.session,
+            &|_| true,
+            ControlJob {
+                number: Some(number),
+                request: mutate(command),
+                deadline: CONFIRM_DEADLINE,
+                reply,
+            },
+            Instant::now(),
+        );
+    }
+    assert_eq!(
+        preferences_model(&fx.session).general.agent_undo,
+        AgentUndo::Ready(Some(7))
+    );
+    ops.undo_last_arrangement(&mut fx.session);
+    assert_eq!(
+        preferences_model(&fx.session).general.agent_undo,
+        AgentUndo::Undone(Some(7))
+    );
+}
+
+#[test]
 fn the_undo_restores_the_monitor_the_agent_changed() {
     let (mut fx, mut ops) = pointer_on_b();
     let (a, b) = (entry(&fx, 0, "A"), entry(&fx, 0, "B"));
@@ -126,6 +156,10 @@ fn the_undo_restores_the_monitor_the_agent_changed() {
 
     point_at(&mut fx, "A");
     assert_eq!(undo(&mut fx, &mut ops), RESTORED);
+    assert_eq!(
+        preferences_model(&fx.session).general.agent_undo,
+        tessera_core::mcp::activity::AgentUndo::Undone(None)
+    );
     assert_eq!((entry(&fx, 0, "A"), entry(&fx, 0, "B")), (a, b));
 }
 

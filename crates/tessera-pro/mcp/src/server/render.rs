@@ -440,7 +440,11 @@ impl TesseraServer {
                 {
                     rejected(RejectCode::PolicyDenied, None)
                 }
-                Ok(request) => render(self.port.call(Some(spec), request, CONFIRM_DEADLINE).await),
+                Ok(request) => render(
+                    self.port
+                        .call_numbered(spec, request, CONFIRM_DEADLINE, number)
+                        .await,
+                ),
                 Err(error) => rejected(RejectCode::InvalidArgument, Some(error.0)),
             }
         } else {

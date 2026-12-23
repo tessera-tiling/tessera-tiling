@@ -393,7 +393,11 @@ fn preferences_model_with(
     model.general.mcp_tools = session.extensions().mcp_tools().to_vec();
     model.general.agent_revision = session.mcp.revision;
     model.general.agent_activity = session.mcp.activity.clone();
-    model.general.mcp_undo_count = session.mcp.undo_count;
+    model.general.agent_undo = session.mcp.undo;
+    model.general.mcp_undo_count = usize::from(matches!(
+        session.mcp.undo,
+        tessera_core::mcp::activity::AgentUndo::Ready(_)
+    ));
     model.layouts.active_cycle = config.layouts.clone();
     model.debug.diagnostic_summary = Some(tessera_ui::preferences::DiagnosticSummary {
         layout: model.selected_layout,

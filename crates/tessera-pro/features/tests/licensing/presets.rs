@@ -74,6 +74,7 @@ fn ask(app: &mut App, request: Request) -> Option<tessera_control::Response> {
         app,
         &|_| true,
         ControlJob {
+            number: None,
             request,
             deadline: tessera_control::CONFIRM_DEADLINE,
             reply,

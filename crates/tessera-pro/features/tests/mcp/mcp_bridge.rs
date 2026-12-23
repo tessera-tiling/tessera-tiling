@@ -50,6 +50,7 @@ fn submit_as(
         &mut fx.session,
         &|name| tool.is_some() && Policy::control().permits_name(name),
         ControlJob {
+            number: None,
             request,
             deadline: CONFIRM_DEADLINE,
             reply,

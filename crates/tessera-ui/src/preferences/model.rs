@@ -451,6 +451,7 @@ impl PreferencesModel {
             mcp_allowed_tools: prefs.mcp_allowed_tools.clone().into(),
             mcp_listener: McpListenerState::default(),
             mcp_listener_failure: None,
+            agent_undo: Default::default(),
             agent_revision: 0,
             agent_activity: Default::default(),
             mcp_undo_count: 0,

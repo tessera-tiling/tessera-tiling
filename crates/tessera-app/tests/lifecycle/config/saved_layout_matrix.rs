@@ -354,6 +354,7 @@ fn apply(fx: &mut Fixture, step: Step) {
                 &mut fx.session,
                 &|_| true,
                 ControlJob {
+                    number: None,
                     request: Request::Agent(AgentRequest::Mutate {
                         tool: "agent",
                         command,
@@ -575,6 +576,7 @@ fn an_undo_of_a_hidden_monitor_survives_a_restart(#[values(true, false)] areas: 
     let mut send = |fx: &mut Fixture, request| {
         let (reply, answer) = tokio::sync::oneshot::channel();
         let job = ControlJob {
+            number: None,
             request,
             deadline: CONFIRM_DEADLINE,
             reply,

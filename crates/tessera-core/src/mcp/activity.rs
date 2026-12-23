@@ -33,3 +33,11 @@ pub struct Action {
     pub result: ActionResult,
     pub at: Instant,
 }
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum AgentUndo {
+    #[default]
+    Empty,
+    Ready(Option<u64>),
+    Undone(Option<u64>),
+}

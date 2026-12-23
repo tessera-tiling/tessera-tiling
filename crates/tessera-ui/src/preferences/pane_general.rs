@@ -155,6 +155,8 @@ pub struct GeneralPaneModel {
     /// Number of reversible agent action snapshots currently available for undo.
     pub mcp_undo_count: usize,
     #[serde(skip)]
+    pub agent_undo: tessera_core::mcp::activity::AgentUndo,
+    #[serde(skip)]
     pub agent_revision: u64,
     #[serde(skip)]
     pub agent_activity: tessera_core::mcp::activity::AgentActivity,
@@ -510,6 +512,7 @@ impl Default for GeneralPaneModel {
             mcp_allowed_tools: McpToolSelection::All,
             mcp_listener: McpListenerState::default(),
             mcp_listener_failure: None,
+            agent_undo: Default::default(),
             agent_revision: 0,
             agent_activity: Default::default(),
             mcp_undo_count: 0,

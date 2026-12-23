@@ -37,6 +37,7 @@ use replies::{
 
 /// One request crossing from a listener thread to the GLib thread.
 pub struct ControlJob {
+    pub number: Option<u64>,
     pub request: Request,
     pub deadline: Duration,
     pub reply: oneshot::Sender<Response>,
@@ -111,6 +112,7 @@ enum Mutation {
 pub struct PendingOps {
     pending: Vec<Pending>,
     last_arrangement_snapshot: Option<ArrangementSnapshot>,
+    layout_call: Option<u64>,
 }
 
 impl PendingOps {
@@ -132,6 +134,7 @@ impl PendingOps {
         now: Instant,
     ) {
         let ControlJob {
+            number,
             request,
             deadline,
             reply,
@@ -171,7 +174,7 @@ impl PendingOps {
                 if !permits(tool) {
                     return send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
                 }
-                self.commit(session, mutation, deadline, now, reply);
+                self.commit(session, mutation, deadline, now, reply, number);
             }
             Request::Local(local)
                 if !matches!(
@@ -342,6 +345,7 @@ impl PendingOps {
         deadline: Duration,
         now: Instant,
         reply: oneshot::Sender<Response>,
+        number: Option<u64>,
     ) {
         if session.resync_required() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
@@ -443,7 +447,7 @@ impl PendingOps {
         if restoring {
             self.remember(session, None);
         } else {
-            self.remember_change(session, before);
+            self.remember_change(session, before, number);
         }
         // From here the command is committed: a flush the backend fails leaves
         // the rest queued for the next tick, so the op still waits for its
@@ -552,14 +556,16 @@ impl PendingOps {
             Duration::ZERO,
             Instant::now(),
             reply,
+            None,
         );
     }
 
     /// Keeps what an agent action changed since `before` for the undo. An action that changed
     /// nothing the undo restores leaves the kept state as it is.
-    fn remember_change(&mut self, session: &mut App, before: Session) {
+    fn remember_change(&mut self, session: &mut App, before: Session, number: Option<u64>) {
         let snapshot = ArrangementSnapshot::of_change(before, session.state());
         if snapshot != ArrangementSnapshot::default() {
+            self.layout_call = number;
             self.remember(session, Some(snapshot));
         }
     }
@@ -567,7 +573,12 @@ impl PendingOps {
     /// Keeps `snapshot` as the arrangement an undo puts back and tells the session how many
     /// the agents page can undo.
     fn remember(&mut self, session: &mut App, snapshot: Option<ArrangementSnapshot>) {
-        session.set_agent_undo_count(usize::from(snapshot.is_some()));
+        use tessera_core::mcp::activity::AgentUndo;
+        session.set_agent_undo(if snapshot.is_some() {
+            AgentUndo::Ready(self.layout_call)
+        } else {
+            AgentUndo::Undone(self.layout_call.take())
+        });
         self.last_arrangement_snapshot = snapshot;
     }
 

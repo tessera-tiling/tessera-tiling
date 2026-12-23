@@ -43,6 +43,7 @@ fn run_request(request: Request, permits: &dyn Fn(&str) -> bool) -> Response {
         &mut fx.session,
         permits,
         ControlJob {
+            number: None,
             request,
             deadline: CONFIRM_DEADLINE,
             reply,
@@ -111,6 +112,7 @@ fn an_agent_change_is_counted_for_the_agents_page_until_undone() {
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::Mutate {
                 tool: "cycle_layout",
                 command: Command::CycleLayout { forward: true },
@@ -142,6 +144,7 @@ fn stopping_agents_keeps_the_undo_of_their_last_change() {
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::Mutate {
                 tool: "set_main_pane_count",
                 command: Command::SetMainPaneCount(before + 1),
@@ -187,6 +190,7 @@ fn a_change_that_moves_no_window_is_kept_and_only_its_repeat_is_no_change() {
             &mut fx.session,
             &|_| true,
             ControlJob {
+                number: None,
                 request,
                 deadline: CONFIRM_DEADLINE,
                 reply,
@@ -261,6 +265,7 @@ fn restore_waits_and_restores_count_and_failed_batch_is_atomic() {
             session,
             &|_| true,
             ControlJob {
+                number: None,
                 request,
                 deadline: CONFIRM_DEADLINE,
                 reply,
@@ -339,6 +344,7 @@ fn denied_batch_never_applies_its_first_command() {
         &mut fx.session,
         &|name| name != "select_layout",
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::MutateBatch(vec![
                 ("set_main_count", Command::SetMainPaneCount(4)),
                 ("select_layout", Command::SelectLayout(LayoutId::Wide)),
@@ -369,6 +375,7 @@ fn select_wide_on(arrangement: ArrangementMode, output: OutputId) -> (Fixture, O
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::Mutate {
                 tool: "select_layout",
                 command: Command::OnOutput {
@@ -462,6 +469,7 @@ fn a_window_that_keeps_its_size_counts_only_on_the_changed_monitor(
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::Mutate {
                 tool: "select_layout",
                 command: Command::OnOutput {
@@ -516,6 +524,7 @@ fn an_undo_puts_back_the_monitor_the_agent_named() {
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::MutateBatch(vec![
                 ("select_layout", on_b(Command::SelectLayout(LayoutId::Wide))),
                 ("set_main_ratio", on_b(Command::SetMainPaneRatio(0.7))),
@@ -581,6 +590,7 @@ fn a_size_change_is_confirmed_only_where_windows_can_show_it(
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(tessera_control::AgentRequest::Mutate {
                 tool: "set_main_ratio",
                 command: Command::SetMainPaneRatio(0.7),

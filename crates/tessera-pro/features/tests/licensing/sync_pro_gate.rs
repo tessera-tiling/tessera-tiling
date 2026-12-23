@@ -29,6 +29,7 @@ fn submit(session: &mut App, request: Request) -> Response {
         session,
         &|_| true,
         ControlJob {
+            number: None,
             request,
             deadline: CONFIRM_DEADLINE,
             reply,

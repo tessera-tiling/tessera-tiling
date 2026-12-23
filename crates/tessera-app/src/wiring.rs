@@ -77,10 +77,10 @@ struct McpFacts {
     listener: tessera_ui::preferences::McpListenerState,
     /// Why the listener failed to start, worded; `None` unless it failed.
     failure: Option<String>,
-    /// How many agent changes the agents page can undo; the MCP control ops keep the count.
+    /// Revision observed by providers that poll listener state.
     revision: u64,
     activity: tessera_core::mcp::activity::AgentActivity,
-    undo_count: usize,
+    undo: tessera_core::mcp::activity::AgentUndo,
 }
 
 /// The session's values an open preferences window shows.
@@ -248,9 +248,10 @@ impl App {
         self.record_preferences_change(SessionChange::Values);
         true
     }
-    /// Records how many agent changes the agents page can undo.
-    pub fn set_agent_undo_count(&mut self, count: usize) {
-        self.mcp.undo_count = count;
+    pub(crate) fn set_agent_undo(&mut self, undo: tessera_core::mcp::activity::AgentUndo) {
+        self.mcp.undo = undo;
+        self.mcp.revision = self.mcp.revision.wrapping_add(1);
+        self.record_preferences_change(SessionChange::Values);
     }
 
     /// The drawn values every surface of this process is built with: the one place the
