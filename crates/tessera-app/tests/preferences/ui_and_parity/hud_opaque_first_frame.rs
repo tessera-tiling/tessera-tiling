@@ -22,11 +22,15 @@ impl WindowBackground for SessionBackground {
         pixels: &[u8],
     ) -> BackgroundOutcome {
         let facet = self.0.driver().window_background().expect("X11 background");
-        assert!(
+        assert!(matches!(
             facet
                 .set_background_image(window, width, height, pixels)
-                .expect("install card")
-        );
+                .expect("install card"),
+            OperationResult::Partial {
+                detail: DiagnosticCode::IncompleteObservation,
+                ..
+            }
+        ));
         BackgroundOutcome::Unobserved
     }
 

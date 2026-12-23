@@ -43,15 +43,17 @@ impl std::fmt::Display for WindowBackgroundOutcome {
 /// nothing.
 pub trait WindowBackground {
     /// Installs tightly packed, opaque BGRA pixels as the initial image.
-    /// True means accepted by the server. The image cannot be read back on X11.
+    /// An accepted request is unconfirmed on servers without image read-back.
     fn set_background_image(
         &self,
         _window: WindowId,
         _width: u16,
         _height: u16,
         _pixels: &[u8],
-    ) -> Result<bool, BackendError> {
-        Ok(false)
+    ) -> Result<OperationResult<WindowBackgroundOutcome>, BackendError> {
+        Ok(OperationResult::Unsupported {
+            reason: crate::DiagnosticCode::CapabilityUnavailable,
+        })
     }
 
     /// Sets the background of `window` to the opaque colour `rgb` (red, green, blue).

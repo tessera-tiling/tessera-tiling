@@ -266,16 +266,22 @@ impl WindowBackground for Xfwm4Session {
         width: u16,
         height: u16,
         pixels: &[u8],
-    ) -> Result<bool, BackendError> {
+    ) -> Result<OperationResult<WindowBackgroundOutcome>, BackendError> {
         self.drive_reread(|| {
             let _op = TracedOp::begin(self);
-            ewmh::install_background_image(
+            if ewmh::install_background_image(
                 &self.connection,
                 raw_window(window)?,
                 width,
                 height,
                 pixels,
-            )
+            )? {
+                Ok(OperationResult::unconfirmed())
+            } else {
+                Ok(OperationResult::Unsupported {
+                    reason: tessera_backend::DiagnosticCode::CapabilityUnavailable,
+                })
+            }
         })
     }
 

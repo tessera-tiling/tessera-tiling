@@ -119,9 +119,14 @@ impl WindowBackground for SessionStacking {
             .window_background()
             .and_then(|facet| facet.set_background_image(window, width, height, pixels))
         {
-            Ok(true) => BackgroundOutcome::Unobserved,
-            Ok(false) => BackgroundOutcome::Unsupported,
-            Err(_) => BackgroundOutcome::Failed,
+            Ok(OperationResult::Applied { .. }) => BackgroundOutcome::Applied,
+            Ok(OperationResult::Partial {
+                detail: tessera_backend::DiagnosticCode::IncompleteObservation,
+                ..
+            }) => BackgroundOutcome::Unobserved,
+            Ok(OperationResult::Unsupported { .. })
+            | Err(BackendError::UnsupportedOperation { .. }) => BackgroundOutcome::Unsupported,
+            Ok(_) | Err(_) => BackgroundOutcome::Failed,
         }
     }
 
