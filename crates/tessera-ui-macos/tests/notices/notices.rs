@@ -758,6 +758,7 @@ mod native {
         let session = &Session {
             adapter,
             refuse: Rc::default(),
+            reason: Rc::default(),
             sent: Rc::default(),
         };
         let window = present(session, SectionId::Application);

@@ -42,11 +42,6 @@ mod native {
         static HOST_STATE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
     }
 
-    /// The window of this process the test opened, as the Accessibility API lists it.
-    fn ours(client: &SystemAxClient) -> Option<AxWindowSnapshot> {
-        hosted_by(client, HOST.load(Ordering::SeqCst))
-    }
-
     /// The test window of the host process `me`.
     fn hosted_by(client: &SystemAxClient, me: u32) -> Option<AxWindowSnapshot> {
         client
