@@ -523,18 +523,22 @@ fn deliver(machine: &Machine, from: &Path, to: &Path) {
 }
 
 /// Each setting has one machine that edits it, so no order of edits, deliveries and polls
-/// may lose a value or list a conflict.
+/// may lose a value or list a conflict. The 40 seeds run in parts, side by side.
 #[rstest::rstest]
 #[case::two_machines(2, false)]
 #[case::three_machines(3, false)]
 #[case::first_sync_with_mixed_versions(3, true)]
-fn no_order_of_edits_deliveries_and_polls_loses_an_edit(#[case] count: usize, #[case] first: bool) {
+fn no_order_of_edits_deliveries_and_polls_loses_an_edit(
+    #[case] count: usize,
+    #[case] first: bool,
+    #[values(0, 1, 2, 3, 4)] part: u64,
+) {
     const KEYS: [&str; 3] = [
         "hud-duration-ms",
         "window-margin-size",
         "window-minimum-width",
     ];
-    for seed in 1..=40_u64 {
+    for seed in part * 8 + 1..=part * 8 + 8 {
         let folders: Vec<_> = (0..count).map(|_| tempfile::tempdir().unwrap()).collect();
         let mut machines: Vec<Machine> = KEYS
             .iter()
@@ -941,11 +945,15 @@ fn an_answer_never_drops_a_value_the_user_was_not_shown() {
 
 /// Every machine edits every key with a value never used before, and removes keys too when
 /// `removals`. A value stays until a machine that holds it replaces or removes it, and then
-/// it never returns.
+/// it never returns. The 25 seeds run in parts, side by side.
 #[rstest::rstest]
 #[case::edits(false)]
 #[case::edits_and_removals(true)]
-fn concurrent_edits_of_the_same_keys_stay_or_are_listed(#[case] removals: bool) {
+fn concurrent_edits_of_the_same_keys_stay_or_are_listed(
+    #[case] removals: bool,
+    #[values(2, 3)] count: usize,
+    #[values(0, 1, 2, 3, 4)] part: u64,
+) {
     const KEYS: [&str; 2] = ["hud-duration-ms", "window-margin-size"];
     fn value(text: &str, key: &str) -> Option<u64> {
         text.lines()
@@ -953,81 +961,78 @@ fn concurrent_edits_of_the_same_keys_stay_or_are_listed(#[case] removals: bool) 
             .map(|held| held.parse().unwrap())
     }
     let mut bad = Vec::new();
-    for count in [2_usize, 3] {
-        for seed in 1..=25_u64 {
-            let folders: Vec<_> = (0..count).map(|_| tempfile::tempdir().unwrap()).collect();
-            let mut machines: Vec<Machine> = folders
+    for seed in part * 5 + 1..=part * 5 + 5 {
+        let folders: Vec<_> = (0..count).map(|_| tempfile::tempdir().unwrap()).collect();
+        let mut machines: Vec<Machine> = folders
+            .iter()
+            .map(|folder| Machine::new(folder.path(), "m", ""))
+            .collect();
+        machines[0].tick();
+        for to in 1..count {
+            deliver(&machines[0], folders[0].path(), folders[to].path());
+            machines[to].tick();
+        }
+        let mut state = seed;
+        let mut roll = |sides: usize| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            usize::try_from(state >> 33).unwrap() % sides
+        };
+        let mut live = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
+        let mut next = 10_u64;
+        for _ in 0..30 {
+            let index = roll(count);
+            match roll(4) {
+                0 => machines[index].after(60),
+                1 | 2 => {
+                    let to = (index + 1 + roll(count - 1)) % count;
+                    deliver(&machines[index], folders[index].path(), folders[to].path());
+                }
+                _ => {
+                    let at = roll(2);
+                    next += 1;
+                    let text = machines[index].config_text();
+                    if let Some(old) = value(&text, KEYS[at]) {
+                        live[at].remove(&old);
+                    }
+                    let mut out = String::new();
+                    if !(removals && roll(3) == 0) {
+                        live[at].insert(next);
+                        out = format!("{}: {next}\n", KEYS[at]);
+                    }
+                    if let Some(other) = value(&text, KEYS[1 - at]) {
+                        out += &format!("{}: {other}\n", KEYS[1 - at]);
+                    }
+                    machines[index].edit(&out);
+                }
+            }
+        }
+        for _ in 0..8 {
+            for index in 0..count {
+                machines[index].after(60);
+                for to in (0..count).filter(|to| *to != index) {
+                    deliver(&machines[index], folders[index].path(), folders[to].path());
+                }
+            }
+        }
+        for (at, key) in KEYS.iter().enumerate() {
+            // A machine may write a removed margin as its built-in value, 0.
+            let states: std::collections::BTreeSet<Option<u64>> = machines
                 .iter()
-                .map(|folder| Machine::new(folder.path(), "m", ""))
+                .map(|machine| value(&machine.config_text(), key).filter(|held| *held != 0))
                 .collect();
-            machines[0].tick();
-            for to in 1..count {
-                deliver(&machines[0], folders[0].path(), folders[to].path());
-                machines[to].tick();
-            }
-            let mut state = seed;
-            let mut roll = |sides: usize| {
-                state = state
-                    .wrapping_mul(6_364_136_223_846_793_005)
-                    .wrapping_add(1_442_695_040_888_963_407);
-                usize::try_from(state >> 33).unwrap() % sides
-            };
-            let mut live = [
-                std::collections::BTreeSet::new(),
-                std::collections::BTreeSet::new(),
-            ];
-            let mut next = 10_u64;
-            for _ in 0..30 {
-                let index = roll(count);
-                match roll(4) {
-                    0 => machines[index].after(60),
-                    1 | 2 => {
-                        let to = (index + 1 + roll(count - 1)) % count;
-                        deliver(&machines[index], folders[index].path(), folders[to].path());
-                    }
-                    _ => {
-                        let at = roll(2);
-                        next += 1;
-                        let text = machines[index].config_text();
-                        if let Some(old) = value(&text, KEYS[at]) {
-                            live[at].remove(&old);
-                        }
-                        let mut out = String::new();
-                        if !(removals && roll(3) == 0) {
-                            live[at].insert(next);
-                            out = format!("{}: {next}\n", KEYS[at]);
-                        }
-                        if let Some(other) = value(&text, KEYS[1 - at]) {
-                            out += &format!("{}: {other}\n", KEYS[1 - at]);
-                        }
-                        machines[index].edit(&out);
-                    }
-                }
-            }
-            for _ in 0..8 {
-                for index in 0..count {
-                    machines[index].after(60);
-                    for to in (0..count).filter(|to| *to != index) {
-                        deliver(&machines[index], folders[index].path(), folders[to].path());
-                    }
-                }
-            }
-            for (at, key) in KEYS.iter().enumerate() {
-                // A machine may write a removed margin as its built-in value, 0.
-                let states: std::collections::BTreeSet<Option<u64>> = machines
-                    .iter()
-                    .map(|machine| value(&machine.config_text(), key).filter(|held| *held != 0))
-                    .collect();
-                let held: std::collections::BTreeSet<u64> =
-                    states.iter().flatten().copied().collect();
-                let listed: Vec<bool> = machines
-                    .iter()
-                    .map(|m| m.app.sync_report()["conflicts"].to_string().contains(key))
-                    .collect();
-                let any = listed.iter().any(|listed| *listed);
-                if held != live[at] || (states.len() > 1) != any {
-                    bad.push(format!("{count} machines seed {seed} {key}: live {:?} held {states:?} listed {listed:?}", live[at]));
-                }
+            let held: std::collections::BTreeSet<u64> = states.iter().flatten().copied().collect();
+            let listed: Vec<bool> = machines
+                .iter()
+                .map(|m| m.app.sync_report()["conflicts"].to_string().contains(key))
+                .collect();
+            let any = listed.iter().any(|listed| *listed);
+            if held != live[at] || (states.len() > 1) != any {
+                bad.push(format!("{count} machines seed {seed} {key}: live {:?} held {states:?} listed {listed:?}", live[at]));
             }
         }
     }
