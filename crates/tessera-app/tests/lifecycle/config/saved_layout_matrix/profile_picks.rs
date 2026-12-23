@@ -332,4 +332,5 @@ fn reload_shows_an_edited_layout_over_the_script_in_use(
     assert_eq!(reopened.state().effective(Some(a)).layout(), Wide);
 }
 
+#[path = "profile_picks/monitor_choices.rs"]
 mod monitor_choices;
