@@ -239,9 +239,9 @@ impl SyncLink {
     /// Whether this machine can hold the entry `name`: a Shared key, or a snapshot file with a
     /// name that its system takes for a plain file.
     fn has_place(&self, name: &str) -> bool {
-        let here = |folder: &Box<dyn SyncFolder>| folder.has_place(name);
-        !is_synced_file(name)
-            || cap_of(name).is_some() && self.folder.as_ref().map_or_else(|| has_place(name), here)
+        let folder = self.folder.as_deref();
+        let here = || folder.map_or_else(|| has_place(name), |folder| folder.has_place(name));
+        !is_synced_file(name) || cap_of(name).is_some() && here()
     }
 
     /// What this machine recorded. A file with a name that it cannot hold is not one that the user
