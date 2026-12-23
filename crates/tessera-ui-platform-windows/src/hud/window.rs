@@ -408,7 +408,9 @@ impl Component for HudWindow {
                 if let Some(show) = &self.shown {
                     if let Some(hwnd) = card_window(&show.name) {
                         use windows::Win32::UI::WindowsAndMessaging::{
-                            GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW,
+                            GWL_EXSTYLE, GetWindowLongPtrW, HWND_NOTOPMOST, HWND_TOPMOST,
+                            SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+                            SetWindowLongPtrW, SetWindowPos,
                         };
                         // SAFETY: the handle belongs to this process's overlay.
                         unsafe {
@@ -418,6 +420,21 @@ impl Component for HudWindow {
                                 GWL_EXSTYLE,
                                 card_style(style, show.press.enabled()),
                             );
+                            // Windows can put the window of a process in the background under the
+                            // one in use. There it answers a request for the topmost place with
+                            // success and does nothing, so the card first goes above the windows
+                            // that are not topmost.
+                            for place in [HWND_NOTOPMOST, HWND_TOPMOST] {
+                                let _ = SetWindowPos(
+                                    hwnd,
+                                    Some(place),
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                                );
+                            }
                         }
                     }
                     let alpha = show.alpha.load(std::sync::atomic::Ordering::SeqCst);
