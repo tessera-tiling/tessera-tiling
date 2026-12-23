@@ -104,7 +104,7 @@ fn a_session_with_the_old_names_of_the_monitors_finds_them() {
     }
 
     fx.session
-        .start_restore(saved, &FakeLauncher::default(), true)
+        .start_restore(saved, std::rc::Rc::new(FakeLauncher::default()), true)
         .unwrap();
 
     assert_eq!(outcomes(&fx), vec![RestoreOutcome::AlreadyPlaced; 3]);

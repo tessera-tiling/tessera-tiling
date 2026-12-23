@@ -84,10 +84,14 @@ pub fn run() {
         snapshot.windows.is_empty(),
         "UNRUN: the test desktop must be empty"
     );
-    let output = snapshot.outputs[0].clone();
-    let output = backend
-        .output_storage_key(output.output)
-        .map_or(output.name, |s| s.key);
+    let handles: Vec<_> = snapshot
+        .outputs
+        .iter()
+        .map(|output| (output, backend.output_handle(output)))
+        .collect();
+    let output = tessera_backend::output_storage_keys(&handles)
+        .swap_remove(0)
+        .key;
     let field = if cfg!(windows) {
         IdentityField::AppUserModelId
     } else {
