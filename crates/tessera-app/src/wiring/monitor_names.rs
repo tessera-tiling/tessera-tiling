@@ -28,9 +28,8 @@ impl App {
         self.report_failed_save(saved.map(drop));
         self.layout_suggestions
             .learn_dismissed(stored_dismissals(&self.store.config));
-        for (before, now) in self.translator.renamed_monitors() {
-            self.layout_suggestions.rename(before, now);
-        }
+        self.layout_suggestions
+            .rename(self.translator.renamed_monitors());
         if let Some((before, now)) = self.translator.renamed_set() {
             self.monitors.rename_set(before, now);
             if self.current_topology_key.as_ref() == Some(before) {

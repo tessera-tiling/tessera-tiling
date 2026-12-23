@@ -141,6 +141,62 @@ fn an_equal_monitor_that_connects_changes_the_key_and_not_the_layout() {
     assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
 }
 
+/// An equal monitor connects, leaves and connects again. The entry `A` is from an earlier build.
+#[test]
+fn an_old_entry_never_wins_while_an_equal_monitor_comes_and_goes() {
+    let alone = || desk(monitor(1, 7), None);
+    let both = || desk(monitor(1, 7), monitor(1, 7));
+    let with_port = format!("{FIRST}-a");
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  A: column\n");
+    let mut f = fixture_with(&config, Some(alone()));
+    pick(&mut f, "A", LayoutId::Wide);
+
+    report(&mut f, both());
+    assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
+    pick(&mut f, "A", LayoutId::Row);
+
+    report(&mut f, alone());
+    assert_eq!(layout_on(&f, "A"), LayoutId::Row);
+    assert_eq!(stored(&mut f, [FIRST]), [Some(LayoutId::Row)]);
+    pick(&mut f, "A", LayoutId::Wide);
+
+    report(&mut f, both());
+    assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
+    assert_eq!(
+        stored(&mut f, [&with_port, "A"]),
+        [Some(LayoutId::Wide), Some(LayoutId::Column)]
+    );
+
+    for desk in [both(), alone()] {
+        *f.shared.inventory.lock().unwrap() = Some(desk);
+        f.session = reopen(&f.config, &f.shared);
+        assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
+    }
+}
+
+#[test]
+fn a_broken_file_is_left_alone_when_an_equal_monitor_connects() {
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: column\n");
+    let mut f = fixture_with(&config, Some(desk(monitor(1, 7), None)));
+    pick(&mut f, "A", LayoutId::Wide);
+    f.write_scheduled_save();
+    let good = std::fs::read_to_string(&f.config).unwrap();
+    let broken = "layouts: ]\n";
+    std::fs::write(&f.config, broken).unwrap();
+
+    report(&mut f, desk(monitor(1, 7), monitor(1, 7)));
+    f.write_scheduled_save();
+    assert_eq!(std::fs::read_to_string(&f.config).unwrap(), broken);
+    assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
+
+    std::fs::write(&f.config, good).unwrap();
+    pick(&mut f, "B", LayoutId::Row);
+    assert_eq!(
+        stored(&mut f, [&format!("{FIRST}-a"), &format!("{FIRST}-b")]),
+        [Some(LayoutId::Wide), Some(LayoutId::Row)]
+    );
+}
+
 /// The value of a profile applies to the monitor on the port that it names, and stays out of the
 /// file.
 #[test]

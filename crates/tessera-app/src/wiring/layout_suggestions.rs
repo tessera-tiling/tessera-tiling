@@ -81,17 +81,19 @@ impl LayoutSuggestions {
         self.dismissed.extend(stored);
     }
 
-    /// Keeps what the session knows about an output that has the key `now` in place of `before`.
-    pub(in crate::wiring) fn rename(&mut self, before: &str, now: &str) {
-        if let Some(class) = self.classes.remove(before) {
-            self.classes.insert(now.to_owned(), class);
-        }
-        if let Some(suggestion) = self.pending.remove(before) {
-            self.pending.insert(now.to_owned(), suggestion);
-        }
-        if self.explicit.remove(before) {
-            self.explicit.insert(now.to_owned());
-        }
+    /// Keeps what the session knows about each output that has another key now, given as pairs of
+    /// the earlier and the present key.
+    pub(in crate::wiring) fn rename(&mut self, keys: &[(String, String)]) {
+        let now = |key: String| match keys.iter().find(|(before, _)| *before == key) {
+            Some((_, now)) => now.clone(),
+            None => key,
+        };
+        let classes = std::mem::take(&mut self.classes).into_iter();
+        self.classes = classes.map(|(key, class)| (now(key), class)).collect();
+        let pending = std::mem::take(&mut self.pending).into_iter();
+        self.pending = pending.map(|(key, it)| (now(key), it)).collect();
+        let explicit = std::mem::take(&mut self.explicit).into_iter();
+        self.explicit = explicit.map(now).collect();
     }
 
     /// Updates the suggestions from the connected outputs.
