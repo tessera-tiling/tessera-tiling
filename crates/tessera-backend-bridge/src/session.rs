@@ -86,13 +86,20 @@ pub trait CompositorBridgeClient: Send {
     fn inspect_environment(&self) -> Result<EnvironmentDebugInfo, BackendError>;
 }
 
+/// Window numbers are local to the peer that supplied this snapshot.
+#[derive(Default)]
+struct SnapshotWindows {
+    epoch: u64,
+    by_id: HashMap<WindowId, WindowInfo>,
+}
+
 /// Shared session state for Wayland compositor-extension bridges.
 pub struct BridgeSessionCore<C> {
     client: Mutex<C>,
     resync: ResyncTracker,
     snapshot_cache: SnapshotCache,
     next_operation: AtomicU64,
-    windows: Mutex<HashMap<WindowId, WindowInfo>>,
+    windows: Mutex<SnapshotWindows>,
     /// The active workspace as last read or reported, which an event's off-space is judged on.
     active_workspace: AtomicU32,
     link_lost: AtomicBool,
@@ -159,7 +166,7 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
     /// Reads a full [`Snapshot`] across bounded pages (`MAX_WINDOWS_PER_PAGE`) and marks
     /// the resync tracker ready on success.
     pub fn read_snapshot(&self) -> Result<Snapshot, BackendError> {
-        let snapshot = {
+        let (epoch, snapshot) = {
             let mut client = self.lock_client();
             let raw_epoch = client.epoch();
             let session_epoch =
@@ -168,9 +175,10 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
                 client.fetch_snapshot_page(raw_epoch, page_index)
             })
             .map_err(Into::into)?;
-            client
+            let snapshot = client
                 .assemble_snapshot(session_epoch, pages)
-                .map_err(Into::into)?
+                .map_err(Into::into)?;
+            (raw_epoch, snapshot)
         };
         self.resync.snapshot_read();
         self.active_workspace
@@ -178,22 +186,32 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
         *self
             .windows
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = snapshot
-            .windows
-            .iter()
-            .map(|info| (info.window, info.clone()))
-            .collect();
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = SnapshotWindows {
+            epoch,
+            by_id: snapshot
+                .windows
+                .iter()
+                .map(|info| (info.window, info.clone()))
+                .collect(),
+        };
         Ok(snapshot)
     }
 
     /// What the last snapshot read of `window`.
     #[must_use]
     pub fn window(&self, window: WindowId) -> Option<WindowInfo> {
-        self.windows
+        self.window_with_epoch(window).map(|(_, info)| info)
+    }
+
+    pub(crate) fn window_with_epoch(&self, window: WindowId) -> Option<(u64, WindowInfo)> {
+        let windows = self
+            .windows
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        windows
+            .by_id
             .get(&window)
-            .cloned()
+            .map(|info| (windows.epoch, info.clone()))
     }
 
     /// Drains the client's pending events through [`ResyncTracker::drained`], led by
@@ -239,7 +257,7 @@ impl<C: CompositorBridgeClient> BridgeSessionCore<C> {
                     .active_workspace
                     .store(workspace.raw(), Ordering::Release),
                 BackendEvent::WindowStateChanged { window, state } => {
-                    if let Some(info) = windows.get(window) {
+                    if let Some(info) = windows.by_id.get(window) {
                         state.off_space = off_space(
                             &info.membership,
                             WorkspaceId::new(self.active_workspace.load(Ordering::Acquire)),
