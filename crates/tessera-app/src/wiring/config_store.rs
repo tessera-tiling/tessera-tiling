@@ -106,7 +106,6 @@ impl ConfigStore {
         let (file_config, diagnostics, file_text, fault) =
             match fault::read(&path, overrides, false, &std::thread::sleep) {
                 Ok((config, diagnostics, text)) => (config, diagnostics, text, None),
-                Err(fault) if !fault.is_of_the_file(&path) => return Err(fault.error),
                 Err(fault) => (Default::default(), Vec::new(), None, Some(fault)),
             };
         let file_present = file_text.is_some();
