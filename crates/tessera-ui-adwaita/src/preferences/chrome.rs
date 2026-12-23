@@ -55,9 +55,9 @@ fn object<T: IsA<glib::Object>>(builder: &gtk4::Builder, id: &str) -> T {
         .unwrap_or_else(|| panic!("chrome.ui has no {id}"))
 }
 
-/// Keeps the window's dark palette in step with the style manager (`dark` property), which
-/// the GTK settings do not mirror; the handler goes with the window.
-fn follow_dark(adw: &Adw, window: &gtk4::ApplicationWindow) {
+/// Keeps the window's dark palette and the contrast in step with the style manager (`dark` and
+/// `high-contrast`), which the GTK settings do not mirror; the handlers go with the window.
+fn follow_scheme(adw: &Adw, window: &gtk4::ApplicationWindow) {
     let Ok(manager) = adw.style_manager() else {
         return;
     };
@@ -69,14 +69,20 @@ fn follow_dark(adw: &Adw, window: &gtk4::ApplicationWindow) {
                     &window,
                     manager.property::<bool>("dark"),
                 );
+                tessera_ui_gtk_toolkit::preferences::set_provider_high_contrast(
+                    manager.property::<bool>("high-contrast"),
+                );
             }
         }
     };
     sync(&manager);
-    let handler = manager.connect_notify_local(Some("dark"), move |manager, _| sync(manager));
-    let handler = RefCell::new(Some(handler));
+    let handlers = ["dark", "high-contrast"].map(|property| {
+        let sync = sync.clone();
+        manager.connect_notify_local(Some(property), move |manager, _| sync(manager))
+    });
+    let handlers = RefCell::new(Some(handlers));
     window.connect_destroy(move |_| {
-        if let Some(handler) = handler.take() {
+        for handler in handlers.take().into_iter().flatten() {
             manager.disconnect(handler);
         }
     });
@@ -132,7 +138,7 @@ fn style_window(
 ) -> gtk4::ApplicationWindow {
     let window: gtk4::ApplicationWindow = object(builder, "window");
     window.set_application(Some(app));
-    follow_dark(adw, &window);
+    follow_scheme(adw, &window);
     // The system accent draws the switches and the focus rings of this window
     // (the focus colour is the accent).
     use_system_accent(&window);

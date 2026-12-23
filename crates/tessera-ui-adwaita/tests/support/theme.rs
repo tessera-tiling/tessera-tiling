@@ -11,7 +11,7 @@ mod profiles_;
 #[path = "test_env.rs"]
 pub mod test_env;
 pub use profiles_::DISPLAY_PROFILES;
-pub use tessera_ui_linux_test_support::adwaita::libadwaita_or_unrun;
+pub use tessera_ui_linux_test_support::adwaita::{adwaita_look, libadwaita_or_unrun};
 #[path = "looks.rs"]
 mod looks_;
 pub use looks_::looks;
