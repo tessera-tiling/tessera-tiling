@@ -112,19 +112,25 @@ fn session(content: &NodeId, key: &str, held: &str) -> TreeNode {
             ..LayoutSpec::of(NodeKind::Group)
         })
     };
-    let line = across(controls.clone())
+    let parts = across(controls.child("line"))
         .with_child(
             TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
                 .with_text(words("Change"))
                 .with_accessible_name(words("Change"))
                 .with_state(NodeState::Text(held.to_owned())),
         )
-        .with_children(remove)
-        .with_child(
-            TreeNode::new(controls.child("refused"), NodeKind::Note)
-                .with_text(words(REFUSED))
-                .with_level(Level::Failure),
-        );
+        .with_children(remove);
+    let refused = TreeNode::new(controls.child("refused"), NodeKind::Note)
+        .with_text(words(REFUSED))
+        .with_level(Level::Failure);
+    let line = TreeNode::new(controls, NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Vertical,
+            align: Align::Start,
+            gap: Some(Spacing::OptionColumn),
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children([parts, refused]);
     let name = TreeNode::new(row.child("copy").child("name"), NodeKind::Info);
     let name = name.with_text(words("Morning"));
     let mut session = if key == ROWS[0] {
@@ -277,7 +283,6 @@ crate::support::qt_tests! {
                     assert!(rect[2] > 0.0 && rect[3] > 0.0, "{width} px: {name} has no size: {rect:?}");
                     rect
                 };
-                // The core's flow holds the refusal on the line of the controls while it has room there.
                 let name = format!("settings-row-{row}-name");
                 let parts = [&name, &label, &recorder, &remove, &refused];
                 let placed = || {
@@ -290,11 +295,11 @@ crate::support::qt_tests! {
                     });
                     let held = drawn.iter().all(|[_, y, _, h]| *y >= top && y + h <= top + high);
                     let [.., [_, over, _, tall], [_, below, ..]] = drawn;
-                    apart && held && (width == "1120" || below >= over + tall)
+                    apart && held && below >= over + tall
                 };
                 assert!(
                     support::until(placed),
-                    "{width} px: a part of the row {:?} covers another or leaves the row, or the refusal is not under the controls in the narrow window: {:?}",
+                    "{width} px: a part of the row {:?} covers another or leaves the row, or the refusal is not under the controls: {:?}",
                     bounds(&format!("settings-row-{row}")),
                     parts.map(|part| (part, bounds(part)))
                 );
