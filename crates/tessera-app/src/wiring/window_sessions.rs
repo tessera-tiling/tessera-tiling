@@ -543,6 +543,6 @@ fn session_error(error: SessionFileError, name: &SessionName) -> AppError {
 }
 
 mod card;
-mod windows;
 #[cfg(test)]
-mod working_set;
+mod tests;
+mod windows;

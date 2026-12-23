@@ -96,6 +96,7 @@ fn working_set_uses_the_current_desktop_for_imported_sessions() {
     use tessera_ui::Platform;
     for platform in [Platform::MacOs, Platform::Windows, Platform::Linux] {
         let (_dir, mut app) = session_with_config("");
+        app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
         app.platform = Some(platform);
         let key = AppKey {
             field: IdentityField::WmClass,
@@ -188,6 +189,7 @@ fn working_set_reads_each_windows_identity_once_per_restore() {
         Default::default(),
     )));
     let mut app = crate::wiring::session_helpers::scripted_session(path, factory);
+    app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
     let counter = Rc::new(Counter::default());
     app.platform = Some(tessera_ui::Platform::Windows);
     app.window_sessions = WindowSessions::new(Some(dir.path().into()), counter.clone());

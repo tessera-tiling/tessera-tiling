@@ -18,6 +18,7 @@ const CLASSES: [(u64, &str); 3] = [(1, "XTerm"), (2, "Firefox"), (3, "Code")];
 /// A session over the three windows of `snapshot()`, each with an application class.
 fn named() -> Fixture {
     let mut fx = fixture_with(CONFIG, Some(snapshot()));
+    fx.session.with_feature_access(pro());
     for (id, class) in CLASSES {
         fx.shared.metadata.lock().unwrap().insert(
             WindowId::new(id),
@@ -329,6 +330,15 @@ fn save_restore_and_rename_need_pro_and_delete_is_free(
         .unwrap();
     fx.session.with_feature_access(access);
 
+    let launcher = std::rc::Rc::new(FakeLauncher::default().with_app(key("Gimp"), gimp()));
+    let file = with_missing(saved(&fx), "Gimp");
+    assert_eq!(
+        refused(fx.session.start_restore(file, launcher.clone(), true)),
+        error
+    );
+    assert!(!fx.session.restore_in_progress());
+    assert!(launcher.launched().is_empty());
+
     assert_eq!(
         refused(
             fx.session
@@ -534,6 +544,7 @@ mod a_desktop_with_a_panel {
             "en",
         );
         fx.handle(Input::Tick).unwrap();
+        fx.session.with_feature_access(pro());
         fx.shared.take();
         fx
     }
