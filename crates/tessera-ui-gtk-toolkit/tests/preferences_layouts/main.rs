@@ -132,15 +132,17 @@ fn the_main_area_label_is_one_line_and_the_steps_take_the_core_knob_gap() {
                 .compute_bounds(&page)
                 .unwrap_or_else(|| panic!("{widget:?} is laid out"))
         };
-        let (count, ratio) = (place(&count), place(&ratio));
-        let gap = ratio.y() - (count.y() + count.height());
+        // A count at its limit has the line that says so under it, above the ratio.
+        let above = ratio.prev_sibling().expect("a row above the ratio");
+        let (above, ratio) = (place(&above), place(&ratio));
+        let gap = ratio.y() - (above.y() + above.height());
         assert!(
             (gap - expected as f32).abs() <= 2.0,
-            "knob-row visual gap: the step rows are {}px apart, not the core knob gap {}px (count at y={} h={}, ratio at y={})",
+            "knob-row visual gap: the ratio is {}px under the row above it, not the core knob gap {}px (that row at y={} h={}, ratio at y={})",
             gap,
             expected,
-            count.y(),
-            count.height(),
+            above.y(),
+            above.height(),
             ratio.y()
         );
     });
