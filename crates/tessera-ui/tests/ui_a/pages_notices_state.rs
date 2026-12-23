@@ -744,6 +744,7 @@ fn the_retry_of_a_failed_save_is_off_while_the_file_is_broken() {
 #[test]
 fn a_refused_button_says_the_reason_and_names_no_control() {
     for change in [
+        PreferencesChange::CheckNewVersion,
         PreferencesChange::SaveNow,
         PreferencesChange::ReevaluateWindows,
         PreferencesChange::ReloadConfiguration,

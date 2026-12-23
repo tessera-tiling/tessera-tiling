@@ -210,6 +210,9 @@ fn new_version_notice_offers_only_the_advertised_release() {
         },
         &localizer,
     );
+    assert!(!notice.unasked);
+    assert!(notice.text.contains("2.0.0-alpha.10"));
+    assert!(notice.text.contains("2.0.0-alpha.7"));
     let (button, None) = notice.actions.expect("release notes button") else {
         panic!("unexpected second action");
     };
