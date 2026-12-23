@@ -381,7 +381,7 @@ crate::support::qt_tests! {
             assert!(status.success(), "{name} failed in its child run: {status}");
             return;
         }
-        let _window = open_on_mouse();
+        let window = open_on_mouse();
         let dark = [0x20_23_26, 0xfc_fc_fc, 0x1d_99_f3];
         let light = [0xef_f0_f1, 0x23_26_29, 0x29_80_b9];
         for (choice, [face, ink, _], chosen) in [
@@ -390,15 +390,21 @@ crate::support::qt_tests! {
         ] {
             assert_eq!(shim::scheme_on_desktop(choice, (face, ink), false), chosen, "{choice:?}");
         }
-        // Kirigami reads its colours from the file that Tessera publishes.
+        // Kirigami reads its colours from the file that Tessera publishes. A choice that the desktop
+        // already shows publishes none: the scheme of the desktop stays.
+        let (choice, choose_dark, face, link) = match window.text_of("preferences", "dark").as_deref() {
+            Some("true") => (SchemeChoice::Light, false, "eff0f1", "41,128,185"),
+            _ => (SchemeChoice::Dark, true, "202326", "29,153,243"),
+        };
+        println!("the test chooses {choice:?}");
         let since = std::time::SystemTime::now();
         tessera_ui::plugin::notify_accent(Some([0xc2, 0x41, 0x0f]));
-        tessera_ui::plugin::notify_scheme(SchemeChoice::Dark);
+        tessera_ui::plugin::notify_scheme(choice);
         support::settle();
-        let [red, green, blue] = tessera_ui::accent::accent_in_force(true).expect("the accent is in force");
-        let published = published_scheme("202326", &format!("{red:02x}{green:02x}{blue:02x}"), since);
+        let [red, green, blue] = tessera_ui::accent::accent_in_force(choose_dark).expect("the accent is in force");
+        let published = published_scheme(face, &format!("{red:02x}{green:02x}{blue:02x}"), since);
         assert_eq!(
-            published.matches("\nForegroundLink=29,153,243\n").count(),
+            published.matches(&format!("\nForegroundLink={link}\n")).count(),
             3,
             "the window, the view or the button set has another link colour: {published}"
         );
