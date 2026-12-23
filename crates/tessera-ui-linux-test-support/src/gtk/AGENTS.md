@@ -1,0 +1,43 @@
+# crates/tessera-ui-linux-test-support/src/gtk
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+
+## Purpose
+Shared support for GTK widget tests. `../gtk.rs` declares these modules.
+
+## Key Files
+| File | Description |
+|---|---|
+| `accessible.rs` | Safe reads of the accessible properties, relations and states that GTK stores for a widget. |
+| `areas.rs` | Finders and actions for the "Areas and windows" page. |
+| `atspi.rs` | Reads the AT-SPI tree of this process over the accessibility bus; assertions are in `atspi/assertions.rs`. |
+| `audit.rs` | Accessibility rules for a preferences page, read from the widget tree. |
+| `badge_contrast.rs` | Contrast of a sidebar badge, read from what the window paints. |
+| `behavior.rs` | Adapters that bind the shared behavior suites of `tessera-ui-test-support` to both GTK looks. |
+| `conformance.rs` | Shared peer conformance and probe helpers. |
+| `contributed.rs` | Checks of a contributed section in a live window, under any look. |
+| `drawn_text.rs` | Weight, size and line start of a label as GTK draws it. |
+| `empty_list.rs` | Checks the block that a list shows in place of its rows. |
+| `error_banner.rs` | Opens a window whose save always fails, then measures and renders the error banner. |
+| `fakes.rs` | HUD test doubles (`ScriptedPicker`) and probes. |
+| `input.rs` | Key events, confirmed text, and the real X pointer and keyboard of an X11 session. |
+| `looks.rs` | The provider looks that tests loop over, and `LookProbe`. |
+| `pages.rs` | Preferences window fixtures and finders; control actions are in `pages/controls.rs`. |
+| `row_padding.rs` | Checks the space a list row keeps above and below its words. |
+| `search_field.rs` | Checks the Shortcuts search field against its content column. |
+| `tree.rs` | Widget-tree walkers and finders. Do not copy them into a test file. |
+| `x11.rs` | Compositor lifecycle, display discovery, window origin and root-window capture. |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `atspi/` | `assertions.rs`: accessibility assertions shared by the GTK-family providers |
+| `pages/` | `controls.rs`: finders and actions for controls in the preferences window |
+
+## For AI Agents
+A test that needs the accessibility registry prints `UNRUN` when `TESSERA_ATSPI=1` is not set (`atspi.rs`). These are helpers, not a test target. Run the tests of the crate that imports them with `cargo nextest run --locked -p <crate>`.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

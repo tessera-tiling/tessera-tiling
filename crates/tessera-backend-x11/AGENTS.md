@@ -1,7 +1,7 @@
 # tessera-backend-x11
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -13,6 +13,7 @@ It acts as an ordinary X11 client. At `xfwm4-4.20.0` (upstream `main.c:67-77`), 
 
 |File|Responsibility|
 |---|---|
+|`Cargo.toml`|Package manifest: the `test-doubles` feature and the test targets.|
 |`src/lib.rs`|Crate entry: module declarations and the public re-exports (`registry`, `Xfwm4BackendFactory`, `XFWM4_SLUG`, `SessionOptions`, `TracedSession`, the shortcut ports).|
 |`src/adapter.rs`|`Xfwm4BackendFactory`, `XFWM4_SLUG` and `registry()`: probes the X server and opens sessions.|
 |`src/session.rs`, `src/session/`|`Xfwm4Session` and its `SessionDriver` (`driver.rs`), the X11 event drain (`drain.rs`), the managed-client inventory (`inventory.rs`) and the focus-follows-mouse filter (`mouse_focus.rs`).|
@@ -23,7 +24,7 @@ It acts as an ordinary X11 client. At `xfwm4-4.20.0` (upstream `main.c:67-77`), 
 |`src/xfwm4.rs`, `src/xfwm4/`|The X11 and xfwm4 protocol: EWMH (`ewmh/`), RandR, XKB keyboard, decorations (`decorations.rs`, `decorations/`), debug inspection and the drag filter.|
 |`tests/smoke_x11/xfwm4_semantic_contract.rs`|Shared semantic contract against the real `Xfwm4Session`.|
 |`tests/contract.rs`, `tests/contract/`|The `contract` target: the backend conformance kit over the production `Xfwm4Session` on the private display; `dependency_rules` requires it (R5).|
-|`tests/common/`, `tests/support_live/`|Live X server harness for the integration tests.|
+|`tests/common/`|Live X server harness for the integration tests.|
 
 ## Subdirectories
 

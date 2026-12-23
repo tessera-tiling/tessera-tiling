@@ -1,10 +1,10 @@
 # crates/tessera-app/tests/macos
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-macOS session tests over the mock Accessibility client (`../common/macos_ax.rs`). Included by `tests/macos.rs`.
+macOS session tests over the mock Accessibility client (`MockAxClient`, in `src/harness/unix/macos_ax.rs` of `tessera-app-test-support`). Included by `tests/macos.rs`.
 
 ## Key Files
 | File | Description |
@@ -23,7 +23,7 @@ Test-only directory. Add a file here and register it in the target file named un
 ## Dependencies
 
 ### Internal
-`tessera_app`, `tessera_backend`, `tessera_core`, `common` (`../common/`).
+`tessera_app`, `tessera_backend`, `tessera_core`, `tessera_app_test_support::harness`.
 
 ## Manual Notes
 

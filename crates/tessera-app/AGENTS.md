@@ -1,7 +1,7 @@
 # tessera-app
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-16
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -16,11 +16,13 @@ Paths are relative to `crates/tessera-app/`.
 | File | Responsibility |
 |---|---|
 | `src/main.rs`, `src/bin/tessera-gui.rs` | Thin `main` of the `tessera` and `tessera-gui` executables. `tessera-gui` is the Windows GUI-subsystem binary. |
+| `Cargo.toml` | Manifest: the `tessera` and `tessera-gui` binaries, the `ui-plugins` and `ui-iced` features, per-OS dependencies and the two `harness = false` macOS test targets. |
+| `README.md` | How to run the binary with a UI plugin, where the configuration lives, language choice and the desktop entries. |
 | `src/lib.rs` | Crate root: module wiring, `init_logging`, `start_gui`, `start_process`, `run_gui` and the configuration path rules. |
 | `src/cli.rs`, `src/cli/args.rs` | The parsed command line (`parse_args`, `Cli`) and the CLI grammar (`clap`, also compiled by `build.rs`). |
 | `src/cli/debug_cli/`, `src/cli/service_cli.rs`, `src/cli/gnome_extension.rs` | Handlers of the `debug`, service and `gnome-extension` commands. |
 | `build.rs`, `build/cli_assets.rs` | Build-time shell completions, manpage and Windows resources. |
-| `src/error/` | `AppError` (`app_error.rs`), the `message_ids` constants (`ids.rs`), fatal messages (`../error.rs`) and localized refusal text (`reason_text.rs`). |
+| `src/error/` | `AppError` (`app_error.rs`), the `message_ids` constants (`ids.rs`), fatal messages (`src/error.rs`) and localized refusal text (`reason_text.rs`). |
 | `src/locale.rs`, `src/paths.rs` | Locale choice from the environment and the `language` preference. Lookup of configuration and shipped data files. |
 | `src/platform.rs`, `src/platform/` | The place for platform `cfg`, environment reads and OS seams: the compiled-in backend set (`NativePlatform::compiled_backends` in each OS file, used by `src/platform.rs` and `entry.rs`), `env.rs`, `dirs/` (base directories), `sync_folder.rs` (machine id bits and the check of the chosen sync folder), `ui.rs` and `ui_plugin.rs` (UI provider choice and plugin loading), `trust.rs`, `service_manager.rs`, `single_instance.rs`, `signals.rs`, `wake.rs`, and one file per OS (`linux.rs`, `macos.rs`, `windows.rs`, `other.rs`). |
 | `src/runtime/` | Daemon lifecycle and loop: `daemon.rs`, `poller.rs`, `wakeup.rs` and `wakeup/`, `hud_controller.rs`; the panic hook is in `src/runtime.rs`. |

@@ -1,7 +1,7 @@
 # .github/workflows/packages/linux
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Scripts that build and package Tessera on a Linux host: native packages for the running distribution and the portable tarball, AppImage and Flatpak bundle.
@@ -14,6 +14,13 @@ Scripts that build and package Tessera on a Linux host: native packages for the 
 | `launcher.sh` | Entry point of the tarball (`tessera`) and the AppImage (`AppRun`); sets `TESSERA_UI_PLUGIN_DIR` to the bundled plugins and execs the bundled binary |
 | `appimage-runtime-notice.txt` | Notice for the components statically linked into the AppImage runtime |
 | `LGPL-2.1.txt` | LGPL-2.1 text referenced by the runtime notice |
+| `build-native.sh` | Release step: runs `package.sh dist` |
+| `build-portable.sh` | Release step: runs `package-portable.sh dist-portable` and checks the version the binary reports |
+| `check-base-deps.sh` | Fails when the base `.deb` or `.rpm` depends on or recommends a UI toolkit, desktop session or window manager package |
+| `install-appimagetool.sh` | Installs the pinned `appimagetool` and checks its sha256 |
+| `install-flatpak-sdk.sh` | Installs the GNOME Flatpak runtime and SDK from Flathub |
+| `install-portable-tools.sh` | Installs the apt packages that portable packaging needs |
+| `stamp-version.sh` | Release step: writes `RELEASE_VERSION` into the Cargo files and distribution metadata |
 
 ## For AI Agents
 

@@ -1,16 +1,17 @@
 # tessera-protocol
 
-**Parent context:** `../../../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
-`tessera-protocol` is the wire contract between `tessera-app` and the `tessera-layout-worker` subprocess. It defines the versioned JSON request and response types (`PROTOCOL_VERSION = 3`) and the sidecar framing both sides use, over the `tessera-frame` codec. It holds data shapes only. It does not validate values against domain bounds, convert wire types to `tessera-core` types, run scripts, or depend on any `tessera-*` crate except `tessera-frame`.
+`tessera-protocol` is the wire contract between `tessera-app` and the `tessera-layout-worker` subprocess. It defines the versioned JSON request and response types (`PROTOCOL_VERSION = 4`) and the sidecar framing both sides use, over the `tessera-frame` codec. It holds data shapes only. It does not validate values against domain bounds, convert wire types to `tessera-core` types, run scripts, or depend on any `tessera-*` crate except `tessera-frame`.
 
 ## Main files
 
 | File | Responsibility |
 |---|---|
+| `Cargo.toml` | Manifest (`Elastic-2.0`, `publish = false`); declares the single `protocol` test target. |
 | `src/lib.rs` | `PROTOCOL_VERSION`, crate lints, and the versioning rules. |
 | `src/request.rs` | `LayoutRequest`, `LayoutOperation`, `LayoutChange`, and the geometry and identity DTOs. |
 | `src/response.rs` | `LayoutResponse`, `JsFrame`, `LayoutProblem`, and `LayoutErrorCode`. |
@@ -67,8 +68,8 @@
 
 ## 6. Testing & Focal Command
 
-- Write wire contract tests in `crates/tessera-pro/protocol/tests/` covering JSON serialization round-trips, `deny_unknown_fields` rejection, missing required fields, Wire tests live in `tests/wire/{request,response,change,identity}.rs` (one file per subject, shared helpers in `tests/wire/main.rs`); sidecar framing tests live in `tests/frame.rs`. Keep one test per (type, rule) pair.
-- Do not write tautology tests that assert `PROTOCOL_VERSION == 3` or echo serde derive macros without testing wire rules.
+- Write wire contract tests in `crates/tessera-pro/protocol/tests/` covering JSON serialization round-trips, `deny_unknown_fields` rejection, and missing required fields. Wire tests live in `tests/wire/{request,response,change,identity}.rs` (one file per subject, shared helpers in `tests/wire/main.rs`); sidecar framing tests live in `tests/frame.rs`. Keep one test per (type, rule) pair.
+- Do not write tautology tests that assert the number in `PROTOCOL_VERSION` or echo serde derive macros without testing wire rules.
 - Test only Tessera application behaviour. Never touch the filesystem, spawn processes, or check host OS state.
 - **Focal command:** `cargo nextest run --locked -p tessera-protocol`.
 

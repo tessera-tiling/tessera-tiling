@@ -1,7 +1,7 @@
 # tessera-ui-platform-macos
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -11,6 +11,7 @@ The macOS service mechanisms of Tessera's user interface: the `NSStatusItem` tra
 
 ## Owns
 
+- `Cargo.toml`: the macOS framework features and the `[[test]]` targets.
 - `src/tray.rs`, `src/tray/`: `NativeStatusBarBackend` (`NSStatusItem`, bound to the main thread), the status icons and the menu accelerators. Off macOS it reports itself unavailable.
 - `src/notification.rs`: `UserNotificationCenterBackend` over `UNUserNotificationCenter`: authorization read before every post, a refusal as a typed error.
 - `src/autostart/`: the LaunchAgent `.plist` (`agent.rs`), the `launchctl` service lifecycle (`service.rs`) and `NativeAutostartBackend` (`backend.rs`), written with atomic `tempfile` replacement.

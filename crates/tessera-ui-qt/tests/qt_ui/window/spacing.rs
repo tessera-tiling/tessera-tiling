@@ -74,7 +74,7 @@ crate::support::qt_tests! {
             open.number("layouts-gallery", "width"),
             open.number("layouts-detail", "width"),
         );
-        let gap = open.number("layouts-detail", "x") - open.number("layouts-gallery", "x") - list;
+        let gap = open.corner("layouts-detail")[0] - open.corner("layouts-gallery")[0] - list;
         assert!(
             (list + gap + card - cap).abs() < 1.0,
             "the split is {} wide, the page column {cap}",

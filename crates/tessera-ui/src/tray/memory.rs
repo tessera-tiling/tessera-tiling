@@ -124,7 +124,7 @@ impl NativeTrayBackend for InMemoryTrayBackend {
             .clone()
     }
 
-    /// Native clicks never arrive in the double; tests call `trigger_action` on the handle.
+    /// Native clicks never arrive in the double.
     fn set_action_sink(&self, _on_action: TrayActionCallback) {}
 
     fn publish(&self, icon: TrayIcon, tree: &Tree, localizer: &Localizer) -> Result<(), TrayError> {

@@ -1,16 +1,23 @@
-# crates/tessera-ui/tests/pages_layouts
+# crates/tessera-ui/tests/ui_b/pages_layouts
 
-**Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The Layouts page declared once: the cycle gallery, the add choice, cycle keys and the "Where to use" table. The directory is one integration-test target named `pages_layouts` (`main.rs` is the root).
+The Layouts page declared once: the cycle gallery, the add choice, cycle keys and the "Where to use" table. The directory is the module `pages_layouts` of the test target `ui_b`.
 
 ## Key Files
 | File | Description |
 |---|---|
-| `golden_and_table.rs`, `table_and_folder.rs`, `accent_previews.rs` | Domain-named test modules, `mod`-declared from `main.rs` |
+| `golden_and_table.rs` | Page golden, table rows and cells, and refusal lines |
+| `table_and_folder.rs` | Table cells, names and compact form, and the layouts folder |
+| `accent_previews.rs` | The mark and the preview draw the accent of the active theme |
 | `support.rs` | Fixtures and helpers shared by the parts |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `snapshots/` | `insta` snapshots of this target (data, no AGENTS.md) |
 
 ## For AI Agents
 

@@ -1,7 +1,7 @@
 # crates/tessera-pro/mcp/src/server
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Submodules of `../server.rs`: running and auditing calls, and the per-connection transport.
@@ -18,7 +18,7 @@ Submodules of `../server.rs`: running and auditing calls, and the per-connection
 Refusals map to `tessera_core::mcp::RejectCode` through `port::reject_text`. Every call leaves an audit event.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-mcp --test server_protocol`, `--test audit`, `--test session_limits`, `--test policy`.
+`cargo nextest run --locked -p tessera-mcp --test mcp_behavior server_protocol:: audit:: session_limits:: policy::`.
 
 ### Common Patterns
 In-memory duplex streams carry raw JSON-RPC lines in tests (`tests/common/mod.rs`).

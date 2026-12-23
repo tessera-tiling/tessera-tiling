@@ -216,7 +216,7 @@ pub(super) fn cycle_row(
 /// The heading over the cycle (`.list-head h3`), the title that names the boxed list.
 pub(super) const CYCLE_TITLE: tessera_i18n::Message = tessera_i18n::ids::UI_SECTION_LAYOUTS_CYCLE;
 
-/// The cycle column, with the reorder hint next to the title above the list.
+/// The cycle column: its title above the list.
 pub(super) fn cycle(
     bindings: &mut Bindings,
     page: &NodeId,
@@ -237,21 +237,24 @@ pub(super) fn cycle(
                     axis: Axis::Horizontal,
                     align: Align::Center,
                     gap: Some(Spacing::Related),
-                    compact: Compact::Stack,
+                    // The list starts at the height of the card beside it, under the hint.
+                    shared_extent: Some(SharedExtent::Height),
                     ..LayoutSpec::of(NodeKind::Group)
                 })
-                .with_child(heading(page))
-                .with_child(reorder_hint(head.child("reorder-hint"), model)),
+                .with_child(heading(page)),
         )
         .with_child(gallery(bindings, page, state, model))
 }
 
-fn reorder_hint(id: NodeId, model: &PreferencesModel) -> TreeNode {
+/// The hint over the card of the layout shown (`.cycle-hint`); in the compact form it stands
+/// under the list.
+pub(super) fn reorder_hint(page: &NodeId, model: &PreferencesModel) -> TreeNode {
     use tessera_i18n::ids::{
         UI_LAYOUTS_REORDER_HINT, UI_LAYOUTS_REORDER_HINT_AFTER_DOWN,
         UI_LAYOUTS_REORDER_HINT_BEFORE_ALT, UI_LAYOUTS_REORDER_HINT_BEFORE_DOWN,
     };
 
+    let id = reorder_hint_id(page);
     let alt = crate::preferences::shortcuts::base_key_text(
         tessera_i18n::ids::UI_KEY_ALT,
         model.general.terms.modifier_names,
@@ -270,9 +273,9 @@ fn reorder_hint(id: NodeId, model: &PreferencesModel) -> TreeNode {
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,
-            size: SizeRule::Fill,
             gap: None,
             wrap: true,
+            shared_extent: Some(SharedExtent::Height),
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_accessible_name(
@@ -381,7 +384,7 @@ mod reorder_hint_tests {
             let head = &cycle.children[0];
             tessera_ui_test_support::assert_eq!(head.id, head_row_id(&page));
             tessera_ui_test_support::assert_eq!(cycle.children[1].id, gallery_id(&page));
-            let hint = &head.children[1];
+            let hint = reorder_hint(&page, &model);
             let resolved =
                 |part: &TreeNode| part.text.as_ref().expect("hint text").resolve(&localizer);
             let caps: Vec<_> = hint

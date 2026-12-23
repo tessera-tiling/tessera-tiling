@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/tests/window
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Preferences window behavior.
@@ -22,6 +22,7 @@ Preferences window behavior.
 | `prefs_idle_layout.rs` | Unchanged session does not touch the page. |
 | `prefs_single_window.rs` | One window while open. |
 | `shell_from_core_tree.rs` | Shows state of `ShellState`. |
+| `window_contract.rs` | The native window obeys the window contract of the kit as the reference does. |
 
 ## For AI Agents
 

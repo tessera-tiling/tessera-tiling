@@ -29,7 +29,9 @@ use crate::toolkit::component::{
     Symbol, TagTone, TextArg, TextRef, TreeNode,
 };
 use crate::toolkit::id::NodeId;
-use crate::toolkit::layout::{Align, Axis, Columns, Compact, LayoutSpec, SizeRule, Span, Weight};
+use crate::toolkit::layout::{
+    Align, Axis, Columns, Compact, LayoutSpec, SharedExtent, SizeRule, Span, Weight,
+};
 use crate::toolkit::names::{Measure, Spacing, Text};
 use crate::view_model::LAYOUTS_WHERE_TITLE;
 

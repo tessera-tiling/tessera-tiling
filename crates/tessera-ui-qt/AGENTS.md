@@ -1,7 +1,7 @@
 # tessera-ui-qt
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -32,7 +32,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 ## Error Model
 
-- Defines typed `thiserror::Error` enums and structs: `InstanceError` (`src/platform/instance.rs`), `PageRowsError` (`src/peers/factory.rs`), `ShimError` (`src/platform/shim.rs`), and `LicenseOpenError` (`src/preferences/window.rs`).
+- Defines typed `thiserror::Error` enums and structs: `InstanceError` (`src/platform/instance.rs`), `PageRowsError` (`src/peers/factory.rs`), and `ShimError` (`src/platform/shim.rs`).
 - Maps runtime, D-Bus, and control failures into `tessera_ui::UiError`, `tessera_ui::UiRuntimeError`, `tessera_ui::UiRuntimeFailure`, or `tessera_ui::ChangeFailure`.
 - Never names `AppError`, never implements `Display` or `std::error::Error` by hand, and never returns `Result<_, String>`.
 
@@ -58,13 +58,15 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 - Focal command (Qt offscreen native gate): the private `x11-bare` session runs `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui --test runtime --test provider_core_values`. These targets are opt-in. The default test command runs only the libtest suites that do not start a Qt application.
 - Conformance and component command: the `x11-bare` live session runs `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui -- qt_ui::components::rows_conform qt_ui::components::rules_editor` (the filters match by substring on the module path)
 - Note: tests that start Qt set `harness = false` in `Cargo.toml` because Qt must own the main thread and runs once per process, so there is one binary per kind of environment: `qt_ui` (offscreen; components, window, pages, provider, HUD, save_toast), `x11` (xcb on the `x11` live session) and `runtime` (through `QtRuntime`). New tests go in a module of one of them, never in a new file at `tests/`.
-- Never write tests that scan `.qml` or `.rs` files as text (`qt_floor`, `RowDiagram.qml` line checks), test the test harness (`unrun.rs`), or inspect host KDE packages.
+- Never write tests that scan `.qml` or `.rs` files as text (`RowDiagram.qml` line checks), test the test harness (`unrun.rs`), or inspect host KDE packages.
 
 ## Main files
 
 |File|Responsibility|
 |---|---|
 |`src/lib.rs`|Crate gate, module list, QML module initialization.|
+|`build.rs`|Builds the QML module and the cxx-qt bridge on Linux; does nothing on other targets.|
+|`icons.qrc`|Qt resource list of the icons taken from `tessera-ui/assets/icons/`.|
 |`src/provider.rs`|`QtProvider`: registry entry and the `TESSERA_UI=qt` or `ui-style: qt` choice.|
 |`src/platform.rs`|`QtEnvironmentAppearance`; module list of `src/platform/`; `platform/appearance.rs` is `QtSystemAppearance`, the platform accent the runtime follows through `tessera_ui::system_appearance`.|
 |`src/profile.rs`|`QtRole`, `QtProfile`: the QML component and accessible role of each node kind.|
@@ -77,7 +79,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`cpp/shim.cpp`, `cpp/shim.h`|C++ side: application object, QML engine, timers, clipboard.|
 |`src/platform/wake.rs`|Self-pipe that wakes the Qt loop from another thread.|
 |`src/platform/bridge.rs`, `src/platform/bridge/`|`cxx-qt` list models and `Bus`, the object QML talks to.|
-|`src/platform/about.rs`, `src/platform/areas.rs`, `src/platform/layouts.rs`, `src/platform/settings.rs`, `src/platform/shortcuts.rs`|Bridge of each page: the `tessera-ui` tree, realized by the Qt peer factory.| They sit beside `bridge.rs`, not under `bridge/`: cxx-qt-build accepts one directory of bridge files.
+|`src/platform/about.rs`, `src/platform/areas.rs`, `src/platform/layouts.rs`, `src/platform/rules.rs`, `src/platform/settings.rs`, `src/platform/shortcuts.rs`|Bridge of each page: the `tessera-ui` tree, realized by the Qt peer factory.| They sit beside `bridge.rs`, not under `bridge/`: cxx-qt-build accepts one directory of bridge files.
 |`src/peers/factory.rs`|The Qt/Kirigami realizer of the node model; `PageRowsError`.|
 |`src/preferences/window.rs`|Window state with no Qt type: sections, page trees, search.|
 |`src/preferences/navigation.rs`|The rich panels and the section of each.|

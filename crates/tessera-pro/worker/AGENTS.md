@@ -1,7 +1,7 @@
 # tessera-worker
 
-**Parent context:** `../../../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -12,6 +12,7 @@
 | File | Responsibility |
 |---|---|
 | `src/lib.rs` | `CustomLayoutError`, `SandboxRefusal`, `apply_sandbox`, `MAX_SOURCE_BYTES`, `WORKER_PROGRAM_ENV`, and `sanitize_diagnostic` (cleans script-controlled text before it is shown). |
+| `Cargo.toml` | The `sidecar` feature, the `tessera-layout-worker` binary and dependencies; license Elastic-2.0. |
 | `src/main.rs` | Sidecar entry point: serves framed layout requests over stdin and stdout. |
 | `src/client.rs` | `CustomLayoutService`: sidecar lifecycle, deadlines, and circuit breaker. |
 | `src/client/command.rs` | Builds the command that starts the sidecar (`worker_command`). |

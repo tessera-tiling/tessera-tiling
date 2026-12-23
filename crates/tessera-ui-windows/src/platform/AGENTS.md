@@ -1,7 +1,7 @@
 # crates/tessera-ui-windows/src/platform
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The Windows-only FFI boundary of the provider (`#[cfg(windows)] pub mod platform`). `platform.rs` mounts `PreferencesWindow` inside the shared shell application of `tessera-ui-platform-windows`.
@@ -12,6 +12,8 @@ The Windows-only FFI boundary of the provider (`#[cfg(windows)] pub mod platform
 | `../platform.rs` | WinUI 3 Preferences window entry: `open`, `reload`, `ask` and the `STYLE` constant (`"winui"`). |
 | `theme.rs` | Colour scheme bridge: remembers the last published scheme for later windows and maps it to a window's requested theme. |
 | `window.rs` | The native window frame: Win32 subclass, DPI, work area, minimum and track sizes. |
+| `accent.rs` | Publishes the accent resolved on the system appearance thread to the WinUI windows |
+| `folder.rs` | Owner-bound Win32 folder dialog: one local folder, cancel or failure |
 
 ## For AI Agents
 

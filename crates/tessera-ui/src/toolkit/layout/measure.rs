@@ -451,7 +451,7 @@ pub fn solve_with_last_lines(
     last_line: &dyn Fn(&TreeNode, u32) -> Option<Size>,
 ) -> Vec<Frame> {
     let insets = note_insets(tree, table, viewport.compact);
-    let shared = shared_peers(tree);
+    let shared = shared_peers(tree, viewport.compact);
     let solver = Solver {
         table,
         drawn,
@@ -500,7 +500,7 @@ pub fn grid_track(
     room: u32,
 ) -> Option<u32> {
     let insets = note_insets(tree, table, compact);
-    let shared = shared_peers(tree);
+    let shared = shared_peers(tree, compact);
     let solver = Solver {
         table,
         drawn,
@@ -516,10 +516,17 @@ pub fn grid_track(
 }
 
 /// For each node that declares a [`SharedExtent`], the nodes at its place in the siblings of
-/// its parent that declare one too, itself among them.
-pub fn shared_peers(tree: &Tree) -> std::collections::HashMap<NodeId, Vec<&TreeNode>> {
+/// its parent that declare one too, itself among them. Siblings the `compact` form stacks share
+/// nothing: they no longer stand beside each other.
+pub fn shared_peers(
+    tree: &Tree,
+    compact: bool,
+) -> std::collections::HashMap<NodeId, Vec<&TreeNode>> {
     let mut peers = std::collections::HashMap::new();
-    for node in tree.nodes() {
+    for node in tree
+        .nodes()
+        .filter(|node| !(compact && node.layout.compact == Compact::Stack))
+    {
         let mut places: std::collections::BTreeMap<usize, Vec<&TreeNode>> =
             std::collections::BTreeMap::new();
         for sibling in &node.children {

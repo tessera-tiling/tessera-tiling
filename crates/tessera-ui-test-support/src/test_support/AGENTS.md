@@ -1,7 +1,7 @@
 # crates/tessera-ui-test-support/src/test_support
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Support code for live-session and preview tests.
@@ -14,6 +14,11 @@ Support code for live-session and preview tests.
 | `drawn_probe.rs`, `drawn_probe/seeds.rs` | `DRAWN_PROBE` and the seeded values it is built from |
 | `leaves.rs`, `leaves/controls.rs` | `drawn_leaves` (every leaf of a `DrawnValues`, each struct destructured without `..`) and `all_names` |
 | `tables.rs` | `ProbeTable`, `TestTable`, `FlatTable`, `resolve_names`, `assert_probe_changes_output`, `restructured`, `poisoned`, `probe_scope` |
+| `catalog.rs` | `assert_every_text_is_in_every_shipped_catalog` |
+| `extension.rs` | A fake extension with one Preferences section, one tray entry and one icon |
+| `platform_session.rs` | `desktop_facts`, `apply_platform_session`: the session previews and the sweep build pages for |
+| `rules_session.rs` | `RulesRig`: the Rules page state with a session that answers inside the call |
+| `session.rs` | `Rig`: a page under test with the session that answers its changes |
 
 ## For AI Agents
 
