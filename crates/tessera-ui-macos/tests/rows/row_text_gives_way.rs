@@ -25,7 +25,7 @@ mod native {
     use tessera_ui::preferences::pages::rows::{form_row, group_card, row_help};
     use tessera_ui::preferences::pages::rules::RulesPageState;
     use tessera_ui::preferences::{OpenWindows, RulesState};
-    use tessera_ui::toolkit::component::{NodeKind, NodeState, TextRef, Tree, TreeNode};
+    use tessera_ui::toolkit::component::{Level, NodeKind, NodeState, TextRef, Tree, TreeNode};
     use tessera_ui::toolkit::drawn::DrawnValues;
     use tessera_ui::toolkit::id::{NodeId, Surface};
     use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule};
@@ -294,7 +294,7 @@ mod native {
             .filter(|node| {
                 matches!(
                     node.kind,
-                    NodeKind::Button | NodeKind::ShortcutRecorder | NodeKind::Info
+                    NodeKind::Button | NodeKind::ShortcutRecorder | NodeKind::Info | NodeKind::Note
                 )
             })
             .map(|node| {
@@ -314,7 +314,16 @@ mod native {
         let mut problems = Vec::new();
         for (index, (id, at)) in parts.iter().enumerate() {
             let own = view_of(id).intrinsicContentSize();
-            if at.size.width < 1.0 || at.size.height < 1.0 || at.size.width + 1.0 < own.width {
+            // Words may take more lines, as many as they need at their width.
+            let needs = match view_of(id).downcast_ref::<NSTextField>() {
+                Some(text) => NSSize::new(0.0, text.sizeThatFits(at.size).height),
+                None => NSSize::new(own.width, 0.0),
+            };
+            if at.size.width < 1.0
+                || at.size.height < 1.0
+                || at.size.width + 1.0 < needs.width
+                || at.size.height + 1.0 < needs.height
+            {
                 problems.push(format!("{id} draws {own:?} in {:?}", at.size));
             }
             if at.origin.x < -1.0 || at.origin.x + at.size.width > room.size.width + 1.0 {
@@ -395,6 +404,49 @@ mod native {
         window.close();
     }
 
+    /// The words of a refused shortcut stand on the line of its buttons: every part is whole, and
+    /// a layout that runs again moves nothing.
+    fn a_refusal_on_a_line_that_wraps_comes_to_rest(mtm: MainThreadMarker) {
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let card = content().child("group").child("card");
+        let mut problems = Vec::new();
+        for (width, compact) in [(704.0, false), (402.0, true)] {
+            for (session, refusal) in [
+                (
+                    ["Open", "Rename", "Delete", "Remove"],
+                    "The system refused this shortcut.",
+                ),
+                (
+                    ["Öffnen", "Umbenennen", "Löschen", "Entfernen"],
+                    "Das System hat dieses Tastenkürzel abgelehnt.",
+                ),
+            ] {
+                let mut page = card_of_lines(&session, &CONFLICT, true);
+                let line = card.child("session").child("controls");
+                page.children[0].children[0].children[1].children.push(
+                    TreeNode::new(line.child("refused"), NodeKind::Note)
+                        .with_text(TextRef::verbatim(refusal))
+                        .with_level(Level::Failure),
+                );
+                let (window, realizer, tree) = laid_out(mtm, page, width, compact, &localizer);
+                problems.extend(misplaced(&realizer, &tree));
+                let rest = places(&realizer, &tree);
+                for _ in 0..5 {
+                    for node in tree.nodes() {
+                        if let Some(view) = realizer.factory().view_of(&node.id) {
+                            view.invalidateIntrinsicContentSize();
+                            view.setNeedsLayout(true);
+                        }
+                    }
+                    settle(&window);
+                    assert_eq!(places(&realizer, &tree), rest, "{width}: {refusal}");
+                }
+                window.close();
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
     /// The words of a rule fill the line they wrap on: in a narrow window they stay inside the
     /// row, as far in as the controls under them.
     fn the_words_of_a_rule_stay_inside_the_row(mtm: MainThreadMarker) {
@@ -443,6 +495,9 @@ mod native {
                 "the_buttons_of_a_line_that_wraps_keep_their_size",
                 || the_buttons_of_a_line_that_wraps_keep_their_size(mtm),
             ),
+            run_case(mtm, "a_refusal_on_a_line_that_wraps_comes_to_rest", || {
+                a_refusal_on_a_line_that_wraps_comes_to_rest(mtm);
+            }),
             run_case(mtm, "the_words_of_a_rule_stay_inside_the_row", || {
                 the_words_of_a_rule_stay_inside_the_row(mtm);
             }),
