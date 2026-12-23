@@ -58,7 +58,8 @@ pub const PANEL: &str = "panel";
 
 /// Waits until nothing in the window moves: the page draws its parts at the places of their QML
 /// containers first, and `PanelLayout.qml` moves them a moment later. A test that reads a place
-/// too early reads the first one. A window that never stands still is read after three seconds.
+/// too early reads the first one. A window that never stands still is read after three seconds, so
+/// a fault on every page of a sweep is reported before the test runs out of time.
 pub fn wait_until_still(root: shim::Root) {
     let mut last = None;
     for _ in 0..20 {

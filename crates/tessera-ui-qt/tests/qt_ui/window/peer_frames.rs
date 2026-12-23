@@ -8,7 +8,7 @@
 //! `mapToItem(null)`, and `solve` receives only the live Kirigami inputs.
 //! Missing items fail the same check as misplaced items.
 
-use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe};
+use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe, wait_until_still};
 use std::collections::HashMap;
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::OpenWindows;
@@ -230,19 +230,6 @@ fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
     (live, window)
 }
 
-/// Waits until the page shown stands where the resolver puts it, on a busy machine too, and still
-/// does so a moment later: a layout that moves the items back and forth is not at rest.
-fn wait_for_rest(open: &OpenWindow) {
-    let at_rest = || {
-        settings_tree(open).is_none_or(|tree| {
-            let (live, window) = read_window(open, &tree);
-            peer_violations::<QtProfile>(&tree, &live, &window).is_empty()
-        })
-    };
-    crate::support::until(at_rest);
-    crate::support::settle();
-}
-
 /// Every way the page `at` stands off the resolver's frames or breaks a layout invariant.
 fn page_violations(at: &str, tree: &Tree, live: &QtTable, window: &Window) -> Vec<String> {
     let peers = peer_violations::<QtProfile>(tree, live, window);
@@ -277,7 +264,7 @@ crate::support::qt_tests! {
         let mut without = Vec::new();
         for section in sections() {
             open.show(*section);
-            wait_for_rest(&open);
+            wait_until_still(open.root);
             let Some(tree) = settings_tree(&open) else {
                 without.push(format!("{section:?}"));
                 continue;
@@ -309,7 +296,7 @@ crate::support::qt_tests! {
                 let width = page.viewport.size.width.to_string();
                 assert!(open.root.set_text("preferences", "fixedWidth", &width));
                 open.show(page.section);
-                wait_for_rest(&open);
+                wait_until_still(open.root);
                 let at = format!("{:?} at {width} ({:?})", page.section, page.scheme);
                 let Some(tree) = settings_tree(&open) else {
                     without.push(at);
@@ -336,7 +323,7 @@ crate::support::qt_tests! {
             .open();
         let mut wrong = Vec::new();
         let mut check = |at: String| {
-            wait_for_rest(&open);
+            wait_until_still(open.root);
             let tree = settings_tree(&open).unwrap_or_else(|| panic!("{at} has no tree"));
             let (live, window) = read_window(&open, &tree);
             wrong.extend(page_violations(&at, &tree, &live, &window));
