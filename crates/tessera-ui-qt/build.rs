@@ -317,6 +317,7 @@ fn main() {
             "qml/about/ResetPrompt.qml",
             "qml/about/IntegrationGroup.qml",
             "qml/settings/SettingsCell.qml",
+            "qml/settings/RecorderControl.qml",
             "qml/settings/TreeNodeView.qml",
             "qml/settings/SpacingPreview.qml",
             "qml/layouts/WhereToUse.qml",
