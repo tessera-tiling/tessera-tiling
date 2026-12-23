@@ -2,6 +2,7 @@
 //! The CSS of one scheme of the preferences window.
 
 use tessera_ui::Design;
+use tessera_ui::accent::to_hex;
 use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
 use tessera_ui::toolkit::layout::TranslationTable;
@@ -118,6 +119,10 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {window} .tessera-banner-info .tessera-notice-icon {{ color: {accent}; }}
 {window} .tessera-banner-warning .tessera-notice-icon {{ color: @warning_color; }}
 {window} .tessera-banner-success .tessera-notice-icon {{ color: @success_color; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-banner.tessera-banner-warning {{ background-color: mix(@card_bg_color, {warning}, {tint}); }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-banner-warning .tessera-notice-icon {{ color: {warning}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-health-card.tessera-level-warning image, \
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-health-card.tessera-level-warning drawingarea {{ color: {warning}; }}
 {window} .tessera-banner label {{ color: {ink}; font-weight: {WEIGHT_REGULAR}; }}
 {window} .tessera-banner > box > label:first-child {{ font-weight: {WEIGHT_SEMIBOLD}; }}
 {window} .tessera-banner > box > box label {{ color: {muted}; font-size: {TEXT_BANNER_NOTE}; }}
@@ -246,6 +251,9 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
         verdict_danger = p.verdict_danger,
         verdict_ink = p.verdict_ink,
         danger = p.danger,
+        // GTK's own theme names an orange that reads 2.8:1 on a light card, so a plain window
+        // marks a warning in the core's colour. The colour of libadwaita is legible.
+        warning = to_hex(Color::Warning.srgb(is_dark)),
         notice_radius = drawn.banner.radius,
         tint = f64::from(drawn.notice_fill_percent) / 100.0,
         toast = p.toast,
