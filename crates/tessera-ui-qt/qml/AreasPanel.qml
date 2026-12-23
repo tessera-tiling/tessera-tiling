@@ -252,7 +252,7 @@ QQC2.ScrollView {
                         spacing: Translation.values.spacingTight
 
                         // The whole sentence is `text`; the monitor's name inside it is drawn bold.
-                        Row {
+                        Flow {
                             id: scopeText
                             objectName: "areas-monitor-scope"
                             readonly property string text: root.monitorScopeLabel ? root.monitorScopeLabel.text : ""
@@ -262,16 +262,22 @@ QQC2.ScrollView {
                             Accessible.name: text
                             Accessible.role: Accessible.StaticText
                             QQC2.Label {
+                                width: Math.min(implicitWidth, scopeText.width)
+                                wrapMode: Text.Wrap
                                 text: scopeText.at < 0 ? scopeText.text : scopeText.text.slice(0, scopeText.at)
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
                             }
                             QQC2.Label {
+                                width: Math.min(implicitWidth, scopeText.width)
+                                wrapMode: Text.Wrap
                                 visible: scopeText.at >= 0
                                 text: scopeText.monitorName
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
                                 font.weight: Font.Bold
                             }
                             QQC2.Label {
+                                width: Math.min(implicitWidth, scopeText.width)
+                                wrapMode: Text.Wrap
                                 visible: scopeText.at >= 0
                                 text: scopeText.at < 0 ? "" : scopeText.text.slice(scopeText.at + scopeText.monitorName.length)
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
