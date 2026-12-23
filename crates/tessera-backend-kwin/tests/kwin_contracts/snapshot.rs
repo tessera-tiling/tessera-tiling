@@ -113,7 +113,7 @@ fn a_snapshot_is_reassembled_from_pages_in_order() {
     // The adapter words no workspace itself: the UI localizes the fallback.
     assert!(snapshot.workspace_names.is_empty());
     assert_eq!(snapshot.outputs.len(), 1);
-    assert_eq!(snapshot.outputs[0].name, "DP-1");
+    assert_eq!(snapshot.outputs[0].connector.as_deref(), Some("DP-1"));
     assert_eq!(snapshot.screen, rect(0, 0, 1920, 1080));
     assert_eq!(snapshot.windows[0].output, Some(connector("DP-1")));
     let facet = daemon

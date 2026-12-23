@@ -95,6 +95,35 @@ fn another_monitor_on_the_same_port_shows_its_own_layout() {
     );
 }
 
+/// Both ports of a laptop, used one after the other for the same monitor.
+#[test]
+fn a_monitor_that_comes_back_to_its_port_shows_the_layout_chosen_on_the_other_one() {
+    let alone = |away: usize| {
+        let mut desk = desk(monitor(1, 7), monitor(1, 7));
+        let gone = desk.outputs.remove(away).output;
+        let here = desk.outputs[0].output;
+        for window in &mut desk.windows {
+            window.output = Some(here)
+                .filter(|_| window.output == Some(gone))
+                .or(window.output);
+        }
+        desk
+    };
+    let config = format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: column\n");
+    let mut f = fixture_with(&config, Some(alone(1)));
+    assert_eq!(layout_on(&f, "A"), LayoutId::Column);
+
+    report(&mut f, alone(0));
+    assert_eq!(layout_on(&f, "B"), LayoutId::Column);
+    pick(&mut f, "B", LayoutId::Wide);
+
+    report(&mut f, alone(1));
+    assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
+    pick(&mut f, "A", LayoutId::Tall);
+    pick(&mut f, "A", LayoutId::Wide);
+    assert_eq!(stored(&mut f, [FIRST]), [Some(LayoutId::Wide)]);
+}
+
 #[test]
 fn an_equal_monitor_that_connects_changes_the_key_and_not_the_layout() {
     let config = format!("{INDEPENDENT}tessera-output-layouts:\n  {FIRST}: column\n");

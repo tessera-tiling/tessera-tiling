@@ -108,6 +108,12 @@ impl App {
             self.record_preferences_change(SessionChange::Outputs);
         }
         self.follow_monitor_names();
+        // Before anything is saved: the layouts of another monitor must not go under a new key.
+        let mut late: std::collections::BTreeSet<_> = unseen
+            .into_iter()
+            .filter_map(|output| self.translator.output_id(output))
+            .collect();
+        self.forget_changed_monitors(&mut late);
 
         let ignore_menu_bar = self
             .store
@@ -308,11 +314,6 @@ impl App {
             self.seed_workspace_layouts()?;
             self.resume_custom_layouts();
         }
-        let mut late = unseen
-            .into_iter()
-            .filter_map(|output| self.translator.output_id(output))
-            .collect();
-        self.forget_changed_monitors(&mut late);
         self.restore_late_monitors(&late)?;
         self.persist_renamed_monitors();
         if self.state.custom_layout_keys() != custom_layouts {

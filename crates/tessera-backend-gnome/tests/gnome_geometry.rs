@@ -124,7 +124,14 @@ fn outputs_carry_connector_primary_and_each_window_its_own_monitor() {
     let names: Vec<_> = snapshot
         .outputs
         .iter()
-        .map(|o| (o.output, o.name.as_str(), o.primary, o.frame))
+        .map(|o| {
+            (
+                o.output,
+                o.connector.as_deref().unwrap(),
+                o.primary,
+                o.frame,
+            )
+        })
         .collect();
     assert_eq!(
         names,
@@ -163,7 +170,7 @@ fn physical_size_is_mutters_millimetres_checked_against_the_frame() {
     let sizes: Vec<_> = snapshot
         .outputs
         .iter()
-        .map(|o| (o.name.as_str(), o.physical_size))
+        .map(|o| (o.connector.as_deref().unwrap(), o.physical_size))
         .collect();
     assert_eq!(
         sizes,
@@ -258,7 +265,11 @@ fn a_monitor_with_an_invalid_scale_is_left_out() {
     outputs[1].scale = WireScale(1.234_567);
     let (adapter, server) = peer(vec![], outputs, 1);
     let snapshot = open(&adapter).snapshot().expect("snapshot");
-    let names: Vec<_> = snapshot.outputs.iter().map(|o| o.name.as_str()).collect();
+    let names: Vec<_> = snapshot
+        .outputs
+        .iter()
+        .map(|o| o.connector.as_deref().unwrap())
+        .collect();
     assert_eq!(names, vec!["DP-1"]);
     server.join().unwrap();
 }
@@ -273,7 +284,10 @@ fn output_enumeration_lists_the_monitors() {
         .expect("the OutputEnumeration facet")
         .outputs()
         .expect("outputs");
-    let names: Vec<_> = outputs.iter().map(|o| o.name.as_str()).collect();
+    let names: Vec<_> = outputs
+        .iter()
+        .map(|o| o.connector.as_deref().unwrap())
+        .collect();
     assert_eq!(names, vec!["DP-1", "HDMI-1"]);
     server.join().unwrap();
 }

@@ -35,7 +35,7 @@ use crate::wiring::observe::outputs::{
 pub(in crate::wiring) enum MonitorChange {
     /// The same monitor has another key, because an equal one came or went.
     Renamed,
-    /// The same monitor has an EDID now, or has none now.
+    /// The same monitor has an EDID now, or has none now, or it was on another output meanwhile.
     Facts,
     /// Another monitor.
     Other,
@@ -96,6 +96,8 @@ pub(in crate::wiring) struct ObservationTranslator {
     /// The last set of outputs that was not empty, with its key.
     set: Option<(BTreeSet<OutputId>, TopologyKey)>,
     renamed_set: Option<TopologyKey>,
+    /// The output where each key was last.
+    seats: BTreeMap<String, OutputId>,
 }
 
 impl ObservationTranslator {
@@ -161,9 +163,17 @@ impl ObservationTranslator {
         self.renamed.clear();
         let set: BTreeSet<OutputId> = now.keys().copied().collect();
         let key = TopologyKey::from_outputs(now.values().map(|it| OutputKey::new(&it.key)));
+        let last = self.set.as_ref().map(|(outputs, _)| outputs.clone());
+        let last = last.unwrap_or_default();
         for (output, mut monitor) in now {
             if let Some(before) = self.monitors.remove(&output) {
-                let change = before.change(&monitor);
+                let back = !last.contains(&output)
+                    && self.seats.get(&monitor.key).is_some_and(|it| *it != output);
+                let change = match before.change(&monitor) {
+                    // The user could choose something for the monitor on the other output.
+                    None | Some(MonitorChange::Renamed) if back => Some(MonitorChange::Facts),
+                    change => change,
+                };
                 self.changes.extend(change.map(|change| (output, change)));
                 if change != Some(MonitorChange::Other) {
                     monitor.identity = monitor.identity.or(before.identity);
@@ -172,6 +182,7 @@ impl ObservationTranslator {
                     }
                 }
             }
+            self.seats.insert(monitor.key.clone(), output);
             self.monitors.insert(output, monitor);
         }
         self.renamed_set = None;
