@@ -27,7 +27,7 @@ use tessera_ui::{ChangeFailure, PreferencesChange};
 
 use super::desk::Running;
 use super::inputs::{Step, shown};
-use crate::harness::{Factory, ManualClock, Silent, start_shortcuts};
+use crate::harness::{Factory, ManualClock, Recorder, start_shortcuts};
 
 /// The look of the walk: the core decides every page, so it needs no native role.
 struct Plain;
@@ -45,6 +45,7 @@ impl Profile for Plain {
 pub(super) struct Bench {
     pub(super) app: Rc<RefCell<App>>,
     clock: ManualClock,
+    notices: Rc<Recorder>,
     pub(super) window: WindowController,
     /// Every change the window sent and what the session answered.
     pub(super) sent: Vec<(PreferencesChange, Result<(), ChangeFailure>)>,
@@ -75,6 +76,17 @@ impl Bench {
         let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&running.shared))));
         let registry = BackendRegistry::new().register(factory);
         let clock = ManualClock::new();
+        let mut env = StartupEnv::hermetic();
+        if running.desk.approval_required {
+            env.autostart = AutostartState::Unavailable {
+                reason: AutostartError::ApprovalRequired,
+            };
+        }
+        env.host.autostart = |_| Ok(Box::new(Login(CellState::new(false))));
+        env.host.open_notification_settings = || {
+            OPENED.set(Some("notifications"));
+            Ok(())
+        };
         let (mut app, _) = App::load_with_registry_and_env(
             running.config.clone(),
             "en",
@@ -83,14 +95,15 @@ impl Bench {
             StartupEnv {
                 platform: Some(running.desk.platform),
                 extensions: (running.desk.extensions)(),
-                ..StartupEnv::hermetic()
+                ..env
             },
         )
         .expect("the configuration loads");
         app.with_feature_access((running.desk.access)());
         let app = Rc::new(RefCell::new(app));
+        let notices = Rc::new(Recorder::default());
         let notifier =
-            Notifier::with_strategies(NotificationStyle::Hud, Rc::new(Silent), Rc::new(Silent));
+            Notifier::with_strategies(NotificationStyle::Hud, notices.clone(), notices.clone());
         let on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>> =
             Rc::new(preferences_on_change(
                 Rc::clone(&app),
@@ -114,6 +127,7 @@ impl Bench {
                 general.decorations_support = DecorationsSupport::Supported { refusals: vec![] };
                 general.unavailable.remove(ControlId::IgnoreMenuBar.id());
                 general.unavailable.remove(ControlId::DisablePadding.id());
+                general.notification_access = tessera_ui::NotificationAccess::Denied;
                 general.ui_styles = tessera_ui::view_model::ui_style_choices_for(&[
                     UiProviderId::GTK,
                     UiProviderId::QT,
@@ -141,6 +155,7 @@ impl Bench {
         let mut bench = Self {
             app,
             clock,
+            notices,
             window,
             sent: Vec::new(),
             asked: Vec::new(),
@@ -161,11 +176,37 @@ impl Bench {
             for command in commands {
                 match command {
                     WindowCommand::Submit(change) => {
-                        let answer = if leaves_the_process(&change) {
-                            Ok(())
-                        } else {
-                            (self.on_change)(change.clone())
-                        };
+                        use PreferencesChange as C;
+                        OPENED.set(None);
+                        self.notices.0.borrow_mut().clear();
+                        let answer =
+                            if matches!(change, C::OpenConfigFolder | C::OpenCustomLayoutsFolder) {
+                                Ok(())
+                            } else {
+                                (self.on_change)(change.clone())
+                            };
+                        if leaves_the_process(&change) {
+                            assert!(answer.is_ok(), "{change:?}: {answer:?}");
+                            match &change {
+                                C::SetAutostart(on) => assert_eq!(
+                                    matches!(
+                                        preferences_model(&self.app.borrow()).application.autostart,
+                                        AutostartState::Enabled
+                                    ),
+                                    *on,
+                                    "start at login"
+                                ),
+                                C::OpenNotificationSettings => {
+                                    assert_eq!(OPENED.get(), Some("notifications"))
+                                }
+                                C::OpenAutostartSettings => assert_eq!(OPENED.get(), Some("login")),
+                                C::TestNotification => assert!(
+                                    !self.notices.0.borrow().is_empty(),
+                                    "test notification"
+                                ),
+                                _ => {}
+                            }
+                        }
                         self.sent.push((change.clone(), answer.clone()));
                         inputs.push(WindowInput::ChangeAnswered(change, answer));
                     }
@@ -221,5 +262,35 @@ impl Bench {
         self.clock
             .advance(REMEMBERED_LAYOUT_SAVE_DELAY + Duration::from_secs(1));
         self.tick();
+    }
+}
+
+use tessera_ui::autostart::{AutostartError, AutostartProvider, AutostartState};
+
+thread_local! {
+    static OPENED: Cell<Option<&'static str>> = const { Cell::new(None) };
+}
+
+struct Login(CellState);
+type CellState = std::sync::atomic::AtomicBool;
+impl AutostartProvider for Login {
+    fn state(&self) -> AutostartState {
+        if self.0.load(std::sync::atomic::Ordering::Relaxed) {
+            AutostartState::Enabled
+        } else {
+            AutostartState::Disabled
+        }
+    }
+    fn try_enable(&self) -> Result<AutostartState, AutostartError> {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+        Ok(self.state())
+    }
+    fn try_disable(&self) -> Result<AutostartState, AutostartError> {
+        self.0.store(false, std::sync::atomic::Ordering::Relaxed);
+        Ok(self.state())
+    }
+    fn open_settings(&self) -> Result<(), AutostartError> {
+        OPENED.set(Some("login"));
+        Ok(())
     }
 }

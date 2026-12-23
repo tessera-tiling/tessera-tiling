@@ -16,6 +16,7 @@ use crate::harness::{SCREEN_A, SCREEN_B, Shared, free, pro, rect, snapshot, wind
 pub struct Desk {
     /// The configuration file each session starts from.
     pub configuration: &'static str,
+    pub approval_required: bool,
     pub platform: Platform,
     pub arrangement: ArrangementChoice,
     /// What the build adds to the core.
@@ -28,6 +29,7 @@ impl Desk {
     pub fn public(configuration: &'static str, platform: Platform) -> Self {
         Self {
             configuration,
+            approval_required: false,
             platform,
             arrangement: ArrangementChoice::Shared,
             extensions: || {

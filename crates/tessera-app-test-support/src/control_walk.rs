@@ -78,6 +78,15 @@ pub fn walk(desk: Desk) -> Walk {
             all.faults.extend(page.faults);
             all.settings.extend(page.settings);
         }
+        let approval = walk_arranged(
+            Desk {
+                approval_required: true,
+                ..desk
+            },
+            SectionId::Application,
+        );
+        all.settings.extend(approval.settings);
+        all.faults.extend(approval.faults);
         let running = desk.set_up();
         let mut header = Bench::open(&running, SectionId::About);
         let enabled = |b: &Bench| preferences_model(&b.app.borrow()).tiling_enabled;

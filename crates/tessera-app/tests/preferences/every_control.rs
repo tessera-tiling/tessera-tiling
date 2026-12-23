@@ -19,8 +19,6 @@ const WITHOUT_A_ROW: &[ControlId] = &[
     ControlId::McpEnabled,
     ControlId::McpMode,
     ControlId::McpToolsScope,
-    ControlId::OpenAutostartSettings,
-    ControlId::OpenNotificationSettings,
     ControlId::RuleApplications,
     ControlId::RuleBlacklist,
     ControlId::RuleSmallThreshold,
