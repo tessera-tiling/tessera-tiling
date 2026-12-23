@@ -111,3 +111,35 @@ fn agents() {
         }
     }
 }
+
+#[test]
+fn saved_windows() {
+    use preferences::window_sessions as sessions;
+    check(sessions::SECTION);
+    desk(true).exercise(sessions::SECTION, |b| {
+        let page = sessions::page_id(&content());
+        let names = |b: &Bench| {
+            sessions::state(&b.model())
+                .sessions
+                .into_iter()
+                .map(|row| row.name)
+                .collect::<Vec<_>>()
+        };
+        b.edit(&(sessions::name_field_id(&page), Edit::Text("work".into())));
+        press(b, sessions::save_id(&page));
+        assert_eq!(names(b), ["work"]);
+        press(b, sessions::rename_id(&page, "work"));
+        b.edit(&(
+            sessions::rename_field_id(&page, "work"),
+            Edit::Text("later".into()),
+        ));
+        press(b, sessions::rename_confirm_id(&page, "work"));
+        assert_eq!(names(b), ["later"]);
+        press(b, sessions::restore_id(&page, "later"));
+        let state = sessions::state(&b.model());
+        assert!(state.restoring || state.report.is_some(), "restore later");
+        press(b, sessions::delete_id(&page, "later"));
+        press(b, sessions::delete_confirm_id(&page, "later"));
+        assert!(names(b).is_empty(), "delete later");
+    });
+}

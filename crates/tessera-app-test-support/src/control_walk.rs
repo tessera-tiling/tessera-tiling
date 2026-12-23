@@ -153,6 +153,26 @@ fn walk_arranged(desk: Desk, section: SectionId) -> Walk {
         let running = desk.set_up();
         let mut at_place = Bench::open(&running, section);
         place.iter().for_each(|step| at_place.edit(step));
+        // Native entry peers keep their own text. Replay the draft before pressing
+        // its action, whose submitted value is checked by the page scenario.
+        let mut place = place;
+        if matches!(section, SectionId::Contributed(_)) {
+            for node in at_place
+                .tree()
+                .nodes()
+                .filter(|n| n.enabled && n.kind == NodeKind::TextField)
+            {
+                let text = if shown(node).as_deref() == Some("org.example.New") {
+                    "renamed"
+                } else {
+                    "org.example.New"
+                };
+                let step = (node.id.clone(), Edit::Text(text.into()));
+                at_place.edit(&step);
+                walked.insert(node.id.clone());
+                place.push(step);
+            }
+        }
         for node in at_place.tree().nodes() {
             let setting = node.id.key("row").and_then(ControlId::parse);
             found.settings.extend(setting.map(ControlId::id));
