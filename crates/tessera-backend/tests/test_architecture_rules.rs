@@ -111,6 +111,16 @@ fn metadata_features(workspace: &Path, triple: &str, out: &mut BTreeMap<String, 
         serde_json::from_slice(&result.stdout).expect("metadata JSON");
     for package in metadata["packages"].as_array().expect("packages") {
         let name = package["name"].as_str().expect("package name");
+        let manifest = package["manifest_path"].as_str().expect("manifest path");
+        let path = Path::new(manifest)
+            .strip_prefix(workspace)
+            .expect("workspace package")
+            .to_string_lossy()
+            .replace('\\', "/");
+        // The core is also tested alone, without the Pro packages.
+        if path.starts_with("crates/tessera-pro/") {
+            continue;
+        }
         // Cargo lists integration targets (including explicit targets) on every triple.
         // Count each package once. An absent allowance means zero programs.
         if triple == TRIPLES[0] {
@@ -125,15 +135,6 @@ fn metadata_features(workspace: &Path, triple: &str, out: &mut BTreeMap<String, 
             }
         }
         if !name.starts_with("tessera-") {
-            continue;
-        }
-        let manifest = package["manifest_path"].as_str().expect("manifest path");
-        let path = Path::new(manifest)
-            .strip_prefix(workspace)
-            .expect("workspace package")
-            .to_string_lossy()
-            .replace('\\', "/");
-        if path.starts_with("crates/tessera-pro/") {
             continue;
         }
         for feature in FORBIDDEN_FEATURES {
