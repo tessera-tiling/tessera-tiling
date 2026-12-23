@@ -344,6 +344,21 @@ mod tests {
     }
 
     #[test]
+    fn mcp_unknown_tool_cannot_prevent_read_only_revocation() {
+        let (_dir, mut session) = session_with_config("mcp-mode: control\n");
+        let change = PreferencesChange::SetMcpPermissions {
+            mode: tessera_settings::McpMode::ReadOnly,
+            tools: vec!["unknown".into()],
+        };
+        apply_change(&mut session, change).unwrap_err();
+        assert_eq!(
+            session.config().mcp_mode(),
+            tessera_settings::McpMode::ReadOnly
+        );
+        assert!(session.config().mcp_allowed_tools().is_empty());
+    }
+
+    #[test]
     fn mcp_failed_save_revokes_control_immediately() {
         let (dir, mut session) = session_with_config("mcp-mode: control\n");
         session.extensions = crate::Extensions::none().with_mcp_tools([McpToolRow {
