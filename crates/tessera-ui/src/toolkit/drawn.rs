@@ -512,6 +512,8 @@ mod tests {
 
     #[test]
     fn icon_tile_uses_the_control_radius_and_accent_on_card() {
+        use crate::toolkit::{design_values::DesignValues, names::Spacing};
+        assert_eq!(DesignValues::spacing(Spacing::IconTileGap), 12);
         for design in [
             Design::MacOs,
             Design::Gnome,

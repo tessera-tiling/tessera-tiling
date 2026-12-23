@@ -247,7 +247,7 @@ fn the_pro_pages_follow_the_prototype() {
             .expect("tile leads the row");
         assert_eq!(
             row.layout.gap,
-            Some(tessera_ui::toolkit::names::Spacing::Related)
+            Some(tessera_ui::toolkit::names::Spacing::IconTileGap)
         );
         assert_eq!(
             row.layout.compact,
