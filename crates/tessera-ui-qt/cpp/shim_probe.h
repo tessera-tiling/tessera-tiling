@@ -102,6 +102,8 @@ void *tessera_qt_top_window(const char *object_name);
 // or missing or not expandable (-1).
 int tessera_qt_accessible_expanded(void *root, const char *object_name);
 int tessera_qt_accessible_selected(void *root, const char *object_name);
+// Presses the child as a screen reader does. 0: the child offers no press.
+int tessera_qt_accessible_press(void *root, const char *object_name);
 // The `QAccessible::Role` of the child `object_name` of `root`, or -1 when it is missing or
 // has no accessible interface.
 int tessera_qt_accessible_role(void *root, const char *object_name);

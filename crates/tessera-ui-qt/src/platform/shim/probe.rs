@@ -56,6 +56,7 @@ unsafe extern "C" {
     fn tessera_qt_items_painting(root: *mut c_void, prefix: *const c_char, rgb: c_int) -> c_int;
     fn tessera_qt_accessible_expanded(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_accessible_selected(root: *mut c_void, name: *const c_char) -> c_int;
+    fn tessera_qt_accessible_press(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_item_rect(root: *mut c_void, name: *const c_char, out: *mut f64) -> c_int;
     fn tessera_qt_accessible_role(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_set_bool(object: *mut c_void, name: *const c_char, value: c_int) -> c_int;
@@ -248,6 +249,14 @@ impl Root {
             // SAFETY: `out` has `capacity` bytes.
             unsafe { tessera_qt_accessible_description(self.0, name.as_ptr(), out, capacity) }
         })
+    }
+
+    /// Presses the child `object_name` as a screen reader does; `false` when it offers no press.
+    pub fn accessible_press(self, object_name: &str) -> bool {
+        on_app_thread();
+        let name = c_string(object_name);
+        // SAFETY: the root and the string remain live throughout this call, on the GUI thread.
+        unsafe { tessera_qt_accessible_press(self.0, name.as_ptr()) != 0 }
     }
 
     /// Selection reported by the accessible interface of a segment or sidebar row.

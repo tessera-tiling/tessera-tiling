@@ -852,6 +852,18 @@ int tessera_qt_accessible_selected(void *root, const char *object_name) {
     return interface->state().selected ? 1 : 0;
 }
 
+int tessera_qt_accessible_press(void *root, const char *object_name) {
+    auto *object = find(root, object_name);
+    auto *interface = object ? QAccessible::queryAccessibleInterface(object) : nullptr;
+    auto *actions = interface ? interface->actionInterface() : nullptr;
+    const QString press = QAccessibleActionInterface::pressAction();
+    if (!actions || !actions->actionNames().contains(press)) {
+        return 0;
+    }
+    actions->doAction(press);
+    return 1;
+}
+
 int tessera_qt_accessible_expanded(void *root, const char *object_name) {
     auto *object = find(root, object_name);
     if (!object) {

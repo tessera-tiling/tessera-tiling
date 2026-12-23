@@ -418,6 +418,15 @@ Rectangle {
             Accessible.selected: item.highlighted
             Accessible.name: item.model.choice
             Accessible.description: item.model.subtitle
+            Accessible.onPressAction: item.clicked()
+            // A screen reader puts the focus on the row itself: it goes to the list, with this row
+            // as the one that Enter opens.
+            onActiveFocusChanged: {
+                if (activeFocus) {
+                    list.forceActiveFocus();
+                    list.currentIndex = item.index;
+                }
+            }
 
             // The row that Enter opens, while the keyboard is in the list.
             readonly property bool place: list.activeFocus && !list.byMouse && ListView.isCurrentItem
