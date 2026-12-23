@@ -169,6 +169,12 @@ fn main() -> ExitCode {
         }),
     ));
     model.debug.debug_layout_info = false;
+    #[cfg(target_os = "linux")]
+    let walk = std::env::args().any(|arg| arg == "--tab-walk").then(|| {
+        let sections = tessera_ui_test_support::test_support::extension::register_fake_extension();
+        runtime.set_sections(sections.clone());
+        platform::pages(model.clone(), sections)
+    });
     let snapshot = std::cell::RefCell::new(model.clone());
     let snapshot = Rc::new(snapshot);
     let read = snapshot.clone();
@@ -195,6 +201,13 @@ fn main() -> ExitCode {
             Box::new(move || opener.activate_action(&action)),
         );
     }
+    #[cfg(target_os = "linux")]
+    if let Some(pages) = walk {
+        platform::start_walk(client, pages);
+    } else {
+        platform::start(&runtime, client, steps);
+    }
+    #[cfg(not(target_os = "linux"))]
     platform::start(&runtime, client, steps);
     let code = runtime.run(&[]);
     println!("FAIL a11y_live: the daemon exited ({code})");
@@ -376,6 +389,179 @@ mod platform {
                 });
             }
         }
+    }
+
+    // AccessKit exposes the controls as window siblings. Recover actual page
+    // membership from the same core tree the renderer grafts into the shell.
+    pub struct Page {
+        slug: &'static str,
+        navigation: String,
+        descendants: std::collections::HashSet<String>,
+    }
+
+    pub fn pages(
+        model: tessera_ui::PreferencesModel,
+        sections: Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>,
+    ) -> Vec<Page> {
+        use tessera_ui::preferences::WindowSession;
+        use tessera_ui::preferences::pages::notices::state::NoticesState;
+        use tessera_ui::preferences::pages::page_set::PageSet;
+        use tessera_ui::preferences::pages::shell::nav_item_id;
+        use tessera_ui::toolkit::id::{NodeId, Surface};
+
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let content = window.child("content");
+        let snapshot = model.clone();
+        let session = WindowSession::new(
+            Rc::new(super::Localizer::with_locale("en")),
+            Rc::new(|_| Ok(())),
+            Rc::new(move || snapshot.clone()),
+            NoticesState::new(window.clone(), content.clone(), false, false),
+        )
+        .with_sections(sections);
+        let pages = PageSet::<tessera_ui_iced::IcedProfile>::new(session, window, content);
+        super::SectionId::all()
+            .iter()
+            .copied()
+            .filter(|id| id.offered(&model))
+            .map(|id| {
+                let page = pages.open(id).expect("offered page");
+                let tree = page.tree();
+                Page {
+                    slug: id.id(),
+                    navigation: nav_item_id(id).to_string(),
+                    descendants: tree
+                        .nodes()
+                        .filter(|node| node.id != tree.root().id)
+                        .map(|node| node.id.to_string())
+                        .collect(),
+                }
+            })
+            .collect()
+    }
+
+    impl Atspi {
+        fn state(&self, node: &Node, bit: u32) -> bool {
+            let state: Option<Vec<u32>> = block_on(self.call(node, ACCESSIBLE, "GetState", &()));
+            state
+                .and_then(|words| words.first().copied())
+                .is_some_and(|word| word & (1 << bit) != 0)
+        }
+
+        fn accessible_id(&self, node: &Node) -> Option<String> {
+            let value: OwnedVariant = block_on(self.call(
+                node,
+                "org.freedesktop.DBus.Properties",
+                "Get",
+                &(ACCESSIBLE, "AccessibleId"),
+            ))?;
+            String::try_from(value).ok()
+        }
+
+        fn tabs(&self) -> Vec<Node> {
+            self.nodes()
+                .into_iter()
+                .filter_map(|item| {
+                    let role: Option<u32> =
+                        block_on(self.call(&item.handle, ACCESSIBLE, "GetRole", &()));
+                    (role == Some(37)).then_some(item.handle) // ATSPI_ROLE_PAGE_TAB
+                })
+                .collect()
+        }
+
+        fn walk_tabs(&self, pages: &[Page]) -> Result<(), String> {
+            use std::process::Command;
+            use std::time::Instant;
+            let deadline = Instant::now() + super::STEP;
+            let tabs = loop {
+                let tabs = self.tabs();
+                if !pages.is_empty() && tabs.len() == pages.len() {
+                    break tabs;
+                }
+                if Instant::now() > deadline {
+                    return Err(format!("expected {} tabs, got {}", pages.len(), tabs.len()));
+                }
+                std::thread::sleep(super::POLL);
+            };
+            for page in pages {
+                let slug = page.slug;
+                let tab = tabs
+                    .iter()
+                    .find(|tab| self.accessible_id(tab).as_ref() == Some(&page.navigation))
+                    .ok_or_else(|| format!("{slug}: missing navigation item"))?;
+                if !self.press(tab) {
+                    return Err(format!("{slug}: section did not open"));
+                }
+                let deadline = Instant::now() + super::STEP;
+                while !self.state(tab, 23) {
+                    // ATSPI_STATE_SELECTED
+                    if Instant::now() > deadline {
+                        return Err(format!("{slug}: section not selected"));
+                    }
+                    std::thread::sleep(super::POLL);
+                }
+                // First reach navigation from wherever opening left focus.
+                for (key, initial) in [("Tab", true), ("Tab", false), ("shift+Tab", false)] {
+                    let mut visit =
+                        tessera_ui_test_support::test_support::tab_walk::PageVisit::default();
+                    let mut seen = std::collections::HashSet::new();
+                    loop {
+                        let owner = Command::new("xdotool")
+                            .args(["getactivewindow", "getwindowpid"])
+                            .output()
+                            .map_err(|e| e.to_string())?;
+                        if String::from_utf8_lossy(&owner.stdout).trim()
+                            != std::process::id().to_string()
+                        {
+                            return Err(format!("{slug}: focus left the test window"));
+                        }
+                        if !Command::new("xdotool")
+                            .args(["key", "--clearmodifiers", key])
+                            .status()
+                            .is_ok_and(|s| s.success())
+                        {
+                            return Err(format!("{slug}: failed to send {key}"));
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(80));
+                        let focus = self
+                            .nodes()
+                            .into_iter()
+                            .find(|item| self.state(&item.handle, 12)) // ATSPI_STATE_FOCUSED
+                            .ok_or_else(|| format!("{slug}: no focused control after {key}"))?;
+                        if tabs
+                            .iter()
+                            .any(|t| t.dest == focus.handle.dest && t.path == focus.handle.path)
+                        {
+                            if !initial && !visit.entered() {
+                                return Err(format!("{slug}: {key} skipped page"));
+                            }
+                            println!("{slug}: {key} presses={}", seen.len() + 1);
+                            break;
+                        }
+                        visit.observe(
+                            self.accessible_id(&focus.handle)
+                                .is_some_and(|id| page.descendants.contains(&id)),
+                        );
+                        if !seen.insert((focus.handle.dest, focus.handle.path.to_string())) {
+                            return Err(format!("{slug}: {key} repeated {}", focus.name));
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+    }
+
+    pub fn start_walk(client: Atspi, pages: Vec<Page>) {
+        std::thread::spawn(move || {
+            let result = client.walk_tabs(&pages);
+            client.finish();
+            if let Err(error) = result {
+                eprintln!("FAIL tab walk: {error}");
+                std::process::exit(1);
+            }
+            std::process::exit(0);
+        });
     }
 
     impl Client for Atspi {
