@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The FreeDesktop desktop-notification service (`notify-rust` over D-Bus; `answer` sends a notice
-//! with buttons and waits for the press).
+//! The FreeDesktop desktop-notification service (`notify-rust` over D-Bus; `answer` asks the server
+//! what it can do, sends a notice with buttons and waits for the press).
 
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -118,7 +118,7 @@ impl SystemNotificationBackend {
     /// cannot be asked yet; [`notification_body`] decides what that means.
     fn body_markup(&self) -> Option<bool> {
         self.body_markup_with(|| {
-            let capabilities = notify_rust::get_capabilities().ok()?;
+            let capabilities = answer::capabilities().ok()?;
             let _ = self
                 .actions
                 .set(capabilities.iter().any(|c| c == "actions"));
@@ -139,8 +139,8 @@ impl SystemNotificationBackend {
 /// label. The one of Xfce does, and a press on the text only closes its notice
 /// (xfce4-notifyd 0.9.7, `xfce-notify-window.c`). No capability tells it.
 fn draws_the_default_action() -> Result<bool, NotificationError> {
-    let server = notify_rust::get_server_information().map_err(delivery_failed)?;
-    Ok(server.name == "Xfce Notify Daemon")
+    let server = answer::server_name().map_err(delivery_failed)?;
+    Ok(server == "Xfce Notify Daemon")
 }
 
 impl NativeNotificationBackend for SystemNotificationBackend {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! A notice with buttons, and the wait for its answer.
+//! A notice with buttons and the wait for its answer, and what the server says about itself.
 //!
 //! `notify-rust` runs an answer of any program on the bus. Here one connection sends the notice and
 //! hears the answer, and only the server that took the notice is believed: the bus stamps the
@@ -16,8 +16,57 @@ use dbus::{Error, Message};
 const NAME: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
 const BUS: &str = "org.freedesktop.DBus";
+const BUS_PATH: &str = "/org/freedesktop/DBus";
 /// How long a silent server blocks the notice, as in `notify-rust`.
 const REPLY: Duration = Duration::from_secs(2);
+
+fn call(
+    bus: &Channel,
+    name: &str,
+    path: &str,
+    method: &str,
+    append: &dyn Fn(&mut Message),
+) -> Result<Message, Error> {
+    let mut message = Message::new_method_call(name, path, name, method)
+        .map_err(|detail| Error::new_failed(&detail))?;
+    append(&mut message);
+    bus.send_with_reply_and_block(message, REPLY)
+}
+
+/// The answer of the notification server to `method`, and the unique name of the server.
+fn ask(
+    bus: &Channel,
+    method: &str,
+    append: &dyn Fn(&mut Message),
+) -> Result<(Message, String), Error> {
+    let reply = call(bus, NAME, PATH, method, append)?;
+    let server = reply
+        .sender()
+        .ok_or_else(|| Error::new_failed("the reply names no sender"))?
+        .to_string();
+    // libdbus takes a reply from any program that guesses its serial. Only the bus sends as `BUS`.
+    let owner = call(bus, BUS, BUS_PATH, "GetNameOwner", &|message| {
+        message.append_all((NAME,));
+    })?;
+    if owner.sender().as_deref() != Some(BUS) || owner.read1::<&str>()? != server {
+        return Err(Error::new_failed(
+            "a program that is not the server answered",
+        ));
+    }
+    Ok((reply, server))
+}
+
+/// What the notification server can do.
+pub(super) fn capabilities() -> Result<Vec<String>, Error> {
+    let bus = Channel::get_private(BusType::Session)?;
+    Ok(ask(&bus, "GetCapabilities", &|_| {})?.0.read1()?)
+}
+
+/// The product name of the notification server.
+pub(super) fn server_name() -> Result<String, Error> {
+    let bus = Channel::get_private(BusType::Session)?;
+    Ok(ask(&bus, "GetServerInformation", &|_| {})?.0.read1()?)
+}
 
 /// A notice on the screen of `server`.
 pub(super) struct Shown {
@@ -31,21 +80,15 @@ impl Shown {
     /// Sends `card` to the notification server. It listens first, so no answer is lost.
     pub(super) fn send(card: &notify_rust::Notification) -> Result<Self, Error> {
         let bus = Channel::get_private(BusType::Session)?;
-        let call = |name, path, method, append: &dyn Fn(&mut Message)| {
-            let mut message = Message::new_method_call(name, path, name, method)
-                .map_err(|detail| Error::new_failed(&detail))?;
-            append(&mut message);
-            bus.send_with_reply_and_block(message, REPLY)
-        };
         for rule in [
             format!("type='signal',sender='{NAME}',interface='{NAME}'"),
             format!("type='signal',sender='{BUS}',member='NameOwnerChanged',arg0='{NAME}'"),
         ] {
-            call(BUS, "/org/freedesktop/DBus", "AddMatch", &|message| {
+            call(&bus, BUS, BUS_PATH, "AddMatch", &|message| {
                 message.append_all((&*rule,));
             })?;
         }
-        let reply = call(NAME, PATH, "Notify", &|message| {
+        let (reply, server) = ask(&bus, "Notify", &|message| {
             message.append_all((
                 &*card.appname,
                 0u32,
@@ -58,19 +101,6 @@ impl Shown {
             ));
         })?;
         let id = reply.read1()?;
-        let server = reply
-            .sender()
-            .ok_or_else(|| Error::new_failed("the reply names no sender"))?
-            .to_string();
-        // libdbus takes a reply from any program that guesses its serial. Only the bus sends as `BUS`.
-        let owner = call(BUS, "/org/freedesktop/DBus", "GetNameOwner", &|message| {
-            message.append_all((NAME,));
-        })?;
-        if owner.sender().as_deref() != Some(BUS) || owner.read1::<&str>()? != server {
-            return Err(Error::new_failed(
-                "a program that is not the server answered",
-            ));
-        }
         Ok(Self { bus, server, id })
     }
 
