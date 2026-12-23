@@ -151,6 +151,7 @@ fn working_set_binding_save_failure_preserves_the_session() {
         let other = SessionName::new("office").unwrap();
         app.save_window_session(dir.path(), name.clone(), false, 1)
             .unwrap();
+        let original = app.config().session_shortcuts().clone();
         let path = dir.path().join("tessera.yml");
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
@@ -159,10 +160,11 @@ fn working_set_binding_save_failure_preserves_the_session() {
         } else {
             app.delete_window_session(dir.path(), &name, false)
         };
-        assert!(result.is_err());
+        result.expect_err("the binding must be saved before removing the session");
+        assert!(app.store.unsaved.is_none());
         assert!(session_files::read_session(dir.path(), &name).is_ok());
         assert!(!session_files::session_path(dir.path(), &other).exists());
-        assert!(app.config().session_shortcuts().contains_key("desk"));
+        assert_eq!(app.config().session_shortcuts(), &original);
     }
 }
 
@@ -188,6 +190,13 @@ fn working_set_reads_each_windows_identity_once_per_restore() {
     let factory = Box::leak(Box::new(tessera_app_test_support::harness::Factory(
         Default::default(),
     )));
+    // A frame without a class is deliberately excluded from session capture.
+    for id in 1..=3 {
+        factory.0.metadata.lock().unwrap().insert(
+            tessera_backend::WindowId::new(id),
+            tessera_app_test_support::harness::app_metadata("editor", "Editor", ""),
+        );
+    }
     let mut app = crate::wiring::session_helpers::scripted_session(path, factory);
     app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
     let counter = Rc::new(Counter::default());
@@ -210,7 +219,7 @@ fn working_set_reads_each_windows_identity_once_per_restore() {
         }],
     };
     let count = app.state.windows.values().filter(|w| capturable(w)).count();
-    assert!(count > 0);
+    assert_eq!(count, 3);
     for pass in 1..=2 {
         app.start_restore(saved.clone(), counter.clone(), true)
             .unwrap();
