@@ -902,3 +902,84 @@ fn a_monitor_without_windows_leaves_no_evaluation_pending() {
 
     assert_eq!(settle(&mut fx.session), Vec::<String>::new());
 }
+
+const CHECK_SCRIPT: &str = r#"
+function layout() {
+    return {
+        extends: "tall",
+        getFrameAssignments: function(windows, screen, state, frames) {
+            if (frames.length !== windows.length) throw new Error("missing native frames");
+            var assignments = {};
+            for (var i = 0; i < frames.length; i++) {
+                assignments[frames[i].id] = frames[i].frame;
+            }
+            return assignments;
+        }
+    };
+}
+"#;
+
+#[test]
+fn check_accepts_tall_for_every_count_and_reports_a_real_script_error() {
+    use tessera_pro::layout_cli::check_layout_file;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("derived.js");
+    let evaluator = EngineEvaluator::new(Arc::default());
+    std::fs::write(&path, CHECK_SCRIPT).unwrap();
+    let report = check_layout_file(&path, &evaluator);
+    assert!(report.ok, "{:?}", report.errors);
+    assert_eq!(report.checked_counts, (1..=8).collect::<Vec<_>>());
+
+    let broken = CHECK_SCRIPT.replace(
+        "return assignments;",
+        "if (windows.length === 3) throw new Error('bad triple'); return assignments;",
+    );
+    std::fs::write(&path, broken).unwrap();
+    let report = check_layout_file(&path, &evaluator);
+    assert!(!report.ok);
+    assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
+    assert!(report.errors[0].contains("window count 3"));
+    assert!(report.errors[0].contains("bad triple"));
+}
+
+#[test]
+fn watch_reloads_an_extending_script_after_an_edit() {
+    use tessera_pro::layout_cli::watch_layout_once;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("derived.js");
+    let evaluator = EngineEvaluator::new(Arc::default());
+    std::fs::write(
+        &path,
+        "function layout() { throw new Error('unfinished'); }",
+    )
+    .unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .unwrap();
+    let mut modified = None;
+    let mut reloads = 0;
+    let mut poll = || {
+        watch_layout_once(
+            &path,
+            &evaluator,
+            &mut modified,
+            &mut || {
+                reloads += 1;
+                Ok(())
+            },
+            false,
+            &mut Vec::new(),
+        )
+        .unwrap()
+    };
+    assert!(poll());
+    std::fs::write(&path, CHECK_SCRIPT).unwrap();
+    assert!(poll());
+    assert!(!poll());
+    assert_eq!(reloads, 1);
+}
