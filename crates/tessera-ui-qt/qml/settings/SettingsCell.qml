@@ -703,6 +703,8 @@ Item {
 
         QQC2.Label {
             readonly property var entry: parent ? parent.entry : null
+            // PanelLayout places a note beside controls with them; the row places its other texts.
+            readonly property string nodeId: parent?.note === true ? (entry?.id ?? "") : ""
             readonly property bool help: entry?.kind === "Note"
             textFormat: Text.PlainText
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
