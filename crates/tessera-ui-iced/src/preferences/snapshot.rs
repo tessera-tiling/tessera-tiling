@@ -230,6 +230,10 @@ fn the_rule_editor_draws_each_option_with_its_caption_above_the_footer() {
 
 /// `tree` painted as the dialog over a tall window.
 fn dialog(tree: TreeNode) -> crate::dialogs::Painted {
+    dialog_at(tree, None)
+}
+
+fn dialog_at(tree: TreeNode, width: Option<u32>) -> crate::dialogs::Painted {
     let store = MirrorStore::new();
     crate::dialogs::paint_tree(
         &mut tessera_ui::toolkit::realize::Realizer::new(IcedFactory::new(store.clone())),
@@ -237,6 +241,7 @@ fn dialog(tree: TreeNode) -> crate::dialogs::Painted {
         &super::Tree::new(tree).expect("the dialog builds"),
         &DrawnValues::DEFAULT,
         &tessera_i18n::Localizer::with_locale("de"),
+        width,
         2000,
     )
 }
@@ -511,6 +516,150 @@ fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
             assert_eq!(crate::surface_draw::focus_offset(&items, &button), None);
             let focused = render_focus(&items, host.size, dark, Some(&button));
             assert!(plain != focused, "missing focus on {button}, dark={dark}");
+        }
+    }
+}
+
+/// Both answers of a question stand whole on one line that ends at the pad, and the one that
+/// confirms is filled: in the accent, or in the colour of a failure when it removes something.
+#[test]
+fn the_buttons_of_a_question_share_one_line_at_its_end() {
+    use tessera_ui::preferences::pages::dialogs::{
+        CANCEL_KEY, CONFIRM_KEY, QuestionContent, question,
+    };
+    use tessera_ui::toolkit::names::Color;
+    let text = |words: &str| TextRef::verbatim(words.to_owned());
+    let (cancel, confirm) = ("Beibehalten", "Entfernen");
+    for (destructive, fill) in [(false, Color::Accent), (true, Color::Danger)] {
+        let asked = question(
+            &window_id(),
+            "long",
+            QuestionContent {
+                title: text("Integration entfernen?"),
+                body: text("Tessera"),
+                cancel: text(cancel),
+                confirm: text(confirm),
+                destructive,
+            },
+        );
+        let declared = [CANCEL_KEY, CONFIRM_KEY].map(|key| asked.id.child(key));
+        let (items, size) = dialog(asked);
+        for (dark, scheme) in [(false, "light"), (true, "dark")] {
+            save(
+                &format!("dialog-buttons-{fill:?}-{scheme}"),
+                &render(&items, size, dark),
+                size,
+            );
+        }
+        let button = |words: &str| {
+            let item = items
+                .iter()
+                .find(|item| item.widget == Widget::Button(words.to_owned()))
+                .unwrap_or_else(|| panic!("the question shows {words}"));
+            let ink =
+                super::measure::shaped(words, f32::INFINITY, crate::surface_draw::BODY, false);
+            let padding = iced::widget::button::DEFAULT_PADDING;
+            assert!(
+                item.frame.2 as f32 >= ink.width + padding.left + padding.right,
+                "{item:?} is cut"
+            );
+            item
+        };
+        let (first, last) = (button(cancel), button(confirm));
+        assert_eq!(first.frame.1, last.frame.1, "one line: {first:?} {last:?}");
+        assert!(
+            first.frame.0 + first.frame.2 < last.frame.0,
+            "{first:?} {last:?}"
+        );
+        let pad = items
+            .iter()
+            .find(|item| item.widget == Widget::Label("Tessera".to_owned()))
+            .expect("the body")
+            .frame
+            .0;
+        assert_eq!(last.frame.0 + last.frame.2 + pad, size.0, "{last:?}");
+        assert_eq!((first.style.fill, last.style.fill), (None, Some(fill)));
+        let mut contrast = iced::Theme::Dark.palette();
+        contrast.background = iced::Color::BLACK;
+        contrast.text = iced::Color::WHITE;
+        contrast.primary = iced::Color::from_rgb8(255, 255, 0);
+        for (native, dark) in [
+            (theme(false), false),
+            (theme(true), true),
+            (iced::Theme::custom("High contrast", contrast), true),
+        ] {
+            use iced::widget::button;
+            let status = button::Status::Active;
+            let expected = if destructive {
+                button::danger(&native, status)
+            } else {
+                crate::surface_draw::accent_button(&native, status)
+            };
+            assert_eq!(
+                crate::surface_draw::button_style(&last.style, &native, status, dark),
+                expected
+            );
+        }
+        assert_eq!([first.id.clone(), last.id.clone()], declared);
+    }
+}
+
+#[test]
+fn narrow_dialog_wraps_answers_in_focus_order_and_keeps_cancel_as_default() {
+    use tessera_ui::preferences::pages::dialogs::{
+        CANCEL_KEY, CONFIRM_KEY, QuestionContent, default_button, question,
+    };
+    let text = |words: &str| TextRef::verbatim(words.to_owned());
+    for (cancel, confirm) in [
+        (
+            "Integration beibehalten",
+            "Integration vollständig entfernen",
+        ),
+        (
+            "Сохранить настройки",
+            "Удалить все сохранённые настройки интеграции",
+        ),
+    ] {
+        let asked = question(
+            &window_id(),
+            "narrow",
+            QuestionContent {
+                title: text("Tessera"),
+                body: text("Tessera"),
+                cancel: text(cancel),
+                confirm: text(confirm),
+                destructive: true,
+            },
+        );
+        let order = [CANCEL_KEY, CONFIRM_KEY].map(|key| asked.id.child(key));
+        let default = default_button(&asked);
+        for width in [None, Some(220)] {
+            let (items, size) = dialog_at(asked.clone(), width);
+            let buttons: Vec<_> = items
+                .iter()
+                .filter(|item| matches!(item.widget, Widget::Button(_)))
+                .collect();
+            assert_eq!(
+                buttons.iter().map(|item| &item.id).collect::<Vec<_>>(),
+                order.each_ref()
+            );
+            assert_eq!(default.as_ref(), Some(&buttons[0].id));
+            if let Some(width) = width {
+                assert_eq!(size.0, width);
+                assert!(buttons[0].frame.1 + buttons[0].frame.3 <= buttons[1].frame.1);
+            }
+            for (item, label) in buttons.iter().zip([cancel, confirm]) {
+                assert_eq!(item.widget, Widget::Button(label.to_owned()));
+                let (x, y, w, h) = item.frame;
+                assert!(x + w <= size.0 && y + h <= size.1);
+                let pad = iced::widget::button::DEFAULT_PADDING;
+                let room = w as f32 - pad.left - pad.right;
+                let ink = super::measure::shaped(label, room, crate::surface_draw::BODY, false);
+                assert!(
+                    ink.width <= room && ink.height + pad.top + pad.bottom <= h as f32,
+                    "{item:?}"
+                );
+            }
         }
     }
 }

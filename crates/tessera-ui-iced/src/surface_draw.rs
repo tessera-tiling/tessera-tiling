@@ -179,6 +179,9 @@ pub(crate) struct Style {
     pub(crate) placeholder: Option<String>,
     /// A button with no frame of its own: a bare glyph or text.
     pub(crate) flat: bool,
+    /// What fills a prominent button: the accent, or the colour of a failure when it destroys.
+    pub(crate) fill: Option<Color>,
+    pub(crate) wrap_answer: bool,
     /// The key cap a key hint draws in.
     pub(crate) keycap: Option<tessera_ui::toolkit::drawn::KeycapValues>,
 }
@@ -282,7 +285,35 @@ fn surface_style(theme: &Theme, fill: Color, dark: bool) -> container::Style {
     }
 }
 
-fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
+pub(crate) fn button_style(
+    style: &Style,
+    theme: &Theme,
+    status: button::Status,
+    dark: bool,
+) -> button::Style {
+    if let Some(((track, fill, ink), on)) = style.levels {
+        let mut level = button::secondary(theme, status);
+        level.background = Some(role(if on { fill } else { track }, dark).into());
+        level.text_color = role(if on { ink } else { Color::Text }, dark);
+        return level;
+    }
+    // A destructive answer also carries the prominent button's OnAccent ink.
+    if style.fill == Some(Color::Danger) {
+        button::danger(theme, status)
+    } else if style.fill == Some(Color::Accent) || style.ink == Some(Color::OnAccent) {
+        accent_button(theme, status)
+    } else if style.ink == Some(Color::OnSelection) {
+        let mut pill = button::text(theme, status);
+        pill.text_color = role(Color::OnSelection, dark);
+        pill
+    } else if style.flat {
+        button::text(theme, status)
+    } else {
+        button::secondary(theme, status)
+    }
+}
+
+pub(crate) fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
     let [r, g, b, _] = theme.extended_palette().primary.base.color.into_rgba8();
     let ([r, g, b], [red, green, blue]) = tessera_ui::accent::accent_fill([r, g, b]);
     let mut style = button::primary(theme, status);
@@ -448,42 +479,22 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             }
             field.into()
         }
-        Widget::Button(label) => {
-            // A pill (tinted backdrop) is its own surface: the button adds no chrome over it.
-            let primary = item.style.ink == Some(Color::OnAccent);
-            let pill = item.style.ink == Some(Color::OnSelection);
-            let flat = item.style.flat;
-            let levels = item.style.levels;
-            button(
-                words(label.as_str())
-                    .size(BODY)
-                    .wrapping(iced::widget::text::Wrapping::None)
-                    .align_y(iced::alignment::Vertical::Center)
-                    .height(Length::Fill),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(move |theme: &Theme, status| {
-                if let Some(((track, fill, ink), on)) = levels {
-                    let mut style = button::secondary(theme, status);
-                    style.background = Some(role(if on { fill } else { track }, dark).into());
-                    style.text_color = role(if on { ink } else { Color::Text }, dark);
-                    style
-                } else if primary {
-                    accent_button(theme, status)
-                } else if pill {
-                    let mut style = button::text(theme, status);
-                    style.text_color = role(Color::OnSelection, dark);
-                    style
-                } else if flat {
-                    button::text(theme, status)
+        Widget::Button(label) => button(
+            words(label.as_str())
+                .size(BODY)
+                .wrapping(if item.style.wrap_answer {
+                    iced::widget::text::Wrapping::WordOrGlyph
                 } else {
-                    button::secondary(theme, status)
-                }
-            })
-            .on_press_maybe(on.then_some(Msg(id, IcedInput::Press)))
-            .into()
-        }
+                    iced::widget::text::Wrapping::None
+                })
+                .align_y(iced::alignment::Vertical::Center)
+                .height(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(move |theme, status| button_style(&item.style, theme, status, dark))
+        .on_press_maybe(on.then_some(Msg(id, IcedInput::Press)))
+        .into(),
         // A navigation row reads as a row, not as a chip.
         Widget::Tab {
             label,
