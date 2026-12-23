@@ -251,6 +251,13 @@ pub(super) unsafe extern "system" fn on_win_event(
         top_level,
         manageable,
     ) {
+        Some(Hooked::Report(WinEvent::DragStarted(window))) => {
+            // The session can drain start and motion together, after the size already changed.
+            emit(match frame_bounds_of(hwnd) {
+                Ok(rect) => WinEvent::DragStartedAt(window, raw_rect(rect)),
+                Err(_) => WinEvent::DragStarted(window),
+            });
+        }
         Some(Hooked::Report(event)) => emit(event),
         Some(Hooked::Recheck { window, event }) => SINK.with(|sink| {
             if let Some(sink) = sink.borrow().as_ref() {

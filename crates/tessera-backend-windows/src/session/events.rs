@@ -4,10 +4,20 @@
 use tessera_backend::{BackendError, BackendEvent, BackendOperation, PointerPosition, ShellEvent};
 
 use super::WindowsUser32Session;
+use super::geometry::LogicalFrame;
 use super::snapshot::{metadata_of, sticky_of, window_state};
 use crate::client::Win32Client;
 use crate::types::{Hwnd, ShowState, WinEvent};
+use tessera_core::geometry::Rect;
 use tessera_core::observed::{Observed, Unobserved};
+
+/// Windows starts the same loop for moving and sizing. Only a live change of
+/// size establishes a resize. A snap observed after button-up is still a move.
+#[derive(Default)]
+pub(super) struct MoveSize {
+    start: Option<LogicalFrame>,
+    resized: Option<Rect>,
+}
 
 impl<C: Win32Client + 'static> WindowsUser32Session<C> {
     pub(super) fn read_events(&self) -> Result<Vec<BackendEvent>, BackendError> {
@@ -34,33 +44,93 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
         Ok(self.pipeline.drain())
     }
 
+    fn motion(&self, h: Hwnd) -> Option<BackendEvent> {
+        let window = h.to_window_id();
+        let raw = self.client.get_dwm_extended_frame_bounds(h).ok()?;
+        let LogicalFrame { rect: frame, dpi } = self.window_frame_to_logical(raw).ok()?;
+        let mut held = self.held.borrow_mut();
+        if let Some(gesture) = held.observations(window) {
+            if self.client.get_window_show_state(h).ok()? == ShowState::Minimized {
+                held.forget(window);
+                return None;
+            }
+            // Applications can round or ignore the suggested size on a DPI transition.
+            // Never use a different scale as evidence that a move became a resize.
+            if gesture.resized.is_some()
+                || (gesture.start.is_some_and(|start| {
+                    dpi == start.dpi
+                        && tessera_backend::events::drag::size_differs(start.rect, frame)
+                }) && self.client.mouse_button_down())
+            {
+                gesture.resized = Some(frame);
+                return Some(BackendEvent::WindowResizedByMouse { window, frame });
+            }
+        }
+        Some(held.moved(window, frame))
+    }
+
+    fn release(&self, h: Hwnd) -> Option<BackendEvent> {
+        let window = h.to_window_id();
+        let mut held = self.held.borrow_mut();
+        let resized = held.observations(window)?.resized;
+        if matches!(
+            self.client.get_window_show_state(h),
+            Ok(ShowState::Minimized) | Err(crate::error::Win32CallError::WindowGone(_))
+        ) {
+            held.forget(window);
+            return None;
+        }
+        if let Some(last) = resized {
+            held.forget(window);
+            let frame = self
+                .client
+                .get_dwm_extended_frame_bounds(h)
+                .ok()
+                .and_then(|raw| self.window_frame_to_logical(raw).ok())
+                .map_or(last, |current| current.rect);
+            return Some(BackendEvent::WindowResizedByMouse { window, frame });
+        }
+        let at = self.pointer().ok().map(|point| (point.x, point.y));
+        held.ended(window, at)
+    }
+
     /// Turns one system event into the backend event it means; `None` when it means nothing now
     /// (a hotkey id Tessera does not own, a window that cannot be reread).
     fn map_event(&self, event: WinEvent) -> Option<BackendEvent> {
         let epoch = self.pipeline.epoch();
         Some(match event {
             WinEvent::Created(h) => ShellEvent::Entered(h.to_window_id()).into_backend_event(epoch),
-            WinEvent::Destroyed(h) => {
+            // The shell hides windows of another virtual desktop by cloaking them: to the session
+            // they leave and enter the inventory, which is what triggers the relayout.
+            WinEvent::Destroyed(h) | WinEvent::Cloaked(h) => {
                 self.held.borrow_mut().forget(h.to_window_id());
                 ShellEvent::Left(h.to_window_id()).into_backend_event(epoch)
             }
             WinEvent::Foreground(h) => {
                 ShellEvent::Foreground(h.map(Hwnd::to_window_id)).into_backend_event(epoch)
             }
-            WinEvent::DragStarted(h) => {
-                return self.held.borrow_mut().began(h.to_window_id(), None);
+            WinEvent::DragStarted(h) | WinEvent::DragStartedAt(h, _) => {
+                let raw = match event {
+                    WinEvent::DragStartedAt(_, frame) => Some(frame),
+                    _ => self.client.get_dwm_extended_frame_bounds(h).ok(),
+                };
+                let start = raw.and_then(|r| self.window_frame_to_logical(r).ok());
+                self.held.borrow_mut().hold(
+                    h.to_window_id(),
+                    MoveSize {
+                        start,
+                        resized: None,
+                    },
+                );
+                return None;
             }
-            WinEvent::Moved(h) => {
-                let raw = self.client.get_dwm_extended_frame_bounds(h).ok()?;
-                let frame = self.window_frame_to_logical(raw).ok()?;
-                self.held.borrow().moved(h.to_window_id(), frame)
-            }
-            WinEvent::DragEnded(h) => {
-                let at = self.pointer().ok().map(|point| (point.x, point.y));
-                return self.held.borrow_mut().ended(h.to_window_id(), at);
-            }
+            WinEvent::Moved(h) => return self.motion(h),
+            WinEvent::DragEnded(h) => return self.release(h),
             WinEvent::StateChanged(h) => {
                 let shown = self.client.get_window_show_state(h).ok()?;
+                if shown == ShowState::Minimized {
+                    self.held.borrow_mut().forget(h.to_window_id());
+                }
                 let fullscreen = match self.client.get_window_rect(h) {
                     Ok(rect) => {
                         let monitor = self.desktop_layout().ok().and_then(|layout| {
@@ -83,9 +153,6 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
                     ),
                 }
             }
-            // The shell hides windows of another virtual desktop by cloaking them: to the session
-            // they leave and enter the inventory, which is what triggers the relayout.
-            WinEvent::Cloaked(h) => ShellEvent::Left(h.to_window_id()).into_backend_event(epoch),
             WinEvent::Uncloaked(h) => {
                 ShellEvent::Entered(h.to_window_id()).into_backend_event(epoch)
             }

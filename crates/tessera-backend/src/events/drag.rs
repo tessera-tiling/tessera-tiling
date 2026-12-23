@@ -314,28 +314,44 @@ enum Gesture {
 }
 
 /// One hold per window, from the system's grab until its matching release.
-/// Only moves can produce drops.
+/// Only moves can produce drops. `T` is what an adapter observes for as long as the hold lasts.
 #[derive(Clone, Debug, Default)]
-pub struct HeldDrags {
-    held: HashMap<WindowId, Gesture>,
+pub struct HeldDrags<T = ()> {
+    held: HashMap<WindowId, (Gesture, T)>,
 }
 
 impl HeldDrags {
     /// A drag of `window` started; with its frame (when known) it is reported as dragged.
     pub fn began(&mut self, window: WindowId, frame: Option<Rect>) -> Option<BackendEvent> {
-        self.held.insert(window, Gesture::Move);
+        self.hold(window, ());
         frame.map(|frame| BackendEvent::WindowDragged { window, frame })
     }
 
     /// Hold even when the compositor could not read the initial frame.
     pub fn resize_began(&mut self, window: WindowId, frame: Option<Rect>) -> Option<BackendEvent> {
-        self.held.insert(window, Gesture::Resize);
+        self.held.insert(window, (Gesture::Resize, ()));
         frame.map(|frame| BackendEvent::WindowResizedByMouse { window, frame })
+    }
+}
+
+impl<T> HeldDrags<T> {
+    /// Holds `window` as a move and keeps the adapter's observations until the hold ends.
+    pub fn hold(&mut self, window: WindowId, observations: T) {
+        self.held.insert(window, (Gesture::Move, observations));
+    }
+
+    /// The observations of a live hold, without creating a new one.
+    pub fn observations(&mut self, window: WindowId) -> Option<&mut T> {
+        self.held.get_mut(&window).map(|(_, kept)| kept)
+    }
+
+    fn gesture(&self, window: WindowId) -> Option<Gesture> {
+        self.held.get(&window).map(|(gesture, _)| *gesture)
     }
 
     /// Use the release frame even when no separate frame notification arrived.
     pub fn resize_ended(&mut self, window: WindowId, frame: Option<Rect>) -> Option<BackendEvent> {
-        if self.held.get(&window) != Some(&Gesture::Resize) {
+        if self.gesture(window) != Some(Gesture::Resize) {
             return None;
         }
         self.forget(window);
@@ -344,7 +360,7 @@ impl HeldDrags {
 
     /// A notification belongs to the gesture holding this window alone.
     pub fn moved(&self, window: WindowId, frame: Rect) -> BackendEvent {
-        match self.held.get(&window) {
+        match self.gesture(window) {
             Some(Gesture::Move) => BackendEvent::WindowDragged { window, frame },
             Some(Gesture::Resize) => BackendEvent::WindowResizedByMouse { window, frame },
             None => BackendEvent::WindowFrameChanged { window, frame },
@@ -354,7 +370,7 @@ impl HeldDrags {
     /// The drag of `window` ended with the pointer at `at` (`None` when unread, which drops on
     /// an unknown target); a window no drag held reports nothing.
     pub fn ended(&mut self, window: WindowId, at: Option<(i32, i32)>) -> Option<BackendEvent> {
-        if self.held.get(&window) != Some(&Gesture::Move) {
+        if self.gesture(window) != Some(Gesture::Move) {
             return None;
         }
         self.forget(window);

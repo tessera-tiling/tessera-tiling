@@ -98,7 +98,7 @@ pub struct WindowsUser32Session<C: Win32Client> {
     /// Cached monitor records, invalidated on `WinEvent::DisplayChanged` or `WinEvent::Lost`.
     monitors_cache: RefCell<Option<Vec<MonitorInfoRecord>>>,
     /// Windows the user's pointer holds in a move or resize loop (`DragStarted` to `DragEnded`).
-    held: RefCell<tessera_backend::HeldDrags>,
+    held: RefCell<tessera_backend::HeldDrags<events::MoveSize>>,
     /// Saved styles of windows Tessera placed in the real fullscreen mode.
     pub(crate) fullscreen_styles: RefCell<fullscreen::FullscreenStyles>,
     /// When the running pick by click gives up; `None` while none runs.
@@ -237,6 +237,10 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
         next: WorkspaceId,
     ) -> bool {
         self.restore_desktops(known, next);
+        true
+    }
+
+    fn reports_mouse_resize(&self) -> bool {
         true
     }
 
