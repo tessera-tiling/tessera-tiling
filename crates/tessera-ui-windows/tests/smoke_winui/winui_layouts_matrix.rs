@@ -500,7 +500,7 @@ fn the_license_fold_changes_once_per_key_press() {
     .expect("focus the license header");
     for (name, code) in [("Space", VK_SPACE), ("Enter", VK_RETURN)] {
         for expected in [true, false] {
-            wait_until(TIMEOUT, || {
+            let _ = wait_until(TIMEOUT, || {
                 with_uia(window, |automation, root| {
                     let header = common::uia::named_element(automation, root, &toggle)?;
                     // SAFETY: read focus on the live header.
