@@ -8,11 +8,11 @@ use tessera_backend::{BackendEvent, DropTarget, SessionDriver, SessionInvalidati
 use tessera_backend_test_support::FakeClock;
 use tessera_core::geometry::Point;
 
-use tessera_backend_windows::WindowsUser32Session;
 use tessera_backend_windows::fake::FakeWin32Client;
 use tessera_backend_windows::types::{
     Hwnd, MonitorInfoRecord, RawRect, Win32WindowRecord, WinEvent,
 };
+use tessera_backend_windows::{Win32Client, WindowsUser32Session};
 
 const HWND: Hwnd = Hwnd::new(7);
 
@@ -163,4 +163,121 @@ fn lost_event_maps_to_session_lost() {
         ),
         "{events:?}"
     );
+}
+
+fn started() -> (Arc<FakeWin32Client>, WindowsUser32Session<FakeWin32Client>) {
+    let (client, session) = session_with_window();
+    client.push_event(WinEvent::DragStarted(HWND));
+    assert!(session.events().unwrap().is_empty());
+    (client, session)
+}
+
+fn motion(client: &FakeWin32Client, rect: RawRect) {
+    client.set_window_pos(HWND, rect).unwrap();
+    client.push_event(WinEvent::Moved(HWND));
+}
+
+#[test]
+fn mouse_resize_is_available_in_preferences() {
+    assert!(session_with_window().1.reports_mouse_resize());
+}
+
+#[test]
+fn both_edges_resize_live_and_release_without_a_drop() {
+    for rect in [
+        RawRect::new(110, 20, 410, 320),
+        RawRect::new(10, 20, 310, 320),
+    ] {
+        let (client, session) = started();
+        motion(&client, rect);
+        let during = session.events().unwrap();
+        assert!(
+            matches!(during.as_slice(), [BackendEvent::WindowResizedByMouse { window, frame }]
+            if *window == HWND.to_window_id() && frame.x() == rect.left && frame.width() == 300),
+            "{during:?}"
+        );
+        assert!(session.held_windows().contains(&HWND.to_window_id()));
+        // Returning through the starting size must not turn the resize into a drop.
+        motion(&client, RawRect::new(10, 20, 410, 320));
+        assert!(matches!(
+            session.events().unwrap().as_slice(),
+            [BackendEvent::WindowResizedByMouse { .. }]
+        ));
+        client.push_event(WinEvent::DragEnded(HWND));
+        assert!(
+            matches!(session.events().unwrap().as_slice(), [BackendEvent::WindowResizedByMouse { frame, .. }] if frame.width() == 400)
+        );
+        assert!(session.held_windows().is_empty());
+    }
+}
+
+#[test]
+fn moving_then_snapping_at_release_is_still_a_drop() {
+    let (client, session) = started();
+    motion(&client, RawRect::new(110, 120, 510, 420));
+    assert!(matches!(
+        session.events().unwrap().as_slice(),
+        [BackendEvent::WindowDragged { .. }]
+    ));
+    motion(&client, RawRect::new(0, 0, 960, 1080));
+    client.push_event(WinEvent::DragEnded(HWND));
+    let released = session.events().unwrap();
+    assert!(
+        released
+            .iter()
+            .any(|e| matches!(e, BackendEvent::WindowDropped { .. }))
+    );
+    assert!(
+        !released
+            .iter()
+            .any(|e| matches!(e, BackendEvent::WindowResizedByMouse { .. }))
+    );
+}
+
+#[test]
+fn dpi_change_during_a_move_is_not_a_resize() {
+    let (client, session) = started();
+    let bounds = RawRect::new(1920, 0, 4800, 1620);
+    client.insert_monitor(MonitorInfoRecord {
+        monitor_id: 2,
+        name: "Second".into(),
+        monitor_rect: bounds,
+        work_area: bounds,
+        is_primary: false,
+        dpi_x: 144,
+        dpi_y: 144,
+        friendly_name: None,
+        edid: None,
+        size_mm: None,
+    });
+    client.push_event(WinEvent::DisplayChanged);
+    session.events().unwrap();
+    // The application rounds its suggested 600 x 450 size to a character grid.
+    motion(&client, RawRect::new(2000, 120, 2620, 570));
+    assert!(matches!(
+        session.events().unwrap().as_slice(),
+        [BackendEvent::WindowDragged { .. }]
+    ));
+    client.push_event(WinEvent::DragEnded(HWND));
+    assert!(matches!(
+        session.events().unwrap().as_slice(),
+        [BackendEvent::WindowDropped { .. }]
+    ));
+}
+
+#[test]
+fn minimize_or_close_cancels_a_resize_even_without_a_release() {
+    for event in [WinEvent::StateChanged(HWND), WinEvent::Destroyed(HWND)] {
+        let (client, session) = started();
+        motion(&client, RawRect::new(10, 20, 310, 320));
+        session.events().unwrap();
+        if event == WinEvent::StateChanged(HWND) {
+            client.show_window_minimize(HWND).unwrap();
+        }
+        client.push_event(event);
+        session.events().unwrap();
+        assert!(session.held_windows().is_empty(), "{event:?}");
+        client.push_event(WinEvent::DragEnded(HWND));
+        assert!(session.events().unwrap().is_empty());
+    }
 }
