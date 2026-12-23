@@ -105,7 +105,11 @@ Item {
                         checkable: true
                         highlighted: checked
                         Accessible.name: Ui.text(cell.heading) + " " + text
-                        onClicked: cell.controller.press(modelData.id)
+                        // Qt clears the mark on a press; the page decides which level is chosen.
+                        onClicked: {
+                            checked = Qt.binding(() => modelData.checked === true);
+                            cell.controller.press(modelData.id);
+                        }
                         background: Rectangle {
                             radius: Translation.measureControlRadius
                             color: parent.checked ? Ui.accentColor : Ui.surfaceBackground
