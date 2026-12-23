@@ -110,6 +110,12 @@ impl WindowController {
             })
             .collect();
         if let Some(batch) = self.history.batch.as_mut() {
+            // The layout of a workspace also writes the ones of its monitors, which wait their turn.
+            for edit in &edits {
+                if let Some(waiting) = batch.queue.iter_mut().find(|d| d.key == edit.key) {
+                    waiting.after.clone_from(&edit.after);
+                }
+            }
             if let Some(delta) = batch.current.take() {
                 if !ok {
                     batch.failed.push(delta);

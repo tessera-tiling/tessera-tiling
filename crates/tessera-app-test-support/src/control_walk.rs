@@ -423,8 +423,8 @@ pub fn layouts_per_monitor_after_a_restore(desk: Desk, workspace: u32) -> [Layou
     [shown, layouts(&b)]
 }
 
-/// Picks a layout for one monitor in the shared arrangement, then takes it back.
-pub fn undo_layout_of_a_monitor(desk: Desk, pick: PreferencesChange) -> [Layouts; 3] {
+/// Picks a layout, then takes it back: the layouts before, after the pick and after the undo.
+pub fn undo_a_layout(desk: Desk, pick: PreferencesChange) -> [Layouts; 3] {
     let running = desk.set_up();
     let mut b = Bench::open(&running, SectionId::Layouts);
     let before = layouts(&b);
