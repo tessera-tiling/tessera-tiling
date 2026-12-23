@@ -34,8 +34,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # Official build: the EULA and its SPDX id go into every package.
-  TESSERA_LICENSE_FILE: crates/tessera-pro/LICENSE
+  # The SPDX id of the official build. crates/tessera-pro/packaging.env names its licence file.
   TESSERA_LICENSE_SPDX: LicenseRef-Tessera-EULA
 
 jobs:

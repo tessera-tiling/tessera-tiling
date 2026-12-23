@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The primary connection from NetworkManager on the system bus. The source
 //! reads it once, then again on every NetworkManager property change or owner
 //! change of its bus name; it never polls. No bus or no NetworkManager reads

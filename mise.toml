@@ -104,6 +104,7 @@ description = "Run the `lint` job of ci.yml: no build of Tessera. Needs cargo-ab
 run = [
   "mise run deny",
   ".github/scripts/third-party-licenses.sh --check",
+  "python3 .github/scripts/spdx-headers.py --check",
   "mise run typos",
   "mise run actionlint",
   "python3 .github/workflows/packages/windows/test_package.py",

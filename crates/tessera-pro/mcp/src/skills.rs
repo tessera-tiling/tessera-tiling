@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The skills extension: an embedded, digest-listed catalog served through
 //! `skills/list`, `skills/get`, `resources/directory/read` and `resources/read`.
 

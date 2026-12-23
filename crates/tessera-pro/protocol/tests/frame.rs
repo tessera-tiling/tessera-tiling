@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The worker sidecar frame contract: 4 MiB limit, no empty frames, `io::Error` mapping.
 
 use std::io::ErrorKind;

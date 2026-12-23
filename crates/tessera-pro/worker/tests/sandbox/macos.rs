@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The macOS Seatbelt sandbox of the layout worker, proved against the real binary and
 //! a real confined process.
 //!

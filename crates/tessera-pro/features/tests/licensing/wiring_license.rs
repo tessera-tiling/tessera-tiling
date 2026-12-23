@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The licence: resolution per platform and file, and the activate and remove rules.
 
 use rstest::rstest;

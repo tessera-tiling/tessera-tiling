@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! What the Sync page knows about folder sync, built from what the session lends, and the
 //! changes the page sends back. The folder I/O, the clock and the licence stay in the session.
 

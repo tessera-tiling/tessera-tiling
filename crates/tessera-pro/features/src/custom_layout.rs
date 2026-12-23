@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Custom-layout evaluation boundary: script discovery, the inputs the worker
 //! is asked about, and the failure model of one evaluation.
 //!

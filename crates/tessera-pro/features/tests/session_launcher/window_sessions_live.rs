@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! A restore on the live session: an application a saved session names is launched
 //! through the official build's launcher and its window placed on the saved output.
 

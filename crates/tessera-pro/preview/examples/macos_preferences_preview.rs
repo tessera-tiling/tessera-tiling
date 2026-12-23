@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The AppKit preferences preview with the Pro pages; a no-op off macOS.
 
 #[cfg(target_os = "macos")]

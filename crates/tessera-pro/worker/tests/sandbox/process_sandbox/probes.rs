@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The deny-listed syscalls the sandbox test probes raw, and the numbers they need.
 
 /// A deny-listed syscall probed raw, as `(name, number, args)`.

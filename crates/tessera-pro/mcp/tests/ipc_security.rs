@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use std::fs;
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};

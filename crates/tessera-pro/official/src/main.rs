@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `tessera` — the official build: the core with the Pro extension.
 
 use std::process::ExitCode;

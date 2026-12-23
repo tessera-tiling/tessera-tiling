@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! What the controller loop sleeps on while a custom-layout evaluation runs.
 
 use std::sync::mpsc::channel;
