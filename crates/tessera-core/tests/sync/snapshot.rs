@@ -67,7 +67,10 @@ fn generation_is_one_past_every_generation_seen() {
 #[test]
 fn a_snapshot_whose_files_match_is_complete() {
     let files: &[(&str, &[u8])] = &[("shared.yml", b"theme: dark\n"), ("layouts/a.js", LAYOUT)];
-    assert_eq!(manifest(files).verify(reader(files)), Ok(Vec::new()));
+    assert_eq!(
+        manifest(files).verify(reader(files), |_, _| false),
+        Ok(Vec::new())
+    );
 }
 
 #[test]
@@ -75,7 +78,7 @@ fn a_file_that_has_not_arrived_is_incomplete() {
     let listed: &[(&str, &[u8])] = &[("shared.yml", b"x"), ("layouts/a.js", LAYOUT)];
     let arrived: &[(&str, &[u8])] = &[("shared.yml", b"x")];
     assert_eq!(
-        manifest(listed).verify(reader(arrived)),
+        manifest(listed).verify(reader(arrived), |_, _| false),
         Err(SnapshotError::Missing("layouts/a.js".to_owned()))
     );
 }
@@ -87,7 +90,7 @@ fn a_file_with_another_digest_or_size_is_incomplete() {
     let shorter: &[(&str, &[u8])] = &[("layouts/a.js", b"export")];
     for arrived in [same_size, shorter] {
         assert_eq!(
-            manifest(listed).verify(reader(arrived)),
+            manifest(listed).verify(reader(arrived), |_, _| false),
             Err(SnapshotError::Mismatch("layouts/a.js".to_owned()))
         );
     }
@@ -98,7 +101,7 @@ fn an_unknown_format_is_refused() {
     let mut snapshot = manifest(&[]);
     snapshot.format = 3;
     assert_eq!(
-        snapshot.verify(reader(&[])),
+        snapshot.verify(reader(&[]), |_, _| false),
         Err(SnapshotError::UnsupportedFormat(3))
     );
 }
@@ -121,13 +124,16 @@ fn only_snapshot_paths_are_accepted() {
     ] {
         let snapshot = manifest(&[(path, b"x")]);
         assert_eq!(
-            snapshot.verify(reader(&[(path, b"x")])),
+            snapshot.verify(reader(&[(path, b"x")]), |_, _| false),
             Err(SnapshotError::UnsafePath(path.to_owned())),
             "{path}"
         );
     }
     let ok: &[(&str, &[u8])] = &[("sessions/work.json", b"{}")];
-    assert_eq!(manifest(ok).verify(reader(ok)), Ok(Vec::new()));
+    assert_eq!(
+        manifest(ok).verify(reader(ok), |_, _| false),
+        Ok(Vec::new())
+    );
 }
 
 #[test]
@@ -141,7 +147,7 @@ fn caps_refuse_large_snapshots() {
         },
     );
     assert_eq!(
-        snapshot.verify(reader(&[])),
+        snapshot.verify(reader(&[]), |_, _| false),
         Err(SnapshotError::TooLarge {
             path: "shared.yml".to_owned(),
             size: SHARED_CAP + 1,
@@ -158,7 +164,7 @@ fn caps_refuse_large_snapshots() {
         },
     );
     assert!(matches!(
-        snapshot.verify(reader(&[])),
+        snapshot.verify(reader(&[]), |_, _| false),
         Err(SnapshotError::TooLarge { .. })
     ));
 
@@ -169,7 +175,7 @@ fn caps_refuse_large_snapshots() {
             .insert(format!("layouts/l{index}.js"), FileDigest::of(b""));
     }
     assert_eq!(
-        snapshot.verify(reader(&[])),
+        snapshot.verify(reader(&[]), |_, _| false),
         Err(SnapshotError::TooManyFiles(MAX_FILES + 1))
     );
 }
@@ -198,7 +204,7 @@ fn a_generation_over_the_limit_is_refused_wherever_it_is() {
     };
     for snapshot in [own, base, before_update, edits] {
         assert_eq!(
-            snapshot.verify(reader(&[])),
+            snapshot.verify(reader(&[]), |_, _| false),
             Err(SnapshotError::GenerationOutOfRange)
         );
     }
@@ -206,7 +212,7 @@ fn a_generation_over_the_limit_is_refused_wherever_it_is() {
         generation: MAX_GENERATION,
         ..manifest(&[])
     };
-    assert_eq!(highest.verify(reader(&[])), Ok(Vec::new()));
+    assert_eq!(highest.verify(reader(&[]), |_, _| false), Ok(Vec::new()));
 }
 
 /// On a disk that takes `Grid.js` and `grid.js` for one name, both give the text of the one that
@@ -228,19 +234,27 @@ fn a_file_whose_place_its_case_twin_has_is_named_and_the_rest_is_complete() {
     };
     let snapshot = manifest(listed);
     assert_eq!(
-        snapshot.verify(on_disk(b"lower")),
+        snapshot.verify(on_disk(b"lower"), |_, _| true),
         Ok(vec!["layouts/Grid.js".to_owned()])
     );
     assert_eq!(
-        snapshot.verify(on_disk(b"upper")),
+        snapshot.verify(on_disk(b"upper"), |_, _| true),
         Ok(vec!["layouts/grid.js".to_owned()])
     );
     assert_eq!(
-        snapshot.verify(on_disk(b"half")),
+        snapshot.verify(on_disk(b"half"), |_, _| true),
         Err(SnapshotError::Mismatch("layouts/Grid.js".to_owned()))
     );
     assert_eq!(
-        snapshot.verify(|path| (path != "layouts/grid.js").then(|| on_disk(b"upper")(path))?),
+        snapshot.verify(
+            |path| (path != "layouts/grid.js").then(|| on_disk(b"upper")(path))?,
+            |_, _| true
+        ),
         Err(SnapshotError::Missing("layouts/grid.js".to_owned()))
+    );
+    assert_eq!(
+        snapshot.verify(on_disk(b"upper"), |_, _| false),
+        Err(SnapshotError::Mismatch("layouts/grid.js".to_owned())),
+        "a disk that keeps both names still gets the text"
     );
 }

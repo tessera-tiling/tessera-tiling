@@ -77,8 +77,13 @@ impl SyncLink {
             return false;
         };
         let read = |path: &str| folder.read(&self.machine, path).ok()?;
+        let one_place = |path: &str, other: &str| {
+            folder
+                .is_one_place(&self.machine, path, other)
+                .unwrap_or_default()
+        };
         !matches!(
-            manifest.verify(read),
+            manifest.verify(read, one_place),
             Err(SnapshotError::Missing(_) | SnapshotError::Mismatch(_))
         )
     }

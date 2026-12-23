@@ -159,16 +159,17 @@ impl Manifest {
 
     /// Whether the snapshot is complete: a known format, only snapshot paths
     /// within the caps, and every file `read` returns matching its digest.
-    /// `read` gets the relative path and returns `None` for an absent file.
+    /// `read` gets the relative path and returns `None` for an absent file. `one_place` gets two
+    /// paths that differ only in upper and lower case: whether the folder takes them for one.
     ///
-    /// Returns the files that the folder has no place for: on a disk that takes two names for one
-    /// when they differ only in upper and lower case, `read` gives the text of the other one.
+    /// Returns the files that the folder has no place for: `read` gives the text of the other one.
     ///
     /// # Errors
     /// The first [`SnapshotError`] found; nothing of the snapshot may be applied.
     pub fn verify(
         &self,
         mut read: impl FnMut(&str) -> Option<Vec<u8>>,
+        one_place: impl Fn(&str, &str) -> bool,
     ) -> Result<Vec<String>, SnapshotError> {
         if self.format != FORMAT {
             return Err(SnapshotError::UnsupportedFormat(self.format));
@@ -197,7 +198,9 @@ impl Manifest {
                 continue;
             }
             let is_twin = |(other, digest): (&String, &FileDigest)| {
-                *digest == found && other.to_lowercase() == path.to_lowercase()
+                *digest == found
+                    && other.to_lowercase() == path.to_lowercase()
+                    && one_place(path, other)
             };
             if !self.files.iter().any(is_twin) {
                 return Err(SnapshotError::Mismatch(path.clone()));

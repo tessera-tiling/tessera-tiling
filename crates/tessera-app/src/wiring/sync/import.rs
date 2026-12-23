@@ -81,11 +81,18 @@ impl App {
             let mut files = BTreeMap::new();
             let mut absent = Vec::new();
             let complete = manifest.filter(|manifest| {
-                let verdict = manifest.verify(|path| {
-                    let bytes = read(path)?;
-                    files.insert(path.to_owned(), String::from_utf8(bytes.clone()).ok()?);
-                    Some(bytes)
-                });
+                let verdict = manifest.verify(
+                    |path| {
+                        let bytes = read(path)?;
+                        files.insert(path.to_owned(), String::from_utf8(bytes.clone()).ok()?);
+                        Some(bytes)
+                    },
+                    |path, other| {
+                        folder
+                            .is_one_place(&machine, path, other)
+                            .unwrap_or_default()
+                    },
+                );
                 match &verdict {
                     Err(SnapshotError::TooLarge { path, cap, .. }) => {
                         let error = SyncFolderError::TooLarge {

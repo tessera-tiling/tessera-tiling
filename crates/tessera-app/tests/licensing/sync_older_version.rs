@@ -36,6 +36,10 @@ impl SyncFolder for Held {
         self.0.read(machine, path)
     }
 
+    fn is_one_place(&self, _: &str, _: &str, _: &str) -> Result<bool, SyncFolderError> {
+        Ok(false)
+    }
+
     fn publish(
         &self,
         files: &BTreeMap<String, Vec<u8>>,
