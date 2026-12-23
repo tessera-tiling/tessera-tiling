@@ -348,7 +348,10 @@ pub const STATES: &[State] = &[
     ),
     // About (S3f, S4)
     with(
-        |model| model.general.updates.available = Some("1.1".into()),
+        |model| {
+            model.general.updates.checked = true;
+            model.general.updates.available = Some("1.1".into());
+        },
         on("sobre-versao-nova", SectionId::About, Mode::Reject, &[]),
     ),
     on(
