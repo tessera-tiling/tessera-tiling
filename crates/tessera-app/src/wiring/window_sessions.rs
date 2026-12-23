@@ -189,6 +189,8 @@ impl App {
         launcher: Rc<dyn Launcher>,
         launch: bool,
     ) -> Result<(), AppError> {
+        // Callers with an in-memory session do not pass through the file gate.
+        self.require(Feature::WINDOW_SESSIONS)?;
         if self.window_sessions.active.is_some() {
             return Err(AppError::new(tessera_i18n::ids::ERROR_SESSION_BUSY));
         }
