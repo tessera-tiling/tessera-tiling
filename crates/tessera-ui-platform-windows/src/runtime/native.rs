@@ -330,6 +330,45 @@ mod tests {
         }
     }
 
+    /// Windows tells each top-level window that its colours changed; nothing else announces a
+    /// contrast theme to a process whose windows have no `CoreWindow`.
+    #[test]
+    fn a_change_of_the_system_colours_reaches_who_follows_the_appearance() {
+        use tessera_ui::system_appearance::SystemAppearanceSource as _;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            DispatchMessageW, PM_REMOVE, SPI_SETHIGHCONTRAST, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE,
+        };
+        let runtime = Runtime::default();
+        let (source, _registration) =
+            crate::WindowsSystemAppearance::new(|callback| runtime.register_wake(callback))
+                .expect("the wake of the appearance");
+        let heard = Rc::new(Cell::new(0));
+        let count = Rc::clone(&heard);
+        source.watch(Rc::new(move || count.set(count.get() + 1)));
+        let hwnd = runtime.ensure_window().expect("runtime window");
+        let told = |message, wparam: usize| {
+            let before = heard.get();
+            // SAFETY: `hwnd` is the live hidden window of this thread, and `message` is a valid
+            // out-pointer.
+            unsafe {
+                SendMessageW(hwnd, message, Some(WPARAM(wparam)), Some(LPARAM(0)));
+                let mut wake = MSG::default();
+                while PeekMessageW(&raw mut wake, Some(hwnd), WM_WAKE, WM_WAKE, PM_REMOVE).as_bool()
+                {
+                    DispatchMessageW(&raw const wake);
+                }
+            }
+            heard.get() - before
+        };
+        assert_eq!(told(WM_SYSCOLORCHANGE, 0), 1);
+        assert_eq!(told(WM_SETTINGCHANGE, SPI_SETHIGHCONTRAST.0 as usize), 1);
+        assert_eq!(
+            told(WM_SETTINGCHANGE, 0),
+            0,
+            "another setting repaints nothing"
+        );
+    }
+
     /// An external close must end the message loop and leave the window to its owner,
     /// not destroy it and leave `run` blocked forever.
     #[test]

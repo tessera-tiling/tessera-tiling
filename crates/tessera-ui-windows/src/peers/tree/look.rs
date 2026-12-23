@@ -121,6 +121,21 @@ pub(super) fn role(role: Role) -> Color {
     rgb(Win32Translation::role(role, is_dark()))
 }
 
+/// The accent the window paints with.
+pub(crate) fn accent() -> tessera_ui::preview::PreviewColor {
+    tessera_ui_platform_windows::system_accent()
+}
+
+/// The ink of a text or a glyph in the accent.
+pub(super) fn accent_ink() -> Color {
+    brand_color(accent())
+}
+
+/// The ink of the text on the accent.
+pub(super) fn on_accent() -> tessera_ui::preview::PreviewColor {
+    on_accent_ink(accent())
+}
+
 pub(super) fn brand_color(color: tessera_ui::preview::PreviewColor) -> Color {
     Color::rgb(color.0, color.1, color.2)
 }
@@ -235,9 +250,14 @@ pub(super) fn on_accent_ink(
     }
 }
 
+/// The scheme a picture is drawn in: that of the ground under it.
+pub(super) fn picture_scheme() -> ColorScheme {
+    WindowsEnvironmentAppearance::default().color_scheme()
+}
+
 pub(super) fn picture(node: &TreeNode, name: &str, expose_ids: bool) -> Option<View> {
     let drawn = DrawnValues::DEFAULT.with_accent(tessera_ui_platform_windows::system_accent());
-    let scheme = WindowsEnvironmentAppearance::default().color_scheme();
+    let scheme = picture_scheme();
     let mut badge = None;
     let (svg, width) = if let Some(frame) = &node.preview {
         let card = DesignValues::metric(Measure::AreaCardMinWidth).map(f64::from);
