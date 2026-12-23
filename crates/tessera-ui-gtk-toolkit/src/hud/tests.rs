@@ -686,12 +686,12 @@ fn card_speaks_once_on_map_and_again_when_replaced() {
         show("Columns");
         assert!(heard.borrow().is_empty());
         window.present();
-        pump_until(|| card.is_mapped());
+        pump_until("the card to map", || card.is_mapped());
         show("Rows");
         assert_eq!(*heard.borrow(), ["Columns", "Rows"]);
         window.hide();
         window.present();
-        pump_until(|| card.is_mapped());
+        pump_until("the card to map", || card.is_mapped());
         assert_eq!(heard.borrow().len(), 2);
         window.destroy();
     });

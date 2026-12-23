@@ -224,10 +224,18 @@ impl HudWindow {
         self.stacking.replace(slot);
     }
 
-    pub(super) fn announce_spoken(&self, spoken: &str) {
+    fn speak_card(&self, spoken: &str) {
         self.card
             .update_property(&[gtk4::accessible::Property::Label(spoken)]);
-        crate::platform::announce(&self.card, spoken);
+        let text = spoken.to_owned();
+        crate::platform::when_mapped(&self.card, move |card| {
+            crate::platform::hear_anew();
+            crate::platform::announce(card, &text);
+        });
+    }
+
+    pub(super) fn announce_spoken(&self, spoken: &str) {
+        self.speak_card(spoken);
         let expected = self.generation.get().wrapping_add(1);
         self.generation.set(expected);
         let parity = (expected % 2) as usize;
@@ -362,15 +370,7 @@ impl HudWindow {
     /// Each call bumps a generation counter, so a later announcement cannot be
     /// hidden early by the timer of an earlier one.
     pub(super) fn present(&self, spoken: &str, work: Rect) {
-        // The HUD is the only place the feedback appears, so the text is also
-        // its accessible name: the accessibility tree carries what the reader
-        // sees, even without a live region (WCAG 4.1.3).
-        self.card
-            .update_property(&[gtk4::accessible::Property::Label(spoken)]);
-        // The status role alone does not make every reader speak a text that
-        // changes in place; GTK 4.14 announces it explicitly. Medium queues it
-        // after the speech in progress instead of cutting it off.
-        crate::platform::announce(&self.card, spoken);
+        self.speak_card(spoken);
 
         let generation = Rc::clone(&self.generation);
         let expected = generation.get().wrapping_add(1);
