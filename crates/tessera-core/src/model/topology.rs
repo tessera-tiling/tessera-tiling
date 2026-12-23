@@ -233,7 +233,8 @@ mod tests {
             TopologyProfile {
                 workspace: Some(former),
                 main_pane_ratio: Some(0.7),
-                workspace_ratios: [(active, 0.4), (unseen, 0.55), (removed, 0.8)].into(),
+                workspace_ratios: [(active, 0.4), (unseen, 0.55), (removed, 0.8), (moved, 0.58)]
+                    .into(),
                 ..TopologyProfile::capture(&session, 5)
             },
         );
@@ -244,7 +245,7 @@ mod tests {
         assert_eq!(saved.main_pane_ratio, Some(0.63));
         assert_eq!(
             saved.workspace_ratios,
-            [(former, 0.7), (unseen, 0.55)].into()
+            [(former, 0.7), (unseen, 0.55), (removed, 0.58)].into()
         );
     }
 
