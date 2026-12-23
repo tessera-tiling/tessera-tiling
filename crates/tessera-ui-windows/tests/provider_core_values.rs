@@ -156,8 +156,7 @@ fn snapshot(window: HWND, by_id: &HashMap<String, &TreeNode>) -> Option<Vec<Prov
                 let Some(node) = by_id.get(id.as_str()) else {
                     continue;
                 };
-                // A surface painted inline is no dialog, so it has no live default
-                // button; the harness skips the ids the provider keeps no peer for.
+                // A surface painted inline is no dialog, so it has no live default button.
                 if matches!(node.kind, NodeKind::Question | NodeKind::Sheet) {
                     continue;
                 }
@@ -199,19 +198,19 @@ fn the_winui_provider_repeats_no_core_value() {
     // named node must have a live peer; the test must not invent names users would hear.
     // Both Pro status variants share node ids under one content root yet paint both trees,
     // so count every tree occurrence (per-tree), not distinct ids.
+    let without_peer = |node: &TreeNode| {
+        node.decorative
+            || matches!(node.kind, NodeKind::Question | NodeKind::Sheet)
+            || node
+                .accessible_name
+                .as_ref()
+                .or(node.text.as_ref())
+                .is_none_or(|text| text.resolve(&localizer).is_empty())
+    };
     let expected_nodes: Vec<&TreeNode> = trees
         .iter()
         .flat_map(Tree::nodes)
-        .filter(|node| {
-            !hidden.contains(&node.id.to_string())
-                && !node.decorative
-                && !matches!(node.kind, NodeKind::Question | NodeKind::Sheet)
-                && node
-                    .accessible_name
-                    .as_ref()
-                    .or(node.text.as_ref())
-                    .is_some_and(|text| !text.resolve(&localizer).is_empty())
-        })
+        .filter(|node| !hidden.contains(&node.id.to_string()) && !without_peer(node))
         .collect();
     let expected_len = expected_nodes.len();
     let expected: HashSet<String> = expected_nodes
@@ -238,7 +237,7 @@ fn the_winui_provider_repeats_no_core_value() {
             expected_len
         )
     });
-    assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+    assert_provider_repeats_no_core_value(&trees, &localizer, &provided, &without_peer);
 }
 
 /// The live Preferences window of the production adapter, opened on `page`.

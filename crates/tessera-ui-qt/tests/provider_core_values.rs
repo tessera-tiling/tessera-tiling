@@ -121,7 +121,7 @@ mod values {
                 }
             })
             .collect();
-        assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+        assert_provider_repeats_no_core_value(&trees, &localizer, &provided, &|_| false);
         }
 
     /// Every cycle row draws its picture in the box the core declares and shows no number.
