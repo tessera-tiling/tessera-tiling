@@ -215,8 +215,8 @@ pub(crate) enum Message {
     FocusNav,
     /// The page content took the focus the core still names as a sidebar row.
     ReclaimNav,
-    /// The reader dragged the row at place `from` of a reorderable list onto place `to`.
-    Reorder(usize, usize),
+    /// The reader dragged the row `0` of a reorderable list onto the place of the row `1`.
+    Reorder(NodeId, NodeId),
     /// The reader pressed Alt + an arrow on a reorderable list whose row `0` is shown.
     Order(NodeId, tessera_ui::preferences::OrderArrow),
     Drop(NodeId, String),

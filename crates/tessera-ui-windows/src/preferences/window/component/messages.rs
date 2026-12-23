@@ -73,8 +73,8 @@ impl PreferencesWindow {
                     self.app.post(WindowInput::Edit(node, edit));
                 }
             }
-            Message::Reorder(from, to) => {
-                self.app.post(WindowInput::MoveItem { from, to });
+            Message::Reorder(node, onto) => {
+                self.app.post(WindowInput::Drop { node, onto });
             }
             Message::Order(node, arrow) => {
                 self.app.post(WindowInput::Reorder { node, arrow });
