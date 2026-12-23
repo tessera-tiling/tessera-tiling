@@ -89,6 +89,7 @@ fn license_answers() {
     let page = license::page_id(&content());
     for held in [false, true] {
         let d = desk(held);
+        d.exercise(license::SECTION, Bench::check_window_states);
         let found = walk_page(d, license::SECTION);
         assert!(found.faults.is_empty(), "license: {:?}", found.faults);
         for answer in [
@@ -99,7 +100,9 @@ fn license_answers() {
             d.exercise(license::SECTION, |b| {
                 b.license_answer = answer.clone();
                 if held {
+                    let count = b.sent.len();
                     press(b, license::deactivate_id(&page));
+                    assert_eq!(count, b.sent.len(), "release before confirmation");
                     press(b, license::deactivate_confirm_id(&page));
                     assert!(matches!(
                         b.sent.last(),
@@ -129,6 +132,7 @@ fn license_answers() {
 }
 
 fn check(section: tessera_ui::preferences::navigation::SectionId) {
+    desk(true).exercise(section, Bench::check_window_states);
     let found = walk_page(desk(true), section);
     assert!(found.faults.is_empty(), "{section:?}: {:?}", found.faults);
 }
@@ -145,6 +149,16 @@ fn folder_sync() {
             state.enabled && state.folder.unwrap().ends_with("walk-sync"),
             "choose folder"
         );
+        press(b, sync::now_id(&page));
+        let (change, answer) = b.sent.last().unwrap();
+        assert_eq!(
+            tessera_ui::extension::contributed_of::<preferences::sync_pane::SyncChange>(
+                change,
+                sync::SECTION
+            ),
+            Some(preferences::sync_pane::SyncChange::Now)
+        );
+        assert!(answer.is_ok(), "{answer:?}");
         press(b, sync::disable_id(&page));
         assert!(!sync::state(&b.model()).enabled, "disable sync");
     });
@@ -152,12 +166,81 @@ fn folder_sync() {
 
 #[test]
 fn agents() {
-    let found = walk_page(desk(true), preferences::agents::SECTION);
-    assert!(found.faults.is_empty(), "agents: {:?}", found.faults);
-    for id in tessera_ui::preferences::edit::ControlId::ALL {
-        if id.id().starts_with("application.mcp-") {
-            assert!(found.settings.contains(id.id()), "agents: {}", id.id());
-        }
+    use tessera_ui::preferences::edit::ControlId;
+    use tessera_ui::toolkit::component::NodeState;
+    let section = preferences::agents::SECTION;
+    desk(true).exercise(section, Bench::check_window_states);
+    desk(true).exercise(section, |b| {
+        let switch = |b: &Bench| {
+            b.tree()
+                .nodes()
+                .find_map(|n| match n.state {
+                    NodeState::Checked(on)
+                        if n.id.key("row") == Some(ControlId::McpEnabled.id()) =>
+                    {
+                        Some((n.id.clone(), on))
+                    }
+                    _ => None,
+                })
+                .expect("agent switch")
+        };
+        let (id, on) = switch(b);
+        b.edit(&(id, Edit::Toggle(!on)));
+        assert_eq!(switch(b).1, !on);
+        assert_eq!(b.model().general.mcp_enabled, !on);
+    });
+}
+
+#[test]
+fn sync_conflict_answers_close_the_notice() {
+    use preferences::{
+        sync,
+        sync_pane::{SyncChange, SyncPaneModel},
+        sync_state::{SyncEffect, SyncPageState},
+    };
+    use std::{cell::RefCell, rc::Rc};
+    use tessera_ui::extension::{contributed_change, set_page_state};
+    for take_remote in [false, true] {
+        desk(true).exercise(sync::SECTION, |b| {
+            let mut pane = SyncPaneModel {
+                enabled: true,
+                folder: Some("walk-sync".into()),
+                conflicts: vec![tessera_app::SyncConflict {
+                    key: "gaps.inner".into(),
+                    label: "other".into(),
+                    local: Some(8.into()),
+                    remote: Some(12.into()),
+                }],
+                ..Default::default()
+            };
+            let model = Rc::new(RefCell::new(b.model()));
+            set_page_state(&mut model.borrow_mut(), sync::SECTION, &pane);
+            let read = model.clone();
+            let mut state = SyncPageState::new(content(), Rc::new(move || read.borrow().clone()));
+            let page = state.page_id();
+            let notice = page.child("conflict-notice");
+            assert!(state.tree().get(&notice).is_some());
+            let id = sync::take_id(&page, "gaps.inner", take_remote);
+            assert!(state.tree().get(&id).is_some_and(|n| n.enabled));
+            let answer = SyncChange::Resolve {
+                key: "gaps.inner".into(),
+                take_remote,
+            };
+            assert_eq!(
+                state.handle_event(&id, Edit::Press).unwrap(),
+                vec![SyncEffect::Change(contributed_change(
+                    sync::SECTION,
+                    &answer,
+                    false
+                ))]
+            );
+            assert!(state.tree().get(&notice).is_some());
+            pane.conflicts.clear();
+            set_page_state(&mut model.borrow_mut(), sync::SECTION, &pane);
+            state.session_changed();
+            assert!(state.tree().get(&notice).is_none());
+            assert!(state.tree().get(&id).is_none());
+        });
     }
 }
 
@@ -167,6 +250,10 @@ fn saved_windows() {
     check(sessions::SECTION);
     desk(true).exercise(sessions::SECTION, |b| {
         let page = sessions::page_id(&content());
+        let launch = !b.model().general.window_sessions_launch;
+        b.edit(&(sessions::launch_id(&page), Edit::Toggle(launch)));
+        assert_eq!(b.model().general.window_sessions_launch, launch);
+        b.edit(&(sessions::launch_id(&page), Edit::Toggle(false)));
         let names = |b: &Bench| {
             sessions::state(&b.model())
                 .sessions
@@ -188,6 +275,7 @@ fn saved_windows() {
         let state = sessions::state(&b.model());
         assert!(state.restoring || state.report.is_some(), "restore later");
         press(b, sessions::delete_id(&page, "later"));
+        assert_eq!(names(b), ["later"]);
         press(b, sessions::delete_confirm_id(&page, "later"));
         assert!(names(b).is_empty(), "delete later");
     });
@@ -208,6 +296,11 @@ fn profile_rules() {
         assert_eq!(state(b).active.as_deref(), Some("morning"));
         b.edit(&(profiles::automatic_id(&page), Edit::Toggle(true)));
         assert!(!state(b).manual);
+        press(b, profiles::open_config_id(&page));
+        assert!(matches!(
+            b.sent.last(),
+            Some((PreferencesChange::OpenConfigFolder, Ok(())))
+        ));
         assert_eq!(state(b).active.as_deref(), Some("evening"));
     });
 }
