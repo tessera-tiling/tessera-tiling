@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Compute an effective policy without storing a second representation of it.
 use super::McpToolSelection;
 use std::collections::BTreeSet;
