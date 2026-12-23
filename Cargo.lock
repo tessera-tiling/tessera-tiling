@@ -5756,6 +5756,8 @@ dependencies = [
  "gtk4",
  "libc",
  "libloading 0.9.1",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
  "open",
  "predicates",
  "rstest",
@@ -6442,6 +6444,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tessera-app-test-support",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",
@@ -6485,6 +6488,7 @@ dependencies = [
 name = "tessera-ui-windows"
 version = "0.1.0-alpha.4"
 dependencies = [
+ "tessera-app-test-support",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",

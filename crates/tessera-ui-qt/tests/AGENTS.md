@@ -17,6 +17,7 @@ Test targets of the Qt provider. Tests that start Qt are plain-`main` binaries (
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
+| `plasma/` | Binary `plasma`: the window over the real session of KDE Plasma (`undo.rs`: Undo of a setting moves the windows back), in the `kwin-wayland` live session |
 | `qml/` | QML fixtures the tests load (see `qml/AGENTS.md`) |
 | `qt_ui/` | Offscreen binary `qt_ui` (see `qt_ui/AGENTS.md`) |
 | `runtime/` | Binary `runtime`: tests through `QtRuntime` (see `runtime/AGENTS.md`) |
@@ -27,7 +28,7 @@ Test targets of the Qt provider. Tests that start Qt are plain-`main` binaries (
 ## For AI Agents
 
 ### Working In This Directory
-New tests go in a module of `qt_ui`, `x11` or `runtime`, never a new file at `tests/`. Do not scan `.qml` or `.rs` as text, test the harness itself, or inspect host KDE packages. Missing prerequisite prints `UNRUN <prerequisite>` and exits 3; a skip is not a pass.
+New tests go in a module of `qt_ui`, `x11`, `runtime` or `plasma`, never a new file at `tests/`. Do not scan `.qml` or `.rs` as text, test the harness itself, or inspect host KDE packages. Missing prerequisite prints `UNRUN <prerequisite>` and exits 3; a skip is not a pass.
 
 ### Testing Requirements
 Default: `cargo nextest run --locked -p tessera-ui-qt` (runs `peer_factory` and `probe`). Offscreen: `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui` `--test runtime --test provider_core_values` with `QT_QPA_PLATFORM=offscreen`. X11: `env QT_QPA_PLATFORM=xcb cargo test -p tessera-ui-qt --test x11` inside the private `x11` live session (never on a user display). Window-opening tests run under `xvfb-run -a dbus-run-session -- cargo nextest run --locked ...`.
@@ -35,7 +36,7 @@ Default: `cargo nextest run --locked -p tessera-ui-qt` (runs `peer_factory` and 
 ## Dependencies
 
 ### Internal
-`tessera-ui` (`test-support`), `tessera-ui-test-support` conformance suites, `tessera-core`.
+`tessera-ui` (`test-support`), `tessera-ui-test-support` conformance suites, `tessera-app-test-support` (the live Undo scenario), `tessera-core`.
 
 ### External
 `tempfile`, `x11rb`.

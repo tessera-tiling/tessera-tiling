@@ -16,6 +16,7 @@ Live Windows tests of WinUI, UI Automation, HUD and tray. `../smoke_winui.rs` bu
 | `tray_accent_capture.rs` | Holds the tray popup open for a screen capture |
 | `tray_explorer_restart.rs` | The tray icon returns after Explorer restarts |
 | `tray_tooltip_locale.rs` | The tray tooltip follows state, layout and language |
+| `undo_live.rs` | Undo of the gap puts two windows of the test, the number box and the file back, over the real session |
 | `winui_about.rs` | The About card: vertical centering of the copy button, and the application mark |
 | `winui_areas_window_row.rs` | Areas page: two-line window rows and wrapped cards when compact, aligned cards of mixed monitors |
 | `winui_headings.rs` | Rules page titles are UI Automation headings |

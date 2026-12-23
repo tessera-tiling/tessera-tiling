@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Undo of a setting on a real desktop (`tessera_app_test_support::undo_live`): libadwaita on
+//! GNOME and plain GTK on Xfce. KDE Plasma, Windows and macOS have the same scenario in
+//! `tessera-ui-qt` (`plasma`), `tessera-ui-windows` and `smoke_macos_undo_live`.
+
+use std::rc::Rc;
+
+use gtk4::prelude::*;
+use tessera_app_test_support::harness::adwaita::{adwaita_look, libadwaita_or_unrun};
+use tessera_app_test_support::harness::gtk_loop::find_widget;
+use tessera_app_test_support::test_env::require_profile;
+use tessera_app_test_support::undo_live::{
+    Desk, GapPage, TITLES, undo_moves_the_windows_back, x11_windows,
+};
+use tessera_backend_gnome::doubles::gnome_live::{
+    Client, connect_observer, observed_frames, socket, window_titled,
+};
+use tessera_ui_gtk_toolkit::GtkRuntimeAdapter;
+use tessera_ui_gtk_toolkit::preferences::PlainLook;
+
+/// The controls of the GTK window, plain or libadwaita.
+struct GtkPage {
+    undo: String,
+}
+
+impl GtkPage {
+    fn new() -> Self {
+        Self {
+            undo: tessera_i18n::Localizer::with_locale("en").text("ui-toast-undo"),
+        }
+    }
+
+    fn shown(&self, matches: impl Fn(&gtk4::Widget) -> bool) -> Option<gtk4::Widget> {
+        gtk4::Window::list_toplevels()
+            .iter()
+            .find_map(|window| find_widget(window, &|widget| widget.is_mapped() && matches(widget)))
+    }
+
+    fn slider(&self) -> Option<gtk4::Scale> {
+        self.shown(|widget| widget.widget_name() == "tiling.gap-slider")
+            .and_downcast()
+    }
+
+    fn undo(&self) -> Option<gtk4::Button> {
+        self.shown(|widget| {
+            widget
+                .downcast_ref::<gtk4::Button>()
+                .is_some_and(|button| button.label().as_deref() == Some(self.undo.as_str()))
+        })
+        .and_downcast()
+    }
+}
+
+impl GapPage for GtkPage {
+    fn set_gap(&self, pixels: u32) -> bool {
+        self.slider()
+            .filter(WidgetExt::is_sensitive)
+            .map(|slider| slider.set_value(f64::from(pixels)))
+            .is_some()
+    }
+
+    fn shown_gap(&self) -> Option<u32> {
+        self.slider().map(|slider| slider.value().round() as u32)
+    }
+
+    fn offers_undo(&self) -> bool {
+        self.undo().is_some()
+    }
+
+    fn focus_undo(&self) -> bool {
+        self.undo().is_some_and(|button| button.grab_focus())
+    }
+
+    fn press_undo(&self) -> bool {
+        self.undo().map(|button| button.emit_clicked()).is_some()
+    }
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn gnome_undo_of_the_gap_moves_the_windows_back() {
+    const TEST: &str = "gnome_undo_of_the_gap_moves_the_windows_back";
+    if !require_profile(TEST, &["gnome-wayland"]) || !libadwaita_or_unrun(TEST) {
+        return;
+    }
+    gtk4::init().expect("GTK display is available");
+    let dir = tempfile::tempdir().expect("a scratch directory");
+    let windows = TITLES.map(|title| Client::spawn(&[], dir.path(), title));
+    let (mut observer, _) = connect_observer(&socket());
+    let ids = TITLES.map(|title| window_titled(&mut observer, title).window.raw());
+    drop(observer);
+
+    let runtime = Rc::new(GtkRuntimeAdapter::new(adwaita_look()));
+    let desk = Desk::live().expect("the GNOME session");
+    let result = undo_moves_the_windows_back(runtime, &desk, GtkPage::new(), move || {
+        observed_frames(&socket(), &ids)
+    });
+    drop(windows);
+    assert_eq!(result, Ok(()));
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn xfce_undo_of_the_gap_moves_the_windows_back() {
+    if !require_profile("xfce_undo_of_the_gap_moves_the_windows_back", &["x11"]) {
+        return;
+    }
+    gtk4::init().expect("GTK display is available");
+    let frames = x11_windows().expect("two X11 windows");
+    let runtime = Rc::new(GtkRuntimeAdapter::new(Rc::new(PlainLook)));
+    let desk = Desk::live().expect("the Xfce session");
+    assert_eq!(
+        undo_moves_the_windows_back(runtime, &desk, GtkPage::new(), frames),
+        Ok(())
+    );
+}

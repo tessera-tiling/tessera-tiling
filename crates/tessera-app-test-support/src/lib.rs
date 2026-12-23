@@ -13,6 +13,7 @@ pub mod network_source;
 pub mod recording_adapter;
 pub mod sync_folder;
 pub mod test_env;
+pub mod undo_live;
 pub mod wall_clock;
 
 pub use context_profiles::FakeContextProfiles;

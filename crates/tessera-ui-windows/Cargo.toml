@@ -42,3 +42,7 @@ windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0" }
 [dev-dependencies]
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
 tessera-ui-test-support.workspace = true
+
+# The live Undo scenario over the real session (`tests/smoke_winui/undo_live.rs`).
+[target.'cfg(windows)'.dev-dependencies]
+tessera-app-test-support.workspace = true

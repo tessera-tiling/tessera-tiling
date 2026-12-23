@@ -134,6 +134,21 @@ clap_mangen.workspace = true
 tessera-backend-test-support.workspace = true
 # The GNOME fake-shell test support (`tessera-backend-gnome/tests/support/dto.rs`) builds wire DTOs.
 tessera-backend-bridge = { workspace = true }
+# The live Undo test presses the controls of its own Preferences window.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2.workspace = true
+objc2-app-kit = { workspace = true, features = [
+  "NSAccessibility",
+  "NSAccessibilityProtocols",
+  "NSApplication",
+  "NSButton",
+  "NSControl",
+  "NSResponder",
+  "NSSlider",
+  "NSView",
+  "NSWindow",
+] }
+
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # The GNOME Shell extension doubles (`tessera_backend_gnome::doubles`).
 tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
@@ -166,6 +181,14 @@ name = "smoke_macos_live_main_pane"
 path = "tests/smoke_macos_live_main_pane.rs"
 harness = false
 # Tier 4: `cargo test` skips it; run it with `--test smoke_macos_live_main_pane` in a logged-in session.
+test = false
+
+# Undo of a setting on macOS, for the same main-thread reason.
+[[test]]
+name = "smoke_macos_undo_live"
+path = "tests/smoke_macos_undo_live.rs"
+harness = false
+# Tier 4: the `mac` leg of the gate runs it with `--test smoke_macos_undo_live`.
 test = false
 
 [build-dependencies]
