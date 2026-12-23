@@ -786,3 +786,47 @@ fn only_a_tracked_click_surviving_the_drag_grace_is_reported() {
         assert!(!session.events().unwrap().contains(&click));
     }
 }
+
+fn hit_answer(_press: u64, id: WindowId) -> tessera_backend_macos::client::AxNotification {
+    tessera_backend_macos::client::AxNotification::LeftButtonDownOn(id, (100, 20))
+}
+
+#[test]
+fn hit_after_release_uses_the_original_grace_deadline() {
+    use tessera_backend_macos::client::AxNotification;
+    use tessera_core::ops::LATE_MOVE_GRACE;
+
+    let (client, session, clock, id) = drag_rig();
+    let click = BackendEvent::WindowClicked(id);
+    client.emit(AxNotification::LeftButtonDown(Some((100, 20))));
+    client.emit(AxNotification::LeftButtonUp);
+    assert!(!session.events().unwrap().contains(&click));
+    clock.advance(LATE_MOVE_GRACE / 2);
+    client.emit(hit_answer(1, id));
+    assert!(!session.events().unwrap().contains(&click));
+    clock.advance(LATE_MOVE_GRACE / 2);
+    assert!(session.events().unwrap().contains(&click));
+    assert!(!session.events().unwrap().contains(&click));
+}
+
+#[test]
+fn older_hit_cannot_target_the_next_press() {
+    use tessera_backend_macos::client::AxNotification;
+    use tessera_core::ops::LATE_MOVE_GRACE;
+
+    let (client, session, clock, id) = drag_rig();
+    client.emit(AxNotification::LeftButtonDown(Some((100, 20))));
+    client.emit(AxNotification::LeftButtonUp);
+    session.events().unwrap();
+    client.emit(AxNotification::LeftButtonDown(Some((110, 20))));
+    client.emit(hit_answer(1, id));
+    client.emit(AxNotification::LeftButtonUp);
+    session.events().unwrap();
+    clock.advance(LATE_MOVE_GRACE);
+    assert!(
+        !session
+            .events()
+            .unwrap()
+            .contains(&BackendEvent::WindowClicked(id))
+    );
+}

@@ -154,37 +154,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mouse_edges_are_resolved_in_order_on_the_consumer_thread() {
-        let (send, edges) = mouse_channel(Arc::new(Waker::new().unwrap()));
-        let producer = std::thread::current().id();
+    fn slow_hit_never_delays_either_drag_edge() {
+        use tessera_backend_test_support::FakeClock;
+        let clock = Arc::new(FakeClock::new());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink: AxSink = Arc::new({
+            let seen = seen.clone();
+            let clock = clock.clone();
+            move |note| seen.lock().unwrap().push((clock.now(), note))
+        });
+        let (send, pending) = mouse_channel(Arc::new(Waker::new().unwrap()));
         let point = (12, 34);
+        let start = clock.now();
         send(MouseEdge::Down(Some(point)));
+        clock.advance(std::time::Duration::from_millis(20));
+        let end = clock.now();
         send(MouseEdge::Up);
-        send(MouseEdge::Down(Some((0, 0))));
-        send(MouseEdge::Up);
-        let window = WindowId::new(7);
-        let notes = std::thread::spawn(move || {
-            edges
-                .try_iter()
-                .map(|edge| {
-                    edge.resolve(|p| {
-                        assert_ne!(std::thread::current().id(), producer);
-                        (p == point).then_some(window)
-                    })
-                })
-                .collect::<Vec<_>>()
-        })
-        .join()
-        .unwrap();
+        clock.advance(std::time::Duration::from_secs(1));
+        for edge in pending.try_iter() {
+            sink(edge.resolve(|_| None));
+        }
         assert_eq!(
-            notes,
+            *seen.lock().unwrap(),
             [
-                AxNotification::LeftButtonDownOn(window, point),
-                AxNotification::LeftButtonUp,
-                AxNotification::LeftButtonDown(Some((0, 0))),
-                AxNotification::LeftButtonUp,
+                (start, AxNotification::LeftButtonDown(Some(point))),
+                (end, AxNotification::LeftButtonUp),
             ]
         );
+    }
+
+    #[test]
+    fn managed_dialog_counts_as_a_click() {
+        use crate::client::AxWindowKind;
+        assert!(clickable(AxWindowKind::from_ax(
+            Some("AXWindow"),
+            Some("AXDialog"),
+            None
+        )));
     }
 
     #[test]
@@ -192,7 +198,6 @@ mod tests {
         use crate::client::AxWindowKind;
         assert!(clickable(Some(AxWindowKind::Standard)));
         assert!(!clickable(Some(AxWindowKind::Floating)));
-        assert!(!clickable(Some(AxWindowKind::Dialog)));
         assert!(!clickable(None));
     }
 }
