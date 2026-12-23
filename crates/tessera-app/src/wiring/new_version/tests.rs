@@ -175,3 +175,22 @@ fn daily_answer_counts_sleep_and_bounds_clock_changes() {
     assert!(restarted.due(wall + DAY.as_secs(), now));
     assert!(restarted.due(wall - 1, now));
 }
+
+#[test]
+fn failed_manual_check_does_not_delay_opt_in() {
+    let now = Instant::now();
+    let mut state = Check::new(Some(Arc::new(|_| None)), None);
+    state.complete(None, true, now, 10);
+    assert!(!state.start_read(false, false, now, 11));
+    assert!(state.start_read(true, false, now, 11));
+}
+
+#[test]
+fn opt_in_keeps_the_day_after_a_failed_manual_refresh() {
+    let now = Instant::now();
+    let mut state = Check::new(Some(Arc::new(|_| None)), None);
+    state.complete(Some((403, vec![])), false, now, 10);
+    state.complete(None, true, now, 11);
+    assert!(!state.start_read(false, false, now, 11));
+    assert!(!state.start_read(true, false, now, 12));
+}

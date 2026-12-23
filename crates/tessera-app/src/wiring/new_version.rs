@@ -150,6 +150,10 @@ impl Check {
             })
     }
     fn start_read(&mut self, enabled: bool, manual: bool, now: Instant, wall: u64) -> bool {
+        // Retry delays belong only to an enabled automatic check.
+        if !enabled {
+            self.retry = None;
+        }
         if self.pending.is_some() {
             self.manual |= manual;
             return false;
