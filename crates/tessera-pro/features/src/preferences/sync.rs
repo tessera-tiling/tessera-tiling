@@ -51,7 +51,6 @@ const ANCHORS: &[SearchAnchor] = &[
         .shown_when(|model| !state(model).conflicts.is_empty()),
 ];
 
-/// Locked sync keeps the page to say that it needs Pro.
 fn offered(model: &PreferencesModel) -> bool {
     model.pages.contains_key(SECTION.id())
 }

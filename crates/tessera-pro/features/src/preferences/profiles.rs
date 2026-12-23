@@ -57,7 +57,6 @@ const ANCHORS: &[SearchAnchor] = &[
     }),
 ];
 
-/// Locked context profiles keep the page to say that they need Pro.
 fn offered(model: &PreferencesModel) -> bool {
     model.pages.contains_key(SECTION.id())
 }

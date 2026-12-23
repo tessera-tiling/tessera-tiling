@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The Window sessions page of the Preferences window: the section is offered only where saved
 //! sessions exist and Pro is offered, the list with its rows, Save with its name field, Restore
-//! with the launch switch, Rename, Delete with confirmation, the last report, the locked page, and
+//! with the launch switch, Rename, Delete with confirmation, the last report, and
 //! the state machine behind its inputs.
 
 use std::cell::RefCell;
@@ -552,7 +552,9 @@ fn escape_closes_the_rename_field_or_the_delete_confirmation_first() {
         ),
     ] {
         let mut sessions = state(pro());
-        sessions.handle_event(&open, Edit::Press);
+        sessions
+            .handle_event(&open, Edit::Press)
+            .expect("a bound control");
         assert!(node(sessions.tree(), &shown).is_some());
 
         assert_eq!(sessions.handle_escape(), [PageEffect::Realize]);

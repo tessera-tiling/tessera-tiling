@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Elastic-2.0
-//! The Sync page: absent where sync is not offered, a Pro notice where it is locked, and the
+//! The Sync page: absent where sync is not offered, and the
 //! folder, status and conflicts where it is available. Its inputs ask for sync changes.
 
 use std::rc::Rc;
