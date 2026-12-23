@@ -608,5 +608,5 @@ fn the_glyph_of_a_feature_takes_the_square_of_an_application_icon() {
         .filter(|node| node.id.name() == Some("glyph"))
         .map(|node| node.layout.size)
         .collect();
-    assert_eq!(glyphs, [SizeRule::Metric(Measure::AppTileSize); 4]);
+    assert_eq!(glyphs, [SizeRule::Metric(Measure::AppTileSize); 6]);
 }

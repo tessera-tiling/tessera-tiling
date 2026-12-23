@@ -284,6 +284,7 @@ pub(super) const LAYOUTS_ANCHORS: &[SearchAnchor] = &[
         &[LAYOUTS],
     )
     .requiring(crate::extension::Feature::CUSTOM_LAYOUTS)
+    .when_offered()
     .focusing("layouts.custom-layouts-folder"),
     SearchAnchor::control(
         "layouts.available",
@@ -347,6 +348,7 @@ pub(super) const LAYOUTS_ANCHORS: &[SearchAnchor] = &[
         &[LAYOUTS],
     )
     .requiring(crate::extension::Feature::CUSTOM_LAYOUTS)
+    .when_offered()
     .named(tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER),
     SearchAnchor::control(
         "layouts.table",

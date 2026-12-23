@@ -1622,8 +1622,8 @@ mod with_pages {
             fn resolve(&self, _: SectionId) -> SectionId {
                 super::OPENING_PAGE
             }
-            fn open(&self, _: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
-                Ok(Box::new(Spy(Default::default())))
+            fn open(&self, section: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
+                SpyPages(Default::default()).open(section)
             }
             fn set_localizer(&self, _: Rc<Localizer>) {}
         }
@@ -1643,7 +1643,8 @@ mod with_pages {
         assert_eq!(window.shell.shown(), super::OPENING_PAGE);
         assert!(host.contains(&WindowCommand::CloseQuestion));
         assert!(host.contains(&WindowCommand::Focus(window.shell.selected_nav_row())));
-        assert!(host.contains(&WindowCommand::Announce(TextRef::new(
+        // Rules has no required feature. Losing it cannot signal licence expiry.
+        assert!(!host.contains(&WindowCommand::Announce(TextRef::new(
             tessera_i18n::ids::UI_PRO_ENDED
         ))));
         assert!(!host.contains(&WindowCommand::Present));
