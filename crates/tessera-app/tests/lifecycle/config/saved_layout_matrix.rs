@@ -1041,6 +1041,36 @@ fn an_unplugged_monitor_without_workspaces_keeps_its_layout_when_a_workspace_com
     assert_eq!(seen(&fx.session)[3], FIRST_OF_B);
 }
 
+/// The session starts while B is unplugged, so it has never seen whether B has workspaces. The
+/// first workspace goes, and B comes back.
+#[rstest]
+#[case::without_workspaces(true, FIRST_OF_B)]
+#[case::with_workspaces(false, "B: wide 0.620 x1")]
+fn a_monitor_unplugged_since_before_the_start_has_its_layout_when_the_first_workspace_goes(
+    #[case] spans: bool,
+    #[case] expected: &str,
+) {
+    let mut fx = own_layouts();
+    let with_b = |fx: &Fixture, active, keys: &[&str]| {
+        let mut desk = docked(fx, active, keys);
+        if !spans {
+            desk.windows = beside_b(fx, active, false).windows;
+        }
+        desk
+    };
+    let desk = with_b(&fx, 1, &["a", "b", "c"]);
+    plug(&mut fx, desk);
+    plug_without_b(&mut fx, 1, &["a", "b", "c"]);
+    fx.write_scheduled_save();
+    fx.session = restart(&fx);
+    plug_without_b(&mut fx, 0, &["b", "c"]);
+    fx.write_scheduled_save();
+    fx.session = restart(&fx);
+    let desk = with_b(&fx, 0, &["b", "c"]);
+    plug(&mut fx, desk);
+    assert_eq!(seen(&fx.session)[3], expected);
+}
+
 /// A session on a system that names its desktops, started on `first`.
 fn opened_by_name(yaml: &str, first: tessera_backend::Snapshot) -> Fixture {
     let mut fx = fixture_with(yaml, Some(first));
