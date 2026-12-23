@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The preferences window of the iced provider: `tessera-ui` declares the pages (a
-//! [`PreferencesPage`] per section) and the [`WindowSession`] keeps the notices; this host
+//! [`PreferencesPage`](tessera_ui::preferences::pages::driver::PreferencesPage) per section) and the [`WindowSession`] keeps the notices; this host
 //! realizes the page tree into the mirror at the frames `layout::solve` gives, hands the
 //! painter the items, and sends what the reader did back to the page.
 //! Page requests the core gives no route for are listed in the change plan (About
@@ -19,7 +19,7 @@ use tessera_ui::preferences::navigation::{
     NavigationSearch, SectionId, build_search_index, search_node,
 };
 use tessera_ui::preferences::pages::about::Action as AboutAction;
-use tessera_ui::preferences::pages::driver::{PageDriver, PreferencesPage};
+use tessera_ui::preferences::pages::driver::{PageDriver, active_sheet};
 use tessera_ui::preferences::pages::nav;
 use tessera_ui::preferences::pages::page_set::PageSet;
 use tessera_ui::preferences::pages::shell::{
@@ -581,17 +581,3 @@ mod tests;
 
 #[cfg(test)]
 mod snapshot;
-
-fn active_sheet<'a>(
-    question: Option<&'a Tree>,
-    page: Option<&'a dyn PreferencesPage>,
-) -> Option<&'a Tree> {
-    question.or_else(|| page.and_then(PreferencesPage::dialog))
-}
-
-#[test]
-fn contributed_page_sheet() {
-    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
-        active_sheet(None, Some(page)).map(|tree| tree.root().clone())
-    });
-}

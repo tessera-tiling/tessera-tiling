@@ -229,7 +229,7 @@ pub trait PreferencesPage {
         Vec::new()
     }
 
-    /// The sheet the page keeps over itself (the rule editor), realized with the page under
+    /// The sheet the page keeps over itself, realized with the page under
     /// the window; `None` while it is closed.
     fn dialog(&self) -> Option<&Tree> {
         None
@@ -249,6 +249,15 @@ pub trait PreferencesPage {
     fn follows(&self) -> Follow {
         Follow::Nothing
     }
+}
+
+/// The window question takes precedence over the current page's sheet.
+/// Providers with separate layers can read the page layer on its own.
+pub fn active_sheet<'a>(
+    question: Option<&'a Tree>,
+    page: Option<&'a dyn PreferencesPage>,
+) -> Option<&'a Tree> {
+    question.or_else(|| page.and_then(PreferencesPage::dialog))
 }
 
 /// Runs the effects of a page against a session that answers inside

@@ -24,7 +24,7 @@ use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::about::{Action, action_of};
 use tessera_ui::preferences::pages::cards::card_id;
 use tessera_ui::preferences::pages::dialogs::{anchored_footer, default_button};
-use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage};
+use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage, active_sheet};
 use tessera_ui::preferences::pages::integration;
 use tessera_ui::preferences::pages::layouts::{CycleMove, detail_id, remove_id};
 use tessera_ui::preferences::pages::rules::new_id;
@@ -497,13 +497,22 @@ impl PageRenderer for PageView {
     }
 }
 
-fn editor_tree(page: &dyn PreferencesPage) -> Option<&Tree> {
-    page.dialog()
+fn editor_name(section: SectionId, root: &TreeNode) -> &str {
+    if section == SectionId::Rules {
+        RULE_EDITOR_NAME
+    } else {
+        root.id.key("sheet").unwrap_or("page-editor")
+    }
 }
 
 #[test]
 fn contributed_page_sheet() {
     tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
-        editor_tree(page).map(|tree| tree.root().clone())
+        let root = active_sheet(None, Some(page))?.root();
+        assert_eq!(
+            Some(editor_name(page.section(), root)),
+            root.id.key("sheet")
+        );
+        Some(root.clone())
     });
 }

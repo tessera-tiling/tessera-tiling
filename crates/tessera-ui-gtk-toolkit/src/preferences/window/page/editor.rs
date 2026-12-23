@@ -7,7 +7,7 @@ impl PageView {
     /// The editor sheet follows the dialog the page holds: it opens with it and closes when the
     /// page has none.
     pub(super) fn follow_editor(&self, editor: &Editor, page: &dyn PreferencesPage) {
-        let Some(dialog) = editor_tree(page) else {
+        let Some(dialog) = active_sheet(None, Some(page)) else {
             self.end_sheets();
             return;
         };
@@ -100,11 +100,7 @@ impl PageView {
             current.active.set(true);
             return Rc::clone(&current.sheet);
         }
-        let name = if self.section == SectionId::Rules {
-            RULE_EDITOR_NAME
-        } else {
-            root.id.key("sheet").unwrap_or("page-editor")
-        };
+        let name = editor_name(self.section, root);
         let sheet = Sheet::new_owner(&*editor.host, root, "", name);
         let active = Rc::new(Cell::new(true));
         // The sheet is closed by its own button and by Escape: the page's Close, outside this

@@ -6,7 +6,7 @@ use crate::preferences::app::QtApp;
 use serde_json::{Map, Value, json};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::edit::action_of;
-use tessera_ui::preferences::pages::driver::{Follow, PreferencesPage};
+use tessera_ui::preferences::pages::driver::{Follow, PreferencesPage, active_sheet};
 use tessera_ui::toolkit::component::{NodeKind, Tree};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::view_model::McpSectionState;
@@ -16,19 +16,16 @@ pub(crate) fn find(app: &QtApp, id: &str) -> Option<NodeId> {
     let controller = app.controller();
     find_in(
         &controller.finished_page()?,
-        controller
-            .question()
-            .or_else(|| controller.page().and_then(editor_dialog)),
+        active_sheet(controller.question(), controller.page()),
         id,
     )
 }
 
-fn editor_dialog(page: &dyn PreferencesPage) -> Option<&Tree> {
-    page.dialog()
-}
-
 pub(crate) fn editor_json(app: &QtApp, page: &dyn PreferencesPage) -> Option<Value> {
-    node_json(&app.dialog_factory(), editor_dialog(page)?.root())
+    node_json(
+        &app.dialog_factory(),
+        active_sheet(None, Some(page))?.root(),
+    )
 }
 
 fn find_in(page: &Tree, dialog: Option<&Tree>, id: &str) -> Option<NodeId> {
@@ -84,7 +81,7 @@ fn contributed_page_sheet() {
         let sheet = page.dialog()?.root();
         find_in(
             page.tree(),
-            editor_dialog(page),
+            active_sheet(None, Some(page)),
             &sheet.id.child("close").to_string(),
         )?;
         Some(sheet.clone())

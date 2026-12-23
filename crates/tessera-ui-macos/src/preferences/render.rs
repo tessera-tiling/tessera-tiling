@@ -23,7 +23,7 @@ use objc2_foundation::{NSArray, NSEdgeInsets, NSString};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::dialogs;
-use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage};
+use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage, active_sheet};
 use tessera_ui::preferences::pages::shortcuts::{
     page_id as shortcuts_page, recorder_id, row_id, search_id,
 };
@@ -192,7 +192,7 @@ impl PageView {
         self.page = page.tree().root().id.clone();
         let tree = Self::tree_of(page, tree);
         self.render_tree(&tree)?;
-        self.follow_editor(page.dialog());
+        self.follow_editor(active_sheet(None, Some(page)));
         Ok(())
     }
 
@@ -200,7 +200,7 @@ impl PageView {
         let mut body = banded.root().clone();
         // A contributed sheet belongs to the page. A window-owned dialog is
         // its sibling under the window, as declared by its node path.
-        let dialog = page.dialog().map(Tree::root);
+        let dialog = active_sheet(None, Some(page)).map(Tree::root);
         if let Some(node) = dialog.filter(|node| node.id.is_child_of(&body.id)) {
             body.children.push(node.clone());
             if !wrapped(page.section()) {
