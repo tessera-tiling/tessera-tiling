@@ -220,6 +220,7 @@ impl App {
             // save is written here.
             Effect::Relaunch => {
                 self.flush_scheduled_save(true);
+                self.record_for_relaunch();
                 self.process_requests.insert(ProcessRequest::Relaunch);
             }
             Effect::RestoreWindowPositions => {

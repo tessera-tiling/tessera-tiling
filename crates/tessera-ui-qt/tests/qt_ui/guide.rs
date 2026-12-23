@@ -6,6 +6,7 @@ use crate::support;
 use crate::support::fixtures::{KEY_DOWN, KEY_RETURN, KEY_TAB};
 use tessera_ui::HudHost;
 use tessera_ui::color_scheme::SchemeChoice;
+use tessera_ui::panel::Panel;
 use tessera_ui_qt::QtRuntime;
 use tessera_ui_qt::platform::shim::{self, Root};
 
@@ -55,6 +56,32 @@ crate::support::qt_tests! {
         root.invoke("dismiss");
         root.invoke("deleteLater");
         shim::flush_deferred_deletes();
+    }
+
+    fn the_guide_outlines_its_parts_while_the_desktop_asks_for_more_contrast() {
+        let Ok(runtime) = QtRuntime::new("en", SchemeChoice::System) else {
+            support::skip_test("guide", "Qt could not start offscreen");
+            return;
+        };
+        let l = tessera_i18n::Localizer::with_locale("en");
+        let model = tessera_ui::PreferencesModel::new(&l);
+        let panel = Panel::build(&model, &l, 2, 3, "tall", [10, 132, 255]);
+        let mut guide = runtime.create_panel().expect("the guide loads");
+        let root = shim::top_window("guide").expect("the guide loads");
+        let mut outline = |asked: &str| {
+            assert!(root.set_text("guide", "moreContrast", asked));
+            guide.show(&panel);
+            support::settle();
+            let read = |property: &str| root.text_of("guide-change", property).unwrap();
+            (read("border.width"), read("border.color"), read("width"), read("height"))
+        };
+        let plain = outline("false");
+        assert_eq!(plain.0, "0", "no request, no outline");
+        let strong = outline("true");
+        assert_eq!((strong.0.as_str(), strong.1.as_str()), ("1", "#ffffff"));
+        assert_eq!((&strong.2, &strong.3), (&plain.2, &plain.3), "a size changed");
+        assert_eq!(outline("false"), plain, "the request ended");
+        guide.close();
     }
 
     fn closing_the_guide_deletes_its_window() {

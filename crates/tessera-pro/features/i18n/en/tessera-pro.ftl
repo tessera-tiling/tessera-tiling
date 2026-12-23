@@ -347,6 +347,7 @@ ui-pe-layout = Layout on { $value }
 ui-pe-gap = Gap between windows (px)
 ui-pe-pad = Screen margin (px)
 ui-pe-kept = Written by hand in the file
+ui-pe-unknown = Tessera does not know these fields. When you save, they become comments in the file:
 ui-pe-preview = What goes in the file
 ui-pe-save = Save profile
 ui-pe-delete = Delete profile

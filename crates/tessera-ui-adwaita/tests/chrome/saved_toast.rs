@@ -191,12 +191,17 @@ fn undo_leaves_search_alone_and_restores_the_tray_switch() {
         let tray = find_named(window.upcast_ref(), ControlId::ShowTrayIcon.id()).unwrap();
         tray.set_property("active", false);
         assert!(wait_until(|| !log.changes.borrow().is_empty()));
-        let field = find_widget(window.upcast_ref(), &|w| {
-            w.is_mapped() && w.is::<gtk4::Text>()
-        })
-        .unwrap()
-        .downcast::<gtk4::Text>()
-        .unwrap();
+        let search = || {
+            find_widget(window.upcast_ref(), &|w| {
+                w.is_mapped() && w.is::<gtk4::Text>()
+            })
+        };
+        assert!(
+            wait_until(|| search().is_some()),
+            "{style}: no search field on the screen, window {} px wide",
+            window.width()
+        );
+        let field = search().unwrap().downcast::<gtk4::Text>().unwrap();
         for text in ["", "tray"] {
             field.set_text(text);
             assert!(field.grab_focus());

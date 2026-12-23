@@ -109,7 +109,6 @@ impl ConfigStore {
         let (file_config, diagnostics, file_text, fault) =
             match fault::read(&path, overrides, false, &std::thread::sleep) {
                 Ok((config, diagnostics, text)) => (config, diagnostics, text, None),
-                Err(fault) if !fault.is_of_the_file(&path) => return Err(fault.error),
                 Err(fault) => (Default::default(), Vec::new(), None, Some(fault)),
             };
         let file_present = file_text.is_some();
@@ -243,9 +242,10 @@ impl ConfigStore {
         self.overrides.tiling_enabled
     }
 
-    /// Whether the file was gone or blank when the session last read it.
+    /// Whether the file was gone or blank when the session last read it. A broken file is there:
+    /// what the user corrects in it stands.
     pub(super) fn file_is_missing(&self) -> bool {
-        is_lost(self.file_text.as_deref())
+        self.fault.is_none() && is_lost(self.file_text.as_deref())
     }
 
     /// The text of the file now. One the session knew is waited for before it counts as removed.

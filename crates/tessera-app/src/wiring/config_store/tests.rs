@@ -453,3 +453,13 @@ fn broken_configuration_permission_denied_on_a_regular_file() {
     assert!(store.save().is_err());
     assert_eq!(std::fs::read(path).unwrap(), bytes);
 }
+
+#[test]
+fn a_broken_file_is_not_a_missing_one() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, "floating: [a\n").unwrap();
+    let (store, _) = ConfigStore::load(path, &ConfigOverrides::default()).unwrap();
+    assert!(store.fault.is_some());
+    assert!(!store.file_is_missing());
+}

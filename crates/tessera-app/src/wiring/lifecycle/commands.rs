@@ -304,7 +304,8 @@ impl App {
                     {
                         HudNotice::new(HudMessage::ScratchpadEmpty, &self.localizer)
                     }
-                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW => {
+                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+                    | tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES => {
                         reason.render(&self.localizer).into()
                     }
                     _ => return,
