@@ -165,6 +165,8 @@ try {
             do {
                 if (& $condition) {return}
                 [System.Windows.Forms.Application]::DoEvents()
+                # An open file cannot be replaced, so leave Tessera time to save.
+                Start-Sleep -Milliseconds 200
             } while ([DateTime]::UtcNow -lt $limit)
             $places = Get-ChildItem $env:LOCALAPPDATA -Filter monitor-arrangements.json -Recurse | Get-Content -Raw
             throw "timeout: $step; screens $([System.Windows.Forms.Screen]::AllScreens.Count); saved $($saved -join ','); now $($handles | ForEach-Object { (Frame $_) -join ',' }); $places; $(Get-Content (Join-Path $Dir 'app.err') -Tail 40 | Out-String)"
