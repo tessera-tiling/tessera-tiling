@@ -85,3 +85,19 @@ pub fn destination_unavailable(model: &crate::preferences::PreferencesModel) -> 
         .get("workspaces.assignments")
         .map(String::as_str)
 }
+
+/// The text under the switch that returns windows with their monitor: it names the workspace only
+/// when the session can move a window to one.
+pub(crate) fn return_monitor_description(
+    model: &crate::preferences::PreferencesModel,
+) -> tessera_i18n::Message {
+    if destination_unavailable(model).is_none()
+        && model
+            .general
+            .control_offered(crate::preferences::edit::ControlId::FollowThrown.id())
+    {
+        tessera_i18n::ids::UI_RETURN_MONITOR_WORKSPACE
+    } else {
+        tessera_i18n::ids::UI_RETURN_MONITOR_PLACE
+    }
+}

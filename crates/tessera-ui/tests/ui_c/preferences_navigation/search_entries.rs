@@ -175,24 +175,6 @@ fn every_about_fact_is_found_by_its_label_in_every_language() {
     }
 }
 
-/// The scope row of General is found by the tiling synonyms, in every shipped language.
-#[test]
-fn the_scope_row_is_found_by_the_tiling_synonyms() {
-    for locale in shipped_locales() {
-        let localizer = Localizer::with_locale(locale);
-        let index = build_search_index(&localizer);
-        for word in localizer
-            .text("ui-search-synonym-tiling")
-            .split_whitespace()
-        {
-            let found = index.search(word).iter().any(|hit| {
-                hit.entry.anchor == "session.scope" && hit.entry.section == SectionId::Layouts
-            });
-            assert!(found, "{locale}: searching {word:?} finds session.scope");
-        }
-    }
-}
-
 /// The language and notification-style rows of General are found by their
 /// label and by their synonyms. The words that name the interface look find
 /// the look row.
@@ -324,6 +306,11 @@ fn the_main_area_and_workspace_synonyms_reach_their_anchors() {
             "layouts.new-windows-to-main",
             SectionId::Layouts,
         ),
+        (
+            "monitor voltar",
+            "session.return-monitor",
+            SectionId::Session,
+        ),
         ("workspace", "workspaces.follow-thrown", SectionId::Session),
     ] {
         let found = index
@@ -415,13 +402,6 @@ fn the_offered_search_skips_the_layout_rows_the_page_does_not_draw() {
     let one = anchors(&["DP-1"]);
     let two = anchors(&["DP-1", "HDMI-1"]);
 
-    for anchors in [&one, &two] {
-        assert!(
-            !anchors
-                .iter()
-                .any(|a| a == "session.scope" || a == "session.output")
-        );
-    }
     assert!(!one.iter().any(|a| a == "session.arrangement"));
     assert!(two.iter().any(|a| a == "session.arrangement"));
 }
@@ -475,7 +455,6 @@ const NOT_SEARCHABLE: &[ControlId] = &[
     ControlId::McpEnabled,
     ControlId::McpMode,
     ControlId::McpToolsScope,
-    ControlId::RuleApplications,
     ControlId::RuleBlacklist,
     ControlId::UiStyleRelaunch,
     ControlId::OpenNotificationSettings,

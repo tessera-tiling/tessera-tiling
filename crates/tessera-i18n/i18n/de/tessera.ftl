@@ -205,6 +205,7 @@ error-app-command-unknown-output = der angeforderte Organisationsbefehl nennt ei
 error-app-command-no-window = es gibt kein aktives Fenster, auf das der Befehl angewendet werden kann
 error-app-command-no-tiled-window = auf dem aktiven Bildschirm gibt es kein organisiertes Fenster
 error-app-command-no-output = kein verbundener Bildschirm entspricht der Anforderung
+error-app-command-monitor-without-workspaces = dieser Bildschirm zeigt auf jeder Arbeitsfläche dieselben Fenster, daher bleibt das Fenster hier
 error-app-command-unsupported = dieser Befehl wird auf dieser Plattform nicht unterstützt
 error-app-command-invalid-value = der Befehl hat einen Wert erhalten, den Tessera nicht verwenden kann
 error-app-command-geometry-refused = die Anordnung kann die Fenster nicht im verfügbaren Bereich unterbringen
@@ -264,7 +265,6 @@ cli-mcp-disabled = der MCP-Server ist ausgeschaltet. Setzen Sie mcp-enabled: tru
 cli-mcp-daemon-not-running = der Tessera-Daemon läuft nicht oder sein MCP-Listener wurde nicht gestartet, daher gibt es nichts, womit man sich verbinden könnte
 cli-mcp-daemon-closed = der Tessera-Daemon hat die Verbindung beendet, ohne zu antworten. Möglicherweise bedient er bereits die maximale Anzahl an MCP-Agenten
 cli-mcp-daemon-untrusted = dem MCP-Socket von Tessera wird nicht vertraut: sein Ordner oder der Socket ist nicht privat für Ihren Benutzer (Besitzer oder Berechtigungen), oder der Prozess eines anderen Benutzers hat geantwortet. Nichts wurde weitergeleitet
-cli-mcp-unsupported-platform = die MCP-Brücke ist auf diesem Betriebssystem noch nicht verfügbar
 error-service-exit-status = der Dienstbefehl wurde mit einem Fehlerstatus beendet
 error-service-terminated = der Dienstbefehl wurde vor seinem Abschluss beendet
 cli-service-status = Tessera-LaunchAgent: { $plist ->
@@ -393,7 +393,6 @@ ui-header-desc-application = Wie sich Tessera zeigt: Sprache, Start, Symbol und 
 ui-tab-session = Arbeitsflächen und Fenster
 ui-header-desc-session = Was Tessera gerade organisiert. Ändern Sie die Anordnung einer Arbeitsfläche oder verschieben Sie Fenster direkt hier.
 ui-header-desc-session-monitors = Was Tessera auf jedem Bildschirm anordnet. Ändern Sie die Anordnung oder verschieben Sie Fenster direkt hier.
-ui-search-synonym-session = sitzung monitore hauptbereich
 ui-tab-layouts = Anordnungen
 ui-tab-shortcuts = Tastenkürzel
 ui-tab-mouse = Maus
@@ -415,6 +414,10 @@ ui-label-window-max-count = Maximale Fensteranzahl
 ui-tooltip-window-max-count = Höchstzahl gleichzeitig organisierter Fenster.
 ui-label-new-windows-to-main = Neue Fenster im Hauptbereich öffnen
 ui-tooltip-new-windows-to-main = Das neue Fenster kommt in den Hauptbereich der Anordnung.
+ui-section-return-monitors = Monitore
+ui-label-return-monitor = Fenster beim erneuten Anschließen eines Monitors zurückholen
+ui-return-monitor-workspace = Jedes offene Fenster kehrt zu seinem Monitor, seiner Arbeitsfläche und seiner Position zurück.
+ui-return-monitor-place = Jedes offene Fenster kehrt zu seinem Monitor und seiner Position zurück.
 ui-label-follow-space-thrown-windows = Dem Fenster zur Ziel-Arbeitsfläche folgen
 ui-tooltip-follow-space-thrown-windows = Aus: Sie bleiben, wo Sie sind, und das Fenster wandert allein.
 ui-tooltip-independent-per-output = Aus: Alle Bildschirme verwenden dieselbe Anordnung.
@@ -463,7 +466,7 @@ ui-choice-theme-dark = Dunkel
 ui-label-accent-follow = Systemfarbe verwenden
 ui-description-accent-follow = Nutzt die Akzentfarbe des Betriebssystems. Ausschalten, um eine Farbe zu wählen.
 ui-label-accent-color = Akzentfarbe
-ui-description-accent-color-locked = Schalte „Systemfarbe verwenden“ aus, um eine Farbe zu wählen.
+ui-description-accent-color-locked = Schalten Sie „Systemfarbe verwenden“ aus, um eine Farbe zu wählen.
 ui-description-accent-color = Die Farbe, die Hervorhebungen und Vorschauen verwenden.
 ui-label-window-decorations = Titelleisten und Rahmen
 ui-window-decorations-keep = Bei allen Fenstern beibehalten
@@ -876,6 +879,7 @@ ui-debug-config-preferences-undecodable = Die gespeicherten Einstellungen ließe
 ui-debug-config-bindings-undecodable = Die gespeicherten Tastenkürzel ließen sich nicht lesen, daher wird keines angezeigt. Die gespeicherten Werte bleiben erhalten.
 ui-debug-workspace-index-out-of-range = Eine gespeicherte Anordnung nennt den Arbeitsflächenindex { $index }, den dieser Desktop nicht hat. Sie wird ignoriert.
 ui-debug-workspace-assignment-out-of-range = Fenster { $window } ist dem Arbeitsflächenindex { $index } zugewiesen, den dieser Desktop nicht hat. Es bleibt dort, wo es geöffnet wurde.
+ui-debug-workspace-assignment-without-workspaces = Fenster { $window } ist einer Arbeitsfläche zugewiesen, aber sein Bildschirm zeigt auf jeder Arbeitsfläche dieselben Fenster. Es bleibt dort, wo es geöffnet wurde.
 
 # Search synonyms, indexed in the active language
 ui-search-synonym-spacing = abstand abstände fensterabstand
@@ -1216,7 +1220,7 @@ ui-preferences-mcp-status-read-only = Modus „Nur lesen“: Der Agent sieht nur
 ui-preferences-mcp-status-control = Modus „Steuerung“: Der Agent kann Fenster verschieben, fokussieren und schweben lassen.
 ui-preferences-mcp-status-running = Der MCP-Server läuft
 ui-preferences-mcp-status-failed = Der MCP-Server konnte nicht gestartet werden
-ui-preferences-mcp-status-unsupported = Der MCP-Server ist nur unter Linux und macOS verfügbar
+ui-preferences-mcp-status-unsupported = Der MCP-Server ist nur unter Linux, macOS und Windows verfügbar
 ui-preferences-mcp-status-not-in-build = Der MCP-Server ist in diesem Build nicht enthalten; er gehört zu Tessera Pro
 ui-preferences-mcp-status-locked = Der MCP-Server erfordert Tessera Pro
 error-config-invalid-output-layout = die Anordnungen je Bildschirm sind fehlerhaft und wurden nicht angewendet
@@ -1325,9 +1329,9 @@ cli-kwin-script-enabled = Installiert und aktiv.
 cli-kwin-script-removed = Das Tessera-KWin-Skript wurde aus { $path } entfernt.
 cli-kwin-script-not-installed = Das Tessera-KWin-Skript ist nicht installiert ({ $path }).
 cli-kwin-script-status-current = Das Tessera-KWin-Skript ist installiert und entspricht diesem Tessera-Build ({ $path }).
-cli-kwin-script-status-drifted = Das installierte Tessera-KWin-Skript unterscheidet sich von der Kopie dieses Builds ({ $path }). Führe `tessera kwin-script install` aus, um es zu aktualisieren.
+cli-kwin-script-status-drifted = Das installierte Tessera-KWin-Skript unterscheidet sich von der Kopie dieses Builds ({ $path }). Führen Sie `tessera kwin-script install` aus, um es zu aktualisieren.
 cli-kwin-script-status-unreadable = Das installierte Tessera-KWin-Skript konnte nicht gelesen werden ({ $path }): { $detail }
-error-app-kwin-script-needs-consent = Das Ändern des Tessera-KWin-Skripts erfordert deine Zustimmung, und es ist kein Terminal verfügbar. Führe den Befehl mit --yes erneut aus, um zuzustimmen
+error-app-kwin-script-needs-consent = Das Ändern des Tessera-KWin-Skripts erfordert Ihre Zustimmung, und es ist kein Terminal verfügbar. Führen Sie den Befehl mit --yes erneut aus, um zuzustimmen
 error-app-kwin-script-failed = Das Tessera-KWin-Skript konnte nicht geändert werden
 
 # --- Diagnostics: install/remove the opt-in window manager integration (GNOME Shell extension) ---
@@ -1421,6 +1425,7 @@ ui-areas-move-failed = { $failed ->
         [one] Das Fenster konnte nicht nach { $area } verschoben werden und bleibt ausgewählt.
        *[other] { $failed } Fenster konnten nicht nach { $area } verschoben werden und bleiben ausgewählt.
     }
+ui-areas-move-reason = { $result } Grund: { $reason }
 ui-areas-undo = Rückgängig
 ui-areas-move-undone = Verschieben rückgängig gemacht.
 ui-areas-count = { $count ->
@@ -1546,7 +1551,6 @@ ui-unavailable-usable-area = Das System hält die Fenster unterhalb der Menülei
 ui-unavailable-builtin-display = Dieser Computer hat keinen eingebauten Bildschirm.
 ui-unavailable-workspace-switches = Diese Sitzung meldet keine Wechsel der Arbeitsfläche.
 ui-unavailable-window-pick = Dieser Fenstermanager kann ein Fenster nicht per Klick auswählen.
-ui-unavailable-mcp-windows = Die Brücke für KI-Agenten (`tessera mcp`) gibt es unter Windows nicht.
 ui-unavailable-autostart-flatpak = Der Start bei der Anmeldung lässt sich in der Flatpak-Sandbox nicht einstellen.
 
 ui-rules-test-label = Mit einem offenen Fenster testen
@@ -1615,7 +1619,7 @@ ui-layouts-use-in = Auf { $place } verwenden
 ui-layouts-used-notice = { $layout } wird auf { $place } verwendet. Die Reihenfolge des Zyklus hat sich nicht geändert.
 ui-layouts-sample-windows = Beispielfenster
 ui-layouts-no-main-pane = Diese Anordnung hat keinen Hauptbereich: Anzahl und Größe ändern hier nichts.
-ui-layouts-main-pane-not-in-use = Verwende diese Anordnung, um ihren Hauptbereich zu ändern.
+ui-layouts-main-pane-not-in-use = Verwenden Sie diese Anordnung, um ihren Hauptbereich zu ändern.
 ui-layouts-position-changed = { $layout } ist jetzt an Position { $position } von { $count }.
 ui-layouts-change-refused = Die Änderung wurde nicht übernommen. { $reason }
 ui-layouts-add-title = Zum Zyklus hinzufügen
@@ -1826,7 +1830,7 @@ error-sync-file-too-large = eine Datei im Sync-Ordner ist zu groß zum Lesen, da
 error-sync-session-invalid = eine Sitzungsdatei im Sync-Ordner ist keine gültige gespeicherte Sitzung und wurde daher nicht übernommen
 error-sync-snapshot-invalid = ein Computer im Sync-Ordner hat Einstellungen, die nicht gelesen werden können, daher wird er nicht synchronisiert
 error-sync-file-unread = diese Datei oder dieser Ordner ist nicht lesbar, zu groß oder kein Text, daher wird nicht synchronisiert und die anderen Computer behalten ihre Version
-error-sync-file-restored = diese Datei oder dieser Ordner fehlte, daher hat Tessera den zuletzt synchronisierten Stand zurückgeholt
+error-sync-file-name-taken = eine andere Datei hat hier diesen Namen mit anderer Groß- und Kleinschreibung, daher gibt es diese nur auf den anderen Computern
 error-sync-conflict-not-found = für diesen Schlüssel ist kein Konflikt verzeichnet
 
 ui-folder-chooser-title = Ordner auswählen…
@@ -1882,21 +1886,86 @@ hud-windows-unavailable = Tessera kann die Fenster gerade nicht lesen und hat si
 ui-arrange-again = Erneut anordnen
 hud-arrange-tray = Wählen Sie im Infobereich „{ $entry }“.
 
+error-config-paused = Zum Ändern der Einstellungen die Datei korrigieren
+error-window-stopped = Tessera ordnet nicht mehr an: Der Kontakt zum Fenstersystem ging verloren
+ui-config-back = Konfiguration gelesen: Anordnung fortgesetzt. Tessera hat die korrigierte Datei ohne Neustart gelesen.
+ui-config-off = Konfiguration gelesen. Anordnung bleibt aus: Die Datei enthält „tiling-enabled: false“.
+ui-config-paused = Anordnung pausiert
+ui-config-line = Konfigurationsfehler in Zeile { $line }
+ui-config-setting = Die Konfigurationsdatei enthält einen ungültigen Wert für { $setting }
+ui-config-read = Tessera kann die Konfiguration nicht lesen
+ui-config-paused-detail = Anordnung pausiert.
+ui-config-unchanged = Tessera hat die Datei nicht geändert.
+ui-config-open = Datei öffnen
+ui-config-preferences = Einstellungen öffnen
+ui-config-unmoved = Kein Fenster verschoben. Datei unverändert.
+ui-config-tray = Anordnung pausiert: Fehler in Zeile { $line }
+ui-config-resumed = Tessera ordnet wieder an
+ui-config-restarted = Tessera wurde neu gestartet
+ui-config-still = Die Fenster bleiben an ihrem Platz.
+ui-config-retry = Die Datei wurde erneut gelesen und enthält noch einen Fehler.
+ui-config-retry-line = Die Datei wurde erneut gelesen. Der Fehler in Zeile { $line } besteht weiterhin.
+ui-config-detail = Tessera versteht diese Zeile nicht: { $detail }
+ui-config-lost = Kein Kontakt zum Fenstersystem: Die Anordnung ist angehalten. Starten Sie Tessera neu.
+ui-config-no-contact = Kein Kontakt
+ui-config-state-paused = Pausiert
+ui-config-stopped = Anordnung angehalten
+ui-config-tray-stopped = Anordnung angehalten: kein Kontakt zum Fenstersystem
+ui-config-login-read = Anordnung pausiert: Tessera kann die Konfiguration nicht lesen
+ui-config-login-setting = Anordnung pausiert: ungültiger Wert für { $setting }
+ui-config-login-line = Anordnung pausiert: Fehler in Zeile { $line } der Konfiguration
+
+
+hud-problem-sizes = Fenstergrößen konnten nicht gespeichert werden.
+hud-problem-disk = Der Datenträger ist voll oder der Ordner ist schreibgeschützt.
+hud-problem-keys = { $count ->
+    [one] Das System hat ein Tastenkürzel abgelehnt.
+   *[other] Das System hat { $count } Tastenkürzel abgelehnt.
+    }
+hud-problem-held = Ein anderes Programm verwendet möglicherweise dieselben Tasten.
+hud-problem-settings = { $count ->
+    [one] Eine Einstellung in der Datei wurde ignoriert.
+   *[other] { $count } Einstellungen in der Datei wurden ignoriert.
+    }
+hud-problem-first = Die erste Fensteranordnung ist fehlgeschlagen.
+hud-problem-start = { $count } Hinweise beim Start
+hud-problem-held-count = { $count } Hinweise während der Präsentation
+hud-problem-count = { $count } Hinweise
+hud-problem-see = Siehe Info und Diagnose.
+ui-problem-view = Probleme anzeigen
+ui-problem-retry = Erneut versuchen
+ui-problem-file = In Datei anzeigen
+ui-problem-arrange = Neu anordnen
+ui-problem-log = Tessera-Protokoll
+ui-problem-open = Protokollordner öffnen
+ui-problem-register = Erneut registrieren
+ui-problem-reread = Korrigiert, erneut lesen
+ui-problem-saved = Größen und Layouts gespeichert.
+ui-problem-failed = Speichern weiterhin nicht möglich.
+ui-problem-registered = Tastenkürzel registriert.
+ui-problem-read = Datei fehlerfrei eingelesen.
+ui-problem-arranged = Fenster angeordnet.
+ui-problem-no-answer = Ein Fenster hat nicht rechtzeitig geantwortet. Die Fenster blieben an ihrem Platz.
+
 ui-integration-action-enable = Aktivieren…
 ui-integration-retry = Erneut versuchen…
 ui-integration-result-on = Installiert und aktiv.
 ui-integration-script-title = KWin-Skript (KDE Plasma)
 ui-integration-script-description = Lässt Tessera Fenster unter KDE Plasma Wayland auflisten, fokussieren, verschieben und in der Größe ändern. Es wird nur auf Ihren Wunsch installiert.
 ui-integration-script-missing = Die Integration für KDE Plasma fehlt
+ui-integration-script-question-enable = Die Integration für KDE Plasma aktivieren?
 ui-integration-script-question-install = Die Integration für KDE Plasma installieren?
 ui-integration-script-question-remove = Die Integration für KDE Plasma entfernen?
+ui-integration-script-question-update = Die Integration für KDE Plasma aktualisieren?
 ui-integration-script-old = Die Integration für KDE Plasma passt nicht zu dieser Version von Tessera
 ui-integration-script-off = Die Integration für KDE Plasma ist deaktiviert
 ui-integration-script-waiting = Warten auf Antwort von KWin.
 ui-integration-script-consent-install = Das Tessera-Skript für KWin nach { $path } installieren? Es lässt Tessera Ihre Fenster unter KDE Plasma Wayland auflisten, fokussieren, verschieben und in der Größe ändern. Tessera aktiviert es in den Einstellungen von KWin (kwinrc). Bei aktiver Anordnung werden Ihre Fenster direkt danach angeordnet. Sonst wird nichts geändert.
 ui-integration-shell-missing = Die Integration für GNOME fehlt
+ui-integration-shell-question-enable = Die Integration für GNOME aktivieren?
 ui-integration-shell-question-install = Die Integration für GNOME installieren?
 ui-integration-shell-question-remove = Die Integration für GNOME entfernen?
+ui-integration-shell-question-update = Die Integration für GNOME aktualisieren?
 ui-integration-shell-old = Die Integration für GNOME passt nicht zu dieser Version von Tessera
 ui-integration-shell-off = Die Integration für GNOME ist deaktiviert
 ui-integration-shell-waiting = Warten auf Antwort von GNOME Shell.

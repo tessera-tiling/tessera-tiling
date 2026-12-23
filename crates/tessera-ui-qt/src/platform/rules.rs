@@ -15,6 +15,7 @@ use tessera_ui::preferences::window_controller::WindowInput;
 
 use crate::peers::json::{drawn_of, node_json};
 use crate::platform::bridge;
+use crate::preferences::pages::settings::{editor_json, find};
 
 #[derive(Default)]
 pub struct RulesControllerRust {
@@ -106,7 +107,7 @@ impl qobject::RulesController {
         let heard = app.heard();
         let data = json!({
             "tree": node_json(&factory, tree.root()),
-            "dialog": page.dialog().and_then(|tree| node_json(&app.dialog_factory(), tree.root())),
+            "dialog": editor_json(&app, page),
             "drawn": drawn_of(&factory),
             "notice": app.page_notice(),
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
@@ -119,20 +120,10 @@ impl qobject::RulesController {
     fn act(self: Pin<&mut Self>, id: &QString, edit: Edit) {
         let Some(app) = bridge::app() else { return };
         let id = id.to_string();
-        let node = {
-            let controller = app.controller();
-            controller
-                .page()
-                .filter(|page| page.section() == SectionId::Rules)
-                .and_then(|page| {
-                    let find = |tree: &tessera_ui::toolkit::component::Tree| {
-                        tree.nodes()
-                            .find(|node| node.id.to_string() == id)
-                            .map(|node| node.id.clone())
-                    };
-                    find(page.tree()).or_else(|| page.dialog().and_then(find))
-                })
-        };
+        if app.controller().shown() != SectionId::Rules {
+            return;
+        }
+        let node = find(&app, &id);
         if let Some(node) = node {
             app.post(WindowInput::Edit(node, edit));
             self.render();

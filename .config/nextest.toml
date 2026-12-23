@@ -7,6 +7,8 @@
 #   tier2  --all-targets -E '(binary(~contract) or (package(=tessera-ui) and kind(test) and test(/^[^:]*contract[^:]*::/)))'  (a command-line filterset: `--test '*contract*'` would also demand the features of every contract target)
 #   tier3  the default: no selector; Tier 4 stays out because its tests are `#[ignore]`d or
 #          in `test = false` targets, which a default run neither builds nor runs
+#   Display tests need a private display and bus per partition. Session tests need
+#   a compositor or a real desktop. Keep one thread on each desktop in either tier.
 #   tier4  --run-ignored only -p <crate> --test 'smoke_*'  (the `smoke_*` binaries of the backend
 #          crates and tessera-app; each runs only inside its own live harness)
 # The selectors that name binaries are Cargo and command-line arguments, not `default-filter`:

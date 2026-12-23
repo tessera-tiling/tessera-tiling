@@ -2,6 +2,7 @@
 //! What the window reads from its coordinator: the host, the model, the shown section, the search and the trees to draw.
 
 use super::*;
+use tessera_ui::preferences::pages::driver::active_sheet;
 
 impl WinUiApp {
     pub(super) fn hold_notice(&self, id: NodeId, held: bool) {
@@ -98,6 +99,7 @@ impl WinUiApp {
         query.set_query(&self.search_query());
         let index = self.search_index.borrow();
         let options = ShellOptions {
+            pause_reason: model.pause_reason(),
             waiting_for_answer: model.welcome.is_some(),
             badges: section_badges(&model),
             search: TrayShortcut::parse("<Control>k").map(|shortcut| ShellSearch {
@@ -168,11 +170,7 @@ impl WinUiApp {
     /// The active page's own modal dialog tree (e.g. the Rules editor), if any.
     #[must_use]
     pub fn page_dialog(&self) -> Option<Tree> {
-        self.controller
-            .borrow()
-            .page()
-            .and_then(|page| page.dialog())
-            .cloned()
+        active_sheet(None, self.controller.borrow().page()).cloned()
     }
 
     /// Whether any modal surface (controller question or page dialog) is open.
@@ -186,4 +184,17 @@ impl WinUiApp {
     pub const fn change_port(&self) -> &WinUiChangePort {
         &self.port
     }
+}
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        let tree = active_sheet(None, Some(page))?.clone();
+        #[cfg(windows)]
+        assert!(super::component::contains_node(
+            tree.root(),
+            &tree.root().id.child("close")
+        ));
+        Some(tree.root().clone())
+    });
 }

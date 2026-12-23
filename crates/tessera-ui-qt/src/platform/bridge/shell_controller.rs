@@ -28,9 +28,10 @@ impl qobject::ShellActions {
         QString::from(
             &app()
                 .and_then(|app| {
-                    app.model()
-                        .debug
-                        .integration_reason()
+                    let model = app.model();
+                    model
+                        .pause_reason()
+                        .or_else(|| model.debug.integration_reason())
                         .map(|reason| reason.text(&app.localizer()))
                 })
                 .unwrap_or_default(),

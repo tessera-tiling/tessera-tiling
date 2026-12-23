@@ -17,8 +17,8 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
         workspace
     }
 
-    /// Gives the desktops the ids they had in an earlier session. A key that is no GUID names no
-    /// desktop.
+    /// Gives the desktops the ids they had in an earlier session, in place of those this session
+    /// gave them. A key that is no GUID names no desktop.
     pub(super) fn restore_desktops(
         &self,
         known: &BTreeMap<String, WorkspaceId>,
@@ -28,6 +28,8 @@ impl<C: Win32Client + 'static> WindowsUser32Session<C> {
             .iter()
             .filter_map(|(key, id)| Some((DesktopGuid::from_text(key)?, *id)));
         self.desktops.borrow_mut().restore(known, next);
+        self.live_desktops.borrow_mut().clear();
+        self.snapshot_cache.clear();
         // No window names the desktop the user is on yet: it must not pass for a known one.
         self.active_workspace.set(next);
     }

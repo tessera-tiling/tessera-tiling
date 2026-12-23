@@ -142,6 +142,31 @@ fn run_with(
                     &[],
                 ),
             )?;
+            for row in body["profiles"].as_array().into_iter().flatten() {
+                if let (Some(name), Ok(v)) = (
+                    row["name"].as_str(),
+                    serde_json::from_value(row["verdict"].clone()),
+                ) {
+                    let state = crate::preferences::profile_editor::verdict(
+                        &v,
+                        manual && body["active"] == name,
+                    );
+                    line(out, &format!("{name} · {}", state.resolve(localizer)))?;
+                }
+            }
+            if let Some(facts) = body["facts"].as_object() {
+                for (key, value) in facts {
+                    let message = if value == true {
+                        crate::i18n::ids::UI_PE_KNOWN
+                    } else {
+                        crate::i18n::ids::UI_PE_PENDING
+                    };
+                    line(
+                        out,
+                        &format!("{key} · {}", localizer.text(message.as_str())),
+                    )?;
+                }
+            }
             access_note(&body, out, localizer)
         }
         ProfileAction::Use { name } => line(out, &text(USED, &[("name", name.clone())])),

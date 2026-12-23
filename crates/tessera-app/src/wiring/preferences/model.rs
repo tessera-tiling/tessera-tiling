@@ -88,6 +88,10 @@ fn workspace_warning_row(warning: &WorkspaceWarning) -> DiagnosticRow {
                 ("index", index.to_string()),
             ],
         },
+        WorkspaceWarning::AssignmentWithoutWorkspaces { window } => DiagnosticRow {
+            message_id: ids::UI_DEBUG_WORKSPACE_ASSIGNMENT_WITHOUT_WORKSPACES,
+            args: vec![("window", window_code(window))],
+        },
     }
 }
 
@@ -123,6 +127,12 @@ fn preferences_model_with(
     let state = session.state();
     let mut model = PreferencesModel::from_config(config, session.localizer());
     super::overrides::mark(&session.store, &mut model, environment.forced().is_some());
+    model.configuration_fault = session
+        .store
+        .fault
+        .as_ref()
+        .map(|f| f.view(session.localizer()));
+    model.stopped = session.store.stopped;
     // `TESSERA_UI` outranks the stored `ui-style`. Names match the way the
     // provider resolution matches them. A forced name this build has no look
     // for reads as `auto`, which is what the row shows for a look it cannot
@@ -209,6 +219,34 @@ fn preferences_model_with(
     model.debug.ui_provider = session.ui.choice.clone();
     model.debug.runtime = runtime_facts(session);
     model.debug.last_write_failure = session.store.last_write_failure.clone();
+    model.debug.window_sizes_unsaved = session.store.window_sizes_unsaved;
+    model.debug.first_arrangement_failure = session.problems.first_failure.clone();
+    model.debug.log_folder = crate::platform::dirs()
+        .ok()
+        .and_then(|d| d.log_file("tessera"))
+        .and_then(|p| p.parent().map(|p| p.display().to_string()));
+    model.debug.file_warnings = session
+        .store
+        .file_warnings
+        .iter()
+        .map(|d| {
+            let reason = d.text(&session.localizer);
+            match &d.field {
+                Some(key) => match session.store.line_number(key) {
+                    Some(n) => format!("{n}  {key} — {reason}"),
+                    None => format!("{key} — {reason}"),
+                },
+                None => reason,
+            }
+        })
+        .collect();
+    model.debug.file_warnings.extend(
+        model
+            .debug
+            .config_decode_failures
+            .iter()
+            .map(|row| session.localizer.text(row.message_id)),
+    );
     // Read again on every build: the state is what is on disk now, not what the window opened with.
     model.debug.integration = session
         .ui
@@ -427,21 +465,14 @@ fn preferences_model_with(
             .iter()
             .map(workspace_warning_row)
             .collect(),
-        config_warnings: model
-            .debug
-            .config_decode_failures
+        config_warnings: session
+            .diagnostics
+            .unsupported_selectors()
             .iter()
-            .cloned()
-            .chain(
-                session
-                    .diagnostics
-                    .unsupported_selectors()
-                    .iter()
-                    .map(|selector| DiagnosticRow {
-                        message_id: CONFIG_RULE_SELECTOR_UNSUPPORTED,
-                        args: unsupported_selector_args(selector.field, session.backend.id()),
-                    }),
-            )
+            .map(|selector| DiagnosticRow {
+                message_id: CONFIG_RULE_SELECTOR_UNSUPPORTED,
+                args: unsupported_selector_args(selector.field, session.backend.id()),
+            })
             .collect(),
     });
     model.about = about_facts(session);

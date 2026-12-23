@@ -41,8 +41,8 @@ pub struct ChromeParts {
 }
 
 /// A part of the window that follows the session: told whether the session organizes windows
-/// each time it changes, it answers whether it is still interested.
-pub type Observer = Box<dyn Fn(bool) -> bool>;
+/// and why it may be paused, it answers whether it is still interested.
+pub type Observer = Box<dyn Fn(bool, Option<tessera_i18n::Message>) -> bool>;
 
 /// A part of the window that follows its form: told whether the window is narrow.
 pub type Fitter = Box<dyn Fn(bool)>;
@@ -56,6 +56,8 @@ pub type Fitter = Box<dyn Fn(bool)>;
 /// `follow` brings the answer back, so a refused toggle puts the switch where the session is.
 #[derive(Clone)]
 pub struct TilingState {
+    /// Why the switch is temporarily unavailable.
+    pub pause_reason: Option<tessera_i18n::Message>,
     pub waiting_for_answer: Rc<dyn Fn() -> bool>,
     pub integration_reason: Rc<dyn Fn() -> Option<tessera_i18n::Message>>,
     /// Whether the session organizes windows when the window opens.
@@ -85,21 +87,22 @@ impl ChromeParts {
         let tiling = self.tiling.as_ref()?;
         let reason = Rc::clone(&tiling.integration_reason);
         let waiting = Rc::clone(&tiling.waiting_for_answer);
-        let header_of = move |on: bool| {
-            let tree = super::shell_with(
+        let header_of = move |on: bool, pause_reason| {
+            let tree = shell_with(
                 |_| false,
                 SectionId::all()[0],
                 Some(on),
-                &super::ShellOptions {
+                &ShellOptions {
+                    pause_reason,
                     waiting_for_answer: waiting(),
                     integration_reason: reason(),
-                    ..super::ShellOptions::default()
+                    ..ShellOptions::default()
                 },
             );
             Tree::new(child(tree.root(), NodeKind::Header).clone())
                 .expect("the header of the shell is a tree of its own")
         };
-        let tree = header_of(tiling.enabled);
+        let tree = header_of(tiling.enabled, tiling.pause_reason);
         let (switch, state) = tiling_nodes(tree.root());
         let end = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         let mut factory = GtkFactory::new(app, Rc::clone(&self.localizer), tiling_sink(tiling));
@@ -162,18 +165,23 @@ pub(super) fn tiling_sink(tiling: &TilingState) -> EventSink {
 pub(super) fn follow_tiling(
     tiling: &TilingState,
     realizer: &Rc<RefCell<Option<Realizer<GtkFactory>>>>,
-    tree_of: impl Fn(bool) -> Tree + 'static,
+    tree_of: impl Fn(bool, Option<tessera_i18n::Message>) -> Tree + 'static,
     switch: NodeId,
     localizer: &Rc<Localizer>,
     drawn: DrawnValues,
 ) {
     let (realizer, localizer) = (Rc::clone(realizer), Rc::clone(localizer));
-    (tiling.follow)(Box::new(move |on| {
+    (tiling.follow)(Box::new(move |on, pause_reason| {
         let mut held = realizer.borrow_mut();
         let Some(realizer) = held.as_mut() else {
             return false;
         };
-        let _ = realizer.realize(&tree_of(on), &drawn, &localizer, Placement::Containers);
+        let _ = realizer.realize(
+            &tree_of(on, pause_reason),
+            &drawn,
+            &localizer,
+            Placement::Containers,
+        );
         realizer.refresh(&switch);
         true
     }));

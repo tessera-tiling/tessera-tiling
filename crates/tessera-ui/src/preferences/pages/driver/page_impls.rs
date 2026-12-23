@@ -262,6 +262,10 @@ impl PreferencesPage for RulesPageState {
         self.move_rule_to(from, to)
     }
 
+    fn drop_onto(&self, node: &NodeId, onto: &NodeId) -> Option<(usize, usize)> {
+        Self::drop_onto(self, node, onto)
+    }
+
     fn order_hint(&self) -> Vec<Segment> {
         Self::order_hint(self)
     }

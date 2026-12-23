@@ -97,6 +97,13 @@ pub(super) fn apply(
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
+        PreferencesChange::SetReturnMonitor(val) => {
+            session
+                .store
+                .update_prefs(|p| p.return_windows_with_monitor = val)?;
+            session.project(ProjectionCause::PreferenceChange)?;
+            Ok(None)
+        }
         PreferencesChange::SetFollowSpaceThrownWindows(val) => {
             session
                 .store

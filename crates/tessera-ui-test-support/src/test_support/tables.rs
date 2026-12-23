@@ -388,6 +388,11 @@ pub fn restructured(tree: &Tree) -> Tree {
             SizeRule::AtLeast(measure) => SizeRule::AtMost(measure),
             SizeRule::AtMost(measure) | SizeRule::Metric(measure) => SizeRule::AtLeast(measure),
         };
+        // A text that ends at its own limit does not follow the width of its surface.
+        layout.wrap_at = layout.wrap_at.map(|limit| match limit {
+            Measure::IntroChars => Measure::DescriptionChars,
+            _ => Measure::IntroChars,
+        });
         // A drawing carries the values it was built with (the core builds it from
         // `DrawnValues::DEFAULT`), so the second tree carries the probe's: a library that
         // draws from the node then differs on the node itself.

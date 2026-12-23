@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The model a preferences window renders, and the value types it carries.
 
+mod choices;
+mod fault;
 mod rows;
 
+pub use choices::{ArrangementChoice, ScopeChoice};
+pub use fault::ConfigurationFault;
 pub use rows::{LayoutSuggestionRow, WorkspaceAssignmentRow, WorkspaceLayoutRow};
 
 use crate::preferences::{
@@ -10,7 +14,7 @@ use crate::preferences::{
     DiagnosticRow, FloatingPaneModel, GeneralPaneModel, HeldEntry, HudOptions, LAYOUT_ENTRIES,
     LayoutsPaneModel, McpListenerState, MousePaneModel, PreferencesChange, ReplacePlan,
     RuleBehavior, RuleCondition, RuleEffect, RuleSource, RulesPaneModel, SessionTerms,
-    ShortcutsPaneModel, edit, layout_display_names, navigation, scope_output_label,
+    ShortcutsPaneModel, edit, layout_display_names, navigation,
 };
 use crate::toolkit::drawn::DrawnValues;
 use std::collections::BTreeMap;
@@ -46,56 +50,6 @@ pub struct RuleFields {
     pub small_window_threshold: Option<u32>,
 }
 
-/// Which outputs participate in tiling.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum ScopeChoice {
-    AllOutputs,
-    Output(String),
-}
-
-/// Shared or per-output layout selection.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum ArrangementChoice {
-    Shared,
-    IndependentPerOutput,
-}
-
-impl ScopeChoice {
-    /// The untranslated code the copyable report prints.
-    pub fn code(&self) -> String {
-        match self {
-            Self::AllOutputs => "all-outputs".to_owned(),
-            Self::Output(name) => name.clone(),
-        }
-    }
-
-    /// The localized name the window and the HUD show.
-    pub fn label(&self, localizer: &Localizer) -> String {
-        match self {
-            Self::AllOutputs => localizer.text("ui-action-scope-all-outputs"),
-            Self::Output(name) => scope_output_label(localizer, name),
-        }
-    }
-}
-
-impl ArrangementChoice {
-    /// The untranslated code the copyable report prints.
-    pub const fn code(self) -> &'static str {
-        match self {
-            Self::Shared => "shared",
-            Self::IndependentPerOutput => "independent-per-output",
-        }
-    }
-
-    /// The catalog id of the localized name.
-    pub const fn message_id(self) -> tessera_i18n::Message {
-        match self {
-            Self::Shared => tessera_i18n::ids::UI_ACTION_ARRANGEMENT_SHARED,
-            Self::IndependentPerOutput => tessera_i18n::ids::UI_ACTION_ARRANGEMENT_INDEPENDENT,
-        }
-    }
-}
-
 /// One of the preference panes of the preferences window.
 ///
 /// The model's tab and the navigation's section are one enum, declared once
@@ -105,6 +59,12 @@ pub type PreferenceTab = navigation::SectionId;
 /// Everything the preferences window renders.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PreferencesModel {
+    /// The file needs a correction before settings can be changed.
+    #[serde(default)]
+    pub configuration_fault: Option<ConfigurationFault>,
+    #[serde(default)]
+    pub stopped: bool,
+
     #[serde(default)]
     pub welcome: Option<super::Welcome>,
     pub application: ApplicationPaneModel,
@@ -429,6 +389,7 @@ impl PreferencesModel {
             window_max_count: config.window_max_count,
             new_windows_to_main: prefs.new_windows_to_main,
             follow_space_thrown_windows: prefs.follow_space_thrown_windows,
+            return_windows_with_monitor: prefs.return_windows_with_monitor,
             workspace_auto_back_and_forth: prefs.workspace_auto_back_and_forth,
             disable_padding_on_builtin_display: prefs.disable_padding_on_builtin_display,
             restore_layouts_on_launch: prefs.restore_layouts_on_launch,
@@ -518,6 +479,10 @@ impl PreferencesModel {
             integration: None,
             backend: None,
             last_write_failure: None,
+            window_sizes_unsaved: false,
+            file_warnings: Vec::new(),
+            first_arrangement_failure: None,
+            log_folder: None,
             runtime: DebugRuntimeFacts::default(),
         };
 
@@ -545,6 +510,8 @@ impl PreferencesModel {
             pages: BTreeMap::new(),
             active_tab: PreferenceTab::Session,
             tiling_enabled: config.tiling_enabled,
+            configuration_fault: None,
+            stopped: false,
             window_lists_unreadable: false,
             permission_pane: crate::view_model::pages::permission::PermissionPane::default(),
             selected_layout: config

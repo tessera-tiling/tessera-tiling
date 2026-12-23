@@ -299,6 +299,7 @@ Item {
 
                     QQC2.Button {
                         required property var modelData
+                        readonly property string nodeId: modelData.id
                         objectName: "settings-action-" + (modelData.key ?? "")
                         enabled: modelData.enabled
                         text: Ui.text(modelData)
@@ -648,6 +649,7 @@ Item {
 
         QQC2.Button {
             readonly property var entry: parent ? parent.entry : null
+            readonly property string nodeId: entry?.id ?? ""
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             text: Ui.text(entry)
             enabled: entry ? entry.enabled : false
@@ -664,6 +666,7 @@ Item {
         QQC2.Switch {
             id: toggle
             readonly property var entry: parent ? parent.entry : null
+            readonly property string nodeId: entry?.id ?? ""
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             checked: entry ? entry.checked === true : false
             enabled: entry ? entry.enabled : false
@@ -682,6 +685,7 @@ Item {
             id: field
             readonly property var entry: parent ? parent.entry : null
             readonly property string value: entry ? (entry.value ?? "") : ""
+            readonly property string nodeId: entry?.id ?? ""
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             enabled: entry ? entry.enabled : false
             Accessible.name: entry ? (entry.accessibleName ?? "") : ""

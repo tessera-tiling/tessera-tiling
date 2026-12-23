@@ -638,62 +638,29 @@ QQC2.ApplicationWindow {
                     color: Ui.mutedText
                 }
 
-                // A write that failed: the native error message, its text the write failure's line
-                // (title, then detail) and the retry its action.
-                Rectangle {
-                    id: feedback
-                    readonly property var metrics: rows.drawn ? JSON.parse(rows.drawn).notice : null
-                    readonly property color tone: Kirigami.Theme.negativeTextColor
-                    radius: metrics?.radius ?? 0
-                    color: Qt.tint(Kirigami.Theme.backgroundColor, Qt.alpha(tone, metrics?.fill ?? 0))
-                    border.width: metrics?.width ?? 0
-                    border.color: Qt.alpha(tone, metrics?.outline ?? 0)
-                    implicitHeight: content.implicitHeight + 2 * (metrics?.block ?? 0)
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    objectName: "feedback"
-                    readonly property string text: rows.feedback
+                // The failures, the widest first: the stop, the broken file, the save.
+                FailureBand {
+                    place: 0
+                    rows: rows
                     Layout.leftMargin: window.pageInset
                     Layout.rightMargin: window.pageInset
-                    visible: !window.panelOpen && text !== ""
-                    Accessible.role: Accessible.AlertMessage
-                    Accessible.name: text
-                    RowLayout {
-                        id: content
-                        anchors.centerIn: parent
-                        width: Math.max(0, parent.width - 2 * (feedback.metrics?.inlinePad ?? 0))
-                        spacing: feedback.metrics?.gap ?? 0
-                        Kirigami.Icon {
-                            source: "dialog-error"
-                            color: feedback.tone
-                            isMask: true
-                            Accessible.ignored: true
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Repeater {
-                                model: rows.feedbackLines ? JSON.parse(rows.feedbackLines) : []
-                                QQC2.Label {
-                                    required property var modelData
-                                    required property int index
-                                    objectName: "feedback-line-" + index
-                                    color: modelData[2] ? Kirigami.Theme.textColor : Ui.mutedText
-                                    readonly property string nodeId: modelData[0]
-                                    text: modelData[1]
-                                    font.weight: modelData[2] ? Font.DemiBold : Font.Normal
-                                    wrapMode: Text.Wrap
-                                    Layout.fillWidth: true
-                                    Accessible.ignored: true
-                                }
-                            }
-                            QQC2.Button {
-                                objectName: "feedback-retry"
-                                text: rows.feedbackAction
-                                visible: text !== ""
-                                onClicked: rows.retry()
-                            }
-                        }
-                    }
+                    panelOpen: window.panelOpen
+                }
+
+                FailureBand {
+                    place: 1
+                    rows: rows
+                    Layout.leftMargin: window.pageInset
+                    Layout.rightMargin: window.pageInset
+                    panelOpen: window.panelOpen
+                }
+
+                FailureBand {
+                    place: 2
+                    rows: rows
+                    Layout.leftMargin: window.pageInset
+                    Layout.rightMargin: window.pageInset
+                    panelOpen: window.panelOpen
                 }
 
                 StyleRestart {

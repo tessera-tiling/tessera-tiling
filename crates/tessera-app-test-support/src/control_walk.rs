@@ -7,9 +7,13 @@
 //! [`walk`] finds the controls in the trees of the pages, so a control that is added to a page is
 //! walked with no change here.
 
+pub mod actions;
 mod bench;
 mod desk;
 mod inputs;
+#[cfg(test)]
+mod problems;
+mod undo;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -24,9 +28,14 @@ use tessera_ui::toolkit::component::{NodeKind, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::{ArrangementChoice, ChangeFailure, PreferencesChange};
 
-use bench::{Bench, leaves_the_process};
+pub use bench::Bench;
+use bench::leaves_the_process;
 pub use desk::Desk;
-use inputs::{Step, inputs, shown};
+pub use inputs::inputs;
+use inputs::{Step, shown};
+pub use undo::{
+    undo_a_change_that_failed_once_saved, undo_from_another_workspace, undo_preserves_unread_edit,
+};
 
 /// How a control fails the reader.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -78,11 +87,38 @@ pub fn walk(desk: Desk) -> Walk {
             all.faults.extend(page.faults);
             all.settings.extend(page.settings);
         }
+        let approval = walk_arranged(
+            Desk {
+                approval_required: true,
+                ..desk
+            },
+            SectionId::Application,
+        );
+        all.settings.extend(approval.settings);
+        all.faults.extend(approval.faults);
+        let running = desk.set_up();
+        let mut header = Bench::open(&running, SectionId::About);
+        let enabled = |b: &Bench| preferences_model(&b.app.borrow()).tiling_enabled;
+        let wanted = !enabled(&header);
+        let id = NodeId::root(tessera_ui::toolkit::id::Surface::Preferences)
+            .child("window")
+            .child("header")
+            .keyed("row", ControlId::Tiling.id());
+        header.edit(&(id.clone(), Edit::Toggle(wanted)));
+        header.settle();
+        all.settings.insert(ControlId::Tiling.id());
+        if enabled(&header) != wanted {
+            all.faults.insert((path(&id), Fault::Dead));
+        }
+        drop(header);
+        if enabled(&Bench::open(&running, SectionId::About)) != wanted {
+            all.faults.insert((path(&id), Fault::NotSaved));
+        }
         all
     })
 }
 
-fn walk_page(desk: Desk, section: SectionId) -> Walk {
+pub fn walk_page(desk: Desk, section: SectionId) -> Walk {
     let per_monitor = Desk {
         arrangement: ArrangementChoice::IndependentPerOutput,
         ..desk
@@ -125,6 +161,26 @@ fn walk_arranged(desk: Desk, section: SectionId) -> Walk {
         let running = desk.set_up();
         let mut at_place = Bench::open(&running, section);
         place.iter().for_each(|step| at_place.edit(step));
+        // Native entry peers keep their own text. Replay the draft before pressing
+        // its action, whose submitted value is checked by the page scenario.
+        let mut place = place;
+        if matches!(section, SectionId::Contributed(_)) {
+            for node in at_place
+                .tree()
+                .nodes()
+                .filter(|n| n.enabled && n.kind == NodeKind::TextField)
+            {
+                let text = if shown(node).as_deref() == Some("org.example.New") {
+                    "renamed"
+                } else {
+                    "org.example.New"
+                };
+                let step = (node.id.clone(), Edit::Text(text.into()));
+                at_place.edit(&step);
+                walked.insert(node.id.clone());
+                place.push(step);
+            }
+        }
         for node in at_place.tree().nodes() {
             let setting = node.id.key("row").and_then(ControlId::parse);
             found.settings.extend(setting.map(ControlId::id));
@@ -224,7 +280,7 @@ fn try_control(
         return led_on;
     }
     if checks && !rearranged {
-        unsaved_fault(desk, section, place, step, &wanted, &bench).map(&mut fault);
+        unsaved_faults(desk, section, place, step, &wanted, &bench, &mut fault);
     }
     // A place reached by a removal cannot be reached twice: its values are not read again.
     let checks = checks && repeats;
@@ -270,14 +326,15 @@ fn try_control(
 
 /// What is wrong with the page after `step` when the file cannot be written: the control keeps the
 /// value given, and the page offers the controls it offers once that value is `saved`.
-fn unsaved_fault(
+fn unsaved_faults(
     desk: Desk,
     section: SectionId,
     place: &[Step],
     step: &Step,
     wanted: &Option<String>,
     saved: &Bench,
-) -> Option<Fault> {
+    fault: &mut impl FnMut(Fault),
+) {
     let running = desk.set_up();
     let mut bench = Bench::open(&running, section);
     place.iter().for_each(|step| bench.edit(step));
@@ -289,12 +346,26 @@ fn unsaved_fault(
         answer.as_ref().is_err_and(ChangeFailure::is_not_saved)
     };
     if !bench.sent.iter().any(not_saved) {
-        return None;
+        return;
     }
     if bench.shown(&step.0) != *wanted {
-        return Some(Fault::NotKept);
+        fault(Fault::NotKept);
     }
-    (controls(&bench) != controls(saved)).then_some(Fault::DependentsBehind)
+    let mut offered = controls(saved);
+    if step.0.key("row") == Some(ControlId::UiStyle.id()) {
+        // A restart takes the look from the file, so the page offers it only for a saved look.
+        offered.retain(|id| id.key("row") != Some(ControlId::UiStyleRelaunch.id()));
+    }
+    let kept = controls(&bench);
+    if kept != offered {
+        eprintln!(
+            "{}: missing {:?}, not expected {:?}",
+            step.0,
+            offered.difference(&kept).collect::<Vec<_>>(),
+            kept.difference(&offered).collect::<Vec<_>>()
+        );
+        fault(Fault::DependentsBehind);
+    }
 }
 
 /// The controls of the page the reader can act on, without the band that tells the failed save, the
@@ -463,18 +534,48 @@ pub fn restore_desk(desk: Desk) {
     }
 }
 
-/// An editor can change the file before the session has received its reload.
-pub fn undo_preserves_unread_edit(desk: Desk) {
+/// Compare the open page, the saved file and a new session for a setting shortcut.
+pub fn saved_action(desk: Desk, id: &str, control: ControlId) {
+    let section = if control == ControlId::Tiling {
+        SectionId::Application
+    } else if control == ControlId::FocusFollowsMouse {
+        SectionId::Mouse
+    } else {
+        SectionId::Layouts
+    };
     let running = desk.set_up();
-    let mut b = Bench::open(&running, SectionId::Mouse);
-    let edit = PreferencesChange::SetFocusFollowsMouse(true);
-    b.input(WindowInput::Submit(edit));
+    let mut b = Bench::open(&running, section);
+    let value = |b: &Bench| {
+        let m = b.model();
+        match control {
+            ControlId::Tiling => m.tiling_enabled.to_string(),
+            ControlId::FocusFollowsMouse => m.mouse.focus_follows_mouse.to_string(),
+            ControlId::NewWindowsToMain => m.general.new_windows_to_main.to_string(),
+            ControlId::MaxCount => m.general.window_max_count.to_string(),
+            _ => panic!("{id}: unhandled setting"),
+        }
+    };
+    let before = (b.saved(), value(&b));
+    running
+        .shared
+        .events
+        .lock()
+        .unwrap()
+        .push(tessera_backend::BackendEvent::ShortcutTriggered(
+            tessera_backend::ShortcutAction::from_key(id).unwrap(),
+        ));
     b.settle();
-    assert!(b.window.can_undo());
-    let external = "focus-follows-mouse: false\n# edited after the window saved\n";
-    std::fs::write(&running.config, external).unwrap();
-    b.sent.clear();
-    b.input(WindowInput::Undo);
-    assert!(b.sent.is_empty());
-    assert_eq!(std::fs::read_to_string(&running.config).unwrap(), external);
+    b.input(WindowInput::ModelChanged);
+    let after = value(&b);
+    assert_ne!(after, before.1, "key {id}");
+    assert_ne!(before.0, b.saved(), "file {id}");
+    if control != ControlId::Tiling {
+        assert!(b.tree().nodes().any(|n|n.id.key("row")==Some(control.id()) && shown(n).as_ref()==Some(&after)),"open page {id}: {after}");
+    }
+    drop(b);
+    assert_eq!(
+        value(&Bench::open(&running, section)),
+        after,
+        "restart {id}"
+    );
 }

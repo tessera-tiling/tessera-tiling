@@ -15,12 +15,13 @@ use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::navigation::{
     ContributedSection, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
 };
-use tessera_ui::preferences::pages::notices::pro_gate;
+use tessera_ui::preferences::pages::notices::{banner, pro_gate};
 use tessera_ui::preferences::pages::rows::{form_row, group_card};
 use tessera_ui::preferences::pages::shell;
 
 use super::sync_pane::{SyncAccess, SyncComputer, SyncPaneModel};
 use tessera_core::sync::snapshot::FORMAT;
+use tessera_core::text::{is_hostile, sanitize_text};
 use tessera_ui::toolkit::component::{
     HeadingLevel, Level, Live, Look, NodeKind, Symbol, TextArg, TextRef, TreeNode,
 };
@@ -104,7 +105,7 @@ pub fn choose_id(page: &NodeId) -> NodeId {
 /// The button that turns sync off.
 #[must_use]
 pub fn disable_id(page: &NodeId) -> NodeId {
-    folder_buttons(page).child("disable")
+    folder_buttons(page).child("disable-sync")
 }
 
 /// The button that exports and imports at once.
@@ -120,6 +121,12 @@ pub fn take_id(page: &NodeId, key: &str, remote: bool) -> NodeId {
     conflict_row(page, key)
         .child("controls")
         .child(if remote { "remote" } else { "local" })
+}
+
+/// The button that closes the notice about what came back.
+#[must_use]
+pub fn close_restored_id(page: &NodeId) -> NodeId {
+    page.keyed("banner", "restored").child("action")
 }
 
 /// The conflict key the button `node` settles and whether it takes the remote value, `None` for
@@ -204,6 +211,7 @@ fn folder(page: &NodeId, sync: &SyncPaneModel, available: bool) -> TreeNode {
     let disable = sync.enabled.then(|| {
         TreeNode::new(disable_id(page), NodeKind::Button)
             .with_text(TextRef::new(pro_ids::UI_SYNC_DISABLE))
+            .with_read_only()
             .with_look(Look::Borderless)
     });
     let row = folder_row(page);
@@ -236,6 +244,21 @@ fn folder(page: &NodeId, sync: &SyncPaneModel, available: bool) -> TreeNode {
         Some(TextRef::new(crate::i18n::ids::UI_SYNC_FOLDER)),
         vec![stacked],
     )
+}
+
+/// `name`, which another computer chose, without a character that forges or reorders a line.
+pub(crate) fn shown_name(name: &str) -> String {
+    sanitize_text(name, usize::MAX)
+}
+
+/// The value of a conflict, which can be the text of a file with its lines.
+pub(crate) fn shown_value(value: &serde_json::Value) -> String {
+    let text = value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned);
+    text.chars()
+        .filter(|c| matches!(c, '\n' | '\t') || !is_hostile(*c))
+        .collect()
 }
 
 pub(crate) fn computer_lines(
@@ -311,7 +334,7 @@ fn status(page: &NodeId, sync: &SyncPaneModel, available: bool) -> TreeNode {
         .chain([note(copy.child("state"), state).with_live(Live::Polite)])
         .chain(exchange(&copy, sync))
         .chain(sync.last_error.as_ref().map(|error| {
-            note(copy.child("error"), TextRef::verbatim(error.clone()))
+            note(copy.child("error"), TextRef::verbatim(shown_name(error)))
                 .with_level(Level::Failure)
                 .with_live(Live::Polite)
         }));
@@ -394,12 +417,11 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel, available: bool) -> Option<Tre
                 {
                     "window-margin-size" => TextRef::new(pro_ids::UI_SYNC_GAP),
                     "layouts" => TextRef::new(pro_ids::UI_SYNC_LAYOUTS),
-                    _ => TextRef::verbatim(key.clone()),
+                    _ => TextRef::verbatim(shown_name(key)),
                 });
             let value = |v: &Option<serde_json::Value>| match v {
                 None => TextArg::Text(TextRef::new(pro_ids::CLI_SYNC_ABSENT)),
-                Some(serde_json::Value::String(s)) => TextArg::Data(s.clone()),
-                Some(v) => TextArg::Data(v.to_string()),
+                Some(v) => TextArg::Data(shown_value(v)),
             };
             let here = note(
                 row.child("copy").child("here"),
@@ -525,6 +547,7 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
         facts.machines.clear();
         facts.waiting.clear();
         facts.conflicts.clear();
+        facts.restored.clear();
         facts.last_error = None;
         facts.last_import_minutes = None;
         facts.last_export_minutes = None;
@@ -539,6 +562,15 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
         )
         .with_level(Level::Warning)
         .with_live(Live::Polite)
+    });
+    let restored = (!sync.restored.is_empty()).then(|| {
+        let lines = std::iter::once(TextRef::new(pro_ids::UI_SYNC_RESTORED)).chain(
+            sync.restored
+                .iter()
+                .map(|path| TextRef::verbatim(shown_name(path))),
+        );
+        let close = TextRef::new(ids::UI_BUTTON_CLOSE);
+        banner(&id, "restored", Level::Warning, lines, Some(close))
     });
     let privacy = note(
         id.child("privacy"),
@@ -568,6 +600,7 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let page = group(id.clone(), Spacing::Section)
         .with_child(hero(&id))
         .with_children(locked)
+        .with_children(restored)
         .with_children(band)
         .with_children(conflicts(&id, sync, available))
         .with_child(folder(&id, sync, available))

@@ -107,10 +107,7 @@ fn the_search_key_is_muted_ink_on_a_filled_cap() {
     );
     let css = xfce_rules();
     let light = xfce_rule(&css, ".tessera-kbd");
-    assert!(
-        light.contains("color: alpha(@window_fg_color, 0.8);"),
-        "{light}"
-    );
+    assert!(light.contains("color: @tessera_small_muted;"), "{light}");
     let dark = format!(
         "window.{WINDOW_CLASS}.{XFCE_CLASS}.tessera-dark .tessera-kbd {{ color: alpha(@theme_fg_color, 0.6); }}"
     );

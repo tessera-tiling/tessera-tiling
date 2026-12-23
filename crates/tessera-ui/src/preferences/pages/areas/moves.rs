@@ -93,6 +93,12 @@ pub(super) fn moved_toast(
             "app",
             TextArg::Data(outcome.app.clone().unwrap_or_default()),
         );
+    let text = match &outcome.reason {
+        Some(reason) => TextRef::new(tessera_i18n::ids::UI_AREAS_MOVE_REASON)
+            .arg("result", TextArg::Text(text))
+            .arg("reason", TextArg::Data(reason.clone())),
+        None => text,
+    };
     let level = if outcome.failed > 0 {
         Level::Failure
     } else {
@@ -199,7 +205,50 @@ pub fn follow_control(node: &NodeId) -> Option<ControlId> {
     ControlId::parse(node.key("row")?).filter(|control| {
         matches!(
             control,
-            ControlId::FollowThrown | ControlId::WorkspaceAutoBackAndForth
+            ControlId::ReturnMonitor
+                | ControlId::FollowThrown
+                | ControlId::WorkspaceAutoBackAndForth
         )
+    })
+}
+
+pub(super) fn monitor_return(
+    bindings: &mut Bindings,
+    page: &NodeId,
+    model: &PreferencesModel,
+) -> TreeNode {
+    let group = page.child("monitor-return");
+    let control = ControlId::ReturnMonitor;
+    let row = group.child("card").keyed("row", control.id());
+    let title = TextRef::new(control.label_id());
+    let switch = bindings
+        .control(
+            row.child("control"),
+            NodeKind::Switch,
+            Message::Follow(control),
+        )
+        .with_text(title.clone())
+        .with_state(NodeState::Checked(
+            model.general.return_windows_with_monitor,
+        ))
+        .with_anchor(control.id())
+        .with_described_by([row.child("description")]);
+    let setting = TreeNode::new(row.clone(), NodeKind::ListRow)
+        .with_layout(LINE_ROW)
+        .with_text(title)
+        .with_child(
+            TreeNode::new(row.child("description"), NodeKind::Note).with_text(TextRef::new(
+                crate::view_model::pages::areas::return_monitor_description(model),
+            )),
+        )
+        .with_child(switch);
+    group_card(
+        group,
+        Some(TextRef::new(tessera_i18n::ids::UI_SECTION_RETURN_MONITORS)),
+        vec![setting],
+    )
+    .with_layout(LayoutSpec {
+        lead: Some(Spacing::Section),
+        ..LayoutSpec::of(NodeKind::Group)
     })
 }

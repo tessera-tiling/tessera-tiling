@@ -65,6 +65,8 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         .as_ref()
         .map(|miniature| {
             json!({
+                "width": record.drawn.hud.thumbnail_width,
+                "height": record.drawn.hud.thumbnail_height(),
                 "frames": crate::hud::miniature_frames_json(&record.drawn, miniature),
             })
         })

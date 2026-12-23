@@ -39,6 +39,9 @@ pub struct SyncPaneModel {
     pub waiting: Vec<String>,
     /// The keys changed on two machines at once, awaiting a choice.
     pub conflicts: Vec<SyncConflict>,
+    /// The files and folders that were missing and came back, until the notice is closed.
+    #[serde(default)]
+    pub restored: Vec<String>,
     /// The last sync failure, already in the window's language.
     pub last_error: Option<String>,
 }
@@ -55,6 +58,8 @@ pub enum SyncChange {
     Now,
     /// Settles the conflict on `key` with the other machine's value, or this machine's.
     Resolve { key: String, take_remote: bool },
+    /// Closes the notice about the files that came back.
+    CloseRestored,
 }
 
 /// The state of the Sync page, read from `host`.
@@ -77,6 +82,7 @@ pub fn pane(host: &dyn PageHost) -> SyncPaneModel {
         unreachable: facts.unreachable,
         waiting: facts.waiting,
         conflicts: facts.conflicts,
+        restored: facts.restored,
         last_error: facts.last_error,
     }
 }
@@ -95,5 +101,6 @@ pub fn apply(host: &mut dyn PageHost, change: SyncChange) -> Result<(), AppError
         SyncChange::SetFolder(folder) => host.set_sync_folder(Path::new(&folder)),
         SyncChange::Now => host.sync_now(),
         SyncChange::Resolve { key, take_remote } => host.resolve_sync_conflict(&key, take_remote),
+        SyncChange::CloseRestored => host.close_restored_notice(),
     }
 }

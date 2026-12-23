@@ -40,6 +40,8 @@ struct Kept {
 
 /// The state of the window notices.
 pub struct NoticesState {
+    pub(super) fault: Option<crate::preferences::ConfigurationFault>,
+    pub(super) stopped: bool,
     window: NodeId,
     content: NodeId,
     saved_toast: bool,
@@ -69,6 +71,11 @@ pub struct NoticesState {
 }
 
 impl NoticesState {
+    pub fn follow_configuration(&mut self, model: &crate::preferences::PreferencesModel) {
+        self.fault = model.configuration_fault.clone();
+        self.stopped = model.stopped;
+    }
+
     /// The notices of the window `window` whose pages sit under `content`. `saved_toast` says
     /// whether a saved preference floats the "Saved" toast; `permissions_page` whether the
     /// window has a permissions page to open.
@@ -93,6 +100,8 @@ impl NoticesState {
             announcement: None,
             said: 0,
             restart_pending: false,
+            fault: None,
+            stopped: false,
             layout_suggestion: None,
         }
     }
@@ -104,6 +113,16 @@ impl NoticesState {
         outcome: &Result<(), ChangeFailure>,
         terms: SessionTerms,
     ) {
+        // A button that holds no value has nothing to keep: its refusal is one sentence. The page
+        // that asked to save again says the answer itself.
+        if change.holds_no_value() {
+            if let Err(reason) = outcome
+                && *change != PreferencesChange::SaveNow
+            {
+                self.say(Level::Failure, TextRef::verbatim(reason.message()));
+            }
+            return;
+        }
         // The licence field shows the answer to its own activation and removal: neither is a
         // refusal or a save for the band or the toast.
         if matches!(
@@ -272,17 +291,45 @@ impl NoticesState {
         ))
     }
 
-    /// The failure band, a child of `content`, for a reader of its words; `None` while it has
-    /// no line. See [`band_under`](Self::band_under).
+    /// The first failure band, a child of `content`, for a reader of its words; `None` while
+    /// there is none. See [`bands_under`](Self::bands_under).
     pub fn band(&self) -> Option<TreeNode> {
-        self.band_under(&self.content)
+        self.bands_under(&self.content).into_iter().next()
     }
 
-    /// The failure band, a child of `parent` (the head of the page shown, through
-    /// [`with_band`](super::with_band)); `None` while it has no line. A change the
-    /// configuration could not write gives it its title (the session's own message) and the
+    /// The failure bands, children of `parent` (the head of the page shown, through
+    /// [`with_band`](super::with_band)), the widest failure first: the stop, the broken file, the
+    /// change that was not saved. None hides another: each one has a way out of its own.
+    pub fn bands_under(&self, parent: &NodeId) -> Vec<TreeNode> {
+        let stopped = self.stopped.then(|| {
+            let mut band = super::banner_row(
+                parent.keyed("banner", "stopped"),
+                Level::Failure,
+                [
+                    TextRef::new(tessera_i18n::ids::ERROR_WINDOW_STOPPED),
+                    TextRef::new(tessera_i18n::ids::UI_CONFIG_STILL),
+                ],
+                Some(TextRef::new(tessera_i18n::ids::UI_TRAY_RELAUNCH)),
+            );
+            super::band_shape(&mut band, true);
+            band
+        });
+        let fault = self
+            .fault
+            .as_ref()
+            .map(|fault| super::configuration_band(parent, fault));
+        let mut refused = self.refused_band(parent);
+        // Nothing can be written into a broken file; the permissions page still opens.
+        if fault.is_some() && !self.permission_remedy() {
+            refused.iter_mut().for_each(super::lock_while_broken);
+        }
+        stopped.into_iter().chain(fault).chain(refused).collect()
+    }
+
+    /// The band of the changes the session did not take; `None` while it has no line. A change
+    /// the configuration could not write gives it its title (the session's own message) and the
     /// hint under it, ahead of the controls whose edit waits.
-    pub fn band_under(&self, parent: &NodeId) -> Option<TreeNode> {
+    fn refused_band(&self, parent: &NodeId) -> Option<TreeNode> {
         let title = self
             .write_failures
             .last()
@@ -338,6 +385,16 @@ impl NoticesState {
     /// The press of the band's button, wherever the band stands, or nothing for any other node
     /// or input.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Option<NoticesRequest> {
+        if input == Edit::Press && node.key("banner") == Some("stopped") {
+            return Some(NoticesRequest::Resend(vec![PreferencesChange::Relaunch]));
+        }
+        if input == Edit::Press && node.key("banner") == Some("configuration") {
+            return Some(NoticesRequest::Resend(vec![match node.name()? {
+                "action" => PreferencesChange::OpenConfigFile,
+                "retry" => PreferencesChange::RetryConfiguration,
+                _ => return None,
+            }]));
+        }
         if input != Edit::Press {
             return None;
         }

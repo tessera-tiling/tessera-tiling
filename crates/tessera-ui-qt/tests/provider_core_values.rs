@@ -65,6 +65,8 @@ mod values {
         trees.push(tessera_ui_test_support::conformance::welcome_window_tree());
         trees.push(control_and_rule_form_tree());
         trees.push(contributed_page_tree());
+        trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
+        trees.extend(tessera_ui_test_support::conformance::problem_trees());
         trees.push(tessera_ui_test_support::conformance::integration_page_tree());
         trees.push(layout_suggestion_page_tree::<QtProfile>());
         let mut given = Vec::new();
@@ -119,7 +121,7 @@ mod values {
                 }
             })
             .collect();
-        assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+        assert_provider_repeats_no_core_value(&trees, &localizer, &provided, &|_| false);
         }
 
     /// Every cycle row draws its picture in the box the core declares and shows no number.

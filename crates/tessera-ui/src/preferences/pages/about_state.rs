@@ -9,6 +9,7 @@ use tessera_i18n::Localizer;
 
 use super::about::{self, Action};
 use super::awaiting::Awaiting;
+use super::dialogs::DialogRequest;
 use super::driver::{PageEffect, PreferencesPage};
 use super::unsaved::UnsavedInputs;
 use crate::preferences::edit::Edit;
@@ -117,6 +118,8 @@ pub struct AboutPageState {
     bindings: super::state::Bindings<about::Message>,
     /// The copy the clipboard has not answered yet: the version or the report.
     copying: Option<Action>,
+    /// The reader asked from the sheet of the ignored settings to read the file again.
+    reading_sheet: bool,
     /// What the last input made the status line say, for assistive technology.
     said: Option<TextRef>,
 }
@@ -145,6 +148,7 @@ impl AboutPageState {
             bindings,
             tree,
             copying: None,
+            reading_sheet: false,
             said: None,
         }
     }
@@ -226,9 +230,7 @@ impl AboutPageState {
     /// Refreshes from the session snapshot and rebuilds the tree.
     pub fn session_changed(&mut self) {
         let saved = (self.snapshot)();
-        self.unsaved.follow(&self.saved, &saved);
-        self.saved = saved;
-        let model = self.shown();
+        let model = self.unsaved.refresh(&mut self.saved, saved);
         self.state.session_changed(model.clone());
         self.rebuild(&model);
     }
@@ -310,6 +312,14 @@ impl PreferencesPage for AboutPageState {
                         };
                         self.state.change.ask(&(self.snapshot)(), action)
                     }
+                    Action::SaveNow => vec![PageEffect::Submit(PreferencesChange::SaveNow)],
+                    Action::Arrange => {
+                        vec![PageEffect::Submit(PreferencesChange::ReevaluateWindows)]
+                    }
+                    Action::OpenLog => vec![PageEffect::Submit(PreferencesChange::OpenLogFolder)],
+                    Action::ViewFile => vec![PageEffect::Ask(DialogRequest::FileWarnings(
+                        (self.snapshot)().debug.file_warnings.clone(),
+                    ))],
                     Action::OpenShortcuts => vec![PageEffect::ShowShortcutConflicts],
                     Action::Copy => {
                         self.copying = Some(Action::Copy);
@@ -323,11 +333,7 @@ impl PreferencesPage for AboutPageState {
                         vec![PageEffect::AboutAction(Action::CopyReport)]
                     }
                     Action::Refresh => {
-                        Self::session_changed(self);
-                        let known = (self.snapshot)().debug.diagnostic_summary.is_some();
-                        self.record_refresh(known);
-                        self.say_status();
-                        vec![PageEffect::Realize]
+                        vec![PageEffect::Submit(PreferencesChange::ReloadConfiguration)]
                     }
                     Action::ResetLayouts
                     | Action::Relaunch
@@ -400,6 +406,14 @@ impl PreferencesPage for AboutPageState {
         PreferencesPage::session_changed(self)
     }
 
+    fn question_answered(&mut self, answer: &super::dialogs::DialogResult) -> Vec<PageEffect> {
+        self.reading_sheet = matches!(
+            answer,
+            super::dialogs::DialogResult::Submit(PreferencesChange::ReloadConfiguration)
+        );
+        Vec::new()
+    }
+
     fn change_answered(
         &mut self,
         change: &PreferencesChange,
@@ -408,10 +422,55 @@ impl PreferencesPage for AboutPageState {
         if let Some(then) = self.awaiting.answered(change) {
             return then(self, outcome.clone());
         }
-        match self.unsaved.retried(change) {
-            Some(node) => self.settle(change, &node, outcome),
-            None => PreferencesPage::session_changed(self),
+        if let Some(node) = self.unsaved.retried(change) {
+            return self.settle(change, &node, outcome);
         }
+        let ok = outcome.is_ok();
+        let message = match change {
+            PreferencesChange::SaveNow => Some(if ok {
+                "ui-problem-saved"
+            } else {
+                "ui-problem-failed"
+            }),
+            PreferencesChange::ReevaluateWindows if ok => Some("ui-problem-arranged"),
+            PreferencesChange::ReloadConfiguration => {
+                self.status.clear();
+                if ok {
+                    self.status
+                        .refreshed((self.snapshot)().debug.diagnostic_summary.is_some());
+                }
+                None
+            }
+            _ => None,
+        };
+        if let Some(id) = message {
+            self.status.line = Some(StatusLine {
+                message: StatusMessage::Catalog(tessera_i18n::Message::from_bundle(id)),
+                failure: !ok,
+            });
+        }
+        let mut effects = PreferencesPage::session_changed(self);
+        if matches!(change, PreferencesChange::ReloadConfiguration)
+            && std::mem::take(&mut self.reading_sheet)
+        {
+            let remaining = (self.snapshot)().debug.file_warnings.clone();
+            if !remaining.is_empty() {
+                self.status.clear();
+                effects.push(PageEffect::Ask(DialogRequest::FileWarnings(remaining)));
+            } else if ok {
+                self.status.line = Some(StatusLine {
+                    message: StatusMessage::Catalog(tessera_i18n::Message::from_bundle(
+                        "ui-problem-read",
+                    )),
+                    failure: false,
+                });
+            }
+            Self::session_changed(self);
+        }
+        if message.is_some() || ok && matches!(change, PreferencesChange::ReloadConfiguration) {
+            self.say_status();
+        }
+        effects
     }
 
     fn session_changed(&mut self) -> Vec<PageEffect> {

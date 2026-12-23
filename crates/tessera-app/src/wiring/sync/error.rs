@@ -42,9 +42,9 @@ pub enum SyncError {
     /// A synced file or folder of this computer cannot be read, is too large or is not text.
     #[error("error-sync-file-unread: {}", .0.display())]
     Unread(PathBuf),
-    /// The file or folder was missing and came back from the last sync.
-    #[error("error-sync-file-restored: {}", .0.display())]
-    Restored(PathBuf),
+    /// The file has no place here: one that differs only in upper and lower case has the name.
+    #[error("error-sync-file-name-taken: {}", .0.display())]
+    NameTaken(PathBuf),
     /// No conflict is recorded under that key.
     #[error("error-sync-conflict-not-found: {0}")]
     NoConflict(String),
@@ -57,7 +57,7 @@ impl SyncError {
             Self::Folder(SyncFolderError::TooLarge { machine, path, .. })
             | Self::InvalidSession { machine, path }
             | Self::InvalidSnapshot { machine, path } => Some(file_name(machine, path)),
-            Self::Unread(path) | Self::Restored(path) => Some(path.display().to_string()),
+            Self::Unread(path) | Self::NameTaken(path) => Some(path.display().to_string()),
             _ => None,
         }
     }
@@ -81,7 +81,7 @@ impl SyncError {
             Self::InvalidSession { .. } => ids::ERROR_SYNC_SESSION_INVALID,
             Self::InvalidSnapshot { .. } => ids::ERROR_SYNC_SNAPSHOT_INVALID,
             Self::Unread(_) => ids::ERROR_SYNC_FILE_UNREAD,
-            Self::Restored(_) => ids::ERROR_SYNC_FILE_RESTORED,
+            Self::NameTaken(_) => ids::ERROR_SYNC_FILE_NAME_TAKEN,
             Self::NoConflict(_) => ids::ERROR_SYNC_CONFLICT_NOT_FOUND,
             Self::App(error) => error.message_id(),
             Self::Config(error) => error.message_id(),

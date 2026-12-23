@@ -23,7 +23,6 @@ fn controls(section: SectionId, m: &Model) -> Vec<Setting> {
     for row in draft.section_controls(section) {
         if let Some(k) = K::parse(&row.id)
             && k != K::Autostart
-            && k != K::SessionScope
             && k != K::Tiling
         {
             let key = Setting::Control(match k {

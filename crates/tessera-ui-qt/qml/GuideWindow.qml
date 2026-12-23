@@ -11,6 +11,9 @@ Window {
     readonly property var scene: JSON.parse(payload)
     property string answer: ""
     property string held: "0"
+    // Whether the desktop asks for more contrast: `panel.rs` reads it for each scene. Qt before 6.10
+    // has no such hint and says no.
+    property bool moreContrast: Qt.styleHints.accessibility?.contrastPreference === 1 // Qt.HighContrast
     function modifiers(flags) {
         held = String((flags & Qt.ControlModifier ? 1 : 0) + (flags & Qt.AltModifier ? 2 : 0)
                     + (flags & Qt.ShiftModifier ? 4 : 0) + (flags & Qt.MetaModifier ? 8 : 0))
@@ -77,8 +80,8 @@ Window {
                 Keys.onReturnPressed: guide.finish("change")
                 Keys.onEnterPressed: guide.finish("change")
                 Keys.onSpacePressed: guide.finish("change")
-                border.width: activeFocus ? 2 : 0
-                border.color: modelData.ink || "transparent"
+                border.width: activeFocus ? 2 : modelData.line?.w ?? 0
+                border.color: (activeFocus ? modelData.ink : modelData.line?.color) || "transparent"
                 x: modelData.x || 0
                 y: modelData.y || 0
                 width: modelData.w || 0

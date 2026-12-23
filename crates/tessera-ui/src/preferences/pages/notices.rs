@@ -247,12 +247,12 @@ pub(super) fn layout_suggestion_band(
     band
 }
 
-/// `page` with the failure band of `notices` at the end of the page head, under the
-/// description: the one way the band enters a
+/// `page` with the failure bands of `notices` at the end of the page head, under the
+/// description: the one way a band enters a
 /// page. The layout suggestion joins it on the Layouts page only. The rest of the page stands a banner gap under the band (`.banner`'s
 /// `margin-bottom`), where it stands a page-head gap under a head with no band. The library
 /// builds the page shown with it and every other page with the plain tree, so the window has
-/// one band.
+/// each band once.
 pub fn with_band(page: &Tree, notices: &NoticesState) -> Tree {
     fn place(node: &mut TreeNode, notices: &NoticesState) -> bool {
         let head = page_head_id(&node.id);
@@ -262,22 +262,100 @@ pub fn with_band(page: &Tree, notices: &NoticesState) -> Tree {
             let suggestion = layouts
                 .then(|| notices.layout_suggestion_band_under(&node.children[at].id))
                 .flatten();
-            let band: Vec<TreeNode> = notices
-                .band_under(&node.children[at].id)
-                .into_iter()
-                .chain(suggestion)
-                .collect();
-            if !band.is_empty()
+            let mut bands = notices.bands_under(&node.children[at].id);
+            bands.extend(suggestion);
+            if !bands.is_empty()
                 && let Some(next) = node.children.get_mut(at + 1)
             {
                 next.layout.lead = Some(Spacing::Banner);
             }
-            node.children[at].children.extend(band);
+            node.children[at].children.extend(bands);
             return true;
         }
         node.children.iter_mut().any(|child| place(child, notices))
     }
     let mut root = page.root().clone();
     place(&mut root, notices);
-    Tree::new(root).expect("the band is one node under the page head")
+    Tree::new(root).expect("each band is one node under the page head")
+}
+
+#[test]
+fn broken_configuration_has_a_code_row_and_two_actions() {
+    let id = NodeId::root(crate::toolkit::id::Surface::Tray);
+    let mut notices = NoticesState::new(id.clone(), id.clone(), false, false);
+    notices.fault = Some(crate::preferences::ConfigurationFault {
+        title: "Line 14".into(),
+        code: Some("14  x: ]".into()),
+        reason: "bad value".into(),
+    });
+    let band = notices.bands_under(&id).remove(0);
+    assert_eq!(band.children[0].children[3].look, Look::Command);
+    assert_eq!(band.children.len(), 3);
+    for node in &band.children[1..] {
+        assert!(
+            notices
+                .on_event(&node.id, crate::preferences::edit::Edit::Press)
+                .is_some()
+        );
+    }
+}
+
+fn configuration_band(parent: &NodeId, fault: &crate::preferences::ConfigurationFault) -> TreeNode {
+    use tessera_i18n::ids::*;
+    let id = parent.keyed("banner", "configuration");
+    let lines = [
+        TextRef::verbatim(&fault.title),
+        TextRef::new(UI_CONFIG_PAUSED_DETAIL),
+        TextRef::new(UI_CONFIG_UNCHANGED),
+    ]
+    .into_iter()
+    .chain(fault.code.iter().map(TextRef::verbatim))
+    .chain([
+        TextRef::verbatim(&fault.reason),
+        TextRef::new(ERROR_CONFIG_PAUSED),
+    ]);
+    let mut band = banner_row(
+        id.clone(),
+        Level::Failure,
+        lines,
+        Some(TextRef::new(UI_CONFIG_OPEN)),
+    );
+    band.children.push(
+        TreeNode::new(id.child("retry"), NodeKind::Button)
+            .with_text(TextRef::new(UI_FEEDBACK_RETRY)),
+    );
+    band_shape(&mut band, true);
+    if fault.code.is_some() {
+        band.children[0].children[3].look = Look::Command;
+    }
+    band
+}
+
+/// Prevent editing the temporary defaults. Navigation and every control marked as
+/// [read-only](TreeNode::read_only) stay available.
+pub fn lock_while_broken(node: &mut TreeNode) {
+    use NodeKind::*;
+    if !node.read_only
+        && matches!(
+            node.kind,
+            Switch
+                | Choice
+                | Radio
+                | Entry
+                | Number
+                | Color
+                | FieldButton
+                | ShortcutRecorder
+                | AreaBoard
+                | TextField
+                | Button
+                | MenuButton
+        )
+    {
+        node.enabled = false;
+        node.disabled_reason = Some(TextRef::new(tessera_i18n::ids::ERROR_CONFIG_PAUSED));
+    }
+    for child in &mut node.children {
+        lock_while_broken(child);
+    }
 }

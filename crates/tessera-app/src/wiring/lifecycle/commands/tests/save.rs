@@ -154,7 +154,7 @@ fn write_failure_reports_once_across_shortcut_and_scheduled_saves() {
 
     app.schedule_save();
     app.flush_scheduled_save(true);
-    assert!(app.feedback.is_empty());
+    assert!(app.handle(Input::Tick).feedback.is_empty());
     fs::remove_dir(&path).unwrap();
     app.save().unwrap();
     assert_eq!(reason(&app), None);
@@ -164,7 +164,7 @@ fn write_failure_reports_once_across_shortcut_and_scheduled_saves() {
     app.schedule_save();
     app.flush_scheduled_save(true);
     assert!(reason(&app).is_some());
-    assert_eq!(app.feedback.len(), 1);
+    assert_eq!(app.handle(Input::Tick).feedback.len(), 1);
 }
 
 /// Puts a directory in the place of the file, so no save can replace it.
@@ -189,7 +189,11 @@ fn a_failed_scheduled_save_of_a_layout_is_reported_once_until_a_save_succeeds() 
         let notices = ticked.feedback.into_iter();
         notices.map(|notice| notice.text).collect::<Vec<_>>()
     };
-    let not_saved = [session.localizer().text(crate::message_ids::CONFIG_SAVE)];
+    let not_saved = [format!(
+        "{}\n{}",
+        session.localizer().text(crate::message_ids::CONFIG_SAVE),
+        session.localizer().text("hud-problem-see")
+    )];
 
     block(&config);
     assert_eq!(choose(&mut session, LayoutId::Wide), not_saved);
