@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/general_page
+# crates/tessera-ui/tests/ui_c/general_page
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The General, Layouts, Spacing, AI agents and Shortcuts pages of the neutral model against the structure of the GTK tab: same groups, same controls in the same order, and search anchors that reach a control. The directory is one integration-test target named `general_page` (`main.rs` is the root).
+The General, Layouts, Spacing, AI agents and Shortcuts pages of the neutral model against the structure of the GTK tab: same groups, same controls in the same order, and search anchors that reach a control. The directory is the module `general_page` of the test target `ui_c`.
 
 ## Key Files
 | File | Description |

@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/pages_rows
+# crates/tessera-ui/tests/ui_c/pages_rows
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The generic rows of a Preferences page: a group per run of controls, a row per control with the node its kind asks for, ids by control id, spacing by name. The directory is one integration-test target named `pages_rows` (`main.rs` is the root).
+The generic rows of a Preferences page: a group per run of controls, a row per control with the node its kind asks for, ids by control id, spacing by name. The directory is the module `pages_rows` of the test target `ui_c`.
 
 ## Key Files
 | File | Description |
@@ -30,7 +30,7 @@ Tests check Tessera's own behaviour through the public `tessera_ui` API; never r
 ## Dependencies
 
 ### Internal
-`tessera-ui::preferences::pages::rows`, shared `../common/`.
+`tessera-ui::preferences::pages::rows`, shared `../../common/`.
 
 ## Manual Notes
 

@@ -16,7 +16,7 @@ Handlers of `RulesPageState` (`../state.rs`).
 
 ## For AI Agents
 - Pure data and rules; no toolkit widget, OS handle or platform `cfg`.
-- Tests: `cargo nextest run --locked -p tessera-ui --test pages_rules_state`.
+- Tests: `cargo nextest run --locked -p tessera-ui -E 'binary(=ui_b) and test(/^pages_rules_state::/)'`.
 
 ## Manual Notes
 

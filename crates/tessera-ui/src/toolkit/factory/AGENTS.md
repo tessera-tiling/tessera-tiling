@@ -14,7 +14,7 @@ Parts of the factory contract (`../factory.rs`).
 
 ## For AI Agents
 - A new `ResolvedNode` field that a peer reads must also be compared in `equality.rs`.
-- Tests: `cargo nextest run --locked -p tessera-ui --test toolkit_factory`.
+- Tests: `cargo nextest run --locked -p tessera-ui -E 'binary(=ui_c) and test(/^toolkit_factory::/)'`.
 
 ## Manual Notes
 

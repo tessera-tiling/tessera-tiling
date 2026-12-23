@@ -27,7 +27,7 @@ The macOS Accessibility (`AXUIElement`) and CoreGraphics (`CGWindowList`) adapte
 |`src/client/system.rs`, `system/attributes.rs`, `snapshot.rs`, `ax.rs`, `tracking.rs`|`SystemAxClient`: real AX and CoreGraphics calls; attribute reads, the window snapshot, the `AxClient` impl and the per-window read bookkeeping (`LastKnown`, `RetryBudget`).|
 |`src/client/system/observer.rs`, `observer/`, `pick.rs`|`AXObserver` event producers (per-application context in `app.rs`, notifications and mouse monitors in `monitors.rs`) and the click-pick overlay.|
 |`src/client/hotkey.rs`, `keyboard.rs`|Carbon hotkey registration and symbolic keyboard layout.|
-|`src/error.rs`|`AxError`, `AxFailure`, `DisplayReadError` and mapping to `BackendError`.|
+|`src/error.rs`|`AxError`, `DisplayReadError` and mapping to `BackendError`.|
 |`src/mock.rs`, `src/mock/`|`MockAxClient`, `AxWriteAction`, `ax_window`: the in-memory `AxClient` test double, compiled only with the non-default `test-doubles` feature; no shipped target enables it.|
 |`tests/contract/`|Shared contract tests: capabilities, permissions, geometry, outputs, drag.|
 |`tests/smoke_macos/`, `tests/smoke_macos_live/`|Live tests that need Accessibility trust.|
@@ -45,7 +45,7 @@ The macOS Accessibility (`AXUIElement`) and CoreGraphics (`CGWindowList`) adapte
 - `adapter.rs`, `session/`, and `registry.rs`: `MacOsAxFactory`, `MacOsAxSession` (`session.rs`), capability reporting with runtime TCC revalidation, and window ID bookkeeping.
 - `client.rs` and `client/`: the `AxClient` trait seam, `SystemAxClient` (`#[cfg(target_os = "macos")]`), `AXObserver` notifications, and interactive window picking. Production `unsafe` is denied by `src/lib.rs` except in `client/system`, `client/hotkey`, and `client/keyboard`; the `macos_live` runner (`tests/smoke_macos_live/`) also opts into `unsafe`.
 - `hotkeys.rs`: pure chord-to-Carbon keycode translation and the hotkey client seam types. `client/hotkey.rs` registers through Carbon `RegisterEventHotKey`.
-- `error.rs`: `AxError`, `AxFailure`, and `DisplayReadError` mapping to `BackendError`.
+- `error.rs`: `AxError` and `DisplayReadError` mapping to `BackendError`.
 - Thread-safety invariants: `AxClient` implementations are `Send + Sync`. `AXObserver` and `CFRunLoop` sources run on their dedicated observation run loop.
 - Coordinate and DPI/scale handling: converts between Cocoa bottom-left screen coordinates and CoreGraphics top-left coordinates. Validates display backing scales as exact `RationalScale` values on the `1/120` or `1/1000` grid and never substitutes a fallback scale.
 

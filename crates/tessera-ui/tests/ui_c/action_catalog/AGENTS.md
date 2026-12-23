@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/action_catalog
+# crates/tessera-ui/tests/ui_c/action_catalog
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-The action catalog: the names it gives, the shortcuts it binds, the actions it requests and the input it validates, without a display. The directory is one integration-test target named `action_catalog` (`main.rs` is the root).
+The action catalog: the names it gives, the shortcuts it binds, the actions it requests and the input it validates, without a display. The directory is the module `action_catalog` of the test target `ui_c`.
 
 ## Key Files
 | File | Description |
@@ -26,7 +26,7 @@ Tests check Tessera's own behaviour through the public `tessera_ui` API; never r
 ## Dependencies
 
 ### Internal
-`tessera-core`, `tessera-i18n`, `tessera-ui::preferences`, shared `../common/`.
+`tessera-core`, `tessera-i18n`, `tessera-ui::preferences`, shared `../../common/`.
 
 ## Manual Notes
 

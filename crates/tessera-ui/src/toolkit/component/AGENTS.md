@@ -18,7 +18,7 @@ Parts of the node tree (`../component.rs`).
 
 ## For AI Agents
 - A node carries semantic names and data, never a native value or widget.
-- Tests: `cargo nextest run --locked -p tessera-ui --test toolkit_model`.
+- Tests: `cargo nextest run --locked -p tessera-ui -E 'binary(=ui_d) and test(/^toolkit_model::/)'`.
 
 ## Manual Notes
 

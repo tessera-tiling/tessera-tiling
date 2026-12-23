@@ -18,7 +18,7 @@ The `Solver` methods behind `solve` (`../solver.rs`).
 
 ## For AI Agents
 - The solver is pure: native values come from the `TranslationTable`, control sizes from the measure function.
-- Tests: `cargo nextest run --locked -p tessera-ui --test toolkit_layout`.
+- Tests: `cargo nextest run --locked -p tessera-ui -E 'binary(=ui_a) and test(/^toolkit_layout::/)'`.
 
 ## Manual Notes
 

@@ -16,7 +16,7 @@ The closed sets of semantic names (`../names.rs`).
 
 ## For AI Agents
 - A new `Color` also goes in `Color::ALL` and in every provider table.
-- Tests: `cargo nextest run --locked -p tessera-ui --test toolkit_names --test color_roles`.
+- Tests: `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_a) and test(/^toolkit_names::/)) or (binary(=ui_c) and test(/^color_roles::/))'`.
 
 ## Manual Notes
 

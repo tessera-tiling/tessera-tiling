@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/pages_shortcuts
+# crates/tessera-ui/tests/ui_d/pages_shortcuts
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The Shortcuts page declared once: filter chips, search entry, one row per command with a recorder leaf, conflict banner and the hint above the base combinations. The directory is one integration-test target named `pages_shortcuts` (`main.rs` is the root).
+The Shortcuts page declared once: filter chips, search entry, one row per command with a recorder leaf, conflict banner and the hint above the base combinations. The directory is the module `pages_shortcuts` of the test target `ui_d`.
 
 ## Key Files
 | File | Description |
@@ -32,7 +32,7 @@ Tests check Tessera's own behaviour through the public `tessera_ui` API; never r
 ## Dependencies
 
 ### Internal
-`tessera-ui::preferences::{ModifierNames, combination_label, edit}`, shared `../common/`.
+`tessera-ui::preferences::{ModifierNames, combination_label, edit}`, shared `../../common/`.
 
 ## Manual Notes
 

@@ -10,7 +10,7 @@ The one place for platform `cfg`, process-environment reads and OS seams of the 
 | File | Description |
 |---|---|
 | `entry.rs` | Entry points called by the app: `backend_registry`, `backend_registry_for`, `serve_integrations`, `connect_integrations_for`, `integration_for`. |
-| `env.rs` | Process-environment readers (`locale_env`, `worker_environment`, `relaunched`, `operation_trace_request`, `runtime_dir`, ...). |
+| `env.rs` | Process-environment readers (`locale_env`, `relaunched`, `operation_trace_request`, `runtime_dir`, ...). |
 | `ui.rs` | `SessionEnvironment`, `UiEnvironment`, `ui_registry`, `ui_override_from`, `configured_ui_style`, `configured_scheme`. |
 | `ui/headless.rs` | `HeadlessRuntime`: the windowless controller runtime. |
 | `ui_plugin.rs` | Run-time loading of UI plugin libraries (`PLUGIN_DIR_VARIABLE`, `PLUGINS`, `plugin_dir`, `plugin_path`); the one place that opens a library. |
