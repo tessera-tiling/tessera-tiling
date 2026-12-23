@@ -121,7 +121,8 @@ fn an_open_window_follows_a_contrast_theme_on_and_off() {
 
     let _off = ContrastOff;
     set_contrast(true);
-    let mut theme = wait_until(APPEAR, contrast_theme).expect("Windows turns the contrast theme on");
+    let mut theme =
+        wait_until(APPEAR, contrast_theme).expect("Windows turns the contrast theme on");
     let mut seen = None;
     let followed = wait_until(APPEAR, || {
         // Windows says that the theme is on before it has set the colours of the theme.
