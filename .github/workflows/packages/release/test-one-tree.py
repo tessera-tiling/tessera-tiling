@@ -87,5 +87,188 @@ tar -C stage -czf "$1/$stem.tar.gz" "$stem"
                 self.assertNotIn(b"crates/tessera-pro", data)
 
 
+class PackageNotices(unittest.TestCase):
+    def assert_notices(self, folder):
+        for name in ("THIRD_PARTY_LICENSES.txt", "LICENSE-EXCEPTION.md"):
+            self.assertEqual((folder / name).read_bytes(), (ROOT / name).read_bytes())
+
+    def test_native_recipes(self):
+        self.assertIn(b"LICENSE-EXCEPTION.md", (ROOT / "THIRD_PARTY_LICENSES.txt").read_bytes())
+        for path in ("debian/rules", "rpm/tessera-source.spec"):
+            with self.subTest(recipe=path):
+                self.assertIn("notices.list", (HERE.parent / path).read_text())
+        self.assertIn("package.py", (HERE.parent / "arch/PKGBUILD.worktree").read_text())
+        self.assertIn("payload/usr/. /app/", next((HERE.parent / "flatpak").glob("*.yml")).read_text())
+
+    def editions(self, tree):
+        """The macOS scripts in `tree`, first as the core edition and then as the official one."""
+        import shutil
+
+        scripts = tree / ".github/workflows/packages/macos"
+        shutil.copytree(HERE.parent / "macos", scripts)
+        shutil.copyfile(HERE.parent / "notices.list", scripts.parent / "notices.list")
+        for name in ("LICENSE", "THIRD_PARTY_LICENSES.txt", "LICENSE-EXCEPTION.md"):
+            (tree / name).symlink_to(ROOT / name)
+        yield "core", scripts
+        if (ROOT / "crates/tessera-pro/packaging.env").exists():
+            (tree / "crates").symlink_to(ROOT / "crates")
+            yield "official", scripts
+
+    def test_app_resources(self):
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            tree = Path(folder)
+            for edition, scripts in self.editions(tree):
+                app = tree / edition / "Tessera.app"
+                resources = app / "Contents/Resources"
+                resources.mkdir(parents=True)
+                subprocess.run(["bash", "-ec", """
+                    script_dir=$1
+                    . "$script_dir/bundle-common.sh"
+                    bundle_settings
+                    test "$edition" = "$3"
+                    plutil() { :; }
+                    bundle_install_metadata "$2" 1.0.0
+                """, "bundle", scripts, app, edition], check=True)
+                self.assert_notices(resources)
+                self.check_archive(tree / "tessera-1-macos-universal.zip", resources,
+                                   "Tessera.app/Contents/Resources")
+
+    def test_the_worker_is_signed_before_the_program_that_holds_it(self):
+        """A signature of the main program inside the app covers the app, so it fails on an unsigned worker."""
+        import os
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            tree = Path(folder)
+            tools, built, signed = tree / "tools", tree / "built", tree / "signed"
+            tools.mkdir()
+            built.mkdir()
+            for path, text in ((tools / "codesign", 'for last; do :; done; [ "$1" = --verify ] || echo "${last##*/}" >>"$SIGNED"'),
+                               (tools / "plutil", 'echo tessera'), (built / "tessera", ""), (built / "tessera-layout-worker", "")):
+                path.write_text(f"#!/bin/sh\n{text}\n")
+                path.chmod(0o755)
+            kept = {k: v for k, v in os.environ.items() if k not in ("CODESIGN_IDENTITY", "TESSERA_BUNDLE_ID", "TESSERA_LICENSE_FILE")}
+            for edition, scripts in self.editions(tree):
+                with self.subTest(edition=edition):
+                    signed.unlink(missing_ok=True)
+                    subprocess.run(["bash", scripts / "bundle-app.sh", "1.0.0", built, tree / edition], check=True, stdout=subprocess.DEVNULL,
+                                   env=kept | {"PATH": f"{tools}:{kept['PATH']}", "SIGNED": str(signed), "TESSERA_CODESIGN_IDENTITY": "0" * 40})
+                    worker = ["tessera-layout-worker"] if edition == "official" else []
+                    self.assertEqual(signed.read_text().split(), [*worker, "tessera", "Tessera.app"])
+
+    def test_the_publish_check_reads_the_app_and_not_its_debug_symbols(self):
+        import os
+        import subprocess
+        import tempfile
+        import zipfile
+
+        version, native = "1.0.0-alpha.1", "1.0.0~alpha.1"
+        notices = ("THIRD_PARTY_LICENSES.txt", "LICENSE-EXCEPTION.md")
+        with tempfile.TemporaryDirectory() as folder:
+            dist = Path(folder) / "artifacts/dist"
+            dist.mkdir(parents=True)
+            (dist / "BUILD-INFO.txt").write_text(f"version={version}\n")
+            for name in (f"tessera_{native}-1_amd64.deb", f"tessera_{native}-1_arm64.deb", f"tessera-{native}-1.x86_64.rpm",
+                         f"tessera-{native}-1.aarch64.rpm", f"tessera-{version}-macos-universal.dmg"):
+                (dist / name).touch()
+
+            def zipped(stem, prefix, names):
+                with zipfile.ZipFile(dist / f"{stem}.zip", "w") as output:
+                    output.writestr("content", "")
+                    for name in names:
+                        output.write(ROOT / name, f"{prefix}/{name}")
+
+            for arch in ("x86_64", "aarch64"):
+                stem = f"tessera-{version}-windows-{arch}"
+                zipped(stem, stem, notices)
+                (dist / f"{stem}.msi").touch()
+                stem = f"tessera-{version}-linux-{arch}"
+                with tarfile.open(dist / f"{stem}.tar.gz", "w:gz") as output:
+                    for name in notices:
+                        output.add(ROOT / name, f"{stem}/usr/share/licenses/tessera/{name}")
+                for kind in ("AppImage", "flatpak"):
+                    (dist / f"{stem}.{kind}").touch()
+            app = f"tessera-{version}-macos-universal"
+            zipped(f"{app}-dSYM", "", ())
+            for names in (notices, notices[:1]):
+                zipped(app, "Tessera.app/Contents/Resources", names)
+                run = subprocess.run(["bash", HERE / "verify-artifacts.sh"], cwd=folder, capture_output=True, text=True,
+                                     env=os.environ | {"RELEASE_VERSION": version})
+                self.assertEqual(run.returncode == 0, names == notices, run.stderr)
+            self.assertIn(f"{app}.zip: missing or changed LICENSE-EXCEPTION.md", run.stderr)
+
+    def check_archive(self, archive, folder, prefix):
+        import zipfile
+
+        for complete in (True, False):
+            with zipfile.ZipFile(archive, "w") as output:
+                output.write(folder / "THIRD_PARTY_LICENSES.txt", f"{prefix}/THIRD_PARTY_LICENSES.txt")
+                if complete:
+                    output.write(folder / "LICENSE-EXCEPTION.md", f"{prefix}/LICENSE-EXCEPTION.md")
+            self.check_result(archive, complete)
+
+    def check_result(self, archive, complete):
+        import subprocess
+
+        run = subprocess.run(["bash", HERE / "check-notices.sh", archive], capture_output=True)
+        self.assertEqual(run.returncode == 0, complete, run.stderr)
+        if not complete:
+            self.assertIn(b"LICENSE-EXCEPTION.md", run.stderr)
+
+    def test_windows_archive_check(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as folder:
+            archive = Path(folder) / "tessera-1-windows-x86_64.zip"
+            self.check_archive(archive, ROOT, archive.stem)
+
+    def test_portable_notices(self):
+        import subprocess
+        import tempfile
+        from unittest.mock import patch
+
+        sys.path.insert(0, str(HERE.parent))
+        self.addCleanup(sys.path.pop, 0)
+        import portable
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for binary in ("tessera", "libtessera_ui_plugin_gtk.so", "libtessera_ui_plugin_qt.so"):
+                (root / binary).write_bytes(b"core")
+            for binary in ("tessera-official", "tessera-layout-worker"):
+                (root / binary).write_bytes(b"official")
+            for official in (False, True):
+                settings = portable.package.OFFICIAL_PACKAGES if official else root / "absent"
+                if official and not settings.exists():
+                    continue  # Exported core sources have no official edition.
+                with patch.object(portable.package, "OFFICIAL_PACKAGES", settings):
+                    for flavor in portable.FLAVORS:
+                        with self.subTest(official=official, flavor=flavor):
+                            dest = root / str(official) / flavor
+                            portable.stage(flavor, dest, root)
+                            licenses = dest / "usr/share/licenses/tessera"
+                            self.assert_notices(licenses)
+                            if flavor == "tarball":
+                                subprocess.run(["bash", "-ec", """
+                                    . "$1"
+                                    cd "$2"
+                                    pkgdir=$PWD/../out
+                                    pkgname=tessera-tiling-bin
+                                    _license
+                                """, "arch", HERE.parent / "arch/PKGBUILD.bin", dest], check=True)
+                                self.assert_notices(dest.parent / "out/usr/share/licenses/tessera-tiling-bin")
+                                stem = "tessera-1-linux-x86_64"
+                                archive = root / f"{stem}.tar.gz"
+                                portable.tarball(dest, stem, archive)
+                                self.check_result(archive, True)
+                                (licenses / "LICENSE-EXCEPTION.md").unlink()
+                                portable.tarball(dest, stem, archive)
+                                self.check_result(archive, False)
+
+
 if __name__ == "__main__":
     unittest.main()

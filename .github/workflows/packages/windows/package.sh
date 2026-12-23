@@ -39,13 +39,15 @@ if [ -f "$root/crates/tessera-pro/packaging.env" ]; then
     # shellcheck source=/dev/null
     . "$root/crates/tessera-pro/packaging.env"
     package=$TESSERA_OFFICIAL_PACKAGE edition=official licence=$TESSERA_OFFICIAL_LICENSE
-    notices=THIRD_PARTY_LICENSES.txt
     exes+=(tessera-layout-worker.exe)
 else
-    package=tessera-app edition=core licence=LICENSE notices=THIRD_PARTY_LICENSES.txt
+    package=tessera-app edition=core licence=LICENSE
 fi
 licence=${TESSERA_LICENSE_FILE:-$root/$licence}
-notices=$root/$notices
+notices=()
+while read -r name; do
+    notices+=("$root/$name")
+done < "$script_dir/../notices.list"
 out_dir=${1:-$root/target/dist}
 case $out_dir in /* | [A-Za-z]:[\\/]*) ;; *) out_dir=$PWD/$out_dir ;; esac
 arch=${WIN_ARCH:-x86_64}
@@ -242,13 +244,12 @@ rm -f "$out_dir"/tessera-*-windows-"$arch".zip "$out_dir"/tessera-*-windows-"$ar
     "$out_dir"/tessera-*-windows-"$arch".wixpdb
 
 "$python" - "$stage_root/$stem.zip" "$stem" "$runtime_dir" "$licence" \
-    "$notices" "${exes[@]/#/$bin_dir/}" <<'PY'
+    "${notices[@]}" "${exes[@]/#/$bin_dir/}" <<'PY'
 import os, sys, time, zipfile
 
-archive, stem, runtime_dir, licence, notices, *files = sys.argv[1:]
+archive, stem, runtime_dir, licence, *files = sys.argv[1:]
 entries = {os.path.basename(path): path for path in files}
 entries["LICENSE"] = licence
-entries["THIRD_PARTY_LICENSES.txt"] = notices
 for folder, _, names in os.walk(runtime_dir):
     for name in names:
         path = os.path.join(folder, name)
@@ -269,7 +270,7 @@ if [ "${WITH_MSI:-1}" = 1 ]; then
     # An MSI ProductVersion is numeric (major.minor.build): 0.1.0-alpha.1 installs as 0.1.0.
     worker=()
     [ "$edition" = official ] && worker=(-d Worker=1)
-    wix build -arch "$wix_arch" -d "Version=${version%%-*}" -d "BinDir=$bin_dir" -d "RuntimeDir=$runtime_dir" -d "LicenseFile=$licence" -d "ThirdPartyFile=$notices" ${worker[@]+"${worker[@]}"} -ext WixToolset.UI.wixext \
+    wix build -arch "$wix_arch" -d "Version=${version%%-*}" -d "BinDir=$bin_dir" -d "RuntimeDir=$runtime_dir" -d "LicenseFile=$licence" -d "NoticeDir=$root" ${worker[@]+"${worker[@]}"} -ext WixToolset.UI.wixext \
         -pdbtype none -o "$out_dir/$stem.msi" "$script_dir/tessera.wxs"
 fi
 ls -la "$out_dir"
