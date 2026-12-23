@@ -354,6 +354,8 @@ impl PreferencesPage for FakePage {
                 );
                 vec![PageEffect::Realize]
             }
+            // Like the guide of a real page: a press on a card leaves the sheet open.
+            Edit::Press if node.key("card").is_some() => Vec::new(),
             Edit::Press if self.sheet.is_some() => self.handle_escape(),
             Edit::Text(text) if *node == fake_entry_id(&page) => {
                 // The field keeps its own caret and text; the page keeps a copy to send.
