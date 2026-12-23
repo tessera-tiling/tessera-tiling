@@ -72,6 +72,8 @@ impl CompositorBridgeClient for KwinBridgeClient {
                 | KWinEvent::WindowFrameChanged { window_type, .. }
                 | KWinEvent::WindowStateChanged { window_type, .. }
                 | KWinEvent::PointerEntered { window_type, .. }
+                | KWinEvent::WindowResizeStarted { window_type, .. }
+                | KWinEvent::WindowResizeFinished { window_type, .. }
                 | KWinEvent::WindowDragStarted { window_type, .. }
                 | KWinEvent::WindowDragFinished { window_type, .. }
                     if !crate::protocol::is_managed_window(window_type) => {}
@@ -128,6 +130,18 @@ impl CompositorBridgeClient for KwinBridgeClient {
                 KWinEvent::PointerEntered { window_id, .. } => {
                     out.push(BackendEvent::PointerEntered(WindowId::new(window_id)));
                 }
+                KWinEvent::WindowResizeStarted {
+                    window_id, frame, ..
+                } => out.extend(held.resize_began(
+                    WindowId::new(window_id),
+                    frame.and_then(|frame| frame.to_rect()),
+                )),
+                KWinEvent::WindowResizeFinished {
+                    window_id, frame, ..
+                } => out.extend(held.resize_ended(
+                    WindowId::new(window_id),
+                    frame.and_then(|frame| frame.to_rect()),
+                )),
                 KWinEvent::WindowDragStarted {
                     window_id, frame, ..
                 } => out.extend(held.began(

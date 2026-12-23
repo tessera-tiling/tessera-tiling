@@ -1030,6 +1030,7 @@ fn mouse_resize_tracks_frames_and_releases_on_restart() {
         reading.join().unwrap();
         events
     };
+    tick(epoch);
     let window = WindowId::new(42);
     let push = |seq: u64, event: &str, width: u32| {
         let wire = serde_json::json!({"event": event, "payload": {
