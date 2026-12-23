@@ -523,6 +523,55 @@ fn every_padding_side_that_is_not_saved_is_in_the_retry() {
 }
 
 #[test]
+fn a_retried_side_does_not_undo_a_side_the_session_changed_meanwhile() {
+    let mut window = on_the_sides();
+    window.answer = not_saved();
+    give_side(&mut window, ControlId::PaddingTop, 10);
+    window.answer = Ok(());
+    window.held.borrow_mut().general.screen_padding.left = 7;
+    window.input(WindowInput::ModelChanged);
+    assert!(window.offers_the_retry(), "the top side is not saved yet");
+
+    window.edit(RETRY, 0, Edit::Press);
+
+    let held = window.held.borrow().general.screen_padding;
+    assert_eq!(
+        (held.top, held.right, held.bottom, held.left),
+        (10, 2, 0, 7)
+    );
+    assert!(!window.offers_the_retry());
+}
+
+#[test]
+fn a_side_the_session_changed_meanwhile_is_not_asked_again() {
+    let mut window = on_the_sides();
+    window.answer = not_saved();
+    give_side(&mut window, ControlId::PaddingTop, 10);
+    window.answer = Ok(());
+    window.held.borrow_mut().general.screen_padding.top = 4;
+
+    window.input(WindowInput::ModelChanged);
+
+    assert!(!window.offers_the_retry());
+}
+
+#[test]
+fn a_size_is_not_asked_again_once_the_margins_are_off() {
+    let mut window = on_the_sides();
+    window.held.borrow_mut().general.window_margins = true;
+    window.input(WindowInput::ModelChanged);
+    window.answer = not_saved();
+    give_side(&mut window, ControlId::TilingGap, 21);
+    assert!(window.offers_the_retry());
+    window.answer = Ok(());
+    window.held.borrow_mut().general.window_margins = false;
+
+    window.input(WindowInput::ModelChanged);
+
+    assert!(!window.offers_the_retry(), "a size turns the margins on");
+}
+
+#[test]
 fn the_retry_of_an_undo_that_is_not_saved_undoes_its_step() {
     let mut window = Window::open(model());
     window.edit(RULE, 0, Edit::Toggle(false));
