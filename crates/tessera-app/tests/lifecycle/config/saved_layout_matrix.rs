@@ -1909,4 +1909,5 @@ fn docking_keeps_memory_and_gap_local_with_sync_enabled(#[values(false, true)] r
     }
 }
 
+#[path = "saved_layout_matrix/profile_picks.rs"]
 mod profile_picks;

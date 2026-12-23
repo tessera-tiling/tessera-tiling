@@ -17,11 +17,11 @@ fn picked(areas: bool, independent: bool) -> (Fixture, std::sync::Arc<FakeWallCl
         pins.1
     );
     let mut fx = started(&config, 0, false);
+    fx.session = restart(&fx);
     let wall = std::sync::Arc::new(FakeWallClock::default());
     wall.set(at(19));
     fx.session
         .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
-    fx.session.with_feature_access(pro());
     fx.handle(Input::Tick).unwrap();
     let a = output_id(&fx.session, "A");
     assert_eq!(fx.session.state().effective(Some(a)).layout(), Wide);
@@ -43,6 +43,10 @@ fn reload_keeps_the_pick_over_a_profile(
     let (mut fx, _) = picked(areas, independent);
     for _ in 0..2 {
         fx.handle(Input::Reload).unwrap();
+        assert_eq!(
+            fx.session.active_profile().map(|p| p.as_str()),
+            Some("evening")
+        );
         let shown = |name| {
             fx.session
                 .state()
@@ -71,6 +75,10 @@ fn the_next_profile_supersedes_the_pick(
 ) {
     let (mut fx, wall) = picked(areas, independent);
     fx.handle(Input::Reload).unwrap();
+    assert_eq!(
+        fx.session.active_profile().map(|p| p.as_str()),
+        Some("evening")
+    );
     wall.set(at(9));
     fx.handle(Input::Tick).unwrap();
     let a = output_id(&fx.session, "A");
