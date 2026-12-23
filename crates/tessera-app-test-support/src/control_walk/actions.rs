@@ -14,7 +14,7 @@ pub fn cli(id: &str) -> String {
 }
 
 pub fn menu(app: &App) -> Vec<TrayAction> {
-    let (_, tree) = tray_tree(&tray_model(app), &[]);
+    let (_, tree) = tray_tree(&tray_model(app));
     tree.nodes()
         .filter(|n| n.enabled)
         .filter_map(|n| n.action.clone())

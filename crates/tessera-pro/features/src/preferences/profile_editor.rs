@@ -364,7 +364,9 @@ impl Draft {
             return self.name.clone();
         }
         let name = slug(&self.name);
-        if !name.is_empty() || !self.name.chars().any(char::is_alphanumeric) {
+        if name.chars().any(|c| c.is_ascii_alphabetic())
+            || !self.name.chars().any(char::is_alphabetic)
+        {
             return name;
         }
         (1..=self.base.entries.len() + 1)
@@ -706,7 +708,6 @@ impl Draft {
         &self,
         page: &NodeId,
         model: &ProfilesPaneModel,
-        available: bool,
         failure: Option<&String>,
     ) -> TreeNode {
         let id = page.keyed("sheet", if self.confirming { "delete" } else { "edit" });
@@ -721,7 +722,7 @@ impl Draft {
                 [
                     note(id.child("warning"), TextRef::new(UI_PE_WARNING)),
                     cancel,
-                    button(id.child("confirm"), UI_PE_DELETE).with_enabled(available),
+                    button(id.child("confirm"), UI_PE_DELETE),
                 ],
             );
         }
@@ -790,18 +791,9 @@ impl Draft {
         if let Some(error) = failure {
             nodes.push(failed(&id, error));
         }
-        let reason = if !available {
-            Some(tessera_i18n::ids::UI_FEATURE_GATE_PROFILES_REQUIRES_PRO)
-        } else {
-            preview.err()
-        };
+        let reason = preview.err();
         if let Some(msg) = reason {
             nodes.push(note(id.child("reason"), TextRef::new(msg)).with_live(Live::Polite));
-        }
-        if !available {
-            for node in &mut nodes {
-                node.enabled = false;
-            }
         }
         nodes.push(cancel);
         nodes.push(

@@ -4,8 +4,8 @@
 //! answers which profile is in force is the build's [`ContextProfilePort`].
 
 use crate::extensions::Feature;
+use crate::extensions::FeatureGate;
 use tessera_core::profiles::{ConnectedOutput, InvalidProfileName, ProfileName, ProfileRule};
-use tessera_ui::extension::FeatureGate;
 use tessera_ui::hud::HudMessage;
 
 use super::*;
@@ -85,7 +85,7 @@ impl App {
         if self.feature_gate(Feature::CONTEXT_PROFILES) != FeatureGate::Available {
             self.profiles.forget();
             if self.store.profile().is_some() {
-                self.apply_profile_change(None)?;
+                self.project_profile(None)?;
             }
             return Ok(());
         }
@@ -190,15 +190,19 @@ impl App {
         &mut self,
         profile: Option<ProfileName>,
     ) -> Result<(), AppError> {
-        // Rebuilding from the file drops unsaved changes, so they are written first.
-        self.flush_scheduled_save(true);
-        self.store.set_profile(profile);
-        self.project(ProjectionCause::ProfileSwitch)?;
+        self.project_profile(profile)?;
         let name = self.store.profile().map(|name| name.as_str().to_owned());
         self.push_feedback(HudNotice::new(
             HudMessage::ProfileSwitched(name.as_deref()),
             &self.localizer,
         ));
+        Ok(())
+    }
+    fn project_profile(&mut self, profile: Option<ProfileName>) -> Result<(), AppError> {
+        // Rebuilding from the file drops unsaved changes, so they are written first.
+        self.flush_scheduled_save(true);
+        self.store.set_profile(profile);
+        self.project(ProjectionCause::ProfileSwitch)?;
         Ok(())
     }
 }

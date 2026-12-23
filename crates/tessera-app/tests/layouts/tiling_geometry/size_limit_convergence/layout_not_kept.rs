@@ -67,7 +67,11 @@ fn a_reload_keeps_the_windows_of_a_monitor_whose_layout_fits() {
     fx.handle(Input::Reload).unwrap();
     settle(&mut fx);
     assert_everything_in_place(&fx);
-    assert_eq!(fx.take_feedback(), Vec::<String>::new());
+    // Reload returns the fixture to Free. Only the licence notice is expected.
+    assert_eq!(
+        fx.take_feedback(),
+        vec![tessera_i18n::Localizer::with_locale("en").text(tessera_i18n::ids::UI_PRO_ENDED)]
+    );
 }
 
 #[test]

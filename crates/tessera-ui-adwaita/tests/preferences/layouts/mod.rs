@@ -167,7 +167,9 @@ fn open_page(
         tessera_settings::Settings::default(),
         &crate::support::en_localizer(),
     );
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     edit(&mut model);
     let opened_with = model.clone();
     let session = Rc::new(RefCell::new(model));

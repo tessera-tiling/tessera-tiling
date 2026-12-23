@@ -14,7 +14,9 @@ use super::{controls, find, section_after, two_looks};
 #[test]
 fn a_host_with_one_look_has_no_look_row() {
     let mut draft = PreferencesDraft::for_locale("en");
-    draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     draft.model.preferences.general.ui_styles = vec![UiStyleChoice::AUTO];
     let ids: Vec<String> = draft
         .section_controls(SectionId::Application)
@@ -43,7 +45,9 @@ fn the_duration_row_shows_only_with_the_overlay() {
 
     let mut draft = PreferencesDraft::for_locale("en");
 
-    draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     draft.model.preferences.general.notification_style =
         tessera_settings::NotificationStyle::System;
     let without: Vec<String> = draft
@@ -126,7 +130,9 @@ fn the_organization_switch_follows_the_session_and_asks_for_the_change() {
 
     let mut draft = PreferencesDraft::for_locale("en");
 
-    draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     draft.model.preferences.tiling_enabled = true;
     let switch = draft
         .section_controls(SectionId::Application)
@@ -157,7 +163,9 @@ fn the_disabled_autostart_switch_carries_the_reason() {
     use tessera_ui::autostart::{AutostartError, AutostartState};
     let localizer = Localizer::with_locale("en");
     let mut draft = PreferencesDraft::for_locale("en");
-    draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     draft.model.preferences.application.autostart = AutostartState::Unavailable {
         reason: AutostartError::ApprovalRequired,
     };
@@ -204,7 +212,9 @@ fn the_autostart_switch_is_on_by_default_and_turns_off() {
 fn the_hud_rows_leave_the_page_when_the_channel_is_the_system_notification() {
     let ids = |style| {
         let mut draft = PreferencesDraft::for_locale("en");
-        draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         draft.model.preferences.general.notification_style = style;
         draft
             .section_controls(SectionId::Application)
@@ -266,7 +276,9 @@ fn the_icon_switch_speaks_of_the_menu_bar_on_macos() {
     ] {
         let (label_id, tooltip_id) = show_icon_ids_on(terms(platform));
         let mut model = UiModel::for_locale("en");
-        model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         model.preferences.general.terms = terms(platform);
         let control = PreferencesDraft::from_model(model)
             .section_controls(SectionId::Application)
@@ -292,7 +304,9 @@ fn the_notice_capability_names_the_system_channel() {
 
     let mut model = UiModel::for_locale("en");
 
-    model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.preferences.general.notice_style_label = Some(Desktop::Xfce.notice_style_label());
     model.preferences.about.session = SessionKind::desktop(Some("GNOME"), None);
     model.preferences.about.window_manager = WindowManagerId::GnomeShell;
@@ -312,7 +326,9 @@ fn the_notice_capability_names_the_system_channel() {
 #[test]
 fn application_holds_notifications_startup_and_tray() {
     let mut draft = PreferencesDraft::for_locale("en");
-    draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     draft.model.preferences.general.notification_style = tessera_settings::NotificationStyle::Hud;
     let controls = draft.section_controls(SectionId::Application);
     let group_of = |id: &str| {
@@ -359,7 +375,9 @@ fn their_saved_values_survive_changing_the_channel() {
 
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.general.notification_style = tessera_settings::NotificationStyle::Hud;
     model.general.hud.duration_ms = 1234;
     model.general.hud.enables_layout_hud = false;
@@ -426,7 +444,9 @@ fn autostart_changes_through_the_same_provider_as_the_tray() {
 
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     for (id, edit, expected) in [
         (
             "application.autostart",

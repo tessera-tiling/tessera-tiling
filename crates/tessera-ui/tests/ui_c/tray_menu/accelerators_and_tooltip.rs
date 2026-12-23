@@ -212,11 +212,7 @@ fn reorganize_and_layout_shortcuts_follow_the_binding_and_stay_when_disabled() {
     let reorganize = TrayShortcut::parse("<Control>z").expect("parses");
     let tall = TrayShortcut::parse("<Alt>a").expect("parses");
     let model = TrayMenuModel::new(true, LayoutId::Tall, vec![LayoutId::Tall, LayoutId::Wide])
-        .with_custom_layouts(
-            vec!["spiral".into()],
-            None,
-            tessera_ui::extension::FeatureGate::Available,
-        )
+        .with_custom_layouts(vec!["spiral".into()], None)
         .with_reevaluate_shortcut(Some(reorganize.clone()))
         .with_layout_shortcuts(vec![(LayoutId::Tall, tall.clone())]);
     let items = model.tree_items(&localizer);
@@ -278,11 +274,7 @@ fn the_layout_submenu_names_layouts_as_the_layouts_page_does() {
 fn custom_layouts_join_the_single_choice_layout_submenu() {
     let localizer = Localizer::with_locale("en");
     let model = TrayMenuModel::new(true, LayoutId::Tall, vec![LayoutId::Tall, LayoutId::Wide])
-        .with_custom_layouts(
-            vec!["spiral".into(), "grid2".into()],
-            None,
-            tessera_ui::extension::FeatureGate::Available,
-        );
+        .with_custom_layouts(vec!["spiral".into(), "grid2".into()], None);
     let items = model.tree_items(&localizer);
     let choices = layout_submenu(&items).children();
     // The layouts of the cycle, then the customs. Nothing else.
@@ -313,11 +305,8 @@ fn custom_layouts_join_the_single_choice_layout_submenu() {
 #[test]
 fn the_active_custom_layout_takes_the_check_mark_from_the_native_ones() {
     let localizer = Localizer::with_locale("en");
-    let model = TrayMenuModel::new(true, LayoutId::Tall, vec![LayoutId::Tall]).with_custom_layouts(
-        vec!["spiral".into()],
-        Some("spiral".into()),
-        tessera_ui::extension::FeatureGate::Available,
-    );
+    let model = TrayMenuModel::new(true, LayoutId::Tall, vec![LayoutId::Tall])
+        .with_custom_layouts(vec!["spiral".into()], Some("spiral".into()));
     let items = model.tree_items(&localizer);
     let choices = layout_submenu(&items).children();
     assert!(!child(choices, &TrayAction::SelectLayout(LayoutId::Tall)).checked);

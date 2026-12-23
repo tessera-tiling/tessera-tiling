@@ -25,7 +25,6 @@ ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = Organizing paused: Accessibility permission missing
 ui-feedback-open-permissions = Open Accessibility permission…
 ui-tray-preferences = Preferences…
-ui-tray-pro-required = Requires Pro
 ui-tray-quit = Quit Tessera
 ui-verbatim = { $value }
 ui-tray-help = Help
@@ -1233,7 +1232,6 @@ ui-preferences-mcp-status-running = The MCP server is running
 ui-preferences-mcp-status-failed = The MCP server could not start
 ui-preferences-mcp-status-unsupported = The MCP server is available only on Linux, macOS and Windows
 ui-preferences-mcp-status-not-in-build = The MCP server is not part of this build; it comes with Tessera Pro
-ui-preferences-mcp-status-locked = The MCP server requires Tessera Pro
 error-config-invalid-output-layout = the output layouts are malformed and were not applied
 error-app-layout-malformed = the layout was not saved because the configuration holds a malformed value
 error-config-rule-selector-unsupported = the rule selector { $field } is never filled by the { $backend } backend, so the rule never matches a window
@@ -1639,7 +1637,8 @@ ui-layouts-main-pane-not-in-use = Use this layout to change its main pane.
 ui-layouts-position-changed = { $layout } moved to position { $position } of { $count }.
 ui-layouts-change-refused = The change was not applied. { $reason }
 ui-layouts-add-title = Add to the cycle
-ui-layouts-gallery-count = { $available } of { $total } layouts available to add, plus custom layouts.
+ui-layouts-gallery-count = { $available } of { $total } layouts available to add.
+ui-layouts-gallery-count-custom = { $available } of { $total } layouts available to add, plus custom layouts.
 ui-layouts-add-layout = Add layout…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = Drag a layout to change its position, or press { $alt } + ↑ or ↓ while it has focus.
@@ -1794,7 +1793,7 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 # Licence: refusals of a Pro feature and of a licence key or file, and the HUD message on losing Pro.
 error-pro-required = This feature requires Tessera Pro. Activate a license key to use it.
 error-access-platform-unavailable = Tessera Pro is not available on this platform.
-ui-feature-gate-custom-layout-suspended = Custom layout suspended: it requires Tessera Pro
+ui-pro-ended = Tessera Pro is no longer active.
 ui-custom-layout-not-restored = Custom layout not restored, its script is missing or cannot be read: { $names }
 ui-custom-layout-not-restored-without-pro = Custom layout not restored, it requires Tessera Pro: { $names }
 
@@ -1827,14 +1826,11 @@ error-layout-suggestion-none = No layout suggestion is waiting for this monitor.
 
 ui-preferences-license-key-label = License key
 ui-preferences-license-remove = Remove license
-ui-feature-gate-requires-pro = Requires Pro
-ui-feature-gate-open-pro = Open Tessera Pro
 error-profile-not-found = no profile named { $name } is defined in the configuration
 error-profile-invalid = a profile is not valid and was not used
 error-profile-overlay-key = Profile { $name } sets { $key }, which a profile cannot change, so the profile was not used.
 
 ui-preferences-open-config-folder = Edit in configuration file
-ui-feature-gate-profiles-requires-pro = Requires Tessera Pro
 
 
 error-sync-off = sync is off: choose a sync folder first

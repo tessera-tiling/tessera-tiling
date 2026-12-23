@@ -94,7 +94,7 @@ fn controller() -> WindowController {
 /// A model whose session offers every section, so the sidebar lists the whole table.
 fn offering_every_section(localizer: &Localizer) -> PreferencesModel {
     let mut model = PreferencesModel::new(localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Locked;
+    model.features = Default::default();
     model
 }
 
@@ -195,4 +195,28 @@ fn the_winui_app_submits_non_blockingly_and_controller_owns_timeout() {
         app.notices().band().is_some(),
         "controller surfaces NoAnswer when its timer fires"
     );
+}
+
+#[test]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+    let _pages = register();
+    let words = tessera_i18n::Localizer::with_locale("en");
+    let mut model = tessera_ui::PreferencesModel::new(&words);
+
+    let (app, _owner) = app_for(&words);
+    for active in [false, true, false, true] {
+        let expected = update(&mut model, active);
+        let (channel, _keep) = OwnerChannel::detached();
+        app.follow(model.clone(), OpenWindows::Unsupported, channel);
+        for (section, visible) in expected {
+            assert_eq!(app.sections().contains(&section), visible);
+            assert_eq!(
+                app.search_hits(&section.title(&words))
+                    .iter()
+                    .any(|hit| hit.section == section),
+                visible
+            );
+        }
+    }
 }

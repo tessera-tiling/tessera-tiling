@@ -52,7 +52,10 @@ profiles:
             .with_license(FakeLicense(free()))
     };
     desk.present = |model| {
-        let status = if model.custom_layouts == tessera_ui::extension::FeatureGate::Available {
+        let status = if model
+            .features
+            .shows(Some(tessera_app::Feature::CUSTOM_LAYOUTS))
+        {
             ProStatus::Licensed { holder: None }
         } else {
             ProStatus::Free(FreeReason::Absent)
@@ -209,13 +212,17 @@ fn profile_rules() {
 }
 
 #[test]
-fn locked_pages() {
+fn unlicensed_pages_are_not_offered() {
     for section in [
         preferences::sync::SECTION,
         preferences::agents::SECTION,
         preferences::window_sessions::SECTION,
         preferences::profiles::SECTION,
     ] {
-        desk(false).exercise(section, Bench::check_locked);
+        desk(false).exercise(section, |bench| {
+            let model = bench.model();
+            assert!(!section.offered(&model));
+            assert!(license::SECTION.offered(&model));
+        });
     }
 }

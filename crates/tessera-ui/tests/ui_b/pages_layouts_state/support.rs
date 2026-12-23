@@ -35,7 +35,9 @@ impl Session {
     pub(crate) fn new() -> Self {
         let mut draft = PreferencesDraft::for_locale("en");
         let model = &mut draft.model.preferences;
-        model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         model.selected_layout = LayoutId::Tall;
         model.layouts.active_cycle = CYCLE.to_vec();
         model.per_workspace_layouts = true;

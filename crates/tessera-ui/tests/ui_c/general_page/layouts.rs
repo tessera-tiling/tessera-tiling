@@ -28,7 +28,9 @@ fn the_layouts_page_has_no_scope_monitor_or_destination_groups() {
 fn the_per_monitor_switch_is_offered_only_with_several_monitors() {
     let has = |outputs: &[&str]| {
         let mut draft = PreferencesDraft::for_locale("en");
-        draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         draft.model.preferences.outputs = outputs.iter().map(|name| (*name).to_owned()).collect();
         draft
             .section_controls(SectionId::Layouts)
@@ -62,7 +64,9 @@ fn the_main_pane_controls_live_on_layouts() {
 fn the_main_pane_note_agrees_with_where_it_is_saved() {
     let note = |per_area: bool| {
         let mut draft = PreferencesDraft::for_locale("en");
-        draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         draft.model.preferences.per_workspace_layouts = per_area;
         draft
             .section_controls(SectionId::Layouts)
@@ -88,7 +92,9 @@ fn the_main_pane_destination_follows_the_area_memory() {
     use tessera_ui::preferences::sections::{AdjustmentDestination, main_pane_destination};
     for per_area in [true, false] {
         let mut draft = PreferencesDraft::for_locale("en");
-        draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         draft.model.preferences.per_workspace_layouts = per_area;
         assert_eq!(
             main_pane_destination(&draft.model.preferences),

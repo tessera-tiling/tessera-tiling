@@ -38,7 +38,9 @@ pub(crate) fn content() -> NodeId {
 
 pub(crate) fn pages() -> Vec<PreferencesPage> {
     let mut draft = PreferencesDraft::for_locale("en");
-    draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     draft.pages(&Localizer::with_locale("en"))
 }
 

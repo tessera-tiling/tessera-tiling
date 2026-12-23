@@ -40,7 +40,9 @@ pub fn mac_model(localizer: &Localizer) -> PreferencesModel {
     model.drawn = DrawnValues::for_design(Design::MacOs);
     model.general.terms.modifier_names = tessera_ui::preferences::ModifierNames::Glyphs;
     // A licensed Mac session: every gated page is in the sidebar and unlocked.
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model
 }
 

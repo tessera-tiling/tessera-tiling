@@ -124,7 +124,6 @@ ui-profiles-fact-unknown = { $fact ->
         [focused-app] Die fokussierte Anwendung
        *[network] Das Netzwerk
     } kann hier nicht gelesen werden, daher sind Bedingungen darauf nicht erfüllt.
-ui-profiles-requires-pro-note = Kontextprofile erfordern Tessera Pro.
 ui-pro-feature-context-profiles = Kontextprofile
 # Configuration sync through a folder: `tessera sync` and its refusals.
 cli-sync-off = Synchronisierung: aus
@@ -157,14 +156,11 @@ ui-sync-take-remote = Wert von { $label } verwenden
 ui-sync-restored = Diese Dateien oder Ordner fehlten, daher hat Tessera den zuletzt synchronisierten Stand zurückgeholt.
 ui-sync-conflict-notice = Bis zu Ihrer Auswahl behält jeder Computer seinen Wert. Alle anderen Änderungen wurden übernommen.
 ui-sync-privacy-note = Der Ordner enthält Ihre Einstellungen als unverschlüsselte Textdateien. Gespeicherte Sitzungen nennen die Anwendungen, die Sie verwenden.
-ui-pro-feature-config-sync = Die Synchronisierung zwischen Rechnern erfordert Tessera Pro.
 # Window sessions: the Preferences page, tray submenu, restore report and session file errors.
 ui-tab-window-sessions = Fenstersitzungen
 ui-header-desc-window-sessions = Speichern Sie Ihre geöffneten Anwendungen und die Lage jedes Fensters und stellen Sie sie später wieder her.
 ui-window-sessions-heading = Aktuelle Sitzung speichern
 ui-window-sessions-description = Speichert jedes geöffnete Fenster: Anwendung, Bildschirm, Arbeitsfläche, Position und Größe.
-ui-window-sessions-requires-pro = Sitzungen speichern und wiederherstellen ist Teil von Tessera Pro. Ihre gespeicherten Sitzungen bleiben hier.
-ui-window-sessions-see-pro = Tessera Pro ansehen
 ui-window-sessions-name = Sitzungsname
 ui-window-sessions-name-help = Kleinbuchstaben, Ziffern und Bindestriche.
 ui-window-sessions-launch-missing-help = Startet beim Wiederherstellen installierte Anwendungen, die nicht laufen.
@@ -217,6 +213,7 @@ ui-pro-activation-note = Die Aktivierung erfolgt online und belegt einen der 3 P
 ui-pro-license-waiting = Warten auf den Aktivierungsdienst. Tessera ordnet Ihre Fenster weiterhin an.
 ui-pro-lease-until = Platz-Lease gültig bis { $time }
 ui-pro-deactivate-confirm = Platz dieses Computers freigeben
+ui-pro-data-retained = Ihre Daten bleiben gespeichert und sind wieder verfügbar, sobald Pro aktiv ist.
 ui-pro-remove-note = Das Entfernen des Schlüssels funktioniert offline und gibt den Platz nicht frei; deaktivieren Sie Tessera zuerst, um ihn für einen anderen Computer freizumachen.
 cli-license-lease = Platz-Lease gültig bis { $time }
 

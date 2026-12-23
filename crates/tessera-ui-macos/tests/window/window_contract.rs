@@ -131,3 +131,72 @@ pub fn run() {
     ];
     common::finish(&results);
 }
+
+pub fn pro_pages_follow_the_license_in_an_open_window() {
+    use tessera_ui::preferences::window_controller::WindowInput;
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+    let mtm = MainThreadMarker::new().expect("main thread");
+    NSApplication::sharedApplication(mtm)
+        .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    let sections = register();
+    let words = tessera_i18n::Localizer::with_locale("en");
+    let held = Rc::new(std::cell::RefCell::new(common::mac_model(&words)));
+    let pages = update(&mut held.borrow_mut(), false);
+    let activate = pages[0].0;
+    let sync = pages[1].0;
+    let read = held.clone();
+    let harness = MacHarness::with_sections(
+        Rc::new(move || read.borrow().clone()),
+        Rc::new(|_| Ok(())),
+        sections,
+    );
+    harness.post(WindowInput::Width(1200));
+    harness.post(WindowInput::Open {
+        page: Some("about".into()),
+    });
+    common::spin();
+    let window = harness.window().expect("open window");
+    window.makeKeyAndOrderFront(None);
+    common::spin();
+    harness.search_for(&sync.title(&words));
+    assert!(!harness.has_search_hit());
+    for active in [true, false] {
+        let expected = update(&mut held.borrow_mut(), active);
+        harness.post(WindowInput::ModelChanged);
+        common::spin();
+        let shown = if active { SectionId::About } else { activate };
+        assert_eq!(harness.section(), Some(shown));
+        assert_eq!(window.title().to_string(), shown.title(&words));
+        assert_eq!(harness.has_search_hit(), active);
+        for (section, visible) in expected {
+            assert_eq!(harness.sidebar_order().contains(&section), visible);
+        }
+        if active {
+            harness.post(WindowInput::SectionPicked(sync));
+            common::spin();
+            assert_eq!(window.title().to_string(), sync.title(&words));
+            harness.search_for(&sync.title(&words));
+            assert!(harness.has_search_hit());
+        }
+    }
+
+    harness.post(WindowInput::Width(430));
+    common::spin();
+    assert!(harness.narrow());
+    for active in [true, false] {
+        let expected = update(&mut held.borrow_mut(), active);
+        harness.post(WindowInput::ModelChanged);
+        common::spin();
+        let items = harness.picker_items();
+        for (section, visible) in expected {
+            assert_eq!(items.contains(&section.title(&words)), visible);
+        }
+        assert_eq!(harness.section(), Some(activate));
+        if active {
+            harness.post(WindowInput::SectionPicked(sync));
+            assert_eq!(harness.section(), Some(sync));
+        }
+    }
+    harness.window().expect("compact window").close();
+    common::spin();
+}

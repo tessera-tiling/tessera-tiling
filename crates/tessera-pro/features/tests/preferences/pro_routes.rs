@@ -82,14 +82,13 @@ fn no_unsupported_feature_is_offered(#[case] access: FeatureAccess) {
     assert!(!routes_to_pro(&page(&model, SectionId::Layouts)));
 }
 
-/// A locked feature stays listed and routes to the Pro page: the custom layouts on Layouts,
-/// under a Pro page the navigation offers.
+/// Only Activate remains available in Free.
 #[test]
-fn locked_features_route_to_the_pro_page() {
+fn free_features_have_no_route_to_the_pro_page() {
     let model = model(FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)));
     let sections = offered_sections(&model);
     assert!(sections.contains(&SECTION));
-    assert!(routes_to_pro(&page(&model, SectionId::Layouts)));
+    assert!(!routes_to_pro(&page(&model, SectionId::Layouts)));
 }
 
 #[test]
@@ -99,16 +98,16 @@ fn windows_offers_the_licensed_agents_section() {
     tessera_ui::extension::set_page_state(
         &mut model,
         sync::SECTION,
-        &sync_pane::SyncPaneModel {
-            access: sync_pane::SyncAccess::Available,
-            ..Default::default()
-        },
+        &sync_pane::SyncPaneModel::default(),
     );
     tessera_ui::extension::set_page_state(
         &mut model,
         window_sessions::SECTION,
         &tessera_pro::preferences::window_sessions_pane::WindowSessionsPaneModel::default(),
     );
+    model
+        .pages
+        .insert(profiles::SECTION.id().into(), Default::default());
     let sections = offered_sections(&model);
     for section in [
         agents::SECTION,
@@ -179,14 +178,13 @@ fn gated(tree: &Tree) -> bool {
     gate && !loose
 }
 
-/// Each locked Pro page leads with the one Pro gate of the prototype, and its controls stand
+/// Each licensed page opens without an activation banner and its controls stand
 /// in the rows of cards as the prototype groups them (`group(title, rows)`).
 #[test]
 fn the_pro_pages_follow_the_prototype() {
     use tessera_pro::preferences::{pro, profiles, sync, window_sessions};
-    let mut model = model(FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)));
+    let mut model = model(FeatureAccess::offered(ProStatus::Licensed { holder: None }));
     let sync_pane = tessera_pro::preferences::sync_pane::SyncPaneModel {
-        access: tessera_pro::preferences::sync_pane::SyncAccess::Locked,
         ..Default::default()
     };
     tessera_ui::extension::set_page_state(&mut model, sync::SECTION, &sync_pane);
@@ -200,8 +198,8 @@ fn the_pro_pages_follow_the_prototype() {
         .child("content");
     for section in [sync::SECTION, window_sessions::SECTION, profiles::SECTION] {
         assert!(
-            gated(&contributed(&model, section)),
-            "{section:?} has no Pro gate"
+            !gated(&contributed(&model, section)),
+            "{section:?} has a Pro gate"
         );
     }
     let sync = sync::page_id(&content);
@@ -223,6 +221,10 @@ fn the_pro_pages_follow_the_prototype() {
     let rows = carded(&contributed(&model, profiles::SECTION));
     assert!(rows.contains(&profiles::active_id(&profiles)));
     let pro = pro::page_id(&content);
+    tessera_pro::preferences::set_access(
+        &mut model,
+        &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
+    );
     let tree = contributed(&model, SECTION);
     let rows = carded(&tree);
     assert!(rows.contains(&pro::key_field_id(&pro)));
@@ -236,7 +238,7 @@ fn the_pro_pages_follow_the_prototype() {
             .iter()
             .filter(|glyph| rows.contains(&glyph.id))
             .count()
-            >= 4,
+            == 6,
         "the features of Pro are not rows of a card"
     );
 }
