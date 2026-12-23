@@ -440,12 +440,20 @@ pub fn settings_undo(key: u32, control_only: bool, editing: bool, recording: boo
 
 /// Keep the action row outside the vertical scroller.
 #[cfg(windows)]
-fn welcome_parts(model: &PreferencesModel) -> Option<(TreeNode, TreeNode)> {
+fn welcome_parts(
+    model: &PreferencesModel,
+) -> Option<(
+    TreeNode,
+    TreeNode,
+    Option<tessera_ui::toolkit::names::Spacing>,
+)> {
     let mut body = tessera_ui::preferences::welcome::tree(model)?;
     let mut footer = body.children.pop()?;
     body.kind = tessera_ui::toolkit::component::NodeKind::Group;
     footer.kind = tessera_ui::toolkit::component::NodeKind::Group;
-    Some((body, footer))
+    // The root inset surrounds both rows, including the fixed actions.
+    let inset = body.layout.pad.take();
+    Some((body, footer, inset))
 }
 
 #[test]
@@ -458,7 +466,9 @@ fn welcome_window_keeps_actions_outside_scrolling_content() {
         needs_permission: false,
         can_arrange: true,
     });
-    let (body, footer) = welcome_parts(&model).unwrap();
+    let (body, footer, inset) = welcome_parts(&model).unwrap();
+    assert_eq!(inset, Some(tessera_ui::toolkit::names::Spacing::Page));
+    assert_eq!(body.layout.pad, None);
     assert_eq!(footer.children.len(), 2);
     assert_eq!(
         footer.children[1].id,
