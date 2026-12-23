@@ -375,6 +375,7 @@ mod tests {
                 < HELLO_GRACE
         );
         assert!(HELLO_GRACE < Duration::from_secs(unit_value("TimeoutStartSec")));
+        assert!(HELLO_GRACE < crate::platform::control::START_WAIT);
     }
 
     #[test]
