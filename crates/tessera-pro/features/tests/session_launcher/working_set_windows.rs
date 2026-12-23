@@ -201,3 +201,62 @@ impl Drop for Windows {
         let _ = self.close();
     }
 }
+
+#[test]
+#[ignore = "live session: resolve both Windows identity forms through the installed launcher"]
+fn working_set_system_launcher() {
+    use super::Resolution;
+    use tessera_backend_test_support::live_session::{
+        needs_disposable_desktop, require_profile, unrun,
+    };
+    const TEST: &str = "working_set_system_launcher";
+    if !require_profile(TEST, &["windows"]) {
+        unrun(TEST, "profile", "requires Windows");
+    }
+    needs_disposable_desktop(TEST);
+    let launcher = tessera_pro::launcher::session_launcher();
+    let saved = tessera_app_test_support::launcher::windows_system_session();
+    let installed = System.entries();
+    let guard = Windows::new(launcher.clone()).unwrap();
+    let mut targets = Vec::new();
+    for entry in saved.entries {
+        let key = entry.app;
+        let matches = |item: &&tessera_pro::launcher::windows::Installed| {
+            if key.value.contains('!') {
+                item.id.eq_ignore_ascii_case(&key.value)
+            } else {
+                item.program.eq_ignore_ascii_case(&key.value)
+            }
+        };
+        if installed.iter().filter(matches).count() != 1
+            || guard.before.iter().any(|&hwnd| {
+                identity(hwnd, launcher.as_ref())
+                    .is_some_and(|id| id.eq_ignore_ascii_case(&key.value))
+            })
+        {
+            unrun(
+                TEST,
+                &key.value,
+                "need one installed entry and no existing window",
+            );
+        }
+        let Resolution::Launchable(handle) = launcher.resolve(&key) else {
+            panic!("unresolved installed application {key:?}");
+        };
+        targets.push((key, handle));
+    }
+    for (key, handle) in targets {
+        launcher.launch(&handle).unwrap();
+        guard.started(&handle);
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !visible().unwrap().into_iter().any(|hwnd| {
+            !guard.before.contains(&hwnd)
+                && identity(hwnd, launcher.as_ref())
+                    .is_some_and(|id| id.eq_ignore_ascii_case(&key.value))
+        }) {
+            assert!(Instant::now() < deadline, "no new window for {key:?}");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    guard.close().unwrap();
+}
