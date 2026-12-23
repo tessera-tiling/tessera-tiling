@@ -112,6 +112,7 @@ macro_rules! controls {
                 C::CycleLayout { .. } => vec![Control(K::TilingLayout)],
                 $(C::$change(_) => vec![Control(K::$id)],)+
                 C::OpenPreferences
+                | C::SelectScope(_)
                 | C::FocusMain
                 | C::SwapFocused
                 | C::AddRule { .. }
