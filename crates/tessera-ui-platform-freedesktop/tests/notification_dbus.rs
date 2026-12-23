@@ -548,7 +548,7 @@ fn answer_in_place_of_the_server(
                     asked.set_sender(Some(name.into()));
                     asked.method_return()
                 };
-                for lie in lies(&reply, &bus.unique_name().expect("its name")) {
+                for lie in lies(&reply, bus.unique_name().expect("its name")) {
                     let _ = bus.send(lie);
                 }
                 let mut press = Message::new_signal(PATH, NAME, "ActionInvoked").unwrap();
