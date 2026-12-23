@@ -1296,7 +1296,7 @@ error-app-gnome-extension-needs-consent = 更改 GNOME Shell 扩展需要您的�
 error-app-gnome-extension-failed = 无法更改 GNOME Shell 扩展
 
 # --- tessera kwin-script: opt-in install/remove of the KWin script ---
-cli-kwin-script-consent-install = 要将 Tessera KWin 脚本安装到 { $path } 吗？它允许 Tessera 在 KDE Plasma Wayland 上列出、对焦、移动窗口和调整窗口大小，Plasma 将在你下次登录时加载它。其他内容均不更改。继续吗？[y/N]
+cli-kwin-script-consent-install = 要将 Tessera KWin 脚本安装到 { $path } 吗？它允许 Tessera 在 KDE Plasma Wayland 上列出、对焦、移动窗口和调整窗口大小，Plasma 将在您下次登录时加载它。其他内容均不更改。继续吗？[y/N]
 cli-kwin-script-consent-remove = 要禁用 Tessera KWin 脚本并删除 { $path } 吗？Tessera 将不再管理 KDE Plasma Wayland 上的窗口。继续吗？[y/N]
 cli-kwin-script-declined = 未更改任何内容。
 cli-kwin-script-installed = Tessera KWin 脚本已安装到 { $path }。
@@ -1319,7 +1319,7 @@ cli-kwin-script-not-installed = Tessera KWin 脚本未安装 ({ $path })。
 cli-kwin-script-status-current = Tessera KWin 脚本已安装，且与此 Tessera 构建一致 ({ $path })。
 cli-kwin-script-status-drifted = 已安装的 Tessera KWin 脚本与此构建的副本不同 ({ $path })。运行 `tessera kwin-script install` 进行更新。
 cli-kwin-script-status-unreadable = 无法读取已安装的 Tessera KWin 脚本 ({ $path }): { $detail }
-error-app-kwin-script-needs-consent = 更改 Tessera KWin 脚本需要你的同意，但没有可用的终端。要同意，请使用 --yes 重新运行该命令
+error-app-kwin-script-needs-consent = 更改 Tessera KWin 脚本需要您的同意，但没有可用的终端。要同意，请使用 --yes 重新运行该命令
 error-app-kwin-script-failed = 无法更改 Tessera KWin 脚本
 
 # --- Diagnostics: install/remove the opt-in window manager integration (GNOME Shell extension) ---
@@ -1752,7 +1752,7 @@ ui-layouts-suggestion = 为 { $output } 建议的布局：{ $layout }
 ui-layouts-suggestion-apply = 应用
 ui-layouts-suggestion-dismiss = 忽略
 ui-layouts-suggestions-switch = 为每台显示器建议布局
-ui-layouts-suggestions-switch-help = 显示器连接或形状改变时，提供适合它的布局。在你应用之前不会有任何改变。
+ui-layouts-suggestions-switch-help = 显示器连接或形状改变时，提供适合它的布局。在您应用之前不会有任何改变。
 ui-layouts-suggestion-class-portrait = 纵向
 ui-layouts-suggestion-class-ultrawide = 超宽
 ui-layouts-suggestion-class-super-ultrawide = 特超宽

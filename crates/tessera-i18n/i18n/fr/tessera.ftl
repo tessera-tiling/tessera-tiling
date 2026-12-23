@@ -1317,8 +1317,8 @@ error-app-gnome-extension-needs-consent = modifier l’extension GNOME Shell né
 error-app-gnome-extension-failed = l’extension GNOME Shell n’a pas pu être modifiée
 
 # --- tessera kwin-script: opt-in install/remove of the KWin script ---
-cli-kwin-script-consent-install = Installer le script KWin de Tessera dans { $path } ? Il permet à Tessera de lister, focaliser, déplacer et redimensionner tes fenêtres sur KDE Plasma Wayland, et Plasma le charge à ta prochaine connexion. Rien d’autre n’est modifié. Continuer ? [y/N]
-cli-kwin-script-consent-remove = Retirer le script KWin de Tessera et supprimer { $path } ? Tessera ne gérera plus tes fenêtres sur KDE Plasma Wayland. Continuer ? [y/N]
+cli-kwin-script-consent-install = Installer le script KWin de Tessera dans { $path } ? Il permet à Tessera de lister, focaliser, déplacer et redimensionner vos fenêtres sur KDE Plasma Wayland, et Plasma le charge à votre prochaine connexion. Rien d’autre n’est modifié. Continuer ? [y/N]
+cli-kwin-script-consent-remove = Retirer le script KWin de Tessera et supprimer { $path } ? Tessera ne gérera plus vos fenêtres sur KDE Plasma Wayland. Continuer ? [y/N]
 cli-kwin-script-declined = Rien n’a été modifié.
 cli-kwin-script-installed = Script KWin de Tessera installé dans { $path }.
 cli-layout-suggest-line = { $output } ({ $class }, { $width ->
@@ -1334,13 +1334,13 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] aucune suggestion, elle n’est proposée que lorsque l’écran se connecte ou change de forme
     }
 cli-layout-suggest-applied = { $layout } appliquée à { $output }
-cli-kwin-script-restart-note = Déconnecte-toi puis reconnecte-toi (ou redémarre Plasma) pour que KWin charge le script, puis relance Tessera.
+cli-kwin-script-restart-note = Déconnectez-vous puis reconnectez-vous (ou redémarrez Plasma) pour que KWin charge le script, puis relancez Tessera.
 cli-kwin-script-removed = Script KWin de Tessera supprimé de { $path }.
 cli-kwin-script-not-installed = Le script KWin de Tessera n’est pas installé ({ $path }).
 cli-kwin-script-status-current = Le script KWin de Tessera est installé et correspond à cette version de Tessera ({ $path }).
-cli-kwin-script-status-drifted = Le script KWin de Tessera installé diffère de la copie de cette version ({ $path }). Exécute `tessera kwin-script install` pour le mettre à jour.
+cli-kwin-script-status-drifted = Le script KWin de Tessera installé diffère de la copie de cette version ({ $path }). Exécutez `tessera kwin-script install` pour le mettre à jour.
 cli-kwin-script-status-unreadable = Le script KWin de Tessera installé n’a pas pu être lu ({ $path }) : { $detail }
-error-app-kwin-script-needs-consent = Modifier le script KWin de Tessera requiert ton consentement et aucun terminal n’est disponible. Exécute la commande à nouveau avec --yes pour accepter
+error-app-kwin-script-needs-consent = Modifier le script KWin de Tessera requiert votre consentement et aucun terminal n’est disponible. Exécutez la commande à nouveau avec --yes pour accepter
 error-app-kwin-script-failed = Le script KWin de Tessera n’a pas pu être modifié
 
 # --- Diagnostics: install/remove the opt-in window manager integration (GNOME Shell extension) ---
