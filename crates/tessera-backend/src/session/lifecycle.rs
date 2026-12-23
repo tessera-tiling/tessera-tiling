@@ -262,6 +262,11 @@ impl BackendSession {
             .is_some_and(|flag| flag.swap(false, Ordering::AcqRel))
     }
 
+    /// Whether the session waits for a compositor-side component and so serves no operation yet.
+    pub fn awaits_component(&self) -> bool {
+        self.reconnected.is_some()
+    }
+
     pub fn id(&self) -> BackendSlug {
         self.id
     }

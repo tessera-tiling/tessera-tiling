@@ -237,7 +237,10 @@ fn install_loop(
             ApplicationHandle::from_runtime(runtime.clone()),
             session,
             app_notifier,
-        )
+        ),
+        control: crate::platform::ControlPort::start(Err(
+            crate::runtime::wakeup::WakeUnavailable::Missing,
+        )),
     });
 }
 
@@ -467,7 +470,7 @@ fn notice_press_reaches_the_session_tray_queue_once() {
         &FACTORY,
     )));
     let app = ApplicationHandle::from_runtime(ManualLoop::default());
-    let tray = start_tray_loop(&app, &session, "en");
+    let tray = start_tray_loop(&app, &session, "en", crate::platform::wake_channel());
     let strategy = system_notifier(&app, session.borrow().drawn(), &tray);
     let notice = HudNotice::from("Notice".to_string()).with_actions(
         NoticeAction {
