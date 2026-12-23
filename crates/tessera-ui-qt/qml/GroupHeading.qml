@@ -18,6 +18,7 @@ Item {
     Accessible.name: title
 
     QQC2.Label {
+        textFormat: Text.PlainText
         id: label
 
         objectName: root.objectName + "-title"

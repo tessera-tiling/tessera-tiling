@@ -219,6 +219,7 @@ fn commands_that_keep_coming_leave_the_main_loop_its_turn() {
             *self.answer.lock().expect("no panic") = Some(answer);
             let request = Request::Local(tessera_control::LocalRequest::ReadProfiles);
             let _ = self.jobs.try_send(super::ControlJob {
+                number: None,
                 request,
                 deadline: super::CONTROL_TIMEOUT,
                 reply,

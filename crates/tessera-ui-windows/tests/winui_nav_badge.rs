@@ -19,10 +19,10 @@ use tessera_i18n::Localizer;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::pages::shell::section_badges;
 use tessera_ui::preferences::{OpenWindows, PreferencesChange, PreferencesModel, command_label};
-use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues};
+use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::{ActionBus, PREFERENCES_ACTION, PreferencesHost};
 use tessera_ui::{Design, ShortcutAction, ShortcutCollisionRow};
-use tessera_ui_tables::windows::Win32Translation;
+
 use tessera_ui_windows::Win32RuntimeAdapter;
 use tessera_ui_windows::platform;
 use windows::Win32::Foundation::{HWND, RECT};
@@ -150,16 +150,13 @@ fn the_shortcuts_item_carries_the_conflict_count_of_the_core() {
     });
     let background = shot.at(beside, mid);
     let dark = background.iter().sum::<i32>() < 3 * 128;
-    let ink = Win32Translation::role(NavBadgeValues::ink(level), dark);
-    let ink = [ink & 0xff, (ink >> 8) & 0xff, (ink >> 16) & 0xff].map(|c| c as i32);
-    let alpha = f64::from(values.fill(level).alpha) / 100.0;
-    let fill: [i32; 3] = std::array::from_fn(|c| {
-        (f64::from(background[c]) + alpha * f64::from(ink[c] - background[c])).round() as i32
-    });
+    let (fill, ink) = values.colors(level, dark);
+    let fill = fill.map(i32::from);
+    let ink = ink.map(i32::from);
     let near = |a: [i32; 3], b: [i32; 3], by: i32| (0..3).all(|c| (a[c] - b[c]).abs() <= by);
     assert!(
         near(shot.at(badge.rect.left - pad_x / 2 - 1, mid), fill, 10),
-        "the pill is filled with its level's colour at {alpha}: saw {:?}, want {fill:?} over {background:?}",
+        "the pill is filled with its level's colour at full opacity: saw {:?}, want {fill:?} over {background:?}",
         shot.at(badge.rect.left - pad_x / 2 - 1, mid)
     );
     let left = (badge.rect.left - 3 * pad_x..badge.rect.left)

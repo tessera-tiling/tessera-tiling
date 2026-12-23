@@ -96,8 +96,31 @@ impl ControlPort for McpBridge {
         request: Request,
         deadline: Duration,
     ) -> Pin<Box<dyn Future<Output = Response> + Send>> {
+        self.enqueue(request, deadline, None)
+    }
+    fn call_numbered(
+        &self,
+        _tool: &'static ToolSpec,
+        request: Request,
+        deadline: Duration,
+        number: u64,
+    ) -> Pin<Box<dyn Future<Output = Response> + Send>> {
+        self.enqueue(request, deadline, Some(number))
+    }
+    fn subscribe_events(&self) -> Option<broadcast::Receiver<SessionChangeTopic>> {
+        Some(self.events.subscribe())
+    }
+}
+impl McpBridge {
+    fn enqueue(
+        &self,
+        request: Request,
+        deadline: Duration,
+        number: Option<u64>,
+    ) -> Pin<Box<dyn Future<Output = Response> + Send>> {
         let (reply, receiver) = oneshot::channel();
         let queued = (self.submit)(ControlJob {
+            number,
             request,
             deadline,
             reply,
@@ -116,10 +139,6 @@ impl ControlPort for McpBridge {
                 Err(Full) => Response::Busy,
             }
         })
-    }
-
-    fn subscribe_events(&self) -> Option<broadcast::Receiver<SessionChangeTopic>> {
-        Some(self.events.subscribe())
     }
 }
 

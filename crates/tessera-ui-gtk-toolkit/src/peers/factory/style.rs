@@ -151,6 +151,13 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
     let secondary = GnomeHig.color(Color::SecondaryText);
     let text = GnomeHig.color(Color::Text);
     let mut css = String::new();
+    let (track, chosen, ink_role) = drawn.levels();
+    css += &format!(
+        "button.permission-level.permission-level.permission-level.permission-level {{background-image:none;background-color:{};}} button.permission-level.permission-level.permission-level.permission-level:checked {{background-image:none;background-color:{};color:{};}}",
+        GnomeHig.color(track),
+        GnomeHig.color(chosen),
+        GnomeHig.color(ink_role)
+    );
     css += &shape("tessera-pill-muted", &drawn.areas.tag, false);
     css += &shape("tessera-pill-brand", &drawn.areas.tag, false);
     css += &shape("tessera-pill-here", &drawn.areas.here, false);
@@ -161,12 +168,16 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
     for level in NAV_BADGE_LEVELS {
         let class = nav_badge_class(level);
         css += &shape(class, &drawn.nav_badge.pill, false);
-        css += &ink(
-            class,
-            "transparent",
-            &GnomeHig::spec_theme_css(drawn.nav_badge.fill(level)),
-            &GnomeHig::spec_theme_css(ColorSpec::role(NavBadgeValues::ink(level))),
-        );
+        for (prefix, dark) in [("", false), ("tessera-dark .", true)] {
+            let (fill, text) = drawn.nav_badge.colors(level, dark);
+            let hex = |[r, g, b]: [u8; 3]| format!("#{r:02x}{g:02x}{b:02x}");
+            css += &ink(
+                &format!("{prefix}{class}"),
+                "transparent",
+                &hex(fill),
+                &hex(text),
+            );
+        }
     }
     for (scope, dark) in [("", false), ("tessera-dark .", true)] {
         let accent = ColorSpec::role(Color::Accent);

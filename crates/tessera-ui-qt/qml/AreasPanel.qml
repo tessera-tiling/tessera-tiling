@@ -224,6 +224,7 @@ QQC2.ScrollView {
                                         width: parent.width
                                         spacing: Translation.measureMonitorNodeLineGap
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             objectName: monitor.objectName + "-name"
                                             Layout.fillWidth: true
                                             text: monitor.text
@@ -234,6 +235,7 @@ QQC2.ScrollView {
                                             elide: Text.ElideRight
                                         }
                                         QQC2.Label {
+                                            textFormat: Text.PlainText
                                             objectName: monitor.objectName + "-connector"
                                             Layout.fillWidth: true
                                             visible: !!monitor.modelData.connector
@@ -292,16 +294,19 @@ QQC2.ScrollView {
                             Accessible.name: text
                             Accessible.role: Accessible.StaticText
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 text: scopeText.at < 0 ? scopeText.text : scopeText.text.slice(0, scopeText.at)
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 visible: scopeText.at >= 0
                                 text: scopeText.monitorName
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
                                 font.weight: Font.Bold
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 visible: scopeText.at >= 0
                                 text: scopeText.at < 0 ? "" : scopeText.text.slice(scopeText.at + scopeText.monitorName.length)
                                 font.pointSize: Translation.fontPointSizeBody * Translation.scaleMonitorHead
@@ -356,6 +361,7 @@ QQC2.ScrollView {
             Layout.topMargin: Ui.lead(root.head, root.page ? root.page.gap : null)
             columns: root.compact && root.head && root.head.stack ? 1 : 2
             QQC2.Label {
+                textFormat: Text.PlainText
                 readonly property string nodeId: root.part(root.head, "title")?.id ?? ""
                 objectName: "areas-heading"
                 Layout.fillWidth: true
@@ -405,6 +411,7 @@ QQC2.ScrollView {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             readonly property string nodeId: root.unavailable?.id ?? ""
             objectName: "areas-unavailable"
             Layout.fillWidth: true
@@ -452,6 +459,7 @@ QQC2.ScrollView {
                     Layout.margins: Translation.values.spacingSection
                     visible: node !== null
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: root.part(empty.node, "title")?.id ?? ""
                         objectName: "areas-empty-text"
                         Layout.fillWidth: true
@@ -461,6 +469,7 @@ QQC2.ScrollView {
                         text: root.part(empty.node, "title") ? root.part(empty.node, "title").text : ""
                     }
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: root.part(empty.node, "hint")?.id ?? ""
                         objectName: "areas-empty-hint"
                         Layout.fillWidth: true
@@ -505,6 +514,7 @@ QQC2.ScrollView {
             contentItem: RowLayout {
                 spacing: Ui.space(root.selection ? root.selection.gap : null)
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: root.part(root.selection, "count")?.id ?? ""
                     objectName: "areas-selection"
                     Layout.fillWidth: true

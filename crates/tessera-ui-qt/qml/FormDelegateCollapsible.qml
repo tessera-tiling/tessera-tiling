@@ -96,6 +96,7 @@ FormCard.AbstractFormDelegate {
             spacing: Translation.values.spacingTight
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: control.objectName + "-title"
                 text: control.label
                 Layout.fillWidth: true
@@ -106,6 +107,7 @@ FormCard.AbstractFormDelegate {
             }
 
             QQC2.Label {
+                textFormat: Text.PlainText
                 objectName: control.objectName + "-summary"
                 visible: control.summary !== ""
                 Layout.fillWidth: true
@@ -132,6 +134,7 @@ FormCard.AbstractFormDelegate {
 
         // A long warning wraps under the header instead of running off the card.
         QQC2.Label {
+            textFormat: Text.PlainText
             Layout.fillWidth: true
             text: control.statusMessage
             font.pointSize: Translation.fontPointSizeBody

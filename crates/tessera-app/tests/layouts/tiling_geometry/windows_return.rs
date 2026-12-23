@@ -288,6 +288,7 @@ fn control_port_reads_and_rejected_mutations_keep_the_hold() {
             &mut f.session,
             &|_| allowed,
             ControlJob {
+                number: None,
                 request,
                 deadline: Duration::from_secs(1),
                 reply,

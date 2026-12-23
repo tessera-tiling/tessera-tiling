@@ -412,6 +412,7 @@ fn handle_client_line(
     let (reply_tx, reply_rx) = oneshot::channel();
     if sender
         .try_send(ControlJob {
+            number: None,
             request,
             deadline: CONTROL_TIMEOUT,
             reply: reply_tx,

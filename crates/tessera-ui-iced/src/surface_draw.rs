@@ -152,6 +152,11 @@ impl Semantics {
 pub(crate) struct Style {
     pub(crate) scrolls: bool,
     pub(crate) ink: Option<Color>,
+    pub(crate) badge: Option<(
+        tessera_ui::toolkit::drawn::NavBadgeValues,
+        tessera_ui::toolkit::component::Level,
+    )>,
+    pub(crate) levels: Option<((Color, Color, Color), bool)>,
     /// Surface against which a notice glyph must retain graphical contrast.
     contrast_ground: Option<Color>,
     pub(crate) size: Option<f32>,
@@ -308,6 +313,20 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                     ..FONT
                 });
             }
+            if let Some((badge, level)) = item.style.badge {
+                let ([r, g, b], [ir, ig, ib]) = badge.colors(level, dark);
+                return container(label.color(Rgb::from_rgb8(ir, ig, ib)))
+                    .center(Length::Fill)
+                    .style(move |_| {
+                        container::Style::default()
+                            .background(Rgb::from_rgb8(r, g, b))
+                            .border(
+                                iced::Border::default()
+                                    .rounded(f32::from(badge.pill.radius as u16)),
+                            )
+                    })
+                    .into();
+            }
             if let Some(ink) = item.style.ink {
                 label = label.color(match item.style.contrast_ground {
                     Some(ground) => notice_ink(ink, ground, dark),
@@ -420,6 +439,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             let primary = item.style.ink == Some(Color::OnAccent);
             let pill = item.style.ink == Some(Color::OnSelection);
             let flat = item.style.flat;
+            let levels = item.style.levels;
             button(
                 words(label.as_str())
                     .size(BODY)
@@ -430,7 +450,12 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(move |theme: &Theme, status| {
-                if primary {
+                if let Some(((track, fill, ink), on)) = levels {
+                    let mut style = button::secondary(theme, status);
+                    style.background = Some(role(if on { fill } else { track }, dark).into());
+                    style.text_color = role(if on { ink } else { Color::Text }, dark);
+                    style
+                } else if primary {
                     accent_button(theme, status)
                 } else if pill {
                     let mut style = button::text(theme, status);

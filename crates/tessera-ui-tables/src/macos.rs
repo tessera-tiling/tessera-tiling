@@ -185,7 +185,7 @@ impl TranslationTable for AppKitTable {
 
     /// A segmented group is one `NSSegmentedControl`; its chips are the segments.
     fn one_control(&self, look: Look) -> bool {
-        look == Look::Segmented
+        matches!(look, Look::Segmented | Look::Levels)
     }
 
     fn rule_row_step(&self) -> u32 {

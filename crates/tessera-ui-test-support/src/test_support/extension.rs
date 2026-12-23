@@ -171,6 +171,24 @@ pub fn fake_page(
     let id = fake_page_id(content);
     let panel = TreeNode::new(fake_panel_id(&id), NodeKind::Group)
         .with_child(
+            TreeNode::new(id.child("levels"), NodeKind::Group)
+                .with_look(tessera_ui::toolkit::component::Look::Levels)
+                .with_child(
+                    TreeNode::new(
+                        id.child("levels").keyed("level", "selected"),
+                        NodeKind::Chip,
+                    )
+                    .with_text(TextRef::verbatim("See"))
+                    .with_state(NodeState::Checked(true))
+                    .with_prominent(),
+                )
+                .with_child(
+                    TreeNode::new(id.child("levels").keyed("level", "other"), NodeKind::Chip)
+                        .with_text(TextRef::verbatim("Change"))
+                        .with_state(NodeState::Checked(false)),
+                ),
+        )
+        .with_child(
             TreeNode::new(fake_entry_id(&id), NodeKind::TextField)
                 .with_accessible_name(TextRef::verbatim(FAKE_SUBMIT))
                 .with_state(NodeState::Text(text.to_owned())),
@@ -202,6 +220,14 @@ pub fn fake_page(
                         .with_live(Live::Polite)
                 }),
         );
+    let panel = if model.general.agent_revision > 0 {
+        panel.with_children((0..60).map(|i| {
+            TreeNode::new(id.keyed("event", i.to_string()), NodeKind::Note)
+                .with_text(TextRef::verbatim(format!("Event {i}")))
+        }))
+    } else {
+        panel
+    };
     headed(
         TreeNode::new(id.clone(), NodeKind::Group)
             .with_child(
@@ -287,7 +313,9 @@ pub fn offer_fake_page(model: &mut PreferencesModel) {
 }
 
 pub const CONNECT: &str = "Connect an agent…";
+
 pub const DONE: &str = "Save selection";
+
 pub const CARDS: [&str; 4] = ["First", "Second", "Third", "<b>x</b>"];
 
 /// Shared native exercise for each contributed page host.
@@ -343,6 +371,7 @@ impl PreferencesPage for FakePage {
                 effects.push(PageEffect::CloseDialog);
                 effects
             }
+            Edit::Press if self.sheet.is_some() && node.key("card").is_some() => Vec::new(),
             Edit::Press if self.sheet.is_some() => self.handle_escape(),
             Edit::Text(text) if *node == fake_entry_id(&page) => {
                 // The field keeps its own caret and text; the page keeps a copy to send.

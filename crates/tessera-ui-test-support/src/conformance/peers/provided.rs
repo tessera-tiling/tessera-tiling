@@ -87,8 +87,23 @@ pub fn contributed_page_tree() -> Tree {
         .child("content");
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
     model.general.mcp_listener = McpListenerState::Running;
-    Tree::new(fake_page(&content, &model, "draft", Some("refused")))
-        .expect("the fake page ids are unique")
+    use crate::toolkit::component::{Level, Look, TextRef};
+    let page = fake_page(&content, &model, "draft", Some("refused"));
+    let levels = page.id.child("level");
+    let mut group = TreeNode::new(levels.clone(), NodeKind::Group).with_look(Look::Levels);
+    for (key, title) in [("none", "Nothing"), ("see", "See"), ("change", "Change")] {
+        let mut chip = TreeNode::new(levels.keyed("level", key), NodeKind::Chip)
+            .with_text(TextRef::verbatim(title))
+            .with_state(NodeState::Checked(key == "see"));
+        if key == "see" {
+            chip = chip.with_prominent();
+        }
+        group.children.push(chip);
+    }
+    let badge = TreeNode::new(page.id.child("active-badge"), NodeKind::Info)
+        .with_look(Look::NavBadge(Level::Success))
+        .with_text(TextRef::verbatim("Active"));
+    Tree::new(page.with_child(group).with_child(badge)).expect("the fake page ids are unique")
 }
 
 /// The Layouts page as the core builds it with [`profile`](crate::toolkit::profile::Profile)

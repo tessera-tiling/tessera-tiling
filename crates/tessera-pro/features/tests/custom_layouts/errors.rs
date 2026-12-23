@@ -195,6 +195,7 @@ fn answer_to_select(problem: Option<LayoutProblem>) -> Outcome {
         &mut fx.session,
         &|_| true,
         ControlJob {
+            number: None,
             request: Request::Agent(AgentRequest::SelectCustomLayout("spiral".into())),
             deadline: CONFIRM_DEADLINE,
             reply,

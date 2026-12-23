@@ -12,6 +12,7 @@ fn submit(app: &mut App, request: Request) -> Response {
         app,
         &|_| true,
         ControlJob {
+            number: None,
             request,
             reply,
             deadline: tessera_control::CONFIRM_DEADLINE,

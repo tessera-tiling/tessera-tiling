@@ -4,7 +4,6 @@
 //! saved. The neutral ones are the theme's named colours and tints of its text; the teal,
 //! the seal tint, the toast and the failure border are the core's, per scheme.
 
-mod badge_ink;
 mod contrast;
 pub mod legible_accent;
 pub mod palette;

@@ -414,7 +414,6 @@ impl PreferencesModel {
             mcp_allowed_tools: prefs.mcp_allowed_tools.clone().into(),
             mcp_listener: McpListenerState::default(),
             mcp_listener_failure: None,
-            mcp_undo_count: 0,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),
             usable_area_copy: None,
@@ -425,6 +424,9 @@ impl PreferencesModel {
             centered_max_width_percent: prefs.centered_max_width_percent,
             adaptive_column_min_width_mm: prefs.adaptive_column_min_width_mm,
             hud: HudOptions::from(prefs),
+            agent_undo: Default::default(),
+            agent_revision: 0,
+            agent_activity: Default::default(),
         };
 
         let layouts = LayoutsPaneModel {

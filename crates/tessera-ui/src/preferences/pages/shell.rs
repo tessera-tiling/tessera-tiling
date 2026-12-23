@@ -135,6 +135,17 @@ pub struct NavBadge {
 /// Pro group's caption states the requirement, and a locked page explains it.
 pub fn section_badges(model: &PreferencesModel) -> BTreeMap<SectionId, NavBadge> {
     let mut badges = BTreeMap::new();
+    if model.general.mcp_listener == crate::preferences::McpListenerState::Running
+        && let Some(section) = SectionId::by_slug("agents")
+    {
+        badges.insert(
+            section,
+            NavBadge {
+                text: TextRef::new(tessera_i18n::Message::from_bundle("ui-mcp-active")),
+                level: Level::Success,
+            },
+        );
+    }
     let conflicts = shown_collisions(model).len();
     if conflicts > 0 {
         badges.insert(

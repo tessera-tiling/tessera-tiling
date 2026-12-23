@@ -78,8 +78,10 @@ struct McpFacts {
     listener: tessera_ui::preferences::McpListenerState,
     /// Why the listener failed to start, worded; `None` unless it failed.
     failure: Option<String>,
-    /// How many agent changes the agents page can undo; the MCP control ops keep the count.
-    undo_count: usize,
+    /// Revision observed by providers that poll listener state.
+    revision: u64,
+    activity: tessera_core::mcp::activity::AgentActivity,
+    undo: tessera_core::mcp::activity::AgentUndo,
 }
 
 /// The session's values an open preferences window shows.
@@ -246,9 +248,36 @@ impl App {
         }
     }
 
-    /// Records how many agent changes the agents page can undo.
-    pub fn set_agent_undo_count(&mut self, count: usize) {
-        self.mcp.undo_count = count;
+    pub fn set_agent_activity(
+        &mut self,
+        activity: tessera_core::mcp::activity::AgentActivity,
+    ) -> bool {
+        // Connected peers have no visible timestamp. Publish their last request on departure.
+        let prior = &self.mcp.activity;
+        if prior.joins == activity.joins
+            && prior.latest == activity.latest
+            && prior.actions == activity.actions
+            && prior.agents.len() == activity.agents.len()
+            && prior
+                .agents
+                .iter()
+                .zip(&activity.agents)
+                .all(|(a, b)| a == b || (a.connected && b.connected && a.name == b.name))
+        {
+            return false;
+        }
+        self.mcp.revision = self.mcp.revision.wrapping_add(1);
+        self.mcp.activity = activity;
+        self.record_preferences_change(SessionChange::Values);
+        true
+    }
+    pub(crate) fn set_agent_undo(&mut self, undo: tessera_core::mcp::activity::AgentUndo) {
+        if self.mcp.undo == undo {
+            return;
+        }
+        self.mcp.undo = undo;
+        self.mcp.revision = self.mcp.revision.wrapping_add(1);
+        self.record_preferences_change(SessionChange::Values);
     }
 
     /// The drawn values every surface of this process is built with: the one place the
@@ -568,6 +597,29 @@ pub(crate) mod session_helpers {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mcp_activity_only_changes_once() {
+        let (_dir, mut app) = super::session_helpers::session_with_config("");
+        let mut view = tessera_core::mcp::activity::AgentActivity::default();
+        assert!(!app.set_agent_activity(view.clone()));
+        view.joins = 1;
+        assert!(app.set_agent_activity(view.clone()));
+        assert!(!app.set_agent_activity(view.clone()));
+        view.agents.push(tessera_core::mcp::activity::Agent {
+            name: "A".into(),
+            connected: true,
+            seen: std::time::Instant::now(),
+        });
+        assert!(app.set_agent_activity(view.clone()));
+        view.agents[0].seen += std::time::Duration::from_secs(1);
+        assert!(!app.set_agent_activity(view.clone()));
+        view.agents[0].connected = false;
+        assert!(app.set_agent_activity(view));
+        let revision = app.mcp.revision;
+        app.set_agent_undo(app.mcp.undo);
+        assert_eq!(app.mcp.revision, revision);
+    }
+
     use super::*;
 
     #[test]

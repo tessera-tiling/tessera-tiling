@@ -7,7 +7,7 @@ error-custom-layout-unsupported-operation = la operación de la disposición per
 error-custom-layout-internal = el worker de la disposición personalizada ha fallado
 error-custom-layout-sandbox-unavailable = el entorno aislado del sistema operativo para la disposición personalizada no está disponible
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = Herramientas permitidas para agentes
+ui-search-entry-agent-tools = Qué puede hacer un agente
 log-warning-custom-layout-load-failed = no se pudo cargar el script de una disposición personalizada
 log-warning-custom-layout-too-large = el script de la disposición personalizada supera el límite de tamaño
 log-warning-mcp-allowed-tool-unknown = la herramienta MCP permitida configurada es desconocida para esta compilación
@@ -25,31 +25,14 @@ ui-tab-agents = Agentes de IA
 ui-header-desc-agents = Permite que un agente de IA que configuraste vea tus ventanas y, si lo autorizas, las organice.
 ui-search-entry-agents = Agentes de IA (MCP)
 ui-preferences-mcp-enabled-help = Desactivado por defecto. Solo se conectan los agentes que configures tú mismo.
-ui-mcp-tools-scope = Qué herramientas ve el agente
 ui-search-synonym-mcp = agentes IA MCP asistente
 ui-mcp-permission-title = Permiso
-ui-mcp-mode-read-only-help = Ve la lista de ventanas, áreas y disposiciones. No cambia nada.
-ui-mcp-mode-control-help = También mueve, enfoca, deja flotando y fija ventanas. Úsalo solo con agentes de tu confianza.
-ui-mcp-tools-all-help = { $count } herramientas en el modo { $mode }.
-ui-mcp-tools-chosen-help = El agente no ve las demás.
-ui-mcp-connect-title = Cómo conectar
-ui-label-mcp-command = Comando del agente
-ui-tooltip-mcp-command = Indica este comando en la configuración de tu agente.
-ui-mcp-command-copied = Comando copiado.
+ui-mcp-connect-title = Conectar un agente
+ui-mcp-command-copied = Texto copiado.
 ui-button-mcp-copy = Copiar
-ui-mcp-activity-title = Actividad y deshacer
-ui-mcp-activity-undo-title = Revertir el último cambio del agente
-ui-mcp-undo-nothing = No hay ninguna acción del agente que deshacer.
-ui-mcp-undo-snapshots = { $count ->
-    [one] { $count } estado reversible
-   *[other] { $count } estados reversibles
+ui-mcp-activity-title = Qué hicieron los agentes
+ui-mcp-activity-undo-title = Último cambio de diseño
 }
-ui-mcp-badge-read = Lectura
-ui-mcp-badge-mutation = Mutación
-ui-mcp-tools-allow-read-only = Permitir solo lectura
-ui-mcp-tools-select-all = Seleccionar todo
-ui-mcp-tools-unknown = Nombres desconocidos
-ui-mcp-badge-unknown = No está en esta versión
 ui-mcp-connect-format-cli = Comando CLI
 ui-mcp-connect-format-json = JSON mcpServers
 ui-mcp-connect-format-label = Formato de conexión
@@ -217,7 +200,6 @@ ui-pro-data-retained = Tus datos se conservan y vuelven a estar disponibles al a
 ui-pro-remove-note = Quitar la clave funciona sin conexión y no libera el puesto; desactiva primero para dejarlo libre para otro equipo.
 cli-license-lease = Concesión del puesto válida hasta { $time }
 
-ui-mcp-copy-confirmed = Comando copiado al portapapeles.
 ui-mcp-tool-description-get-tiling-state = Diseño actual, proporción y cantidad de ventanas principales y estado de mosaico.
 ui-mcp-tool-description-list-windows = Ventanas administradas y ubicación; no se exponen sus títulos.
 ui-mcp-tool-description-list-workspaces = Áreas de trabajo conocidas por el backend.
@@ -309,6 +291,114 @@ ui-sync-style = Estilo de Preferencias
 ui-sync-tiling = Organizar ventanas
 ui-sync-paths = Rutas de carpetas y archivos
 ui-sync-permissions = Clave de licencia y permisos de agentes
+ui-mcp-action-apply-batch = Agrupar cambios
+ui-mcp-action-list-windows = Ver las ventanas, sin sus títulos
+ui-mcp-action-get-active-window = Ver la ventana activa
+ui-mcp-action-focus-window = Enfocar una ventana
+ui-mcp-action-focus-direction = Enfocar la ventana contigua
+ui-mcp-action-focus-main = Enfocar el panel principal
+ui-mcp-action-focus-previous-window = Volver a la ventana anterior
+ui-mcp-action-focus-same-app = Enfocar otra ventana de la misma aplicación
+ui-mcp-action-swap-direction = Intercambiar con la ventana contigua
+ui-mcp-action-swap-main = Intercambiar con el panel principal
+ui-mcp-action-swap-windows = Intercambiar dos ventanas
+ui-mcp-action-set-window-floating = Dejar flotante u organizar
+ui-mcp-action-set-window-sticky = Fijar en todos los espacios
+ui-mcp-action-toggle-zoom-focused = Ampliar la ventana activa
+ui-mcp-action-assign-scratchpad = Guardar en el cajón
+ui-mcp-action-toggle-scratchpad = Mostrar u ocultar el cajón
+ui-mcp-action-get-tiling-state = Ver el diseño actual
+ui-mcp-action-list-presets = Ver ajustes guardados
+ui-mcp-action-get-reconciliation = Comprobar posiciones
+ui-mcp-action-select-layout = Elegir diseño
+ui-mcp-action-select-custom-layout = Elegir diseño personalizado
+ui-mcp-action-cycle-layout = Cambiar de diseño
+ui-mcp-action-apply-preset = Aplicar una disposición guardada
+ui-mcp-action-set-main-ratio = Fijar tamaño del panel principal
+ui-mcp-action-adjust-main-pane = Ajustar el panel principal
+ui-mcp-action-set-main-pane-count = Fijar número de ventanas principales
+ui-mcp-action-equalize-splits = Igualar tamaños
+ui-mcp-action-flip-bsp-split = Girar división
+ui-mcp-action-restore-last-arrangement = Deshacer el último cambio del agente
+ui-mcp-action-list-workspaces = Ver espacios de trabajo
+ui-mcp-action-list-outputs = Ver monitores
+ui-mcp-action-move-window-to-output = Mover a otro monitor
+ui-mcp-action-move-window-to-workspace = Mover a otro espacio
+ui-mcp-action-throw-focused-to-workspace = Enviar la ventana activa a un espacio
+ui-mcp-action-select-previous-workspace = Volver al espacio anterior
+ui-mcp-action-session-rules = Ver reglas
+ui-mcp-action-config-current = Ver preferencias
+ui-mcp-action-get-capabilities = Ver qué permite el sistema
+ui-mcp-action-save-focused-window-rule = Crear regla para la ventana
+ui-mcp-action-save-preset = Guardar disposición
+ui-mcp-action-set-tiling = Activar o desactivar la organización
+ui-mcp-action-toggle-presentation-mode = Modo de presentación
+ui-mcp-subject-windows = Ventanas
+ui-mcp-subject-layouts = Diseños
+ui-mcp-subject-places = Espacios y monitores
+ui-mcp-subject-settings = Ajustes de Tessera
+ui-mcp-subject-monitors = Monitores
+ui-mcp-level-none = Nada
+ui-mcp-level-see = Ver
+ui-mcp-level-change = Cambiar
+ui-mcp-tools-title = Qué puede hacer un agente
+ui-mcp-when-on = Al activar los agentes
+ui-mcp-keep-one = Conserva un permiso. Usa el interruptor de arriba para bloquear todo acceso.
+ui-mcp-batch-help = Hasta 8 cambios permitidos, excepto diseños personalizados y deshacer.
+ui-mcp-unknown-title = Nombres desconocidos
+ui-mcp-no-access = No da acceso
+ui-mcp-remove = Quitar
+ui-mcp-undo = Deshacer
+ui-mcp-undone = Deshecho
+ui-mcp-retry = Reintentar
+ui-mcp-choose = Elige el tuyo y copia el texto.
+ui-mcp-connect-button = Conectar un agente…
+ui-mcp-which = ¿Qué agente usas?
+ui-mcp-other = Otro agente
+ui-mcp-terminal = Ejecuta esto en el terminal.
+ui-mcp-open-claude = Abre otra sesión de Claude Code.
+ui-mcp-open-codex = Abre otra sesión de Codex.
+ui-mcp-file = En Claude, abre Ajustes, Desarrollador, Editar configuración. Añade esto al archivo.
+ui-mcp-open-desktop = Cierra Claude por completo y vuelve a abrirlo.
+ui-mcp-server = Pega esto en los ajustes del servidor MCP del agente.
+ui-mcp-restart = Reinicia el agente.
+ui-mcp-keep-others = Si ya hay una sección mcpServers, añade solo «tessera» y conserva las demás entradas.
+ui-mcp-check = Para comprobar la conexión, ejecuta
+ui-mcp-active = Activo
+
+ui-mcp-none-connected = Ningún agente conectado
+ui-mcp-connected = Conexión: { $names }
+ui-mcp-away = { $name } sin conexión. Último contacto { $time }. Vuelve al usarlo.
+ui-mcp-reported = Cada agente indica su nombre.
+ui-mcp-another = Conectar otro…
+ui-mcp-unnamed = Agente sin nombre
+ui-mcp-now = ahora
+ui-mcp-minutes = { $count ->
+    [one] hace { $count } minuto
+   *[other] hace { $count } minutos
+    }
+ui-mcp-wait = Esperando la conexión. Aparecerá aquí.
+ui-mcp-arrived = { $name } se conectó. Puedes cerrar esta ventana.
+
+ui-mcp-recent = { $count ->
+    [one] { $count } acción reciente
+   *[other] { $count } acciones recientes
+    }
+ui-mcp-see-all = Ver todas…
+ui-mcp-done = Hecho
+ui-mcp-no-change = Ya estaba así
+ui-mcp-refused = Rechazado
+ui-mcp-unconfirmed = Sin confirmar
+ui-mcp-history = Actividad de los agentes
+ui-mcp-history-note = Las últimas 50 acciones desde que se inició Tessera. No se guardan los títulos de las ventanas.
+ui-mcp-kept = Se conservan tus cambios posteriores.
+ui-mcp-refused-count = { $count ->
+    [one] { $count } rechazada
+   *[other] { $count } rechazadas
+}
+ui-mcp-no-subject = Los agentes no tienen acceso a { $subject }.
+ui-mcp-see-subject = Los agentes pueden ver { $subject }.
+ui-mcp-change-subject = Los agentes pueden cambiar { $subject }.
 
 ui-pe-new = Nuevo perfil…
 ui-pe-edit = Editar perfil

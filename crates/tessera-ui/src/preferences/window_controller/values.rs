@@ -26,6 +26,7 @@ macro_rules! controls {
                 return None;
             }
             Some(match key {
+                K::McpToolsScope|K::McpMode=>C::SetMcpPermissions{mode:$m.general.mcp_mode,tools:match &$m.general.mcp_allowed_tools{p::McpToolSelection::All=>vec![],p::McpToolSelection::Selected(v)=>v.clone()}},
                 K::TilingGap => C::SetMargins(p::uniform_margins(true, $m.general.window_margin_size)),
                 $(K::$id => C::$change($read),)+
                 K::TilingPadding => {
@@ -57,6 +58,7 @@ macro_rules! controls {
         pub(super) fn settings_of(change: &C, m: &Model) -> Vec<Setting> {
             use Setting::*;
             match change {
+                C::SetMcpPermissions{..}=>vec![Control(K::McpToolsScope)],
                 C::SetAutostart(_) => vec![Control(K::Autostart)],
                 C::SetMargins(_) => vec![Control(K::TilingGap), Control(K::OuterMargins)],
                 C::SetPadding(_) | C::SetPaddingSides { .. } => vec![Control(K::TilingPadding)],
@@ -165,8 +167,6 @@ controls! {m;
  MinHeight => SetWindowMinimumHeight(m.general.window_minimum_height),
  MaxCount => SetWindowMaxCount(m.general.window_max_count),
  OverflowPolicy => SetOverflowPolicy(m.general.overflow_policy),
- McpMode => SetMcpMode(m.general.mcp_mode),
- McpToolsScope => SetMcpAllowedTools(match &m.general.mcp_allowed_tools { p::McpToolSelection::All=>vec![],p::McpToolSelection::Selected(v)=>v.clone() }),
  RestoreLayouts => SetRestoreLayoutsOnLaunch(m.general.restore_layouts_on_launch),
  FocusFollowsMouse => SetFocusFollowsMouse(m.mouse.focus_follows_mouse),
  PointerWarp => SetMouseFollowsFocus(m.mouse.mouse_follows_focus),
