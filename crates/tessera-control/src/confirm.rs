@@ -42,6 +42,7 @@ pub fn required_operation(effect: &Effect) -> Option<EffectNeed> {
         Effect::ApplyFrames { .. }
         | Effect::Retile { .. }
         | Effect::LeaveUntouched { .. }
+        | Effect::KeepCrowded { .. }
         | Effect::ShowLayoutHud
         | Effect::SetFocusFollowsMouse { .. }
         | Effect::SetTilingEnabled { .. }
@@ -103,6 +104,7 @@ impl Expectation {
             Effect::ApplyFrames { .. }
             | Effect::Retile { .. }
             | Effect::LeaveUntouched { .. }
+            | Effect::KeepCrowded { .. }
             | Effect::ShowLayoutHud
             | Effect::SetFocusFollowsMouse { .. }
             | Effect::SetTilingEnabled { .. }
@@ -168,6 +170,7 @@ mod tests {
             ),
             (Effect::Retile { output }, None),
             (Effect::LeaveUntouched { output }, None),
+            (Effect::KeepCrowded { output }, None),
             (Effect::MinimizeWindow { window: W1 }, Some(Need::Minimize)),
             (Effect::ShowLayoutHud, None),
             (Effect::FocusWindow { window: W1 }, Some(Need::FocusRequest)),

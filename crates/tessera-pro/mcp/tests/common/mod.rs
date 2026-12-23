@@ -15,10 +15,11 @@ use tessera_control::{Request, Response};
 use tessera_core::mcp::Mode;
 use tessera_mcp::PROTOCOL_VERSION;
 use tessera_mcp::policy::Policy;
-use tessera_mcp::port::ControlPort;
+use tessera_mcp::port::{ControlPort, SessionChangeTopic};
 use tessera_mcp::server::{TesseraServer, Timeouts, serve};
 use tessera_mcp::tools::ToolSpec;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream};
+use tokio::sync::broadcast;
 
 /// A policy in `mode` whose allow-list is exactly `names`.
 pub fn only(mode: Mode, names: &[&str]) -> Policy {
@@ -94,6 +95,34 @@ impl ControlPort for FakePort {
             .clone()
             .unwrap_or(Response::Unavailable);
         Box::pin(async move { reply })
+    }
+}
+
+/// A port that tells of the changes the test sends.
+pub struct EventPort {
+    events: broadcast::Sender<SessionChangeTopic>,
+}
+
+impl EventPort {
+    pub fn new() -> (Arc<Self>, broadcast::Sender<SessionChangeTopic>) {
+        let (events, _) = broadcast::channel(16);
+        let sender = events.clone();
+        (Arc::new(Self { events }), sender)
+    }
+}
+
+impl ControlPort for EventPort {
+    fn call(
+        &self,
+        _tool: Option<&'static ToolSpec>,
+        _request: Request,
+        _deadline: Duration,
+    ) -> Pin<Box<dyn Future<Output = Response> + Send>> {
+        Box::pin(async { Response::Unavailable })
+    }
+
+    fn subscribe_events(&self) -> Option<broadcast::Receiver<SessionChangeTopic>> {
+        Some(self.events.subscribe())
     }
 }
 

@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = число окон в главной о�
 error-layout-invalid-main-pane-ratio = доля главной области должна быть конечным значением от 0 до 1
 error-layout-degenerate-geometry = область слишком мала для запрошенной раскладки
 error-layout-floors-exceed-area = окна не помещаются в область при своём минимальном размере
+error-control-stored-no-room = значение сохранено, но ни одно окно не сдвинулось: окна дисплея не помещаются
 
 
 ui-workspace-name = Рабочее пространство { $number }

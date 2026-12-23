@@ -305,19 +305,14 @@ mod capabilities {
     struct DirectLink(Arc<dyn IntegrationProvider>);
 
     impl tessera_ui::preferences::remote::Link for DirectLink {
-        fn call(
-            &mut self,
-            line: &str,
-            _wants: tessera_ui::preferences::remote::Wants,
-        ) -> std::io::Result<String> {
-            tessera_ui::preferences::remote::integration_reply(self.0.as_ref(), line).ok_or_else(
-                || {
+        fn call(&mut self, _id: u64, line: &str) -> std::io::Result<String> {
+            tessera_ui::preferences::remote::integration_reply(Some(self.0.as_ref()), line)
+                .ok_or_else(|| {
                     std::io::Error::new(
                         std::io::ErrorKind::InvalidData,
                         "not an integration request",
                     )
-                },
-            )
+                })
         }
     }
 

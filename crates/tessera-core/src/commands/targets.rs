@@ -70,13 +70,17 @@ pub(super) fn rearrange(
 ) -> Result<Vec<Effect>, CoreError> {
     let crowded = judged_output(state, on).filter(|own| !floors_fit(state, *own));
     let mut target = change(state)?;
+    let mut kept = None;
     if let Target::InScope(outputs) = &mut target
         && let Some(own) = crowded
         && !floors_fit(state, own)
     {
         outputs.retain(|output| *output != own);
+        kept = Some(Effect::KeepCrowded { output: own });
     }
-    target_effects(state, target, on, false)
+    let mut effects = target_effects(state, target, on, false)?;
+    effects.extend(kept);
+    Ok(effects)
 }
 
 /// Effects for a [`Target`], optionally announcing the layout HUD.

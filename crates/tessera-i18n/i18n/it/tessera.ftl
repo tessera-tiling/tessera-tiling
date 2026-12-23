@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = il numero di finestre nel riquadro princi
 error-layout-invalid-main-pane-ratio = la proporzione del riquadro principale deve essere un valore finito tra 0 e 1
 error-layout-degenerate-geometry = l'area è troppo piccola per il layout richiesto
 error-layout-floors-exceed-area = le finestre non rientrano nell'area alla loro dimensione minima
+error-control-stored-no-room = il valore è salvato, ma nessuna finestra si è spostata: le finestre dello schermo non ci stanno
 
 
 ui-workspace-name = Spazio di lavoro { $number }

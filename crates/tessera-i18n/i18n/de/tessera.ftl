@@ -47,6 +47,7 @@ error-layout-invalid-main-pane-count = Anzahl der Fenster im Hauptbereich muss m
 error-layout-invalid-main-pane-ratio = Größenverhältnis des Hauptbereichs muss ein endlicher Wert zwischen 0 und 1 sein
 error-layout-degenerate-geometry = Bereich ist zu klein für die angeforderte Anordnung
 error-layout-floors-exceed-area = die Fenster passen in ihrer Mindestgröße nicht in den Bereich
+error-control-stored-no-room = der Wert ist gespeichert, aber kein Fenster wurde bewegt: Die Fenster des Bildschirms passen nicht
 
 
 ui-workspace-name = Arbeitsfläche { $number }
