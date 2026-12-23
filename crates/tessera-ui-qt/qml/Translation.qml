@@ -195,9 +195,12 @@ QtObject {
     readonly property real measureSharpRadius: values.measureSharpRadius
     readonly property real measureNoMatchPadding: values.measureNoMatchPadding
     readonly property real opacityHint: values.opacityHint
-    readonly property real opacityOutline: values.opacityOutline
-    readonly property real opacityOutlineSoft: values.opacityOutlineSoft
-    readonly property real opacityOutlineMid: values.opacityOutlineMid
+    // The least share of an outline: a colour scheme of high contrast asks for that of the
+    // desktop's own frames.
+    readonly property real opacityOutlineFloor: StyleCatalog.outlineFloor(String(colorText), String(colorWindowBackground), Kirigami.Theme.frameContrast)
+    readonly property real opacityOutline: Math.max(values.opacityOutline, opacityOutlineFloor)
+    readonly property real opacityOutlineSoft: Math.max(values.opacityOutlineSoft, opacityOutlineFloor)
+    readonly property real opacityOutlineMid: Math.max(values.opacityOutlineMid, opacityOutlineFloor)
     readonly property real opacityHover: values.opacityHover
     readonly property real opacitySelection: values.opacitySelection
     // `--hover` of the KDE sidebar row: the accent at 15 %.
@@ -206,7 +209,7 @@ QtObject {
     readonly property real opacityDescription: values.opacityDescription
     // The title line of a window in the spacing picture (`TitleBarValues::line_opacity`).
     readonly property real opacityPreviewTitle: values.opacityPreviewTitle
-    readonly property real opacityPillOutline: values.opacityPillOutline
+    readonly property real opacityPillOutline: Math.max(values.opacityPillOutline, opacityOutlineFloor)
     readonly property real opacityCardOutline: values.opacityCardOutline
     // The dimmed control: a disabled button of a row.
     readonly property real opacityDisabled: values.opacityDisabled
