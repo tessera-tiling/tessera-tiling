@@ -59,6 +59,11 @@ mod measure;
 pub(crate) use look::*;
 use measure::*;
 
+fn exclusive_choice(node: &TreeNode, levels: bool) -> Option<bool> {
+    (node.kind == NodeKind::Radio || (levels && node.kind == NodeKind::Chip))
+        .then_some(matches!(node.state, NodeState::Checked(true)))
+}
+
 /// The UIA heading level the core's heading level maps to: what a screen reader navigates by.
 fn automation_heading_level(level: HeadingLevel) -> AutomationHeadingLevel {
     match level {
@@ -124,6 +129,7 @@ pub(crate) fn render_inspectable(
         in_area_card: Cell::new(false),
         on_card: Cell::new(false),
         segmented: Cell::new(false),
+        levels: Cell::new(false),
         focus: None,
         focus_button: None,
         room: Cell::new(WinUiTranslation::default().metric(Measure::PageColumnMaxWidth)),
@@ -152,6 +158,7 @@ pub(crate) fn render_with_focus(
         in_area_card: Cell::new(false),
         on_card: Cell::new(false),
         segmented: Cell::new(false),
+        levels: Cell::new(false),
         focus,
         focus_button,
         room: Cell::new(room),
@@ -214,6 +221,7 @@ struct Painter<'a, 'ctx> {
     on_card: Cell<bool>,
     /// Whether the content is a [`Look::Segmented`] group: its chips keep the control radius.
     segmented: Cell<bool>,
+    levels: Cell<bool>,
     /// The text field a dialog focuses when it opens, and the reference that reaches it.
     focus: Option<(NodeId, &'a ElementRef<TextBox>)>,
     /// The opener button that regains focus when an in-window dialog or sheet closes.
@@ -410,7 +418,9 @@ impl Painter<'_, '_> {
             }
             NodeKind::Group if matches!(node.look, Look::Segmented | Look::Levels) => {
                 let outer = self.segmented.replace(true);
+                let levels = self.levels.replace(node.look == Look::Levels);
                 let view = self.group(node);
+                self.levels.set(levels);
                 self.segmented.set(outer);
                 view
             }
