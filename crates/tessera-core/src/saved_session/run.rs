@@ -25,6 +25,8 @@ enum Progress {
         window: WindowId,
         launched: bool,
     },
+    /// The claimed number changed hands. Let the closed window time out.
+    Closed,
     Done(RestoreOutcome),
 }
 
@@ -53,6 +55,19 @@ impl RestoreRun {
     /// Pairs the waiting entries with the windows no entry took yet, and returns the
     /// new pairs. Each pair is placed, then confirmed or failed.
     pub fn claim(&mut self, windows: &[OpenWindow]) -> Vec<(usize, WindowId)> {
+        for (index, id) in self.placing() {
+            let app = &self.entries[index].app;
+            if let Some(current) = windows
+                .iter()
+                .find(|window| window.id == id)
+                .and_then(|window| window.identity.get_field(app.field))
+                && !current.is_empty()
+                && current != app.value
+            {
+                self.progress[index] = Progress::Closed;
+                self.claimed.retain(|claimed| *claimed != id);
+            }
+        }
         let free: Vec<OpenWindow> = windows
             .iter()
             .filter(|window| !self.claimed.contains(&window.id))
