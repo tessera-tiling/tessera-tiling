@@ -7,6 +7,7 @@
 //! [`walk`] finds the controls in the trees of the pages, so a control that is added to a page is
 //! walked with no change here.
 
+pub mod actions;
 mod bench;
 mod desk;
 mod inputs;
@@ -24,7 +25,8 @@ use tessera_ui::toolkit::component::{NodeKind, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::{ArrangementChoice, ChangeFailure, PreferencesChange};
 
-use bench::{Bench, leaves_the_process};
+pub use bench::Bench;
+use bench::leaves_the_process;
 pub use desk::Desk;
 use inputs::{Step, inputs, shown};
 
@@ -78,11 +80,38 @@ pub fn walk(desk: Desk) -> Walk {
             all.faults.extend(page.faults);
             all.settings.extend(page.settings);
         }
+        let approval = walk_arranged(
+            Desk {
+                approval_required: true,
+                ..desk
+            },
+            SectionId::Application,
+        );
+        all.settings.extend(approval.settings);
+        all.faults.extend(approval.faults);
+        let running = desk.set_up();
+        let mut header = Bench::open(&running, SectionId::About);
+        let enabled = |b: &Bench| preferences_model(&b.app.borrow()).tiling_enabled;
+        let wanted = !enabled(&header);
+        let id = NodeId::root(tessera_ui::toolkit::id::Surface::Preferences)
+            .child("window")
+            .child("header")
+            .keyed("row", ControlId::Tiling.id());
+        header.edit(&(id.clone(), Edit::Toggle(wanted)));
+        header.settle();
+        all.settings.insert(ControlId::Tiling.id());
+        if enabled(&header) != wanted {
+            all.faults.insert((path(&id), Fault::Dead));
+        }
+        drop(header);
+        if enabled(&Bench::open(&running, SectionId::About)) != wanted {
+            all.faults.insert((path(&id), Fault::NotSaved));
+        }
         all
     })
 }
 
-fn walk_page(desk: Desk, section: SectionId) -> Walk {
+pub fn walk_page(desk: Desk, section: SectionId) -> Walk {
     let per_monitor = Desk {
         arrangement: ArrangementChoice::IndependentPerOutput,
         ..desk
@@ -125,6 +154,26 @@ fn walk_arranged(desk: Desk, section: SectionId) -> Walk {
         let running = desk.set_up();
         let mut at_place = Bench::open(&running, section);
         place.iter().for_each(|step| at_place.edit(step));
+        // Native entry peers keep their own text. Replay the draft before pressing
+        // its action, whose submitted value is checked by the page scenario.
+        let mut place = place;
+        if matches!(section, SectionId::Contributed(_)) {
+            for node in at_place
+                .tree()
+                .nodes()
+                .filter(|n| n.enabled && n.kind == NodeKind::TextField)
+            {
+                let text = if shown(node).as_deref() == Some("org.example.New") {
+                    "renamed"
+                } else {
+                    "org.example.New"
+                };
+                let step = (node.id.clone(), Edit::Text(text.into()));
+                at_place.edit(&step);
+                walked.insert(node.id.clone());
+                place.push(step);
+            }
+        }
         for node in at_place.tree().nodes() {
             let setting = node.id.key("row").and_then(ControlId::parse);
             found.settings.extend(setting.map(ControlId::id));
@@ -477,4 +526,50 @@ pub fn undo_preserves_unread_edit(desk: Desk) {
     b.input(WindowInput::Undo);
     assert!(b.sent.is_empty());
     assert_eq!(std::fs::read_to_string(&running.config).unwrap(), external);
+}
+
+/// Compare the open page, the saved file and a new session for a setting shortcut.
+pub fn saved_action(desk: Desk, id: &str, control: ControlId) {
+    let section = if control == ControlId::Tiling {
+        SectionId::Application
+    } else if control == ControlId::FocusFollowsMouse {
+        SectionId::Mouse
+    } else {
+        SectionId::Layouts
+    };
+    let running = desk.set_up();
+    let mut b = Bench::open(&running, section);
+    let value = |b: &Bench| {
+        let m = b.model();
+        match control {
+            ControlId::Tiling => m.tiling_enabled.to_string(),
+            ControlId::FocusFollowsMouse => m.mouse.focus_follows_mouse.to_string(),
+            ControlId::NewWindowsToMain => m.general.new_windows_to_main.to_string(),
+            ControlId::MaxCount => m.general.window_max_count.to_string(),
+            _ => panic!("{id}: unhandled setting"),
+        }
+    };
+    let before = (b.saved(), value(&b));
+    running
+        .shared
+        .events
+        .lock()
+        .unwrap()
+        .push(tessera_backend::BackendEvent::ShortcutTriggered(
+            tessera_backend::ShortcutAction::from_key(id).unwrap(),
+        ));
+    b.settle();
+    b.input(WindowInput::ModelChanged);
+    let after = value(&b);
+    assert_ne!(after, before.1, "key {id}");
+    assert_ne!(before.0, b.saved(), "file {id}");
+    if control != ControlId::Tiling {
+        assert!(b.tree().nodes().any(|n|n.id.key("row")==Some(control.id()) && shown(n).as_ref()==Some(&after)),"open page {id}: {after}");
+    }
+    drop(b);
+    assert_eq!(
+        value(&Bench::open(&running, section)),
+        after,
+        "restart {id}"
+    );
 }

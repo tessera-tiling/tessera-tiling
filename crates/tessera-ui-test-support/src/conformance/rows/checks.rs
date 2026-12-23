@@ -207,7 +207,7 @@ pub fn anchors_match(expected: &[String], found: &[String]) {
 
 fn row_changes(row: &PreferenceRow) -> Vec<PreferencesChange> {
     let mut changes: Vec<PreferencesChange> = match &row.action {
-        RowAction::Persisted(make) | RowAction::Session(make) | RowAction::MainPane(make) => {
+        RowAction::Persisted(make) | RowAction::MainPane(make) => {
             vec![make(true), make(false)]
         }
         RowAction::Launches(change) => vec![change.clone()],
@@ -247,16 +247,6 @@ where
                     saved[0], saved[1],
                     "{anchor}: the two values are saved as one"
                 );
-            }
-            RowAction::Session(make) => {
-                for on in [true, false] {
-                    let outcome = apply(make(on));
-                    assert_eq!(outcome.result, Ok(()), "{anchor}: {on} is refused");
-                    assert_eq!(
-                        outcome.after, outcome.before,
-                        "{anchor}: a session-only change reached the configuration"
-                    );
-                }
             }
             RowAction::MainPane(make) => {
                 let mut saved = Vec::new();

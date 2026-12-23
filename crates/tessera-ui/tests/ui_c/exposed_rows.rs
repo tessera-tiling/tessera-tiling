@@ -36,9 +36,6 @@ fn every_exposed_row_names_a_control_the_pages_describe() {
     for row in preference_rows() {
         if let Some(id) = ControlId::parse(&row.anchor).map(ControlId::id) {
             exposed += 1;
-            if id == "session.scope" || id == "session.output" {
-                continue;
-            }
             assert!(ids.iter().any(|known| known == id), "{}: {id}", row.anchor);
         }
     }

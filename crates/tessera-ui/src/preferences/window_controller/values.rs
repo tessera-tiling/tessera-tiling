@@ -47,8 +47,6 @@ macro_rules! controls {
                 | K::PaddingBottom
                 | K::PaddingRight
                 | K::RuleSmallWindows
-                | K::SessionOutput
-                | K::RuleApplications
                 | K::UiStyleRelaunch
                 | K::TestNotification
                 | K::OpenNotificationSettings
@@ -114,6 +112,7 @@ macro_rules! controls {
                 C::CycleLayout { .. } => vec![Control(K::TilingLayout)],
                 $(C::$change(_) => vec![Control(K::$id)],)+
                 C::OpenPreferences
+                | C::SelectScope(_)
                 | C::FocusMain
                 | C::SwapFocused
                 | C::AddRule { .. }
@@ -150,7 +149,6 @@ macro_rules! controls {
 
 controls! {m;
  Language => SetLanguage(m.general.language),
- SessionScope => SelectScope(m.scope.clone()),
  Arrangement => SetArrangement(m.arrangement),
  MinWidth => SetWindowMinimumWidth(m.general.window_minimum_width),
  MinHeight => SetWindowMinimumHeight(m.general.window_minimum_height),
