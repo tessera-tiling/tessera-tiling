@@ -333,10 +333,8 @@ impl App {
         let queued = self.effects.len();
         let previous_focus = self.state.active_window();
         let rearranged = self.apply_classified(command).inspect_err(|error| {
-            if let EffectFailure::Transient(reason) = &error {
-                self.notify_room_error(reason);
-            }
             if let EffectFailure::Transient(reason) = error {
+                self.notify_room_error(reason);
                 let notice = match reason.message_id() {
                     tessera_i18n::ids::ERROR_APP_COMMAND_NO_TILED_WINDOW
                         if matches!(switched, Command::SwapCardinal(_))
