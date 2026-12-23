@@ -296,6 +296,9 @@ fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
             "tessera-level-failure",
             Color::Danger,
         );
+        // The text of a refusal and of a shortcut conflict.
+        let danger = to_hex(Color::Danger.srgb(dark));
+        css += &format!("{w} label.error {{ color: {danger}; }}\n");
     }
     css
 }

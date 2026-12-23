@@ -90,6 +90,50 @@ fn banner_text_holds_aa_on_the_painted_fill() {
     });
 }
 
+/// The reason of a refusal and the note of a shortcut conflict are labels of the class `error`:
+/// on the window, in a card and in the row of a shortcut.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn failure_text_holds_aa_on_the_painted_fill() {
+    gtk4::test_synced(|| {
+        let _exclusive = support::exclusive();
+        let mut low = Vec::new();
+        let looks: [(&str, Rc<dyn GtkLook>); 2] = [
+            ("plain_failure_text", Rc::new(PlainLook)),
+            ("xfce_failure_text", Rc::new(PlainLook::xfce())),
+        ];
+        for (id, look) in looks {
+            themes(look, id, |window, dark| {
+                let page = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                let mut labels = Vec::new();
+                for classes in [
+                    &[][..],
+                    &["tessera-drawn-card"],
+                    &["tessera-drawn-card", "tessera-shortcut-row"],
+                ] {
+                    let ground = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+                    ground.set_css_classes(classes);
+                    let text = gtk4::Label::new(Some("This shortcut is taken"));
+                    text.add_css_class("error");
+                    ground.append(&text);
+                    page.append(&ground);
+                    labels.push((classes, text));
+                }
+                window.set_child(Some(&page));
+                support::settle_layout();
+                for (classes, label) in labels {
+                    let ratio = painted_badge_contrast(window.upcast_ref(), &label);
+                    eprintln!("{id} dark={dark} {classes:?} {ratio:.2}:1");
+                    if ratio < AA_NORMAL_TEXT_RATIO {
+                        low.push(format!("{id} dark={dark} {classes:?} {ratio:.2}:1"));
+                    }
+                }
+            });
+        }
+        assert!(low.is_empty(), "below 4.5:1: {low:?}");
+    });
+}
+
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn fallback_names_follow_the_window_scheme() {
