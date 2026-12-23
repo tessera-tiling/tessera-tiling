@@ -1830,6 +1830,7 @@ ui-restore-count = 変更された設定: { $count }. { $key } — { ui-toast-un
 ui-restore-only = 変更される設定:
 ui-restore-rules = ルールは対象外です。
 ui-restore-done = { $page } — 初期値に戻しました ({ $count }).
+ui-setting-undo-in-area = この変更を元に戻すには「{ $area }」に戻ってください。
 ui-setting-stale = 後の変更を保持しました。
 ui-restore-unreadable = 設定ファイルのショートカットを確認してください。
 ui-setting-unbound = なし

@@ -78,6 +78,7 @@ pub(in crate::wiring) struct ObservationTranslator {
     output_connectors: BTreeMap<OutputId, String>,
     output_keys: BTreeMap<OutputId, OutputStorageKey>,
     workspace_names: Vec<String>,
+    pub(in crate::wiring) identities: identities::Identities,
     pub(in crate::wiring) workspace_keys: BTreeMap<String, CoreWorkspaceId>,
     /// Whether the numbers of the workspaces come from the file, and are kept there by key.
     pub(in crate::wiring) numbers_from_file: bool,
@@ -366,6 +367,7 @@ impl ObservationTranslator {
         &mut self,
         snapshot: &Snapshot,
     ) -> BTreeMap<CoreWorkspaceId, CoreWorkspaceId> {
+        self.identities.observe(snapshot, self.numbers_from_file);
         let keys = snapshot.workspace_keys.iter().cloned();
         let ids = snapshot.workspaces.iter();
         let now: BTreeMap<_, _> = keys
@@ -601,3 +603,5 @@ pub(super) fn output_failure_text(
     args.set("error", error.to_string());
     localizer.text_with(crate::message_ids::OBSERVATION_OUTPUT_FAILED, &args)
 }
+
+mod identities;

@@ -1881,6 +1881,7 @@ ui-restore-count = Settings different from the default: { $count }. { $key } —
 ui-restore-only = Only these settings change:
 ui-restore-rules = Your rules have no default and are not part of the restore.
 ui-restore-done = { $page } — Default values restored ({ $count }).
+ui-setting-undo-in-area = Return to { $area } to undo this change.
 ui-setting-stale = A later change was kept.
 ui-restore-unreadable = Check unreadable shortcuts in the settings file.
 ui-setting-unbound = No shortcut

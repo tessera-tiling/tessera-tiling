@@ -1830,6 +1830,7 @@ ui-restore-count = 已更改的设置: { $count }. { $key } — { ui-toast-undo 
 ui-restore-only = 只更改以下设置:
 ui-restore-rules = 不会重置您的规则。
 ui-restore-done = { $page } — 已恢复默认值 ({ $count }).
+ui-setting-undo-in-area = 请返回“{ $area }”以撤销此更改。
 ui-setting-stale = 已保留后续更改。
 ui-restore-unreadable = 请检查文件中无法读取的快捷键。
 ui-setting-unbound = 无快捷键

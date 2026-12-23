@@ -1865,6 +1865,7 @@ ui-restore-count = Geänderte Einstellungen: { $count }. { $key } — { ui-toast
 ui-restore-only = Nur diese Einstellungen ändern sich:
 ui-restore-rules = Ihre Regeln bleiben erhalten.
 ui-restore-done = { $page } — Standardwerte wiederhergestellt ({ $count }).
+ui-setting-undo-in-area = Kehren Sie zu „{ $area }“ zurück, um diese Änderung rückgängig zu machen.
 ui-setting-stale = Eine spätere Änderung wurde beibehalten.
 ui-restore-unreadable = Prüfen Sie unlesbare Tastenkürzel in der Datei.
 ui-setting-unbound = Kein Kürzel
