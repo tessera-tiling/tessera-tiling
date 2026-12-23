@@ -16,7 +16,6 @@ pub struct QtTable {
     pub body: f64,
     pub caption: f64,
     pub mono: f64,
-    pub heading: f64,
 }
 
 impl QtTable {
@@ -29,7 +28,6 @@ impl QtTable {
         body: 19.,
         caption: 15.,
         mono: 18.,
-        heading: 20.,
     };
     pub const BODY_POINTS: f64 = 10.125;
 
@@ -43,16 +41,17 @@ impl QtTable {
             body: units["body"],
             caption: units["caption"],
             mono: units["mono"],
-            heading: units["heading"],
         }
     }
+    /// The line of a group title and the space under it, as `GroupHeading.qml` draws them.
+    const TITLE_LINE: f64 = 19.56;
     const TITLE_BELOW: f64 = 8.0;
 
     /// KDE-specific chrome beyond the semantic names. Fractional lengths stay unrounded.
     pub fn chrome(
         &self,
         drawn: &tessera_ui::toolkit::drawn::DrawnValues,
-    ) -> [(&'static str, f64); 95] {
+    ) -> [(&'static str, f64); 96] {
         use tessera_ui::toolkit::names::Tint;
         [
             (
@@ -65,6 +64,7 @@ impl QtTable {
             ("spacingNone", 0.0),
             ("spacingHairline", 2.0),
             ("spacingBand", 4.0),
+            ("measureGroupTitleLine", Self::TITLE_LINE),
             ("spacingTitleBelow", Self::TITLE_BELOW),
             ("spacingKeyCapH", 7.0),
             ("spacingSidebarSepAbove", 10.0),
@@ -271,7 +271,7 @@ impl TranslationTable for QtTable {
             Measure::SidebarInset | Measure::SearchResultRows => 8,
             Measure::HeaderGap => self.large.round() as u32,
             Measure::SliderNarrowWidth => (self.grid * 6.0).round() as u32,
-            Measure::GroupTitleBand => (self.heading.ceil() + Self::TITLE_BELOW).round() as u32,
+            Measure::GroupTitleBand => (Self::TITLE_LINE + Self::TITLE_BELOW).ceil() as u32,
             Measure::NavRowHeight => 36,
             Measure::TitlebarHeight => (self.grid * 2.5).round() as u32,
             _ => DesignValues::metric(name).expect("remaining measures are core-owned"),

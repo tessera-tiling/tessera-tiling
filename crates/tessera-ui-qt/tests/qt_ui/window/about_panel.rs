@@ -311,8 +311,8 @@ crate::support::qt_tests! {
         let margin = f64::from(tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Kde).card.margin);
         for (title, below, margin) in [("diag-health-heading", "diag-health-compositor", margin), ("diag-help-title", "diag-help-card", 0.0)] {
             let gap = panel.corner(below)[1] - bottom(title);
-            // The group keeps the band of its title, which can be a little more than the words draw.
-            assert!((margin..=margin + 6.0).contains(&gap), "{below} is {gap} px under {title}");
+            // The core places on whole pixels, so the band of the title can be a part of one taller.
+            assert!((gap - margin).abs() < 1.0, "{below} is {gap} px under {title}");
         }
         let band = panel.number("diag-health-heading", "height") - 19.56;
         assert!((band - 8.0).abs() < 1.0, "the title leaves 8 px under its line, not {band}");

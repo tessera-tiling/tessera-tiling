@@ -57,7 +57,7 @@ QtObject {
     readonly property color borderColor: outline(dark, Translation.opacityOutline)
     // Measures.
     readonly property real scaleBarHeight: 16
-    readonly property real groupTitleLine: 19.56
+    readonly property real groupTitleLine: Translation.values.measureGroupTitleLine
     // A list row pads its content by the core's block padding above and below
     // (`DesignValues::LIST_ROW_PAD_BLOCK`), a form row too.
     readonly property real formRowPadding: Translation.values.measureBandBlockInset

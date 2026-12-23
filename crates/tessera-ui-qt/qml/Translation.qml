@@ -15,8 +15,7 @@ QtObject {
         icon: Kirigami.Units.iconSizes.small,
         body: bodyLine.implicitHeight,
         caption: captionLine.implicitHeight,
-        mono: monoLine.implicitHeight,
-        heading: headingFont.height
+        mono: monoLine.implicitHeight
     })
     readonly property var values: JSON.parse(StyleCatalog.styleValues(JSON.stringify(units)))
     readonly property var byName: {
@@ -151,13 +150,6 @@ QtObject {
     readonly property real measureControlBorder: values.measureControlBorder
     readonly property real measureCaptionWidthHold: values.measureCaptionWidthHold
     readonly property real measureKnobWidthPriority: values.measureKnobWidthPriority
-    readonly property FontMetrics headingMetrics: FontMetrics {
-        id: headingFont
-
-        font.family: Kirigami.Theme.defaultFont.family
-        font.pointSize: Kirigami.Theme.defaultFont.pointSize
-        font.weight: Font.DemiBold
-    }
     readonly property real measureSearchRadius: values.measureSearchRadius
     // `.page-head p`: 62ch.
     // The widest the description under a page title runs before it wraps.
