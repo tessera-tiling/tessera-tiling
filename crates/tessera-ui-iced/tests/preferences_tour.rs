@@ -22,6 +22,8 @@ use tessera_ui_iced::runtime::IcedRenderer;
 const HOLD: Duration = Duration::from_secs(14 * 10 + 4);
 
 fn main() -> ExitCode {
+    #[cfg(target_os = "macos")]
+    tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("preferences_tour");
     // A session whose event loop never wakes would hang this check: the process kills itself.
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(HOLD.as_secs() + 60));

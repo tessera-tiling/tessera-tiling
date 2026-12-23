@@ -140,6 +140,8 @@ fn fail<C: Client>(client: &C, step: &Step) -> ! {
 }
 
 fn main() -> ExitCode {
+    #[cfg(target_os = "macos")]
+    tessera_ui_test_support::test_support::test_env::needs_disposable_desktop("a11y_live");
     std::thread::spawn(|| {
         std::thread::sleep(Duration::from_secs(240));
         println!("FAIL a11y_live: the check did not finish in time");
