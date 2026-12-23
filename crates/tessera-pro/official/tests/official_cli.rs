@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The official `tessera` keeps the command line of the core build and carries the Pro
 //! licence and custom-layout commands.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 #![cfg(target_os = "linux")]
 //! Tier 4: the MCP server of the official build through a real X display (`x11` live session). Every test is `#[ignore]`d and guarded by the live-session harness.
 

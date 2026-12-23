@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Three computers in any order, some with the version that writes format 1, with the faults of
 //! a real computer: a script that cannot be read, a lost settings folder, an edit saved by an
 //! editor right before an import, and an active profile.

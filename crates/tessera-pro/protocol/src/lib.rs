@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Wire contract shared by the Tessera application and the layout worker.
 //!
 //! The protocol is versioned independently of the application package so a

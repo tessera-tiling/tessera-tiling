@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! macOS process-level hardening for the layout worker sidecar: the Seatbelt profile.
 //!
 //! The worker only needs stdin, stdout and stderr, which the daemon opened before it

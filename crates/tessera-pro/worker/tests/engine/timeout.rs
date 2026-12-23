@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Cross-platform timeout and infinite-loop protection contract tests for `tessera-worker`.
 //!
 //! Validates:

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use crate::common;
 // Wire-level protocol tests: raw JSON-RPC lines over an in-memory duplex.
 

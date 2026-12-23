@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use std::{env, path::PathBuf};
 
 use tessera_app_build_support::windows_resources;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `tessera layout new` writes a script that `tessera layout check` accepts.
 
 use std::time::Duration;

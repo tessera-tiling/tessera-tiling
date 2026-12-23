@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `LayoutResponse`, `LayoutProblem`, `LayoutErrorCode`, `JsFrame` and `UnconstrainedDimension`.
 
 use std::collections::BTreeMap;

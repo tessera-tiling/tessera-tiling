@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! A relayout a tick without inventory owes, made visible by a custom layout.
 
 use std::sync::Arc;
