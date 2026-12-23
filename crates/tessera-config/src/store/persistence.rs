@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::codec::encode_config;
-use crate::{AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides};
+use crate::{AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MonitorNames};
 
 pub use super::config_text::{read_config_text, read_present_config_text};
 pub use super::merge_config;
@@ -230,6 +230,9 @@ pub struct SessionSave<'a> {
     pub file_text: Option<&'a str>,
     /// The command-line overrides: they govern the run and are never written.
     pub overrides: &'a ConfigOverrides,
+    /// The names of the connected monitors: an outside edit of an entry under an earlier name
+    /// reaches the entry under the key.
+    pub monitors: &'a [MonitorNames],
     /// Formatting source for a restored floating rule ([`SaveRequest`]).
     pub floating_source: Option<&'a str>,
     pub flush_directory: &'a dyn Fn(&Path) -> std::io::Result<()>,
@@ -336,6 +339,7 @@ impl SessionSave<'_> {
         };
         let in_effect = |config: &AppConfig| {
             let mut config = config.clone();
+            config.adopt_monitor_names(self.monitors);
             config.apply_overrides(self.overrides);
             config
         };

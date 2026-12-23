@@ -103,9 +103,9 @@ fn a_monitor_that_comes_back_to_its_port_shows_the_layout_chosen_on_the_other_on
         let gone = desk.outputs.remove(away).output;
         let here = desk.outputs[0].output;
         for window in &mut desk.windows {
-            window.output = Some(here)
-                .filter(|_| window.output == Some(gone))
-                .or(window.output);
+            if window.output == Some(gone) {
+                window.output = Some(here);
+            }
         }
         desk
     };
@@ -172,6 +172,19 @@ fn an_old_entry_never_wins_while_an_equal_monitor_comes_and_goes() {
         f.session = reopen(&f.config, &f.shared);
         assert_eq!(layout_on(&f, "A"), LayoutId::Wide);
     }
+}
+
+/// An editor changes the entry `A` before Tessera has written the one under the key.
+#[test]
+fn an_edit_of_the_old_entry_wins_over_the_value_read_from_it_before() {
+    let file = |layout: &str| format!("{INDEPENDENT}tessera-output-layouts:\n  A: {layout}\n");
+    let mut f = fixture_with(&file("column"), Some(desk(monitor(1, 7), None)));
+    assert_eq!(layout_on(&f, "A"), LayoutId::Column);
+
+    std::fs::write(&f.config, file("wide")).unwrap();
+    f.session.save().unwrap();
+    let (config, _) = tessera_config::load_config(&f.config).unwrap();
+    assert_eq!(config.output_layouts().get(FIRST), Some(&LayoutId::Wide));
 }
 
 #[test]

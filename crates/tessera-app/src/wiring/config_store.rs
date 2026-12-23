@@ -401,6 +401,7 @@ impl ConfigStore {
             file_config: &self.file_config,
             file_text: self.file_text.as_deref(),
             overrides: &self.overrides,
+            monitors: &self.monitors,
             floating_source,
             flush_directory: &self.flush_directory,
         }

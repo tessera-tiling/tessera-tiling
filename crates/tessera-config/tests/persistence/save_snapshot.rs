@@ -88,6 +88,7 @@ fn session<'a>(
         file_config,
         file_text: Some(file_text),
         overrides,
+        monitors: &[],
         floating_source: None,
         flush_directory: &|_| Ok(()),
     }
