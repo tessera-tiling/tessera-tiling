@@ -115,12 +115,28 @@ pub fn stylesheet(drawn: &DrawnValues) -> String {
         + &disabled_ink_rules()
         + &xfce_button_rules()
         + &xfce_segmented_rules()
+        + &level_rules(drawn)
         + &[".navigation-sidebar row", ".navigation-results button"]
             .map(|target| {
                 format!("window.{WINDOW_CLASS} .tessera-sidebar {target} {{ transition: none; }}\n")
             })
             .concat()
         + &system_accent_rings()
+}
+
+/// The track, the chosen fill and its ink of the permission levels. They sit in a segmented
+/// container, so each stylesheet that styles its buttons adds these rules too. The class repeats
+/// to win over those rules.
+pub fn level_rules(drawn: &DrawnValues) -> String {
+    let (track, chosen, ink) = drawn.levels();
+    let level = format!("button{}", ".permission-level".repeat(8));
+    format!(
+        "{level} {{ background-image: none; background-color: {}; }}\n\
+         {level}:checked {{ background-image: none; background-color: {}; color: {}; }}\n",
+        GnomeHig.color(track),
+        GnomeHig.color(chosen),
+        GnomeHig.color(ink)
+    )
 }
 
 /// A disabled row keeps the ink of its text, a little softened, not the theme's faded
