@@ -368,3 +368,19 @@ ui-mcp-restart = Перезапустите агента.
 ui-mcp-keep-others = Если mcpServers уже есть, добавьте только «tessera» и сохраните остальные записи.
 ui-mcp-check = Для проверки подключения выполните
 ui-mcp-active = Активно
+
+ui-mcp-none-connected = Нет подключённых агентов
+ui-mcp-connected = На связи: { $names }
+ui-mcp-away = { $name } не на связи. Последний запрос { $time }. Подключится при следующем обращении.
+ui-mcp-reported = Каждый агент сам сообщает своё имя.
+ui-mcp-another = Подключить ещё…
+ui-mcp-unnamed = Агент без имени
+ui-mcp-now = только что
+ui-mcp-minutes = { $count ->
+    [one] { $count } минуту назад
+    [few] { $count } минуты назад
+    [many] { $count } минут назад
+   *[other] { $count } минуты назад
+    }
+ui-mcp-wait = Ожидание подключения. Оно появится здесь.
+ui-mcp-arrived = { $name } на связи. Окно можно закрыть.

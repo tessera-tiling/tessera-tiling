@@ -366,3 +366,17 @@ ui-mcp-restart = Restart the agent.
 ui-mcp-keep-others = If mcpServers already exists, add only the “tessera” part and keep the others.
 ui-mcp-check = To check the connection, run
 ui-mcp-active = Active
+
+ui-mcp-none-connected = No agent connected
+ui-mcp-connected = Connected: { $names }
+ui-mcp-away = { $name } is not connected. Last seen { $time }. It reconnects when used.
+ui-mcp-reported = Each agent reports its own name.
+ui-mcp-another = Connect another…
+ui-mcp-unnamed = Unnamed agent
+ui-mcp-now = just now
+ui-mcp-minutes = { $count ->
+    [one] { $count } minute ago
+   *[other] { $count } minutes ago
+    }
+ui-mcp-wait = Waiting for a connection. It will appear here.
+ui-mcp-arrived = { $name } connected. You can close this window.

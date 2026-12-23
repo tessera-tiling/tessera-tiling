@@ -362,3 +362,14 @@ ui-mcp-restart = エージェントを再起動します。
 ui-mcp-keep-others = mcpServersがある場合は「tessera」だけを追加し、他の項目は残します。
 ui-mcp-check = 接続の確認コマンド
 ui-mcp-active = 有効
+
+ui-mcp-none-connected = 接続中のエージェントなし
+ui-mcp-connected = 接続中：{ $names }
+ui-mcp-away = { $name } は未接続です。最終通信は{ $time }。使うと再接続します。
+ui-mcp-reported = 名前は各エージェントの申告によるものです。
+ui-mcp-another = 別のエージェントを接続…
+ui-mcp-unnamed = 名前なしのエージェント
+ui-mcp-now = たった今
+ui-mcp-minutes = { $count } 分前
+ui-mcp-wait = 接続を待っています。接続するとここに表示されます。
+ui-mcp-arrived = { $name } が接続しました。この画面を閉じられます。

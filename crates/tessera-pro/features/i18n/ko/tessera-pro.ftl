@@ -362,3 +362,14 @@ ui-mcp-restart = 에이전트를 다시 시작하세요.
 ui-mcp-keep-others = mcpServers가 있으면 다른 항목은 그대로 두고 “tessera”만 추가하세요.
 ui-mcp-check = 연결 확인 명령
 ui-mcp-active = 활성
+
+ui-mcp-none-connected = 연결된 에이전트 없음
+ui-mcp-connected = 연결됨: { $names }
+ui-mcp-away = { $name } 연결 끊김. 마지막 통신은 { $time }. 사용하면 다시 연결됩니다.
+ui-mcp-reported = 각 에이전트가 직접 이름을 알립니다.
+ui-mcp-another = 다른 에이전트 연결…
+ui-mcp-unnamed = 이름 없는 에이전트
+ui-mcp-now = 방금
+ui-mcp-minutes = { $count }분 전
+ui-mcp-wait = 연결을 기다리는 중입니다. 연결되면 여기에 표시됩니다.
+ui-mcp-arrived = { $name } 연결됨. 창을 닫아도 됩니다.

@@ -362,3 +362,14 @@ ui-mcp-restart = 重启代理。
 ui-mcp-keep-others = 如果已有 mcpServers，只添加“tessera”部分，保留其他项。
 ui-mcp-check = 检查连接请运行
 ui-mcp-active = 已启用
+
+ui-mcp-none-connected = 没有已连接的代理
+ui-mcp-connected = 已连接：{ $names }
+ui-mcp-away = { $name } 未连接，上次联系是{ $time }。使用时会重新连接。
+ui-mcp-reported = 名称由各代理自行提供。
+ui-mcp-another = 连接其他代理…
+ui-mcp-unnamed = 未命名代理
+ui-mcp-now = 刚刚
+ui-mcp-minutes = { $count } 分钟前
+ui-mcp-wait = 正在等待连接。连接后会在此显示。
+ui-mcp-arrived = { $name } 已连接。可以关闭此窗口。
