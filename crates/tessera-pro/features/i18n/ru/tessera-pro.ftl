@@ -32,7 +32,6 @@ ui-mcp-command-copied = Текст скопирован.
 ui-button-mcp-copy = Копировать
 ui-mcp-activity-title = Действия агентов
 ui-mcp-activity-undo-title = Последнее изменение раскладки
-}
 ui-mcp-connect-format-cli = Команда CLI
 ui-mcp-connect-format-json = Конфигурация mcpServers JSON
 ui-mcp-connect-format-label = Формат подключения
