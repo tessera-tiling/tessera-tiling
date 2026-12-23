@@ -47,6 +47,8 @@ Item {
     readonly property var tagNode: Ui.part(wordsGroup, "tag")
     readonly property var iconNode: Ui.part(copyGroup, "icon")
     readonly property var gripNode: Ui.part(copyGroup, "grip")
+    // Why the rule never applies; `null` while it does.
+    readonly property var shadowedNode: Ui.part(modelData, "shadowed")
     readonly property var chips: tagNode ? [tagNode] : Ui.parts(modelData, "chip")
     readonly property string ruleText: {
         if (appNode) {
@@ -188,6 +190,7 @@ Item {
             }
             opacity: ((line.copyGroup && line.copyGroup.dimmed) || line.modelData.dimmed) && line.drawn ? line.drawn.dimmedOpacity : 1.0
             Accessible.name: line.modelData.accessibleName || Ui.text(line.modelData) || line.ruleText
+            Accessible.description: Ui.text(line.shadowedNode)
             readonly property string accessibleLabel: Accessible.name
             contentItem: RowLayout {
                 spacing: Translation.values.spacingRowPadH
@@ -336,6 +339,27 @@ Item {
                             wrapMode: Text.Wrap
                             color: Ui.mutedText
                             text: Ui.text(Ui.part(line.wordsGroup, modelData))
+                            Accessible.ignored: true
+                        }
+                    }
+                    // The rule never applies: its warning takes a line of its own under the words.
+                    Row {
+                        visible: line.shadowedNode !== null
+                        width: parent.width
+                        spacing: Translation.values.spacingTight
+                        Kirigami.Icon {
+                            width: Translation.iconSmall
+                            height: Translation.iconSmall
+                            source: Ui.symbol(line.shadowedNode ? line.shadowedNode.symbol : "")
+                            isMask: true
+                            color: Kirigami.Theme.neutralTextColor
+                            Accessible.ignored: true
+                        }
+                        QQC2.Label {
+                            objectName: line.base + "shadowed-" + line.index
+                            width: parent.width - Translation.iconSmall - parent.spacing
+                            wrapMode: Text.Wrap
+                            text: Ui.text(line.shadowedNode)
                             Accessible.ignored: true
                         }
                     }
