@@ -225,7 +225,9 @@ pub fn high_contrast_rules() -> String {
         LINE_OPACITY_HIGH,
         LINE_OPACITY_HIGH,
     ) + &format!(
-        ".keycap, .tessera-segments, .tessera-check-chip {{ border-color: alpha(currentColor, {LINE_OPACITY_HIGH}); }}\n"
+        ".keycap, .tessera-segments, .tessera-check-chip {{ border-color: alpha(currentColor, {LINE_OPACITY_HIGH}); }}\n\
+         window.tessera-preferences label.tessera-secondary, window.tessera-preferences label.dim-label \
+         {{ color: alpha(currentColor, {SECONDARY_OPACITY_HIGH}); }}\n"
     )
 }
 
