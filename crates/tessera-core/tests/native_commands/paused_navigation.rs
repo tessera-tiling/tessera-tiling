@@ -146,3 +146,21 @@ fn swap_crosses_to_the_next_monitor_without_exchanging_frames() {
     assert_eq!(state.window(WindowId::new(2)).unwrap().output(), A);
     assert_eq!(effects, [Effect::MoveWindowToOutput { window, output: B }]);
 }
+
+#[test]
+fn paused_focus_reaches_an_empty_monitor() {
+    let mut state = paused([]);
+    state.set_work_area(B, Rect::new(1000, 0, 1000, 800).unwrap());
+    let effects =
+        tessera_core::commands::apply_command(&mut state, Command::FocusCardinal(Key::Right))
+            .unwrap()
+            .effects;
+    assert_eq!(effects, [Effect::FocusOutput { output: B }]);
+}
+
+#[test]
+fn paused_focus_skips_a_monitor_with_only_our_own_window() {
+    let mut own = at(2, B, 1100, 300);
+    own.observed.own_process = Observed::Known(true);
+    focus(paused([own]), Key::Right, 1);
+}
