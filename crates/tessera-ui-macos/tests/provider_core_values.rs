@@ -1387,26 +1387,6 @@ fn a_control_that_is_off_says_why(mtm: MainThreadMarker) {
                 .collect()
         },
     );
-}
-fn welcome_window_returns_the_core_button_and_checkbox_events() {
-    use tessera_ui::preferences::{PreferencesChange, Welcome, WelcomePress, welcome};
-    let state = Welcome {
-        start_at_login: Some(true),
-        can_arrange: true,
-        needs_permission: false,
-    };
-    assert_eq!(
-        welcome::event(state, &welcome::id().child("login"), Edit::Toggle(false)),
-        Some(welcome::Action::Change(
-            PreferencesChange::SetWelcomeStartAtLogin(false)
-        ))
-    );
-    assert_eq!(
-        welcome::event(state, &welcome::main_button(), Edit::Press),
-        Some(welcome::Action::Change(PreferencesChange::PressWelcome(
-            WelcomePress::Arrange
-        )))
-    );
     tessera_ui_test_support::conformance::assert_shortcut_states::<tessera_ui_macos::AppKitProfile>(
         tessera_ui::Platform::MacOs,
         |tree| {
@@ -1434,5 +1414,26 @@ fn welcome_window_returns_the_core_button_and_checkbox_events() {
                 })
                 .collect()
         },
+    );
+}
+
+fn welcome_window_returns_the_core_button_and_checkbox_events() {
+    use tessera_ui::preferences::{PreferencesChange, Welcome, WelcomePress, welcome};
+    let state = Welcome {
+        start_at_login: Some(true),
+        can_arrange: true,
+        needs_permission: false,
+    };
+    assert_eq!(
+        welcome::event(state, &welcome::id().child("login"), Edit::Toggle(false)),
+        Some(welcome::Action::Change(
+            PreferencesChange::SetWelcomeStartAtLogin(false)
+        ))
+    );
+    assert_eq!(
+        welcome::event(state, &welcome::main_button(), Edit::Press),
+        Some(welcome::Action::Change(PreferencesChange::PressWelcome(
+            WelcomePress::Arrange
+        )))
     );
 }
