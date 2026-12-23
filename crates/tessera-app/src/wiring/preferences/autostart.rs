@@ -8,11 +8,62 @@ pub(super) fn apply(
     session: &mut App,
     change: PreferencesChange,
 ) -> Result<Option<Announcement>, AppError> {
-    let provider = session.autostart_provider()?;
     match change {
-        PreferencesChange::SetAutostart(val) => set_autostart(session, val, provider),
+        PreferencesChange::WelcomeShown => {
+            session.welcome_visible = session.welcome().is_some();
+            Ok(None)
+        }
+        PreferencesChange::SetWelcomeStartAtLogin(value) => {
+            if session.welcome().is_some() {
+                session.welcome_login = value;
+            }
+            Ok(None)
+        }
+        PreferencesChange::PressWelcome(press) => {
+            use tessera_ui::preferences::WelcomePress;
+            let Some(welcome) = session.welcome() else {
+                return Ok(None);
+            };
+            let arrange = press == WelcomePress::Arrange;
+            if arrange && !welcome.can_arrange {
+                return Ok(None);
+            }
+            if session.revisiting && !arrange {
+                session.revisiting = false;
+                session.welcome_visible = false;
+                return Ok(None);
+            }
+            let before = session.feedback.len();
+            if press != WelcomePress::Closed {
+                session.accept_login_choice();
+            }
+            session.welcome_visible = false;
+            dispatch(
+                session,
+                if arrange {
+                    Command::EnableTiling
+                } else {
+                    Command::DisableTiling
+                },
+            )?;
+            // The answer to the first question told a failed save.
+            session.store.unsaved = None;
+            if !arrange {
+                session.welcome_failures.clear();
+                let mut notice = session.welcome_notice(false);
+                for failure in session.feedback.drain(before..) {
+                    notice = notice.with_line(&failure.text);
+                }
+                session.push_feedback(notice);
+            }
+            Ok(None)
+        }
+        PreferencesChange::SetAutostart(val) => {
+            let provider = session.autostart_provider()?;
+            set_autostart(session, val, provider)
+        }
         PreferencesChange::OpenAutostartSettings => {
-            provider.open_settings()?;
+            session.autostart_provider()?.open_settings()?;
             Ok(None)
         }
         _ => Err(misrouted()),
@@ -43,6 +94,71 @@ fn set_autostart(
         AutostartState::Unavailable { reason } => return Err(failed(reason)),
     }
     Ok(None)
+}
+
+impl App {
+    pub fn wait_for_welcome_at_login(&mut self) {
+        self.login_pending = self.first_question && !self.accessibility_withheld();
+    }
+
+    /// Consume one request before dispatching it, so reentrant ticks cannot show it twice.
+    pub fn take_welcome_action(&mut self) -> Option<&'static str> {
+        self.take_welcome_at_login()
+            .then_some(tessera_ui::PREFERENCES_ACTION)
+    }
+
+    pub fn take_welcome_at_login(&mut self) -> bool {
+        if std::mem::take(&mut self.welcome_requested) {
+            return self.welcome().is_some();
+        }
+        if !self.login_pending || !self.welcome().is_some_and(|w| w.can_arrange) {
+            return false;
+        }
+        self.login_pending = false;
+        !self.welcome_visible
+    }
+
+    pub fn welcome(&self) -> Option<tessera_ui::preferences::Welcome> {
+        (self.first_question || self.revisiting).then(|| tessera_ui::preferences::Welcome {
+            start_at_login: (!matches!(
+                self.host.autostart,
+                tessera_ui::autostart::AutostartState::Unavailable { .. }
+            ))
+            .then_some(self.welcome_login),
+            can_arrange: self.missing_tiling_operations().is_empty()
+                && !self.state.validity.resync_required(),
+            needs_permission: self.accessibility_withheld(),
+        })
+    }
+
+    /// A decision about the organization, whichever way it came, answers the first question.
+    pub(in crate::wiring) fn answer_first_question(&mut self, enabled: bool) {
+        if enabled && self.welcome_visible {
+            self.accept_login_choice();
+        }
+        self.welcome_visible = false;
+        self.first_question = false;
+        self.revisiting = false;
+        self.store.config.tiling_enabled = enabled;
+        let saved = self.save();
+        if saved.is_ok() {
+            crate::wiring::startup::first_start::answered(self.store.path());
+        } else if enabled && let Err(error) = &saved {
+            self.welcome_failures.push(error.render(&self.localizer));
+        }
+        self.report_failed_save(saved);
+    }
+
+    fn accept_login_choice(&mut self) {
+        if let Some(value) = self.welcome().and_then(|w| w.start_at_login)
+            && self.autostart_enabled() != value
+            && let Err(error) = apply(self, PreferencesChange::SetAutostart(value))
+        {
+            let reason = error.render(&self.localizer);
+            self.welcome_failures.push(reason.clone());
+            self.push_feedback(reason);
+        }
+    }
 }
 
 #[cfg(test)]

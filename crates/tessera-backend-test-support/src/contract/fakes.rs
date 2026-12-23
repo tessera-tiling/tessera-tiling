@@ -576,16 +576,20 @@ impl ReferenceInputs {
 }
 
 #[test]
-fn identity_is_independent_of_the_storage_key() {
-    let mut snap = snapshot();
-    let identity = tessera_backend::MonitorIdentity::new("ABC", "Panel", "7").unwrap();
-    snap.outputs[0].identity = Some(identity.clone());
-    let driver = RemovableDriver::new(snap);
-    assert_eq!(
-        driver.snapshot().unwrap().outputs[0].identity,
-        Some(identity)
-    );
-    assert!(driver.output_storage_key(STUB_OUTPUT).is_none());
+fn the_storage_key_follows_the_identity() {
+    let mut output = snapshot().outputs.remove(0);
+    let key = |output: &OutputInfo| {
+        let handle = tessera_backend::OutputHandle::of(output);
+        tessera_backend::output_storage_keys(&[(output, handle)])[0]
+            .key
+            .clone()
+    };
+    let without = key(&output);
+    output.identity = tessera_backend::parse_edid(&super::monitors::edid("DEL", 0xa0b1, 7));
+    assert_ne!(key(&output), without);
+    let with = key(&output);
+    output.connector = Some("another port".to_owned());
+    assert_eq!(key(&output), with);
 }
 #[test]
 fn elsewhere_never_includes_an_inventory_window() {

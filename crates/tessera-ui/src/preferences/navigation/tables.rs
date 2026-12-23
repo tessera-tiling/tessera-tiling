@@ -24,7 +24,6 @@ const TILING: tessera_i18n::Message = tessera_i18n::ids::UI_SEARCH_SYNONYM_TILIN
 const RULES: tessera_i18n::Message = tessera_i18n::ids::UI_SEARCH_SYNONYM_RULES;
 const MAIN_AREA: tessera_i18n::Message = tessera_i18n::ids::UI_SEARCH_SYNONYM_MAIN_AREA;
 const WORKSPACES: tessera_i18n::Message = tessera_i18n::ids::UI_SEARCH_SYNONYM_WORKSPACES;
-const SESSION: tessera_i18n::Message = tessera_i18n::ids::UI_SEARCH_SYNONYM_SESSION;
 
 // Each table opens with the search index for its page, in the
 // page order and with its labels, so a query lists those rows first; the other controls of the page follow under their own labels.
@@ -357,18 +356,6 @@ pub(super) const LAYOUTS_ANCHORS: &[SearchAnchor] = &[
         tessera_i18n::ids::UI_LAYOUTS_WHERE_TITLE,
         &[LAYOUTS, WORKSPACES],
     ),
-    SearchAnchor::control(
-        crate::preferences::edit::ControlId::SessionScope.id(),
-        tessera_i18n::ids::UI_LABEL_SCOPE,
-        &[MONITORS, TILING, SESSION],
-    )
-    .when_offered(),
-    SearchAnchor::control(
-        crate::preferences::edit::ControlId::SessionOutput.id(),
-        tessera_i18n::ids::UI_LABEL_OUTPUT,
-        &[MONITORS],
-    )
-    .when_offered(),
 ];
 
 /// The rule rows, then the mode choices and the small-window threshold,

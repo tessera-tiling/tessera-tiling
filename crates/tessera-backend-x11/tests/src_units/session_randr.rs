@@ -31,6 +31,7 @@ fn script(x: [i16; 2]) -> Script {
                 height: 1080,
                 rotation: X11Rotation::ROTATE0,
                 primary: true,
+                edid: None,
             },
             ScriptOutput {
                 id: HDMI1,
@@ -42,6 +43,7 @@ fn script(x: [i16; 2]) -> Script {
                 height: 720,
                 rotation: X11Rotation::ROTATE90,
                 primary: false,
+                edid: None,
             },
         ],
         ..Script::default()

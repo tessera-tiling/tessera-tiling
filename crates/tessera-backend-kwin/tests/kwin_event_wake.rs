@@ -19,7 +19,7 @@ use tessera_backend_test_support::contract::event_without_wake_violations;
 
 use crate::fake_script;
 
-use fake_script::{Daemon, QUICK, Script};
+use fake_script::{Daemon, QUICK};
 
 /// Whether the descriptor holds a byte right now. The probe reads it, which is enough here:
 /// the rule stops at the first readable answer and the test drains the session afterwards.
@@ -35,7 +35,7 @@ fn an_event_the_script_pushes_wakes_the_loop() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = KWinSessionDriver::new(Arc::clone(&daemon.client));
     assert!(driver.wake_fd().is_some());

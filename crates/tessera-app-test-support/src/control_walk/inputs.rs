@@ -24,7 +24,7 @@ pub(super) type Step = (NodeId, Edit);
 /// it has to show then; `None` when it holds no value to show.
 ///
 /// A long list is walked at its first, middle and last other option.
-pub(super) fn inputs(node: &TreeNode) -> Vec<(Edit, Option<String>)> {
+pub fn inputs(node: &TreeNode) -> Vec<(Edit, Option<String>)> {
     let on = || Some("true".to_owned());
     match (node.kind, &node.state) {
         (NodeKind::Switch, NodeState::Checked(on)) => {

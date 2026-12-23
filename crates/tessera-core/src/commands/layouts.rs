@@ -63,7 +63,7 @@ pub(super) fn switch_layout(
 ) -> Result<Target, CoreError> {
     let scope = state.resolve_scope(target)?;
     let output = scope.slot.output;
-    let previous = state.slot_mut(output).clone();
+    let previous = state.slot_mut(output).user().clone();
     let workspace = state.live_workspace(output);
     state.remember_layout(RememberedLayout {
         workspace,
@@ -77,8 +77,8 @@ pub(super) fn switch_layout(
         ..previous.options
     });
     let entry = state.slot_mut(scope.slot.output);
-    entry.options = options;
     entry.pick(layout);
+    entry.options = options;
     Ok(Target::InScope(match output {
         None => state.tiled_outputs(),
         Some(output) => vec![output],

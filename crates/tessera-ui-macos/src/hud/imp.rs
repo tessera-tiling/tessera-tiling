@@ -77,6 +77,17 @@ objc2::define_class!(
     }
 );
 
+/// `spec` as the card draws it: from the dark table in both schemes.
+fn dark_color(spec: tessera_ui::toolkit::names::ColorSpec) -> Retained<NSColor> {
+    let color = spec.resolve(true);
+    NSColor::colorWithSRGBRed_green_blue_alpha(
+        f64::from(color.red) / 255.0,
+        f64::from(color.green) / 255.0,
+        f64::from(color.blue) / 255.0,
+        f64::from(color.alpha_percent) / 100.0,
+    )
+}
+
 /// The panel and what it keeps between two notices.
 pub struct NativeHud {
     mtm: MainThreadMarker,
@@ -153,15 +164,6 @@ impl NativeHud {
         root.setAppearance(NSAppearance::appearanceNamed(vibrant_dark).as_deref());
         let background = NSBox::new(mtm);
         background.setBoxType(NSBoxType::Custom);
-        // The hairline the design draws inside the card's rounded edge (`.5px #ffffff2e`);
-        // its dark outer ring is the window shadow's own edge.
-        background.setBorderWidth(0.5);
-        background.setBorderColor(&NSColor::colorWithSRGBRed_green_blue_alpha(
-            1.0,
-            1.0,
-            1.0,
-            0x2e as f64 / 255.0,
-        ));
         pin_all(&card, &root);
         pin_all(&background, &root);
         pin_all(&content, &root);
@@ -192,14 +194,28 @@ impl NativeHud {
         let look = self.look.get();
         // The core's material fill (the card's `#1c1c1f` at 72%), over the material, so the card is
         // as dark in the light scheme as in the dark one whatever is behind it.
-        let fill = tessera_ui::hud::HUD_CARD_MATERIAL_FILL.resolve(true);
-        self.background
-            .setFillColor(&NSColor::colorWithSRGBRed_green_blue_alpha(
-                f64::from(fill.red) / 255.0,
-                f64::from(fill.green) / 255.0,
-                f64::from(fill.blue) / 255.0,
-                f64::from(fill.alpha_percent) / 100.0,
-            ));
+        // A solid card (more contrast) covers the material, and its outline is the core's.
+        let fill = if look.background.alpha == 100 {
+            look.background
+        } else {
+            tessera_ui::hud::HUD_CARD_MATERIAL_FILL
+        };
+        self.background.setFillColor(&dark_color(fill));
+        if look.border_width > 0 {
+            self.background.setBorderWidth(f64::from(look.border_width));
+            self.background.setBorderColor(&dark_color(look.text));
+        } else {
+            // The hairline the design draws inside the card's rounded edge (`.5px #ffffff2e`);
+            // its dark outer ring is the window shadow's own edge.
+            self.background.setBorderWidth(0.5);
+            self.background
+                .setBorderColor(&NSColor::colorWithSRGBRed_green_blue_alpha(
+                    1.0,
+                    1.0,
+                    1.0,
+                    0x2e as f64 / 255.0,
+                ));
+        }
         self.background.setCornerRadius(f64::from(look.radius));
         self.content.setSpacing(f64::from(look.spacing));
         self.content.setEdgeInsets(NSEdgeInsets {
@@ -472,7 +488,7 @@ impl Realized {
         realize(
             &mut self.realizer.borrow_mut(),
             tree,
-            &self.drawn,
+            &self.drawn.for_notice(&AppKitEnvironmentAppearance),
             &self.localizer,
             self.mtm,
         );

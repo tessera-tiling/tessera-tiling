@@ -89,8 +89,6 @@ fn the_layouts_page_holds_scope_and_main_pane() {
     };
     let layouts = anchors_of(SectionId::Layouts);
     let moved = [
-        "session.scope",
-        "session.output",
         "session.arrangement",
         "session.main-pane-count",
         "session.main-pane-ratio",

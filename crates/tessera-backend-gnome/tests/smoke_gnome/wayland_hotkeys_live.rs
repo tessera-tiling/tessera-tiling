@@ -125,13 +125,11 @@ fn a_grabbed_accelerator_reaches_the_app_and_a_shell_binding_is_a_named_collisio
 
     // The refused accelerator still belongs to the Shell: pressing it triggers nothing of ours.
     press(&[ALT, F2]);
-    assert_eq!(
-        triggers_during(&*driver, Duration::from_secs(2)),
-        Vec::new()
-    );
+    let refused = triggers_during(&*driver, Duration::from_secs(2));
     // The Shell opened its run dialog, which holds the pointer and keyboard grab: close it, or every
     // later test of the session finds its input swallowed.
     press(&[ESCAPE]);
+    assert_eq!(refused, Vec::new());
 
     // The released shortcut must not reach the app.
     let release = driver.hotkey_unregister().unwrap();

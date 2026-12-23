@@ -5858,6 +5858,7 @@ dependencies = [
  "serde",
  "serde_json",
  "strum",
+ "tempfile",
  "tessera-backend",
  "tessera-backend-test-support",
  "tessera-core",
@@ -6065,6 +6066,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "windows 0.101.0",
 ]
 
 [[package]]
@@ -6123,6 +6125,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ureq",
+ "windows 0.101.0",
  "windows-native-keyring-store",
  "zbus 6.8.0",
  "zbus-secret-service-keyring-store",

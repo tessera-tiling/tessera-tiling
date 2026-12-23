@@ -21,11 +21,12 @@ use objc2_core_foundation::{
     CFString, CFType, CFUUID, CGPoint, CGRect, CGSize,
 };
 use objc2_core_graphics::{
-    CGDisplayBounds, CGDisplayIsBuiltin, CGDisplayMirrorsDisplay, CGDisplayRotation,
-    CGDisplayScreenSize, CGError, CGEvent, CGEventSource, CGEventSourceStateID,
-    CGGetActiveDisplayList, CGMainDisplayID, CGMouseButton, CGRectMakeWithDictionaryRepresentation,
-    CGWarpMouseCursorPosition, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowBounds,
-    kCGWindowLayer, kCGWindowOwnerPID,
+    CGDisplayBounds, CGDisplayIsBuiltin, CGDisplayMirrorsDisplay, CGDisplayModelNumber,
+    CGDisplayRotation, CGDisplayScreenSize, CGDisplaySerialNumber, CGDisplayVendorNumber, CGError,
+    CGEvent, CGEventSource, CGEventSourceStateID, CGGetActiveDisplayList, CGMainDisplayID,
+    CGMouseButton, CGRectMakeWithDictionaryRepresentation, CGWarpMouseCursorPosition,
+    CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowBounds, kCGWindowLayer,
+    kCGWindowOwnerPID,
 };
 use objc2_foundation::{NSNumber, NSString};
 use tessera_backend::WindowId;

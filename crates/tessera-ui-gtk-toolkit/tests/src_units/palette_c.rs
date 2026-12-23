@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // moved from style/palette.rs: mod status_colour_tests
 use crate::support::test_helpers::{
-    StyleProviderGuard, TestWindow, assert_rgb_near, custom_drawn, display_test, paint_widget,
+    StyleProviderGuard, TestWindow, assert_rgba_near, custom_drawn, display_test, paint_widget,
     pixel_rgb,
 };
 use gtk4::prelude::*;
@@ -27,15 +27,17 @@ fn danger_follows_theme_error_colour() {
         let banner = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         banner.add_css_class("tessera-banner");
         banner.add_css_class("tessera-drawn-failure");
+        let icon = gtk4::Image::from_icon_name("dialog-error-symbolic");
+        icon.add_css_class("tessera-notice-icon");
+        banner.append(&icon);
         banner.set_size_request(40, 40);
         win.window.set_child(Some(&banner));
         win.present_and_settle();
         let (bytes, w, h) = paint_widget(&win.window, &banner);
-        // The left edge of the banner is the accent bar in the theme's error colour.
-        assert_rgb_near(
-            pixel_rgb(&bytes, w, 1, h / 2),
-            PreviewColor(0xff, 0x00, 0xff),
-            "banner bar follows the theme error colour",
-        );
+        let danger = PreviewColor(0xff, 0x00, 0xff);
+        assert_rgba_near(icon.color(), danger, "failure icon");
+        for x in [0, 1, w - 1] {
+            assert_ne!(pixel_rgb(&bytes, w, x, h / 2), [255, 0, 255]);
+        }
     });
 }

@@ -12,8 +12,8 @@ use tessera_backend::{
     GeometryOutcome, GeometryRequest, GeometryStatus, GeometrySubmit, GlobalHotkeyRegister,
     GlobalHotkeyUnregister, HotkeyRegisterOutcome, HotkeyUnregisterOutcome, KeyBinding, KeyChord,
     MinimumClientSize, OperationId, OperationResult, OperationSet, OutputEnumeration,
-    OutputGeometry, OutputId, OutputInfo, PointerPosition, Probe, SessionDriver, Snapshot,
-    SupportProfile, WarpOutcome, WindowAbove, WindowAboveOutcome, WindowBackground,
+    OutputGeometry, OutputHandle, OutputId, OutputInfo, PointerPosition, Probe, SessionDriver,
+    Snapshot, SupportProfile, WarpOutcome, WindowAbove, WindowAboveOutcome, WindowBackground,
     WindowBackgroundOutcome, WindowFocusRead, WindowFocusRequest, WindowId, WindowInfo,
     WindowMaximize, WindowMinimize, WindowSizeLimits, WindowSizeLimitsRead, WindowState,
     WindowSticky, WindowStickyOutcome, WindowWorkspaceMove, WindowWorkspaceMoveOutcome,
@@ -24,6 +24,7 @@ use tessera_backend_test_support::contract::conformance::{
     ConformanceHarness, Injection, OpenedSession, OutputTransition, Population, ReservedEdge,
     Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts, run,
 };
+use tessera_backend_test_support::contract::monitors::NativeMonitor;
 use tessera_backend_test_support::contract::{self, ContractFixture, ContractSubject, NativeFacts};
 use tessera_core::WorkspaceId;
 use tessera_core::geometry::{Point, Rect};
@@ -139,6 +140,10 @@ impl ConformanceHarness for ReferenceHarness<'_> {
 
     fn output_transition(&self) -> OutputTransition<'_> {
         self.inputs.output_transition()
+    }
+
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        self.inputs.listed_monitors(connected)
     }
 
     fn reserved_edge(&self) -> ReservedEdge<'_> {

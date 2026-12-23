@@ -30,7 +30,7 @@ use tessera_ui::preferences::pages::unsaved::TakenBack;
 use tessera_ui::preferences::{
     ChangeFailure, McpListenerState, McpToolRow, PreferencesChange, PreferencesModel,
 };
-use tessera_ui::toolkit::component::{NodeKind, NodeState, TextArg, TextRef, Tree};
+use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, TextArg, TextRef, Tree};
 use tessera_ui::toolkit::factory::described_text;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::Compact;
@@ -308,8 +308,6 @@ fn a_new_language_keeps_a_value_that_could_not_be_saved() {
 fn turning_off_a_stored_on_without_pro_is_saved() {
     let (_dir, mut session) = session_with_config("mcp-enabled: true\n");
     let mut model = preferences_model(&session);
-    // Windows leaves the rows of the page out; the press does not depend on the system.
-    model.general.unavailable.clear();
     tessera_pro::preferences::set_access(
         &mut model,
         &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
@@ -362,6 +360,28 @@ fn the_permission_group_follows_the_banner_with_the_banner_gap() {
         .position(|node| node.kind == NodeKind::Banner)
         .expect("status banner");
     assert_eq!(page.children[banner + 1].layout.lead, Some(Spacing::Banner));
+}
+
+/// The strip follows the notices of the other pages: only a failure is a box, and no strip has a bar.
+#[test]
+fn only_a_failed_listener_is_a_boxed_notice() {
+    for (listener, look) in [
+        (McpListenerState::Running, Look::StatusLine),
+        (McpListenerState::Failed, Look::StatusBanner),
+    ] {
+        let mut model = model("en", McpMode::Control, &[]);
+        model.general.mcp_listener = listener;
+        let state = state_of(model);
+        let page = state.tree().get(&agents::page_id(&content())).unwrap();
+        let strip = page
+            .children
+            .iter()
+            .find(|node| node.kind == NodeKind::Banner)
+            .expect("status banner");
+        assert_eq!(strip.look, look, "{listener:?}");
+        assert_eq!(strip.layout.bar, None);
+        assert_eq!(strip.layout.pad.is_some(), look == Look::StatusBanner);
+    }
 }
 
 /// The tool boxes carry the tool's own name as their text and as their accessible name.

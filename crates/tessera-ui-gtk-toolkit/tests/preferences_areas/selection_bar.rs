@@ -53,7 +53,7 @@ fn a_refused_move_stays_selected_and_is_reported() {
         assert_eq!(moves(&changes), vec![(1, 1), (2, 1)]);
         assert!(
             texts(root).contains(
-                &"1 window moved to Workspace 2. 1 could not be moved and stays selected."
+                &"1 window moved to Workspace 2. 1 could not be moved and stays selected. Reason: no such window"
                     .to_owned()
             ),
             "{:?}",

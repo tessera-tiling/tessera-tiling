@@ -162,6 +162,9 @@ fn relocate_to_workspace(
         .workspace_or(state.workspace)
         .raw();
     let output = snapshot.output();
+    if state.spans_workspaces(output) {
+        return Err(CoreError::OutputWithoutWorkspaces(output));
+    }
     state.move_window_to_workspace(window, workspace)?;
     state.forget_window_focus(window);
     // A sticky window stays visible on every desktop, so it keeps the focus.

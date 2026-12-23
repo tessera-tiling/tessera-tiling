@@ -85,6 +85,8 @@ pub enum ConfigError {
     /// The document is not valid YAML.
     #[error("cannot parse configuration file {}: {message}", path.display())]
     Parse {
+        /// One-based source line, when available.
+        line: Option<usize>,
         /// The path that was parsed.
         path: PathBuf,
         /// Parser message, including line and column.

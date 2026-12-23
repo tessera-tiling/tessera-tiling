@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The return of windows on a system that does what Tessera asks, from the dock to the quit.
 use super::common::*;
+use super::monitor;
 
 #[path = "windows_return_and_quit/desks.rs"]
 mod desks;
@@ -271,8 +272,8 @@ fn the_highest_slot_in_the_file_does_not_stop_the_recording() {
 fn the_same_monitor_on_another_port_gets_its_windows() {
     for at_once in [false, true] {
         let known = |s: &mut Snapshot| {
-            for (o, id) in s.outputs.iter_mut().zip(["lap", "ext"]) {
-                o.identity = tessera_backend::MonitorIdentity::new("ABC", id, "1");
+            for (o, product) in s.outputs.iter_mut().zip([1, 2]) {
+                o.identity = monitor(product, 1);
             }
         };
         let mut first = snapshot();
@@ -298,14 +299,13 @@ fn the_same_monitor_on_another_port_gets_its_windows() {
 }
 
 /// The desk is known by the identity of its monitors. After a dock the identity comes late: the
-/// places of that moment must not replace the desk, and the next dock uses it.
+/// monitor on a known port counts as the last one there, so its windows return at once, and the
+/// identity then moves nothing.
 #[test]
 fn a_late_identity_does_not_replace_the_recorded_desk() {
     let name = |s: &mut Snapshot, known: bool| {
-        for (o, id) in s.outputs.iter_mut().zip(["lap", "ext"]) {
-            o.identity = known
-                .then(|| tessera_backend::MonitorIdentity::new("ABC", id, "1"))
-                .flatten();
+        for (o, product) in s.outputs.iter_mut().zip([1, 2]) {
+            o.identity = monitor(product, 1).filter(|_| known);
         }
     };
     let mut first = snapshot();
@@ -318,9 +318,10 @@ fn a_late_identity_does_not_replace_the_recorded_desk() {
         name(s, false);
     });
     run(&mut f, &clock, 6);
+    assert!(on(&f, 3, "B"), "the port was enough");
     change(&mut f, |s| name(s, true));
     run(&mut f, &clock, 6);
-    assert!(on(&f, 3, "A"), "a late identity moves nothing");
+    assert!(on(&f, 3, "B"), "a late identity moves nothing");
     change(&mut f, unplug);
     run(&mut f, &clock, 6);
     change(&mut f, |s| {

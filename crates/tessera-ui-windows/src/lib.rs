@@ -16,6 +16,7 @@
 
 mod error;
 mod hud;
+mod panel;
 mod peers;
 #[cfg(windows)]
 pub mod platform;

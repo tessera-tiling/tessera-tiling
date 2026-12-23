@@ -29,6 +29,8 @@ use tessera_ui_macos::AppKitRuntimeAdapter;
 /// cards are the monitors, and no tab is left to narrow them.
 fn model(monitors: bool) -> PreferencesModel {
     let mut model = crate::common::mac_model(&Localizer::with_locale("en"));
+    // The list stays on its area, so a moved window leaves it.
+    model.general.follow_space_thrown_windows = false;
     if monitors {
         model
             .general

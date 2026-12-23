@@ -53,9 +53,9 @@ pub struct Shared {
     /// The output the fake backend reports as the display built into the
     /// machine.
     pub builtin_output: Mutex<Option<OutputId>>,
-    /// The key each output has in files, when it is not the name the session shows, as the
-    /// display UUID of macOS. An output without an entry is keyed by its name.
-    pub storage_keys: Mutex<HashMap<OutputId, String>>,
+    /// What the system calls each output, when it is not the name the session shows, as the
+    /// display UUID of macOS, and the keys of earlier builds.
+    pub handles: Mutex<HashMap<OutputId, tessera_backend::OutputHandle>>,
     /// Whether the system names its workspaces and numbers none, as Windows does.
     pub names_workspaces: Mutex<bool>,
     /// The ids the session restored, and the first one for a new workspace.
@@ -131,7 +131,7 @@ impl Default for Shared {
             active_workspace: Mutex::new(WorkspaceId::new(0)),
             metadata: Mutex::new(std::collections::HashMap::new()),
             builtin_output: Mutex::new(None),
-            storage_keys: Mutex::new(HashMap::new()),
+            handles: Mutex::new(HashMap::new()),
             names_workspaces: Mutex::new(false),
             restored_workspaces: Mutex::new(None),
             screen_space: Mutex::new(ScreenSpace::Root),

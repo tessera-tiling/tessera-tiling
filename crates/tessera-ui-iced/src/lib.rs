@@ -15,6 +15,7 @@ pub mod input;
 #[cfg(target_os = "linux")]
 mod layer;
 pub mod mirror;
+mod panel;
 mod picture;
 pub mod platform;
 mod preferences;

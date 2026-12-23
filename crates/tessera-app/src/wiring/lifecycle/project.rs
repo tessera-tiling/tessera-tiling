@@ -17,6 +17,9 @@ impl App {
         &mut self,
         cause: ProjectionCause,
     ) -> Result<Vec<ConfigDiagnostic>, AppError> {
+        if self.stopped() {
+            return Ok(Vec::new());
+        }
         let policy_before = self.state.policy.clone();
         let layouts_before = self.state.layouts().clone();
         let diagnostics = match cause {
@@ -81,8 +84,9 @@ impl App {
         // writes the per-layout options memory, which `LayoutMemory` selects.
         self.sync_layout_memory()?;
         self.observe_backend()?;
-        let can_tile = self.missing_tiling_operations().is_empty();
-        apply_config(&mut self.state, &self.store.config, can_tile)?;
+        let can_tile = self.may_tile();
+        let initial = initial_layout(&self.store.config);
+        apply_config(&mut self.state, &self.store.config, initial, can_tile)?;
         self.restore_output_layouts();
         self.seed_workspace_layouts()?;
         self.follow_saved_arrangement(true)?;
@@ -118,6 +122,8 @@ impl App {
         &mut self,
     ) -> Result<Vec<ConfigDiagnostic>, AppError> {
         self.state.reconcile_rules(&self.store.rule_set());
+        // Every step below reads or writes what the user has; the profile comes on top at the end.
+        self.state.end_profile_layouts();
         let diagnostics = self.warn_unsupported_selectors();
         let was_global = self.state.policy.layout_memory == LayoutMemory::Global;
         self.sync_layout_memory()?;
@@ -163,6 +169,7 @@ impl App {
             self.persist_output_layouts();
             self.persist_workspace_layouts();
         }
+        self.show_profile_layouts()?;
         if self
             .require(crate::extensions::Feature::CUSTOM_LAYOUTS)
             .is_ok()
@@ -192,12 +199,22 @@ impl App {
     /// startup, reload and layout reset all leave it off.
     ///
     /// The selection may not be the layout an output keeps, so it plans no frame: the relayout
-    /// that ends the projection does.
+    /// that ends the projection does. The first layout of a profile's own cycle shows over it,
+    /// until a remembered layout takes the place of both.
     pub(super) fn project_config(&mut self) -> Result<(), AppError> {
         // Go through the reducer so the restored selection and an interactive
         // one share a single mutation path.
-        let can_tile = self.missing_tiling_operations().is_empty();
-        apply_config(&mut self.state, &self.store.config, can_tile)
+        let can_tile = self.may_tile();
+        let initial = initial_layout(&self.store.profile_base());
+        apply_config(&mut self.state, &self.store.config, initial, can_tile)?;
+        let shown = initial_layout(&self.store.config);
+        if let Some(layout) = shown.filter(|_| shown != initial)
+            && let Ok(scope) = self.state.resolve_scope(None)
+        {
+            let entry = self.state.slot_mut(scope.slot.output);
+            *entry = entry.clone().with_profile_layout(layout);
+        }
+        Ok(())
     }
 
     /// Puts the active workspace back on `layout` and `options` after a

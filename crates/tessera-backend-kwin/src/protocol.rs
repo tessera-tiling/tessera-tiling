@@ -16,7 +16,7 @@ use tessera_core::WorkspaceId;
 /// Wire protocol version of the KWin script IPC. The script sends it as a JSON
 /// number, never as a string.
 ///
-/// Version 8: an output carries `identity`, the monitor behind the port. It is optional.
+/// Version 8: an output may carry `identity`, the texts of its monitor. This build ignores it.
 ///
 /// Version 7: `fixed_size` and `sticky` are `null` when KWin did not expose them.
 ///
@@ -290,8 +290,6 @@ pub struct KWinWindowDto {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct KWinOutputDto {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub identity: Option<[String; 3]>,
     pub id: u64,
     pub name: String,
     pub geometry: Option<WireRect>,

@@ -465,7 +465,7 @@ fn shortcut_without_a_free_modifier_group_is_refused_after_parsing() {
 }
 
 #[test]
-fn save_failure_rolls_back_config_and_aborts_before_regrab() {
+fn a_shortcut_whose_save_failed_is_registered() {
     let mut fx = fixture(CONFIG);
     let original_config = fx.session.config().clone();
     let original_reg_count = fx.shared.shortcut_registrations.lock().unwrap().len();
@@ -484,10 +484,10 @@ fn save_failure_rolls_back_config_and_aborts_before_regrab() {
     .unwrap_err();
 
     assert_eq!(err.message_id(), message_ids::CONFIG_SAVE);
-    assert_eq!(fx.session.config(), &original_config);
+    assert!(fx.session.config() != &original_config);
     assert_eq!(
         fx.shared.shortcut_registrations.lock().unwrap().len(),
-        original_reg_count
+        original_reg_count + 1
     );
 
     std::fs::remove_dir(&fx.config).unwrap();
@@ -782,6 +782,7 @@ fn every_registered_action_dispatches_without_breaking_the_session() {
             "enable-tiling",
             "disable-tiling",
             "reevaluate-windows",
+            "show-shortcuts",
             "restore-window-positions",
             "display-current-layout",
             "toggle-focus-follows-mouse",
@@ -913,6 +914,7 @@ fn default_chords_for_the_eight_formerly_dead_actions_are_grabbed_and_fire() {
     for action in [
         ShortcutAction::ToggleTiling,
         ShortcutAction::ReevaluateWindows,
+        ShortcutAction::ShowShortcuts,
         ShortcutAction::ToggleFocusFollowsMouse,
         ShortcutAction::SelectLayout(tessera_core::layout::LayoutId::Tall),
         ShortcutAction::SelectLayout(tessera_core::layout::LayoutId::Wide),

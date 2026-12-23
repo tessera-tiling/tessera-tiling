@@ -31,12 +31,18 @@ impl App {
     /// registration that did not happen (no facet, denied, failed) from one
     /// with no collisions.
     pub(super) fn register_shortcuts(&mut self) -> Result<Vec<BindingCollision>, AppError> {
+        let previous = self.shortcuts.registration.clone();
+        self.shortcuts.pending = false;
         let registered = self.request_shortcut_registration();
-        self.shortcuts.registration = registered.as_ref().ok().cloned();
-        registered
+        self.shortcuts.registration = match &registered {
+            Ok(Some(collisions)) => Some(collisions.clone()),
+            Ok(None) => previous.or_else(|| Some(Vec::new())),
+            Err(_) => None,
+        };
+        registered.map(Option::unwrap_or_default)
     }
 
-    fn request_shortcut_registration(&self) -> Result<Vec<BindingCollision>, AppError> {
+    fn request_shortcut_registration(&mut self) -> Result<Option<Vec<BindingCollision>>, AppError> {
         let bindings = self.configured_shortcuts()?;
         let facet = self
             .backend
@@ -49,8 +55,13 @@ impl App {
             // The conflict inventory is read on the backend's worker thread:
             // the registration is confirmed by the next tick, which reports
             // the collisions then.
-            OperationResult::PendingConfirmation { .. } => Ok(Vec::new()),
-            result => Ok(applied_shortcut_result("register", result)?.into_collisions()),
+            OperationResult::PendingConfirmation { .. } => {
+                self.shortcuts.pending = true;
+                Ok(None)
+            }
+            result => Ok(Some(
+                applied_shortcut_result("register", result)?.into_collisions(),
+            )),
         }
     }
 
@@ -374,7 +385,9 @@ pub(super) fn change_and_register(
     // other binding once it is back.
     if session.shortcuts.disconnected {
         change(session)?;
-        return session.store.save_or_restore(confirmed_config);
+        return session
+            .save_or_keep()
+            .inspect_err(|_| session.store.config = confirmed_config);
     }
     if session.backend.hotkey_register().is_err() {
         // No facet, no registration: one sentence, nothing to save or roll back.
@@ -385,22 +398,26 @@ pub(super) fn change_and_register(
     }
     change(session)?;
     let saves_before = session.store.successful_saves();
-    let saved = session.store.save_or_restore(confirmed_config.clone());
-    // A failure that left the file as it was has nothing to register. A
-    // failure after the file was replaced leaves the new shortcut in the file,
-    // so it is registered and that failure is reported.
-    if saved.is_err() && session.store.successful_saves() == saves_before {
-        return saved;
+    if let Err(refused) = session.save_or_keep() {
+        session.store.config = confirmed_config;
+        return Err(refused);
     }
 
     match session.register_shortcuts() {
         Ok(collisions) => {
             report_shortcut_collisions(&session.localizer, &collisions);
-            saved
+            Ok(())
         }
         Err(registration_error) => {
             session.store.config = confirmed_config;
-            let config_rollback = session.save();
+            // A file that did not take the change has nothing to put back.
+            let config_rollback = if session.store.successful_saves() == saves_before {
+                Ok(())
+            } else {
+                session.save()
+            };
+            // The change is gone, so no answer may say that it applies.
+            session.store.unsaved = None;
             let shortcut_rollback = session.register_shortcuts();
             match (config_rollback, shortcut_rollback) {
                 (Ok(()), Ok(collisions)) => {

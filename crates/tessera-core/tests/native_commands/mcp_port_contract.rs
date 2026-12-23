@@ -40,6 +40,10 @@ fn reject_code_covers_every_core_error() {
             "workspace_topology_unavailable",
         ),
         (CoreError::InvalidWorkspace(9), "invalid_workspace"),
+        (
+            CoreError::OutputWithoutWorkspaces(tessera_core::model::OutputId::new(2)),
+            "workspace_topology_unavailable",
+        ),
         (CoreError::Unhandled, "unavailable"),
         (
             CoreError::Layout(LayoutError::InvalidMainPaneRatio),

@@ -80,7 +80,9 @@ impl App {
             match facet.poll_reregister_keymap() {
                 Ok(Some(tessera_backend::OperationResult::Applied { observed, .. })) => {
                     report_shortcut_collisions(&self.localizer, observed.collisions());
+                    self.shortcuts.pending = false;
                     self.shortcuts.registration = Some(observed.collisions().to_vec());
+                    self.record_preferences_change(tessera_ui::SessionChange::Values);
                 }
                 Ok(Some(non_applied)) => {
                     let error =
@@ -184,7 +186,12 @@ impl App {
                 BackendEvent::ShortcutTriggered(action) => {
                     // Without the Accessibility grant no window can be touched: say why the
                     // key did nothing instead of failing the tick on a refused write.
-                    if self.accessibility_withheld() {
+                    if action.as_str() != tessera_core::actions::ids::SHOW_SHORTCUTS {
+                        self.close_panel();
+                    }
+                    if self.accessibility_withheld()
+                        && action.as_str() != tessera_core::actions::ids::SHOW_SHORTCUTS
+                    {
                         let notice = self.localizer.text(
                             self.ui
                                 .permission_pane
@@ -203,9 +210,13 @@ impl App {
                         .and_then(|()| self.execute_event_action(&action.as_str()))
                     {
                         Ok(()) => {}
-                        // A Pro shortcut without Pro says why the key did nothing.
+                        // Without Pro, or with a broken file, say why the key did nothing.
                         Err(EffectFailure::Transient(error))
-                            if error.message_id() == tessera_i18n::ids::ERROR_PRO_REQUIRED =>
+                            if [
+                                tessera_i18n::ids::ERROR_PRO_REQUIRED,
+                                tessera_i18n::ids::ERROR_CONFIG_PAUSED,
+                            ]
+                            .contains(&error.message_id()) =>
                         {
                             self.push_feedback(error.render(&self.localizer));
                         }
@@ -338,6 +349,7 @@ impl App {
 
     /// Forgets the live registration, logs the failure and tells the HUD.
     fn reregister_failed(&mut self, error: &dyn std::fmt::Display) {
+        self.shortcuts.pending = false;
         self.shortcuts.registration = None;
         let msg = self.localizer.text(LOG_EVENTS_SHORTCUT_REREGISTER_FAILED);
         tracing::warn!(%error, "{}", msg);
@@ -360,7 +372,9 @@ impl App {
         match res {
             tessera_backend::OperationResult::Applied { observed, .. } => {
                 report_shortcut_collisions(&self.localizer, observed.collisions());
+                self.shortcuts.pending = false;
                 self.shortcuts.registration = Some(observed.collisions().to_vec());
+                self.record_preferences_change(tessera_ui::SessionChange::Values);
                 Ok(())
             }
             tessera_backend::OperationResult::PendingConfirmation { .. } => Ok(()),
@@ -445,15 +459,18 @@ impl App {
                                 "{}",
                                 self.localizer.text(LOG_EVENTS_PERMISSION_GRANTED)
                             );
-                            self.feedback.push(HudNotice::new(
-                                HudMessage::PermissionGranted,
-                                &self.localizer,
-                            ));
+                            if !self.first_question {
+                                self.feedback.push(HudNotice::new(
+                                    HudMessage::PermissionGranted,
+                                    &self.localizer,
+                                ));
+                            }
                             self.reopen_backend();
                         }
                         // The integration's grabs went with its session.
                         SessionInvalidation::SessionRestarted
                         | SessionInvalidation::IntegrationLost => {
+                            self.shortcuts.pending = false;
                             self.shortcuts.registration = None;
                             self.shortcuts.disconnected = true;
                         }
@@ -536,8 +553,9 @@ impl App {
         if !observed {
             // Without an inventory there is nothing new to reconcile: the
             // orders wait for the next observed tick.
-            self.run_effects().map_err(EffectFailure::into_app_error)
-        } else if let Some(cause) = self.frames.take_owed() {
+            return self.run_effects().map_err(EffectFailure::into_app_error);
+        }
+        let arranged = if let Some(cause) = self.frames.take_owed() {
             // A failed flush leaves the relayout unpaid.
             let paid = self.retile_all_at(cause, now);
             if paid.is_err() {
@@ -549,7 +567,11 @@ impl App {
             // now, so the window that did not fit is settled in this same
             // drain.
             self.flush_effects_at(now)
+        };
+        if arranged.is_ok() {
+            self.tell_recovery();
         }
+        arranged
     }
 }
 

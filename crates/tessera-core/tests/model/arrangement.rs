@@ -15,20 +15,17 @@ use tessera_core::{
 };
 
 fn monitors() -> Monitors {
-    Monitors::new([(A, "one", "panel", 0, 0), (B, "two", "dock", 1000, 0)])
+    Monitors::new([(A, "panel".into(), 0, 0), (B, "dock".into(), 1000, 0)])
 }
 #[test]
-fn monitor_identity_ignores_port_and_order_and_counts_twins() {
+fn a_set_ignores_the_order_and_counts_twins() {
     assert_eq!(
         monitors().key,
-        Monitors::new([(B, "other", "dock", 0, 0), (A, "next", "panel", 1, 0)]).key
+        Monitors::new([(B, "dock".into(), 0, 0), (A, "panel".into(), 1, 0)]).key
     );
-    let twins = Monitors::new([(B, "a", "same", 1, 0), (A, "b", "same", 0, 0)]);
+    let twins = Monitors::new([(B, "same".into(), 1, 0), (A, "same".into(), 0, 0)]);
     assert_eq!(twins.outputs, vec![A, B]);
-    assert_ne!(
-        Monitors::new([(A, "a", "", 0, 0)]).key,
-        Monitors::new([(A, "b", "", 0, 0)]).key
-    );
+    assert_ne!(twins.key, Monitors::new([(A, "same".into(), 0, 0)]).key);
 }
 #[test]
 fn restore_rank_weights_splits_and_workspace_without_focus() {
@@ -82,10 +79,7 @@ fn minimized_maximized_and_missing_keep_their_rank_until_closed() {
     store.retain(|id| s.windows.contains_key(&id));
     assert_ne!(store.get(&m.key), Some(&saved));
     for i in 0..8 {
-        store.record(
-            Monitors::new([(A, "", &i.to_string()[..], 0, 0)]).key,
-            saved.clone(),
-        );
+        store.record(Monitors::new([(A, i.to_string(), 0, 0)]).key, saved.clone());
     }
     assert!(store.get(&m.key).is_none());
 }

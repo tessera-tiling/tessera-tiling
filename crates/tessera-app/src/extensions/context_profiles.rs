@@ -18,7 +18,7 @@ use tessera_core::profiles::{ConnectedOutput, Explanation, ProfileName, ProfileR
 /// What the session observes for the profile conditions.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ObservedContext {
-    /// The connected outputs, each with its stored key and connector.
+    /// The connected outputs, each with its names.
     pub outputs: Vec<ConnectedOutput>,
     /// The application of the focused window, `None` without one.
     pub focused_app: Option<ApplicationIdentity>,
@@ -31,6 +31,22 @@ pub trait ContextProfilePort {
     /// Completes `session` with the facts the engine reads itself, asks which of
     /// `rules` is in force at monotonic time `now`, and remembers why and when to
     /// look again. `None` is the base configuration.
+    fn facts(&self, session: ObservedContext) -> tessera_core::profiles::ContextFacts {
+        use tessera_core::profiles::{ContextFacts, Fact, UnknownReason};
+        ContextFacts {
+            outputs: Fact::Known(session.outputs),
+            focused_app: Fact::Known(session.focused_app),
+            local_time: Fact::Unknown(UnknownReason::Unsupported),
+            network: Fact::Unknown(UnknownReason::Unsupported),
+        }
+    }
+    /// Keep selection memory in step with a successful edit.
+    fn replace_name(&mut self, old: &ProfileName, new: Option<&ProfileName>) {
+        if self.manual() == Some(old) {
+            self.choose(new.cloned());
+        }
+    }
+    /// Selects a profile.
     fn follow(
         &mut self,
         rules: &[ProfileRule<'_>],

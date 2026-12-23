@@ -57,7 +57,22 @@ fn linux_keeps_the_xdg_folders() {
         dirs.sessions_dir(),
         Ok(home.join(".local/state/tessera/sessions"))
     );
-    assert_eq!(dirs.log_file("tessera"), None);
+    assert_eq!(
+        dirs.log_file("tessera"),
+        Some(home.join(".local/state/tessera/logs/tessera.log"))
+    );
+}
+
+#[test]
+fn linux_log_file_uses_xdg_state_home() {
+    let home = Path::new("/home/ana");
+    let mut native = base(home, ".config", ".local/share", true);
+    native.state = Some(home.join("private"));
+    let dirs = PlatformDirs::from_base(Some(Platform::Linux), native, home.join(".config"), no_env);
+    assert_eq!(
+        dirs.log_file("tessera"),
+        Some(home.join("private/tessera/logs/tessera.log"))
+    );
 }
 
 #[test]

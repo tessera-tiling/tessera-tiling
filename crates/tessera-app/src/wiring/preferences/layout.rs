@@ -37,15 +37,11 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetRestoreLayoutsOnLaunch(val) => {
-            session
-                .store
-                .update_prefs(|p| p.restore_layouts_on_launch = val)?;
+            session.update_prefs(|p| p.restore_layouts_on_launch = val)?;
             Ok(None)
         }
         PreferencesChange::SetPerWorkspaceLayouts(val) => {
-            session
-                .store
-                .update_prefs(|p| p.per_workspace_layouts = val)?;
+            session.update_prefs(|p| p.per_workspace_layouts = val)?;
             session.sync_layout_memory()?;
             // Turned off, the layout on screen is the one of every area from here on.
             session.persist_workspace_layouts();
@@ -58,23 +54,17 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetLayoutSuggestions(enabled) => {
-            session
-                .store
-                .update_prefs(|p| p.layout_suggestions = enabled)?;
+            session.update_prefs(|p| p.layout_suggestions = enabled)?;
             session.refresh_layout_suggestions();
             Ok(None)
         }
         PreferencesChange::SetCenteredMaxWidth(percent) => {
-            session
-                .store
-                .update_prefs(|p| p.centered_max_width_percent = percent)?;
+            session.update_prefs(|p| p.centered_max_width_percent = percent)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
         PreferencesChange::SetAdaptiveColumnMinWidth(mm) => {
-            session
-                .store
-                .update_prefs(|p| p.adaptive_column_min_width_mm = mm)?;
+            session.update_prefs(|p| p.adaptive_column_min_width_mm = mm)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
@@ -216,7 +206,7 @@ fn set_workspace_layout(
             .config
             .set_workspace_layout(workspace, saved.shared.layout)
         {
-            Ok(_) => session.save()?,
+            Ok(_) => session.save_or_keep()?,
             Err(malformed) => unsaved = Some(AppError::malformed_layout(&malformed)),
         }
     }
@@ -267,8 +257,8 @@ pub(in crate::wiring) fn set_workspace_output_layout(
         // the area shows now.
         let own = session
             .state
-            .workspace_layout(area)
-            .map(|saved| saved.shared.layout)
+            .stored_layout(Some(area), None)
+            .map(tessera_core::model::SlotLayout::layout)
             .or_else(|| {
                 session
                     .store
@@ -277,7 +267,7 @@ pub(in crate::wiring) fn set_workspace_output_layout(
                     .get(&workspace)
                     .copied()
             })
-            .unwrap_or_else(|| session.state.effective(None).layout());
+            .unwrap_or_else(|| session.state.effective(None).user().layout());
         session
             .store
             .config
@@ -296,7 +286,8 @@ pub(in crate::wiring) fn set_workspace_output_layout(
         session.store.config.set_output_layout(&key, layout, None)
     };
     saved.map_err(|malformed| AppError::malformed_layout(&malformed))?;
-    session.save()?;
+    // The session keeps the pick when this save fails, so the monitor follows it all the same.
+    let written = session.save();
     session.layout_suggestions.mark_explicit(&key);
     // The pick is for this monitor alone: the core command gives the monitor an independent
     // arrangement entry of its own and retiles only it. Narrowing the scope or storing the
@@ -313,6 +304,7 @@ pub(in crate::wiring) fn set_workspace_output_layout(
     // The entry above names the layout only, and a pick of the layout in force changes no
     // slot, so the command saves nothing: the main pane goes back into the file here.
     session.persist_workspace_layout(area);
+    written?;
     if follows {
         return Ok(layout_announcement(session, layout));
     }
@@ -323,17 +315,15 @@ fn set_cycle(session: &mut App, cycle: Vec<LayoutId>) -> Result<Option<Announcem
     session.store.config.layouts = cycle;
     // A new order does not change the layout in use: it is stored as such, or
     // the next start would select the cycle's new first entry instead.
-    let shown = session.state.effective(None).layout();
-    persist_layout_selection(session, shown)?;
+    let in_use = session.state.effective(None).user().layout();
+    persist_layout_selection(session, in_use)?;
     // The cycle shortcut walks the core's copy, so it follows the save at once.
     session.project(ProjectionCause::PreferenceChange)?;
     Ok(None)
 }
 
 fn set_resize_step(session: &mut App, percent: f64) -> Result<Option<Announcement>, AppError> {
-    session
-        .store
-        .update_prefs(|p| p.window_resize_step = percent)?;
+    session.update_prefs(|p| p.window_resize_step = percent)?;
     session.project(ProjectionCause::PreferenceChange)?;
     Ok(None)
 }
@@ -371,11 +361,9 @@ fn persist_layout_selection(session: &mut App, layout: LayoutId) -> Result<(), A
     let layout = if session.per_workspace_layouts_enabled() {
         layout
     } else {
-        session.state.effective(None).layout()
+        session.state.effective(None).user().layout()
     };
-    session
-        .store
-        .update_prefs(|prefs| prefs.active_layout = layout.key().to_owned())
+    session.update_prefs(|prefs| prefs.active_layout = layout.key().to_owned())
 }
 
 #[cfg(test)]

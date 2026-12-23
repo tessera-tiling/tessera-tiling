@@ -152,6 +152,7 @@ fn a_partial_move_keeps_the_failed_windows_selected_and_offers_undo() {
             failed: 1,
             destination: 2,
             app: Some("Firefox".to_owned()),
+            reason: None,
         }
     );
     assert!(state.is_selected(tessera_core::layout::WindowId::new(11)));

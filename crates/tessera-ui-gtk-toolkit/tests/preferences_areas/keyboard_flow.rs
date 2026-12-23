@@ -119,7 +119,7 @@ fn keyboard_move_and_undo(
         );
         assert!(
             texts(root).contains(
-                &"1 window moved to Workspace 2. 1 could not be moved and stays selected."
+                &"1 window moved to Workspace 2. 1 could not be moved and stays selected. Reason: no such window"
                     .to_owned()
             ),
             "{:?}",
