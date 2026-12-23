@@ -66,9 +66,15 @@ impl Session {
         window.observed.membership.clone()
     }
 
+    /// Navigation may cross workspaces. Only a known minimize excludes a
+    /// candidate here, including one requested but not yet observed.
+    pub fn is_focus_candidate(&self, window: &Window) -> bool {
+        !self.effective_minimized(window).is_known_true()
+    }
+
     /// Whether `window` is visible on the active workspace (consulting pending intents).
     pub fn is_window_visible(&self, window: &Window) -> bool {
-        !self.effective_minimized(window).is_known_true()
+        self.is_focus_candidate(window)
             && !window.observed.off_space.is_known_true()
             && self.effective_membership(window).contains(self.workspace)
     }

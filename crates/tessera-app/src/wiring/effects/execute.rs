@@ -164,19 +164,19 @@ impl App {
             // Focus a real window on the selected output. A backend cannot
             // focus an empty output's root surface, so that case stays explicit.
             Effect::FocusOutput { output } => {
+                if self.state.has_only_minimized_windows(output) {
+                    return Ok(());
+                }
                 let active = self.state.active_window();
                 let target = self
                     .state
                     .windows
                     .values()
-                    .find(|window| window.output() == output && Some(window.id()) == active)
-                    .or_else(|| {
-                        self.state
-                            .windows
-                            .values()
-                            .find(|window| window.output() == output)
+                    .filter(|window| {
+                        window.output() == output && self.state.is_focus_candidate(window)
                     })
                     .map(Window::id)
+                    .min_by_key(|id| Some(*id) != active)
                     .ok_or_else(|| {
                         EffectFailure::Fatal(AppError::new(message_ids::OUTPUT_WITHOUT_WINDOW))
                     })?;
