@@ -45,13 +45,11 @@ mod wording;
 
 pub use model::{
     AreaCard, AreaFilter, AreaGroup, AreaInitials, AreaMoveOutcome, AreaWindow, BoardTexts,
-    CardApps, CardTexts, MoveStep, card_apps, filler_cells, initial_card, layout_options,
-    monitor_resolution, monitor_resolution_text,
+    CardTexts, MoveStep, initial_card, layout_options, monitor_resolution, monitor_resolution_text,
 };
 pub use state::AreasState;
 pub use wording::{
-    empty_list_hint, empty_list_text, group_title, heading_text, listed_windows, selection_text,
-    session_description_id,
+    empty_list_hint, empty_list_text, group_title, heading_text, session_description_id,
 };
 
 pub(crate) const BOARD_ANCHOR: &str = "session.board";

@@ -47,23 +47,6 @@ pub struct RuleReach {
     pub titles: Vec<String>,
 }
 
-/// What a refused or failed save leaves: the editor open, the fields as typed, the reason.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RuleSaveOutcome {
-    pub keep_open: bool,
-    pub form: RuleForm,
-    pub error: Option<String>,
-}
-
-impl RuleSaveOutcome {
-    pub fn of(form: &RuleForm, result: Result<(), ChangeFailure>) -> Self {
-        Self {
-            keep_open: result.is_err(),
-            form: form.clone(),
-            error: result.err().map(|failure| failure.message().to_owned()),
-        }
-    }
-}
 impl RulesState {
     /// A new rule opens with the exception ticked, on `app` when the reader came from a window.
     pub fn new_rule_form(app: Option<&str>) -> RuleForm {

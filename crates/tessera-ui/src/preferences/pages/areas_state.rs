@@ -142,15 +142,6 @@ impl AreasPageState {
         Escape::Refresh(areas::page_id(&self.parent).child("head").child("search"))
     }
 
-    /// Selects the monitor at `(x, y)` inside a `width` x `height` topology preview.
-    pub fn click_topology(&mut self, x: f64, y: f64, width: f64, height: f64) -> Option<u32> {
-        let topo = areas::topology_model(&self.tabs, &self.model);
-        let id = topo.monitor_at(x, y, width, height)?;
-        self.tabs.current = Some(id);
-        self.rebuild();
-        Some(id)
-    }
-
     /// What the user did to the node `node` of the page. An input that does not fit the node
     /// changes nothing. The tree shows the result; a change goes to the session as a
     /// [`PageEffect::Submit`] and its answer comes back through

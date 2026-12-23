@@ -14,7 +14,7 @@ mod state;
 mod tester;
 
 pub use condition::{RuleCondition, RuleEffect, RuleRowParts, RuleSource};
-pub use editor::{RuleEditorPlan, RulePreview, RuleReach, RuleSaveOutcome};
+pub use editor::{RuleEditorPlan, RulePreview, RuleReach};
 pub use picker::{
     ClickPickOutcome, OpenWindowRow, OpenWindows, PickStartError, PlacementState, WindowPicker,
     WindowPlacement,

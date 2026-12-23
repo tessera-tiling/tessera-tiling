@@ -23,7 +23,7 @@
 |`src/view_model/pages/rules/`, `src/preferences/rule_form/`|Window rules: condition and effect types, Rules page rows and state, rule editor plan, tester, window picker, and the form a rule editor shows.|
 |`src/view_model/pages/areas/`|State of the Areas and windows page: selection, filter, move and undo.|
 |`src/preferences/layout_cycle.rs`|Layout gallery state: the cycle in use and the change a press asks for.|
-|`src/preferences/window_session.rs`, `src/preferences/refresh_gate.rs`|Session state of the open window and the rule for when it may rebuild.|
+|`src/preferences/window_session.rs`|Session state of the open window and the rule for when it may rebuild.|
 |`src/preferences/shortcuts.rs`, `src/preferences/shortcuts/chord.rs`, `src/preferences/commands.rs`|Editable shortcut rows, the chord grammar of the recorder, and the command vocabulary by catalog id.|
 |`src/preferences/debug.rs`|Redacted, paste-safe diagnostic report.|
 |`src/view_model/`|`UiModel`, `PreferencesDraft` with the per-page descriptors (`draft/`), the pure page state (`pages/`), control descriptors (`descriptor.rs`), catalog ids (`ids.rs`), and the HUD overlay state (`hud_model.rs`).|

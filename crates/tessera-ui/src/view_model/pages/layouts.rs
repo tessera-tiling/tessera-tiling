@@ -8,7 +8,6 @@ pub(crate) use places::{
     AreaRow, area_title, areas, cell_layout, monitors, use_place, used_places,
 };
 
-use crate::layout_label;
 use crate::preferences::edit::ControlId;
 use crate::preferences::{
     ArrangementChoice, LAYOUT_ENTRIES, Margins, PreferencesModel, layout_entry, layout_message,
@@ -22,18 +21,6 @@ use crate::toolkit::drawn::DrawnValues;
 use tessera_core::geometry::Insets;
 use tessera_core::layout::{LayoutId, LayoutOptions};
 use tessera_i18n::Localizer;
-
-/// `cycle` with `id` one place earlier or later; `None` when it is not in the cycle or
-/// already at that end.
-pub fn cycle_moved(cycle: &[LayoutId], id: LayoutId, earlier: bool) -> Option<Vec<LayoutId>> {
-    let at = cycle.iter().position(|member| *member == id)?;
-    let to = if earlier { at.checked_sub(1)? } else { at + 1 };
-    (to < cycle.len()).then(|| {
-        let mut moved = cycle.to_vec();
-        moved.swap(at, to);
-        moved
-    })
-}
 
 /// `cycle` without `id`, or with it appended when it was not there; `None` when removing
 /// would empty the cycle.
@@ -63,7 +50,6 @@ pub struct LayoutGalleryEntry {
 /// Helper to render layouts and spacing previews to deterministic SVG strings.
 pub struct LayoutsGallery {
     entries: Vec<LayoutGalleryEntry>,
-    cycle: Vec<LayoutId>,
     main_pane_count: usize,
     main_pane_ratio: f64,
     margin_size: u32,
@@ -97,7 +83,6 @@ impl LayoutsGallery {
 
         Self {
             entries,
-            cycle: model.layouts.cycle().to_vec(),
             main_pane_count: model.main_pane_count as usize,
             main_pane_ratio: crate::preview::main_pane_ratio_fraction(
                 model.main_pane_ratio_percent,
@@ -122,18 +107,6 @@ impl LayoutsGallery {
 
     pub fn entries(&self) -> &[LayoutGalleryEntry] {
         &self.entries
-    }
-
-    /// The cycle with `id` one place earlier or later; `None` when it is not in the cycle or
-    /// already at that end.
-    pub fn cycle_with_moved(&self, id: LayoutId, earlier: bool) -> Option<Vec<LayoutId>> {
-        cycle_moved(&self.cycle, id, earlier)
-    }
-
-    /// The cycle without `id`, or with it appended when it was not there; `None` when removing
-    /// would empty the cycle.
-    pub fn cycle_with_toggled(&self, id: LayoutId) -> Option<Vec<LayoutId>> {
-        cycle_toggled(&self.cycle, id)
     }
 
     /// Renders an animated/static SVG preview of `layout` with active pane ratios.
@@ -337,21 +310,6 @@ pub fn layout_used_in_text(
 /// The label of the button that sends a layout to one cell of the table.
 pub fn layout_use_in_text(localizer: &Localizer, place: &str) -> String {
     localizer.text_with_pairs("ui-layouts-use-in", &[("place", place.to_owned())])
-}
-
-/// The announcement after `layout` moved in the cycle; `position` counts from 1.
-pub fn layout_position_changed_text(
-    localizer: &Localizer,
-    layout: LayoutId,
-    position: usize,
-) -> String {
-    localizer.text_with_pairs(
-        "ui-layouts-position-changed",
-        &[
-            ("layout", layout_label(layout, localizer)),
-            ("position", position.to_string()),
-        ],
-    )
 }
 
 /// The note under the main pane controls when `layout` has no main pane for them to change.
