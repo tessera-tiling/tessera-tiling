@@ -195,12 +195,15 @@ fn a_value_that_is_not_saved_stays_until_it_is_settled(
         wanted,
         "a reading of the same file keeps it"
     );
+    page.change_elsewhere(|held| held.general.screen_padding.left = 17);
+    assert_eq!(page.control(end), wanted, "another setting keeps the edit");
     page.answer(&change, &not_saved());
     assert_eq!(page.control(end), wanted, "a failed retry keeps it");
 
     let refused = Err(ChangeFailure::Rejected("no".to_owned()));
     page.answer(&change, &refused);
     assert_eq!(page.control(end), before, "a refused retry ends it");
+    assert_eq!(page.held.borrow().general.screen_padding.left, 17);
 
     let change = page.ask(end, input.clone());
     page.answer(&change, &not_saved());
