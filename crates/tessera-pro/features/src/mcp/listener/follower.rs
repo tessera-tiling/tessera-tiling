@@ -177,9 +177,8 @@ impl McpFollower {
             self.host = None;
             self.announced = 0;
             self.state = match (enabled, access) {
-                (false, _) | (true, Access::Available) => McpListenerState::Stopped,
-                (true, Access::Locked) => McpListenerState::Locked,
                 (true, Access::Unsupported) => McpListenerState::Unsupported,
+                _ => McpListenerState::Stopped,
             };
             return None;
         }

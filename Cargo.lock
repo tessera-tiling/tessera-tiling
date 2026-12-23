@@ -6101,6 +6101,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "strum",
  "tempfile",
  "tessera-app",
  "tessera-app-test-support",

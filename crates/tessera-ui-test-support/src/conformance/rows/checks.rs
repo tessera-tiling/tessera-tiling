@@ -168,7 +168,9 @@ pub fn preference_rows_cover_the_sections() {
 /// the anchor each provider's row of it must carry.
 pub fn section_control_ids() -> Vec<String> {
     let mut ui = UiModel::for_locale("en");
-    ui.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let draft = PreferencesDraft::from_model(ui);
     let localizer = Localizer::with_locale("en");
     draft

@@ -120,8 +120,8 @@ mod tests {
         );
         assert_eq!(session.license_access(), &before);
         assert_eq!(
-            preferences_model(&session).custom_layouts,
-            session.feature_gate(crate::extensions::Feature::CUSTOM_LAYOUTS)
+            preferences_model(&session).features,
+            session.extensions.license.granted(session.license_access())
         );
     }
 
@@ -136,9 +136,6 @@ mod tests {
     #[test]
     fn the_tray_lists_custom_layouts_as_the_session_may_use_them() {
         let (_dir, session) = session_with_config("");
-        assert_eq!(
-            tray_model(&session).custom_layout_access,
-            session.feature_gate(crate::extensions::Feature::CUSTOM_LAYOUTS)
-        );
+        assert!(tray_model(&session).custom_layouts.is_empty());
     }
 }

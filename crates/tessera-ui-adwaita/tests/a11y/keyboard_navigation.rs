@@ -45,7 +45,9 @@ fn open_with_changes(
 /// The model the window opens on: Pro offered and licensed, so no section is withheld by access.
 fn licensed_model(settings: Settings, locale: &str) -> PreferencesModel {
     let mut model = PreferencesModel::from_config(settings, &Localizer::with_locale(locale));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model
 }
 

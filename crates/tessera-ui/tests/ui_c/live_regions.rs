@@ -124,7 +124,9 @@ fn the_permission_status_is_a_status_and_its_hint_is_not() {
 #[test]
 fn the_count_of_the_selected_windows_is_a_status() {
     let mut model = PreferencesModel::new(&english());
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let windows = [open_window("Firefox", 10), open_window("Terminal", 11)];
     let mut state = AreasState::new(vec![(0, "Work".to_owned())], &windows, 0);
     state.toggle(tessera_core::layout::WindowId::new(10));
@@ -157,7 +159,9 @@ fn rules_state(model: &PreferencesModel) -> RulesState {
 #[test]
 fn the_rule_verdict_and_reach_are_statuses_and_the_editor_error_is_an_alert() {
     let mut model = PreferencesModel::new(&english());
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let state = rules_state(&model);
     let page = rules::page(&content(), &state, &model, None, None);
     assert_eq!(ending(&page, "/test/verdict").live, Some(Live::Polite));
@@ -177,7 +181,9 @@ fn the_rule_verdict_and_reach_are_statuses_and_the_editor_error_is_an_alert() {
 fn a_refused_shortcut_is_an_alert_and_the_holder_line_is_not() {
     let localizer = english();
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let rows = describe_command_shortcuts(&localizer, &model);
     let command = rows[0].command.clone();
     model
@@ -347,7 +353,9 @@ fn the_realizer_tells_a_toast_once_when_it_comes() {
 fn the_count_of_the_shortcuts_listed_is_a_status() {
     let localizer = english();
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let rows = describe_command_shortcuts(&localizer, &model);
     let page = shortcuts::page(&content(), &model, &rows, &ShortcutsState::default());
     let count = ending(&page, "/count");
@@ -430,7 +438,9 @@ fn what_the_search_says_about_its_result_is_a_status() {
 fn the_line_that_says_where_a_layout_is_in_use_is_a_status() {
     let localizer = english();
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.per_workspace_layouts = true;
     model.workspace_layout_rows = vec![WorkspaceLayoutRow {
         workspace: 0,

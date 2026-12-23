@@ -288,6 +288,8 @@ mod daemon {
                 "mcp": "available",
                 "layout_presets": "available",
                 "context_profiles": "available",
+            "config_sync": "available",
+            "window_sessions": "available",
             },
             "path": path.display().to_string(),
         })

@@ -23,7 +23,6 @@ ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = 窗口整理已暂停：缺少辅助功能权限
 ui-feedback-open-permissions = 打开辅助功能权限…
 ui-tray-preferences = 首选项…
-ui-tray-pro-required = 需要 Pro
 ui-tray-quit = 退出 Tessera
 ui-verbatim = { $value }
 ui-tray-help = 帮助
@@ -1212,7 +1211,6 @@ ui-preferences-mcp-status-running = MCP 服务器正在运行
 ui-preferences-mcp-status-failed = 无法启动 MCP 服务器
 ui-preferences-mcp-status-unsupported = MCP 服务器仅在 Linux、macOS 和 Windows 上可用
 ui-preferences-mcp-status-not-in-build = 此版本不包含 MCP 服务器，它随 Tessera Pro 提供
-ui-preferences-mcp-status-locked = MCP 服务器需要 Tessera Pro
 error-config-invalid-output-layout = 各显示器的布局格式错误，未被应用
 error-app-layout-malformed = 布局未保存：配置中含有格式错误的值
 error-config-rule-selector-unsupported = 规则选择器 { $field } 不会由 { $backend } 后端填充，因此该规则不会匹配任何窗口
@@ -1593,7 +1591,8 @@ ui-layouts-main-pane-not-in-use = 使用此布局后才能更改其主窗格。
 ui-layouts-position-changed = { $layout } 已移到第 { $position } 位，共 { $count } 位。
 ui-layouts-change-refused = 更改未应用。{ $reason }
 ui-layouts-add-title = 添加到循环
-ui-layouts-gallery-count = 共 { $total } 种布局，其中 { $available } 种可添加，另有自定义布局。
+ui-layouts-gallery-count = 共 { $total } 种布局，其中 { $available } 种可添加。
+ui-layouts-gallery-count-custom = 共 { $total } 种布局，其中 { $available } 种可添加，另有自定义布局。
 ui-layouts-add-layout = 添加布局…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = 拖动布局可更改其位置，或在布局获得焦点时按 { $alt } + ↑ 或 ↓ 键。
@@ -1744,7 +1743,7 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 # Licence: refusals of a Pro feature and of a licence key or file, and the HUD message on losing Pro.
 error-pro-required = 此功能需要 Tessera Pro。请激活许可证密钥后使用。
 error-access-platform-unavailable = 此平台不提供 Tessera Pro。
-ui-feature-gate-custom-layout-suspended = 自定义布局已暂停：需要 Tessera Pro
+ui-pro-ended = Tessera Pro 已停用。
 ui-custom-layout-not-restored = 未恢复自定义布局，脚本不存在或无法读取：{ $names }
 ui-custom-layout-not-restored-without-pro = 未恢复自定义布局，需要 Tessera Pro：{ $names }
 
@@ -1777,14 +1776,11 @@ error-layout-suggestion-none = 此显示器没有待处理的布局建议。
 
 ui-preferences-license-key-label = 许可证密钥
 ui-preferences-license-remove = 移除许可证
-ui-feature-gate-requires-pro = 需要 Pro
-ui-feature-gate-open-pro = 打开 Tessera Pro
 error-profile-not-found = 配置中没有名为 { $name } 的配置方案
 error-profile-invalid = 某个配置方案无效，未被使用
 error-profile-overlay-key = 配置方案 { $name } 设置了 { $key }，配置方案不能更改此项，因此未使用该配置方案。
 
 ui-preferences-open-config-folder = 在配置文件中编辑
-ui-feature-gate-profiles-requires-pro = 需要 Tessera Pro
 
 
 error-sync-off = 同步已关闭：请先选择同步文件夹

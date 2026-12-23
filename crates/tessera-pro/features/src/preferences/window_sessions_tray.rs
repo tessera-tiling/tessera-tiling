@@ -1,40 +1,33 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The tray submenu that restores a saved window session.
 
-use tessera_ui::extension::{FeatureGate, TrayContribution};
+use tessera_app::{Feature, PageHost, TrayContribution};
 use tessera_ui::toolkit::component::{NodeKind, TextRef, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::tray::{TrayAction, TrayMenuModel};
+use tessera_ui::tray::TrayAction;
 
 /// Adds the submenu that restores a saved window session: each session by its name, which is
-/// the user's own data. Without Pro the sessions stay listed but inert, and a last entry says
-/// Pro is required and opens its page. Where sessions are not offered there is no submenu.
+/// the user's own data.
 pub struct WindowSessionsTray;
 
 impl TrayContribution for WindowSessionsTray {
-    fn entries(&self, menu: &NodeId, model: &TrayMenuModel) -> Vec<TreeNode> {
-        let unlocked = match model.window_sessions_access {
-            FeatureGate::Available => true,
-            FeatureGate::Locked => false,
-            FeatureGate::Unsupported => return Vec::new(),
+    fn requires(&self) -> Feature {
+        Feature::WINDOW_SESSIONS
+    }
+    fn entries(&self, menu: &NodeId, host: &dyn PageHost) -> Vec<TreeNode> {
+        let Some(facts) = host.window_sessions() else {
+            return vec![];
         };
         let id = menu.child("restore-session");
-        let sessions = model.window_sessions.iter().map(|name| {
+        let sessions = facts.saved.iter().map(|saved| {
+            let name = saved.name.as_str().to_owned();
             entry(
                 id.keyed("session", name.clone()),
                 TextRef::verbatim(name.clone()),
             )
             .with_action(TrayAction::RestoreSession(name.clone()))
-            .with_enabled(unlocked)
         });
-        let pro = (!unlocked).then(|| {
-            entry(
-                id.child("pro"),
-                TextRef::new(tessera_i18n::ids::ERROR_PRO_REQUIRED),
-            )
-            .with_action(TrayAction::OpenPage(super::pro::SECTION))
-        });
-        let children: Vec<TreeNode> = sessions.chain(pro).collect();
+        let children: Vec<_> = sessions.collect();
         vec![
             entry(
                 id.clone(),

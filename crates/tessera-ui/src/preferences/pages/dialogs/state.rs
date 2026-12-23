@@ -12,8 +12,8 @@
 //! keeps whether one runs.
 
 use super::{
-    add_to_cycle, button, confirm_button_id, consent, default_button, reset_layouts, sheet,
-    sheet_id, window_id,
+    button, confirm_button_id, consent, default_button, gallery, reset_layouts, sheet, sheet_id,
+    window_id,
 };
 use crate::integration::{
     Confirmed, FlowRefusal, IntegrationAction, IntegrationFlow, IntegrationStatus,
@@ -42,6 +42,7 @@ pub enum DialogRequest {
     },
     /// The sheet that adds one of the layouts `outside` the cycle to it.
     AddToCycle {
+        custom: bool,
         outside: Vec<LayoutId>,
         /// The drawn values the layout pictures of the sheet are drawn with.
         drawn: Box<DrawnValues>,
@@ -161,9 +162,11 @@ impl DialogsState {
                     .map_err(DialogRefusal::Flow)?;
                 consent(&self.window, *action, status)
             }
-            DialogRequest::AddToCycle { outside, drawn } => {
-                add_to_cycle(&self.window, outside, drawn)
-            }
+            DialogRequest::AddToCycle {
+                outside,
+                drawn,
+                custom,
+            } => gallery(&self.window, outside, drawn, *custom),
         };
         let tree = Tree::new(node).expect("the nodes of a dialog are unique and nested under it");
         self.last_generation += 1;

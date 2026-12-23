@@ -73,9 +73,7 @@ impl McpSectionState {
                     Level::Failure,
                     Symbol::Warning,
                 ),
-                state @ (McpListenerState::Unsupported
-                | McpListenerState::NotInBuild
-                | McpListenerState::Locked) => (
+                state @ (McpListenerState::Unsupported | McpListenerState::NotInBuild) => (
                     state
                         .status_message_id()
                         .expect("a refused listener has a status line"),
