@@ -269,7 +269,8 @@ impl MonitorReturn {
                 *frame = last;
             }
         }
-        if !self.waiting.is_empty() {
+        // While the desktop does not answer, a window that is missing can still be open.
+        if !self.waiting.is_empty() && snapshot.is_some() {
             self.data
                 .entries
                 .retain(|slot, _| !self.waiting.contains(slot));

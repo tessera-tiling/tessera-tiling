@@ -319,6 +319,33 @@ fn a_quit_in_the_moment_the_desktop_answers_keeps_the_places_of_the_windows() {
     quit_while_waiting(true, false);
 }
 
+/// Window 3 did not come back after a start: only a quit that can read the desktop forgets it.
+#[test]
+fn a_quit_after_a_lost_connection_keeps_the_place_of_a_missing_window() {
+    for lost in [false, true] {
+        let (mut f, clock) = live("layouts: [tall]\n", snapshot());
+        run(&mut f, &clock, 6);
+        *f.shared.lists_every_window.lock().unwrap() = false;
+        f.shared
+            .inventory
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .windows
+            .retain(|w| w.window != WindowId::new(3));
+        f.session = reopen(&f.config, &f.shared);
+        f.session.set_clock(Box::new(clock.clone()));
+        settle_live(&mut f, &clock);
+        *f.shared.faults.fail_snapshot.lock().unwrap() = lost;
+        assert_eq!(f.session.handle(Input::Shutdown).result.is_ok(), !lost);
+        let path = f.config.with_file_name("monitor-arrangements.json");
+        let text = std::fs::read_to_string(path).unwrap();
+        assert!(text.contains("App1"), "{text}");
+        assert_eq!(text.contains("App3"), lost, "{text}");
+    }
+}
+
 /// The same monitor on another port: new output, new name, same identity.
 #[test]
 fn the_same_monitor_on_another_port_gets_its_windows() {
