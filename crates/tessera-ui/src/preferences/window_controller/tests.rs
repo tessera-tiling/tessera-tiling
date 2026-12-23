@@ -944,13 +944,54 @@ mod with_pages {
             confirmed: crate::Confirmed,
         ) -> Result<crate::IntegrationOutcome, crate::IntegrationError> {
             Ok(match confirmed.action() {
-                crate::IntegrationAction::Install => crate::IntegrationOutcome::Installed {
-                    enable_failure: None,
-                },
+                crate::IntegrationAction::Install => crate::IntegrationOutcome::NextLogin,
                 crate::IntegrationAction::Remove => crate::IntegrationOutcome::Removed {
                     cleanup_failures: Vec::new(),
                 },
             })
+        }
+    }
+
+    #[test]
+    fn integration_band_requires_consent_on_the_first_page() {
+        use crate::preferences::pages::{dialogs::confirm_button_id, integration};
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let mut model = PreferencesModel::new(&localizer);
+        crate::preferences::capture::missing_integration(&mut model);
+        let mut window = controller_with_snapshot(localizer, Rc::new(move || model.clone()));
+        let mut host = Vec::new();
+        window.handle(
+            WindowInput::Open {
+                page: Some(SectionId::Session.id().into()),
+            },
+            &mut host,
+        );
+        let tree = window.page().unwrap().tree();
+        let button = integration::action_id(&tree.root().id, crate::IntegrationAction::Install);
+        assert!(tree.get(&button).is_some());
+        for yes in [false, true] {
+            host.clear();
+            window.handle(WindowInput::Edit(button.clone(), Edit::Press), &mut host);
+            let confirm = confirm_button_id(&window.question().expect("consent").root().id);
+            assert!(
+                !host
+                    .iter()
+                    .any(|c| matches!(c, WindowCommand::RunIntegration(_)))
+            );
+            window.handle(
+                if yes {
+                    WindowInput::Edit(confirm, Edit::Press)
+                } else {
+                    WindowInput::Escape
+                },
+                &mut host,
+            );
+            assert_eq!(
+                host.iter()
+                    .filter(|c| matches!(c, WindowCommand::RunIntegration(_)))
+                    .count(),
+                usize::from(yes)
+            );
         }
     }
 

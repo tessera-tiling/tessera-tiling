@@ -92,6 +92,7 @@ fn a_count_selects_the_plural_form_of_its_catalog() {
 // shortcut: the samples are listed by hand, std cannot enumerate variants; upgrade to a derive if a second enum needs it.
 fn one_of_each() -> Vec<HudMessage<'static>> {
     let all = vec![
+        HudMessage::TilingLeftOff,
         HudMessage::LayoutChanged(LayoutId::Tall),
         HudMessage::LayoutChangedIn {
             layout: LayoutId::Tall,
@@ -166,7 +167,8 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
     ];
     for message in &all {
         match message {
-            HudMessage::FirstArrangement { .. }
+            HudMessage::TilingLeftOff
+            | HudMessage::FirstArrangement { .. }
             | HudMessage::LayoutChanged(_)
             | HudMessage::LayoutChangedIn { .. }
             | HudMessage::CardDetail { .. }

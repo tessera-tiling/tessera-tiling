@@ -35,13 +35,14 @@ pub enum AreasRequest {
 
 /// The "Areas and windows" page under `parent`, with the state it shows.
 pub struct AreasPageState {
+    pub(super) change: super::integration::Change,
     parent: NodeId,
     awaiting: Awaiting<Self>,
     snapshot: AreasSnapshot,
     /// The model as the session last held it.
     saved: PreferencesModel,
     /// The model the page draws: `saved` with the values the session could not write.
-    model: PreferencesModel,
+    pub(super) model: PreferencesModel,
     unsaved: UnsavedInputs,
     state: AreasState,
     tabs: MonitorTabs,
@@ -65,8 +66,18 @@ impl AreasPageState {
         let (model, windows) = snapshot();
         let unavailable = areas::unavailable(&windows);
         let (state, tabs) = load(&model, &rows_of(windows));
-        let (tree, bindings) = build(&parent, &state, &model, &tabs, unavailable.clone(), None);
+        let change = super::integration::Change::default();
+        let (tree, bindings) = build(
+            &parent,
+            &state,
+            &model,
+            &tabs,
+            unavailable.clone(),
+            None,
+            &change,
+        );
         Self {
+            change,
             parent,
             awaiting: Awaiting::default(),
             snapshot,
@@ -253,6 +264,16 @@ impl AreasPageState {
                     && let Some(change) = follow_change(control, on)
                 {
                     return self.follow(node, change);
+                }
+            }
+            Message::Integration(action) => {
+                if press {
+                    return self.change.ask(&self.model, action);
+                }
+            }
+            Message::CloseIntegration => {
+                if press {
+                    self.change.result = None;
                 }
             }
             Message::CycleMonitor => {
@@ -478,6 +499,7 @@ impl AreasPageState {
             &self.tabs,
             self.unavailable.clone(),
             self.moved.as_ref(),
+            &self.change,
         );
     }
 }
@@ -489,9 +511,10 @@ fn build(
     tabs: &MonitorTabs,
     unavailable: Option<TextRef>,
     moved: Option<&AreaMoveOutcome>,
+    change: &super::integration::Change,
 ) -> (Tree, Bindings) {
     let mut bindings = Bindings::default();
-    let tree = Tree::new(areas::bound_page(
+    let mut page = areas::bound_page(
         parent,
         state,
         model,
@@ -499,8 +522,19 @@ fn build(
         unavailable,
         moved,
         &mut bindings,
-    ))
-    .expect("the nodes of the page are unique and nested under it");
+    );
+    super::integration::feedback_band(&mut page, model, change);
+    let id = page.id.clone();
+    let tree = Tree::new(page).expect("the nodes of the page are unique and nested under it");
+    let close = super::integration::group_id(&id).child("close");
+    if tree.get(&close).is_some() {
+        bindings.0.insert(close, Message::CloseIntegration);
+    }
+    let action = crate::IntegrationAction::Install;
+    let button = super::integration::action_id(&id, action);
+    if tree.get(&button).is_some() {
+        bindings.0.insert(button, Message::Integration(action));
+    }
     (tree, bindings)
 }
 

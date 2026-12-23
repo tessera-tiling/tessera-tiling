@@ -154,6 +154,8 @@ pub fn paused_resume_id() -> NodeId {
 /// The default adds nothing: the title sits at the start and the organization switch packs
 /// at the end of the header line.
 pub struct ShellOptions<'a> {
+    pub waiting_for_answer: bool,
+    pub integration_reason: Option<tessera_i18n::Message>,
     /// The neutral permission-page capability, absent until the page is listed; `Some` carries
     /// whether that available page is open. The row and caption follow the sections.
     pub permission: Option<bool>,
@@ -181,6 +183,8 @@ pub struct ShellOptions<'a> {
 impl Default for ShellOptions<'_> {
     fn default() -> Self {
         Self {
+            waiting_for_answer: false,
+            integration_reason: None,
             permission: None,
             search: None,
             unreadable: false,
@@ -303,8 +307,9 @@ pub fn shell_with(
     // Without the permission nothing else in the header is true: no session reads a window.
     let missing = options.permission_missing;
     let unreadable = options.unreadable && !missing;
-    let reason =
-        missing.then(|| TextRef::new(tessera_i18n::ids::UI_HEADER_TILING_SWITCH_PERMISSION));
+    let reason = missing
+        .then(|| TextRef::new(tessera_i18n::ids::UI_HEADER_TILING_SWITCH_PERMISSION))
+        .or_else(|| options.integration_reason.map(TextRef::new));
     let header_node = node(&header, NodeKind::Header, title_id)
         .with_layout(LayoutSpec {
             text_align: options.title_align,
@@ -323,10 +328,24 @@ pub fn shell_with(
                     );
                     switch.accessible_name = reason.clone();
                     [
-                        organization_line(&header, tiling, unreadable, missing),
+                        if options.waiting_for_answer {
+                            node(
+                                &header.child("organization"),
+                                NodeKind::Info,
+                                tessera_i18n::ids::UI_WELCOME_WAIT,
+                            )
+                        } else if options.integration_reason.is_some() {
+                            node(
+                                &header.child("organization"),
+                                NodeKind::Info,
+                                tessera_i18n::ids::UI_INTEGRATION_PAUSED,
+                            )
+                        } else {
+                            organization_line(&header, tiling, unreadable, missing)
+                        },
                         switch
-                            .with_state(NodeState::Checked(tiling && !missing))
-                            .with_enabled(!missing)
+                            .with_state(NodeState::Checked(tiling && reason.is_none()))
+                            .with_enabled(reason.is_none())
                             .with_disabled_reason(reason)
                             .with_anchor(ControlId::Tiling.id())
                             .with_layout(LayoutSpec {
@@ -461,23 +480,24 @@ pub fn shell_with(
         });
 
     let content = window.child("content");
-    let paused_banner = (tiling == Some(false) && !missing).then(|| {
-        let mut banner = super::notices::banner(
-            &content,
-            "paused",
-            Level::Warning,
-            [TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_PAUSED)],
-            Some(TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_RESUME)),
-        );
-        if let Some(action) = banner
-            .children
-            .iter_mut()
-            .find(|child| child.kind == NodeKind::Button)
-        {
-            action.anchor = Some(ControlId::Tiling.id().to_owned());
-        }
-        banner
-    });
+    let paused_banner = (tiling == Some(false) && !missing && options.integration_reason.is_none())
+        .then(|| {
+            let mut banner = super::notices::banner(
+                &content,
+                "paused",
+                Level::Warning,
+                [TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_PAUSED)],
+                Some(TextRef::new(tessera_i18n::ids::UI_SHELL_TILING_RESUME)),
+            );
+            if let Some(action) = banner
+                .children
+                .iter_mut()
+                .find(|child| child.kind == NodeKind::Button)
+            {
+                action.anchor = Some(ControlId::Tiling.id().to_owned());
+            }
+            banner
+        });
     let content_node = TreeNode::new(content.clone(), NodeKind::Page)
         .with_layout(LayoutSpec {
             max_width: Some(Measure::PageColumnMaxWidth),
@@ -558,37 +578,8 @@ pub fn shell_with(
     Tree::new(root).expect("the shell ids are unique and nested")
 }
 
-/// The line beside the organization switch: on or off, paused while the permission is `missing`,
-/// or the warning while the windows of other apps cannot be read.
-fn organization_line(header: &NodeId, tiling: bool, unreadable: bool, missing: bool) -> TreeNode {
-    let id = header.child("organization");
-    // The compact bar keeps the switch alone.
-    let hidden = LayoutSpec {
-        compact: Compact::Hide,
-        ..LayoutSpec::of(NodeKind::Info)
-    };
-    if unreadable {
-        let mut line = node(
-            &id,
-            NodeKind::Info,
-            tessera_i18n::ids::UI_HEADER_WINDOW_LISTS_UNREADABLE,
-        );
-        line.level = Level::Warning;
-        return line.with_layout(hidden);
-    }
-    node(
-        &id,
-        NodeKind::Info,
-        if missing {
-            tessera_i18n::ids::UI_HEADER_TILING_PAUSED
-        } else if tiling {
-            tessera_i18n::ids::UI_HEADER_TILING_ON
-        } else {
-            tessera_i18n::ids::UI_HEADER_TILING_OFF
-        },
-    )
-    .with_layout(hidden)
-}
+mod organization;
+use organization::organization_line;
 
 /// The caption of a sidebar group: it names the rows that follow it.
 fn caption(list: &NodeId, id: tessera_i18n::Message) -> TreeNode {

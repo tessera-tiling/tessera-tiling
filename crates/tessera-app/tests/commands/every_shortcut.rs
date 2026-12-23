@@ -362,14 +362,14 @@ fn first_arrangement_one_notice_for_a_fresh_desktop() {
     assert!(!marker.exists());
     let notices = feedback
         .iter()
-        .filter(|text| text.contains("Windows arranged"))
+        .filter(|text| text.contains("Your windows are arranged"))
         .collect::<Vec<_>>();
     assert_eq!(notices.len(), 1);
     assert!(notices[0].contains('/'));
 }
 
 #[test]
-fn first_arrangement_consumes_a_removed_binding_silently() {
+fn first_arrangement_with_a_removed_binding_keeps_the_way_back() {
     let mut fx = fixture_with(
         "layouts: [tall]\nshow-shortcuts: false\n",
         Some(inventory_with_window_four()),
@@ -377,16 +377,21 @@ fn first_arrangement_consumes_a_removed_binding_silently() {
     let marker = fx.config.with_file_name("first-arrangement-notice");
     std::fs::write(&marker, []).unwrap();
     fx.session.handle(Input::Start).result.unwrap();
+    let mut count = 0;
     for _ in 0..3 {
         let handled = fx.session.handle(Input::Tick);
         handled.result.unwrap();
-        assert!(
-            handled
-                .feedback
-                .iter()
-                .all(|n| !n.text.contains("Windows arranged"))
-        );
+        for notice in handled
+            .feedback
+            .iter()
+            .filter(|n| n.text.contains("Your windows are arranged"))
+        {
+            assert!(notice.actions.is_some() || notice.text.contains("Put my windows back"));
+            assert!(!notice.text.contains("All shortcuts"));
+            count += 1;
+        }
     }
+    assert_eq!(count, 1);
     assert!(!marker.exists());
 }
 

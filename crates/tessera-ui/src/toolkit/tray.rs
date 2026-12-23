@@ -58,39 +58,8 @@ fn layout_name(layout: LayoutId) -> TextArg {
     TextArg::Text(TextRef::new(layout_message(layout)))
 }
 
-/// Whether windows are being organized, worded for the status line and the tooltip.
-fn state_name(tiling_enabled: bool) -> TextArg {
-    TextArg::Text(TextRef::new(if tiling_enabled {
-        tessera_i18n::ids::UI_TRAY_STATE_ON
-    } else {
-        tessera_i18n::ids::UI_TRAY_STATE_OFF
-    }))
-}
-
-/// The state and the active layout worded by `message_id`.
-fn state_text(model: &TrayMenuModel, message: tessera_i18n::Message) -> TextRef {
-    TextRef::new(message)
-        .arg("state", state_name(model.tiling_enabled))
-        .arg("layout", layout_name(model.active_layout))
-}
-
-/// The first, inert line of the menu; a missing grant replaces it with its reason.
-fn status_line(model: &TrayMenuModel) -> TextRef {
-    if model.permission_missing {
-        TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION)
-    } else {
-        state_text(model, tessera_i18n::ids::UI_TRAY_STATE_LINE)
-    }
-}
-
-/// The text of the tray icon itself, which the menu hangs from.
-fn tooltip(model: &TrayMenuModel) -> TextRef {
-    if model.permission_missing {
-        TextRef::new(tessera_i18n::ids::UI_TRAY_TOOLTIP_PERMISSION)
-    } else {
-        state_text(model, tessera_i18n::ids::UI_TRAY_TOOLTIP)
-    }
-}
+mod status;
+use status::{status_line, tooltip};
 
 /// The place a layout applies to: the name the user gave it, or the number of the workspace.
 fn place_name(place: &TrayLayoutPlace) -> TextArg {
@@ -171,7 +140,8 @@ fn layout_menu(menu: &NodeId, model: &TrayMenuModel, thumbnail: &Miniature) -> T
         });
 
     entry(id.clone(), text)
-        .with_enabled(!model.permission_missing)
+        .with_enabled(!model.permission_missing && model.integration.is_none())
+        .with_disabled_reason(model.integration.as_ref().map(|s| TextRef::new(s.reason())))
         .with_choices(options.chain(customs))
         .with_children(pro_route)
 }
@@ -253,7 +223,8 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
     let id = NodeId::root(Surface::Tray).child("menu");
     // Organizing off unchecks "Arrange windows" and leaves nothing to reorganize; the other
     // entries stay usable. A missing grant stops the layout entries, and "Arrange windows" never reads as on without it.
-    let arranging = model.tiling_enabled && !model.permission_missing;
+    let arranging =
+        model.tiling_enabled && !model.permission_missing && model.integration.is_none();
     // The layout in force, built once here: the panel indicator draws its thumbnail from the
     // menu root, and the entry that stands for the layout shows the same one.
     let thumbnail = Miniature {
@@ -268,7 +239,11 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
     let (text, action) = if model.permission_missing {
         (
             tessera_i18n::ids::UI_TRAY_GIVE_PERMISSION,
-            TrayAction::OpenPermissions,
+            if model.waiting_for_answer {
+                TrayAction::OpenWelcome
+            } else {
+                TrayAction::OpenPermissions
+            },
         )
     } else {
         (
@@ -278,7 +253,25 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
     };
     let organize = acting(id.child("organize"), TextRef::new(text), action)
         .with_state(NodeState::Checked(arranging));
-    let organize = if model.permission_missing {
+    let organize = if let Some(status) = &model.integration {
+        acting(
+            id.child("organize"),
+            TextRef::new(match status.state {
+                crate::IntegrationState::Outdated => tessera_i18n::ids::UI_INTEGRATION_TRAY_UPDATE,
+                crate::IntegrationState::Installed => tessera_i18n::ids::UI_INTEGRATION_TRAY_ENABLE,
+                crate::IntegrationState::Waiting | crate::IntegrationState::Connected => {
+                    status.reason()
+                }
+                _ => tessera_i18n::ids::UI_INTEGRATION_TRAY_INSTALL,
+            }),
+            if model.waiting_for_answer {
+                TrayAction::OpenWelcome
+            } else {
+                TrayAction::OpenPage(crate::preferences::navigation::SectionId::Session)
+            },
+        )
+        .with_attention(TextRef::new(status.reason()))
+    } else if model.permission_missing {
         organize
             .with_attention(TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION))
             .with_symbol(Symbol::Warning)
@@ -291,7 +284,8 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
             TextRef::new(tessera_i18n::ids::UI_COMMAND_REEVALUATE_WINDOWS),
             TrayAction::Reevaluate,
         )
-        .with_enabled(arranging),
+        .with_enabled(arranging)
+        .with_disabled_reason(model.integration.as_ref().map(|s| TextRef::new(s.reason()))),
         model.reevaluate_shortcut.as_ref(),
     );
 
@@ -389,7 +383,12 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
         HudMessage::LayoutSuggestion { output, .. } => {
             text.arg("output", TextArg::Data(output.to_owned()))
         }
-        HudMessage::FirstArrangement { key } => text.arg("key", TextArg::Data(key.to_owned())),
+        HudMessage::FirstArrangement { key } if !key.is_empty() => TextRef::lines([
+            text,
+            TextRef::new(tessera_i18n::ids::UI_WELCOME_ALL),
+            TextRef::verbatim(key),
+        ]),
+        HudMessage::TilingLeftOff | HudMessage::FirstArrangement { .. } => text,
         HudMessage::ShortcutNeedsAccessibility { path } => {
             text.arg("path", TextArg::Data(path.to_owned()))
         }

@@ -25,6 +25,7 @@ pub enum TrayAction {
     SelectCustomLayout(String),
     /// Open the Preferences window where the reader left off.
     OpenPreferences,
+    OpenWelcome,
     /// Open the Preferences window on this page; one already open comes
     /// forward on it.
     OpenPage(SectionId),
@@ -241,6 +242,8 @@ impl TrayMenuItem {
 /// Model encapsulating the runtime state necessary to generate the tray menu.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrayMenuModel {
+    pub waiting_for_answer: bool,
+    pub integration: Option<crate::IntegrationStatus>,
     /// Whether global tiling is currently enabled.
     pub tiling_enabled: bool,
     /// The currently active layout on the focused output.
@@ -321,6 +324,8 @@ impl TrayMenuModel {
             layout_cycle.push(active_layout);
         }
         Self {
+            integration: None,
+            waiting_for_answer: false,
             tiling_enabled,
             active_layout,
             layout_cycle,

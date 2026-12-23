@@ -86,13 +86,16 @@ impl ArrangementSnapshot {
                 output: slot.output,
                 entry,
             });
-        let tiling = self.tiling_enabled.map(|enabled| {
-            if enabled {
-                Command::EnableTiling
-            } else {
-                Command::DisableTiling
-            }
-        });
+        let tiling = self
+            .tiling_enabled
+            .filter(|value| *value != now.policy.tiling_enabled)
+            .map(|enabled| {
+                if enabled {
+                    Command::EnableTiling
+                } else {
+                    Command::DisableTiling
+                }
+            });
         entries.chain(tiling).collect()
     }
 }

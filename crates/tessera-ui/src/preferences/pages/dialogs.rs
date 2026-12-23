@@ -34,7 +34,7 @@ pub use state::{DialogGeneration, DialogRefusal, DialogRequest, DialogResult, Di
 use tessera_core::layout::LayoutId;
 
 use super::{cards, previews};
-use crate::integration::{IntegrationAction, IntegrationStatus, action_label_id};
+use crate::integration::{IntegrationAction, IntegrationState, IntegrationStatus};
 use crate::preferences::{layout_entry, layout_message};
 use crate::toolkit::component::{Level, Look, NodeKind, Symbol, TextArg, TextRef, TreeNode};
 use crate::toolkit::design_values::DesignValues;
@@ -263,17 +263,18 @@ pub fn reset_layouts(window: &NodeId) -> TreeNode {
 /// The consent question of `action` on the integration `status` reports. Removing is
 /// destructive, installing is not.
 pub fn consent(window: &NodeId, action: IntegrationAction, status: &IntegrationStatus) -> TreeNode {
-    let (title, body, confirm) = match action {
+    use tessera_i18n::ids as m;
+    let title = status.kind.title_id();
+    let (body, confirm) = match action {
         IntegrationAction::Install => (
-            action_label_id(action, &status.state),
-            tessera_i18n::ids::UI_INTEGRATION_CONSENT_INSTALL,
-            tessera_i18n::ids::UI_INTEGRATION_CONFIRM_INSTALL,
+            status.kind.texts().install,
+            match status.state {
+                IntegrationState::Installed => m::UI_INTEGRATION_CONFIRM_ENABLE,
+                IntegrationState::Outdated => m::UI_INTEGRATION_CONFIRM_UPDATE,
+                _ => m::UI_INTEGRATION_CONFIRM_INSTALL,
+            },
         ),
-        IntegrationAction::Remove => (
-            tessera_i18n::ids::UI_INTEGRATION_ACTION_REMOVE,
-            tessera_i18n::ids::UI_INTEGRATION_CONSENT_REMOVE,
-            tessera_i18n::ids::UI_INTEGRATION_CONFIRM_REMOVE,
-        ),
+        IntegrationAction::Remove => (status.kind.texts().remove, m::UI_INTEGRATION_CONFIRM_REMOVE),
     };
     question(
         window,

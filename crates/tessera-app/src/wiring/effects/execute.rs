@@ -214,7 +214,8 @@ impl App {
                     &self.localizer,
                 ));
             }
-            Effect::SetTilingEnabled { .. } | Effect::SetNewWindowsToMain { .. } => {}
+            Effect::SetTilingEnabled { enabled } => self.answer_first_question(enabled),
+            Effect::SetNewWindowsToMain { .. } => {}
             // The relaunch leaves the loop without the shutdown, so a scheduled
             // save is written here.
             Effect::Relaunch => {

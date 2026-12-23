@@ -421,14 +421,15 @@ fn first_arrangement_waits_for_registration_and_survives_restart() {
             tick.result.unwrap();
             tick.feedback
                 .iter()
-                .filter(|n| n.text.contains("Windows arranged"))
+                .filter(|n| n.text.contains("Your windows are arranged"))
+                .inspect(|n| assert!(n.actions.is_some() || n.text.contains("Put my windows back")))
                 .count()
         };
         assert_eq!(notices(&mut second), 0);
         assert!(!second.shortcuts.pending);
         assert!(marker.exists());
         second.state.presentation_mode = false;
-        assert_eq!(notices(&mut second), usize::from(!refused));
+        assert_eq!(notices(&mut second), 1);
         assert!(!marker.exists());
         drop(second);
         let mut third = start();

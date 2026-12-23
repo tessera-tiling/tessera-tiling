@@ -148,6 +148,10 @@ impl ConfigStore {
         &self.file_config
     }
 
+    pub(super) fn tiling_override(&self) -> Option<bool> {
+        self.overrides.tiling_enabled
+    }
+
     /// Whether the file was gone or blank when the session last read it.
     pub(super) fn file_is_missing(&self) -> bool {
         is_lost(self.file_text.as_deref())

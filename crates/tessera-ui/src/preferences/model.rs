@@ -105,6 +105,8 @@ pub type PreferenceTab = navigation::SectionId;
 /// Everything the preferences window renders.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PreferencesModel {
+    #[serde(default)]
+    pub welcome: Option<super::Welcome>,
     pub application: ApplicationPaneModel,
     pub general: GeneralPaneModel,
     pub layouts: LayoutsPaneModel,
@@ -574,6 +576,7 @@ impl PreferencesModel {
             workspace_assignment_rows: Vec::new(),
             layout_suggestions: Vec::new(),
             drawn: DrawnValues::DEFAULT,
+            welcome: None,
         }
     }
 }

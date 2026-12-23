@@ -27,6 +27,9 @@ pub use failure::*;
 /// preserved YAML value, which may hold a float.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum PreferencesChange {
+    WelcomeShown,
+    SetWelcomeStartAtLogin(bool),
+    PressWelcome(super::WelcomePress),
     OpenPreferences,
     SelectLayout(LayoutId),
     /// A layout or main pane `change` for the monitor `output`, the one whose values the page
@@ -340,7 +343,7 @@ impl PreferencesChange {
     /// The match has no wildcard: a new variant must say which side it is on.
     pub fn writes_preference(&self) -> bool {
         match self {
-            Self::OpenCustomLayoutsFolder
+            Self::WelcomeShown | Self::SetWelcomeStartAtLogin(_) | Self::PressWelcome(_) | Self::OpenCustomLayoutsFolder
             | Self::OpenConfigFolder
             | Self::TestNotification
             | Self::UndoLastAgentAction

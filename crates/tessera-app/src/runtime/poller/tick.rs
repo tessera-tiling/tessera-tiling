@@ -100,6 +100,10 @@ impl TickState {
         let mut feedback = std::mem::take(&mut self.startup_feedback);
         self.drain_signals(&mut feedback)?;
         self.reconcile(&mut feedback)?;
+        let welcome = self.session.borrow_mut().take_welcome_action();
+        if let Some(action) = welcome {
+            self.application.actions().activate_action(action);
+        }
         // Right after the reconcile, so a snapshot that arrived this tick can
         // confirm a mutation submitted on an earlier one.
         self.pending_mcp

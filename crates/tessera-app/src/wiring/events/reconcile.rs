@@ -446,10 +446,12 @@ impl App {
                                 "{}",
                                 self.localizer.text(LOG_EVENTS_PERMISSION_GRANTED)
                             );
-                            self.feedback.push(HudNotice::new(
-                                HudMessage::PermissionGranted,
-                                &self.localizer,
-                            ));
+                            if !self.first_question {
+                                self.feedback.push(HudNotice::new(
+                                    HudMessage::PermissionGranted,
+                                    &self.localizer,
+                                ));
+                            }
                             self.reopen_backend();
                         }
                         // The integration's grabs went with its session.

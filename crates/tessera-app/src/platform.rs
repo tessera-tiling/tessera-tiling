@@ -323,6 +323,23 @@ trait NativePlatform {
         out: &mut dyn std::io::Write,
     ) -> Option<Result<(), crate::AppError>>;
 }
+/// Allow a background launch to acquire the first inventory before selection.
+pub fn wait_for_integrations() {
+    #[cfg(target_os = "linux")]
+    native::wait_for_integrations();
+}
+
+pub(crate) fn integration_deadline() -> Option<std::time::Instant> {
+    #[cfg(target_os = "linux")]
+    {
+        native::integration_deadline()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
 #[cfg(test)]
 mod permission_tests {
     use std::cell::RefCell;

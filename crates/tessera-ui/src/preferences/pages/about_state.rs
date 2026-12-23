@@ -9,7 +9,6 @@ use tessera_i18n::Localizer;
 
 use super::about::{self, Action};
 use super::awaiting::Awaiting;
-use super::dialogs::DialogRequest;
 use super::driver::{PageEffect, PreferencesPage};
 use super::unsaved::UnsavedInputs;
 use crate::preferences::edit::Edit;
@@ -306,28 +305,10 @@ impl PreferencesPage for AboutPageState {
                 }
                 match action {
                     Action::Install | Action::Remove => {
-                        if self.state.integration_running() {
-                            return Some(Vec::new());
-                        }
                         let Some(action) = action.integration() else {
                             return Some(Vec::new());
                         };
-                        let model = (self.snapshot)();
-                        let Some(status) = model
-                            .debug
-                            .integration
-                            .as_ref()
-                            .map(|handle| handle.status())
-                        else {
-                            return Some(Vec::new());
-                        };
-                        if !status.state.actions().contains(&action) {
-                            return Some(Vec::new());
-                        }
-                        vec![PageEffect::Ask(DialogRequest::Consent {
-                            action,
-                            status: status.clone(),
-                        })]
+                        self.state.change.ask(&(self.snapshot)(), action)
                     }
                     Action::OpenShortcuts => vec![PageEffect::ShowShortcutConflicts],
                     Action::Copy => {

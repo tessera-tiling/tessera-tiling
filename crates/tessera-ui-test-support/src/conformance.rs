@@ -42,8 +42,9 @@ pub use peers::{
     CONFORMANCE_COLOR, PeerFacts, PeerInventory, ProvidedNode, Realized, assert_names_follow_tree,
     assert_peers_conform, assert_preferences_window_policy, assert_probe_follows,
     assert_provider_repeats_no_core_value, assert_tolerance_ratchet, contributed_page_tree,
-    control_and_rule_form_tree, drawn_violations, draws_drawn_values, layout_suggestion_page_tree,
-    node_draws_drawn_values, peer_violations, realized_from_inventory, unchanged_by_probe,
+    control_and_rule_form_tree, drawn_violations, draws_drawn_values, integration_page_tree,
+    layout_suggestion_page_tree, node_draws_drawn_values, peer_violations, realized_from_inventory,
+    unchanged_by_probe,
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
@@ -55,6 +56,7 @@ pub use rows::{
 pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
     dump_swept_page, node_dump, order_violations, patched_violations, sweep, transitions,
+    welcome_sweep, welcome_window_tree,
 };
 pub use undo::assert_undo_conforms;
 pub use window::{

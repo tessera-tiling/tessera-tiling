@@ -168,7 +168,11 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetHudDuration(_)
         | C::TestNotification
         | C::OpenNotificationSettings => Area::Appearance,
-        C::SetAutostart(_) | C::OpenAutostartSettings => Area::Autostart,
+        C::WelcomeShown
+        | C::SetWelcomeStartAtLogin(_)
+        | C::PressWelcome(_)
+        | C::SetAutostart(_)
+        | C::OpenAutostartSettings => Area::Autostart,
         C::ActivateLicense(_) | C::RemoveLicense | C::DeactivateSeat | C::OpenConfigFolder => {
             Area::Support
         }

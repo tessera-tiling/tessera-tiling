@@ -140,14 +140,14 @@ error-app-unavailable-ewmh-atoms = die EWMH-Atome konnten nicht gelesen werden
 error-app-unavailable-wm-check-absent = es läuft keine EWMH-kompatible Fensterverwaltung
 error-app-unavailable-wrong-wm = die Fensterverwaltung ist { $found }, nicht { $expected }
 error-app-unavailable-wm-query-failed = der Name der Fensterverwaltung konnte nicht gelesen werden: { $detail }
-error-app-unavailable-gnome-extension = die Wayland-Integrationserweiterung von GNOME Shell fehlt oder ist nicht verbunden. Installieren Sie sie mit `tessera gnome-extension install`, melden Sie sich ab und wieder an und starten Sie Tessera dann erneut
+error-app-unavailable-gnome-extension = Die Integration für GNOME fehlt. Installieren Sie sie mit `tessera gnome-extension install` und melden Sie sich dann ab und wieder an
 error-app-unavailable-gnome-extension-incompatible = die Wayland-Integrationserweiterung von GNOME Shell ist inkompatibel: { $detail }
 error-app-unavailable-gnome-extension-unverified = die Wayland-Integrationserweiterung von GNOME Shell ist nicht verifiziert: { $detail }
 error-app-gnome-extension-drifted = die installierte GNOME-Shell-Erweiterung weicht von der mit Tessera gelieferten Kopie ab: { $detail }
 error-app-gnome-extension-missing = die installierte GNOME-Shell-Erweiterung wurde nicht gefunden und kann nicht mit der gelieferten Kopie verglichen werden: { $detail }
 error-app-gnome-extension-unreadable = die installierte GNOME-Shell-Erweiterung kann nicht gelesen werden: { $detail }
 error-app-unavailable-gnome-extension-refused-peer = die Wayland-Integrationserweiterung von GNOME Shell hat diesen Prozess als Steuerung abgelehnt: { $detail }
-error-app-unavailable-kwin-script = das Wayland-Integrationsskript von KWin fehlt oder ist nicht verbunden. Installieren Sie es mit `tessera kwin-script install`, melden Sie sich ab und wieder an und starten Sie Tessera dann erneut
+error-app-unavailable-kwin-script = Die Integration für KDE Plasma fehlt. Installieren Sie sie mit `tessera kwin-script install`
 error-app-unavailable-kwin-script-incompatible = das Wayland-Integrationsskript von KWin ist inkompatibel: { $detail }
 error-app-unavailable-kwin-peer-unverified = der Aufrufer der KWin-Integration ist nicht nachweislich KWin: { $detail }
 error-app-unavailable-missing-operation = der Sitzung fehlt die für die Organisation benötigte Operation { $operation }
@@ -1288,12 +1288,12 @@ ui-rule-editor-cancel = Abbrechen
 
 # --- tessera gnome-extension: opt-in install/remove of the GNOME Shell extension ---
 
-cli-gnome-ext-consent-install = Die Tessera-Erweiterung für die GNOME Shell nach { $path } installieren? Sie erlaubt Tessera, Ihre Fenster unter GNOME Wayland aufzulisten, zu fokussieren, zu verschieben und in der Größe zu ändern. GNOME wird gebeten, sie zu aktivieren. Sonst wird nichts geändert. Fortfahren? [y/N]
+cli-gnome-ext-consent-install = Die Tessera-Erweiterung für GNOME Shell nach { $path } installieren? Sie lässt Tessera Ihre Fenster unter GNOME Wayland auflisten, fokussieren, verschieben und in der Größe ändern. Tessera aktiviert sie in der Liste der GNOME-Erweiterungen (enabled-extensions). Bei aktiver Anordnung werden Ihre Fenster angeordnet, sobald sie läuft. Sonst wird nichts geändert. Fortfahren? [y/N]
 cli-gnome-ext-consent-remove = Die Tessera-Erweiterung deaktivieren und { $path } löschen? Tessera verwaltet dann keine Fenster mehr unter GNOME Wayland. Fortfahren? [y/N]
 cli-gnome-ext-declined = Es wurde nichts geändert.
 cli-gnome-ext-installed = Tessera-Erweiterung in { $path } installiert.
-cli-gnome-ext-enabled = GNOME hat die Erweiterung aktiviert. Starten Sie Tessera erneut, um die Verbindung herzustellen.
-cli-gnome-ext-enable-pending = GNOME hat die Erweiterung noch nicht geladen ({ $detail }). Melden Sie sich ab und wieder an und führen Sie dann aus: gnome-extensions enable { $uuid }
+cli-gnome-ext-enabled = Installiert und aktiv.
+cli-gnome-ext-enable-pending = GNOME hat sie nicht aktiviert ({ $detail }). Aktivieren Sie sie in den Erweiterungseinstellungen von GNOME oder führen Sie aus: gnome-extensions enable { $uuid }
 cli-gnome-ext-removed = Tessera-Erweiterung aus { $path } entfernt. Melden Sie sich ab und wieder an, um sie aus der laufenden GNOME Shell zu entladen.
 cli-gnome-ext-not-installed = Die Tessera-Erweiterung ist nicht installiert ({ $path }).
 cli-gnome-ext-status-current = Die Tessera-Erweiterung ist installiert und entspricht dieser Tessera-Version ({ $path }).
@@ -1304,7 +1304,7 @@ error-app-gnome-extension-needs-consent = das Ändern der GNOME-Shell-Erweiterun
 error-app-gnome-extension-failed = die GNOME-Shell-Erweiterung konnte nicht geändert werden
 
 # --- tessera kwin-script: opt-in install/remove of the KWin script ---
-cli-kwin-script-consent-install = Das Tessera-KWin-Skript in { $path } installieren? Damit kann Tessera Fenster auf KDE Plasma Wayland auflisten, fokussieren, verschieben und deren Größe ändern, und Plasma lädt es bei der nächsten Anmeldung. Nichts anderes wird geändert. Fortfahren? [y/N]
+cli-kwin-script-consent-install = Das Tessera-Skript für KWin nach { $path } installieren? Es lässt Tessera Ihre Fenster unter KDE Plasma Wayland auflisten, fokussieren, verschieben und in der Größe ändern. Tessera aktiviert es in den Einstellungen von KWin (kwinrc). Bei aktiver Anordnung werden Ihre Fenster direkt danach angeordnet. Sonst wird nichts geändert. Fortfahren? [y/N]
 cli-kwin-script-consent-remove = Das Tessera-KWin-Skript entfernen und { $path } löschen? Tessera verwaltet dann keine Fenster auf KDE Plasma Wayland mehr. Fortfahren? [y/N]
 cli-kwin-script-declined = Nichts wurde geändert.
 cli-kwin-script-installed = Das Tessera-KWin-Skript wurde in { $path } installiert.
@@ -1321,7 +1321,7 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] kein Vorschlag, einer kommt nur, wenn der Monitor verbunden wird oder seine Form ändert
     }
 cli-layout-suggest-applied = { $layout } auf { $output } angewendet
-cli-kwin-script-restart-note = Melde dich ab und wieder an (oder starte Plasma neu), damit KWin das Skript lädt, und starte Tessera danach erneut.
+cli-kwin-script-enabled = Installiert und aktiv.
 cli-kwin-script-removed = Das Tessera-KWin-Skript wurde aus { $path } entfernt.
 cli-kwin-script-not-installed = Das Tessera-KWin-Skript ist nicht installiert ({ $path }).
 cli-kwin-script-status-current = Das Tessera-KWin-Skript ist installiert und entspricht diesem Tessera-Build ({ $path }).
@@ -1335,29 +1335,32 @@ ui-section-integration = Integration des Fensterverwalters
 ui-integration-gnome-title = GNOME-Shell-Erweiterung
 ui-integration-gnome-description = Lässt Tessera Fenster unter GNOME Wayland auflisten, fokussieren, verschieben und in der Größe ändern. Sie wird nur auf Ihren Wunsch installiert.
 ui-integration-state-absent = Nicht installiert.
-ui-integration-state-installed = Installiert. Melden Sie sich ab und wieder an, damit GNOME Shell die Erweiterung lädt.
+ui-integration-state-installed = Integration deaktiviert.
 ui-integration-state-outdated = Installiert, aber aus einer anderen Tessera-Version. Aktualisieren Sie sie, um alle Funktionen zu erhalten, etwa Fenster, die auf ihren Bildschirm an einem anderen Anschluss zurückkehren.
-ui-integration-state-unreadable = Die installierte Erweiterung konnte nicht gelesen werden ({ $detail }).
+ui-integration-state-unreadable = Die installierte Integration konnte nicht gelesen werden ({ $detail }).
 ui-integration-state-connected = Installiert und verbunden.
-ui-integration-action-install = Erweiterung installieren…
-ui-integration-action-update = Erweiterung aktualisieren…
-ui-integration-action-remove = Erweiterung entfernen…
-ui-integration-consent-install = Die Tessera-Erweiterung für GNOME Shell nach { $path } installieren? Sie lässt Tessera Ihre Fenster unter GNOME Wayland auflisten, fokussieren, verschieben und in der Größe ändern. GNOME wird gebeten, sie zu aktivieren. Sonst wird nichts geändert.
-ui-integration-consent-remove = Die Tessera-Erweiterung deaktivieren und { $path } löschen? Tessera verwaltet dann keine Fenster mehr unter GNOME Wayland.
+ui-integration-action-install = Installieren…
+ui-integration-action-update = Aktualisieren…
+ui-integration-action-remove = Entfernen…
+ui-integration-consent-install = Die Tessera-Erweiterung für GNOME Shell nach { $path } installieren? Sie lässt Tessera Ihre Fenster unter GNOME Wayland auflisten, fokussieren, verschieben und in der Größe ändern. Tessera aktiviert sie in der Liste der GNOME-Erweiterungen (enabled-extensions). Bei aktiver Anordnung werden Ihre Fenster angeordnet, sobald sie läuft. Sonst wird nichts geändert.
+ui-integration-consent-remove = Die Tessera-Erweiterung deaktivieren und { $path } löschen? Tessera ordnet dann keine Fenster mehr unter GNOME Wayland an.
 ui-integration-confirm-install = Installieren
 ui-integration-confirm-remove = Entfernen
 ui-integration-cancel = Abbrechen
 ui-integration-working = Änderung wird angewendet…
-ui-control-unavailable-unreachable = Tessera erreicht den Fenstermanager noch nicht. Installieren Sie die Erweiterung auf der Seite „Info und Diagnose“ und melden Sie sich dann ab und wieder an.
+ui-control-unavailable-unreachable = Tessera erreicht den Fenstermanager in dieser Sitzung nicht.
 ui-mouse-native-tiling-title = Native Fenstersortierung von macOS
 ui-mouse-native-tiling-warning = Deaktivieren Sie die eigene Fenstersortierung von macOS (Systemeinstellungen → Schreibtisch & Dock → Fenster: Kachelung am Rand, Kachelung per Wahltaste-Ziehen und Stage Manager). Sonst ändert das System die Größe des abgelegten Fensters und Tessera setzt es zurück auf seinen Platz.
-ui-integration-result-installed = Erweiterung installiert. Melden Sie sich ab und wieder an, damit GNOME Shell sie lädt.
-ui-integration-result-installed-unenabled = Erweiterung installiert, aber GNOME konnte sie noch nicht aktivieren ({ $detail }). Melden Sie sich ab und wieder an und aktivieren Sie sie dann in den Erweiterungseinstellungen von GNOME.
-ui-integration-result-removed = Erweiterung entfernt. Melden Sie sich ab und wieder an, um sie aus der laufenden GNOME Shell zu entladen.
-ui-integration-result-removed-warning = Erweiterung entfernt, aber ein Aufräumschritt wurde nicht abgeschlossen ({ $detail }). Prüfen Sie die Erweiterungseinstellungen von GNOME und melden Sie sich dann ab und wieder an.
-ui-integration-error-data-directory = Die Erweiterung konnte nicht geändert werden: Das Datenverzeichnis wurde nicht gefunden ({ $detail }).
-ui-integration-error-files = Die Dateien der Erweiterung konnten nicht geändert werden ({ $detail }).
-ui-integration-error-interrupted = Die Änderung wurde vor dem Abschluss unterbrochen. Prüfen Sie den hier angezeigten Zustand der Erweiterung.
+ui-integration-result-installed = Installiert. Melden Sie sich ab und wieder an, um sie zu aktivieren.
+ui-integration-result-installed-unenabled = Installiert, aber GNOME hat sie nicht aktiviert ({ $detail }). Aktivieren Sie sie in den Erweiterungseinstellungen von GNOME.
+ui-integration-script-result-unenabled = Installiert, aber KWin hat sie nicht aktiviert ({ $detail }). Aktivieren Sie das Skript in den Systemeinstellungen auf der Seite „KWin-Skripte“.
+ui-integration-result-removed = Entfernt. Melden Sie sich ab und wieder an, um sie aus der laufenden GNOME Shell zu entladen.
+ui-integration-script-result-removed = Entfernt. KWin führt das Skript nicht mehr aus.
+ui-integration-result-removed-warning = Entfernt, aber ein Aufräumschritt wurde nicht abgeschlossen ({ $detail }). Prüfen Sie die Erweiterungseinstellungen von GNOME.
+ui-integration-script-result-removed-warning = Entfernt, aber ein Aufräumschritt wurde nicht abgeschlossen ({ $detail }). Prüfen Sie die Seite „KWin-Skripte“ in den Systemeinstellungen.
+ui-integration-error-data-directory = Die Integration konnte nicht geändert werden: Das Datenverzeichnis wurde nicht gefunden ({ $detail }).
+ui-integration-error-files = Die Dateien der Integration konnten nicht geändert werden ({ $detail }).
+ui-integration-error-interrupted = Die Änderung wurde vor dem Abschluss unterbrochen. Prüfen Sie den hier angezeigten Zustand.
 
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Fenster werden angeordnet
@@ -1874,9 +1877,44 @@ hud-windows-unavailable = Tessera kann die Fenster gerade nicht lesen und hat si
 ui-arrange-again = Erneut anordnen
 hud-arrange-tray = Wählen Sie im Infobereich „{ $entry }“.
 
+ui-integration-action-enable = Aktivieren…
+ui-integration-retry = Erneut versuchen…
+ui-integration-result-on = Installiert und aktiv.
+ui-integration-script-title = KWin-Skript (KDE Plasma)
+ui-integration-script-description = Lässt Tessera Fenster unter KDE Plasma Wayland auflisten, fokussieren, verschieben und in der Größe ändern. Es wird nur auf Ihren Wunsch installiert.
+ui-integration-script-missing = Die Integration für KDE Plasma fehlt
+ui-integration-script-old = Die Integration für KDE Plasma passt nicht zu dieser Version von Tessera
+ui-integration-script-off = Die Integration für KDE Plasma ist deaktiviert
+ui-integration-script-waiting = Warten auf Antwort von KWin.
+ui-integration-script-consent-install = Das Tessera-Skript für KWin nach { $path } installieren? Es lässt Tessera Ihre Fenster unter KDE Plasma Wayland auflisten, fokussieren, verschieben und in der Größe ändern. Tessera aktiviert es in den Einstellungen von KWin (kwinrc). Bei aktiver Anordnung werden Ihre Fenster direkt danach angeordnet. Sonst wird nichts geändert.
+ui-integration-shell-missing = Die Integration für GNOME fehlt
+ui-integration-shell-old = Die Integration für GNOME passt nicht zu dieser Version von Tessera
+ui-integration-shell-off = Die Integration für GNOME ist deaktiviert
+ui-integration-shell-waiting = Warten auf Antwort von GNOME Shell.
+ui-integration-script-consent-remove = Das Tessera-Skript für KWin deaktivieren und { $path } löschen? Tessera ordnet dann keine Fenster mehr unter KDE Plasma Wayland an.
+cli-kwin-script-enable-failed = KWin hat es nicht aktiviert ({ $detail }). Aktivieren Sie es in den Systemeinstellungen auf der Seite „KWin-Skripte“.
+cli-kwin-script-cleanup-warning = Ein Aufräumschritt konnte nicht abgeschlossen werden ({ $detail }). Prüfen Sie die Seite „KWin-Skripte“ in den Systemeinstellungen.
+cli-gnome-ext-next-login = Melden Sie sich ab und wieder an, um sie zu aktivieren.
+ui-control-unavailable-integration = Tessera erreicht den Fenstermanager noch nicht. Was fehlt, sehen Sie auf der Seite „Arbeitsflächen und Fenster“.
+ui-integration-paused = Die Fensteranordnung ist pausiert.
+cli-kwin-script-next-login = Melden Sie sich ab und wieder an, um es zu aktivieren.
+ui-integration-missing-detail = Ohne die Integration kann Tessera keine Fenster verschieben.
+ui-integration-old-detail = Mit der installierten Version kann Tessera keine Fenster verschieben.
+ui-integration-off-detail = Bei deaktivierter Integration kann Tessera keine Fenster verschieben.
+ui-integration-installing = Integration wird installiert…
+ui-integration-updating = Integration wird aktualisiert…
+ui-integration-enabling = Integration wird aktiviert…
+ui-integration-install-failed = Installation der Integration fehlgeschlagen
+ui-integration-update-failed = Aktualisierung der Integration fehlgeschlagen
+ui-integration-enable-failed = Aktivierung der Integration fehlgeschlagen
+ui-integration-tray-install = Integration installieren…
+ui-integration-tray-update = Integration aktualisieren…
+ui-integration-tray-enable = Integration aktivieren…
+ui-integration-confirm-update = Aktualisieren
+ui-integration-confirm-enable = Aktivieren
+
 ui-command-show-shortcuts = Tastenkürzel auf dem Bildschirm anzeigen
 ui-tray-shortcuts = Tastenkürzel anzeigen
-hud-first-arrangement = Fenster angeordnet. Alle Tastenkürzel: { $key }
 ui-panel-hold = Halten und drücken
 ui-panel-toggle = öffnet und schließt
 ui-panel-close = schließt
@@ -1910,3 +1948,26 @@ ui-panel-line-area-number = { $count ->
         [2] Auf Arbeitsfläche { $first } oder { $last } verschieben
        *[other] Auf Arbeitsfläche { $first } bis { $last } verschieben
     }
+
+
+
+ui-welcome-title = Willkommen bei Tessera
+ui-welcome-intro = Tessera ordnet offene Fenster so an, dass sie einander nicht verdecken.
+ui-welcome-five = Fünf Tastenkürzel für den Einstieg
+ui-welcome-all = Alle Tastenkürzel
+ui-welcome-login = Tessera bei der Anmeldung öffnen
+ui-welcome-arrange = Meine Fenster anordnen
+ui-welcome-later = Jetzt nicht
+ui-welcome-permission = Zugriff erlauben…
+ui-welcome-missing = Die Berechtigung für Bedienungshilfen fehlt
+ui-welcome-connecting = Warten auf eine Antwort der Fensterverwaltung.
+ui-welcome-wait = Warten auf Ihre Antwort
+ui-welcome-granted = Kein Fenster wurde verschoben. Tessera wartet auf Ihre Antwort.
+hud-tiling-left-off = Tessera ist geöffnet und die Anordnung ist deaktiviert
+hud-first-arrangement = Ihre Fenster sind angeordnet
+ui-welcome-tray = Tessera-Menü im Infobereich
+ui-welcome-menu = Tessera-Menü in der Menüleiste
+ui-welcome-tooltip = Tessera wartet auf Ihre Antwort, bevor es die Fenster anordnet
+ui-welcome-unavailable = Der automatische Start ist nicht verfügbar.
+ui-welcome-relogin = Melden Sie sich ab und wieder an. Öffnen Sie anschließend Tessera, um Ihre Fenster anzuordnen.
+ui-welcome-open = Willkommen öffnen

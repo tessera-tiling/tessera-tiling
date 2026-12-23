@@ -37,8 +37,13 @@ pub(super) fn organization_header(
     ]
     .into_iter()
     .map(|(tiling, missing, unreadable)| {
-        let line =
-            super::super::organization_line(tiling, missing, unreadable, model.permission_pane);
+        let line = super::super::organization_line(
+            model.welcome.is_some(),
+            tiling,
+            missing,
+            unreadable,
+            model.permission_pane,
+        );
         set_text(&state, &localizer.text(&line.text));
         state.fittingSize().width
     })
@@ -49,6 +54,7 @@ pub(super) fn organization_header(
         model.tiling_enabled,
         missing,
         model.window_lists_unreadable,
+        model.welcome.is_some(),
         model.permission_pane,
     );
     let toggled = ctx.clone();
@@ -221,9 +227,10 @@ pub(in crate::preferences::window::imp) fn organization_state(
     tiling: bool,
     missing: bool,
     unreadable: bool,
+    waiting: bool,
     pane: tessera_ui::preferences::pages::permission::PermissionPane,
 ) {
-    let line = super::super::organization_line(tiling, missing, unreadable, pane);
+    let line = super::super::organization_line(waiting, tiling, missing, unreadable, pane);
     set_text(state, &texts.text(&line.text));
     let color = if line.warning {
         NSColor::systemOrangeColor()

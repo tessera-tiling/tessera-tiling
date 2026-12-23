@@ -170,7 +170,23 @@ fn main() {
         "the_provider_repeats_no_value_the_core_decides",
         || {
             let localizer = Localizer::with_locale("en");
+            welcome_window_returns_the_core_button_and_checkbox_events();
             let mut trees = reference_trees();
+            let mut model = tessera_ui::preferences::PreferencesModel::from_config(
+                tessera_settings::Settings::default(),
+                &localizer,
+            );
+            model.welcome = Some(tessera_ui::preferences::Welcome {
+                start_at_login: Some(true),
+                can_arrange: true,
+                needs_permission: false,
+            });
+            trees.push(
+                tessera_ui::toolkit::component::Tree::new(
+                    tessera_ui::preferences::welcome::tree(&model).unwrap(),
+                )
+                .unwrap(),
+            );
             trees.push(control_and_rule_form_tree());
             trees.push(contributed_page_tree());
             trees.push(layout_suggestion_page_tree::<tessera_ui_macos::AppKitProfile>());
@@ -1370,5 +1386,25 @@ fn a_control_that_is_off_says_why(mtm: MainThreadMarker) {
                 })
                 .collect()
         },
+    );
+}
+fn welcome_window_returns_the_core_button_and_checkbox_events() {
+    use tessera_ui::preferences::{PreferencesChange, Welcome, WelcomePress, welcome};
+    let state = Welcome {
+        start_at_login: Some(true),
+        can_arrange: true,
+        needs_permission: false,
+    };
+    assert_eq!(
+        welcome::event(state, &welcome::id().child("login"), Edit::Toggle(false)),
+        Some(welcome::Action::Change(
+            PreferencesChange::SetWelcomeStartAtLogin(false)
+        ))
+    );
+    assert_eq!(
+        welcome::event(state, &welcome::main_button(), Edit::Press),
+        Some(welcome::Action::Change(PreferencesChange::PressWelcome(
+            WelcomePress::Arrange
+        )))
     );
 }

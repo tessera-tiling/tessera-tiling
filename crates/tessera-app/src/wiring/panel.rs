@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Shortcut guide and the durable first-arrangement invitation.
 use super::{App, ProcessRequest, preferences_model, tray};
-use tessera_ui::preferences::{ModifierNames, pages::shortcuts::keycap_titles_on};
+use tessera_ui::preferences::welcome;
 use tessera_ui::{
     hud::{HudMessage, HudNotice},
     panel::Panel,
@@ -65,35 +65,91 @@ impl App {
         }
         self.shortcuts.notice_decided = true;
         let path = self.store.path().with_file_name(MARKER);
-        let id = tessera_core::actions::ids::SHOW_SHORTCUTS;
+        consume(&path, true, true).then(|| {
+            let mut notice = self.welcome_notice(true);
+            for reason in self.welcome_failures.drain(..) {
+                notice = notice.with_line(&reason);
+            }
+            notice
+        })
+    }
+
+    pub(super) fn welcome_notice(&self, arranged: bool) -> HudNotice {
+        use tessera_i18n::ids::*;
+        use tessera_ui::{hud::NoticeAction, toolkit::component::TextRef, tray::TrayAction};
+        let model = preferences_model(self);
+        let id = if arranged {
+            tessera_core::actions::ids::SHOW_SHORTCUTS
+        } else {
+            tessera_core::actions::ids::TOGGLE_TILING
+        };
         let usable = self
             .shortcuts
             .registration
             .as_ref()
             .is_some_and(|list| !list.iter().any(|c| c.binding.action.as_str() == id));
-        if !consume(&path, true, usable) {
-            return None;
+        let key = if usable {
+            welcome::key(&model, id)
+        } else {
+            String::new()
+        };
+        let l = &self.localizer;
+        let (message, label, action) = if arranged {
+            (
+                HudMessage::FirstArrangement { key: &key },
+                UI_COMMAND_RESTORE_WINDOW_POSITIONS,
+                TrayAction::RestoreWindowPositions,
+            )
+        } else {
+            (
+                HudMessage::TilingLeftOff,
+                UI_TRAY_ORGANIZE,
+                TrayAction::ToggleTiling,
+            )
+        };
+        let mut notice = HudNotice::new(message, l);
+        if !arranged
+            && (!self.missing_tiling_operations().is_empty()
+                || self.state.validity.resync_required())
+        {
+            if let Some(reason) = model.debug.integration_reason() {
+                notice = notice.with_line(&l.text(reason));
+            } else if self.accessibility_withheld() {
+                notice = notice.with_line(&l.text(UI_WELCOME_MISSING));
+            }
+            return notice.with_actions(
+                NoticeAction {
+                    label: TextRef::new(UI_WELCOME_OPEN),
+                    action: TrayAction::OpenWelcome,
+                },
+                None,
+                l,
+            );
         }
-        let model = preferences_model(self);
-        let acc = model
-            .shortcuts
-            .command_accelerators
-            .get(id)
-            .filter(|a| !a.is_empty())?;
-        let names = model.general.terms.modifier_names;
-        let key =
-            keycap_titles_on(names, acc, &self.localizer).join(if names == ModifierNames::Glyphs {
-                ""
+        if !key.is_empty() {
+            if arranged {
+                notice = notice.with_line(&format!("{}   {key}", l.text(UI_WELCOME_ALL)));
             } else {
-                "+"
-            });
-        if key.is_empty() {
-            return None;
+                notice = notice.with_line(&key);
+            }
         }
-        Some(HudNotice::new(
-            HudMessage::FirstArrangement { key: &key },
-            &self.localizer,
-        ))
+        if self.tray_availability.is_available() && !model.general.hide_menu_bar_icon {
+            let place = if self.platform == Some(tessera_ui::Platform::MacOs) {
+                UI_WELCOME_MENU
+            } else {
+                UI_WELCOME_TRAY
+            };
+            notice.with_line(&format!("{} → {}", l.text(place), l.text(label)))
+        } else {
+            notice.with_actions(
+                NoticeAction {
+                    label: TextRef::new(label),
+                    action,
+                },
+                None,
+                l,
+            )
+        }
     }
 }
 

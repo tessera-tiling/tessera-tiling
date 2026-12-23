@@ -311,6 +311,7 @@ fn scrolling_feasibility_probe() {
     std::thread::sleep(Duration::from_secs(2));
     tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
         .expect("harness: integrations");
+    tessera_app::platform::wait_for_integrations();
     let session = tessera_app::platform::backend_registry()
         .expect("harness: backend registry")
         .select(None)

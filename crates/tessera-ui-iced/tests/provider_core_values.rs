@@ -211,6 +211,8 @@ fn escape_refreshes_a_draft_back_to_the_session_value() {
 /// The layout suggestion notice and rows reach the mirror with the kind and the words the core
 /// resolves for each node.
 #[rstest::rstest]
+#[case::welcome_window(tessera_ui_test_support::conformance::welcome_window_tree())]
+#[case::integration(tessera_ui_test_support::conformance::integration_page_tree())]
 #[case::layout_suggestion(layout_suggestion_page_tree::<IcedProfile>())]
 #[case::contributed_page(contributed_page_tree())]
 fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
@@ -266,6 +268,43 @@ fn the_tree_reaches_the_mirror_with_the_core_words(#[case] tree: Tree) {
         "the tree holds words"
     );
     assert_eq!(mirror, core);
+}
+
+#[test]
+fn integration_band_asks_before_delivering_exactly_one_change() {
+    use tessera_ui::preferences::pages::dialogs::confirm_button_id;
+    let mut session = model(430);
+    tessera_ui::preferences::capture::missing_integration(&mut session);
+    let mut window = Window::new(session, Rc::new(|_| unreachable!()));
+    window.handle(WindowInput::Open {
+        page: Some(SectionId::Session.id().into()),
+    });
+    let id = window
+        .store
+        .nodes()
+        .into_iter()
+        .find(|n| n.id.key("action") == Some("install"))
+        .unwrap()
+        .id;
+    for yes in [false, true] {
+        window.handle(WindowInput::Edit(id.clone(), Edit::Press));
+        let q = &window.controller.question().unwrap().root().id;
+        let answer = if yes {
+            confirm_button_id(q)
+        } else {
+            q.child("cancel")
+        };
+        window.handle(WindowInput::Edit(answer, Edit::Press));
+        assert!(window.controller.question().is_none());
+        assert_eq!(
+            window
+                .commands
+                .iter()
+                .filter(|cmd| matches!(cmd, WindowCommand::RunIntegration(_)))
+                .count(),
+            usize::from(yes)
+        );
+    }
 }
 
 #[test]

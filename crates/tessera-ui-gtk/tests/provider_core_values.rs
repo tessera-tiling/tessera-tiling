@@ -47,8 +47,10 @@ fn the_provider_repeats_no_value_the_core_decides() {
         let app = application();
         let localizer = Localizer::with_locale("en");
         let mut trees = reference_trees();
+        trees.push(tessera_ui_test_support::conformance::welcome_window_tree());
         trees.push(control_and_rule_form_tree());
         trees.push(contributed_page_tree());
+        trees.push(tessera_ui_test_support::conformance::integration_page_tree());
         trees.push(layout_suggestion_page_tree::<GtkProfile>());
         let mut provided = Vec::new();
         for tree in &trees {

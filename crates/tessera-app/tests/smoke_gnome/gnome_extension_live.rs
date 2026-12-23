@@ -423,6 +423,11 @@ fn install_enable_tile_and_remove_the_extension_on_a_real_gnome_shell() {
     ));
     assert!(ok, "install --yes must succeed: {install}");
     assert!(
+        install
+            .contains(&tessera_i18n::Localizer::with_locale("en").text("cli-gnome-ext-next-login")),
+        "{install}"
+    );
+    assert!(
         extension_dir.join("extension.js").is_file()
             && extension_dir.join("metadata.json").is_file(),
         "install left no files in {extension_dir:?}"
@@ -432,11 +437,19 @@ fn install_enable_tile_and_remove_the_extension_on_a_real_gnome_shell() {
         !info_ok,
         "control: a running Shell cannot know the new directory"
     );
-    assert!(
-        install.contains("gnome-extensions enable"),
-        "install must tell how to finish once the Shell has been restarted: {install}"
-    );
-
+    assert!(setting("enabled-extensions").contains(EXTENSION_UUID));
+    assert!(!setting("disabled-extensions").contains(EXTENSION_UUID));
+    let (ok, removed) =
+        capture(tessera(&session, &config, &data).args(["gnome-extension", "remove", "--yes"]));
+    assert!(ok, "{removed}");
+    assert!(setting("disabled-extensions").contains(SIBLING));
+    assert!(!extension_dir.exists());
+    for key in ["enabled-extensions", "disabled-extensions"] {
+        assert!(!setting(key).contains(EXTENSION_UUID));
+    }
+    let (ok, installed) =
+        capture(tessera(&session, &config, &data).args(["gnome-extension", "install", "--yes"]));
+    assert!(ok, "{installed}");
     // The only way GNOME discovers it: a new Shell.
     drop(first_shell);
     drop(session);
@@ -449,15 +462,6 @@ fn install_enable_tile_and_remove_the_extension_on_a_real_gnome_shell() {
         listed.contains(EXTENSION_UUID),
         "the new Shell must list the installed extension: {listed}"
     );
-    let (ok, info) = gnome_extensions(&session, &["info", EXTENSION_UUID]);
-    assert!(
-        ok && info.contains("Enabled: No") && info.contains("State: INITIALIZED"),
-        "discovered but not enabled: {info}"
-    );
-    setting("enabled-extensions");
-
-    let (ok, text) = gnome_extensions(&session, &["enable", EXTENSION_UUID]);
-    assert!(ok, "gnome-extensions enable must work now: {text}");
     wait_for("the extension ACTIVE in the Shell", || {
         (extension_state() == Some(1.0)).then_some(())
     });

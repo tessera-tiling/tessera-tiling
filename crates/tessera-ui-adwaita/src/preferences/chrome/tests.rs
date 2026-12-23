@@ -52,6 +52,8 @@ fn named(text: &str) -> gtk4::Widget {
 /// The organization switch of the header, off, that nothing follows.
 fn tiling() -> tessera_ui_gtk_toolkit::preferences::TilingState {
     tessera_ui_gtk_toolkit::preferences::TilingState {
+        waiting_for_answer: Rc::new(|| false),
+        integration_reason: Rc::new(|| None),
         enabled: false,
         toggle: Rc::new(|_| {}),
         follow: Rc::new(|_| {}),

@@ -52,6 +52,7 @@ const SWEPT_HEIGHT: u32 = 800;
 pub enum SessionState {
     /// A fresh session with no open window.
     Fresh,
+    MissingIntegration,
     /// A busy session: a landscape monitor with a long name and a portrait one, three areas of
     /// which "Home" holds no window, nine windows of which three float, one with a long title,
     /// layouts per monitor and five rules. The first area is selected.
@@ -83,6 +84,7 @@ impl SessionState {
         match section {
             SectionId::Session => &[
                 Self::Fresh,
+                Self::MissingIntegration,
                 Self::Populated,
                 Self::PopulatedEmptyArea,
                 Self::PopulatedMonitors,
@@ -253,7 +255,8 @@ fn populated_session(
                 "Areas cannot be moved between".to_owned(),
             );
         }
-        SessionState::Fresh
+        SessionState::MissingIntegration
+        | SessionState::Fresh
         | SessionState::Populated
         | SessionState::ShortcutsBasesOpen
         | SessionState::LayoutSuggestion
@@ -326,6 +329,11 @@ fn session_in(state: SessionState, platform: Platform) -> (PreferencesModel, Vec
         | SessionState::RuleEditor
         | SessionState::ShortcutsBasesOpen => (session(platform), Vec::new()),
         SessionState::ControlsOff => (controls(platform, true), Vec::new()),
+        SessionState::MissingIntegration => {
+            let mut model = session(platform);
+            crate::preferences::capture::missing_integration(&mut model);
+            (model, Vec::new())
+        }
         populated => populated_session(populated, platform),
     }
 }
@@ -495,4 +503,58 @@ pub fn order_violations(tree: &Tree, inventory: &impl PeerInventory) -> Vec<Stri
         }
     }
     violations
+}
+
+/// The secondary surface has its own opening width and no section or sidebar.
+pub fn welcome_sweep(platform: Platform) -> impl Iterator<Item = (Tree, Viewport, ColorScheme)> {
+    tessera_i18n::shipped_locales()
+        .into_iter()
+        .flat_map(move |locale| {
+            [
+                (true, false, Some(true)),
+                (false, true, Some(false)),
+                (false, false, None),
+            ]
+            .into_iter()
+            .flat_map(move |(can_arrange, needs_permission, start_at_login)| {
+                let localizer = Localizer::with_locale(locale);
+                let mut model = UiModel::for_locale(locale).preferences;
+                crate::test_support::platform_session::apply_platform_session(
+                    &mut model, &localizer, platform,
+                );
+                model.welcome = Some(tessera_ui::preferences::Welcome {
+                    can_arrange,
+                    needs_permission,
+                    start_at_login,
+                });
+                let mut root = tessera_ui::preferences::welcome::tree(&model).unwrap();
+                fn localize(node: &mut TreeNode, l: &Localizer) {
+                    if let Some(text) = node.text.as_mut() {
+                        *text = crate::toolkit::component::TextRef::verbatim(text.resolve(l));
+                    }
+                    for child in &mut node.children {
+                        localize(child, l);
+                    }
+                }
+                localize(&mut root, &localizer);
+                let tree = Tree::new(root).unwrap();
+                [430, 640].into_iter().flat_map(move |width| {
+                    let tree = tree.clone();
+                    SWEPT_SCHEMES
+                        .into_iter()
+                        .map(move |scheme| (tree.clone(), viewport(width), scheme))
+                })
+            })
+        })
+}
+
+/// An interactive secondary surface for the native provider value checks.
+pub fn welcome_window_tree() -> Tree {
+    let mut model = UiModel::for_locale("en").preferences;
+    model.welcome = Some(tessera_ui::preferences::Welcome {
+        can_arrange: true,
+        needs_permission: false,
+        start_at_login: Some(true),
+    });
+    Tree::new(tessera_ui::preferences::welcome::tree(&model).unwrap()).unwrap()
 }

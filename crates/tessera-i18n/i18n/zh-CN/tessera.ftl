@@ -140,14 +140,14 @@ error-app-unavailable-ewmh-atoms = 无法读取 EWMH 原子属性
 error-app-unavailable-wm-check-absent = 没有运行支持 EWMH 的窗口管理器
 error-app-unavailable-wrong-wm = 窗口管理器是 { $found }，而不是 { $expected }
 error-app-unavailable-wm-query-failed = 无法读取窗口管理器名称：{ $detail }
-error-app-unavailable-gnome-extension = GNOME Shell 的 Wayland 集成扩展缺失或未连接。请用 `tessera gnome-extension install` 安装，注销并重新登录，然后再次启动 Tessera
+error-app-unavailable-gnome-extension = 缺少与 GNOME 的集成。请用 `tessera gnome-extension install` 安装，然后注销并重新登录
 error-app-unavailable-gnome-extension-incompatible = GNOME Shell 的 Wayland 集成扩展不兼容：{ $detail }
 error-app-unavailable-gnome-extension-unverified = GNOME Shell 的 Wayland 集成扩展未通过验证：{ $detail }
 error-app-gnome-extension-drifted = 已安装的 GNOME Shell 扩展与 Tessera 随附的副本不同：{ $detail }
 error-app-gnome-extension-missing = 未找到已安装的 GNOME Shell 扩展，因此无法与随附副本比较：{ $detail }
 error-app-gnome-extension-unreadable = 无法读取已安装的 GNOME Shell 扩展：{ $detail }
 error-app-unavailable-gnome-extension-refused-peer = GNOME Shell 的 Wayland 集成扩展拒绝将此进程作为控制器：{ $detail }
-error-app-unavailable-kwin-script = KWin 的 Wayland 集成脚本缺失或未连接。请用 `tessera kwin-script install` 安装，注销并重新登录，然后再次启动 Tessera
+error-app-unavailable-kwin-script = 缺少与 KDE Plasma 的集成。请用 `tessera kwin-script install` 安装
 error-app-unavailable-kwin-script-incompatible = KWin 的 Wayland 集成脚本不兼容：{ $detail }
 error-app-unavailable-kwin-peer-unverified = 无法确认 KWin 集成的调用方为 KWin：{ $detail }
 error-app-unavailable-missing-operation = 会话缺少窗口整理所需的 { $operation } 操作
@@ -1276,12 +1276,12 @@ ui-rule-editor-cancel = 取消
 
 # --- tessera gnome-extension: opt-in install/remove of the GNOME Shell extension ---
 
-cli-gnome-ext-consent-install = 将适用于 GNOME Shell 的 Tessera 扩展安装到 { $path }？它让 Tessera 能在 GNOME Wayland 上列出、聚焦、移动和调整窗口大小，并请求 GNOME 启用它。不会更改其他任何内容。继续吗？[y/N]
+cli-gnome-ext-consent-install = 要将适用于 GNOME Shell 的 Tessera 扩展安装到 { $path } 吗？它让 Tessera 能在 GNOME Wayland 上列出、聚焦、移动窗口并调整窗口大小。Tessera 会在 GNOME 扩展列表 (enabled-extensions) 中启用它。如果已启用平铺，扩展开始运行后会立即排列窗口。不会更改其他任何内容。继续吗？[y/N]
 cli-gnome-ext-consent-remove = 停用 Tessera 扩展并删除 { $path }？Tessera 将不再管理 GNOME Wayland 上的窗口。继续吗？[y/N]
 cli-gnome-ext-declined = 未做任何更改。
 cli-gnome-ext-installed = 已将 Tessera 扩展安装到 { $path }。
-cli-gnome-ext-enabled = GNOME 已启用该扩展。请再次启动 Tessera 以建立连接。
-cli-gnome-ext-enable-pending = GNOME 尚未加载该扩展（{ $detail }）。请注销并重新登录，然后运行：gnome-extensions enable { $uuid }
+cli-gnome-ext-enabled = 已安装并开启。
+cli-gnome-ext-enable-pending = GNOME 没有启用它（{ $detail }）。请在 GNOME 的扩展设置中启用它，或运行：gnome-extensions enable { $uuid }
 cli-gnome-ext-removed = 已从 { $path } 移除 Tessera 扩展。请注销并重新登录，以将其从正在运行的 GNOME Shell 中卸载。
 cli-gnome-ext-not-installed = 未安装 Tessera 扩展（{ $path }）。
 cli-gnome-ext-status-current = Tessera 扩展已安装，且与此 Tessera 构建一致（{ $path }）。
@@ -1292,7 +1292,7 @@ error-app-gnome-extension-needs-consent = 更改 GNOME Shell 扩展需要您的�
 error-app-gnome-extension-failed = 无法更改 GNOME Shell 扩展
 
 # --- tessera kwin-script: opt-in install/remove of the KWin script ---
-cli-kwin-script-consent-install = 要将 Tessera KWin 脚本安装到 { $path } 吗？它允许 Tessera 在 KDE Plasma Wayland 上列出、对焦、移动窗口和调整窗口大小，Plasma 将在你下次登录时加载它。其他内容均不更改。继续吗？[y/N]
+cli-kwin-script-consent-install = 要将适用于 KWin 的 Tessera 脚本安装到 { $path } 吗？它让 Tessera 能在 KDE Plasma Wayland 上列出、聚焦、移动窗口并调整窗口大小。Tessera 会在 KWin 的设置 (kwinrc) 中启用它。如果已启用平铺，随后会立即排列窗口。不会更改其他任何内容。继续吗？[y/N]
 cli-kwin-script-consent-remove = 要禁用 Tessera KWin 脚本并删除 { $path } 吗？Tessera 将不再管理 KDE Plasma Wayland 上的窗口。继续吗？[y/N]
 cli-kwin-script-declined = 未更改任何内容。
 cli-kwin-script-installed = Tessera KWin 脚本已安装到 { $path }。
@@ -1309,7 +1309,7 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] 无建议，仅在显示器连接或形状改变时提供
     }
 cli-layout-suggest-applied = 已将 { $layout } 应用于 { $output }
-cli-kwin-script-restart-note = 注销并重新登录（或重启 Plasma）以使 KWin 加载该脚本，然后重新启动 Tessera。
+cli-kwin-script-enabled = 已安装并开启。
 cli-kwin-script-removed = 已从 { $path } 删除 Tessera KWin 脚本。
 cli-kwin-script-not-installed = Tessera KWin 脚本未安装 ({ $path })。
 cli-kwin-script-status-current = Tessera KWin 脚本已安装，且与此 Tessera 构建一致 ({ $path })。
@@ -1323,29 +1323,32 @@ ui-section-integration = 窗口管理器集成
 ui-integration-gnome-title = GNOME Shell 扩展
 ui-integration-gnome-description = 让 Tessera 在 GNOME Wayland 上列出、聚焦、移动和调整窗口大小。只有在您提出要求时才会安装。
 ui-integration-state-absent = 未安装。
-ui-integration-state-installed = 已安装。请注销后重新登录，让 GNOME Shell 加载该扩展。
+ui-integration-state-installed = 集成已关闭。
 ui-integration-state-outdated = 已安装，但来自另一版本的 Tessera。请更新以获得全部功能，例如显示器换接口后窗口仍会回到该显示器。
-ui-integration-state-unreadable = 无法读取已安装的扩展（{ $detail }）。
+ui-integration-state-unreadable = 无法读取已安装的集成（{ $detail }）。
 ui-integration-state-connected = 已安装并已连接。
-ui-integration-action-install = 安装扩展…
-ui-integration-action-update = 更新扩展…
-ui-integration-action-remove = 移除扩展…
-ui-integration-consent-install = 要将适用于 GNOME Shell 的 Tessera 扩展安装到 { $path } 吗？它让 Tessera 在 GNOME Wayland 上列出、聚焦、移动和调整您的窗口大小，并会请求 GNOME 启用它。不会更改其他任何内容。
-ui-integration-consent-remove = 要停用 Tessera 扩展并删除 { $path } 吗？Tessera 将不再在 GNOME Wayland 上管理窗口。
+ui-integration-action-install = 安装…
+ui-integration-action-update = 更新…
+ui-integration-action-remove = 移除…
+ui-integration-consent-install = 要将适用于 GNOME Shell 的 Tessera 扩展安装到 { $path } 吗？它让 Tessera 能在 GNOME Wayland 上列出、聚焦、移动窗口并调整窗口大小。Tessera 会在 GNOME 扩展列表 (enabled-extensions) 中启用它。如果已启用平铺，扩展开始运行后会立即排列窗口。不会更改其他任何内容。
+ui-integration-consent-remove = 要停用 Tessera 扩展并删除 { $path } 吗？Tessera 将不再在 GNOME Wayland 上排列窗口。
 ui-integration-confirm-install = 安装
 ui-integration-confirm-remove = 移除
 ui-integration-cancel = 取消
 ui-integration-working = 正在应用更改…
-ui-control-unavailable-unreachable = Tessera 暂时无法连接窗口管理器。请在“关于与诊断”页面安装扩展，然后注销后重新登录。
+ui-control-unavailable-unreachable = 在此会话中，Tessera 无法连接窗口管理器。
 ui-mouse-native-tiling-title = macOS 原生窗口平铺
 ui-mouse-native-tiling-warning = 请关闭 macOS 自带的窗口平铺（系统设置 → 桌面与程序坞 → 窗口：拖到边缘平铺、按住 Option 拖动平铺以及台前调度）。否则系统会在您松开窗口后调整其大小，Tessera 又会把它放回原位。
-ui-integration-result-installed = 扩展已安装。请注销后重新登录，让 GNOME Shell 加载它。
-ui-integration-result-installed-unenabled = 扩展已安装，但 GNOME 暂时无法启用它（{ $detail }）。请注销后重新登录，然后在 GNOME 的扩展设置中启用它。
-ui-integration-result-removed = 扩展已移除。请注销后重新登录，将其从正在运行的 GNOME Shell 中卸载。
-ui-integration-result-removed-warning = 扩展已移除，但有一个清理步骤未完成（{ $detail }）。请检查 GNOME 的扩展设置，然后注销后重新登录。
-ui-integration-error-data-directory = 无法更改扩展：找不到数据目录（{ $detail }）。
-ui-integration-error-files = 无法更改扩展文件（{ $detail }）。
-ui-integration-error-interrupted = 更改在完成前被中断。请查看此处显示的扩展状态。
+ui-integration-result-installed = 已安装。请注销后重新登录以启用它。
+ui-integration-result-installed-unenabled = 已安装，但 GNOME 没有启用它（{ $detail }）。请在 GNOME 的扩展设置中启用它。
+ui-integration-script-result-unenabled = 已安装，但 KWin 没有启用它（{ $detail }）。请在系统设置的“KWin 脚本”页面中启用它。
+ui-integration-result-removed = 已移除。请注销后重新登录，将其从正在运行的 GNOME Shell 中卸载。
+ui-integration-script-result-removed = 已移除。KWin 不再运行该脚本。
+ui-integration-result-removed-warning = 已移除，但有一个清理步骤未完成（{ $detail }）。请检查 GNOME 的扩展设置。
+ui-integration-script-result-removed-warning = 已移除，但有一个清理步骤未完成（{ $detail }）。请检查系统设置中的“KWin 脚本”页面。
+ui-integration-error-data-directory = 无法更改集成：找不到数据目录（{ $detail }）。
+ui-integration-error-files = 无法更改集成的文件（{ $detail }）。
+ui-integration-error-interrupted = 更改在完成前被中断。请查看此处显示的状态。
 
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = 窗口已整理
@@ -1839,9 +1842,44 @@ hud-windows-unavailable = Tessera 暂时无法读取窗口，未将窗口放回�
 ui-arrange-again = 重新排列
 hud-arrange-tray = 在托盘中选择“{ $entry }”。
 
+ui-integration-action-enable = 开启…
+ui-integration-retry = 重试…
+ui-integration-result-on = 已安装并开启。
+ui-integration-script-title = KWin 脚本 (KDE Plasma)
+ui-integration-script-description = 让 Tessera 在 KDE Plasma Wayland 上列出、聚焦、移动窗口并调整窗口大小。只有在您提出要求时才会安装。
+ui-integration-script-missing = 缺少与 KDE Plasma 的集成
+ui-integration-script-old = 与 KDE Plasma 的集成和此版本的 Tessera 不匹配
+ui-integration-script-off = 与 KDE Plasma 的集成已关闭
+ui-integration-script-waiting = 正在等待 KWin 响应。
+ui-integration-script-consent-install = 要将适用于 KWin 的 Tessera 脚本安装到 { $path } 吗？它让 Tessera 能在 KDE Plasma Wayland 上列出、聚焦、移动窗口并调整窗口大小。Tessera 会在 KWin 的设置 (kwinrc) 中启用它。如果已启用平铺，随后会立即排列窗口。不会更改其他任何内容。
+ui-integration-shell-missing = 缺少与 GNOME 的集成
+ui-integration-shell-old = 与 GNOME 的集成和此版本的 Tessera 不匹配
+ui-integration-shell-off = 与 GNOME 的集成已关闭
+ui-integration-shell-waiting = 正在等待 GNOME Shell 响应。
+ui-integration-script-consent-remove = 要停用适用于 KWin 的 Tessera 脚本并删除 { $path } 吗？Tessera 将不再在 KDE Plasma Wayland 上排列窗口。
+cli-kwin-script-enable-failed = KWin 没有启用它（{ $detail }）。请在系统设置的“KWin 脚本”页面中启用它。
+cli-kwin-script-cleanup-warning = 某个清理步骤未能完成（{ $detail }）。请检查系统设置中的“KWin 脚本”页面。
+cli-gnome-ext-next-login = 请注销后重新登录以启用它。
+ui-control-unavailable-integration = Tessera 暂时无法连接窗口管理器。请在“工作区和窗口”页面查看缺少的内容。
+ui-integration-paused = 窗口整理已暂停。
+cli-kwin-script-next-login = 请注销后重新登录以启用它。
+ui-integration-missing-detail = 缺少集成功能，Tessera 无法移动窗口。
+ui-integration-old-detail = 使用已安装的版本时，Tessera 无法移动窗口。
+ui-integration-off-detail = 集成功能关闭时，Tessera 无法移动窗口。
+ui-integration-installing = 正在安装集成功能…
+ui-integration-updating = 正在更新集成功能…
+ui-integration-enabling = 正在启用集成功能…
+ui-integration-install-failed = 无法安装集成功能
+ui-integration-update-failed = 无法更新集成功能
+ui-integration-enable-failed = 无法启用集成功能
+ui-integration-tray-install = 安装集成功能…
+ui-integration-tray-update = 更新集成功能…
+ui-integration-tray-enable = 启用集成功能…
+ui-integration-confirm-update = 更新
+ui-integration-confirm-enable = 启用
+
 ui-command-show-shortcuts = 在屏幕上显示快捷键
 ui-tray-shortcuts = 屏幕快捷键
-hud-first-arrangement = 窗口已排列。所有快捷键: { $key }
 ui-panel-hold = 按住后按键
 ui-panel-toggle = 打开和关闭
 ui-panel-close = 关闭
@@ -1875,3 +1913,26 @@ ui-panel-line-area-number = { $count ->
         [2] 移到工作区 { $first } 或 { $last }
        *[other] 移到工作区 { $first } 至 { $last }
     }
+
+
+
+ui-welcome-title = 欢迎使用 Tessera
+ui-welcome-intro = Tessera 会排列打开的窗口，使它们互不遮挡。
+ui-welcome-five = 五个入门快捷键
+ui-welcome-all = 所有快捷键
+ui-welcome-login = 登录时打开 Tessera
+ui-welcome-arrange = 排列我的窗口
+ui-welcome-later = 暂不
+ui-welcome-permission = 授予权限…
+ui-welcome-missing = 缺少辅助功能权限
+ui-welcome-connecting = 正在等待窗口管理器响应。
+ui-welcome-wait = 等待您的答复
+ui-welcome-granted = 尚未移动任何窗口。Tessera 正在等待您的答复。
+hud-tiling-left-off = Tessera 已打开，窗口排列已关闭
+hud-first-arrangement = 窗口已排列
+ui-welcome-tray = 托盘中的 Tessera 菜单
+ui-welcome-menu = 菜单栏中的 Tessera 菜单
+ui-welcome-tooltip = Tessera 正在等待您的答复以排列窗口
+ui-welcome-unavailable = 登录时启动不可用。
+ui-welcome-relogin = 注销并重新登录以启用集成。然后打开 Tessera 来排列窗口。
+ui-welcome-open = 打开欢迎窗口

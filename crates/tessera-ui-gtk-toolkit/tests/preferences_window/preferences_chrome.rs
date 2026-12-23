@@ -27,6 +27,8 @@ type Followers = Rc<RefCell<Vec<Box<dyn Fn(bool) -> bool>>>>;
 
 fn tiling(enabled: bool, toggles: &Rc<RefCell<Vec<bool>>>, follow: &Followers) -> TilingState {
     TilingState {
+        waiting_for_answer: Rc::new(|| false),
+        integration_reason: Rc::new(|| None),
         enabled,
         toggle: {
             let toggles = Rc::clone(toggles);
