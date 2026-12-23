@@ -1271,3 +1271,34 @@ fn refused_direction_to_empty_c_keeps_b_selected() {
             .any(|call| call.starts_with("focus:"))
     );
 }
+
+#[test]
+fn only_a_click_on_the_still_active_window_ends_monitor_selection() {
+    let mut fx = selected_minimized_monitor();
+    let active = WindowId::new(1);
+    let b = output_id(&fx.session, "B");
+    for event in [
+        BackendEvent::ActiveWindowChanged(Some(active)),
+        BackendEvent::PointerEntered(active),
+        BackendEvent::WindowClicked(WindowId::new(2)),
+        BackendEvent::WindowClicked(WindowId::new(900)),
+    ] {
+        fx.push_event(event);
+        fx.handle(Input::Tick).unwrap();
+        assert_eq!(fx.session.state().focused_output(), Some(b));
+    }
+
+    fx.push_event(BackendEvent::WindowClicked(active));
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(
+        fx.session.state().focused_output(),
+        Some(output_id(&fx.session, "A"))
+    );
+    assert_eq!(fx.session.state().active_window(), Some(active));
+    assert!(
+        !fx.shared
+            .take()
+            .iter()
+            .any(|call| call.starts_with("focus:"))
+    );
+}

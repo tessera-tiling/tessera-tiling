@@ -747,3 +747,42 @@ fn user_drag_after_own_write_settles_is_held() {
     session.events().expect("drag");
     assert_eq!(session.held_windows(), HashSet::from([id]));
 }
+
+#[test]
+fn only_a_tracked_click_surviving_the_drag_grace_is_reported() {
+    use tessera_backend_macos::client::AxNotification;
+
+    let (client, session, clock, id) = drag_rig();
+    let click = BackendEvent::WindowClicked(id);
+    for (press, change, expected) in [
+        (AxNotification::LeftButtonDown(Some((100, 20))), None, false),
+        (AxNotification::LeftButtonDownOn(id, (100, 20)), None, true),
+        (
+            AxNotification::LeftButtonDownOn(id, (100, 20)),
+            Some(AxNotification::WindowMoved(
+                id,
+                Rect::new(10, 0, 900, 1000).unwrap(),
+            )),
+            false,
+        ),
+        (
+            AxNotification::LeftButtonDownOn(id, (909, 400)),
+            Some(AxNotification::WindowResized(
+                id,
+                Rect::new(10, 0, 800, 1000).unwrap(),
+            )),
+            false,
+        ),
+    ] {
+        client.emit(press);
+        assert!(!session.events().unwrap().contains(&click));
+        client.emit(AxNotification::LeftButtonUp);
+        assert!(!session.events().unwrap().contains(&click));
+        if let Some(change) = change {
+            client.emit(change);
+        }
+        clock.advance(Duration::from_millis(400));
+        assert_eq!(session.events().unwrap().contains(&click), expected);
+        assert!(!session.events().unwrap().contains(&click));
+    }
+}
