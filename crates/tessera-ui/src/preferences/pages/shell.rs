@@ -17,7 +17,7 @@ use super::super::navigation::{
     NavGroup, NavRow, NavigationSearch, SearchIndex, SectionId, navigation_rows, search_clear_node,
     search_node,
 };
-use super::super::sections::{page_description_id, shown_collisions};
+use super::super::sections::page_description_id;
 use super::nav::{list_id, permission_item_id, selector_id};
 use crate::preferences::PreferencesModel;
 use crate::preferences::edit::ControlId;
@@ -30,7 +30,9 @@ use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, ShellFrame, SizeR
 use crate::toolkit::names::{Measure, Spacing, Text};
 use crate::tray::TrayShortcut;
 
+mod badges;
 mod organization;
+pub use badges::{NavBadge, section_badges};
 pub use organization::paused_resume_id;
 use organization::{organization_line, paused_line};
 
@@ -122,41 +124,6 @@ pub fn headed(
 /// neither: a library that still draws its own header switch passes `None`.
 pub fn shell(offered: impl Fn(SectionId) -> bool, shown: SectionId, tiling: Option<bool>) -> Tree {
     shell_with(offered, shown, tiling, &ShellOptions::default())
-}
-
-/// A count or status badge rendered as a [`Look::NavBadge`] on a sidebar [`NodeKind::NavItem`].
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct NavBadge {
-    pub text: TextRef,
-    pub level: Level,
-}
-
-/// The sidebar shows the shared shortcut conflict count. No section carries a Pro marker: the
-/// Pro group's caption states the requirement, and a locked page explains it.
-pub fn section_badges(model: &PreferencesModel) -> BTreeMap<SectionId, NavBadge> {
-    let mut badges = BTreeMap::new();
-    if model.general.mcp_listener == crate::preferences::McpListenerState::Running
-        && let Some(section) = SectionId::by_slug("agents")
-    {
-        badges.insert(
-            section,
-            NavBadge {
-                text: TextRef::new(tessera_i18n::Message::from_bundle("ui-mcp-active")),
-                level: Level::Success,
-            },
-        );
-    }
-    let conflicts = shown_collisions(model).len();
-    if conflicts > 0 {
-        badges.insert(
-            SectionId::Shortcuts,
-            NavBadge {
-                text: TextRef::verbatim(conflicts.to_string()),
-                level: Level::Warning,
-            },
-        );
-    }
-    badges
 }
 
 /// What a library needs beyond the plain [`shell`] to build the window from the tree alone.
