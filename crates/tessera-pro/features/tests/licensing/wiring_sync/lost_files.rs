@@ -63,6 +63,51 @@ fn a_lost_settings_file_resets_no_computer(
     assert!(desk.restored().is_empty());
 }
 
+const BROKEN: &str = "floating: [a\n";
+
+/// Starts Tessera on `machine` again, with its sessions and a settings file that has an error.
+fn start_with_a_broken_file(machine: &mut Machine) {
+    let (config, mut app) = licensed_session_with_config(BROKEN);
+    // Moved, not copied: sync knows a folder by its identity on the disk.
+    let sessions = machine.file("sessions");
+    if sessions.exists() {
+        std::fs::rename(sessions, config.path().join("sessions")).unwrap();
+    }
+    app.set_clock(Box::new(machine.clock.clone()));
+    app.open_sync(Some(sync_dir(machine.state.path())));
+    machine.config_file = config.path().join("tessera.yml");
+    machine._config = config;
+    machine.app = app;
+}
+
+/// A settings file with an error is not lost: what the user takes out of it while correcting it
+/// stays out, on every computer.
+#[rstest::rstest]
+fn a_corrected_settings_file_gets_no_recorded_value(#[values(false, true)] at_the_start: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    desk.edit("window-margin-size: 13\nfloating: [a, b]\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert!(laptop.config_text().contains("window-margin-size: 13"));
+    if at_the_start {
+        start_with_a_broken_file(&mut laptop);
+    } else {
+        std::fs::write(&laptop.config_file, BROKEN).unwrap();
+        laptop.app.handle(Input::Reload).result.unwrap_err();
+    }
+    laptop.after(60);
+
+    // The first poll after the correction is part of the edit.
+    laptop.edit("floating: [a]\n");
+    laptop.after(60);
+    rounds(&mut [&mut laptop, &mut desk]);
+
+    assert_eq!(laptop.config_text(), "layouts:\n  - tall\nfloating: [a]\n");
+    assert_eq!(desk.app.config().floating, laptop.app.config().floating);
+    assert_ne!(desk.app.config().window_margin_size, 13);
+    assert!(laptop.restored().is_empty(), "nothing was lost");
+}
+
 /// The user changes something after the settings file was lost and before sync brings it back. The
 /// computer then has the same settings as one that never lost the file.
 #[rstest::rstest]
@@ -281,6 +326,32 @@ fn a_session_removed_while_the_settings_are_lost_records_no_built_in_value() {
     for machine in [&desk, &laptop] {
         assert!(machine.config_text().contains("window-margin-size: 13"));
         assert_eq!(held(machine, "sessions"), ["b", "c"]);
+    }
+}
+
+/// The settings file has an error at the start, the user removes a session and then the file. The
+/// built-in values that the program held are no edit: the recorded settings come back.
+#[test]
+fn a_session_removed_beside_a_broken_file_records_no_built_in_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    three_files(&desk, "sessions");
+    desk.edit("window-margin-size: 13\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert!(laptop.config_text().contains("window-margin-size: 13"));
+    start_with_a_broken_file(&mut laptop);
+    let sessions = laptop.app.sessions_dir().unwrap().to_path_buf();
+    laptop
+        .app
+        .delete_window_session(&sessions, &SessionName::new("a").unwrap(), false)
+        .unwrap();
+    std::fs::remove_file(&laptop.config_file).unwrap();
+    laptop.app.handle(Input::Reload).result.unwrap();
+    rounds(&mut [&mut laptop, &mut desk]);
+    for machine in [&desk, &laptop] {
+        assert_eq!(machine.app.config().window_margin_size, 13);
+        assert_eq!(held(machine, "sessions"), ["b", "c"]);
+        assert_eq!(machine.conflicts(), serde_json::json!([]));
     }
 }
 
