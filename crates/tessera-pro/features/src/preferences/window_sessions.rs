@@ -238,7 +238,9 @@ fn save(
         unlocked,
     );
     let count = draft.picks.as_ref().map_or(0, Vec::len);
-    let caption = if count == 0 {
+    let caption = if !unlocked {
+        TextRef::new(ids::UI_WINDOW_SESSIONS_SAVE)
+    } else if count == 0 {
         TextRef::new(pro_ids::UI_WORKING_PICK)
     } else if count == 1 {
         TextRef::new(pro_ids::UI_WORKING_ONE)
@@ -293,7 +295,11 @@ fn save(
             .with_text(TextRef::new(pro_ids::UI_WORKING_CHOOSE))
             .with_enabled(unlocked && !pane.windows.is_empty())],
     )];
-    if let Some(picks) = &draft.picks {
+    if !unlocked {
+        rows.clear();
+        rows.push(form_row(save_row(page, "actions"), [], [save.clone()]));
+    }
+    if unlocked && let Some(picks) = &draft.picks {
         rows.push(form_row(
             name.clone(),
             [
@@ -336,7 +342,7 @@ fn save(
         ));
     }
     rows.push(launch_row);
-    if pane.restoring {
+    if unlocked && pane.restoring {
         rows.push(form_row(
             save_row(page, "opening"),
             [],
@@ -397,33 +403,35 @@ fn row(
         TreeNode::new(delete_id(page, name), NodeKind::Button)
             .with_text(TextRef::new(ids::UI_WINDOW_SESSIONS_DELETE)),
     ];
-    let keys = pane.shortcuts.get(name);
-    let label = TextRef::new(if keys.is_some() {
-        pro_ids::UI_WORKING_CHANGE
-    } else {
-        pro_ids::UI_WORKING_SET
-    });
-    controls.push(pro_only(
-        TreeNode::new(key_id(page, name), NodeKind::ShortcutRecorder)
-            .with_text(label.clone())
-            .with_subject(TextRef::verbatim(name))
-            .with_accessible_name(label)
-            .with_state(NodeState::Text(keys.cloned().unwrap_or_default())),
-        unlocked,
-    ));
-    if keys.is_some() {
+    if unlocked {
+        let keys = pane.shortcuts.get(name);
+        let label = TextRef::new(if keys.is_some() {
+            pro_ids::UI_WORKING_CHANGE
+        } else {
+            pro_ids::UI_WORKING_SET
+        });
         controls.push(pro_only(
-            TreeNode::new(remove_id(page, name), NodeKind::Button)
-                .with_text(TextRef::new(pro_ids::UI_WORKING_REMOVE)),
+            TreeNode::new(key_id(page, name), NodeKind::ShortcutRecorder)
+                .with_text(label.clone())
+                .with_subject(TextRef::verbatim(name))
+                .with_accessible_name(label)
+                .with_state(NodeState::Text(keys.cloned().unwrap_or_default())),
             unlocked,
         ));
-    }
-    if pane.refused.iter().any(|n| n == name) {
-        controls.push(
-            TreeNode::new(id.child("controls").child("refused"), NodeKind::Note)
-                .with_text(TextRef::new(pro_ids::UI_WORKING_REFUSED))
-                .with_level(Level::Failure),
-        );
+        if keys.is_some() {
+            controls.push(pro_only(
+                TreeNode::new(remove_id(page, name), NodeKind::Button)
+                    .with_text(TextRef::new(pro_ids::UI_WORKING_REMOVE)),
+                unlocked,
+            ));
+        }
+        if pane.refused.iter().any(|n| n == name) {
+            controls.push(
+                TreeNode::new(id.child("controls").child("refused"), NodeKind::Note)
+                    .with_text(TextRef::new(pro_ids::UI_WORKING_REFUSED))
+                    .with_level(Level::Failure),
+            );
+        }
     }
     if let Some((_, typed)) = draft
         .renaming
@@ -460,7 +468,7 @@ fn row(
     );
     // The buttons are wider than the narrow window in several languages.
     line.layout.compact = Compact::Stack;
-    if pane.sessions.first() == Some(session) {
+    if unlocked && pane.sessions.first() == Some(session) {
         line = line.with_anchor("window-sessions.shortcut");
     }
     line
