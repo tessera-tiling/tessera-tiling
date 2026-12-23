@@ -82,44 +82,46 @@ fn no_unsupported_feature_is_offered(#[case] access: FeatureAccess) {
     assert!(!routes_to_pro(&page(&model, SectionId::Layouts)));
 }
 
-/// A locked feature stays listed and routes to the Pro page: the custom layouts on Layouts,
-/// under a Pro page the navigation offers.
+/// Only Activate remains available in Free.
 #[test]
-fn locked_features_route_to_the_pro_page() {
+fn free_features_have_no_route_to_the_pro_page() {
     let model = model(FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)));
     let sections = offered_sections(&model);
     assert!(sections.contains(&SECTION));
-    assert!(routes_to_pro(&page(&model, SectionId::Layouts)));
+    assert!(!routes_to_pro(&page(&model, SectionId::Layouts)));
 }
 
-/// On Windows the official build lists the Pro page, Sync, Window sessions and Context profiles;
-/// AI agents stays out, as Windows has no MCP listener.
 #[test]
-fn windows_offers_every_pro_section_but_ai_agents() {
+fn windows_offers_the_licensed_agents_section() {
     use tessera_pro::preferences::{agents, profiles, sync, sync_pane, window_sessions};
-    let mut model = model(FeatureAccess::offered_without_mcp(ProStatus::Free(
-        FreeReason::Absent,
-    )));
-    let sync_pane = sync_pane::SyncPaneModel {
-        access: sync_pane::SyncAccess::Locked,
-        ..Default::default()
-    };
-    tessera_ui::extension::set_page_state(&mut model, sync::SECTION, &sync_pane);
+    let mut model = model(FeatureAccess::offered(ProStatus::Licensed { holder: None }));
+    tessera_ui::extension::set_page_state(
+        &mut model,
+        sync::SECTION,
+        &sync_pane::SyncPaneModel::default(),
+    );
     tessera_ui::extension::set_page_state(
         &mut model,
         window_sessions::SECTION,
         &tessera_pro::preferences::window_sessions_pane::WindowSessionsPaneModel::default(),
     );
+    model
+        .pages
+        .insert(profiles::SECTION.id().into(), Default::default());
     let sections = offered_sections(&model);
     for section in [
-        SECTION,
+        agents::SECTION,
         sync::SECTION,
-        window_sessions::SECTION,
         profiles::SECTION,
+        window_sessions::SECTION,
     ] {
-        assert!(sections.contains(&section), "{section:?} in {sections:?}");
+        assert!(sections.contains(&section), "{sections:?}");
     }
-    assert!(!sections.contains(&agents::SECTION), "{sections:?}");
+    tessera_pro::preferences::set_access(
+        &mut model,
+        &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
+    );
+    assert!(!offered_sections(&model).contains(&agents::SECTION));
 }
 
 /// A licence opens everything: no route to Pro is left on the pages it unlocks.
@@ -176,14 +178,13 @@ fn gated(tree: &Tree) -> bool {
     gate && !loose
 }
 
-/// Each locked Pro page leads with the one Pro gate of the prototype, and its controls stand
+/// Each licensed page opens without an activation banner and its controls stand
 /// in the rows of cards as the prototype groups them (`group(title, rows)`).
 #[test]
 fn the_pro_pages_follow_the_prototype() {
-    use tessera_pro::preferences::{agents, pro, profiles, sync, window_sessions};
-    let mut model = model(FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)));
+    use tessera_pro::preferences::{pro, profiles, sync, window_sessions};
+    let mut model = model(FeatureAccess::offered(ProStatus::Licensed { holder: None }));
     let sync_pane = tessera_pro::preferences::sync_pane::SyncPaneModel {
-        access: tessera_pro::preferences::sync_pane::SyncAccess::Locked,
         ..Default::default()
     };
     tessera_ui::extension::set_page_state(&mut model, sync::SECTION, &sync_pane);
@@ -195,15 +196,10 @@ fn the_pro_pages_follow_the_prototype() {
     let content = NodeId::root(Surface::Preferences)
         .child("window")
         .child("content");
-    for section in [
-        sync::SECTION,
-        window_sessions::SECTION,
-        profiles::SECTION,
-        agents::SECTION,
-    ] {
+    for section in [sync::SECTION, window_sessions::SECTION, profiles::SECTION] {
         assert!(
-            gated(&contributed(&model, section)),
-            "{section:?} has no Pro gate"
+            !gated(&contributed(&model, section)),
+            "{section:?} has a Pro gate"
         );
     }
     let sync = sync::page_id(&content);
@@ -225,6 +221,10 @@ fn the_pro_pages_follow_the_prototype() {
     let rows = carded(&contributed(&model, profiles::SECTION));
     assert!(rows.contains(&profiles::active_id(&profiles)));
     let pro = pro::page_id(&content);
+    tessera_pro::preferences::set_access(
+        &mut model,
+        &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
+    );
     let tree = contributed(&model, SECTION);
     let rows = carded(&tree);
     assert!(rows.contains(&pro::key_field_id(&pro)));
@@ -238,7 +238,7 @@ fn the_pro_pages_follow_the_prototype() {
             .iter()
             .filter(|glyph| rows.contains(&glyph.id))
             .count()
-            >= 4,
+            == 6,
         "the features of Pro are not rows of a card"
     );
 }
@@ -310,4 +310,50 @@ fn broken_configuration_walk_every_contributed_page() {
         }
     }
     assert_eq!(disable, 1);
+}
+
+#[test]
+fn shortcuts_and_about_do_not_advertise_gated_commands() {
+    use tessera_ui::panel::Panel;
+    use tessera_ui::preferences::{hidden_controls, sections::describe_command_shortcuts};
+
+    let words = Localizer::with_locale("en");
+    for status in [
+        ProStatus::Free(FreeReason::Absent),
+        ProStatus::Licensed { holder: None },
+    ] {
+        let mut model = model(FeatureAccess::offered(status));
+        let commands = [
+            "select-custom-spiral",
+            "apply-preset-desk",
+            "restore-session-work",
+        ];
+        for id in commands {
+            model
+                .shortcuts
+                .command_accelerators
+                .insert(id.into(), "<Alt>p".into());
+        }
+        let rows = describe_command_shortcuts(&words, &model);
+        assert!(rows.iter().any(|row| row.command == "show-shortcuts"));
+        let panel = Panel::build(&model, &words, 1, 1, "tall", [0, 90, 170]);
+        for id in commands {
+            assert!(!rows.iter().any(|row| row.command == id));
+            for band in &panel.bands {
+                assert!(
+                    band.cards
+                        .iter()
+                        .chain(band.columns.iter().flatten())
+                        .all(|item| item.commands.iter().all(|command| command != id))
+                );
+            }
+        }
+        assert!(
+            hidden_controls(&model, &words)
+                .iter()
+                .flat_map(|row| &row.ids)
+                .all(|id| !id.starts_with("application.mcp-") && !id.starts_with("layouts.custom"))
+        );
+        assert!(!routes_to_pro(&page(&model, SectionId::About)));
+    }
 }

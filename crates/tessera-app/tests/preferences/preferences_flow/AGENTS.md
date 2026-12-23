@@ -11,6 +11,7 @@ Preferences announcements, HUD flags and the model snapshot. Included by `tests/
 |---|---|
 | `changes.rs` | Preferences change dispatch tests. |
 | `fresh_load.rs` | A settings change leaves the running session equal to one started from the saved file. |
+| `unsaved.rs` | Each change of the window with a save that fails: a new `PreferencesChange` must join one of its lists. |
 
 ## For AI Agents
 

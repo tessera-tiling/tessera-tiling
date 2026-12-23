@@ -214,6 +214,7 @@ mod preferences_narrow_form;
 #[cfg(target_os = "macos")]
 #[path = "narrow/preferences_narrow_german.rs"]
 mod preferences_narrow_german;
+
 #[cfg(target_os = "macos")]
 #[path = "narrow/preferences_narrow_mouse.rs"]
 mod preferences_narrow_mouse;
@@ -468,6 +469,7 @@ fn main() -> std::process::ExitCode {
             ("chips_wrap", chips_wrap::run),
             ("choice_width_from_core", choice_width_from_core::run),
             ("contributed_page", contributed_page::run),
+            ("tab_walk", contributed_page::tab_walk),
             ("decorative_images_ax", decorative_images_ax::run),
             ("dock_while_prefs", dock_while_prefs::run),
             ("escape", escape::run),
@@ -613,6 +615,10 @@ fn main() -> std::process::ExitCode {
             ("toast", toast::run),
             ("units_column", units_column::run),
             ("window_contract", window_contract::run),
+            (
+                "pro_pages_follow_the_license_in_an_open_window",
+                window_contract::pro_pages_follow_the_license_in_an_open_window,
+            ),
         ],
     )
 }

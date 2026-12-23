@@ -125,7 +125,9 @@ fn two_looks() -> Vec<UiStyleChoice> {
 fn controls(section: SectionId) -> Vec<(Option<tessera_i18n::Message>, String)> {
     // The overlay rows of the Application page are listed only on the HUD channel.
     let mut draft = PreferencesDraft::for_locale("en");
-    draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     draft.model.preferences.general.notification_style = tessera_settings::NotificationStyle::Hud;
     // The per-monitor switch is offered only with more than one monitor.
     draft.model.preferences.outputs = vec!["DP-1".to_owned(), "DP-2".to_owned()];
@@ -146,7 +148,9 @@ fn section_after(
     edit: impl FnOnce(&mut tessera_ui::preferences::GeneralPaneModel),
 ) -> Vec<tessera_ui::view_model::SectionControlDescriptor> {
     let mut draft = PreferencesDraft::for_locale(locale);
-    draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     edit(&mut draft.model.preferences.general);
     draft.section_controls(section)
 }

@@ -255,6 +255,11 @@ fn welcome_window_keys_follow_platform_rebinding_and_removal() {
                 .command_accelerators
                 .remove(cmd::CYCLE_LAYOUT);
             let unbound = welcome::tree(&model).unwrap();
+            assert_eq!(unbound.children[2].children.len(), 4);
+            assert_eq!(
+                unbound.children[2].children[0].id,
+                welcome::id().child("keys").child(cmd::FOCUS_CW)
+            );
             let label = unbound.children[2].children[0]
                 .text
                 .as_ref()

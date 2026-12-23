@@ -23,6 +23,7 @@ impl App {
             "incomplete": self.sync.incomplete,
             "waiting": waiting,
             "conflicts": self.sync_conflicts().iter().filter_map(to_json).collect::<Vec<_>>(),
+            "restored": link.map(|link| link.recorded().restored),
             "last_error": self.sync.last_error,
             "last_export": self.sync.last_export,
             "last_import": self.sync.last_import,

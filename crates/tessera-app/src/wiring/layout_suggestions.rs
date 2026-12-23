@@ -214,7 +214,7 @@ impl LayoutSuggestions {
         if !classes.contains(&name) {
             classes.push(name);
         }
-        ctx.store.save()?;
+        ctx.store.save_or_retry(ctx.clock.now())?;
         Ok(true)
     }
 }

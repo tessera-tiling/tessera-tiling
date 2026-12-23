@@ -36,7 +36,7 @@ profiles:
 fn noon_session() -> (tempfile::TempDir, App) {
     let (dir, mut session) = session_with_config(PROFILES);
     session.with_feature_access(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Available,
+        tessera_app::FeatureGate::Available,
     ));
     let clock = Arc::new(FakeWallClock::default());
     clock.set(Fact::Known(LocalTime {
@@ -87,9 +87,10 @@ fn reading_lists_the_profiles_and_why_none_is_active() {
         read,
         json!({
             "profiles": [
-                { "name": "evening", "priority": 3 },
-                { "name": "travel", "priority": 0 },
+                { "name": "evening", "priority": 3, "verdict":{"Failed":[["Time",null]]} },
+                { "name": "travel", "priority": 0, "verdict":{"Failed":[["Network","Unsupported"]]} },
             ],
+            "facts":{"outputs":true,"focused-app":true,"time":true,"network":false},
             "active": null,
             "manual": null,
             "reason": "NoMatch",

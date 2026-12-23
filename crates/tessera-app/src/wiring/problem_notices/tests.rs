@@ -337,6 +337,15 @@ fn problem_notice_of_a_refused_write_names_the_disk_until_a_save_works() {
     folder(0o700);
     try_again().result.unwrap();
     assert!(!app.store.window_sizes_unsaved && app.store.last_write_failure.is_none());
+
+    folder(0o500);
+    let toggle = tessera_core::commands::Command::ToggleTiling;
+    let _ = app.handle(Input::Command(toggle));
+    clock.advance(Duration::from_secs(60));
+    let _ = app.handle(Input::Tick);
+    assert!(app.store.last_write_failure.is_some());
+    assert!(!app.store.window_sizes_unsaved, "the retry is about tiling");
+    folder(0o700);
 }
 
 /// The first arrangement fails by itself: the page learns of it at once, and a complete

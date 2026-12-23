@@ -28,6 +28,10 @@ impl App {
         let mut diagnostics = self.store.reload()?;
         if recovering {
             self.load_initial_values();
+            // As at the start: the desktops have the numbers of the file before the layouts go to
+            // them by number. A failure comes back from the projection, which reads again.
+            let _ = self.observe_backend();
+            self.state.forget_layouts();
             self.problems.recovered = true;
         }
         // The file is in force from here, so its language is too, whatever the steps below answer.

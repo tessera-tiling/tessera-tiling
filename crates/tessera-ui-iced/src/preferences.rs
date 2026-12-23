@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The preferences window of the iced provider: `tessera-ui` declares the pages (a
-//! [`PreferencesPage`] per section) and the [`WindowSession`] keeps the notices; this host
+//! [`PreferencesPage`](tessera_ui::preferences::pages::driver::PreferencesPage) per section) and the [`WindowSession`] keeps the notices; this host
 //! realizes the page tree into the mirror at the frames `layout::solve` gives, hands the
 //! painter the items, and sends what the reader did back to the page.
 //! Page requests the core gives no route for are listed in the change plan (About
@@ -17,7 +17,7 @@ use tessera_ui::preferences::WindowSession;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::{SectionId, search_node};
 use tessera_ui::preferences::pages::about::Action as AboutAction;
-use tessera_ui::preferences::pages::driver::{PageDriver, PreferencesPage};
+use tessera_ui::preferences::pages::driver::{PageDriver, active_sheet};
 use tessera_ui::preferences::pages::nav;
 use tessera_ui::preferences::pages::page_set::PageSet;
 use tessera_ui::preferences::window_controller::{
@@ -223,6 +223,7 @@ impl Host {
         );
         debug_assert!(realized.is_ok(), "the window realizes: {realized:?}");
         let mut items = surface_draw::plan(&self.store, Surface::Preferences);
+        surface_draw::set_order(&mut items, &tree);
         if let Some(toast) = self.toast.clone().or_else(|| self.session.toast())
             && let Some(text) = toast.text.as_ref()
         {
@@ -237,6 +238,7 @@ impl Host {
                     48,
                 ),
                 semantics: surface_draw::Semantics {
+                    order: None,
                     role: Some(toast.role),
                     name: toast
                         .accessible_name
@@ -263,6 +265,7 @@ impl Host {
                         40,
                     ),
                     semantics: surface_draw::Semantics {
+                        order: None,
                         role: Some(action.role),
                         name: label.clone(),
                         description: None,
@@ -342,15 +345,14 @@ impl Host {
         self.sync_sheet();
     }
 
-    /// The rule editor is a sheet the Rules page keeps: it gets the dialog window while no
+    /// The page owns its sheet: it gets the dialog window while no
     /// question of the core is open.
     fn sync_sheet(&mut self) {
         let tree = self
             .welcome
             .question
             .as_ref()
-            .or_else(|| self.controller.question())
-            .or_else(|| self.controller.page().and_then(PreferencesPage::dialog));
+            .or_else(|| active_sheet(self.controller.question(), self.controller.page()));
         let dark = self.dark.get();
         match tree {
             Some(tree) => {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The contributed pages in the same window as the public control walk.
 use tessera_app::Extensions;
-use tessera_app_test_support::control_walk::{Bench, Desk, walk_page};
+use tessera_app_test_support::control_walk::{Bench, Desk, Fault, walk_page};
 use tessera_app_test_support::extension::FakeLicense;
 use tessera_app_test_support::harness::{free, pro};
 use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
@@ -52,7 +52,10 @@ profiles:
             .with_license(FakeLicense(free()))
     };
     desk.present = |model| {
-        let status = if model.custom_layouts == tessera_ui::extension::FeatureGate::Available {
+        let status = if model
+            .features
+            .shows(Some(tessera_app::Feature::CUSTOM_LAYOUTS))
+        {
             ProStatus::Licensed { holder: None }
         } else {
             ProStatus::Free(FreeReason::Absent)
@@ -192,30 +195,55 @@ fn saved_windows() {
 #[test]
 fn profile_rules() {
     use preferences::{profiles, profiles_pane::ProfilesPaneModel};
-    check(profiles::SECTION);
+    // A profile chosen by hand holds until a restart, so a new session is automatic again.
+    let found = walk_page(desk(true), profiles::SECTION);
+    let ended_by_restart = [
+        (
+            "page:profiles/automatic/row:automatic/control",
+            Fault::NotSaved,
+        ),
+        (
+            "page:profiles/list/card/profile:morning/use",
+            Fault::NotInForce,
+        ),
+    ];
+    assert_eq!(
+        found.faults,
+        ended_by_restart
+            .map(|(control, fault)| (control.to_owned(), fault))
+            .into()
+    );
     desk(true).exercise(profiles::SECTION, |b| {
         let page = profiles::page_id(&content());
         let state = |b: &Bench| {
             tessera_ui::extension::page_state::<ProfilesPaneModel>(&b.model(), profiles::SECTION)
         };
         assert_eq!(state(b).active.as_deref(), Some("evening"));
+        let file = b.saved();
         press(b, profiles::use_id(&page, "morning"));
         assert!(state(b).manual);
         assert_eq!(state(b).active.as_deref(), Some("morning"));
         b.edit(&(profiles::automatic_id(&page), Edit::Toggle(true)));
         assert!(!state(b).manual);
         assert_eq!(state(b).active.as_deref(), Some("evening"));
+        assert_eq!(b.saved(), file, "a choice is not a setting");
     });
 }
 
 #[test]
-fn locked_pages() {
-    for section in [
-        preferences::sync::SECTION,
-        preferences::agents::SECTION,
-        preferences::window_sessions::SECTION,
-        preferences::profiles::SECTION,
-    ] {
-        desk(false).exercise(section, Bench::check_locked);
-    }
+fn unlicensed_pages_are_not_offered() {
+    let free_desk = desk(false);
+    free_desk.exercise(license::SECTION, |bench| {
+        let mut model = bench.model();
+        (free_desk.present)(&mut model);
+        assert!(license::SECTION.offered(&model));
+        for section in [
+            preferences::sync::SECTION,
+            preferences::agents::SECTION,
+            preferences::window_sessions::SECTION,
+            preferences::profiles::SECTION,
+        ] {
+            assert!(!section.offered(&model), "{section:?}");
+        }
+    });
 }

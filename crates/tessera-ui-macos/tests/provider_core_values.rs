@@ -182,21 +182,7 @@ fn main() {
             // The panel of the HUD and the notification of the system are no views of the factory.
             trees
                 .retain(|tree| !matches!(tree.root().kind, NodeKind::Hud | NodeKind::Notification));
-            let mut model = tessera_ui::preferences::PreferencesModel::from_config(
-                tessera_settings::Settings::default(),
-                &localizer,
-            );
-            model.welcome = Some(tessera_ui::preferences::Welcome {
-                start_at_login: Some(true),
-                can_arrange: true,
-                needs_permission: false,
-            });
-            trees.push(
-                tessera_ui::toolkit::component::Tree::new(
-                    tessera_ui::preferences::welcome::tree(&model).unwrap(),
-                )
-                .unwrap(),
-            );
+            trees.push(tessera_ui_test_support::conformance::welcome_window_tree());
             trees.push(control_and_rule_form_tree());
             trees.push(contributed_page_tree());
             trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());

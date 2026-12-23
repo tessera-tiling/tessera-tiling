@@ -127,7 +127,7 @@ fn open_window(
     let mut model =
         PreferencesModel::from_config(Settings::default(), &Localizer::with_locale(locale));
     // A session that offers every gated section, so the audit reaches every page.
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Locked;
+    model.features = Default::default();
     model.per_workspace_layouts = true;
     model.workspace_layout_rows = vec![
         WorkspaceLayoutRow {

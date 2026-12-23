@@ -233,9 +233,31 @@ impl App {
         Ok(())
     }
 
-    /// Writes the configuration back atomically ([`ConfigStore::save`]).
+    /// Writes the configuration back atomically ([`ConfigStore::save`]). The session keeps a
+    /// change that could not be written, so the save is tried again.
     pub fn save(&mut self) -> Result<(), AppError> {
-        self.store.save()
+        self.store.save_or_retry(self.clock.now())
+    }
+
+    /// Saves a change of the settings window. `Ok` means that the session keeps the change, so the
+    /// caller gives it to the windows; `apply_change` then answers with a failed save. An error is
+    /// a change that no file can hold.
+    pub(in crate::wiring) fn save_or_keep(&mut self) -> Result<(), AppError> {
+        self.store.unsaved = None;
+        let saved = self.save();
+        if self.store.unsaved.is_some() {
+            return Ok(());
+        }
+        saved
+    }
+
+    /// Mutates and validates the preferences, and saves them ([`Self::save_or_keep`]).
+    pub(in crate::wiring) fn update_prefs(
+        &mut self,
+        mutate: impl FnOnce(&mut tessera_settings::Preferences),
+    ) -> Result<(), AppError> {
+        self.store.edit_prefs(mutate)?;
+        self.save_or_keep()
     }
 
     /// Writes the layouts the session remembers at most once per
@@ -253,6 +275,9 @@ impl App {
     pub(in crate::wiring) fn flush_scheduled_save(&mut self, now: bool) {
         self.recovery.flush(&self.state, self.clock.now(), now);
         let saved = self.store.flush_scheduled_save(self.clock.now(), now);
+        if saved.is_err() {
+            self.store.retry_save(self.clock.now());
+        }
         self.report_scheduled_save(saved);
     }
 
@@ -290,7 +315,11 @@ impl App {
         let queued = self.effects.len();
         if let Err(error) = self.apply_classified(command) {
             if let EffectFailure::Transient(reason) = &error
-                && reason.message_id() == tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+                && [
+                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW,
+                    tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES,
+                ]
+                .contains(&reason.message_id())
             {
                 // The core has one answer for "no focus" and "no window in the scratchpad".
                 let notice = if switched == Command::ToggleScratchpad {

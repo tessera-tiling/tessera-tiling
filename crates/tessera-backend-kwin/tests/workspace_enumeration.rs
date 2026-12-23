@@ -15,7 +15,7 @@ use tessera_core::WorkspaceId;
 use crate::fake_script;
 use crate::origin;
 
-use fake_script::{Script, answer, page, serve_on_bus};
+use fake_script::{answer, page, serve_on_bus};
 use origin::AdmitOwnerOrigin;
 
 fn adapter() -> KWinWaylandAdapter {
@@ -32,7 +32,7 @@ fn the_snapshot_count_and_active_desktop_are_read_back() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let probe = adapter.probe();
     assert!(
@@ -83,7 +83,7 @@ fn without_a_snapshot_the_facet_refuses_instead_of_inventing_a_count() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     script.open();
     let driver = adapter.open_inspection().expect("the session");
     let facet = driver
@@ -121,7 +121,7 @@ fn a_reloaded_script_must_report_its_desktops_again() {
     let Some(_bus) = serve_on_bus(|builder| adapter.serve(builder)) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     let driver = adapter.open_inspection().expect("the session");
     let reply = answer(&script, epoch, 1, move |_| {

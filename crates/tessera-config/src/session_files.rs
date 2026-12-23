@@ -41,12 +41,17 @@ pub fn session_path(dir: &Path, name: &SessionName) -> PathBuf {
     dir.join(format!("{}.json", name.as_str()))
 }
 
+/// The session of the file `name`. The file name is its name: a file the user copied still holds
+/// the name of the original.
+///
 /// # Errors
 /// [`SessionFileError`] when the file is missing, unreadable, corrupt, too large or newer.
 pub fn read_session(dir: &Path, name: &SessionName) -> Result<SavedSession, SessionFileError> {
     let path = session_path(dir, name);
     let raw = read_raw(&path)?;
-    decode(&path, raw)
+    let mut session = decode(&path, raw)?;
+    session.name = name.clone();
+    Ok(session)
 }
 
 /// Checks that `text`, the content of the session file `path`, reads as a session.
@@ -89,6 +94,27 @@ pub fn list_sessions(dir: &Path) -> Result<Vec<ListedSession>, SessionFileError>
             (name, session)
         })
         .collect())
+}
+
+/// The `.json` files in `dir` that [`list_sessions`] skips because no session can have their name,
+/// sorted. Hidden files, which the system and sync tools leave, do not count.
+#[must_use]
+pub fn misnamed_session_files(dir: &Path) -> Vec<String> {
+    let mut files: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_file())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|file| {
+            !file.starts_with('.')
+                && file
+                    .strip_suffix(".json")
+                    .is_some_and(|stem| SessionName::new(stem).is_err())
+        })
+        .collect();
+    files.sort();
+    files
 }
 
 /// Writes atomically with owner-only permissions, refusing to replace a file it cannot read.

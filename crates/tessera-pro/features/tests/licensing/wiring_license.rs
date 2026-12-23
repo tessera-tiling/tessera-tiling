@@ -129,7 +129,7 @@ fn a_key_signed_by_an_untrusted_key_is_refused() {
 #[rstest]
 #[case::absent(LicenseFile::Absent, Access::Locked)]
 #[case::valid(LicenseFile::Text(VALID.into()), Access::Available)]
-fn windows_reads_the_licence_and_has_no_mcp(#[case] file: LicenseFile, #[case] expected: Access) {
+fn windows_gates_mcp_on_the_same_licence(#[case] file: LicenseFile, #[case] expected: Access) {
     let access = resolve(Some(Platform::Windows), file, &TEST_TRUST, Some(&seated()));
     for feature in [
         ProFeature::CustomLayouts,
@@ -140,7 +140,7 @@ fn windows_reads_the_licence_and_has_no_mcp(#[case] file: LicenseFile, #[case] e
     ] {
         assert_eq!(access.access(feature), expected, "{feature:?}");
     }
-    assert_eq!(access.access(ProFeature::Mcp), Access::Unsupported);
+    assert_eq!(access.access(ProFeature::Mcp), expected);
 }
 
 #[rstest]
@@ -286,7 +286,7 @@ fn a_hermetic_session_runs_free() {
     let (app, _) = App::load_with_registry(path, "en", &registry).unwrap();
     assert_eq!(
         app.feature_gate(tessera_app::Feature::CUSTOM_LAYOUTS),
-        tessera_ui::extension::FeatureGate::Locked
+        tessera_app::FeatureGate::Locked
     );
 }
 
@@ -378,6 +378,8 @@ fn the_licence_report_names_status_features_and_path_but_never_the_holder() {
                 "mcp": "available",
                 "layout_presets": "available",
                 "context_profiles": "available",
+            "config_sync": "available",
+            "window_sessions": "available",
             },
             "path": "/state/tessera/license.key",
             "lease_expires": IAT + LIFETIME,
@@ -398,20 +400,24 @@ fn the_licence_report_names_status_features_and_path_but_never_the_holder() {
                 "mcp": "locked",
                 "layout_presets": "locked",
                 "context_profiles": "locked",
+            "config_sync": "locked",
+            "window_sessions": "locked",
             },
             "path": null,
         })
     );
     assert_eq!(
         license_report(
-            &FeatureAccess::offered_without_mcp(ProStatus::Free(FreeReason::Absent)),
+            &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
             None
         )["features"],
         json!({
             "custom_layouts": "locked",
-            "mcp": "unsupported",
+            "mcp": "locked",
             "layout_presets": "locked",
             "context_profiles": "locked",
+            "config_sync": "locked",
+            "window_sessions": "locked",
         })
     );
     assert_eq!(

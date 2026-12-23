@@ -14,7 +14,9 @@ use crate::{Design, Platform};
 /// there are no workspace rows and moving a window targets a monitor.
 pub fn macos_preferences_model(localizer: &Localizer) -> PreferencesModel {
     let mut model = UiModel::for_locale(localizer.locale()).preferences;
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.drawn = crate::toolkit::drawn::DrawnValues::for_design(Design::MacOs);
     // The model leaves the session unreported (the adapter fills in the system's own line)
     // and the backend reports the window server.

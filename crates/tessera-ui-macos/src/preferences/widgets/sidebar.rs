@@ -150,6 +150,7 @@ impl AccentRowView {
 pub struct SidebarIvars {
     rows: std::cell::RefCell<Vec<SidebarRow>>,
     on_select: Box<dyn Fn(usize)>,
+    reloading: std::cell::Cell<bool>,
 }
 
 define_class!(
@@ -225,6 +226,9 @@ define_class!(
 
         #[unsafe(method(tableViewSelectionDidChange:))]
         fn selection_changed(&self, notification: &NSNotification) {
+            if self.ivars().reloading.get() {
+                return;
+            }
             let Some(table) = notification
                 .object()
                 .and_then(|object| object.downcast::<NSTableView>().ok())
@@ -331,6 +335,7 @@ impl Sidebar {
             let this = SidebarSource::alloc(mtm).set_ivars(SidebarIvars {
                 rows: std::cell::RefCell::new(rows),
                 on_select: Box::new(on_select),
+                reloading: std::cell::Cell::new(false),
             });
             // SAFETY: `NSObject`'s `init` is valid for a freshly allocated subclass instance.
             unsafe { msg_send![super(this), init] }
@@ -494,20 +499,16 @@ impl Sidebar {
         }
     }
 
-    /// Words the rows and the label of the list again. The page selected stays selected, also
-    /// when a row above it came or went.
-    pub fn speak(&self, label: &str, rows: Vec<SidebarRow>) {
-        let selected = usize::try_from(self.table.selectedRow())
-            .ok()
-            .and_then(|row| self.row_of_page.borrow().iter().position(|at| *at == row));
+    /// Select the shown page in the new listing without reporting a user pick.
+    pub fn speak(&self, label: &str, rows: Vec<SidebarRow>, shown: usize) {
+        self._source.ivars().reloading.set(true);
         self.table
             .setAccessibilityLabel(Some(&NSString::from_str(label)));
         *self.row_of_page.borrow_mut() = rows_of_pages(&rows);
         *self._source.ivars().rows.borrow_mut() = rows;
         self.table.reloadData();
-        if let Some(page) = selected {
-            self.select_page(page);
-        }
+        self.select_page(shown);
+        self._source.ivars().reloading.set(false);
     }
 }
 

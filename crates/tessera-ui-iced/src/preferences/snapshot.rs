@@ -11,6 +11,10 @@ use crate::surface_draw::{element, theme};
 
 /// The RGBA pixels of `items` in a window `size` big.
 pub(crate) fn render(items: &[Item], size: (u32, u32), dark: bool) -> Vec<u8> {
+    render_focus(items, size, dark, None)
+}
+
+fn render_focus(items: &[Item], size: (u32, u32), dark: bool, focus: Option<&NodeId>) -> Vec<u8> {
     let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
         crate::surface_draw::FONT,
         Pixels(16.0),
@@ -20,7 +24,7 @@ pub(crate) fn render(items: &[Item], size: (u32, u32), dark: bool) -> Vec<u8> {
     let theme = theme(dark);
     let bounds = Size::new(size.0 as f32, size.1 as f32);
     let mut drawn: iced::Element<'_, _> =
-        iced::widget::themer(Some(theme.clone()), element(items, dark, None)).into();
+        iced::widget::themer(Some(theme.clone()), element(items, dark, None, focus)).into();
     let mut tree = Tree::new(&drawn);
     let node = drawn.as_widget_mut().layout(
         &mut tree,
@@ -477,4 +481,77 @@ fn a_tab_paints_the_svg_in_both_schemes() {
             assert!(painted != blank, "dark={dark}, selected={selected}");
         }
     }
+}
+
+#[test]
+fn welcome_window_focus_changes_each_button_and_scrolls_only_the_body() {
+    use tessera_ui::preferences::{Welcome, welcome};
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut model = tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+    model.welcome = Some(Welcome {
+        can_arrange: true,
+        needs_permission: false,
+        start_at_login: Some(true),
+    });
+    let mut host = host_of(model, sink.clone());
+    host.present(None);
+    let items = sink.borrow();
+    let login = welcome::id().child("login");
+    let row = items.iter().find(|item| item.id == login).unwrap();
+    assert_eq!(
+        crate::surface_draw::focus_offset(&items, &login),
+        Some(row.frame.1)
+    );
+    for dark in [false, true] {
+        let plain = render(&items, host.size, dark);
+        for button in [
+            welcome::id().child("footer").child("later"),
+            welcome::main_button(),
+        ] {
+            assert_eq!(crate::surface_draw::focus_offset(&items, &button), None);
+            let focused = render_focus(&items, host.size, dark, Some(&button));
+            assert!(plain != focused, "missing focus on {button}, dark={dark}");
+        }
+    }
+}
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        let sheet = super::active_sheet(None, Some(page))?.root();
+        let (items, _) = dialog(sheet.clone());
+        assert!(items.iter().any(|item| item.id == sheet.id.child("close")));
+        Some(sheet.clone())
+    });
+}
+
+#[test]
+fn contributed_page_sheet_paints_save_and_returns_focus() {
+    use tessera_ui::preferences::{edit::Edit, pages::driver::PreferencesPage};
+    use tessera_ui_test_support::test_support::extension::{
+        CARDS, FakePage, fake_connect_id, fake_entry_id, fake_page_id,
+    };
+    let content = tessera_ui::preferences::pages::dialogs::window_id().child("content");
+    let id = fake_page_id(&content);
+    let opener = fake_connect_id(&id);
+    let mut page = FakePage::new(
+        content,
+        std::rc::Rc::new(|| {
+            tessera_ui::preferences::PreferencesModel::new(&tessera_i18n::Localizer::with_locale(
+                "en",
+            ))
+        }),
+    );
+    page.handle_event(&opener, Edit::Press).unwrap();
+    let sheet = super::active_sheet(None, Some(&page)).unwrap().root();
+    let save = sheet.id.child("done");
+    let (mut items, _) = dialog(sheet.clone());
+    let image = render(&items, (900, 2000), false);
+    items.retain(|i| i.id != save);
+    assert!(image != render(&items, (900, 2000), false));
+    page.handle_event(&save, Edit::Press).unwrap();
+    assert!(super::active_sheet(None, Some(&page)).is_none());
+    assert_eq!(page.focus_return(), Some(opener));
+    assert!(page.tree().nodes().any(|n| n.id == fake_entry_id(&id)
+        && n.state == tessera_ui::toolkit::component::NodeState::Text(CARDS[0].into())));
 }

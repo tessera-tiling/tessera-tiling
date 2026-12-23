@@ -58,7 +58,9 @@ fn localizer() -> Localizer {
 
 fn model(allowed: &[&str]) -> PreferencesModel {
     let mut model = PreferencesModel::new(&localizer());
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.general.mcp_enabled = true;
     model.general.mcp_listener = McpListenerState::Running;
     model.general.mcp_mode = McpMode::Control;
@@ -90,7 +92,9 @@ fn state_of(model: &PreferencesModel, section: SectionId) -> (Rig<SettingsState<
     };
     let (answer, asked) = (Rc::clone(&session.answer), Rc::clone(&session.asked));
     let mut ui = UiModel::for_locale("en");
-    ui.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     ui.preferences = model.clone();
     let draft = PreferencesDraft::from_model(ui);
     let page = SettingsState::<Plain>::new(

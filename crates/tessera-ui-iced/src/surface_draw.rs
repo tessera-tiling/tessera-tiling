@@ -120,6 +120,7 @@ pub(crate) struct Item {
 /// fill, which an assistive technology never sees.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Semantics {
+    pub(crate) order: Option<usize>,
     pub(crate) role: Option<tessera_ui::toolkit::component::Role>,
     /// The core's accessible name, else the node's text.
     pub(crate) name: String,
@@ -128,10 +129,23 @@ pub(crate) struct Semantics {
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
 }
 
+/// Preserve paint stacking while keeping the core's traversal order.
+pub(crate) fn set_order(items: &mut [Item], tree: &tessera_ui::toolkit::component::Tree) {
+    let order: std::collections::HashMap<_, _> = tree
+        .nodes()
+        .enumerate()
+        .map(|(index, node)| (&node.id, index))
+        .collect();
+    for item in items {
+        item.semantics.order = order.get(&item.id).copied();
+    }
+}
+
 impl Semantics {
     /// The semantics the core resolved for `node`.
     pub(crate) fn of(node: &ResolvedNode) -> Self {
         Self {
+            order: None,
             // A separator is decorative: no assistive technology lists it.
             role: (node.kind != tessera_ui::toolkit::component::NodeKind::Separator)
                 .then_some(node.role),
@@ -261,6 +275,17 @@ fn surface_style(theme: &Theme, fill: Color, dark: bool) -> container::Style {
         background: Some(role(fill, dark).into()),
         ..container::Style::default()
     }
+}
+
+fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
+    let [r, g, b, _] = theme.extended_palette().primary.base.color.into_rgba8();
+    let ([r, g, b], [red, green, blue]) = tessera_ui::accent::accent_fill([r, g, b]);
+    let mut style = button::primary(theme, status);
+    if status != button::Status::Disabled {
+        style.background = Some(Rgb::from_rgb8(r, g, b).into());
+        style.text_color = Rgb::from_rgb8(red, green, blue);
+    }
+    style
 }
 
 /// A navigation row: plain text, tinted while its section is open.
@@ -406,6 +431,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         }
         Widget::Button(label) => {
             // A pill (tinted backdrop) is its own surface: the button adds no chrome over it.
+            let primary = item.style.ink == Some(Color::OnAccent);
             let pill = item.style.ink == Some(Color::OnSelection);
             let flat = item.style.flat;
             button(
@@ -418,7 +444,9 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(move |theme: &Theme, status| {
-                if pill {
+                if primary {
+                    accent_button(theme, status)
+                } else if pill {
                     let mut style = button::text(theme, status);
                     style.text_color = role(Color::OnSelection, dark);
                     style
@@ -478,18 +506,35 @@ pub(crate) fn content_height<'a>(items: impl IntoIterator<Item = &'a Item>) -> u
         .unwrap_or(0)
 }
 
+pub(crate) const WELCOME_SCROLL: &str = "welcome-scroll";
+
+fn footer_id(items: &[Item]) -> Option<&NodeId> {
+    items
+        .iter()
+        .find(|item| item.id.name() == Some(FOOTER_KEY))
+        .map(|item| &item.id)
+}
+
+pub(crate) fn focus_offset(items: &[Item], focus: &NodeId) -> Option<u32> {
+    if footer_id(items).is_some_and(|footer| focus.is_under(footer)) {
+        return None;
+    }
+    items
+        .iter()
+        .find(|item| item.id == *focus)
+        .map(|item| item.frame.1)
+}
+
 /// The surface as one stack, each item pinned at its frame, scrolling when the page is taller
 /// than the window. A cycle row reports the pointer's drag steps, and `drag` draws its line.
 pub(crate) fn element<'a>(
     items: &'a [Item],
     dark: bool,
     drag: Option<&RowDrag>,
+    focus: Option<&NodeId>,
 ) -> Element<'a, Report> {
     // The footer of a dialog keeps its place at the bottom of the window while the form scrolls.
-    let footer = items
-        .iter()
-        .find(|item| item.id.name() == Some(FOOTER_KEY))
-        .map(|item| &item.id);
+    let footer = footer_id(items);
     let (pinned, scrolled): (Vec<&Item>, Vec<&Item>) = items
         .iter()
         .partition(|item| footer.is_some_and(|id| item.id == *id || item.id.is_under(id)));
@@ -523,10 +568,23 @@ pub(crate) fn element<'a>(
         } else {
             drawn
         };
-        pin(container(drawn).width(width as f32).height(height as f32))
-            .x(x as f32)
-            .y(y as f32)
-            .into()
+        let cell = container(drawn).width(width as f32).height(height as f32);
+        let mut layers = stack![cell];
+        if Some(&item.id) == focus {
+            let ring = container(iced::widget::space())
+                .width(width as f32)
+                .height(height as f32)
+                .style(move |_| container::Style {
+                    border: iced::Border {
+                        width: 2.,
+                        color: role(Color::Focus, dark),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                });
+            layers = layers.push(ring);
+        }
+        pin(layers).x(x as f32).y(y as f32).into()
     };
     let placed = scrolled.into_iter().map(|item| place(item, 0));
     let accent = role(Color::Accent, dark);
@@ -544,8 +602,11 @@ pub(crate) fn element<'a>(
             .y(y as f32)
             .into()
         });
-    let form =
+    let mut form =
         iced::widget::scrollable(stack(placed.chain(line)).width(Length::Fill).height(height));
+    if focus.is_some() {
+        form = form.id(WELCOME_SCROLL);
+    }
     if pinned.is_empty() {
         return form.into();
     }
@@ -862,7 +923,7 @@ mod tests {
         );
         assert_eq!(drop_line(&items, &drag(Some("b"))), None);
         assert_eq!(drop_line(&items, &drag(None)), None);
-        let _ = element(&items, false, Some(&drag(Some("c"))));
+        let _ = element(&items, false, Some(&drag(Some("c"))), None);
     }
 
     /// A kind with no widget draws a visible placeholder naming it, not nothing.
@@ -880,7 +941,7 @@ mod tests {
         assert!(
             matches!(&items[0].widget, Widget::Placeholder(label) if label.contains("TrayMenu"))
         );
-        let _ = element(&items, false, None);
+        let _ = element(&items, false, None, None);
     }
 
     /// A surface paints only its own nodes, at the frames solved for them.
@@ -892,6 +953,73 @@ mod tests {
         let items = plan(&store, Surface::Secondary);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].frame, (4, 8, 120, 32));
+    }
+
+    #[test]
+    fn accent_fill_is_for_prominent_buttons_and_chosen_segments() {
+        use tessera_ui::toolkit::component::{Look, NodeState};
+        let store = MirrorStore::new();
+        let root = NodeId::root(Surface::Preferences);
+        put_node(
+            &store,
+            &TreeNode::new(root.clone(), NodeKind::Group).with_look(Look::Segmented),
+        );
+        put_node(
+            &store,
+            &TreeNode::new(root.child("action"), NodeKind::Button).with_prominent(),
+        );
+        put_node(
+            &store,
+            &TreeNode::new(root.child("plain"), NodeKind::Button),
+        );
+        for (name, chosen) in [("on", true), ("off", false)] {
+            let chip = TreeNode::new(root.child(name), NodeKind::Chip)
+                .with_state(NodeState::Checked(chosen));
+            let resolved = ResolvedNode::of(
+                &chip,
+                Some(root.clone()),
+                0,
+                Position::Frame(FRAME),
+                &Localizer::with_locale("en"),
+                Rc::new(DrawnValues::DEFAULT),
+            );
+            IcedPeer::new(&resolved, &store).update(&resolved);
+        }
+        let items = plan(&store, Surface::Preferences);
+        for (name, filled) in [
+            ("action", true),
+            ("plain", false),
+            ("on", true),
+            ("off", false),
+        ] {
+            let item = items
+                .iter()
+                .find(|item| item.id == root.child(name))
+                .expect("button");
+            assert_eq!(item.style.ink == Some(Color::OnAccent), filled, "{name}");
+        }
+    }
+
+    #[test]
+    fn accent_fill_contrast_in_both_themes() {
+        for dark in [false, true] {
+            let native = theme(dark);
+            let base = native.extended_palette().primary.base;
+            let original = base.color.relative_contrast(base.text);
+            for status in [
+                button::Status::Active,
+                button::Status::Pressed,
+                button::Status::Hovered,
+            ] {
+                let style = accent_button(&native, status);
+                let Some(iced::Background::Color(fill)) = style.background else {
+                    panic!("missing accent fill");
+                };
+                let ratio = fill.relative_contrast(style.text_color);
+                println!("dark={dark} {status:?} primary={original} action and segment={ratio}");
+                assert!(ratio >= 4.5);
+            }
+        }
     }
 
     /// The surface draws iced's own light and dark theme: its roles are the system palette.
@@ -1025,6 +1153,6 @@ mod tests {
             Widget::Picture(Picture::Preview(_), _)
         ));
         assert!(matches!(by("board"), Widget::Container));
-        let _ = element(&items, true, None);
+        let _ = element(&items, true, None, None);
     }
 }

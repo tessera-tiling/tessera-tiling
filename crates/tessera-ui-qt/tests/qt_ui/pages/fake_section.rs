@@ -16,7 +16,7 @@ use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui_test_support::test_support::extension::{
     FAKE_CHOOSE, FAKE_SECTION, FAKE_SECTIONS, FAKE_SUBMIT, FakeSection, fake_entry_id,
     fake_folder_id, fake_listener_id, fake_page_id, fake_reason_id, fake_submit_id,
-    fake_text_change,
+    fake_text_change, offer_fake_page,
 };
 
 const CHILD: &str = "TESSERA_QT_FAKE_SECTION_CHILD";
@@ -72,6 +72,96 @@ fn shown(open: OpenWindow) -> OpenWindow {
 }
 
 crate::support::qt_tests! {
+    fn pro_pages_follow_without_moving_the_open_page() {
+        use tessera_ui::preferences::navigation::SectionId;
+        use tessera_ui::preferences::window_controller::WindowInput;
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+        if !in_the_child("pro_pages_follow_without_moving_the_open_page") {
+            return;
+        }
+        let open = OpenWindow::builder().sections(register()).edit(|model| {
+            update(model, false);
+        }).open();
+        let activate = update(&mut open.held.borrow_mut(), false)[0].0;
+        let app = open.app();
+        assert!(open.root.set_text("preferences", "compactWidth", "2000"));
+        support::settle();
+        let choose = |index: usize| {
+            assert!(open.root.activate("section-choice", i32::try_from(index).unwrap()));
+            support::settle();
+        };
+        for page in [activate, SectionId::Layouts, SectionId::Spacing, SectionId::Mouse, SectionId::About] {
+            for active in [true, false] {
+                choose(app.sections().iter().position(|id| *id == page).unwrap());
+                let title = open.text("page-title", "text");
+                assert_eq!(app.controller().shown(), page);
+                let expected = update(&mut open.held.borrow_mut(), active);
+                app.post(WindowInput::ModelChanged);
+                support::settle();
+                let order = app.sections();
+                for (id, offered) in expected {
+                    assert_eq!(order.contains(&id), offered);
+                }
+                assert_eq!(open.text("page-title", "text"), title);
+                assert_eq!(open.text("section-choice", "count"), order.len().to_string());
+                let index = order.iter().position(|id| *id == page).unwrap();
+                assert_eq!(open.text("section-choice", "currentIndex"), index.to_string());
+                for (index, id) in order.iter().enumerate() {
+                    choose(index);
+                    assert_eq!(app.controller().shown(), *id);
+                    assert_eq!(open.text("page-title", "text"), id.title(&Localizer::with_locale("en")));
+                }
+            }
+        }
+    }
+
+    fn pro_pages_follow_the_license_in_an_open_window() {
+        use tessera_ui::preferences::window_controller::WindowInput;
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+        if !in_the_child("pro_pages_follow_the_license_in_an_open_window") {
+            return;
+        }
+        let words = Localizer::with_locale("en");
+        let open = OpenWindow::builder().sections(register()).edit(|model| {
+            update(model, false);
+        }).open();
+        let pages = update(&mut open.held.borrow_mut(), false);
+        let activate = pages[0].0;
+        let sync = pages[1].0;
+        let query = sync.title(&words);
+        let app = open.app();
+        app.post(WindowInput::SectionPicked(activate));
+        support::settle();
+        let base = open.text("sections", "count").parse::<usize>().unwrap();
+        for active in [true, false] {
+            assert!(open.root.set_text("search", "text", &query));
+            support::settle();
+            let expected = update(&mut open.held.borrow_mut(), active);
+            app.post(WindowInput::ModelChanged);
+            support::settle();
+            let count = base + expected.iter().skip(1).filter(|(_, visible)| *visible).count();
+            assert_eq!(open.text("sections", "count"), count.to_string());
+            assert_eq!(open.text("section-choice", "count"), count.to_string());
+            assert_eq!(open.text("page-title", "text"), activate.title(&words));
+            let hits = open.text("search-results", "count").parse::<usize>().unwrap();
+            assert_eq!((0..hits).any(|i| open.root.text_of(
+                &format!("search-result-{i}-section"), "text"
+            ).as_ref() == Some(&query)), active);
+            assert!(open.root.set_text("search", "text", ""));
+            let shown = if active { sync } else { activate };
+            let index = app.sections().iter().position(|id| *id == shown).unwrap();
+            assert_eq!(open.text(&format!("section-{index}-title"), "text"), shown.title(&words));
+            assert!(open.root.set_text("preferences", "compactWidth", "2000"));
+            support::settle();
+            assert!(open.root.activate("section-choice", i32::try_from(index).unwrap()));
+            support::settle();
+            assert_eq!(open.text("section-choice", "currentText"), shown.title(&words));
+            assert_eq!(open.text("page-title", "text"), shown.title(&words));
+            assert!(open.root.set_text("preferences", "compactWidth", "1"));
+            support::settle();
+        }
+    }
+
     fn a_contributed_page_draws_its_entry_and_buttons_under_a_head_in_its_words() {
         if !in_the_child("a_contributed_page_draws_its_entry_and_buttons_under_a_head_in_its_words") {
             return;
@@ -79,7 +169,7 @@ crate::support::qt_tests! {
         let sections = sections();
         for locale in ["en", "pt-BR"] {
             let localizer = Localizer::with_locale(locale);
-            let open = shown(OpenWindow::builder().locale(locale).sections(sections.clone()).open());
+            let open = shown(OpenWindow::builder().locale(locale).sections(sections.clone()).edit(offer_fake_page).open());
             assert_eq!(
                 open.text("page-title", "text"),
                 localizer.text(ids::UI_TAB_APPLICATION),
@@ -87,6 +177,19 @@ crate::support::qt_tests! {
             );
             assert_eq!(open.text(&node(fake_submit_id), "text"), FAKE_SUBMIT, "{locale}");
             assert_eq!(open.text(&node(fake_folder_id), "text"), FAKE_CHOOSE, "{locale}");
+            use tessera_ui_test_support::test_support::extension::{check_connection_sheet, CARDS, CONNECT, DONE};
+            use tessera_ui::preferences::pages::dialogs::sheet_id;
+            let sheet=sheet_id(&page(),"guide");
+            check_connection_sheet(|text|{
+                let id=if text==CONNECT {page().child("connect")}else{sheet.child("done")};
+                open.click(&id.to_string(),text);
+                assert!(support::until(||drawn(&open,&sheet.child("done").to_string())==(text==CONNECT)));
+            },|text|{
+                let id=if text==DONE{sheet.child("done")}else{sheet.keyed("card",CARDS.iter().position(|t|*t==text).unwrap().to_string())}.to_string();
+                drawn(&open,&id) && open.text(&id,"text")==text
+            });
+            assert!(support::until(|| open.text(&page().child("connect").to_string(),"activeFocus") == "true"));
+            assert_eq!(open.text(&node(fake_entry_id),"text"), CARDS[0]);
             assert!(!drawn(&open, &node(fake_reason_id)), "{locale}");
         }
     }
@@ -95,7 +198,7 @@ crate::support::qt_tests! {
         if !in_the_child("a_typed_text_and_the_press_reach_the_session") {
             return;
         }
-        let open = shown(OpenWindow::builder().sections(sections()).open());
+        let open = shown(OpenWindow::builder().sections(sections()).edit(offer_fake_page).open());
         assert!(open.root.set_text(&node(fake_entry_id), "text", "draft"));
         assert!(open.root.emit(&node(fake_entry_id), "textEdited"));
         support::settle();
@@ -114,7 +217,7 @@ crate::support::qt_tests! {
         let open = shown(
             OpenWindow::builder()
                 .refuse(Some("The text was refused."))
-                .sections(sections())
+                .sections(sections()).edit(offer_fake_page)
                 .open(),
         );
         open.root.set_text(&node(fake_entry_id), "text", "bogus");
@@ -136,7 +239,7 @@ crate::support::qt_tests! {
         let open = shown(
             OpenWindow::builder()
                 .refuse(Some("The text was refused."))
-                .sections(sections())
+                .sections(sections()).edit(offer_fake_page)
                 .open(),
         );
         open.root.set_text(&node(fake_entry_id), "text", "bogus");
@@ -157,7 +260,7 @@ crate::support::qt_tests! {
         if !in_the_child("an_accepted_text_leaves_no_refusal") {
             return;
         }
-        let open = shown(OpenWindow::builder().sections(sections()).open());
+        let open = shown(OpenWindow::builder().sections(sections()).edit(offer_fake_page).open());
         open.root.set_text(&node(fake_entry_id), "text", "fine");
         open.root.emit(&node(fake_entry_id), "textEdited");
         support::settle();
@@ -181,7 +284,7 @@ crate::support::qt_tests! {
                         model.general.mcp_listener = McpListenerState::Running;
                     }
                 })
-                .sections(sections())
+                .sections(sections()).edit(offer_fake_page)
                 .open(),
         );
         assert!(!drawn(&open, &node(fake_listener_id)));
@@ -190,5 +293,38 @@ crate::support::qt_tests! {
             support::until(|| drawn(&open, &node(fake_listener_id))),
             "the page never followed the running listener"
         );
+    }
+
+    fn tab_walk() {
+        use crate::support::fixtures::{KEY_BACKTAB, KEY_TAB, SHIFT};
+        if !in_the_child("tab_walk") {
+            return;
+        }
+        let open = OpenWindow::builder().sections(sections()).open();
+        let model = open.held.borrow().clone();
+        for &section in tessera_ui::SectionId::all() {
+            if !section.offered(&model) {
+                continue;
+            }
+            open.show(section);
+            assert!(open.root.tab_focus(true).1, "{section:?}: focus navigation");
+            for (key, modifiers) in [(KEY_TAB, 0), (KEY_BACKTAB, SHIFT)] {
+                let mut seen = std::collections::HashSet::new();
+                let mut entered = false;
+                loop {
+                    let _ = open.root.press_key("", key, modifiers, "");
+                    support::settle();
+                    let (id, navigation, page) = open.root.tab_focus(false);
+                    assert_ne!(id, 0, "{section:?} lost focus");
+                    if navigation {
+                        assert!(entered, "{section:?} key={key} skipped page");
+                        eprintln!("{section:?} key={key} presses={}", seen.len() + 1);
+                        break;
+                    }
+                    entered |= page;
+                    assert!(seen.insert(id), "{section:?} key={key} repeated item {id}");
+                }
+            }
+        }
     }
 }
