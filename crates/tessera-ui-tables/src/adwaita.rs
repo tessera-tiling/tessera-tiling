@@ -409,6 +409,46 @@ mod tests {
     }
 
     #[test]
+    fn toast_levels_use_the_scheme_fills_and_legible_failure_ink() {
+        use tessera_ui::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
+
+        let drawn = DrawnValues::for_design(Design::Gnome);
+        let css = Libadwaita.toast_css();
+        for (dark, scope, scheme) in [
+            (false, "window.tessera-adw", &drawn.light),
+            (true, "window.tessera-adw.tessera-dark", &drawn.dark),
+        ] {
+            let ink = scheme.toast.text;
+            let info = scheme.toast_fill(Level::Info);
+            let failure = scheme.toast_fill(Level::Failure);
+            assert_ne!(info, failure);
+            assert!(css.contains(&format!(
+                "{scope} toast {{ color: {}; background-color: {}; }}",
+                GnomeHig::spec_theme_css(ink),
+                GnomeHig::spec_theme_css(info),
+            )));
+            assert!(css.contains(&format!(
+                "{scope} toast.tessera-failure {{ background-color: {}; }}",
+                GnomeHig::spec_theme_css(failure),
+            )));
+            // Both the title and the action inherit the pill's opaque ink.
+            for spec in [ink, failure] {
+                assert_eq!(spec.alpha, 100);
+                assert!(spec.mix.is_none());
+            }
+            let ratio = contrast_ratio(
+                ink.role.srgb(dark).map(f64::from),
+                failure.role.srgb(dark).map(f64::from),
+            );
+            assert!(ratio >= AA_NORMAL_TEXT_RATIO, "{scope}: {ratio}");
+        }
+        assert!(css.contains("toast label.heading { color: inherit;"));
+        assert!(css.contains(
+            "toast.tessera-failure button:not(.circular) { color: inherit; background: none;"
+        ));
+    }
+
+    #[test]
     fn the_toast_takes_the_drawn_padding_gap_and_a_dark_scope() {
         let css = Libadwaita.toast_css();
         assert!(css.contains("padding: 9px 10px 9px 16px"), "{css}");
