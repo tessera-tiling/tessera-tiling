@@ -711,6 +711,10 @@ fn notices_show_the_pending_layout_and_explain_the_monitor() {
             assert_eq!(picture.kind, NodeKind::Preview);
             assert!(picture.decorative);
             assert_eq!(picture.preview.as_ref().unwrap().cap_width, Some(width));
+            assert_eq!(
+                picture.preview.as_ref().unwrap().aspect > 1.0,
+                class == OutputClass::Portrait
+            );
             let title = lines.children[0].text.as_ref().unwrap().resolve(&en);
             assert!(
                 title.starts_with("Try ") && title.ends_with(" on Vertical"),

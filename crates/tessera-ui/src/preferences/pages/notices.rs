@@ -235,19 +235,14 @@ pub(super) fn layout_suggestion_band(
     band.live = Some(Live::Polite);
     band_shape(&mut band, true);
     band.symbol = None;
-    let width = if row.class == OutputClass::Portrait {
-        40.0
-    } else {
-        72.0
-    };
-    let picture = super::previews::thumbnail_preview(
-        &id,
-        layout.key(),
-        layout,
-        &crate::toolkit::drawn::DrawnValues::DEFAULT,
-        width,
-    )
-    .with_decorative(true);
+    let drawn = &crate::toolkit::drawn::DrawnValues::DEFAULT;
+    let portrait = row.class == OutputClass::Portrait;
+    let width = if portrait { 40.0 } else { 72.0 };
+    let mut picture = super::previews::thumbnail_preview(&id, layout.key(), layout, drawn, width)
+        .with_decorative(true);
+    if portrait && let Some(frame) = &mut picture.preview {
+        frame.aspect = drawn.areas.tall_aspect;
+    }
     band.children.insert(0, picture);
     band
 }
