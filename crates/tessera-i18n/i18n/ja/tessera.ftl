@@ -609,6 +609,7 @@ ui-shortcuts-bases-note = ショートカットが共有する修飾キー
 ui-shortcut-change-for = 「{ $action }」のショートカットを変更
 ui-shortcut-disable-for = 「{ $action }」のショートカットを無効にする
 ui-shortcut-restore-default-for = 「{ $action }」のショートカットを既定に戻す
+ui-shortcut-default-again = 別のアクションがキーを使用しているため、既定のショートカットに戻しました：{ $names }
 ui-shortcut-announce-set = 「{ $action }」のショートカット：{ $combination }
 ui-shortcut-announce-disabled = 「{ $action }」のショートカットを無効にしました
 ui-shortcut-collision-occupied = 既に { $owner } が使用しています。

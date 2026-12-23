@@ -618,6 +618,7 @@ ui-shortcuts-bases-note = les modificateurs communs aux raccourcis
 ui-shortcut-change-for = Modifier le raccourci de { $action }
 ui-shortcut-disable-for = Désactiver le raccourci de { $action }
 ui-shortcut-restore-default-for = Rétablir le raccourci par défaut de { $action }
+ui-shortcut-default-again = Retour au raccourci par défaut, car une autre action utilise les touches : { $names }
 ui-shortcut-announce-set = Raccourci de { $action } : { $combination }
 ui-shortcut-announce-disabled = Raccourci de { $action } désactivé
 ui-shortcut-collision-occupied = Déjà utilisée par { $owner }.

@@ -620,6 +620,7 @@ ui-shortcuts-bases-note = the modifiers shortcuts share
 ui-shortcut-change-for = Change the shortcut for { $action }
 ui-shortcut-disable-for = Disable the shortcut for { $action }
 ui-shortcut-restore-default-for = Restore the default shortcut for { $action }
+ui-shortcut-default-again = Back to the default shortcut, because another action uses the keys: { $names }
 ui-shortcut-announce-set = Shortcut for { $action }: { $combination }
 ui-shortcut-announce-disabled = Shortcut for { $action } disabled
 ui-shortcut-collision-occupied = Already used by { $owner }.
