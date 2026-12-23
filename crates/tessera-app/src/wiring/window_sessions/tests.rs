@@ -3,7 +3,6 @@
 use super::*;
 use crate::extensions::FeatureGate;
 use crate::extensions::PageHost;
-use crate::wiring::session_helpers::session_with_config;
 use tessera_app_test_support::launcher::FakeLauncher;
 use tessera_core::{
     model::{IdentityField, OutputKey},
@@ -11,6 +10,28 @@ use tessera_core::{
         AppKey, LaunchHandle, SESSION_FORMAT_VERSION, SessionEntry, SlotPlacement, WindowStateFlags,
     },
 };
+
+/// A session that has read the desktop once: a save and a restore are refused before that.
+fn session_with_config(extra_yaml: &str) -> (tempfile::TempDir, App) {
+    let (dir, mut app) = crate::wiring::session_helpers::session_with_config(extra_yaml);
+    app.state.outputs.push(tessera_core::observed::Output {
+        id: tessera_core::OutputId::new(1),
+        key: OutputKey::new("primary"),
+        name: "primary".into(),
+        connector: None,
+        frame: None,
+        reported_work_area: None,
+        work_area_provenance: None,
+        scale: None,
+        rotation: None,
+        physical_size: tessera_core::PhysicalSize::Unknown(
+            tessera_core::PhysicalUnknown::Unsupported,
+        ),
+        primary: true,
+        builtin: false,
+    });
+    (dir, app)
+}
 
 #[test]
 fn working_set_shortcut_obeys_license_and_cancels_once_per_run() {
