@@ -516,6 +516,40 @@ fn a_reload_writes_a_pending_change_first() {
     );
 }
 
+/// A mistake in the file refuses the save of a new size. The user corrects the file, and
+/// "Refresh diagnostics" takes the correction without the loss of the size.
+#[test]
+fn a_reload_of_a_corrected_file_keeps_a_size_whose_save_failed() {
+    let mut fx = fixture(PER_WORKSPACE);
+    let clock = fx.manual_clock();
+    let text = std::fs::read_to_string(&fx.config).unwrap();
+    std::fs::write(&fx.config, "layouts: [tall\n").unwrap();
+    fx.handle(Input::Command(Command::ExpandMain))
+        .map(drop)
+        .unwrap();
+    let ratio = fx.session.state().effective(None).options.main_pane_ratio;
+    clock.advance(std::time::Duration::from_millis(500));
+    fx.tick();
+    let failure = |fx: &Fixture| {
+        tessera_app::wiring::preferences_model(&fx.session)
+            .debug
+            .last_write_failure
+    };
+    assert!(failure(&fx).is_some(), "the save is refused");
+
+    std::fs::write(&fx.config, format!("{text}window-margin-size: 17\n")).unwrap();
+    apply_change(&mut fx.session, PreferencesChange::ReloadConfiguration).unwrap();
+
+    assert_eq!(
+        fx.session.state().effective(None).options.main_pane_ratio,
+        ratio,
+        "the size on the screen"
+    );
+    assert_eq!(saved_ratio(&fx.config), Some(ratio), "the size in the file");
+    assert_eq!(fx.session.config().window_margin_size, 17);
+    assert_eq!(failure(&fx), None);
+}
+
 /// The relaunch leaves the loop without the shutdown, so it writes a change
 /// still waiting for the save delay itself.
 #[cfg(not(target_os = "macos"))]

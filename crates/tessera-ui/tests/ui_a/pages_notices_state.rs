@@ -736,6 +736,7 @@ fn a_refused_button_says_the_reason_and_names_no_control() {
         PreferencesChange::ReloadConfiguration,
         PreferencesChange::RegisterShortcuts,
         PreferencesChange::OpenLogFolder,
+        PreferencesChange::ResetLayouts,
     ] {
         let mut notices = state();
         fail(

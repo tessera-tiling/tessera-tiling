@@ -52,7 +52,7 @@ pub(super) fn apply(
             Ok(None)
         }
         // A one-shot recovery, the window's equivalent of the tray's "Restore layouts from
-        // the configuration": it rereads the file and never writes it.
+        // the configuration": it rereads the file, after a save that is still open.
         PreferencesChange::ResetLayouts => {
             session.reset_layouts()?;
             Ok(None)

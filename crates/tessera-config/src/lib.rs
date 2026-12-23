@@ -225,4 +225,22 @@ impl AppConfig {
 
         keys
     }
+
+    /// These settings with the layout cycle, the active layout and the remembered layouts of `file`.
+    #[must_use]
+    pub fn with_layouts_of(mut self, file: &Self) -> Self {
+        self.layouts.clone_from(&file.layouts);
+        self.unknown_layouts.clone_from(&file.unknown_layouts);
+        for key in [
+            preferences::ACTIVE_LAYOUT_KEY,
+            OUTPUT_LAYOUTS_KEY,
+            WORKSPACE_LAYOUTS_KEY,
+        ] {
+            match file.extra.get(key) {
+                Some(value) => self.extra.insert(key.to_owned(), value.clone()),
+                None => self.extra.remove(key),
+            };
+        }
+        self
+    }
 }
