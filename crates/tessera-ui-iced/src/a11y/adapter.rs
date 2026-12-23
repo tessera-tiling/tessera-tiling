@@ -256,10 +256,17 @@ fn native_failure_announcements() {
         },
         Deactivated,
     );
-    let settle = || std::thread::sleep(std::time::Duration::from_millis(700));
-    settle();
-    adapter.update_if_active(|| empty);
-    settle();
+    // The adapter invokes the factory only once AT-SPI has activated the tree.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let mut initial = Some(empty);
+    while initial.is_some() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "AT-SPI did not activate"
+        );
+        adapter.update_if_active(|| initial.take().unwrap());
+        std::thread::yield_now();
+    }
     for (reason, changed) in [
         ("Disk full", true),
         ("Disk full", false),
@@ -275,7 +282,6 @@ fn native_failure_announcements() {
         );
         let update = super::tree(&super::tests::items(&[band]), "Preferences", false);
         adapter.update_if_active(|| update);
-        settle();
-        client.check(changed.then_some(reason));
+        client.wait_for_announcement(changed.then_some(reason));
     }
 }

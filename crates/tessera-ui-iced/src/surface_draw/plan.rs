@@ -447,22 +447,3 @@ fn broken_configuration_only_the_source_line_uses_a_fixed_pitch_font() {
         assert_eq!(style_of(&resolved, [None, None]).monospace, index == 3);
     }
 }
-
-fn notice_icon(symbol: Option<Symbol>) -> (&'static str, Color) {
-    match symbol {
-        Some(Symbol::Level(Level::Info)) => ("ⓘ", Color::Accent),
-        Some(Symbol::Level(Level::Failure)) => ("!", Color::Danger),
-        Some(Symbol::Level(Level::Warning)) => ("⚠", Color::Warning),
-        Some(Symbol::Level(Level::Success)) => ("✓", Color::Success),
-        Some(Symbol::StatusDenied) => ("⊘", Color::DisabledText),
-        _ => ("ⓘ", Color::Text),
-    }
-}
-
-#[test]
-fn information_icon_uses_the_theme_accent() {
-    assert_eq!(
-        notice_icon(Some(Symbol::Level(Level::Info))).1,
-        Color::Accent
-    );
-}

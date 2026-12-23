@@ -93,6 +93,24 @@ Start-Sleep -Seconds 120
         );
         client
     }
+    /// For adapters that deliver events on a background thread, wait for the event
+    /// and reject a second announcement or any announcement on an unchanged repaint.
+    #[cfg(target_os = "linux")]
+    pub fn wait_for_announcement(&mut self, reason: Option<&str>) {
+        if let Some(reason) = reason {
+            let heard = self
+                .events
+                .recv_timeout(Duration::from_secs(5))
+                .expect("missing failure announcement");
+            assert!(heard.contains(reason), "{heard:?}");
+        }
+        assert_eq!(
+            self.events.recv_timeout(Duration::from_millis(700)),
+            Err(mpsc::RecvTimeoutError::Timeout),
+            "unexpected announcement or disconnected listener"
+        );
+    }
+
     /// Call after the native loop has drained each update.
     pub fn check(&mut self, reason: Option<&str>) {
         assert!(self.child.try_wait().expect("listener status").is_none());

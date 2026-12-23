@@ -188,9 +188,17 @@ impl qobject::Bus {
         }
         let toast = app.controller().notices().toast();
         if action.to_string() == "read" && toast.as_ref().is_some_and(|node| node.live.is_none()) {
-            return QString::from(
-                serde_json::json!({"spoken":app.feedback().text.replace('\n'," ")}).to_string(),
-            );
+            let spoken = app
+                .feedback()
+                .bands
+                .into_iter()
+                .find(|band| {
+                    band.buttons
+                        .iter()
+                        .any(|button| button.node.key("banner") == Some("save-failed"))
+                })
+                .map(|band| band.text.replace('\n', " "));
+            return QString::from(serde_json::json!({"spoken": spoken}).to_string());
         }
         if let Some(t) = toast
             && let Some(b) = t.children.first()
