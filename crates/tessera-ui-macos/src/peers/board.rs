@@ -324,9 +324,10 @@ impl WrapBoard {
             let fit = card_fit(card);
             measuring_width.setActive(false);
             // The card's wish for width is the least its node declares: the popup and the
-            // captions give way inside it, so the line count is the core's own count.
+            // captions give way inside it, so the line count is the core's own count. Any other
+            // child (a command) asks for its text.
             let least = match child_form(&flow_cards[index].layout, false).size {
-                SizeRule::AtLeast(measure) => table
+                SizeRule::AtLeast(measure) if flow_cards[index].kind == NodeKind::Card => table
                     .metric(measure)
                     .saturating_sub(2 * margin.ceil() as u32),
                 _ => u32::MAX,
