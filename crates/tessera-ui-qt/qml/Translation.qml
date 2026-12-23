@@ -8,6 +8,9 @@ import org.kde.kirigami as Kirigami
 // Keep the live inputs separate from the resolved table so the text probes cannot
 // depend on their own line heights.
 QtObject {
+    // Whether the desktop asks for less motion: Kirigami's long duration is then 0 or 1 ms.
+    readonly property bool lessMotion: Kirigami.Units.longDuration <= 1
+
     readonly property var units: ({
         grid: Kirigami.Units.gridUnit,
         small: Kirigami.Units.smallSpacing,

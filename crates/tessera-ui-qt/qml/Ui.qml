@@ -170,6 +170,11 @@ QtObject {
         return node && node.text ? node.text : "";
     }
 
+    // What a reader hears after the name of `node`, empty for none.
+    function spoken(node) {
+        return node && node.description ? node.description : "";
+    }
+
     // The weight of the text of `node`, as the core declares it (a CSS number, which `font.weight` takes).
     function weight(node) {
         return node && node.weight ? node.weight : Font.Normal;

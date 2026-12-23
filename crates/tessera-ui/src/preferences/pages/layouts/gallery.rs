@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The layout gallery: the cycle, its rows and the main pane options.
 
+use super::super::rows::limit_line;
 use super::*;
 
 /// Quick main-pane ratio percentage presets shown under the ratio slider.
@@ -57,16 +58,22 @@ pub(super) fn main_pane(
     });
     let described: Vec<NodeId> = reason.iter().map(|line| line.id.clone()).collect();
     // Keyed like the row of any page, so the one rule that reads a number reads these.
-    let mut number = |control: ControlId, value: u32| {
-        let state = slider_bounds(control.id()).map_or(NodeState::None, |(low, high)| {
-            NodeState::Number(NumberState {
-                value,
-                low,
-                high,
-                step: 1,
-                draft: None,
-            })
-        });
+    let bounded = |control: ControlId, value: u32| {
+        slider_bounds(control.id()).map(|(low, high)| NumberState {
+            value,
+            low,
+            high,
+            step: 1,
+            draft: None,
+        })
+    };
+    let count = bounded(ControlId::MainPaneCount, main.main_pane_count);
+    let limit = count
+        .as_ref()
+        .filter(|_| in_use)
+        .and_then(|count| limit_line(knobs.child("main-pane-count-limit"), count));
+    let mut number = |control: ControlId, state: Option<NumberState>| {
+        let state = state.map_or(NodeState::None, NodeState::Number);
         bindings
             .control(
                 knobs.keyed("row", control.id()),
@@ -81,19 +88,24 @@ pub(super) fn main_pane(
     };
     let mut parts = vec![
         heading,
-        number(ControlId::MainPaneCount, main.main_pane_count)
+        number(ControlId::MainPaneCount, count)
             .with_stepper()
-            .with_look(Look::Knob),
+            .with_look(Look::Knob)
+            .with_described_by(limit.as_ref().map(|line| line.id.clone())),
     ];
+    parts.extend(limit);
     if shown.uses_main_pane_ratio() {
         parts.push(
-            number(ControlId::MainPaneRatio, percent)
-                .with_unit(TextRef::new(tessera_i18n::ids::UI_UNIT_PERCENT))
-                .with_look(Look::KnobLine)
-                .with_layout(LayoutSpec {
-                    span: Span::Full,
-                    ..LayoutSpec::of(NodeKind::Number)
-                }),
+            number(
+                ControlId::MainPaneRatio,
+                bounded(ControlId::MainPaneRatio, percent),
+            )
+            .with_unit(TextRef::new(tessera_i18n::ids::UI_UNIT_PERCENT))
+            .with_look(Look::KnobLine)
+            .with_layout(LayoutSpec {
+                span: Span::Full,
+                ..LayoutSpec::of(NodeKind::Number)
+            }),
         );
         parts.push(
             TreeNode::new(knobs.child("ratio-presets"), NodeKind::Group)

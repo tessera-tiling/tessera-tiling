@@ -339,6 +339,16 @@ impl TreeNode {
         self
     }
 
+    /// This node and every node under it, parents before children, siblings in display order.
+    pub fn nodes(&self) -> impl Iterator<Item = &Self> {
+        let mut pending = vec![self];
+        std::iter::from_fn(move || {
+            let node = pending.pop()?;
+            pending.extend(node.children.iter().rev());
+            Some(node)
+        })
+    }
+
     /// Declares `notes` as the explanation of this node.
     pub fn with_described_by(mut self, notes: impl IntoIterator<Item = NodeId>) -> Self {
         self.described_by.extend(notes);

@@ -22,6 +22,8 @@ Item {
 
     property string title: ""
     property string description: ""
+    // What a reader hears after the title.
+    property string spoken: description
     property var options: []
     // The help under each option, by position (`rowOptionHelp`); an option without one shows
     // only its name.
@@ -86,7 +88,7 @@ Item {
             focusPolicy: Qt.NoFocus
             Accessible.role: Accessible.StaticText
             Accessible.name: root.title
-            Accessible.description: root.description
+            Accessible.description: root.spoken
             // The stock delegate pads and floors its height; the form row's legend is its text alone.
             Binding { target: titleRow; property: "verticalPadding"; value: 0; when: !root.boxed }
             Binding { target: titleRow; property: "implicitHeight"; value: titleRow.contentItem.implicitHeight; when: !root.boxed }

@@ -18,7 +18,9 @@
 //! title from the first option, and the row carries the title no more.
 
 use crate::preferences::edit::{ControlId, RowBody, row_body};
-use crate::toolkit::component::{HeadingLevel, Level, Live, Look, NodeKind, TextRef, TreeNode};
+use crate::toolkit::component::{
+    HeadingLevel, Level, Live, Look, NodeKind, NumberState, TextArg, TextRef, TreeNode,
+};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule};
 use crate::toolkit::names::{Color, Measure, Spacing, Text};
@@ -191,6 +193,20 @@ pub fn row_help(id: NodeId, text: TextRef) -> TreeNode {
         })
 }
 
+/// The line `id` that says why a button that steps `number` is off: the limit the number is at.
+/// `None` between the limits.
+pub(super) fn limit_line(id: NodeId, number: &NumberState) -> Option<TreeNode> {
+    let (message, limit) = if number.value <= number.low {
+        (tessera_i18n::ids::UI_LIMIT_MINIMUM, number.low)
+    } else if number.value >= number.high {
+        (tessera_i18n::ids::UI_LIMIT_MAXIMUM, number.high)
+    } else {
+        return None;
+    };
+    let text = TextRef::new(message).arg("value", TextArg::Count(i64::from(limit)));
+    Some(row_help(id, text))
+}
+
 /// `rows` as the rows of a card of settings: each pads itself and has a line above it when
 /// it is not the first.
 pub(super) fn set_apart(rows: Vec<TreeNode>) -> Vec<TreeNode> {
@@ -321,20 +337,15 @@ fn row_within(
     few: usize,
 ) -> Result<TreeNode, RowsError> {
     let title = title(control)?;
-    // The description line width is named by `Measure::RowDescriptionChars`.
-    let mut description = control.description_text().map(|text| {
+    // While the control is off the line says why, in place of what the control does when it is on.
+    let reason = control.disabled_reason.clone().filter(|_| !control.enabled);
+    let mut description = reason.or_else(|| control.description_text()).map(|text| {
         let parent = if radios_column(control, few) {
             row.child("control")
         } else {
             row.clone()
         };
-        TreeNode::new(parent.child("description"), NodeKind::Note)
-            .with_text(text)
-            .with_look(Look::Help)
-            .with_layout(LayoutSpec {
-                wrap_at: Some(Measure::RowDescriptionChars),
-                ..LayoutSpec::of(NodeKind::Note)
-            })
+        row_help(parent.child("description"), text)
     });
     let described = description.as_ref().map(|note| note.id.clone());
     let diagram = control.diagram.map(|diagram| {

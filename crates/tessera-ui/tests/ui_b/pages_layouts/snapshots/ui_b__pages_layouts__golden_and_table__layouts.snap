@@ -55,6 +55,7 @@ preferences/window/content/page:layouts Group Group
       preferences/window/content/page:layouts/split/detail/main-area Group Group 
         preferences/window/content/page:layouts/split/detail/main-area/heading Info Label ui-layouts-main-area
         preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/detail/main-area/main-pane-count-limit Note Label ui-limit-minimum(value=1)
         preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
         preferences/window/content/page:layouts/split/detail/main-area/ratio-presets Group Group 
           preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
@@ -238,6 +239,7 @@ preferences/window/content/page:layouts Group Group
       preferences/window/content/page:layouts/split/detail/main-area Group Group 
         preferences/window/content/page:layouts/split/detail/main-area/heading Info Label ui-layouts-main-area
         preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/detail/main-area/main-pane-count-limit Note Label ui-limit-minimum(value=1)
         preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
         preferences/window/content/page:layouts/split/detail/main-area/ratio-presets Group Group 
           preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
@@ -334,6 +336,7 @@ preferences/window/content/page:layouts Group Group
       preferences/window/content/page:layouts/split/detail/main-area Group Group 
         preferences/window/content/page:layouts/split/detail/main-area/heading Info Label ui-layouts-main-area
         preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/detail/main-area/main-pane-count-limit Note Label ui-limit-minimum(value=1)
         preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
         preferences/window/content/page:layouts/split/detail/main-area/ratio-presets Group Group 
           preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
@@ -524,6 +527,7 @@ preferences/window/content/page:layouts Group Group
       preferences/window/content/page:layouts/split/detail/main-area Group Group 
         preferences/window/content/page:layouts/split/detail/main-area/heading Info Label ui-layouts-main-area
         preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/detail/main-area/main-pane-count-limit Note Label ui-limit-minimum(value=1)
         preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
         preferences/window/content/page:layouts/split/detail/main-area/ratio-presets Group Group 
           preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)

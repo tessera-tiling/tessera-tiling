@@ -230,6 +230,7 @@ impl AppKitFactory {
             rule: RefCell::default(),
             radio_group: node.radio_group.clone(),
             reason: RefCell::default(),
+            described: Cell::new(false),
             _owner: owner,
         };
         peer.name_role(kind);

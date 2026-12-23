@@ -22,7 +22,7 @@ mod values {
     use tessera_i18n::Localizer;
     use tessera_ui::HudSurface;
     use tessera_ui::color_scheme::SchemeChoice;
-    use tessera_ui::hud::{HUD_CARD, HUD_TIMEOUT, Hud, HudNotice};
+    use tessera_ui::hud::{HUD_TIMEOUT, Hud, HudNotice};
     use tessera_ui::preferences::OpenWindows;
     use tessera_ui::preferences::PreferencesChange;
     use tessera_ui::preferences::chord::{ChordKey, ChordMods, NamedKey};
@@ -47,11 +47,11 @@ mod values {
     use tessera_ui_test_support::adapters::FakeSystemAppearance;
     use tessera_ui_test_support::conformance::{
         AccessibleFacts, NativeKeyboard, NativeRecorder, ProvidedNode, RealizedAccent,
-        RealizedCycleRow, RealizedHud, RecorderOutcome, assert_accent_refresh_conforms,
-        assert_cycle_rows_conform, assert_hud_conforms, assert_hud_plays_timeline,
-        assert_keyboard_conforms, assert_provider_repeats_no_core_value,
-        assert_recorder_follows_core, contributed_page_tree, control_and_rule_form_tree,
-        layout_suggestion_page_tree,
+        RealizedCycleRow, RealizedHud, ReasonRow, ReasonStep, RecorderOutcome, ShownReason,
+        assert_accent_refresh_conforms, assert_cycle_rows_conform, assert_disabled_reason_conforms,
+        assert_hud_conforms, assert_hud_plays_timeline, assert_keyboard_conforms,
+        assert_provider_repeats_no_core_value, assert_recorder_follows_core, contributed_page_tree,
+        control_and_rule_form_tree, layout_suggestion_page_tree,
     };
 
     support::qt_tests! {
@@ -197,23 +197,18 @@ mod values {
             || assert!(LiveHud::window().invoke("press")),
             || LiveHud::window().text_of("hud", "visible").as_deref() == Some("true"),
         );
+        support::track(Some(LiveHud::window()));
         hud.hud.destroy();
     }
 
     /// The live HUD window fades in, holds and hides frame by frame as the core's timeline says.
     fn the_hud_window_plays_the_core_timeline() {
-        // The card holds as long as the core's timeline does.
-        let hud = QtHud::detached(
-            HUD_TIMEOUT,
-            std::sync::Arc::new(Localizer::with_locale("en")),
-            DrawnValues::DEFAULT,
-        );
-        hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
-        // The layer shows a card an announcement filled: announce one first.
-        hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
-        support::settle();
-        assert_hud_plays_timeline(hud.driver(), HUD_CARD, HUD_TIMEOUT, QtHudLayer::shown_opacity);
-        hud.destroy();
+        plays_the_timeline_of(DrawnValues::DEFAULT);
+    }
+
+    /// The fade is the one the core declares: another time, size and curve play as well.
+    fn the_hud_window_plays_the_timeline_of_other_drawn_values() {
+        plays_the_timeline_of(tessera_ui_test_support::test_support::DRAWN_PROBE);
     }
 
     /// KDE's recorder of a shortcut row means by a native key press what the core's chord
@@ -270,12 +265,108 @@ mod values {
         assert!(index > 1, "the drag modifier has more than one key");
     }
 
+    /// A control that is off says why, in the line of its row and to a screen reader, and both
+    /// go away when it is on again in the same window.
+    fn a_control_that_is_off_says_why() {
+        // The page opens with equal screen edges: one that opens with different edges shows the
+        // four distances in place of the one.
+        let open = OpenWindow::builder().locale("en").open();
+        assert_disabled_reason_conforms::<QtProfile>(tessera_ui::Platform::Linux, |step| {
+            open.show(step.section);
+            *open.held.borrow_mut() = step.model.clone();
+            bridge::announce(bridge::Announcement::Refresh);
+            support::settle();
+            step.rows
+                .iter()
+                .map(|row| {
+                    let (line, control) = reason_names(step, row);
+                    let shown = open.root.text_of(&line, "visible").as_deref() == Some("true");
+                    ShownReason {
+                        line: shown.then(|| open.text(&line, "text")),
+                        description: open
+                            .root
+                            .accessible_description(&control)
+                            .unwrap_or_else(|| panic!("{control} has an accessible interface")),
+                    }
+                })
+                .collect()
+        });
+    }
+
     /// Native keys reach the production Preferences window through Qt's own event path, and
     /// what it does with them is read back from the live items and their accessible interfaces.
     fn the_window_answers_the_keyboard_as_the_core_says() {
         let mut window = LiveKeyboard::new();
         assert_keyboard_conforms::<QtProfile, _>(&mut window, &Localizer::with_locale("en"));
     }
+    }
+
+    /// The object names of the line and of the control of `row`.
+    fn reason_names(step: &ReasonStep, row: &ReasonRow) -> (String, String) {
+        match step.section {
+            SectionId::Spacing => {
+                let id = row.control.to_string();
+                let key = id
+                    .rsplit("/row:")
+                    .next()
+                    .and_then(|row| row.strip_suffix("/control"))
+                    .expect("the control of a row");
+                let name = format!("settings-row-{key}");
+                (format!("{name}-description"), name)
+            }
+            SectionId::Rules if row.control.name() == Some("move-later") => {
+                let id = row.control.to_string();
+                let list = id
+                    .split_once("/list/")
+                    .and_then(|(list, _)| list.rsplit('/').next())
+                    .expect("a rule is in a list");
+                let at = step
+                    .tree
+                    .nodes()
+                    .filter(|node| node.id.name() == Some("move-later"))
+                    .position(|node| node.id == row.control)
+                    .expect("the rule stays");
+                (
+                    format!("rules-{list}-last-{at}"),
+                    format!("rules-{list}-move-later-{at}"),
+                )
+            }
+            SectionId::Rules => (
+                "rules-small-windows-reason".to_owned(),
+                "rules-small-windows-threshold".to_owned(),
+            ),
+            _ => {
+                let name = "layout-knob-session.main-pane-count";
+                (format!("{name}-limit"), name.to_owned())
+            }
+        }
+    }
+
+    /// The live card of `drawn` starts at the size the core gives its first frame, then plays the
+    /// timeline of the core.
+    fn plays_the_timeline_of(drawn: DrawnValues) {
+        // The card holds as long as the core's timeline does.
+        let hud = QtHud::detached(
+            HUD_TIMEOUT,
+            std::sync::Arc::new(Localizer::with_locale("en")),
+            drawn,
+        );
+        hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
+        // The layer shows a card an announcement filled: announce one first.
+        hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
+        let window = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        assert_eq!(
+            window.number("card", "scale"),
+            f64::from(drawn.hud.fade_in_scale_percent) / 100.0
+        );
+        support::settle();
+        assert_hud_plays_timeline(
+            hud.driver(),
+            drawn.hud,
+            HUD_TIMEOUT,
+            QtHudLayer::shown_opacity,
+        );
+        hud.destroy();
     }
 
     /// The production runtime, its Preferences window opened as the tray opens it.

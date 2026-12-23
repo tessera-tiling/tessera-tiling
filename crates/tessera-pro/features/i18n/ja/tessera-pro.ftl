@@ -39,6 +39,7 @@ ui-mcp-command-copied = コマンドをコピーしました。
 ui-button-mcp-copy = コピー
 ui-mcp-activity-title = アクティビティと元に戻す
 ui-mcp-activity-undo-title = エージェントの直前の変更を元に戻す
+ui-mcp-undo-nothing = 元に戻せるエージェントの操作はありません。
 ui-mcp-undo-snapshots = { $count } 件の復元可能なスナップショット
 ui-mcp-badge-read = 読み取り
 ui-mcp-badge-mutation = 変更

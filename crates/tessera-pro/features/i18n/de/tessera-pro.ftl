@@ -39,6 +39,7 @@ ui-mcp-command-copied = Befehl kopiert.
 ui-button-mcp-copy = Kopieren
 ui-mcp-activity-title = Aktivität und Rückgängig
 ui-mcp-activity-undo-title = Letzte Agenten-Änderung zurücknehmen
+ui-mcp-undo-nothing = Keine Agentenaktion zum Rückgängigmachen.
 ui-mcp-undo-snapshots = { $count ->
     [one] { $count } umkehrbarer Schnappschuss
    *[other] { $count } umkehrbare Schnappschüsse

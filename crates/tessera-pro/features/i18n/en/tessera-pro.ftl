@@ -39,6 +39,7 @@ ui-mcp-command-copied = Command copied.
 ui-button-mcp-copy = Copy
 ui-mcp-activity-title = Activity & undo
 ui-mcp-activity-undo-title = Revert last agent change
+ui-mcp-undo-nothing = No agent action to undo.
 ui-mcp-undo-snapshots = { $count ->
     [one] { $count } reversible state
    *[other] { $count } reversible states
