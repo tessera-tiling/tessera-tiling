@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Operate only the welcome window of the controller started by this test."""
+from pathlib import Path
 import sys
 import time
 
@@ -31,11 +32,26 @@ def click(node):
     assert actions.do_action(0), node.get_name()
 
 
+def belongs_to_controller(candidate):
+    if candidate == int(pid):
+        return True
+    # On Wayland the accessibility peer can be the preferences-only child.
+    process = Path("/proc") / str(candidate)
+    try:
+        args = (process / "cmdline").read_bytes().split(b"\0")
+        status = (process / "status").read_text().splitlines()
+    except OSError:
+        return False
+    return b"--preferences-window" in args and any(
+        line.split() == ["PPid:", pid] for line in status
+    )
+
+
 def check():
     windows = [
         window
         for app in children(Atspi.get_desktop(0))
-        if app.get_process_id() == int(pid)
+        if belongs_to_controller(app.get_process_id())
         for window in children(app)
         if window.get_state_set().contains(Atspi.StateType.SHOWING)
     ]
