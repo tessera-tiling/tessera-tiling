@@ -1029,9 +1029,20 @@ fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
         .into_iter()
         .find_map(window_titled)
     };
+    // SAFETY: sample the foreground window without changing activation.
+    let foreground = || unsafe { GetForegroundWindow() };
+    let before = foreground();
+    assert!(!before.0.is_null(), "a foreground window is required");
     tessera_ui_test_support::conformance::assert_notice_press(
         surface,
-        || common::uia::pump_for(Duration::from_secs(1)),
+        || {
+            common::uia::pump_for(Duration::from_secs(1));
+            assert_eq!(
+                foreground(),
+                before,
+                "the card changed the foreground window"
+            );
+        },
         |label| {
             let window = card().expect("card");
             // SAFETY: only query the current foreground window.

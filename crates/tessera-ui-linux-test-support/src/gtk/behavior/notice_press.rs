@@ -22,6 +22,11 @@ pub fn assert_notice_press(hud: &LiveHud) {
         }
         None
     }
+    let editor = gtk4::Window::new();
+    editor.present();
+    assert!(wait_until_within(std::time::Duration::from_secs(3), || {
+        editor.is_active()
+    }));
     let press = |label: &str| {
         find(&hud.card().expect("card"), label)
             .expect("native button")
@@ -29,8 +34,12 @@ pub fn assert_notice_press(hud: &LiveHud) {
     };
     tessera_ui_test_support::conformance::assert_notice_press(
         &hud.hud,
-        settle_layout,
+        || {
+            settle_layout();
+            assert!(editor.is_active(), "the card took focus from the editor");
+        },
         press,
         || hud.hud.window().is_visible(),
     );
+    editor.close();
 }
