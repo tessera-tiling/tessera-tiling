@@ -24,6 +24,6 @@ mod portal_;
 pub use portal_::NoPortal;
 #[path = "windows.rs"]
 mod windows_;
-pub use windows_::{open_preferences, require_adwaita_display};
+pub use windows_::{open_preferences, require_adwaita_display, window_frame};
 #[path = "session_theme.rs"]
 pub mod session;
