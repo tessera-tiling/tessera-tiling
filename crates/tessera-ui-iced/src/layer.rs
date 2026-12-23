@@ -367,6 +367,19 @@ fn refused_pane(command: &crate::shell::PaneCommand) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn card_motion_tracks_each_show() {
+        let mut state = State::default();
+        crate::runtime::check_card_motion(tessera_ui::hud::HudPlacement::Surface, |shared| {
+            for queued in shared.take_queue() {
+                if let Queued::Cmd(command) = queued {
+                    let _ = apply(&mut state, command);
+                }
+            }
+            let slot = state.slots.values().next().expect("one card");
+            (slot.view.clone(), slot.deadline.expect("the card expires"))
+        });
+    }
 
     /// The card never takes the keyboard or a click: the focused window keeps both.
     #[test]

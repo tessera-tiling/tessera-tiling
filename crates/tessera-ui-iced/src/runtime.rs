@@ -538,6 +538,39 @@ impl TrayHost for IcedRuntime {
 }
 
 #[cfg(test)]
+pub(crate) fn check_card_motion(
+    placement: HudPlacement,
+    mut render: impl FnMut(&Arc<shell::Shared>) -> (HudView, std::time::Instant),
+) {
+    use tessera_ui::hud::{Hud, HudNotice};
+    let reduced = Rc::new(std::cell::Cell::new(false));
+    let mut runtime = IcedRuntime::new(IcedRenderer::Software, placement);
+    let source = Rc::clone(&reduced);
+    runtime.reduced_motion = Rc::new(move || source.get());
+    let hold = Duration::from_secs(8);
+    let hud = runtime.create_hud(
+        hold,
+        Arc::new(tessera_i18n::Localizer::with_locale("en")),
+        DrawnValues::DEFAULT,
+    );
+    hud.place_within(tessera_core::geometry::Rect::new(0, 0, 1024, 768).unwrap());
+    let notice = Hud::tree(&HudNotice::from("Layout".to_owned()));
+    for enabled in [false, true, false] {
+        reduced.set(enabled);
+        let before = std::time::Instant::now();
+        hud.show(&notice);
+        let (view, deadline) = render(&runtime.shared);
+        assert!((before + hold..=std::time::Instant::now() + hold).contains(&deadline));
+        let alpha = crate::hud_draw::card_alpha(&view, Duration::ZERO);
+        if enabled {
+            assert!((alpha - 1.0).abs() < f32::EPSILON);
+        } else {
+            assert!(alpha < 1.0);
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
