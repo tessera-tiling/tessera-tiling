@@ -21,6 +21,47 @@ impl MonitorReturn {
             ..Self::default()
         }
     }
+    /// A pass claims only one-to-one matches. Complete the requested frames before
+    /// looking at any last observation, regardless of window number.
+    pub(super) fn bind_frames(
+        &mut self,
+        state: &Session,
+        frame_for: impl Fn(&Archive, &WindowId, &Rect) -> Option<Rect>,
+    ) {
+        for (&id, w) in &state.windows {
+            if self.slots.contains_key(&id) {
+                continue;
+            }
+            let Some(frame) = w.observed.frame else {
+                continue;
+            };
+            let class = w.observed.identity.class.as_ref();
+            let mut matches = self.waiting.iter().copied().filter(|slot| {
+                let (name, target) = &self.data.entries[slot];
+                let Some(last) = frame_for(&self.data, slot, target) else {
+                    return false;
+                };
+                matching_frame(class, frame, std::iter::once((name.as_str(), last))).is_some()
+            });
+            let Some(slot) = matches.next() else { continue };
+            let unique = matches.next().is_none()
+                && state
+                    .windows
+                    .values()
+                    .filter(|other| {
+                        other.observed.frame == Some(frame)
+                            && other.observed.identity.class.as_ref() == class
+                    })
+                    .count()
+                    == 1;
+            if unique {
+                self.waiting.remove(&slot);
+                self.slots.insert(id, slot);
+                self.dirty |= self.data.last_shown.remove(&slot).is_some();
+            }
+        }
+    }
+
     pub(in crate::wiring) fn disable(&mut self) {
         if self.disabled {
             return;

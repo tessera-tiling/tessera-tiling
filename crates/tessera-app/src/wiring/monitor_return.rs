@@ -78,7 +78,9 @@ impl MonitorReturn {
                     self.data.entries.get(slot).is_some_and(|(class, last)| {
                         state.windows.values().any(|w| {
                             w.observed.identity.class.as_ref() == class
-                                && w.observed.frame == Some(*last)
+                                && w.observed.frame.is_some_and(|frame| {
+                                    frame == *last || self.data.last_shown.get(slot) == Some(&frame)
+                                })
                         })
                     })
                 });
@@ -97,33 +99,9 @@ impl MonitorReturn {
             }
         }
         self.owners.retain(|id, _| self.slots.contains_key(id));
-        for (&id, w) in &state.windows {
-            if self.slots.contains_key(&id) {
-                continue;
-            }
-            let Some(frame) = w.observed.frame else {
-                continue;
-            };
-            let class = w.observed.identity.class.as_ref();
-            let mut matches = self.waiting.iter().copied().filter(|slot| {
-                let (name, last) = &self.data.entries[slot];
-                matching_frame(class, frame, std::iter::once((name.as_str(), *last))).is_some()
-            });
-            let first = matches.next();
-            let unique = matches.next().is_none()
-                && state
-                    .windows
-                    .values()
-                    .filter(|other| {
-                        other.observed.frame == Some(frame)
-                            && other.observed.identity.class.as_ref() == class
-                    })
-                    .count()
-                    == 1;
-            if let Some(slot) = first.filter(|_| unique) {
-                self.waiting.remove(&slot);
-                self.slots.insert(id, slot);
-            }
+        self.bind_frames(state, |_, _, target| Some(*target));
+        if !self.data.last_shown.is_empty() {
+            self.bind_frames(state, |data, slot, _| data.last_shown.get(slot).copied());
         }
         self.drop_unused_entries();
         for (&id, w) in &state.windows {
@@ -164,6 +142,7 @@ impl MonitorReturn {
         let n = self.data.entries.len();
         self.data.entries.retain(|slot, _| live.contains(slot));
         if n != self.data.entries.len() {
+            self.data.last_shown.retain(|slot, _| live.contains(slot));
             self.data.store.retain(|slot| live.contains(&slot));
             self.pending.retain(|slot| live.contains(slot));
             self.dirty = true;
@@ -239,18 +218,32 @@ impl MonitorReturn {
             return;
         }
         for (id, slot) in &self.slots {
-            let target = put_back.get(id).map(|&(_, target)| target);
-            let last = target.or_else(|| Some(snapshot?.window(*id)?.frame));
-            if let Some(last) = last
-                && let Some((_, frame)) = self.data.entries.get_mut(slot)
-            {
+            let shown = snapshot.and_then(|s| s.window(*id)).map(|w| w.frame);
+            let (last, fallback) = match put_back.get(id) {
+                Some(&(before, target)) => (
+                    target,
+                    Some(shown.unwrap_or(before)).filter(|f| *f != target),
+                ),
+                None => {
+                    let Some(frame) = shown else { continue };
+                    (frame, None)
+                }
+            };
+            if let Some((_, frame)) = self.data.entries.get_mut(slot) {
                 self.dirty |= *frame != last;
                 *frame = last;
+                if let Some(other) = fallback {
+                    self.data.last_shown.insert(*slot, other);
+                    self.dirty = true;
+                }
             }
         }
         if !self.waiting.is_empty() {
             self.data
                 .entries
+                .retain(|slot, _| !self.waiting.contains(slot));
+            self.data
+                .last_shown
                 .retain(|slot, _| !self.waiting.contains(slot));
             self.data.store.retain(|slot| !self.waiting.contains(&slot));
             self.dirty = true;
