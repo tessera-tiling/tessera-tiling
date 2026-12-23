@@ -970,7 +970,7 @@ fn a_change_whose_save_failed_stays(
         let not_saved = laptop
             .app
             .localizer()
-            .text(tessera_i18n::ids::ERROR_APP_CONFIG_SAVE);
+            .text(tessera_i18n::ids::ERROR_APP_CONFIG_SAVE_OPEN);
         let mut notices = 0;
         for input in [Input::Command(change.clone()), Input::Tick, Input::Tick] {
             let handled = laptop.app.handle(input);

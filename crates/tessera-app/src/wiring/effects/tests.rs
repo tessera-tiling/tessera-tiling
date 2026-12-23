@@ -40,7 +40,7 @@ fn a_shortcut_toggle_reports_a_failed_save() {
     let backup_dir = dir.path().join("tessera-backup");
     std::fs::rename(&config_dir, &backup_dir).unwrap();
     std::fs::write(&config_dir, b"blocked").unwrap();
-    let expected = session.localizer().text(message_ids::CONFIG_SAVE);
+    let expected = session.localizer().text(message_ids::CONFIG_SAVE_OPEN);
 
     for (command, count) in [
         (Command::ToggleTiling, 1),

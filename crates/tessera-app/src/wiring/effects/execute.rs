@@ -409,7 +409,6 @@ impl App {
     /// applied: the rest of its effects, the retile among them, still run.
     pub(in crate::wiring) fn report_failed_save(&mut self, saved: Result<(), AppError>) {
         if let Err(error) = saved {
-            self.store.retry_save(self.clock.now());
             self.report_write_failure(&error);
         }
     }
@@ -428,7 +427,11 @@ impl App {
             .replace(detail.clone())
             .is_none()
         {
-            self.push_feedback(self.localizer.text(message_ids::CONFIG_SAVE));
+            let notice = match self.store.save_due() {
+                Some(_) => message_ids::CONFIG_SAVE_OPEN,
+                None => message_ids::CONFIG_SAVE,
+            };
+            self.push_feedback(self.localizer.text(notice));
         }
         detail
     }

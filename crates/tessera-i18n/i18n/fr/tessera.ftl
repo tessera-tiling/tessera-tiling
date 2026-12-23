@@ -116,6 +116,7 @@ error-app-config-migration = Impossible de déplacer la configuration vers son n
 error-app-config-path-appdata = APPDATA est indisponible et aucun fichier de configuration hérité existant n’a été trouvé
 error-app-config-load = le fichier de configuration n’a pas pu être chargé
 error-app-config-save = le fichier de configuration n’a pas pu être enregistré
+error-app-config-save-open = Impossible d’enregistrer. La modification s’applique maintenant et Tessera réessaie. Si vous rechargez la configuration avant, la modification est perdue.
 log-info-app-config-defaults = aucun fichier de configuration trouvé ; utilisation des valeurs par défaut intégrées
 log-info-app-config-migrated = configuration déplacée de { $from } vers { $to }
 log-warning-app-config-duplicate = configuration trouvée dans { $legacy } et dans { $native } : celle de { $native } est conservée

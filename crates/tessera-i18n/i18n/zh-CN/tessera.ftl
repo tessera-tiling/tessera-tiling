@@ -116,6 +116,7 @@ error-app-config-migration = 无法将配置移动到新文件夹
 error-app-config-path-appdata = APPDATA 不可用，且未找到现有的旧版配置文件
 error-app-config-load = 无法加载配置文件
 error-app-config-save = 无法保存配置文件
+error-app-config-save-open = 无法保存。更改现已生效，Tessera 会再次尝试。在此之前重新加载配置会丢失该更改。
 log-info-app-config-defaults = 未找到配置文件。使用内置默认值
 log-info-app-config-migrated = 配置已从 { $from } 移动到 { $to }
 log-warning-app-config-duplicate = 在 { $legacy } 和 { $native } 中都找到了配置：保留 { $native } 中的配置

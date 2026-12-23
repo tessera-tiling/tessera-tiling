@@ -189,7 +189,9 @@ fn a_failed_scheduled_save_of_a_layout_is_reported_once_until_a_save_succeeds() 
         let notices = ticked.feedback.into_iter();
         notices.map(|notice| notice.text).collect::<Vec<_>>()
     };
-    let not_saved = [session.localizer().text(crate::message_ids::CONFIG_SAVE)];
+    let not_saved = [session
+        .localizer()
+        .text(crate::message_ids::CONFIG_SAVE_OPEN)];
 
     block(&config);
     assert_eq!(choose(&mut session, LayoutId::Wide), not_saved);
@@ -289,4 +291,53 @@ fn a_profile_switch_drops_no_change_whose_save_failed() {
         saved.window_margin_size, 5,
         "the value of the profile stays out"
     );
+}
+
+/// The settings window reports the failure and keeps the change on the screen.
+#[test]
+fn a_reload_drops_no_change_of_the_window_whose_save_failed() {
+    let (_dir, config, mut session) = session(PER_WORKSPACE);
+    let text = fs::read_to_string(&config).unwrap();
+    block(&config);
+    let change = tessera_ui::PreferencesChange::SetWindowMaxCount(3);
+    assert!(session.handle(Input::Preferences(change)).result.is_err());
+    assert_eq!(session.store.config.window_max_count, 3);
+    fs::remove_dir(&config).unwrap();
+    fs::write(&config, text).unwrap();
+
+    session.handle(Input::Reload).result.unwrap();
+
+    assert_eq!(session.store.config.window_max_count, 3);
+    assert_eq!(load_config(&config).unwrap().0.window_max_count, 3);
+}
+
+/// A settings file that takes no save at all: one notice, and no more tries once the user took the
+/// change back.
+#[test]
+fn a_change_whose_save_failed_for_good_gives_one_notice_and_no_try_without_a_change() {
+    let (_dir, config, mut session) = session(PER_WORKSPACE);
+    let clock = FakeClock::new();
+    session.set_clock(Box::new(clock.clone()));
+    let notices = |session: &mut App, input| {
+        let handled = session.handle(input);
+        handled.result.unwrap();
+        handled.feedback.len()
+    };
+    block(&config);
+
+    let first = notices(&mut session, Input::Command(Command::DisableTiling));
+    assert_eq!(first, 1);
+    for _ in 0..3 {
+        clock.advance(std::time::Duration::from_secs(60));
+        assert_eq!(notices(&mut session, Input::Tick), 0);
+        assert!(session.store.save_due().is_some(), "the change is open");
+    }
+
+    session
+        .handle(Input::Command(Command::EnableTiling))
+        .result
+        .unwrap();
+    clock.advance(std::time::Duration::from_secs(60));
+    assert_eq!(notices(&mut session, Input::Tick), 0);
+    assert_eq!(session.store.save_due(), None, "nothing is open");
 }

@@ -411,9 +411,11 @@ impl ConfigStore {
         self.save_due = Some(self.save_due.map_or(due, |open| open.min(due)));
     }
 
-    /// Keeps a change whose save failed scheduled: only the session has it.
+    /// Schedules a failed save again while the session holds a change that the file lacks.
     pub(super) fn retry_save(&mut self, now: Instant) {
-        self.save_due.get_or_insert(now + SAVE_RETRY_DELAY);
+        if self.config != self.layered(&self.file_config) {
+            self.save_due.get_or_insert(now + SAVE_RETRY_DELAY);
+        }
     }
 
     /// The session reports a failed save without rolling back the visible layout.

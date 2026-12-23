@@ -116,6 +116,7 @@ error-app-config-migration = не удалось переместить конф
 error-app-config-path-appdata = APPDATA недоступна, а существующий устаревший файл конфигурации не найден
 error-app-config-load = не удалось загрузить файл конфигурации
 error-app-config-save = не удалось сохранить файл конфигурации
+error-app-config-save-open = Не удалось сохранить. Изменение действует сейчас, и Tessera повторит попытку. Если перезагрузить конфигурацию раньше, изменение пропадёт.
 log-info-app-config-defaults = файл конфигурации не найден. Используются встроенные значения по умолчанию
 log-info-app-config-migrated = конфигурация перемещена из { $from } в { $to }
 log-warning-app-config-duplicate = конфигурация найдена в { $legacy } и в { $native }: используется файл из { $native }
