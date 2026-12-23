@@ -399,6 +399,7 @@ QQC2.ScrollView {
                                         readonly property string nodeId: card.picture?.id ?? ""
                                         source: card.picture ? root.previewSource(card.picture.key, root.model, root.dark) : ""
                                         fillMode: Image.PreserveAspectFit
+                                        retainWhileLoading: true
                                         // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
                                         sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                                         Layout.fillWidth: true
@@ -471,17 +472,23 @@ QQC2.ScrollView {
             border.color: Qt.alpha(tone, metrics?.outline ?? 0)
         }
 
-        Image {
+        // An image cannot be given its implicit size, so the slot around it has it.
+        Item {
+            id: bandPicture
             readonly property var picture: Ui.part(bandItem.band, "preview")
             readonly property string nodeId: picture?.id ?? ""
-            objectName: bandItem.objectName + "-preview"
             visible: !!picture
-            source: picture ? root.previewSource(picture.key, root.model, root.dark) : ""
-            fillMode: Image.PreserveAspectFit
-            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
             implicitWidth: picture?.preview?.capWidth ?? 0
             implicitHeight: implicitWidth * (picture?.preview?.aspect ?? 0)
-            Accessible.ignored: true
+            Image {
+                anchors.fill: parent
+                objectName: bandItem.objectName + "-preview"
+                source: bandPicture.picture ? root.previewSource(bandPicture.picture.key, root.model, root.dark) : ""
+                fillMode: Image.PreserveAspectFit
+                retainWhileLoading: true
+                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                Accessible.ignored: true
+            }
         }
 
         ColumnLayout {
@@ -527,6 +534,8 @@ QQC2.ScrollView {
         // What the last input said (the place a layout took, the layout added or put in use).
         QQC2.Label {
             textFormat: Text.PlainText
+            readonly property string nodeId: root.page ? root.page.id + "/said" : ""
+            readonly property bool placesItself: true
             objectName: "layout-moved"
             Layout.fillWidth: true
             visible: root.spoken !== ""
@@ -535,6 +544,14 @@ QQC2.ScrollView {
             color: Ui.mutedText
             Accessible.role: Accessible.StatusBar
             Accessible.name: text
+        }
+
+        // The groups that hold the suggestion and the monitors draw nothing of their own.
+        Item {
+            readonly property string nodeId: root.suggestion ? Ui.part(root.page, "page-head").id : ""
+        }
+        Item {
+            readonly property string nodeId: Ui.part(Ui.part(root.page, "suggestions"), "card")?.id ?? ""
         }
 
         Band {
@@ -782,6 +799,7 @@ QQC2.ScrollView {
                                             readonly property real ratio: width / reserve
                                             readonly property real unit: plan ? plan.fit.scale * ratio : 0
                                             fillMode: Image.PreserveAspectFit
+                                            retainWhileLoading: true
                                             // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
                                             sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                                             source: row.picture ? root.previewSource(row.picture.key, root.model, root.dark) : ""
@@ -988,6 +1006,7 @@ QQC2.ScrollView {
                                 anchors.fill: parent
                                 objectName: "layout-detail-preview"
                                 fillMode: Image.PreserveAspectFit
+                                retainWhileLoading: true
                                 // The vector is drawn at the size it is shown, not shrunk from a larger raster: strokes and gaps survive.
                                 sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
                                 source: detail.picture ? root.detailPreviewSource(detail.picture.key, root.model, root.dark) : ""
@@ -1040,6 +1059,7 @@ QQC2.ScrollView {
 
                         // Why a button of the stepper is off.
                         LimitLine {
+                            readonly property string nodeId: Ui.part(root.detail, "sample-windows-limit")?.id ?? ""
                             objectName: "layout-sample-value-limit"
                             text: Ui.text(Ui.part(root.detail, "sample-windows-limit"))
                         }
@@ -1198,6 +1218,7 @@ QQC2.ScrollView {
                             }
 
                             LimitLine {
+                                readonly property string nodeId: Ui.part(detail.knobs, "main-pane-count-limit")?.id ?? ""
                                 objectName: "layout-knob-session.main-pane-count-limit"
                                 text: Ui.text(Ui.part(detail.knobs, "main-pane-count-limit"))
                             }

@@ -468,5 +468,15 @@ crate::support::qt_tests! {
         for anchor in rows {
             assert!(open.root.type_of(&row(anchor)).is_some(), "{anchor} in the open fold");
         }
+        // The header stands over the rows, not behind them.
+        let under = || {
+            let [_, top, _, height] = open.root.item_rect(fold).expect("the header is drawn");
+            let first = open.root.item_rect(&row(rows[0])).expect("the row is drawn")[1];
+            (top + height, first)
+        };
+        support::until(|| under().0 <= under().1 + 1.0);
+        support::settle();
+        let (foot, first) = under();
+        assert!(foot <= first + 1.0, "the header ends at {foot}, its first row starts at {first}");
     }
 }

@@ -110,6 +110,10 @@ int tessera_qt_accessible_role(void *root, const char *object_name);
 int tessera_qt_item_rect(void *root, const char *object_name, double *out);
 // Whether an icon theme resolves `name` to an icon, without the unthemed fallback paths.
 int tessera_qt_icon_resolves(const char *name);
+// The window face, the ink over it and the ink of a link (`0xRRGGBB`, into `out[0..3]`) of the appearance `code` names
+// on a desktop that draws `face` and `ink`; arguments as `tessera_qt_apply_scheme` takes them.
+void tessera_qt_scheme_on_desktop(int code, tessera_qt_appearance fallback, int face, int ink,
+                                  int high_contrast, int *out);
 // Runs the event loop for `milliseconds`, so queued QML work finishes.
 void tessera_qt_process_events(int milliseconds);
 // Starts (1) or stops (0) recording the announcements the application sends to the screen
