@@ -137,6 +137,21 @@ pub fn run() {
     }
 }
 
+/// The applications of the open windows, as a save names them: no panel and no desktop is in it.
+fn open_apps(app: &App, dir: &std::path::Path) -> Vec<String> {
+    let name = SessionName::new("seen").unwrap();
+    app.save_window_session(dir, name.clone(), true, 0)
+        .expect("the open windows are saved");
+    let mut apps: Vec<_> = tessera_config::read_session(dir, &name)
+        .expect("the saved windows read")
+        .entries
+        .into_iter()
+        .map(|entry| entry.app.value)
+        .collect();
+    apps.sort();
+    apps
+}
+
 fn scenario() -> Result<(), String> {
     let home = tempfile::tempdir().unwrap();
     #[cfg(target_os = "linux")]
@@ -171,8 +186,8 @@ fn scenario() -> Result<(), String> {
     let snapshot = backend
         .snapshot()
         .map_err(|e| format!("no desktop snapshot: {e:?}"))?;
-    if !snapshot.windows.is_empty() || snapshot.outputs.is_empty() {
-        return Err("need an empty desktop with a connected output".into());
+    if snapshot.outputs.is_empty() {
+        return Err("need a connected output".into());
     }
     let handles: Vec<_> = snapshot
         .outputs
@@ -243,8 +258,10 @@ fn scenario() -> Result<(), String> {
         tessera_app::FeatureGate::Available,
     ));
     app.handle(Input::Start).result.unwrap();
-    if !app.state().windows.is_empty() {
-        return Err("desktop became occupied during startup".into());
+    let seen = home.path().join("seen");
+    let others = open_apps(&app, &seen);
+    if !others.is_empty() {
+        return Err(format!("need an empty desktop, but {others:?} are open"));
     }
     let Resolution::Launchable(handle) = launcher.resolve(&existing.app) else {
         return Err(format!("cannot resolve {}", existing.app.value));
@@ -252,7 +269,7 @@ fn scenario() -> Result<(), String> {
     launcher
         .launch(&handle)
         .map_err(|e| format!("cannot start {}: {e:?}", existing.app.value))?;
-    until(&mut app, |a| !a.state().windows.is_empty());
+    until(&mut app, |a| !open_apps(a, &seen).is_empty());
     press(&mut app, SHORTCUTS[0].1)?;
     until(&mut app, |a| a.last_restore_report().is_some());
     let result = &app.last_restore_report().unwrap().outcomes;
@@ -262,24 +279,14 @@ fn scenario() -> Result<(), String> {
         RestoreOutcome::Placed | RestoreOutcome::AlreadyPlaced
     ));
     assert_eq!(result[1], RestoreOutcome::LaunchedAndPlaced);
-    // A save names each window that is open now: the right two came back, not only two.
-    let (seen, name) = (home.path().join("seen"), SessionName::new("seen").unwrap());
-    app.save_window_session(&seen, name.clone(), true, 0)
-        .expect("the open windows are saved");
-    let mut open: Vec<_> = tessera_config::read_session(&seen, &name)
-        .expect("the saved windows read")
-        .entries
-        .into_iter()
-        .map(|entry| entry.app.value)
-        .collect();
-    open.sort();
-    assert_eq!(open, expected, "the windows of the working set");
+    // The right two came back, not only two.
+    assert_eq!(open_apps(&app, &seen), expected);
     press(&mut app, SHORTCUTS[1].1)?;
     until(&mut app, |a| {
         a.last_restore_report()
             .is_some_and(|r| r.outcomes == [RestoreOutcome::NotLaunchable])
     });
-    assert_eq!(app.state().windows.len(), 2);
+    assert_eq!(open_apps(&app, &seen), expected);
     let focus = app
         .backend()
         .snapshot()
