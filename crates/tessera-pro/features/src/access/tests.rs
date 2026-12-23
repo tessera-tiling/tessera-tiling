@@ -39,22 +39,17 @@ fn every_free_status_locks_every_feature_where_pro_is_offered() {
 }
 
 #[test]
-fn without_an_mcp_listener_only_mcp_is_unsupported() {
+fn windows_gates_every_feature_by_licence() {
     let table = [
         (ProStatus::Licensed { holder: None }, Access::Available),
         (ProStatus::Free(FreeReason::Absent), Access::Locked),
     ];
     for (status, expected) in table {
-        let access = FeatureAccess::offered_without_mcp(status.clone());
+        let access = FeatureAccess::offered(status.clone());
         assert_eq!(access.offer(), ProOffer::Offered);
         assert_eq!(access.status(), &status);
         for feature in FEATURES {
-            let want = if feature == ProFeature::Mcp {
-                Access::Unsupported
-            } else {
-                expected
-            };
-            assert_eq!(access.access(feature), want, "{status:?} {feature:?}");
+            assert_eq!(access.access(feature), expected, "{status:?} {feature:?}");
         }
     }
 }
@@ -97,8 +92,7 @@ fn every_feature_round_trips_through_its_core_name() {
 
 #[test]
 fn the_state_reads_back_as_the_access_it_holds() {
-    let access = FeatureAccess::offered_without_mcp(ProStatus::Licensed { holder: None })
-        .with_valid_until(7);
+    let access = FeatureAccess::offered(ProStatus::Licensed { holder: None }).with_valid_until(7);
     assert_eq!(FeatureAccess::read(&access.state()), access);
     assert_eq!(
         FeatureAccess::read(&serde_json::Value::Null),

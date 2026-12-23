@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Elastic-2.0
 use std::cell::Cell;
-use std::io::{BufRead, BufReader, Cursor, Write};
+#[cfg(unix)]
+use std::io::{BufRead, BufReader};
+use std::io::{Cursor, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -50,7 +52,7 @@ fn bridge(
 ) -> Result<(), AppError> {
     tessera_pro::mcp_cli::bridge::run_with(
         config,
-        Some(runtime),
+        &crate::mcp_wire::endpoint(runtime),
         &license(),
         || Ok(access.state()),
         reload,
@@ -68,7 +70,7 @@ fn disabled_mcp_fails_before_runtime_socket_access() {
 
     let error = tessera_pro::mcp_cli::bridge::run_with(
         &config,
-        Some(directory.path()),
+        &crate::mcp_wire::endpoint(directory.path()),
         &license(),
         || Ok(licensed().state()),
         || {},
@@ -115,10 +117,11 @@ fn where_mcp_is_unsupported_the_bridge_is_unavailable() {
 }
 
 #[test]
+#[cfg(unix)]
 fn the_bridge_reloads_the_licence_and_waits_for_the_socket_that_follows() {
     let directory = tempfile::tempdir().unwrap();
     let config = enabled_config(directory.path());
-    let socket = tessera_mcp::ipc::socket_path(Some(directory.path())).unwrap();
+    let socket = crate::mcp_wire::endpoint(directory.path());
     let output = Captured::default();
     let mut daemon = None;
     let result = bridge(
@@ -152,10 +155,11 @@ fn the_bridge_reloads_the_licence_and_waits_for_the_socket_that_follows() {
 /// The user turned MCP off while the agent idled: the call says so, and the same bridge works
 /// again once MCP is on.
 #[test]
+#[cfg(unix)]
 fn a_bridge_the_daemon_closed_says_why_it_cannot_come_back_and_returns_later() {
     let directory = tempfile::tempdir().unwrap();
     let config = enabled_config(directory.path());
-    let socket = tessera_mcp::ipc::socket_path(Some(directory.path())).unwrap();
+    let socket = crate::mcp_wire::endpoint(directory.path());
     let listener = tessera_mcp::ipc::bind(&socket).unwrap();
     let (closed, connection_closed) = std::sync::mpsc::channel();
     // Answers one line of each connection, then closes it.
@@ -181,7 +185,7 @@ fn a_bridge_the_daemon_closed_says_why_it_cannot_come_back_and_returns_later() {
     let bridge = std::thread::spawn(move || {
         tessera_pro::mcp_cli::bridge::run_with(
             &served,
-            Some(&runtime),
+            &crate::mcp_wire::endpoint(&runtime),
             &license(),
             || Ok(licensed().state()),
             || {},
@@ -232,7 +236,7 @@ fn the_bridge_gives_up_on_a_socket_that_never_appears_after_two_seconds() {
     .unwrap_err();
     let waited = started.elapsed();
     assert_eq!(error.message_id(), ids::CLI_MCP_DAEMON_NOT_RUNNING);
-    let socket = tessera_mcp::ipc::socket_path(Some(directory.path())).unwrap();
+    let socket = crate::mcp_wire::endpoint(directory.path());
     assert_eq!(error.detail(), socket.to_str(), "the tried path is named");
     assert!(
         (Duration::from_secs(2)..Duration::from_secs(4)).contains(&waited),
@@ -242,6 +246,7 @@ fn the_bridge_gives_up_on_a_socket_that_never_appears_after_two_seconds() {
 
 /// The directory of the user, which the listener's session names in its environment and the
 /// environment of an agent application may leave out.
+#[cfg(unix)]
 fn runtime_dirs(directory: &Path) -> [std::path::PathBuf; 2] {
     use tessera_app::platform::runtime_dir_from;
     let of_the_user = || directory.to_owned();
@@ -254,6 +259,7 @@ fn runtime_dirs(directory: &Path) -> [std::path::PathBuf; 2] {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_bridge_without_the_session_environment_finds_the_socket() {
     let directory = tempfile::tempdir().unwrap();
     let config = enabled_config(directory.path());
@@ -274,6 +280,7 @@ fn a_bridge_without_the_session_environment_finds_the_socket() {
 
 /// The fallback opens no way around the check of the directory.
 #[test]
+#[cfg(unix)]
 fn a_bridge_without_the_session_environment_refuses_an_open_directory() {
     use std::os::unix::fs::PermissionsExt;
     let directory = tempfile::tempdir().unwrap();
@@ -316,4 +323,44 @@ fn the_subcommand_rejects_any_argument(#[case] arguments: &[&str]) {
 #[test]
 fn the_subcommand_is_named_mcp() {
     assert_eq!(McpSubcommand.subcommand(), "mcp");
+}
+
+#[test]
+fn three_requests_followed_by_eof_deliver_three_answers_and_success() {
+    use serde_json::{Value, json};
+    let dir = tempfile::tempdir().unwrap();
+    let _host = crate::mcp_wire::start(dir.path(), tessera_mcp::policy::Policy::read_only());
+    let lines = [
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":tessera_mcp::PROTOCOL_VERSION,"capabilities":{},"clientInfo":{"name":"probe","version":"1"}}}),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}),
+        json!({"jsonrpc":"2.0","id":3,"method":"ping","params":{}}),
+    ];
+    let input = lines
+        .iter()
+        .map(|line| format!("{line}\n"))
+        .collect::<String>();
+    let mut output = Vec::new();
+    tessera_pro::mcp_cli::bridge::run_with(
+        &enabled_config(dir.path()),
+        &crate::mcp_wire::endpoint(dir.path()),
+        &license(),
+        || Ok(licensed().state()),
+        || {},
+        &Localizer::with_locale("en"),
+        Cursor::new(input),
+        &mut output,
+    )
+    .unwrap();
+    let mut ids: Vec<_> = String::from_utf8(output)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let answer: Value = serde_json::from_str(line).unwrap();
+            assert!(answer.get("result").is_some(), "{answer}");
+            answer["id"].as_u64().unwrap()
+        })
+        .collect();
+    ids.sort_unstable();
+    assert_eq!(ids, vec![1, 2, 3]);
 }

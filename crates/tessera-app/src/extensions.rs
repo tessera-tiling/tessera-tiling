@@ -40,7 +40,7 @@ pub use custom_layouts::{
 };
 
 pub use context_profiles::{ContextProfilePort, NoContextProfiles, ObservedContext};
-pub use mcp_listener::{McpListenerPort, McpUnavailable, NoMcpListener};
+pub use mcp_listener::{McpListenerPort, NoMcpListener};
 pub use pages::{
     NoPages, PageHost, PagePort, SyncComputer, SyncConflict, SyncFacts, WindowSessionFacts,
 };
@@ -263,7 +263,7 @@ impl Extensions {
             cli: Vec::new(),
             license: Rc::new(NoLicense),
             custom_layouts: Rc::new(|| Box::new(NoCustomLayouts)),
-            mcp_listener: Rc::new(|_| Box::new(NoMcpListener::new(McpUnavailable::NotInBuild))),
+            mcp_listener: Rc::new(|_| Box::new(NoMcpListener::new())),
             context_profiles: Rc::new(|_| Box::new(NoContextProfiles)),
             session_launcher: Rc::new(|| Rc::new(UnsupportedLauncher)),
             sync_folder: Rc::new(|_, _| None),
