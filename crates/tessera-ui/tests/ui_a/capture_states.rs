@@ -280,11 +280,10 @@ fn the_reference_model_offers_every_prototype_page_with_its_sample_rows() {
     tessera_ui::preferences::preview_monitors(&mut model);
     tessera_ui::preferences::capture::reference(&mut model);
 
-    assert_eq!(
+    assert!(
         model
             .features
             .shows(Some(tessera_ui::extension::Feature::CUSTOM_LAYOUTS)),
-        true,
         "the custom layouts are granted"
     );
     let names = |rows: Vec<&str>| rows.join(", ");

@@ -493,11 +493,11 @@ fn contributed_page_sheet() {
 fn contributed_page_sheet_paints_save_and_returns_focus() {
     use tessera_ui::preferences::{edit::Edit, pages::driver::PreferencesPage};
     use tessera_ui_test_support::test_support::extension::{
-        CARDS, FakePage, fake_entry_id, fake_page_id,
+        CARDS, FakePage, fake_connect_id, fake_entry_id, fake_page_id,
     };
     let content = tessera_ui::preferences::pages::dialogs::window_id().child("content");
     let id = fake_page_id(&content);
-    let opener = id.child("connect");
+    let opener = fake_connect_id(&id);
     let mut page = FakePage::new(
         content,
         std::rc::Rc::new(|| {
