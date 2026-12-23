@@ -127,6 +127,12 @@ Window {
             "secondary-text alpha {secondary_text_alpha} differs from core {core_secondary_text_alpha}"
         );
         assert!(count > 0, "the probe draws the nodes it was handed");
+        let (track, fill, ink) = DrawnValues::DEFAULT.levels();
+        for (property, role) in [("levelTrack", track), ("levelFill", fill), ("levelInk", ink)] {
+            let actual = open.text("provider-values", property);
+            assert!(!actual.is_empty(), "{property}");
+            assert_eq!(actual, open.text("provider-values", &format!("color{role:?}")), "{property}");
+        }
         support::wait_for("every probe dialog sampled while open", || {
             (0..count)
                 .all(|index| open.text(&format!("provided-{index}"), "settled") == "true")
