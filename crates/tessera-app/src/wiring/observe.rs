@@ -414,7 +414,7 @@ impl App {
             );
         }
         self.store.config.extra.insert(
-            "topology-profiles".to_owned(),
+            tessera_config::TOPOLOGY_PROFILES_KEY.to_owned(),
             tessera_config::RawValue::Mapping(map),
         );
         self.schedule_save();
