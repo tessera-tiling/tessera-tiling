@@ -16,9 +16,11 @@ fn put(cell: &Cell<Option<PanelEvent>>, event: PanelEvent) {
 }
 fn css(c: &tessera_ui::panel::Cell) -> String {
     // An inner shadow: a border needs room and would move the text.
-    let line = c.line.map_or_else(String::new, |(width, color)| {
-        format!(" box-shadow: inset 0 0 0 {width}px {};", hex(color))
-    });
+    // The flat Edit button must also clear the theme's default drop shadow.
+    let line = c.line.map_or_else(
+        || " box-shadow: none;".to_owned(),
+        |(width, color)| format!(" box-shadow: inset 0 0 0 {width}px {};", hex(color)),
+    );
     format!(
         "* {{ color: {}; background: {}; border-radius: {}px; font-size: {}px; border:0; padding:0; min-width:0; min-height:0;{line} }}",
         hex(c.ink),
