@@ -371,3 +371,18 @@ fn shared_headings_follow_the_core_only_while_beside_each_other() {
     independent.children[1].children[0].layout.shared_extent = None;
     assert!(!paint::shared_heading_row(&independent, false));
 }
+
+#[test]
+fn prominent_and_plain_chips_take_the_same_core_radius() {
+    let mut drawn = DrawnValues::for_design(Design::Windows);
+    let chip = TreeNode::new(content().child("example"), NodeKind::Chip);
+    for node in [chip.clone(), chip.with_prominent()] {
+        drawn.chip.radius = 99;
+        assert_eq!(paint::chip_radius(&node, false, &drawn, 31), Some(15.5));
+        drawn.chip.radius = 6;
+        assert_eq!(paint::chip_radius(&node, false, &drawn, 31), Some(6.0));
+        assert_eq!(paint::chip_radius(&node, true, &drawn, 31), None);
+    }
+    let button = TreeNode::new(content().child("action"), NodeKind::Button);
+    assert_eq!(paint::chip_radius(&button, false, &drawn, 31), None);
+}
