@@ -101,9 +101,10 @@ mod native {
                 }) {
                     row = row.and_then(|view| superview(&view));
                 }
-                // The line over a rule is a subview of the row too, but not one of its columns.
+                // The line over a rule is a subview of the row too, but not one of its columns; the
+                // empty title of the row is a hidden column.
                 row.and_then(|row| row.downcast::<NSStackView>().ok())
-                    .and_then(|row| row.arrangedSubviews().firstObject())
+                    .and_then(|row| row.arrangedSubviews().iter().find(|part| !part.isHidden()))
                     .is_some_and(|text| rect(switch).max_y() <= rect(&text).origin.y + 0.5)
             })
             .count();
