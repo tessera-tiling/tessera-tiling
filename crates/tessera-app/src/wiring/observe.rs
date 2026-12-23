@@ -374,9 +374,10 @@ impl App {
             && let Some(prev_key) = self.current_topology_key.clone()
             && prev_key != new_topology_key
         {
+            // The values of the user: a context profile sets its own again on every set of monitors.
             let active_profile = tessera_core::model::TopologyProfile::capture(
                 &self.state,
-                self.store.config.window_margin_size,
+                self.store.profile_base().window_margin_size,
             );
             self.adopt_topology_profile(&new_topology_key);
             let mut restored = self.topology_profiles.on_outputs_changed(
@@ -428,9 +429,12 @@ impl App {
                         options,
                     })?;
                 }
-                self.store.config.window_margin_size = profile.gap;
-                self.state
-                    .update_policy(|policy| policy.window_frame_margins.size = profile.gap);
+                let overlay = self.store.overlay();
+                if overlay.is_none_or(|overlay| overlay.window_margin_size.is_none()) {
+                    self.store.config.window_margin_size = profile.gap;
+                    self.state
+                        .update_policy(|policy| policy.window_frame_margins.size = profile.gap);
+                }
                 self.frames.owe(RelayoutCause::OutputGeometry);
             }
         }

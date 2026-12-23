@@ -8,7 +8,7 @@
 //! the details of a single area (effects, events, preferences, layouts); this
 //! one owns the order in which those pieces are driven.
 
-use super::config_apply::{apply_config, settings_policy};
+use super::config_apply::{apply_config, initial_layout, settings_policy};
 use super::*;
 use crate::runtime::hud_controller::{report, report_diagnostic, report_shortcut_collisions};
 use crate::wiring::frame_conciliation::trace::RelayoutCause;

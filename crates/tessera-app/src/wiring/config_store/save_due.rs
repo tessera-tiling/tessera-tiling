@@ -22,9 +22,21 @@ impl ConfigStore {
         self.save_due = Some(self.save_due.map_or(due, |open| open.min(due)));
     }
 
-    /// How many changes the session kept although their save failed ([`Self::retry_save`]).
-    pub(in crate::wiring) fn kept_changes(&self) -> u64 {
-        self.kept_changes
+    /// [`Self::save`] for a change that the session keeps when the save fails: the error goes to
+    /// `unsaved` too, and the save is tried again. A change that no file can hold is not kept,
+    /// because no later save would work, and [`Self::retry_save`] says when no change is.
+    pub(in crate::wiring) fn save_or_retry(&mut self, now: Instant) -> Result<(), AppError> {
+        let saved = self.save();
+        if let Err(error) = &saved {
+            self.failed_change_stays = false;
+            if self.config.stored_keys(&self.path).is_ok() {
+                self.retry_save(now);
+            }
+            if self.failed_change_stays {
+                self.unsaved = Some(error.clone());
+            }
+        }
+        saved
     }
 
     /// Notes that the session keeps a change whose save failed, and schedules that save again
@@ -35,8 +47,7 @@ impl ConfigStore {
         if !self.failed_change_stays {
             return;
         }
-        self.kept_changes = self.kept_changes.wrapping_add(1);
-        if self.config != self.layered(&self.base()) {
+        if self.unsaved_base.is_some() || self.config != self.layered(&self.base()) {
             self.save_due.get_or_insert(now + SAVE_RETRY_DELAY);
         }
     }

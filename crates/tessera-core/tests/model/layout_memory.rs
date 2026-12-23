@@ -12,7 +12,7 @@ use tessera_core::commands::{Command, Effect, apply_command};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::{LayoutId, LayoutOptions};
 use tessera_core::model::{
-    ArrangementMode, LayoutChoice, OutputId, Session, SlotLayout, WorkspaceId,
+    ArrangementMode, LayoutChoice, OutputId, Session, SlotLayout, TopologyProfile, WorkspaceId,
 };
 
 const A: OutputId = OutputId::new(0);
@@ -501,4 +501,127 @@ fn restoring_a_slot_writes_the_entry_and_retiles_only_on_change() {
     assert!(effects.is_empty());
     assert_eq!(state.layouts()[&slot].options, options);
     assert_eq!(state.layouts()[&slot].layout(), LayoutId::Grid);
+}
+
+/// Shows the layout of a profile on `output`, over what the user has there.
+fn show_profile_layout(state: &mut Session, output: OutputId, layout: LayoutId) {
+    let slot = state.layout_slot(Some(output));
+    let entry = state.slot_mut(Some(output)).clone();
+    let entry = entry.with_profile_layout(layout);
+    state.store_layout(slot.workspace, slot.output, entry);
+}
+
+/// Each output with its own layout; the user has `Wide` with a large main pane on `A`.
+fn independent_with_wide_on_a() -> Session {
+    let mut state = state();
+    run(
+        &mut state,
+        Command::SelectArrangement(ArrangementMode::IndependentPerOutput),
+    );
+    state.set_output_layout(A, LayoutId::Wide);
+    let options = LayoutOptions {
+        main_pane_ratio: 0.7,
+        ..LayoutOptions::default()
+    };
+    state.set_output_options(A, options);
+    state
+}
+
+#[test]
+fn the_layout_of_a_profile_is_shown_and_never_stored() {
+    let mut state = independent_with_wide_on_a();
+    let before = state.layouts().clone();
+    let slot = state.layout_slot(Some(A));
+
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    show_profile_layout(&mut state, A, LayoutId::Grid);
+    let shown = state.effective(Some(A));
+    assert_eq!(shown.layout(), LayoutId::Grid);
+    assert_eq!(shown.options.main_pane_ratio, 0.5);
+    assert_eq!(
+        state.stored_layout(slot.workspace, slot.output),
+        Some(&before[&slot])
+    );
+
+    state.end_profile_layouts();
+    assert_eq!(state.layouts(), &before);
+}
+
+#[test]
+fn a_pick_over_the_layout_of_a_profile_belongs_to_the_user() {
+    let mut state = independent_with_wide_on_a();
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    let on_a = |command| Command::OnOutput {
+        output: A,
+        command: Box::new(command),
+    };
+
+    run(&mut state, on_a(Command::SelectLayout(LayoutId::Row)));
+    state.end_profile_layouts();
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Row);
+
+    run(&mut state, on_a(Command::SelectLayout(LayoutId::Wide)));
+    assert_eq!(state.effective(Some(A)).options.main_pane_ratio, 0.7);
+}
+
+#[test]
+fn a_script_over_the_layout_of_a_profile_falls_back_to_the_layout_of_the_user() {
+    let mut state = independent_with_wide_on_a();
+    show_profile_layout(&mut state, A, LayoutId::Column);
+
+    state.set_layout_choice(Some(A), LayoutChoice::Native);
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Column);
+    state.set_layout_choice(Some(A), LayoutChoice::Custom("mine".to_owned()));
+    let entry = state.effective(Some(A));
+    assert!(!entry.shows_profile_layout());
+    assert_eq!(entry.layout(), LayoutId::Wide);
+
+    show_profile_layout(&mut state, A, LayoutId::Column);
+    assert_eq!(state.custom_layout_key(Some(A)), None);
+    state.forget_custom_layout("mine");
+    state.end_profile_layouts();
+    assert_eq!(state.custom_layout_key(Some(A)), None);
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Wide);
+}
+
+#[test]
+fn a_new_workspace_shows_the_layout_of_a_profile_over_its_own() {
+    let mut state = independent_with_wide_on_a();
+    state.store_layout(
+        Some(WorkspaceId::new(1)),
+        None,
+        SlotLayout::new(LayoutId::Row, None, LayoutOptions::default()),
+    );
+    show_profile_layout(&mut state, A, LayoutId::Column);
+
+    select_workspace(&mut state, 1);
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Column);
+    assert_eq!(state.effective(Some(B)).layout(), LayoutId::Row);
+    state.end_profile_layouts();
+    assert_eq!(state.effective(Some(A)).layout(), LayoutId::Row);
+}
+
+/// A context profile shows its layout with the standard size. The set of monitors remembers the
+/// size of the user, on the active workspace and on the others.
+#[test]
+fn a_set_of_monitors_remembers_the_sizes_of_the_user_under_a_profile() {
+    let mut state = state();
+    for (workspace, main_pane_ratio) in [(0, 0.7), (1, 0.6)] {
+        let options = LayoutOptions {
+            main_pane_ratio,
+            ..LayoutOptions::default()
+        };
+        let entry = SlotLayout::new(LayoutId::Tall, None, options);
+        state.store_layout(
+            Some(WorkspaceId::new(workspace)),
+            None,
+            entry.with_profile_layout(LayoutId::Wide),
+        );
+    }
+    let set = TopologyProfile::capture(&state, 8);
+    assert_eq!(set.main_pane_ratio, Some(0.7));
+    assert_eq!(
+        set.workspace_ratios,
+        BTreeMap::from([(WorkspaceId::new(1), 0.6)])
+    );
 }

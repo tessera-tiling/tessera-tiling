@@ -16,6 +16,7 @@ use tessera_config::{
     AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MalformedExtension, MonitorNames,
     RawValue, overlay_for_monitors,
 };
+use tessera_core::layout::LayoutId;
 use tessera_core::profiles::ProfileName;
 use tessera_core::rules::WindowRuleSet;
 use tessera_i18n::Localizer;
@@ -50,6 +51,9 @@ pub(super) struct ConfigStore {
     /// their save is due (at most one write per [`SAVE_DELAY`]). While it is set, the
     /// session holds a change that the file lacks, also after a save that failed.
     save_due: Option<Instant>,
+    /// The settings of the user beneath the active profile, while they hold a change that the
+    /// file lacks. The profile can cover that change, so [`Self::config`] alone does not tell it.
+    unsaved_base: Option<AppConfig>,
     /// The command-line overrides. They govern the run and are applied again
     /// on reload, but never written.
     pub(super) overrides: ConfigOverrides,
@@ -61,8 +65,8 @@ pub(super) struct ConfigStore {
     pub(super) file_warnings: Vec<ConfigDiagnostic>,
     pub(super) save_told: bool,
     successful_saves: Cell<u64>,
-    /// Changes the session kept although their save failed.
-    kept_changes: u64,
+    /// Why the last change that the session keeps is not in the file, until a caller takes it.
+    pub(super) unsaved: Option<AppError>,
     /// The change whose save failed last is in force; one that went back is not.
     failed_change_stays: bool,
     /// A save wrote a file that was missing or empty, until the session takes it
@@ -137,6 +141,7 @@ impl ConfigStore {
             file_config,
             file_text,
             save_due: None,
+            unsaved_base: None,
             overrides: overrides.clone(),
             malformed_reported: false,
             last_write_failure: None,
@@ -148,7 +153,7 @@ impl ConfigStore {
                 vec![]
             },
             successful_saves: Cell::new(0),
-            kept_changes: 0,
+            unsaved: None,
             failed_change_stays: false,
             brought_back: false,
             unsynced: None,
@@ -194,6 +199,7 @@ impl ConfigStore {
         self.malformed_reported = false;
         self.floating_undo = None;
         self.save_due = None;
+        self.unsaved_base = None;
         Ok(diagnostics)
     }
 
@@ -233,8 +239,27 @@ impl ConfigStore {
     pub(super) fn profile_base(&self) -> AppConfig {
         self.overlay().map_or_else(
             || self.config.clone(),
-            |overlay| self.config.without_profile(&overlay, &self.base()),
+            |overlay| self.config.without_profile(&overlay, &self.beneath()),
         )
+    }
+    /// The layout that the active profile still gives to each monitor, by its key: the user has
+    /// chosen no other one since the last switch.
+    pub(super) fn profile_layouts(&self) -> Vec<(String, LayoutId)> {
+        let Some(overlay) = self.overlay() else {
+            return Vec::new();
+        };
+        let profiled = self
+            .beneath()
+            .with_profile(&overlay)
+            .output_layout_entries();
+        let current = self.config.output_layout_entries();
+        profiled
+            .into_iter()
+            .filter(|(key, entry)| {
+                overlay.output_layouts.contains_key(key) && current.get(key) == Some(entry)
+            })
+            .map(|(key, entry)| (key, entry.layout))
+            .collect()
     }
     /// The active profile.
     pub(super) fn profile(&self) -> Option<&ProfileName> {
@@ -250,6 +275,7 @@ impl ConfigStore {
         };
         self.profile = profile;
         self.config = self.layered(&base);
+        self.unsaved_base = (self.profile.is_some() && self.save_due.is_some()).then_some(base);
     }
 
     /// The settings the user saved: the file's, without the active profile and the overrides.
@@ -460,12 +486,14 @@ impl ConfigStore {
         self.file_text = Some(saved.text);
         // Everything a scheduled save was waiting to write is in the file now.
         self.save_due = None;
+        self.unsaved_base = None;
         self.successful_saves
             .set(self.successful_saves.get().wrapping_add(1));
     }
 
-    /// Saves a change the caller already applied to the configuration in
-    /// memory. A failure before the file was replaced restores `previous`, so
+    /// Saves an edit of a list of rules, which the caller already applied to the configuration in
+    /// memory. Such an edit names a rule by its position, so the retry of the window would do it
+    /// twice if the session kept it. A failure before the file was replaced restores `previous`, so
     /// the session keeps what the file holds. A save whose directory flush
     /// after the replacement failed is a success with a warning: the file
     /// holds the change, so it stays.
@@ -541,7 +569,7 @@ impl ConfigStore {
 
     /// Mutates the preferences in effect and validates them, without saving.
     ///
-    /// The single path every preference change takes: [`Self::update_prefs`]
+    /// The single path every preference change takes: `App::update_prefs`
     /// and the effects that toggle a saved preference both go through it.
     pub(super) fn edit_prefs<F>(&mut self, mutate: F) -> Result<(), AppError>
     where
@@ -555,17 +583,6 @@ impl ConfigStore {
         self.config
             .set_preferences(&prefs)
             .map_err(|_| AppError::new(message_ids::PREFERENCES_CONFIG))
-    }
-
-    /// Mutates preferences, validates, and persists them, rolling back the
-    /// in-memory configuration if the write fails before the file is replaced.
-    pub(super) fn update_prefs<F>(&mut self, mutate: F) -> Result<(), AppError>
-    where
-        F: FnOnce(&mut tessera_settings::Preferences),
-    {
-        let original_config = self.config.clone();
-        self.edit_prefs(mutate)?;
-        self.save_or_restore(original_config)
     }
 }
 

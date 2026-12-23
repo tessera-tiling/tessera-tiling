@@ -48,7 +48,8 @@ pub struct TopologyProfile {
 }
 
 impl TopologyProfile {
-    /// Keeps the active size in the original fields so earlier versions can read it.
+    /// Keeps the active size in the original fields so earlier versions can read it. The sizes are
+    /// those of the user, not the ones a context profile sets.
     #[must_use]
     pub fn capture(session: &super::Session, gap: u32) -> Self {
         let active = session.layout_slot(None);
@@ -59,14 +60,14 @@ impl TopologyProfile {
                     && slot.workspace != active.workspace
                     && let Some(workspace) = slot.workspace
                 {
-                    workspace_ratios.insert(workspace, entry.options.main_pane_ratio);
+                    workspace_ratios.insert(workspace, entry.user().options.main_pane_ratio);
                 }
             }
         }
         Self {
             layout_memory: session.policy.layout_memory,
             workspace: active.workspace,
-            main_pane_ratio: Some(session.effective(None).options.main_pane_ratio),
+            main_pane_ratio: Some(session.effective(None).user().options.main_pane_ratio),
             workspace_ratios,
             gap,
             scope: session.policy.scope,
