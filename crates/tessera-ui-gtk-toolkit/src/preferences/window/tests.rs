@@ -1163,3 +1163,74 @@ fn a_hidden_window_does_not_poll_the_snapshot() {
         });
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn pro_pages_follow_without_moving_the_open_page() {
+    live("pro_pages_follow_without_moving_the_open_page", || {
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{
+            register, update,
+        };
+        let pages = register();
+        let mut model = PreferencesModel::new(&english());
+        let state = Rc::new(RefCell::new(model.clone()));
+        let snapshot = state.clone();
+        let services =
+            PreferencesServices::new(Rc::new(move || snapshot.borrow().clone()), accept_all())
+                .with_sections(pages);
+        let app = test_application();
+        let native = NativeWindow::new(&app, Rc::new(PlainLook), &services);
+        use tessera_ui::preferences::window_controller::WindowInput;
+        let activate = update(&mut model, false)[0].0;
+        state.replace(model.clone());
+        native.open(Some(activate.id()));
+        settle();
+        let window = native.window().unwrap();
+        let spec = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES;
+        let width = i32::try_from(spec.compact_width() / 2).unwrap();
+        window.set_default_size(width, i32::try_from(spec.height()).unwrap());
+        crate::preferences::hold_width(&window, width);
+        window.present();
+        pump_until("compact selector is on screen", || {
+            widgets_under(window.upcast_ref())
+                .iter()
+                .any(|w| w.widget_name() == COMPACT_SELECTOR_NAME && w.is_mapped())
+        });
+        let selector = widgets_under(window.upcast_ref())
+            .into_iter()
+            .find(|widget| widget.widget_name() == COMPACT_SELECTOR_NAME)
+            .unwrap()
+            .downcast::<gtk4::DropDown>()
+            .unwrap();
+        for page in [
+            activate,
+            SectionId::Layouts,
+            SectionId::Spacing,
+            SectionId::Mouse,
+            SectionId::About,
+        ] {
+            for active in [true, false] {
+                native.post(WindowInput::SectionPicked(page));
+                settle();
+                assert_eq!(native.section(), Some(page));
+                let expected = update(&mut model, active);
+                state.replace(model.clone());
+                native.post(WindowInput::ModelChanged);
+                settle();
+                assert_eq!(native.section(), Some(page));
+                let order = native.sidebar_order();
+                for (id, offered) in expected {
+                    assert_eq!(order.contains(&id), offered);
+                }
+                assert_eq!(selector.model().unwrap().n_items() as usize, order.len());
+                assert_eq!(order[selector.selected() as usize], page);
+                for (index, id) in order.into_iter().enumerate() {
+                    selector.set_selected(u32::try_from(index).unwrap());
+                    settle();
+                    assert_eq!(native.section(), Some(id));
+                }
+            }
+        }
+        window.close();
+    });
+}
