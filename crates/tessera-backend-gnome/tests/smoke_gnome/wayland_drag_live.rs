@@ -24,6 +24,11 @@ fn a_window_dragged_with_the_pointer_is_reported_as_began_and_ended() {
     let dir = tempfile::tempdir().unwrap();
     let _window = Client::spawn(&[], dir.path(), "tessera-drag-live");
     let info = window_titled(&mut client, "tessera-drag-live");
+    assert!(
+        (0..1920).contains(&info.frame.x()),
+        "drag fixture opened off the first monitor: {:?}",
+        info.frame
+    );
     let _ = client.drain_events();
 
     // The title bar of the client-side-decorated window: its top edge plus half a bar.

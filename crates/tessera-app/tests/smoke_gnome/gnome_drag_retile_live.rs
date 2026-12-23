@@ -180,6 +180,12 @@ fn a_dragged_window_returns_to_its_cell_and_a_drop_over_another_swaps_cells() {
     std::thread::sleep(Duration::from_millis(2000));
     let before = observed_frames(&socket(), &ids).expect("the Shell lists both windows");
     assert!(
+        before
+            .iter()
+            .all(|frame| (0..SECOND_MONITOR_X).contains(&frame.x())),
+        "drag fixtures opened off the first monitor: {before:?}"
+    );
+    assert!(
         any_overlap(&before),
         "control: the windows already sit apart without Tessera: {before:?}"
     );
