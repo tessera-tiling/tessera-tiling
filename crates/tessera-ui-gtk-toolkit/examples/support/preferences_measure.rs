@@ -190,9 +190,12 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
                 (x + 2.0) * scale_x,
                 (y + box_height / 2.0) * scale_y,
             )
-        } else if widget.has_css_class("tessera-group-frame") {
-            // The gate measures the frame itself. Keep a transparent style sample without
-            // treating this frame as an opaque ancestor of a card inside it.
+        } else if ["tessera-group-frame", "boxed-list", "card"]
+            .iter()
+            .any(|class| widget.has_css_class(class))
+        {
+            // The gate measures the card itself. Keep a transparent style sample without
+            // treating this widget as an opaque ancestor of a card inside it.
             own_fill.or(fill)
         } else {
             own_fill
