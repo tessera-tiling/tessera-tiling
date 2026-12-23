@@ -102,7 +102,7 @@ impl Bench {
                 reason: AutostartError::ApprovalRequired,
             };
         }
-        env.host.autostart = |_| Ok(Box::new(Login(CellState::new(false))));
+        env.host.autostart = Rc::new(|_| Ok(Box::new(Login(CellState::new(false)))));
         env.host.open_notification_settings = || {
             OPENED.set(Some("notifications"));
             Ok(())
