@@ -237,8 +237,10 @@ fn a_locked_page_keeps_the_list_and_delete_and_points_to_pro() {
         "the Pro gate ends with a button"
     );
     assert_eq!(gate.children.last().map(|n| &n.id), Some(&go_pro.id));
+    assert!(node(&tree, &window_sessions::key_id(&page, "work")).is_none());
+    assert!(node(&tree, &window_sessions::choose_id(&page)).is_none());
     for inert in [
-        window_sessions::choose_id(&page),
+        window_sessions::save_id(&page),
         window_sessions::launch_id(&page),
         window_sessions::restore_id(&page, "work"),
         window_sessions::rename_id(&page, "work"),
@@ -493,6 +495,7 @@ fn a_locked_page_sends_nothing_but_delete() {
         )
         .expect("a bound control");
     for press in [
+        window_sessions::choose_id(&page),
         window_sessions::save_id(&page),
         window_sessions::restore_id(&page, "work"),
         window_sessions::rename_id(&page, "work"),
