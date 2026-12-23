@@ -207,6 +207,7 @@ error-app-command-unknown-output = the requested organization command names an u
 error-app-command-no-window = there is no active window to act on
 error-app-command-no-tiled-window = there is no organized window on the active output
 error-app-command-no-output = no connected output matches the request
+error-app-command-monitor-without-workspaces = this monitor shows the same windows on every workspace, so the window stays here
 error-app-command-unsupported = this command is not supported on this platform
 error-app-command-invalid-value = the command was given a value Tessera cannot use
 error-app-command-geometry-refused = the layout cannot fit the windows in the available area

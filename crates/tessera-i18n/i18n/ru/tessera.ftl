@@ -205,6 +205,7 @@ error-app-command-unknown-output = в запрошенной команде ор
 error-app-command-no-window = нет активного окна, к которому можно применить команду
 error-app-command-no-tiled-window = на активном дисплее нет организованных окон
 error-app-command-no-output = ни один подключённый дисплей не соответствует запросу
+error-app-command-monitor-without-workspaces = этот дисплей показывает одни и те же окна во всех рабочих пространствах, поэтому окно остаётся здесь
 error-app-command-unsupported = эта команда не поддерживается на этой платформе
 error-app-command-invalid-value = в команде передано значение, которое Tessera не может использовать
 error-app-command-geometry-refused = раскладка не может разместить окна в доступной области

@@ -205,6 +205,7 @@ error-app-command-unknown-output = 要求された整理コマンドが不明な
 error-app-command-no-window = 操作対象のアクティブなウィンドウがありません
 error-app-command-no-tiled-window = アクティブなディスプレイに整理されたウィンドウがありません
 error-app-command-no-output = リクエストに一致する接続済みのディスプレイがありません
+error-app-command-monitor-without-workspaces = このディスプレイはどのワークスペースでも同じウインドウを表示するため、ウインドウはここに残ります
 error-app-command-unsupported = このコマンドはこのプラットフォームではサポートされていません
 error-app-command-invalid-value = Tessera が使用できない値がコマンドに指定されました
 error-app-command-geometry-refused = レイアウトが利用可能な領域にウィンドウを収められません

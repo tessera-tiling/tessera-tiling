@@ -205,6 +205,7 @@ error-app-command-unknown-output = 所请求的窗口整理命令指定了未知
 error-app-command-no-window = 没有可操作的活动窗口
 error-app-command-no-tiled-window = 活动显示器上没有已整理的窗口
 error-app-command-no-output = 没有与请求匹配的已连接显示器
+error-app-command-monitor-without-workspaces = 此显示器在每个工作区都显示相同的窗口，因此该窗口留在此处
 error-app-command-unsupported = 此平台不支持该命令
 error-app-command-invalid-value = 命令收到了 Tessera 无法使用的值
 error-app-command-geometry-refused = 布局无法将窗口放入可用区域

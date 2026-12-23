@@ -205,6 +205,7 @@ error-app-command-unknown-output = der angeforderte Organisationsbefehl nennt ei
 error-app-command-no-window = es gibt kein aktives Fenster, auf das der Befehl angewendet werden kann
 error-app-command-no-tiled-window = auf dem aktiven Bildschirm gibt es kein organisiertes Fenster
 error-app-command-no-output = kein verbundener Bildschirm entspricht der Anforderung
+error-app-command-monitor-without-workspaces = dieser Bildschirm zeigt auf jeder Arbeitsfläche dieselben Fenster, daher bleibt das Fenster hier
 error-app-command-unsupported = dieser Befehl wird auf dieser Plattform nicht unterstützt
 error-app-command-invalid-value = der Befehl hat einen Wert erhalten, den Tessera nicht verwenden kann
 error-app-command-geometry-refused = die Anordnung kann die Fenster nicht im verfügbaren Bereich unterbringen

@@ -205,6 +205,7 @@ error-app-command-unknown-output = 요청한 창 정리 명령에 알 수 없는
 error-app-command-no-window = 동작을 적용할 활성 창이 없음
 error-app-command-no-tiled-window = 활성 디스플레이에 정리된 창이 없음
 error-app-command-no-output = 요청과 일치하는 연결된 디스플레이가 없음
+error-app-command-monitor-without-workspaces = 이 디스플레이는 모든 작업 공간에 같은 창을 표시하므로 창이 여기에 남음
 error-app-command-unsupported = 이 플랫폼에서는 이 명령을 지원하지 않음
 error-app-command-invalid-value = 명령에 Tessera가 사용할 수 없는 값이 전달됨
 error-app-command-geometry-refused = 레이아웃이 사용 가능한 영역에 창을 배치할 수 없음

@@ -205,6 +205,7 @@ error-app-command-unknown-output = il comando di organizzazione richiesto indica
 error-app-command-no-window = non c'è alcuna finestra attiva su cui agire
 error-app-command-no-tiled-window = non c'è alcuna finestra organizzata sullo schermo attivo
 error-app-command-no-output = nessuno schermo connesso corrisponde alla richiesta
+error-app-command-monitor-without-workspaces = questo schermo mostra le stesse finestre in tutti gli spazi di lavoro, quindi la finestra resta qui
 error-app-command-unsupported = questo comando non è supportato su questa piattaforma
 error-app-command-invalid-value = al comando è stato passato un valore che Tessera non può usare
 error-app-command-geometry-refused = il layout non riesce a far stare le finestre nell'area disponibile

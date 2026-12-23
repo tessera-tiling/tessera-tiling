@@ -4,7 +4,7 @@ use std::sync::Arc;
 use tessera_core::observed::ParentRelation;
 use tessera_core::observed::{FloatCause, OverflowFloat};
 
-use tessera_core::commands::{Command, apply_command};
+use tessera_core::commands::{Command, CoreError, WorkspaceTarget, apply_command};
 use tessera_core::geometry::{CoordinateSpace, Insets, RationalScale, Rect, Rotation};
 use tessera_core::handle::SessionEpoch;
 use tessera_core::layout::{LayoutId, WindowId};
@@ -629,6 +629,32 @@ fn a_workspace_switch_keeps_the_arrangement_of_an_output_without_workspaces() {
         session.tiled_window_ids(OutputId::new(1)),
         [1, 2].map(WindowId::new)
     );
+}
+
+/// The desktop keeps a window of such an output on every workspace: a request to send it to one is
+/// refused before anything changes, and a window beside it still goes.
+#[test]
+fn a_window_of_an_output_without_workspaces_is_not_sent_to_one() {
+    let mut session = session_with(LayoutMemory::PerWorkspace, ArrangementMode::Shared);
+    session.observe(on_three_workspaces(0, true));
+    session.record_focus(Some(WindowId::new(3))).unwrap();
+    let before = session.clone();
+    let to = |window| Command::MoveWindowToWorkspace {
+        window: WindowId::new(window),
+        workspace: WorkspaceId::new(1),
+    };
+    for command in [
+        Command::ThrowWorkspace(WorkspaceTarget::Index(1)),
+        Command::ThrowWorkspace(WorkspaceTarget::Right),
+        to(3),
+    ] {
+        assert_eq!(
+            apply_command(&mut session, command).map(|_| ()),
+            Err(CoreError::OutputWithoutWorkspaces(OutputId::new(2)))
+        );
+        assert_eq!(session, before);
+    }
+    apply_command(&mut session, to(1)).unwrap();
 }
 
 /// Docking makes another monitor the primary one, and the preference of the desktop can change: an

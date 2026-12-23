@@ -435,6 +435,10 @@ impl App {
         let command = match *step {
             PlacementStep::MoveToOutput(output) => Command::MoveWindowToOutput { window, output },
             PlacementStep::MoveToWorkspace(workspace) => {
+                let output = self.state.window(window).map(Window::output);
+                if output.is_some_and(|output| self.state.spans_workspaces(output)) {
+                    return Ok(());
+                }
                 Command::MoveWindowToWorkspace { window, workspace }
             }
             PlacementStep::SetFloating(floating) => Command::SetWindowFloating { window, floating },
@@ -523,6 +527,25 @@ mod first_frame_tests {
         assert_eq!(
             app.state.window(id).unwrap().model.initial.map(|v| v.frame),
             first
+        );
+    }
+
+    #[test]
+    fn a_saved_session_leaves_a_window_alone_that_no_workspace_can_take() {
+        use tessera_app_test_support::harness::{Factory, SCREEN_A, Shared};
+        let shared = std::sync::Arc::new(Shared::default());
+        shared.spanning.lock().unwrap().insert(SCREEN_A);
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("tessera.yml");
+        let factory = Box::leak(Box::new(Factory(std::sync::Arc::clone(&shared))));
+        let mut app = crate::wiring::session_helpers::scripted_session(config, factory);
+        shared.take();
+        let step = PlacementStep::MoveToWorkspace(CoreWorkspaceId::new(1));
+        app.place(WindowId::new(1), &step).unwrap();
+        let log = shared.take();
+        assert!(
+            !log.iter().any(|line| line.starts_with("workspace:")),
+            "{log:?}"
         );
     }
 }

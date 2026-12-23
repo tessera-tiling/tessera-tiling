@@ -271,7 +271,9 @@ pub fn reject_code(error: &CoreError) -> RejectCode {
         CoreError::InvalidResizeStep => RejectCode::InvalidResizeStep,
         CoreError::InvalidScreenIndex(_) => RejectCode::InvalidScreenIndex,
         CoreError::NoOutputs => RejectCode::NoOutputs,
-        CoreError::WorkspaceTopologyUnavailable => RejectCode::WorkspaceTopologyUnavailable,
+        CoreError::WorkspaceTopologyUnavailable | CoreError::OutputWithoutWorkspaces(_) => {
+            RejectCode::WorkspaceTopologyUnavailable
+        }
         CoreError::InvalidWorkspace(_) => RejectCode::InvalidWorkspace,
         CoreError::UnknownPreset | CoreError::InvalidPresetName => RejectCode::InvalidArgument,
         CoreError::Unhandled => RejectCode::Unavailable,

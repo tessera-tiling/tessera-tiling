@@ -200,6 +200,7 @@ error-app-command-unknown-output = o comando de organização solicitado cita um
 error-app-command-no-window = não há janela ativa para receber o comando
 error-app-command-no-tiled-window = não há janela organizada no monitor ativo
 error-app-command-no-output = nenhum monitor conectado corresponde à solicitação
+error-app-command-monitor-without-workspaces = este monitor mostra as mesmas janelas em todas as áreas de trabalho, por isso a janela fica aqui
 error-app-command-unsupported = este comando não é suportado nesta plataforma
 error-app-command-invalid-value = o comando recebeu um valor que o Tessera não consegue usar
 error-app-command-geometry-refused = o layout não consegue acomodar as janelas na área disponível
