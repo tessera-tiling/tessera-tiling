@@ -32,7 +32,8 @@ RUST
 # shellcheck disable=SC2016 # the wrapper expands them
 printf '#!/bin/sh\n[ "$1" = deny ] && exec echo "deny ran"\nexec "%s" "$@"\n' "$(command -v cargo)" >"$tmp/bin/cargo"
 chmod +x "$tmp/bin/cargo"
-export PATH="$tmp/bin:$PATH" CARGO_TARGET_DIR="$tmp/target" NEXTEST_TEST_THREADS=1
+# Colour codes would stand inside the text that is searched below.
+export PATH="$tmp/bin:$PATH" CARGO_TARGET_DIR="$tmp/target" NEXTEST_TEST_THREADS=1 CARGO_TERM_COLOR=never
 (cd "$tree" && cargo generate-lockfile --offline -q)
 status=0
 bash "$tree/.github/scripts/core-only.sh" "$tmp/copy" >"$tmp/log" 2>&1 || status=$?
