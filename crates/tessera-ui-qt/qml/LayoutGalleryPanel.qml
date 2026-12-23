@@ -465,17 +465,22 @@ QQC2.ScrollView {
             border.color: Qt.alpha(tone, metrics?.outline ?? 0)
         }
 
-        Image {
+        // An image cannot be given its implicit size, so the slot around it has it.
+        Item {
+            id: bandPicture
             readonly property var picture: Ui.part(bandItem.band, "preview")
             readonly property string nodeId: picture?.id ?? ""
-            objectName: bandItem.objectName + "-preview"
             visible: !!picture
-            source: picture ? root.previewSource(picture.key, root.model, root.dark) : ""
-            fillMode: Image.PreserveAspectFit
-            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
             implicitWidth: picture?.preview?.capWidth ?? 0
             implicitHeight: implicitWidth * (picture?.preview?.aspect ?? 0)
-            Accessible.ignored: true
+            Image {
+                anchors.fill: parent
+                objectName: bandItem.objectName + "-preview"
+                source: bandPicture.picture ? root.previewSource(bandPicture.picture.key, root.model, root.dark) : ""
+                fillMode: Image.PreserveAspectFit
+                sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
+                Accessible.ignored: true
+            }
         }
 
         ColumnLayout {
