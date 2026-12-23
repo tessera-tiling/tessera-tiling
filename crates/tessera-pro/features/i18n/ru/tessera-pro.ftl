@@ -314,3 +314,17 @@ ui-sync-style = Стиль настроек
 ui-sync-tiling = Упорядочивание окон
 ui-sync-paths = Пути к папкам и файлам
 ui-sync-permissions = Ключ лицензии и разрешения агентов
+
+ui-working-open = Открыть
+ui-working-set = Задать сочетание
+ui-working-change = Изменить
+ui-working-remove = Удалить
+ui-working-choose = Сохранить открытые окна…
+ui-working-windows = Открытые окна
+ui-working-none = Нет окон для сохранения
+ui-working-pick = Выберите окно
+ui-working-one = Сохранить 1 окно
+ui-working-save = Сохранить окна ({ $count })
+ui-working-replace = Окна будут заменены, сочетание сохранится.
+ui-working-space = Сеансы используют текущий рабочий стол.
+ui-working-refused = Система отклонила сочетание.

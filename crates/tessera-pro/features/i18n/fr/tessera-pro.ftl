@@ -310,3 +310,17 @@ ui-sync-style = Style des préférences
 ui-sync-tiling = Organiser les fenêtres
 ui-sync-paths = Chemins des fichiers et dossiers
 ui-sync-permissions = Clé de licence et autorisations des agents
+
+ui-working-open = Ouvrir
+ui-working-set = Définir un raccourci
+ui-working-change = Modifier
+ui-working-remove = Supprimer
+ui-working-choose = Enregistrer les fenêtres ouvertes…
+ui-working-windows = Fenêtres ouvertes
+ui-working-none = Aucune fenêtre à enregistrer
+ui-working-pick = Choisir une fenêtre
+ui-working-one = Enregistrer 1 fenêtre
+ui-working-save = Enregistrer { $count } fenêtres
+ui-working-replace = Les fenêtres seront remplacées et le raccourci conservé.
+ui-working-space = Les sessions utilisent l’espace actuel.
+ui-working-refused = Le système a refusé ce raccourci.

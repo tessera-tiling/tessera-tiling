@@ -310,3 +310,17 @@ ui-sync-style = Preferences style
 ui-sync-tiling = Arrange windows
 ui-sync-paths = Folder and file paths
 ui-sync-permissions = License key and agent permissions
+
+ui-working-open = Open
+ui-working-set = Set shortcut
+ui-working-change = Change
+ui-working-remove = Remove
+ui-working-choose = Save what is open now…
+ui-working-windows = Open windows
+ui-working-none = No windows to save
+ui-working-pick = Choose a window
+ui-working-one = Save 1 window
+ui-working-save = Save { $count } windows
+ui-working-replace = Saving replaces this session’s windows and keeps its shortcut.
+ui-working-space = Sessions use the current workspace on this system.
+ui-working-refused = The system refused this shortcut.

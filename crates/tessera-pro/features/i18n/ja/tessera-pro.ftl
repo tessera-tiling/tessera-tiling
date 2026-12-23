@@ -304,3 +304,17 @@ ui-sync-style = 環境設定のスタイル
 ui-sync-tiling = ウィンドウの整列
 ui-sync-paths = フォルダとファイルのパス
 ui-sync-permissions = ライセンスキーとエージェントの権限
+
+ui-working-open = 開く
+ui-working-set = ショートカットを設定
+ui-working-change = 変更
+ui-working-remove = 削除
+ui-working-choose = 開いているウィンドウを保存…
+ui-working-windows = 開いているウィンドウ
+ui-working-none = 保存できるウィンドウがありません
+ui-working-pick = ウィンドウを選択
+ui-working-one = 1 個保存
+ui-working-save = { $count } 個保存
+ui-working-replace = ウィンドウを置き換え、ショートカットを残します。
+ui-working-space = 現在のワークスペースを使用します。
+ui-working-refused = システムが拒否しました。

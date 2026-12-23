@@ -304,3 +304,17 @@ ui-sync-style = 偏好设置样式
 ui-sync-tiling = 排列窗口
 ui-sync-paths = 文件夹和文件路径
 ui-sync-permissions = 许可证密钥和代理权限
+
+ui-working-open = 打开
+ui-working-set = 设置快捷键
+ui-working-change = 更改
+ui-working-remove = 移除
+ui-working-choose = 保存当前打开的窗口…
+ui-working-windows = 打开的窗口
+ui-working-none = 没有可保存的窗口
+ui-working-pick = 选择窗口
+ui-working-one = 保存 1 个窗口
+ui-working-save = 保存 { $count } 个窗口
+ui-working-replace = 保存会替换窗口并保留快捷键。
+ui-working-space = 会话使用当前工作区。
+ui-working-refused = 系统拒绝了此快捷键。

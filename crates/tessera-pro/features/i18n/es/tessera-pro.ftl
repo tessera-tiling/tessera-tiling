@@ -310,3 +310,17 @@ ui-sync-style = Estilo de Preferencias
 ui-sync-tiling = Organizar ventanas
 ui-sync-paths = Rutas de carpetas y archivos
 ui-sync-permissions = Clave de licencia y permisos de agentes
+
+ui-working-open = Abrir
+ui-working-set = Definir atajo
+ui-working-change = Cambiar
+ui-working-remove = Quitar
+ui-working-choose = Guardar lo que está abierto ahora…
+ui-working-windows = Ventanas abiertas
+ui-working-none = No hay ventanas para guardar
+ui-working-pick = Elige una ventana
+ui-working-one = Guardar 1 ventana
+ui-working-save = Guardar { $count } ventanas
+ui-working-replace = Se reemplazan las ventanas y se conserva el atajo.
+ui-working-space = Las sesiones usan el espacio actual.
+ui-working-refused = El sistema rechazó el atajo.

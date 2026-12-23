@@ -310,3 +310,17 @@ ui-sync-style = Stile delle preferenze
 ui-sync-tiling = Organizza finestre
 ui-sync-paths = Percorsi di cartelle e file
 ui-sync-permissions = Chiave di licenza e permessi degli agenti
+
+ui-working-open = Apri
+ui-working-set = Imposta scorciatoia
+ui-working-change = Modifica
+ui-working-remove = Rimuovi
+ui-working-choose = Salva finestre aperte…
+ui-working-windows = Finestre aperte
+ui-working-none = Nessuna finestra da salvare
+ui-working-pick = Scegli una finestra
+ui-working-one = Salva 1 finestra
+ui-working-save = Salva { $count } finestre
+ui-working-replace = Il salvataggio sostituisce le finestre e mantiene la scorciatoia.
+ui-working-space = Le sessioni usano lo spazio corrente.
+ui-working-refused = Il sistema ha rifiutato questa scorciatoia.
