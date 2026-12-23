@@ -28,7 +28,7 @@ fn model(sync: SyncPaneModel) -> PreferencesModel {
     model
 }
 
-fn pro_with_conflict() -> SyncPaneModel {
+pub(super) fn pro_with_conflict() -> SyncPaneModel {
     SyncPaneModel {
         enabled: true,
         folder: Some("/home/ana/Sync/tessera".into()),
@@ -50,6 +50,7 @@ fn pro_with_conflict() -> SyncPaneModel {
             local: Some(8.into()),
             remote: Some(12.into()),
         }],
+        restored: Vec::new(),
         last_error: None,
     }
 }
@@ -379,6 +380,78 @@ fn the_page_distinguishes_missing_folders_and_both_update_directions() {
     }
 }
 
+/// The name of a script and its text come from the folder: the page shows neither a line that the
+/// name forges nor a mark that turns it around, and the answer still names the real one.
+#[test]
+fn the_page_shows_no_control_character_of_a_script() {
+    tessera_pro::i18n::register();
+    let key = "layouts/a\u{1b}]0;title\u{202e}\n.js";
+    let mut sync = pro_with_conflict();
+    sync.conflicts[0].key = key.into();
+    sync.conflicts[0].remote = Some("one\n\u{202e}two".into());
+    sync.last_error = Some(format!("unread: {key}"));
+    let mut page = state(sync);
+    let tree = page.tree().clone();
+    let localizer = Localizer::with_locale("en");
+    let mut texts = Vec::new();
+    let mut open = vec![tree.root()];
+    while let Some(node) = open.pop() {
+        texts.extend(node.text.as_ref().map(|text| text.resolve(&localizer)));
+        open.extend(&node.children);
+    }
+    let all = texts.join("|");
+    assert!(all.contains("layouts/a]0;title.js"), "{all:?}");
+    assert!(all.contains("unread: layouts/a]0;title.js"), "{all:?}");
+    assert!(all.contains("one\ntwo"), "{all:?}");
+    let id = sync::page_id(&content());
+    assert_eq!(
+        page.handle_event(&sync::take_id(&id, key, true), Edit::Press)
+            .expect("a bound control"),
+        vec![SyncEffect::Change(change(SyncChange::Resolve {
+            key: key.into(),
+            take_remote: true,
+        }))]
+    );
+}
+
+#[test]
+fn the_notice_of_what_came_back_names_it_until_it_is_closed() {
+    tessera_pro::i18n::register();
+    let id = sync::page_id(&content());
+    let close = sync::close_restored_id(&id);
+    let with = |access, restored: &[&str]| {
+        state(SyncPaneModel {
+            access,
+            restored: restored.iter().map(|path| (*path).to_owned()).collect(),
+            ..pro_with_conflict()
+        })
+    };
+    let mut page = with(
+        SyncAccess::Available,
+        &["/home/ana/a.yml", "/home/ana/layouts"],
+    );
+    let notice = page.tree().get(&id.keyed("banner", "restored")).unwrap();
+    assert_eq!(notice.level, Level::Warning);
+    let spoken = notice.accessible_name.as_ref().unwrap();
+    let spoken = spoken.resolve(&Localizer::with_locale("en"));
+    assert!(spoken.contains("were missing"), "{spoken}");
+    assert!(
+        spoken.contains("a.yml") && spoken.contains("layouts"),
+        "{spoken}"
+    );
+    assert_eq!(
+        page.handle_event(&close, Edit::Press)
+            .expect("a bound control"),
+        vec![SyncEffect::Change(change(SyncChange::CloseRestored))]
+    );
+    for (access, restored) in [
+        (SyncAccess::Available, [].as_slice()),
+        (SyncAccess::Locked, ["/home/ana/a.yml"].as_slice()),
+    ] {
+        assert!(with(access, restored).tree().get(&close).is_none());
+    }
+}
+
 /// The folder is a form; this machine and the conflicts are lists of rows on a card.
 #[test]
 fn the_status_and_the_conflicts_are_lists_and_the_folder_is_a_form() {
@@ -395,4 +468,50 @@ fn the_status_and_the_conflicts_are_lists_and_the_folder_is_a_form() {
     assert_eq!(look("status"), Look::RowList);
     assert_eq!(look("conflicts"), Look::RowList);
     assert_eq!(look("folder"), Look::Plain);
+}
+
+#[test]
+fn broken_configuration_walk_allows_only_disable_in_sync() {
+    use tessera_ui::extension::contributed_of;
+    let mut model = model(pro_with_conflict());
+    model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+        title: "Broken".into(),
+        code: None,
+        reason: "Invalid".into(),
+    });
+    let mut page = SyncPageState::new(content(), Rc::new(move || model.clone()));
+    let id = page.page_id();
+    for blocked in [
+        sync::choose_id(&id),
+        sync::now_id(&id),
+        sync::take_id(&id, "gaps.inner", true),
+        sync::take_id(&id, "gaps.inner", false),
+    ] {
+        let node = page.tree().get(&blocked).unwrap();
+        assert!(!node.enabled && node.disabled_reason.is_some(), "{blocked}");
+        assert_eq!(page.handle_event(&blocked, Edit::Press), Some(Vec::new()));
+    }
+    let enabled: Vec<_> = page
+        .tree()
+        .nodes()
+        .filter(|node| node.enabled && node.kind == NodeKind::Button)
+        .map(|node| node.id.clone())
+        .collect();
+    let mut disabled = false;
+    for node in enabled {
+        for effect in page.handle_event(&node, Edit::Press).into_iter().flatten() {
+            match effect {
+                SyncEffect::Change(change) => {
+                    assert_eq!(
+                        contributed_of::<SyncChange>(&change, SECTION),
+                        Some(SyncChange::Disable)
+                    );
+                    disabled = true;
+                }
+                SyncEffect::ChooseFolder { .. } => panic!("folder picker enabled"),
+                _ => {}
+            }
+        }
+    }
+    assert!(disabled);
 }

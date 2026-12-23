@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::control_walk::{
-    Desk, layouts_per_monitor_after_a_restore, restore_layouts_and_undo, undo_a_layout, walk,
+    Desk, layouts_per_monitor_after_a_restore, restore_layouts_and_undo,
+    undo_a_change_that_failed_once_saved, undo_a_layout, undo_from_another_workspace, walk,
 };
 use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::edit::ControlId;
@@ -127,6 +128,43 @@ fn undoing_a_layout_brings_back_what_it_changed_along(
     assert_eq!(picked.0, ArrangementChoice::IndependentPerOutput);
     assert_eq!(picked.1[&(1, "B")], LayoutId::Tall);
     assert_eq!(undone, before);
+}
+
+/// The other workspace shows the picked value by itself, and an undo does not write to it.
+#[rstest::rstest]
+#[case::layout(PreferencesChange::SelectLayout(LayoutId::Wide))]
+#[case::main_pane(PreferencesChange::SetMainPaneRatio(63))]
+fn an_undo_leaves_the_layout_of_another_workspace_alone(#[case] pick: PreferencesChange) {
+    let sent = undo_from_another_workspace(Desk::public(DESK, Platform::Linux), pick);
+
+    assert_eq!(sent, []);
+}
+
+#[test]
+fn an_undo_brings_the_one_layout_of_all_workspaces_back_from_each_of_them() {
+    let desk = Desk::public(
+        "layouts: [tall, column, wide]\nper-workspace-layouts: false\n",
+        Platform::Linux,
+    );
+    let pick = PreferencesChange::SelectLayout(LayoutId::Wide);
+
+    let sent = undo_from_another_workspace(desk, pick);
+
+    assert_eq!(sent, [PreferencesChange::SelectLayout(LayoutId::Tall)]);
+}
+
+/// The notice of the change before it is gone: its button would undo another change.
+#[rstest::rstest]
+#[case::of_the_gap(false)]
+#[case::of_a_restore(true)]
+fn an_undo_takes_back_the_change_that_was_saved_and_then_failed(#[case] restore: bool) {
+    let desk = Desk::public(DESK, Platform::Linux);
+
+    let ([first, second, undone], offered) = undo_a_change_that_failed_once_saved(desk, restore);
+
+    assert!(second.0 && second.1 != first.1, "{second:?}");
+    assert_eq!(undone, first);
+    assert!(!offered);
 }
 
 #[test]

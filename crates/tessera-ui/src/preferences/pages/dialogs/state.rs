@@ -11,25 +11,16 @@
 //! change an integration runs is the window's work; the page that offers the integration
 //! keeps whether one runs.
 
-use super::{consent, default_button, gallery, reset_layouts, shortcuts_cheat_sheet, window_id};
+use super::{consent, default_button, gallery, reset_layouts, window_id, button, confirm_button_id, sheet, sheet_id, };
 use crate::integration::{
     Confirmed, FlowRefusal, IntegrationAction, IntegrationFlow, IntegrationStatus,
 };
 use crate::preferences::edit::Edit;
 use crate::preferences::{PreferencesChange, ResetLayoutsConfirmation};
-use crate::toolkit::component::Tree;
+use crate::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::id::NodeId;
-use crate::toolkit::input::CopyRequest;
 use tessera_core::layout::LayoutId;
-
-/// One entry in the keyboard shortcuts cheat sheet.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CheatSheetEntry {
-    pub section: tessera_i18n::Message,
-    pub label: String,
-    pub keycaps: Vec<String>,
-}
 
 /// What a page or the tray asks the window to open.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,6 +29,7 @@ pub enum DialogRequest {
         body: crate::toolkit::component::TextRef,
         count: usize,
     },
+    FileWarnings(Vec<String>),
     /// The request that opens the layout-reset confirmation.
     ResetLayouts,
     /// The consent question of one integration change, on the status the session reports.
@@ -51,11 +43,6 @@ pub enum DialogRequest {
         outside: Vec<LayoutId>,
         /// The drawn values the layout pictures of the sheet are drawn with.
         drawn: Box<DrawnValues>,
-    },
-    /// The keyboard shortcuts cheat sheet grouped by section with keycaps and a Markdown copy button.
-    ShortcutsCheatSheet {
-        entries: Vec<CheatSheetEntry>,
-        markdown: String,
     },
 }
 
@@ -105,7 +92,7 @@ pub struct DialogsState {
     reset: ResetLayoutsConfirmation,
     integration: IntegrationFlow,
     open: Option<Open>,
-    copy: Option<CopyRequest>,
+
     last_generation: u64,
 }
 
@@ -130,7 +117,7 @@ impl DialogsState {
             reset: ResetLayoutsConfirmation::default(),
             integration: IntegrationFlow::default(),
             open: None,
-            copy: None,
+
             last_generation: 0,
         }
     }
@@ -161,6 +148,7 @@ impl DialogsState {
                 q.children[0].layout.max_height = Some(320);
                 q
             }
+            DialogRequest::FileWarnings(lines) => file_warnings(&self.window, lines),
             DialogRequest::ResetLayouts => {
                 self.reset.request();
                 reset_layouts(&self.window)
@@ -176,9 +164,6 @@ impl DialogsState {
                 drawn,
                 custom,
             } => gallery(&self.window, outside, drawn, *custom),
-            DialogRequest::ShortcutsCheatSheet { entries, .. } => {
-                shortcuts_cheat_sheet(&self.window, entries)
-            }
         };
         let tree = Tree::new(node).expect("the nodes of a dialog are unique and nested under it");
         self.last_generation += 1;
@@ -223,17 +208,11 @@ impl DialogsState {
         }
     }
 
-    /// The text the last input asked the window to copy to the clipboard, if any.
-    pub const fn copy_request(&self) -> Option<&CopyRequest> {
-        self.copy.as_ref()
-    }
-
     /// What the user did to the node `node` of the open dialog. Only a press on one of its
     /// buttons or cards does anything; every other node or edit changes nothing. A confirmed
     /// restore is [`DialogResult::Submit`]: the window sends the change, and the dialog is
     /// already gone, since the user had answered.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> DialogResult {
-        self.copy = None;
         let Some(open) = &self.open else {
             return DialogResult::Unchanged;
         };
@@ -248,15 +227,7 @@ impl DialogsState {
         if *node == super::confirm_button_id(&id) {
             return self.confirm();
         }
-        if *node == super::cheat_sheet_copy_button(&self.window)
-            && let DialogRequest::ShortcutsCheatSheet { markdown, .. } = &open.request
-        {
-            self.copy = Some(CopyRequest {
-                text: markdown.clone(),
-                confirmation: tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET_COPIED,
-            });
-            return DialogResult::Unchanged;
-        }
+
         let chosen = match &open.request {
             DialogRequest::AddToCycle { outside, .. } => outside
                 .iter()
@@ -276,6 +247,9 @@ impl DialogsState {
         };
         match open.request {
             DialogRequest::RestorePage { .. } => DialogResult::RestorePage,
+            DialogRequest::FileWarnings(_) => {
+                DialogResult::Submit(PreferencesChange::ReloadConfiguration)
+            }
             DialogRequest::ResetLayouts => self
                 .reset
                 .confirm()
@@ -286,9 +260,7 @@ impl DialogsState {
                 self.integration.finish();
                 confirmed.map_or(DialogResult::Unchanged, DialogResult::Run)
             }
-            DialogRequest::AddToCycle { .. } | DialogRequest::ShortcutsCheatSheet { .. } => {
-                DialogResult::Unchanged
-            }
+            DialogRequest::AddToCycle { .. } => DialogResult::Unchanged,
         }
     }
 
@@ -297,6 +269,23 @@ impl DialogsState {
         self.reset.cancel();
         self.integration.cancel();
     }
+}
+
+/// The settings of the file that were ignored: their names and a safe reason, never the value a
+/// line of the file holds.
+pub fn file_warnings(window: &NodeId, lines: &[String]) -> TreeNode {
+    use crate::preferences::problems::label;
+    let id = sheet_id(window, "file-warnings");
+    let entries = lines.iter().enumerate().map(|(index, line)| {
+        TreeNode::new(id.keyed("entry", index.to_string()), NodeKind::Note)
+            .with_text(TextRef::verbatim(line.clone()))
+    });
+    sheet(
+        window,
+        "file-warnings",
+        label("ui-problem-file"),
+        entries.chain([button(confirm_button_id(&id), label("ui-problem-reread"))]),
+    )
 }
 
 #[cfg(test)]

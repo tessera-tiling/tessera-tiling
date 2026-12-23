@@ -254,6 +254,10 @@ impl Recorder {
         ];
         pins[2].setPriority(NSLayoutPriorityRequired - 1.0);
         widgets::activate(&pins);
+        // Caps that let go of the leading edge still keep the control as wide as they are.
+        widgets::activate(&[caps
+            .leadingAnchor()
+            .constraintGreaterThanOrEqualToAnchor(&this.leadingAnchor())]);
         *this.ivars().pins.borrow_mut() = pins;
         this
     }

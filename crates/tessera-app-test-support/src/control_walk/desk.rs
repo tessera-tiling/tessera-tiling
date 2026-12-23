@@ -75,7 +75,9 @@ impl Desk {
 
     pub(super) fn set_up(self) -> Running {
         let dir = tempfile::tempdir().unwrap();
-        let config = dir.path().join("tessera.yml");
+        // A folder of its own: sync refuses a folder inside the one with the settings.
+        let config = dir.path().join("config").join("tessera.yml");
+        std::fs::create_dir(dir.path().join("config")).unwrap();
         let independent = self.arrangement == ArrangementChoice::IndependentPerOutput;
         let arrangement = format!("independent-layouts-per-output: {independent}\n");
         std::fs::write(&config, arrangement + self.configuration).unwrap();

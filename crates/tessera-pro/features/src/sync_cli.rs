@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::access::ProFeature;
 use crate::i18n::ids;
+use crate::preferences::sync::{shown_name, shown_value};
 use serde_json::Value;
 use tessera_control::Request;
 use tessera_i18n::{FluentArgs, Localizer, Message};
@@ -200,7 +201,7 @@ impl SyncCli<'_> {
             let pairs = [
                 (
                     "key",
-                    conflict["key"].as_str().unwrap_or_default().to_owned(),
+                    shown_name(conflict["key"].as_str().unwrap_or_default()),
                 ),
                 ("local", self.value(&conflict["local"])),
                 (
@@ -211,11 +212,22 @@ impl SyncCli<'_> {
             ];
             writeln!(out, "{}", self.line(ids::CLI_SYNC_CONFLICT, pairs))?;
         }
+        let mut restored = report["restored"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .peekable();
+        if restored.peek().is_some() {
+            writeln!(out, "{}", self.localizer.text(ids::UI_SYNC_RESTORED))?;
+        }
+        for path in restored {
+            writeln!(out, "{}", shown_name(path.as_str().unwrap_or_default()))?;
+        }
         if let Some(error) = report["last_error"].as_str() {
             writeln!(
                 out,
                 "{}",
-                self.line(ids::CLI_SYNC_LAST_ERROR, [("error", error.to_owned())])
+                self.line(ids::CLI_SYNC_LAST_ERROR, [("error", shown_name(error))])
             )?;
         }
         Ok(())
@@ -224,8 +236,7 @@ impl SyncCli<'_> {
     fn value(&self, value: &Value) -> String {
         match value {
             Value::Null => self.line(ids::CLI_SYNC_ABSENT, []),
-            Value::String(text) => text.clone(),
-            other => other.to_string(),
+            other => shown_value(other),
         }
     }
 

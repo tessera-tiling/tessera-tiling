@@ -66,6 +66,14 @@ pub trait SyncFolder {
     /// [`SyncFolderError::TooLarge`] for a file over [`folder_cap`].
     fn read(&self, machine: &str, path: &str) -> Result<Option<Vec<u8>>, SyncFolderError>;
 
+    /// Whether the disk takes `path` and `other` of `machine`'s directory, two names that differ
+    /// only in upper and lower case, for one: it does not list both.
+    ///
+    /// # Errors
+    /// [`SyncFolderError`] when the directory cannot be listed.
+    fn is_one_place(&self, machine: &str, path: &str, other: &str)
+    -> Result<bool, SyncFolderError>;
+
     /// Writes `files` to this machine's directory, then `manifest`. Nothing is
     /// written when a path is refused.
     ///

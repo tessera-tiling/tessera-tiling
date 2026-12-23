@@ -47,7 +47,7 @@ fn hello_opens_an_epoch_and_a_poll_without_a_command_answers_idle() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     assert!(!daemon.client.is_connected());
     assert_eq!(daemon.client.epoch(), 0);
     assert!(refused(script.poll(1)).contains("no session"));
@@ -70,7 +70,7 @@ fn the_production_gate_refuses_even_the_compositor_connection() {
     let Some(daemon) = Daemon::start_unverifiable(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     unverified(script.hello());
     assert!(!daemon.client.is_connected());
 }
@@ -81,7 +81,7 @@ fn an_incompatible_or_malformed_hello_is_refused_in_band_and_opens_no_session() 
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     script.open();
     assert!(daemon.client.is_connected());
 
@@ -128,7 +128,7 @@ fn a_hello_with_an_unknown_field_is_diagnosed_incompatible_and_only_when_the_own
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let adapter = KWinWaylandAdapter::with_client(Arc::clone(&daemon.client));
     let hello = serde_json::json!({
         "protocol_version": PROTOCOL_VERSION,
@@ -161,7 +161,7 @@ fn a_bus_peer_that_did_not_open_the_session_cannot_poll_or_push_into_it() {
     let Some(_daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let epoch = script.open();
     // A second connection has its own unique bus name, hence is another peer.
     let intruder = Script::stranger();
@@ -187,7 +187,7 @@ fn a_strangers_poll_or_push_does_not_close_the_live_session() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let compositor = Script::connect();
+    let compositor = crate::fake_script::connect_script();
     let epoch = compositor.open();
     assert_eq!(
         compositor.push(&KWinPush::Event(appeared(1, epoch, 7))),
@@ -214,7 +214,7 @@ fn a_hello_from_another_peer_is_refused_while_the_session_is_alive() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let owner = Script::connect();
+    let owner = crate::fake_script::connect_script();
     let epoch = owner.open();
     let intruder = Script::stranger();
 
@@ -250,7 +250,7 @@ fn only_the_owner_of_the_compositor_name_may_open_a_session() {
         })
     );
 
-    let compositor = Script::connect();
+    let compositor = crate::fake_script::connect_script();
     assert!(!daemon.client.is_connected());
     let epoch = compositor.open();
     // The refusal before the compositor spoke changes nothing after it did.
@@ -282,11 +282,11 @@ fn a_restarted_compositor_waits_out_the_liveness_of_the_former_session() {
     let Some(daemon) = Daemon::start_with_clock(timeouts, clock.clone()) else {
         return;
     };
-    let former = Script::connect();
+    let former = crate::fake_script::connect_script();
     let epoch = former.open();
     // The restart: the former compositor is gone and another connection owns the name.
     drop(former);
-    let restarted = Script::connect();
+    let restarted = crate::fake_script::connect_script();
     let third = Script::stranger();
     assert!(refused(restarted.hello()).contains("unauthorized peer"));
     // A stranger's Hello during the live window is refused and touches nothing either.
@@ -317,10 +317,10 @@ fn a_restarted_compositors_poll_or_push_does_not_close_the_former_live_session()
     let Some(daemon) = Daemon::start_with_clock(timeouts, clock.clone()) else {
         return;
     };
-    let former = Script::connect();
+    let former = crate::fake_script::connect_script();
     let epoch = former.open();
     drop(former);
-    let restarted = Script::connect();
+    let restarted = crate::fake_script::connect_script();
 
     assert!(refused(restarted.poll(epoch)).contains("unauthorized peer"));
     let forged = KWinPush::Event(appeared(1, epoch, 7));
@@ -343,7 +343,7 @@ fn the_owner_of_the_compositor_name_keeps_its_association_across_every_call() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let compositor = Script::connect();
+    let compositor = crate::fake_script::connect_script();
     let epoch = compositor.open();
     let stranger = Script::stranger();
     assert!(refused(stranger.poll(epoch)).contains("unauthorized peer"));
@@ -386,7 +386,7 @@ fn an_expired_session_is_taken_over_only_by_the_new_owner_of_the_compositor_name
     ) else {
         return;
     };
-    let former = Script::connect();
+    let former = crate::fake_script::connect_script();
     let epoch = former.open();
     let stranger = Script::stranger();
 
@@ -400,7 +400,7 @@ fn an_expired_session_is_taken_over_only_by_the_new_owner_of_the_compositor_name
     assert_eq!(daemon.client.epoch(), epoch);
 
     drop(former);
-    let restarted = Script::connect();
+    let restarted = crate::fake_script::connect_script();
     assert_eq!(restarted.open(), epoch + 1);
     assert!(daemon.client.is_connected());
 }
@@ -439,6 +439,6 @@ fn a_peer_cannot_replace_the_daemon_as_owner_of_the_service_name() {
     });
     assert!(matches!(thief, Err(zbus::Error::NameTaken)), "{thief:?}");
     // The daemon still answers: the script's Hello reaches it.
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     assert_eq!(script.open(), daemon.client.epoch());
 }

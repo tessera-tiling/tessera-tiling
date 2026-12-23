@@ -541,7 +541,9 @@ impl PreferencesPage for AgentsPageState {
     fn integration_finished(&mut self, result: &IntegrationResult) -> Vec<PageEffect> {
         self.running = false;
         self.read_session();
-        self.outcome = Some(integration_outcome(result, &self.model.localizer()));
+        self.outcome = self.model.debug.integration.as_ref().map(|handle| {
+            integration_outcome(handle.status().kind, result, &self.model.localizer())
+        });
         realized(self.rebuild())
     }
 }

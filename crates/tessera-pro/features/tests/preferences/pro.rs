@@ -476,13 +476,11 @@ fn the_page_leads_with_the_panel_then_benefits_then_management() {
     let mut windows = free();
     tessera_pro::preferences::set_access(
         &mut windows,
-        &FeatureAccess::offered_without_mcp(ProStatus::Free(FreeReason::Absent)),
+        &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
     );
     let windows_tree = tree_of(&windows);
-    assert!(windows_tree.nodes().all(|node| {
-        node.text.as_ref() != Some(&TextRef::new(ids::UI_PRO_FEATURE_MCP))
-            && node.text.as_ref() != Some(&TextRef::new(ids::UI_PRO_FEATURE_MCP_DETAIL))
-    }));
+    assert!(has_text(&windows_tree, ids::UI_PRO_FEATURE_MCP));
+    assert!(has_text(&windows_tree, ids::UI_PRO_FEATURE_MCP_DETAIL));
     for (label, detail) in [
         (
             ids::UI_PRO_FEATURE_CUSTOM_LAYOUTS,

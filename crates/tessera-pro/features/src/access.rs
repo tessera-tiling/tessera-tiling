@@ -95,9 +95,6 @@ pub enum SeatRequest {
 pub struct FeatureAccess {
     status: ProStatus,
     offer: ProOffer,
-    /// The platform has no MCP listener, so `Mcp` is unsupported whatever the licence.
-    #[serde(default)]
-    no_mcp_listener: bool,
     /// The Unix second at which the signed lease behind `Licensed` expires.
     #[serde(default)]
     valid_until: Option<u64>,
@@ -111,17 +108,8 @@ impl FeatureAccess {
         Self {
             status,
             offer: ProOffer::Offered,
-            no_mcp_listener: false,
             valid_until: None,
             request: None,
-        }
-    }
-
-    /// Pro is sold here, but the platform has no MCP listener (Windows).
-    pub fn offered_without_mcp(status: ProStatus) -> Self {
-        Self {
-            no_mcp_listener: true,
-            ..Self::offered(status)
         }
     }
 
@@ -130,7 +118,6 @@ impl FeatureAccess {
         Self {
             status: ProStatus::Free(FreeReason::NotRead),
             offer: ProOffer::UnknownPlatform,
-            no_mcp_listener: false,
             valid_until: None,
             request: None,
         }
@@ -188,12 +175,9 @@ impl FeatureAccess {
     }
 
     /// The access of `feature`.
-    pub fn access(&self, feature: ProFeature) -> Access {
+    pub fn access(&self, _feature: ProFeature) -> Access {
         match self.offer {
             ProOffer::UnknownPlatform => Access::Unsupported,
-            ProOffer::Offered if self.no_mcp_listener && feature == ProFeature::Mcp => {
-                Access::Unsupported
-            }
             ProOffer::Offered => match self.status {
                 ProStatus::Licensed { .. } => Access::Available,
                 ProStatus::Free(_) => Access::Locked,

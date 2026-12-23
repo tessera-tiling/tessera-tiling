@@ -167,6 +167,51 @@ fn restart(hidden: Option<tessera_core::observed::Observed<Vec<WindowId>>>) {
     assert!(!path.exists());
 }
 
+/// The notice says that no window was moved, and the file can turn the return off.
+#[test]
+fn a_monitor_that_returns_while_the_file_is_broken_moves_and_records_nothing() {
+    let (mut f, clock) = desk("layouts: [tall]\n");
+    // The next run knows a window by its application and its place.
+    for id in 1..=3 {
+        let metadata = app_metadata("app", "App", "private");
+        let mut all = f.shared.metadata.lock().unwrap();
+        all.insert(WindowId::new(id), metadata);
+    }
+    report(&mut f, snapshot());
+    let path = f.config.with_file_name("monitor-arrangements.json");
+    let text = std::fs::read_to_string(&f.config).unwrap();
+    f.session.handle(Input::Shutdown).result.unwrap();
+    let recorded = std::fs::read(&path).unwrap();
+    std::fs::write(&f.config, "layouts: ]\n").unwrap();
+    *f.shared.inventory.lock().unwrap() = Some(snapshot());
+    f.session = reopen(&f.config, &f.shared);
+    f.session.set_clock(Box::new(clock.clone()));
+    f.session.handle(Input::Start).result.unwrap();
+    f.shared.take();
+    for s in [snapshot(), away(), displaced(), displaced(), displaced()] {
+        report(&mut f, s);
+        clock.advance(Duration::from_secs(2));
+        f.session.handle(Input::Tick).result.unwrap();
+    }
+    let sent = f.shared.take();
+    assert!(requested_frames(&sent).is_empty(), "{sent:?}");
+    assert_eq!(std::fs::read(&path).unwrap(), recorded);
+    f.session.handle(Input::Shutdown).result.unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), recorded, "after the quit");
+
+    *f.shared.inventory.lock().unwrap() = Some(snapshot());
+    f.session = reopen(&f.config, &f.shared);
+    f.session.set_clock(Box::new(clock.clone()));
+    f.session.handle(Input::Start).result.unwrap();
+    std::fs::write(&f.config, text).unwrap();
+    f.session.handle(Input::Reload).result.unwrap();
+    report(&mut f, away());
+    report(&mut f, displaced());
+    clock.advance(Duration::from_secs(2));
+    f.session.handle(Input::Tick).result.unwrap();
+    assert!(returned(&f), "the corrected file returns windows again");
+}
+
 #[test]
 fn blocked_windows_wait_across_a_second_flicker() {
     for maximized in [true, false] {

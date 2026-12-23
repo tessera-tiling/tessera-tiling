@@ -16,10 +16,7 @@ fn a_locked_feature_is_refused_with_exit_status_four() {
 }
 
 #[rstest]
-#[case::mcp_on_windows(
-    FeatureAccess::offered_without_mcp(ProStatus::Licensed { holder: None }),
-    ProFeature::Mcp
-)]
+#[case::mcp_unknown(FeatureAccess::unknown_platform(), ProFeature::Mcp)]
 #[case::unknown_platform(FeatureAccess::unknown_platform(), ProFeature::CustomLayouts)]
 fn an_unsupported_feature_gives_the_platform_error(
     #[case] access: FeatureAccess,
@@ -30,11 +27,9 @@ fn an_unsupported_feature_gives_the_platform_error(
     assert_eq!(error.exit_code(), 1);
 }
 
-#[rstest]
-#[case::licensed(FeatureAccess::offered(ProStatus::Licensed { holder: None }))]
-#[case::licensed_on_windows(FeatureAccess::offered_without_mcp(ProStatus::Licensed {
-    holder: None
-}))]
-fn an_available_feature_passes(#[case] access: FeatureAccess) {
+#[test]
+fn an_available_feature_passes() {
+    let access = FeatureAccess::offered(ProStatus::Licensed { holder: None });
+    assert_eq!(require(&access, ProFeature::Mcp), Ok(()));
     assert_eq!(require(&access, ProFeature::CustomLayouts), Ok(()));
 }

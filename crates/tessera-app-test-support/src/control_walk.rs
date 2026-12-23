@@ -11,6 +11,9 @@ pub mod actions;
 mod bench;
 mod desk;
 mod inputs;
+#[cfg(test)]
+mod problems;
+mod undo;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -28,7 +31,11 @@ use tessera_ui::{ArrangementChoice, ChangeFailure, PreferencesChange};
 pub use bench::Bench;
 use bench::leaves_the_process;
 pub use desk::Desk;
-use inputs::{Step, inputs, shown};
+pub use inputs::inputs;
+use inputs::{Step, shown};
+pub use undo::{
+    undo_a_change_that_failed_once_saved, undo_from_another_workspace, undo_preserves_unread_edit,
+};
 
 /// How a control fails the reader.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -293,7 +300,7 @@ fn try_control(
         return led_on;
     }
     if checks && !rearranged {
-        unsaved_fault(desk, section, place, step, &wanted, &bench).map(&mut fault);
+        unsaved_faults(desk, section, place, step, &wanted, &bench, &mut fault);
     }
     // A place reached by a removal cannot be reached twice: its values are not read again.
     let checks = checks && repeats;
@@ -339,14 +346,15 @@ fn try_control(
 
 /// What is wrong with the page after `step` when the file cannot be written: the control keeps the
 /// value given, and the page offers the controls it offers once that value is `saved`.
-fn unsaved_fault(
+fn unsaved_faults(
     desk: Desk,
     section: SectionId,
     place: &[Step],
     step: &Step,
     wanted: &Option<String>,
     saved: &Bench,
-) -> Option<Fault> {
+    fault: &mut impl FnMut(Fault),
+) {
     let running = desk.set_up();
     let mut bench = Bench::open(&running, section);
     place.iter().for_each(|step| bench.edit(step));
@@ -358,30 +366,29 @@ fn unsaved_fault(
         answer.as_ref().is_err_and(ChangeFailure::is_not_saved)
     };
     if !bench.sent.iter().any(not_saved) {
-        return None;
+        return;
     }
     if bench.window.notices().band().is_none() {
-        return Some(Fault::RefusedInSilence);
+        fault(Fault::RefusedInSilence);
     }
     if bench.shown(&step.0) != *wanted {
-        return Some(Fault::NotKept);
+        fault(Fault::NotKept);
     }
-    let failed = controls(&bench);
-    let mut expected = controls(saved);
+    let mut offered = controls(saved);
     if step.0.key("row") == Some(ControlId::UiStyle.id()) {
-        // Relaunch applies only to an already persisted look.
-        expected.retain(|id| id.key("row") != Some(ControlId::UiStyleRelaunch.id()));
+        // A restart takes the look from the file, so the page offers it only for a saved look.
+        offered.retain(|id| id.key("row") != Some(ControlId::UiStyleRelaunch.id()));
     }
-    if failed != expected {
+    let kept = controls(&bench);
+    if kept != offered {
         eprintln!(
-            "{}: only after failure {:?}, only after save {:?}",
+            "{}: missing {:?}, not expected {:?}",
             step.0,
-            failed.difference(&expected),
-            expected.difference(&failed)
+            offered.difference(&kept).collect::<Vec<_>>(),
+            kept.difference(&offered).collect::<Vec<_>>()
         );
-        return Some(Fault::DependentsBehind);
+        fault(Fault::DependentsBehind);
     }
-    None
 }
 
 /// The controls of the page the reader can act on, without the band that tells the failed save, the
@@ -551,22 +558,6 @@ pub fn restore_desk(desk: Desk) {
             "{section:?} {sent}"
         );
     }
-}
-
-/// An editor can change the file before the session has received its reload.
-pub fn undo_preserves_unread_edit(desk: Desk) {
-    let running = desk.set_up();
-    let mut b = Bench::open(&running, SectionId::Mouse);
-    let edit = PreferencesChange::SetFocusFollowsMouse(true);
-    b.input(WindowInput::Submit(edit));
-    b.settle();
-    assert!(b.window.can_undo());
-    let external = "focus-follows-mouse: false\n# edited after the window saved\n";
-    std::fs::write(&running.config, external).unwrap();
-    b.sent.clear();
-    b.input(WindowInput::Undo);
-    assert!(b.sent.is_empty());
-    assert_eq!(std::fs::read_to_string(&running.config).unwrap(), external);
 }
 
 /// Compare the open page, the saved file and a new session for a setting shortcut.

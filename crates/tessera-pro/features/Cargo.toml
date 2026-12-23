@@ -80,6 +80,10 @@ tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
 # The live restore waits on the backend's wake descriptor.
 rustix = { workspace = true, features = ["event"] }
 
+# The live restore on Windows reads the frames from the system, not from Tessera.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+
 [[test]]
 name = "smoke_macos_live_restore"
 path = "tests/smoke_macos_live_restore.rs"

@@ -14,9 +14,8 @@
 
 use tessera_core::layout::LayoutId;
 
-use crate::hud::HudMessage;
 use crate::preferences::navigation::SectionId;
-use crate::preferences::{layout_entry, layout_message, overflow_policy_option_id};
+use crate::preferences::{layout_entry, layout_message};
 use crate::toolkit::component::{
     Miniature, NodeKind, NodeState, Symbol, TextArg, TextRef, Tree, TreeNode,
 };
@@ -25,6 +24,10 @@ use crate::tray::{
     TrayAction, TrayLayoutPlace, TrayMenuItem, TrayMenuModel, TrayProfiles, TrayShortcut,
 };
 use tessera_i18n::Localizer;
+
+mod notice;
+pub(crate) use notice::message_text;
+pub use notice::{notification, notification_actions, notification_of, notification_text};
 
 /// A menu entry with its catalog text.
 fn entry(id: NodeId, text: TextRef) -> TreeNode {
@@ -54,39 +57,8 @@ fn layout_name(layout: LayoutId) -> TextArg {
     TextArg::Text(TextRef::new(layout_message(layout)))
 }
 
-/// Whether windows are being organized, worded for the status line and the tooltip.
-fn state_name(tiling_enabled: bool) -> TextArg {
-    TextArg::Text(TextRef::new(if tiling_enabled {
-        tessera_i18n::ids::UI_TRAY_STATE_ON
-    } else {
-        tessera_i18n::ids::UI_TRAY_STATE_OFF
-    }))
-}
-
-/// The state and the active layout worded by `message_id`.
-fn state_text(model: &TrayMenuModel, message: tessera_i18n::Message) -> TextRef {
-    TextRef::new(message)
-        .arg("state", state_name(model.tiling_enabled))
-        .arg("layout", layout_name(model.active_layout))
-}
-
-/// The first, inert line of the menu; a missing grant replaces it with its reason.
-fn status_line(model: &TrayMenuModel) -> TextRef {
-    if model.permission_missing {
-        TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION)
-    } else {
-        state_text(model, tessera_i18n::ids::UI_TRAY_STATE_LINE)
-    }
-}
-
-/// The text of the tray icon itself, which the menu hangs from.
-fn tooltip(model: &TrayMenuModel) -> TextRef {
-    if model.permission_missing {
-        TextRef::new(tessera_i18n::ids::UI_TRAY_TOOLTIP_PERMISSION)
-    } else {
-        state_text(model, tessera_i18n::ids::UI_TRAY_TOOLTIP)
-    }
-}
+mod status;
+use status::{status_line, tooltip};
 
 /// The place a layout applies to: the name the user gave it, or the number of the workspace.
 fn place_name(place: &TrayLayoutPlace) -> TextArg {
@@ -146,7 +118,8 @@ fn layout_menu(menu: &NodeId, model: &TrayMenuModel, thumbnail: &Miniature) -> T
         ))
     });
     entry(id.clone(), text)
-        .with_enabled(!model.permission_missing)
+        .with_enabled(!model.permission_missing && model.integration.is_none())
+        .with_disabled_reason(model.integration.as_ref().map(|s| TextRef::new(s.reason())))
         .with_choices(options.chain(customs))
 }
 
@@ -210,7 +183,8 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
     let id = tray_menu_id();
     // Organizing off unchecks "Arrange windows" and leaves nothing to reorganize; the other
     // entries stay usable. A missing grant stops the layout entries, and "Arrange windows" never reads as on without it.
-    let arranging = model.tiling_enabled && !model.permission_missing;
+    let arranging =
+        model.tiling_enabled && !model.permission_missing && model.integration.is_none();
     // The layout in force, built once here: the panel indicator draws its thumbnail from the
     // menu root, and the entry that stands for the layout shows the same one.
     let thumbnail = Miniature {
@@ -225,7 +199,11 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
     let (text, action) = if model.permission_missing {
         (
             tessera_i18n::ids::UI_TRAY_GIVE_PERMISSION,
-            TrayAction::OpenPermissions,
+            if model.waiting_for_answer {
+                TrayAction::OpenWelcome
+            } else {
+                TrayAction::OpenPermissions
+            },
         )
     } else {
         (
@@ -235,7 +213,25 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
     };
     let organize = acting(id.child("organize"), TextRef::new(text), action)
         .with_state(NodeState::Checked(arranging));
-    let organize = if model.permission_missing {
+    let organize = if let Some(status) = &model.integration {
+        acting(
+            id.child("organize"),
+            TextRef::new(match status.state {
+                crate::IntegrationState::Outdated => tessera_i18n::ids::UI_INTEGRATION_TRAY_UPDATE,
+                crate::IntegrationState::Installed => tessera_i18n::ids::UI_INTEGRATION_TRAY_ENABLE,
+                crate::IntegrationState::Waiting | crate::IntegrationState::Connected => {
+                    status.reason()
+                }
+                _ => tessera_i18n::ids::UI_INTEGRATION_TRAY_INSTALL,
+            }),
+            if model.waiting_for_answer {
+                TrayAction::OpenWelcome
+            } else {
+                TrayAction::OpenPage(crate::preferences::navigation::SectionId::Session)
+            },
+        )
+        .with_attention(TextRef::new(status.reason()))
+    } else if model.permission_missing {
         organize
             .with_attention(TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION))
             .with_symbol(Symbol::Warning)
@@ -248,7 +244,8 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
             TextRef::new(tessera_i18n::ids::UI_COMMAND_REEVALUATE_WINDOWS),
             TrayAction::Reevaluate,
         )
-        .with_enabled(arranging),
+        .with_enabled(arranging)
+        .with_disabled_reason(model.integration.as_ref().map(|s| TextRef::new(s.reason()))),
         model.reevaluate_shortcut.as_ref(),
     );
 
@@ -278,6 +275,14 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
         ))
         .with_children(model.entries.clone())
         .with_child(separator(id.child("separator-windows")))
+        .with_child(hinted(
+            acting(
+                id.child("shortcuts"),
+                TextRef::new(tessera_i18n::ids::UI_TRAY_SHORTCUTS),
+                TrayAction::ShowShortcuts,
+            ),
+            model.panel_shortcut.as_ref(),
+        ))
         .with_child(acting(
             id.child("preferences"),
             TextRef::new(tessera_i18n::ids::UI_TRAY_PREFERENCES),
@@ -297,162 +302,42 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
             .with_attention(TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION))
             .with_symbol(Symbol::Warning);
     }
-    Tree::new(menu).expect("the tray menu ids are unique and nested")
-}
-
-/// The catalog text of `message` with its arguments, the ids the HUD announces with.
-pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
-    let text = TextRef::new(message.message());
-    match message {
-        HudMessage::LayoutChanged(layout) => text.arg("name", layout_name(layout)),
-        HudMessage::LayoutChangedIn { layout, detail } => text
-            .arg("name", layout_name(layout))
-            .arg("detail", TextArg::Data(detail.to_owned())),
-        HudMessage::CardDetail { place, windows } => text
-            .arg("place", TextArg::Data(place.to_owned()))
-            .arg("windows", TextArg::Data(windows.to_owned())),
-        HudMessage::ScopeChanged(name) | HudMessage::ArrangementChanged(name) => {
-            text.arg("name", TextArg::Data(name.to_owned()))
+    if model.configuration_broken.is_some() || model.stopped {
+        fn lock(item: &mut TreeNode, stopped: bool) {
+            if matches!(
+                item.action,
+                Some(
+                    TrayAction::ToggleTiling
+                        | TrayAction::Reevaluate
+                        | TrayAction::SelectLayout(_)
+                        | TrayAction::SelectCustomLayout(_)
+                        | TrayAction::UseProfile(_)
+                        | TrayAction::ResetLayouts
+                )
+            ) || stopped && matches!(item.action, Some(TrayAction::RestoreWindowPositions))
+            {
+                item.enabled = false;
+            }
+            for child in &mut item.children {
+                lock(child, stopped);
+            }
         }
-        HudMessage::GeometryAdjusted {
-            requested,
-            effective,
-        } => text
-            .arg("requested", TextArg::Data(requested.to_owned()))
-            .arg("effective", TextArg::Data(effective.to_owned())),
-        HudMessage::GeometryRejected { layout } => text.arg("layout", layout_name(layout)),
-        HudMessage::WindowCount(count)
-        | HudMessage::Reorganized(count)
-        | HudMessage::McpAgentsChanged(count)
-        | HudMessage::WindowMaximumChanged(count) => text.arg(
-            "count",
-            TextArg::Count(i64::try_from(count).unwrap_or(i64::MAX)),
-        ),
-        HudMessage::WindowNotPlaced { app }
-        | HudMessage::RuleSaved { app }
-        | HudMessage::ScratchpadAssigned { app } => text.arg("app", TextArg::Data(app.to_owned())),
-        HudMessage::LayoutSuggestion { output, .. } => {
-            text.arg("output", TextArg::Data(output.to_owned()))
-        }
-        HudMessage::ShortcutNeedsAccessibility { path } => {
-            text.arg("path", TextArg::Data(path.to_owned()))
-        }
-        HudMessage::OverflowApplied { policy, window } => text
-            .arg(
-                "policy",
-                TextArg::Text(TextRef::new(overflow_policy_option_id(policy))),
-            )
-            .arg("window", TextArg::Data(window.to_owned())),
-        HudMessage::SizeLimitFloated { window } | HudMessage::ResizeClamped { window } => {
-            text.arg("window", TextArg::Data(window.to_owned()))
-        }
-        HudMessage::ReorganizedReturned { windows }
-        | HudMessage::ReorganizedWaiting { windows } => {
-            text.arg("windows", TextArg::Data(windows.to_owned()))
-        }
-        HudMessage::WindowsDoNotFit { output } | HudMessage::MinimumSizeDoesNotFit { output } => {
-            text.arg("output", TextArg::Data(output.to_owned()))
-        }
-        HudMessage::ReorganizedBlocked { output, reason } => text
-            .arg("output", TextArg::Data(output.to_owned()))
-            .arg("reason", TextArg::Data(reason.to_owned())),
-        HudMessage::ProfileSwitched(Some(profile)) => {
-            text.arg("profile", TextArg::Data(profile.to_owned()))
-        }
-        HudMessage::ArrangeTray => text.arg(
-            "entry",
-            TextArg::Text(TextRef::new(tessera_i18n::ids::UI_TRAY_ORGANIZE)),
-        ),
-        HudMessage::CardLayout
-        | HudMessage::ReorganizedNothing
-        | HudMessage::WindowsUnavailable
-        | HudMessage::WindowsEmpty
-        | HudMessage::WindowsAlready
-        | HudMessage::WindowsRestored
-        | HudMessage::ProfileSwitched(None)
-        | HudMessage::PermissionRevoked
-        | HudMessage::PermissionGranted
-        | HudMessage::FocusFollowsMouseChanged(_)
-        | HudMessage::TilingSwitched(_)
-        | HudMessage::NewWindowsToMainChanged(_)
-        | HudMessage::PresentationModeChanged(_)
-        | HudMessage::RuleNotSaved
-        | HudMessage::MonitorOutsideScope
-        | HudMessage::ScratchpadEmpty
-        | HudMessage::ZoomToggled(_) => text,
-    }
-}
-
-/// The tree of the desktop notification that announces `message`: the application names the
-/// card, the message is its body.
-pub fn notification(message: HudMessage<'_>) -> Tree {
-    card(
-        TextRef::new(tessera_i18n::ids::UI_NAV_BRAND),
-        message_text(message),
-        None,
-    )
-}
-
-/// The tree of a desktop notification whose `title` and `body` are already worded: what a
-/// notifier hands a host that posts it.
-pub fn notification_of(title: &str, notice: impl Into<crate::hud::HudNotice>) -> Tree {
-    let notice = notice.into();
-    card(
-        TextRef::verbatim(title),
-        TextRef::verbatim(notice.text),
-        notice.actions,
-    )
-}
-
-/// Button labels and commands in display order. The body invokes button zero.
-pub fn notification_actions(
-    tree: &Tree,
-    localizer: &Localizer,
-) -> Vec<(String, crate::tray::TrayAction)> {
-    tree.root()
-        .children
-        .iter()
-        .skip(1)
-        .filter_map(|node| Some((node.text.as_ref()?.resolve(localizer), node.action.clone()?)))
-        .collect()
-}
-
-fn card(
-    title: TextRef,
-    body: TextRef,
-    actions: Option<(crate::hud::NoticeAction, Option<crate::hud::NoticeAction>)>,
-) -> Tree {
-    let id = NodeId::root(Surface::Notification).child("notification");
-    let card = TreeNode::new(id.clone(), NodeKind::Notification)
-        .with_text(title)
-        .with_symbol(Symbol::BrandMark)
-        .with_child(TreeNode::new(id.child("body"), NodeKind::Info).with_text(body));
-    let mut card = card;
-    if let Some((first, second)) = actions {
-        card.action = Some(first.action.clone());
-        for (name, button) in ["primary", "secondary"]
-            .into_iter()
-            .zip(std::iter::once(first).chain(second))
-        {
-            card = card.with_child(
-                TreeNode::new(id.child(name), NodeKind::Button)
-                    .with_text(button.label)
-                    .with_action(button.action),
+        lock(&mut menu, model.stopped);
+        menu = menu
+            .with_attention(status_line(model))
+            .with_symbol(Symbol::Warning);
+        if model.configuration_broken.is_some() {
+            menu.children.insert(
+                1,
+                acting(
+                    id.child("file"),
+                    TextRef::new(tessera_i18n::ids::UI_CONFIG_OPEN),
+                    TrayAction::OpenConfigFile,
+                ),
             );
         }
     }
-    Tree::new(card).expect("the notification ids are unique and nested")
-}
-
-/// The title and the body of the notification `tree` declares, worded by `localizer`; `None`
-/// for a tree that is no notification card.
-pub fn notification_text(tree: &Tree, localizer: &Localizer) -> Option<(String, String)> {
-    let card = tree.root();
-    if card.kind != NodeKind::Notification {
-        return None;
-    }
-    let text = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(localizer));
-    Some((text(card)?, card.children.first().and_then(text)?))
+    Tree::new(menu).expect("the tray menu ids are unique and nested")
 }
 
 /// The entries of the tray menu `tree` declares, worded by `localizer`, for a host that draws a
@@ -513,76 +398,4 @@ fn item(node: &TreeNode, localizer: &Localizer) -> TrayMenuItem {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tessera_core::layout::LayoutId;
-
-    #[test]
-    fn a_missing_permission_marks_the_items_that_need_the_user_with_the_warning_glyph() {
-        let tree = tray_menu(
-            &TrayMenuModel::new(true, LayoutId::Grid, vec![LayoutId::Grid])
-                .with_permission_missing(true),
-        );
-        let organize = tree
-            .root()
-            .children
-            .iter()
-            .find(|child| child.attention.is_some())
-            .expect("the organize item asks for attention");
-        assert_eq!(organize.symbol, Some(Symbol::Warning));
-        assert_eq!(tree.root().symbol, Some(Symbol::Warning));
-    }
-
-    /// The layout submenu of a menu that knows one custom layout, `spiral`, when offered.
-    fn layout_submenu(offered: bool) -> TreeNode {
-        let tree = tray_menu(
-            &TrayMenuModel::new(true, LayoutId::Grid, vec![LayoutId::Grid]).with_custom_layouts(
-                if offered {
-                    vec!["spiral".to_owned()]
-                } else {
-                    vec![]
-                },
-                None,
-            ),
-        );
-        tree.root()
-            .children
-            .iter()
-            .find(|child| child.id.to_string().ends_with("/layout"))
-            .expect("the menu has the layout submenu")
-            .clone()
-    }
-
-    fn opens_pro(node: &TreeNode) -> bool {
-        node.action == SectionId::by_slug("pro").map(TrayAction::OpenPage)
-    }
-
-    #[test]
-    fn on_an_unknown_platform_no_custom_layout_is_listed() {
-        let submenu = layout_submenu(false);
-        assert!(
-            !submenu
-                .children
-                .iter()
-                .any(|child| child.text == Some(TextRef::verbatim("spiral")) || opens_pro(child)),
-            "{:?}",
-            submenu.children
-        );
-    }
-
-    #[test]
-    fn a_licensed_custom_layout_is_chosen_from_the_menu() {
-        let submenu = layout_submenu(true);
-        let spiral = submenu
-            .children
-            .iter()
-            .find(|child| child.text == Some(TextRef::verbatim("spiral")))
-            .expect("listed");
-        assert!(spiral.enabled);
-        assert_eq!(
-            spiral.action,
-            Some(TrayAction::SelectCustomLayout("spiral".to_owned()))
-        );
-        assert!(!submenu.children.iter().any(opens_pro));
-    }
-}
+mod tests;

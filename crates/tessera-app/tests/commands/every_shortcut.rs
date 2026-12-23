@@ -24,7 +24,10 @@ fn every_shortcut_gives_a_sign() {
         .filter(|id| {
             let mut fx = scene(id);
             let shown = press(&mut fx, id);
-            shown.is_empty() && fx.shared.take().is_empty() && !fx.session.relaunch_requested()
+            shown.is_empty()
+                && fx.shared.take().is_empty()
+                && !fx.session.relaunch_requested()
+                && !fx.session.panel_requested()
         })
         .collect();
     assert_eq!(silent, [""; 0], "the actions without a sign");
@@ -152,7 +155,11 @@ fn a_shortcut_without_a_target_gives_the_reason_once(
         if shown.iter().any(|card| card == reason) {
             reasons += 1;
             assert_eq!((shown.len(), requests), (1, vec![]), "{id}");
-        } else if shown.is_empty() && requests.is_empty() && !fx.session.relaunch_requested() {
+        } else if shown.is_empty()
+            && requests.is_empty()
+            && !fx.session.relaunch_requested()
+            && !fx.session.panel_requested()
+        {
             without_sign.push(id);
         }
     }
@@ -187,6 +194,115 @@ fn reorganize_windows_answers_for_the_scope_when_the_focus_is_outside_it() {
 fn a_focused_window_is_never_reported_as_missing(#[case] id: &str, #[case] expected: &str) {
     let mut fx = scene("");
     assert_eq!(cards(&mut fx, id), expected);
+}
+
+#[test]
+fn shortcuts_entry_and_shortcut_toggle_the_same_panel() {
+    let mut fx = scene("show-shortcuts");
+    fx.session
+        .handle(Input::Tray(TrayAction::ShowShortcuts))
+        .result
+        .unwrap();
+    assert!(fx.session.panel_requested());
+    press(&mut fx, "show-shortcuts");
+    assert!(!fx.session.panel_requested());
+    fx.session
+        .handle(Input::Action("show-shortcuts".into()))
+        .result
+        .unwrap();
+    assert!(fx.session.panel_requested());
+    press(&mut fx, "cycle-layout");
+    assert!(!fx.session.panel_requested());
+}
+
+#[test]
+fn shortcuts_panel_page_and_action_leave_the_desktop_alone() {
+    let mut fx = scene("show-shortcuts");
+    let _ = fx.shared.take();
+    fx.session
+        .handle(Input::Preferences(PreferencesChange::ShowShortcuts))
+        .result
+        .unwrap();
+    assert!(fx.session.panel_requested());
+    fx.session
+        .handle(Input::Action("show-shortcuts".into()))
+        .result
+        .unwrap();
+    assert!(!fx.session.panel_requested());
+    assert!(fx.shared.take().is_empty());
+}
+
+#[test]
+fn first_arrangement_one_notice_for_a_fresh_desktop() {
+    let mut fx = fixture_with(CONFIG, Some(inventory_with_window_four()));
+    let marker = fx.config.with_file_name("first-arrangement-notice");
+    std::fs::write(&marker, []).unwrap();
+    fx.session.handle(Input::Start).result.unwrap();
+    let mut feedback = vec![];
+    for _ in 0..3 {
+        let handled = fx.session.handle(Input::Tick);
+        handled.result.unwrap();
+        feedback.extend(handled.feedback.into_iter().map(|n| n.text));
+    }
+    assert!(!marker.exists());
+    let notices = feedback
+        .iter()
+        .filter(|text| text.contains("Your windows are arranged"))
+        .collect::<Vec<_>>();
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains('/'));
+}
+
+#[test]
+fn first_arrangement_with_a_removed_binding_keeps_the_way_back() {
+    let mut fx = fixture_with(
+        "layouts: [tall]\nshow-shortcuts: false\n",
+        Some(inventory_with_window_four()),
+    );
+    let marker = fx.config.with_file_name("first-arrangement-notice");
+    std::fs::write(&marker, []).unwrap();
+    fx.session.handle(Input::Start).result.unwrap();
+    let mut count = 0;
+    for _ in 0..3 {
+        let handled = fx.session.handle(Input::Tick);
+        handled.result.unwrap();
+        for notice in handled
+            .feedback
+            .iter()
+            .filter(|n| n.text.contains("Your windows are arranged"))
+        {
+            assert!(notice.actions.is_some() || notice.text.contains("Put my windows back"));
+            assert!(!notice.text.contains("All shortcuts"));
+            count += 1;
+        }
+    }
+    assert_eq!(count, 1);
+    assert!(!marker.exists());
+}
+
+#[test]
+fn shortcuts_panel_transient_focus_loss_keeps_the_former_client() {
+    let mut fx = scene("show-shortcuts");
+    let active = fx.session.state().active_window();
+    assert!(active.is_some());
+    let count = fx.session.state().tiled_window_count();
+    let _ = fx.shared.take();
+    press(&mut fx, "show-shortcuts");
+    assert!(fx.session.panel_requested());
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .active_window = None;
+    event(&mut fx, BackendEvent::ActiveWindowChanged(None));
+    assert_eq!(fx.session.state().active_window(), active);
+    assert_eq!(fx.session.state().tiled_window_count(), count);
+    assert!(fx.shared.take().is_empty());
+    press(&mut fx, "show-shortcuts");
+    assert!(!fx.session.panel_requested());
+    assert_eq!(fx.session.state().active_window(), active);
 }
 
 #[test]
@@ -234,6 +350,8 @@ fn every_action_by_key(
     faults.check(&["key"], platform, enabled);
 }
 
+type Observed = (String, Vec<String>, Vec<String>, Vec<u8>);
+
 #[rstest]
 fn every_action_from_menu_and_command(
     #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
@@ -253,11 +371,21 @@ fn every_action_from_menu_and_command(
         let notices = press(&mut fx, id);
         routes::observed(&mut fx, notices)
     };
+    // The card with the new state is for a key: a command answers, and the menu shows the state.
+    let same = |id: &str, actual: Observed, mut expected: Observed| {
+        if actual.1.is_empty() {
+            expected.1.clear();
+        }
+        if actual != expected {
+            eprintln!("{id}:\n  found {actual:?}\n  by key {expected:?}");
+        }
+        actual == expected
+    };
     let ids = tessera_core::actions::action_ids();
     assert!(!ids.is_empty());
     for id in ids {
         let (actual, answer) = drive(&id, Input::Action(routes::cli(&id)));
-        if actual != by_key(&id) || (answer.is_err() && !has_no_target(&id)) {
+        if !same(&id, actual, by_key(&id)) || (answer.is_err() && !has_no_target(&id)) {
             faults.record("do", &id);
         }
     }
@@ -307,15 +435,17 @@ fn every_action_from_menu_and_command(
                 continue;
             }
         }
-        let (actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
+        let (mut actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
+        if let TrayAction::SelectLayout(layout) = &entry {
+            // The menu picks as the page does: the file also names the layout of new workspaces.
+            let line = format!("active-layout: {}\n", layout.key());
+            let saved = String::from_utf8(actual.3).unwrap();
+            assert!(saved.contains(&line), "tray {entry:?}: {saved}");
+            actual.3 = saved.replace(&line, "").into_bytes();
+        }
         let reply = reply.unwrap_or_else(|e| panic!("tray {entry:?}: {e}"));
         if let Some(id) = key {
-            let mut expected = by_key(id);
-            if matches!(entry, TrayAction::ToggleTiling) {
-                // This tray item displays the state directly, as checked above.
-                expected.1.clear();
-            }
-            if actual != expected {
+            if !same(id, actual, by_key(id)) {
                 faults.record("tray", id);
             }
         } else {
@@ -326,6 +456,8 @@ fn every_action_from_menu_and_command(
                 | (TrayAction::ResetLayouts, Reply::ConfirmResetLayouts) => true,
                 (TrayAction::CopyReport, Reply::CopyReport(text)) => !text.is_empty(),
                 (TrayAction::OpenPage(a), Reply::OpenPage(b)) => a == b,
+                // The desk has no profile, so the automatic choice is already in force.
+                (TrayAction::UseProfile(None), Reply::Applied) => true,
                 _ => false,
             };
             assert!(correct, "tray {entry:?}: {reply:?}");

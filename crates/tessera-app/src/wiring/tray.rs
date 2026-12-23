@@ -5,6 +5,7 @@
 //! for the tray. A menu activation is an [`Input::Tray`] for
 //! [`App::handle`].
 
+use super::config_store::fault::Place;
 use super::language::relocalize_tray;
 use super::*;
 use crate::extensions::Feature;
@@ -33,6 +34,10 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
         shortcuts.as_ref(),
         tessera_core::actions::ids::TOGGLE_TILING,
     ))
+    .with_panel_shortcut(bound_shortcut(
+        shortcuts.as_ref(),
+        tessera_core::actions::ids::SHOW_SHORTCUTS,
+    ))
     .with_reevaluate_shortcut(bound_shortcut(
         shortcuts.as_ref(),
         tessera_core::actions::ids::REEVALUATE_WINDOWS,
@@ -43,6 +48,14 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
     ))
     .with_layout_shortcuts(layout_shortcuts(shortcuts.as_ref()))
     .with_permission_missing(crate::platform::permission_missing(session.backend.id()))
+    .with_configuration(
+        session
+            .store
+            .fault
+            .as_ref()
+            .map(|f| f.title(session.localizer(), Place::Tray)),
+        session.store.stopped,
+    )
     .with_layout_place(layout_place(session));
     if features.shows(Some(Feature::CUSTOM_LAYOUTS)) {
         model = model.with_custom_layouts(
@@ -63,6 +76,14 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
         .filter(|item| features.shows(Some(item.requires())))
         .flat_map(|item| item.entries(&menu, session))
         .collect();
+    model.waiting_for_answer = session.first_question;
+    if session.backend.capabilities().operations().is_empty() {
+        model.integration = session
+            .ui
+            .integration
+            .as_ref()
+            .map(|provider| provider.status());
+    }
     model
 }
 
@@ -155,7 +176,7 @@ fn layout_shortcuts(
 ///
 /// Reading the layout changes nothing: the global layout stays as it is, and
 /// a menu activation still selects the layout for that output.
-fn displayed_layout(session: &App) -> LayoutId {
+pub(super) fn displayed_layout(session: &App) -> LayoutId {
     session
         .state()
         .effective(session.state().command_output())
@@ -190,6 +211,7 @@ pub(super) fn start_tray_loop(
             (None, None, Some(error))
         }
     };
+    session.borrow_mut().shortcuts.panel_waker = waker.clone();
     if let Some(layout_waker) = waker.clone() {
         session
             .borrow_mut()

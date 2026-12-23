@@ -5,7 +5,7 @@
 //! The core controller owns the page (its state, its requests, its effects); this file only
 //! brings the tree the page declares to `AppKitFactory` peers and reports what a peer says as a
 //! [`WindowInput`]. Three things of the page are native presentation and nothing else: the bar
-//! of the Areas page that floats over its scroll area, the sheet of the Rules editor and the
+//! of the Areas page that floats over its scroll area, the page sheet and the
 //! sheet that carries a shortcut recording.
 
 use std::cell::{Cell, RefCell};
@@ -23,7 +23,7 @@ use objc2_foundation::{NSArray, NSEdgeInsets, NSString};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::dialogs;
-use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage};
+use tessera_ui::preferences::pages::driver::{PageRenderer, PreferencesPage, active_sheet};
 use tessera_ui::preferences::pages::shortcuts::{
     page_id as shortcuts_page, recorder_id, row_id, search_id,
 };
@@ -87,8 +87,8 @@ pub(crate) struct PageView {
     /// The command whose recording the sheet of the Shortcuts page holds, for the stand-in.
     recording: Rc<RefCell<Option<String>>>,
     sheet: Option<Sheet>,
-    /// Whether the Rules editor sheet is on screen.
-    editor_open: bool,
+    /// The sheet currently attached to the window.
+    editor_id: Option<NodeId>,
     events: EventSink,
     escape: EscapeHook,
     page: NodeId,
@@ -171,7 +171,7 @@ impl PageView {
             realizing,
             recording,
             sheet: None,
-            editor_open: false,
+            editor_id: None,
             events,
             escape,
             page: page_node(section),
@@ -190,22 +190,29 @@ impl PageView {
         tree: Tree,
     ) -> Result<(), RealizeError> {
         self.page = page.tree().root().id.clone();
-        let tree = self.tree_of(page, tree);
+        let tree = Self::tree_of(page, tree);
         self.render_tree(&tree)?;
-        self.follow_editor(page.dialog());
+        self.follow_editor(active_sheet(None, Some(page)));
         Ok(())
     }
 
-    fn tree_of(&self, page: &dyn PreferencesPage, banded: Tree) -> Tree {
-        if !wrapped(self.section) {
+    fn tree_of(page: &dyn PreferencesPage, banded: Tree) -> Tree {
+        let mut body = banded.root().clone();
+        // A contributed sheet belongs to the page. A window-owned dialog is
+        // its sibling under the window, as declared by its node path.
+        let dialog = active_sheet(None, Some(page)).map(Tree::root);
+        if let Some(node) = dialog.filter(|node| node.id.is_child_of(&body.id)) {
+            body.children.push(node.clone());
+            if !wrapped(page.section()) {
+                return Tree::new(body).expect("the sheet belongs to this page");
+            }
+        } else if !wrapped(page.section()) && dialog.is_none() {
             return banded;
         }
-        let mut content = TreeNode::new(content_id(), NodeKind::Group);
-        content.children.push(banded.root().clone());
-        let mut root = TreeNode::new(window_id(), NodeKind::Group);
-        root.children.push(content);
-        if let Some(dialog) = page.dialog() {
-            root.children.push(dialog.root().clone());
+        let content = TreeNode::new(content_id(), NodeKind::Group).with_child(body);
+        let mut root = TreeNode::new(window_id(), NodeKind::Group).with_child(content);
+        if let Some(node) = dialog.filter(|node| node.id.is_child_of(&root.id)) {
+            root.children.push(node.clone());
         }
         Tree::new(root).expect("the nodes of the page are unique and under the window")
     }
@@ -564,4 +571,14 @@ pub fn page_for_test(
         page,
         keep: view,
     }
+}
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        PageView::tree_of(page, page.tree().clone())
+            .nodes()
+            .find(|n| n.kind == NodeKind::Sheet)
+            .cloned()
+    });
 }

@@ -30,17 +30,15 @@
 mod state;
 
 pub use state::{
-    CheatSheetEntry, DialogGeneration, DialogRefusal, DialogRequest, DialogResult, DialogsState,
+    DialogGeneration, DialogRefusal, DialogRequest, DialogResult, DialogsState, file_warnings,
 };
 
 use tessera_core::layout::LayoutId;
 
 use super::{cards, previews};
-use crate::integration::{IntegrationAction, IntegrationStatus, action_label_id};
+use crate::integration::{IntegrationAction, IntegrationState, IntegrationStatus};
 use crate::preferences::{layout_entry, layout_message};
-use crate::toolkit::component::{
-    Level, Look, NodeKind, Symbol, TagTone, TextArg, TextRef, TreeNode,
-};
+use crate::toolkit::component::{Level, Look, NodeKind, Symbol, TextArg, TextRef, TreeNode};
 use crate::toolkit::design_values::DesignValues;
 use crate::toolkit::drawn::DrawnValues;
 use crate::toolkit::id::{NodeId, Surface};
@@ -63,8 +61,6 @@ pub const FOOTER_KEY: &str = "footer";
 pub const SAVE_KEY: &str = "save";
 /// The key of the sheet "Add to the cycle".
 const ADD_KEY: &str = "add-to-cycle";
-/// The key of the keyboard shortcuts cheat sheet.
-const CHEAT_SHEET_KEY: &str = "shortcuts-cheat-sheet";
 
 /// The window every secondary surface of Preferences sits under.
 pub fn window_id() -> NodeId {
@@ -269,16 +265,25 @@ pub fn reset_layouts(window: &NodeId) -> TreeNode {
 /// The consent question of `action` on the integration `status` reports. Removing is
 /// destructive, installing is not.
 pub fn consent(window: &NodeId, action: IntegrationAction, status: &IntegrationStatus) -> TreeNode {
+    use tessera_i18n::ids as m;
+    let texts = status.kind.texts();
     let (title, body, confirm) = match action {
-        IntegrationAction::Install => (
-            action_label_id(action, &status.state),
-            tessera_i18n::ids::UI_INTEGRATION_CONSENT_INSTALL,
-            tessera_i18n::ids::UI_INTEGRATION_CONFIRM_INSTALL,
-        ),
+        IntegrationAction::Install => {
+            let (title, confirm) = match status.state {
+                IntegrationState::Installed => {
+                    (texts.enable_title, m::UI_INTEGRATION_CONFIRM_ENABLE)
+                }
+                IntegrationState::Outdated => {
+                    (texts.update_title, m::UI_INTEGRATION_CONFIRM_UPDATE)
+                }
+                _ => (texts.install_title, m::UI_INTEGRATION_CONFIRM_INSTALL),
+            };
+            (title, texts.install, confirm)
+        }
         IntegrationAction::Remove => (
-            tessera_i18n::ids::UI_INTEGRATION_ACTION_REMOVE,
-            tessera_i18n::ids::UI_INTEGRATION_CONSENT_REMOVE,
-            tessera_i18n::ids::UI_INTEGRATION_CONFIRM_REMOVE,
+            texts.remove_title,
+            texts.remove,
+            m::UI_INTEGRATION_CONFIRM_REMOVE,
         ),
     };
     question(
@@ -524,6 +529,3 @@ fn gallery(window: &NodeId, outside: &[LayoutId], drawn: &DrawnValues, custom: b
     gallery.layout.scrolls = true;
     gallery
 }
-
-mod cheat_sheet;
-pub use cheat_sheet::{cheat_sheet_copy_button, shortcuts_cheat_sheet};

@@ -67,8 +67,14 @@ fn each_group_title_is_a_parented_header_over_its_first_row() {
                     let rule = tessera_ui::toolkit::drawn::DrawnValues::for_design(design)
                         .sidebar_separator;
                     assert_eq!(
-                        (line.margin_top(), line.margin_bottom()),
-                        (rule.gap_above as i32, rule.gap_below as i32),
+                        [
+                            line.margin_top(),
+                            line.margin_bottom(),
+                            line.margin_start(),
+                            line.margin_end()
+                        ],
+                        [rule.gap_above, rule.gap_below, rule.inset, rule.inset]
+                            .map(|gap| gap as i32),
                         "the line keeps the core gaps of {design:?}",
                     );
                 }

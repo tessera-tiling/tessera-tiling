@@ -20,6 +20,7 @@ use tessera_core::rules::WindowRuleSet;
 
 use crate::test_env;
 use tessera_backend_gnome::doubles::gnome_live;
+use tessera_backend_gnome::doubles::gnome_pointer::Pointer;
 
 use gnome_live::{Client, applied, connect, socket, wait_for, window_titled};
 
@@ -46,6 +47,7 @@ fn the_shell_counts_and_switches_workspaces_and_the_inspection_lists_the_session
 
     // A window, so the Shell has a populated workspace and (dynamic workspaces) an empty one.
     let dir = tempfile::tempdir().unwrap();
+    Pointer::on_the_first_monitor(dir.path());
     let _window = Client::spawn(&[], dir.path(), "tessera-ws-live");
     window_titled(&mut client, "tessera-ws-live");
 

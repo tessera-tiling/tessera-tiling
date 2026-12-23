@@ -12,12 +12,14 @@ pub(super) fn subscription(state: &State) -> Subscription<Message> {
         window::close_events().map(Message::Closed),
         window::resize_events().map(|(id, size)| Message::Resized(id, size)),
         window::events().filter_map(|(id, event)| match event {
+            window::Event::Unfocused => Some(Message::Blur(id)),
             window::Event::Moved(origin) => Some(Message::Moved(id, origin)),
             _ => None,
         }),
         iced::system::theme_changes().filter_map(theme_change),
         iced::event::listen_with(drag::pointer),
         iced::keyboard::listen().filter_map(|event| match event {
+            iced::keyboard::Event::ModifiersChanged(m) => Some(Message::Held(m)),
             iced::keyboard::Event::KeyPressed {
                 key: iced::keyboard::Key::Character(c),
                 modifiers,
@@ -29,6 +31,9 @@ pub(super) fn subscription(state: &State) -> Subscription<Message> {
                 key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                 ..
             } => Some(Message::Escape),
+            iced::keyboard::Event::KeyPressed { key, .. } => {
+                guide::GuideKey::of(&key).map(Message::GuideKey)
+            }
             _ => None,
         }),
     ])

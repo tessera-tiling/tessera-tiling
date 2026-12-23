@@ -6,24 +6,35 @@ use crate::preferences::app::QtApp;
 use serde_json::{Map, Value, json};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::edit::action_of;
-use tessera_ui::preferences::pages::driver::Follow;
+use tessera_ui::preferences::pages::driver::{Follow, PreferencesPage, active_sheet};
 use tessera_ui::toolkit::component::{NodeKind, Tree};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::view_model::McpSectionState;
 
-/// The node of the page or of the open question that `id` names.
+/// The node of the page, its editor or the open question that `id` names.
 pub(crate) fn find(app: &QtApp, id: &str) -> Option<NodeId> {
     let controller = app.controller();
+    find_in(
+        &controller.finished_page()?,
+        active_sheet(controller.question(), controller.page()),
+        id,
+    )
+}
+
+pub(crate) fn editor_json(app: &QtApp, page: &dyn PreferencesPage) -> Option<Value> {
+    node_json(
+        &app.dialog_factory(),
+        active_sheet(None, Some(page))?.root(),
+    )
+}
+
+fn find_in(page: &Tree, dialog: Option<&Tree>, id: &str) -> Option<NodeId> {
     let named = |tree: &Tree| {
         tree.nodes()
             .find(|node| node.id.to_string() == id)
             .map(|node| node.id.clone())
     };
-    controller
-        .finished_page()
-        .and_then(|tree| named(&tree))
-        .or_else(|| controller.page()?.dialog().and_then(named))
-        .or_else(|| controller.question().and_then(named))
+    named(page).or_else(|| dialog.and_then(named))
 }
 
 /// The trees as QML draws them, with what a node does not carry: the strokes of a Mouse
@@ -38,7 +49,8 @@ pub(crate) fn json(app: &QtApp) -> Option<Value> {
     Some(json!({
         "tree": node_json(&factory, tree.root()),
         "dialog": app.question_json(),
-        "sheet": page.dialog().and_then(|tree| node_json(&app.dialog_factory(), tree.root())),
+        "editor": editor_json(app, page),
+        "focus": app.heard().focus,
         "drawn": drawn_of(&factory),
         "actions": actions(&tree, &localizer),
         "mcp": { "on": mcp.on, "title": localizer.text(mcp.title), "detail": localizer.text(mcp.detail), "symbol": format!("{:?}", mcp.symbol).to_lowercase() },
@@ -61,4 +73,17 @@ pub(crate) fn actions(tree: &Tree, localizer: &Localizer) -> Map<String, Value> 
         }
     }
     said
+}
+
+#[test]
+fn contributed_page_sheet() {
+    tessera_ui_test_support::test_support::extension::assert_page_sheet(|page| {
+        let sheet = page.dialog()?.root();
+        find_in(
+            page.tree(),
+            active_sheet(None, Some(page)),
+            &sheet.id.child("close").to_string(),
+        )?;
+        Some(sheet.clone())
+    });
 }

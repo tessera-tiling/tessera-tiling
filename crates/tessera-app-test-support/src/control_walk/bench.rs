@@ -44,7 +44,7 @@ impl Profile for Plain {
 /// A Preferences window over a session of the fake backend.
 pub struct Bench {
     pub(super) app: Rc<RefCell<App>>,
-    clock: ManualClock,
+    pub(super) clock: ManualClock,
     notices: Rc<Recorder>,
     pub license_answer: Result<tessera_app::LicenseState, ChangeFailure>,
     config: std::path::PathBuf,
@@ -61,9 +61,16 @@ pub struct Bench {
 pub(super) fn leaves_the_process(change: &PreferencesChange) -> bool {
     matches!(
         change,
-        PreferencesChange::SetAutostart(_)
+        PreferencesChange::PressWelcome(_)
+            | PreferencesChange::SetAutostart(_)
             | PreferencesChange::OpenAutostartSettings
             | PreferencesChange::OpenConfigFolder
+            | PreferencesChange::OpenConfigFile
+            | PreferencesChange::OpenLogFolder
+            | PreferencesChange::SaveNow
+            | PreferencesChange::ReevaluateWindows
+            | PreferencesChange::ReloadConfiguration
+            | PreferencesChange::RegisterShortcuts
             | PreferencesChange::OpenCustomLayoutsFolder
             | PreferencesChange::OpenNotificationSettings
             | PreferencesChange::TestNotification
@@ -95,7 +102,7 @@ impl Bench {
                 reason: AutostartError::ApprovalRequired,
             };
         }
-        env.host.autostart = |_| Ok(Box::new(Login(CellState::new(false))));
+        env.host.autostart = Rc::new(|_| Ok(Box::new(Login(CellState::new(false)))));
         env.host.open_notification_settings = || {
             OPENED.set(Some("notifications"));
             Ok(())
@@ -214,12 +221,23 @@ impl Bench {
                             self.license_answer
                                 .clone()
                                 .map(|access| self.app.borrow_mut().with_feature_access(access))
-                        } else if matches!(change, C::OpenConfigFolder | C::OpenCustomLayoutsFolder)
+                        } else if leaves_the_process(&change)
+                            && !matches!(
+                                change,
+                                C::SetAutostart(_)
+                                    | C::OpenAutostartSettings
+                                    | C::OpenNotificationSettings
+                                    | C::TestNotification
+                            )
                         {
+                            // Only these four reach a fake; the others would open a program.
                             Ok(())
                         } else {
                             (self.on_change)(change.clone())
                         };
+                        if matches!(change, PreferencesChange::ShowShortcuts) {
+                            assert!(self.app.borrow().panel_requested());
+                        }
                         if leaves_the_process(&change) {
                             assert!(answer.is_ok(), "{change:?}: {answer:?}");
                             match &change {
@@ -245,8 +263,13 @@ impl Bench {
                         self.sent.push((change.clone(), answer.clone()));
                         inputs.push(WindowInput::ChangeAnswered(change, answer));
                     }
+                    WindowCommand::Copy(text) => {
+                        assert!(!text.is_empty());
+                        self.asked.push(WindowCommand::Copy(text));
+                    }
                     WindowCommand::ChooseFolder(id, _) => {
-                        let folder = self.config.with_file_name("walk-sync");
+                        let own = self.config.parent().unwrap();
+                        let folder = own.with_file_name("walk-sync");
                         std::fs::create_dir_all(&folder).unwrap();
                         inputs.push(WindowInput::FolderChosen(
                             id,
@@ -292,6 +315,12 @@ impl Bench {
 
     pub fn saved(&self) -> Vec<u8> {
         std::fs::read(&self.config).unwrap()
+    }
+
+    /// A change made outside of the window, which the window keeps no step of.
+    pub(super) fn pick_elsewhere(&mut self, change: PreferencesChange) {
+        (self.on_change)(change).expect("the session takes the change");
+        self.settle();
     }
 
     fn tick(&mut self) {

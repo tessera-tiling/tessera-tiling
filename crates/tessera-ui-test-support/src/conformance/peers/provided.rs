@@ -2,7 +2,7 @@
 //! Checks that a provider repeats no value the core already decides: the trees a provider
 //! builds for them and the comparison of what it reports against the tree.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 
 use tessera_i18n::Localizer;
@@ -178,6 +178,73 @@ pub fn layout_suggestion_page_tree<P: crate::toolkit::profile::Profile>() -> Tre
     Tree::new(root).expect("a pruned tree keeps unique ids")
 }
 
+/// The band of a configuration file that Tessera cannot use.
+pub fn broken_configuration_tree() -> Tree {
+    use crate::preferences::{PreferencesModel, pages::notices::state::NoticesState};
+    let window = NodeId::root(crate::toolkit::id::Surface::Preferences).child("window");
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+        title: "The configuration file has an error on line 14".into(),
+        code: Some("14  window-margin-size: 8px".into()),
+        reason: "Use a whole number.".into(),
+    });
+    let mut notices = NoticesState::new(window.clone(), window.child("content"), false, false);
+    notices.follow_configuration(&model);
+    let band = notices.band().unwrap();
+    assert_configuration_band(&band, &Localizer::with_locale("en"));
+    Tree::new(band).expect("one configuration band")
+}
+
+fn assert_configuration_band(band: &TreeNode, localizer: &Localizer) {
+    use crate::toolkit::component::Look;
+    let [body, open, retry] = band.children.as_slice() else {
+        panic!("the configuration band needs its text and both recovery actions");
+    };
+    let lines: Vec<_> = body
+        .children
+        .iter()
+        .map(|line| line.text.as_ref().unwrap().resolve(localizer))
+        .collect();
+    assert_eq!(lines.len(), 6);
+    assert_eq!(body.children[3].look, Look::Command);
+    assert_eq!(lines[3], "14  window-margin-size: 8px");
+    assert_eq!(
+        band.accessible_name.as_ref().unwrap().resolve(localizer),
+        lines.join("\n")
+    );
+    for (button, label) in [(open, "ui-config-open"), (retry, "ui-feedback-retry")] {
+        assert_eq!(button.kind, NodeKind::Button);
+        let name = button.accessible_name.as_ref().or(button.text.as_ref());
+        assert_eq!(name.unwrap().resolve(localizer), localizer.text(label));
+    }
+}
+
+/// The texts and the buttons an interface has to draw one by one: a part it leaves out is a
+/// failure that the user cannot see or cannot end. The sheet itself is not one of them: the check
+/// of WinUI paints it inside the page, where it is no dialog.
+#[cfg(test)]
+fn drawn_in_full() -> std::collections::HashSet<String> {
+    failure_parts()
+        .iter()
+        .flat_map(Tree::nodes)
+        .filter(|node| node.kind != NodeKind::Sheet)
+        .filter(|node| node.text.is_some() || node.kind == NodeKind::Button)
+        .map(|node| node.id.to_string())
+        .collect()
+}
+
+/// "Issues" with its four problems, the sheet of the ignored settings and the band of the file.
+#[cfg(test)]
+fn failure_parts() -> [Tree; 3] {
+    let [page, sheet] = crate::conformance::problem_trees();
+    let issues = page
+        .nodes()
+        .find(|node| node.id.key("group") == Some("warnings"))
+        .expect("the page has a group of issues");
+    let issues = Tree::new(issues.clone()).expect("a part of a tree keeps unique ids");
+    [issues, sheet, broken_configuration_tree()]
+}
+
 /// Drops from `node` every child that is neither on the way to nor under a `kept` node.
 fn prune(node: &mut TreeNode, kept: &[NodeId]) {
     node.children.retain(|child| {
@@ -211,21 +278,24 @@ pub(super) const RULE_FORM_TEXTS: [tessera_i18n::Message; 7] = [
 /// the label of a control id ([`ControlId::label_id`](crate::preferences::edit::ControlId)),
 /// the rule-editor words ([`RuleEditorTexts`](crate::preferences::rule_form::RuleEditorTexts))
 /// and the text of every `tessera-i18n` key. A value hard-coded in the provider that the core
-/// words differently fails here; a tree the provider left empty fails too.
+/// words differently fails here; a tree the provider left empty fails too. `without_peer` names
+/// the nodes for which the toolkit has no peer that the test can read; any other node that is
+/// realized and was not provided fails.
 pub fn assert_provider_repeats_no_core_value(
     trees: &[Tree],
     localizer: &Localizer,
     provided: &[ProvidedNode],
+    without_peer: &dyn Fn(&TreeNode) -> bool,
 ) {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
-    assert_provider_values_match(trees, localizer, provided);
+    assert_provider_values_match(trees, localizer, provided, without_peer);
 
     let mut corrupted = provided.to_vec();
     corrupted[0].kind = "Corrupted".to_owned();
     assert!(
         catch_unwind(AssertUnwindSafe(|| {
-            assert_provider_values_match(trees, localizer, &corrupted);
+            assert_provider_values_match(trees, localizer, &corrupted, without_peer);
         }))
         .is_err(),
         "the provider comparison accepted a corrupted core value"
@@ -238,7 +308,7 @@ pub fn assert_provider_repeats_no_core_value(
     chosen.selected = chosen.selected.map(|at| at + 1);
     assert!(
         catch_unwind(AssertUnwindSafe(|| {
-            assert_provider_values_match(trees, localizer, &corrupted);
+            assert_provider_values_match(trees, localizer, &corrupted, without_peer);
         }))
         .is_err(),
         "the provider comparison accepted a corrupted chosen option"
@@ -249,6 +319,7 @@ pub(super) fn assert_provider_values_match(
     trees: &[Tree],
     localizer: &Localizer,
     provided: &[ProvidedNode],
+    without_peer: &dyn Fn(&TreeNode) -> bool,
 ) {
     use crate::preferences::edit::{ControlId, row_body};
     use crate::preferences::pages::dialogs;
@@ -281,11 +352,22 @@ pub(super) fn assert_provider_values_match(
             }
         }
     }
-    let (mut checked, mut controls, mut rule_checked, mut texts) = (0, 0, 0, 0);
-    for node in trees.iter().flat_map(Tree::nodes) {
+    let mut missing = Vec::new();
+    let (mut checked, mut rule_checked, mut texts) = (0, 0, 0);
+    let mut controls = std::collections::HashSet::new();
+    let expected = trees.iter().flat_map(|tree| {
+        let realized: HashSet<_> = tree.realized_nodes(false).map(|node| &node.id).collect();
+        tree.nodes()
+            .map(move |node| (node, realized.contains(&node.id)))
+    });
+    for (node, realized) in expected {
         let id = node.id.to_string();
         let Some(got) = by_id.get_mut(id.as_str()).and_then(|kept| kept.pop_front()) else {
-            panic!("{id}: no native peer");
+            // The body of a closed fold has no peer.
+            if realized && !without_peer(node) {
+                missing.push(id);
+            }
+            continue;
         };
         checked += 1;
         assert_eq!(got.kind, format!("{:?}", node.kind), "kind of {id}");
@@ -304,7 +386,7 @@ pub(super) fn assert_provider_values_match(
             "row body of {id}"
         );
         if let Some(control) = key.and_then(ControlId::parse) {
-            controls += 1;
+            controls.insert(control.id());
             assert_eq!(got.key.as_deref(), Some(control.id()), "control id of {id}");
             assert_eq!(
                 got.text,
@@ -325,10 +407,11 @@ pub(super) fn assert_provider_values_match(
         }
     }
     assert!(checked > 0, "the provider kept no node of the trees");
+    assert!(missing.is_empty(), "no native peer for {missing:#?}");
     assert_eq!(
-        controls,
+        controls.len(),
         ControlId::ALL.len(),
-        "every control id is realized once"
+        "every control id is realized"
     );
     assert_eq!(
         rule_checked,
@@ -340,3 +423,16 @@ pub(super) fn assert_provider_values_match(
 
 #[cfg(test)]
 mod tests;
+
+/// First page with the consent action available.
+pub fn integration_page_tree() -> Tree {
+    use crate::preferences::pages::areas_state::AreasPageState;
+    let mut model = crate::view_model::UiModel::for_locale("en").preferences;
+    crate::preferences::capture::missing_integration(&mut model);
+    AreasPageState::new(
+        NodeId::root(crate::toolkit::id::Surface::Preferences).child("content"),
+        Box::new(move || (model.clone(), crate::preferences::OpenWindows::Unsupported)),
+    )
+    .tree()
+    .clone()
+}

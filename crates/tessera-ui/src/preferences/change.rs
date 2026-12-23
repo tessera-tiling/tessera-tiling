@@ -308,6 +308,17 @@ pub enum PreferencesChange {
         mode: tessera_settings::McpMode,
         tools: Vec<String>,
     },
+    WelcomeShown,
+    SetWelcomeStartAtLogin(bool),
+    PressWelcome(super::WelcomePress),
+    OpenConfigFile,
+    RetryConfiguration,
+    OpenLogFolder,
+    SaveNow,
+    ReevaluateWindows,
+    ReloadConfiguration,
+    RegisterShortcuts,
+    ShowShortcuts,
 }
 
 impl PreferencesChange {
@@ -336,19 +347,35 @@ impl PreferencesChange {
         self.writes_preference() && !self.has_own_toast()
     }
 
+    /// Whether the change is the press of a button that asks for one action of the session. It
+    /// belongs to no control that could show a value as not saved.
+    pub const fn holds_no_value(&self) -> bool {
+        matches!(
+            self,
+            Self::OpenConfigFile
+                | Self::RetryConfiguration
+                | Self::SaveNow
+                | Self::ReevaluateWindows
+                | Self::ReloadConfiguration
+                | Self::RegisterShortcuts
+                | Self::OpenLogFolder
+        )
+    }
+
     /// Whether the change writes a preference, so "Saved." would be true of it.
     ///
     /// The match has no wildcard: a new variant must say which side it is on.
     pub fn writes_preference(&self) -> bool {
         match self {
-            Self::OpenCustomLayoutsFolder
-            | Self::OpenConfigFolder
+            Self::WelcomeShown | Self::SetWelcomeStartAtLogin(_) | Self::PressWelcome(_) | Self::OpenCustomLayoutsFolder
+            | Self::OpenConfigFolder | Self::OpenConfigFile | Self::RetryConfiguration
+            | Self::OpenLogFolder | Self::SaveNow | Self::ReevaluateWindows | Self::ReloadConfiguration | Self::RegisterShortcuts
             | Self::TestNotification
             | Self::UndoLastAgentAction
             | Self::OpenNotificationSettings
             | Self::OpenAutostartSettings
             | Self::ResetLayouts
-            | Self::Relaunch
+            | Self::ShowShortcuts | Self::Relaunch
             | Self::Quit
             | Self::ActivateLicense(_)
             | Self::RemoveLicense
@@ -497,6 +524,13 @@ mod tests {
             PreferencesChange::UndoLastAgentAction,
             PreferencesChange::OpenCustomLayoutsFolder,
             PreferencesChange::OpenConfigFolder,
+            PreferencesChange::OpenConfigFile,
+            PreferencesChange::RetryConfiguration,
+            PreferencesChange::OpenLogFolder,
+            PreferencesChange::SaveNow,
+            PreferencesChange::ReevaluateWindows,
+            PreferencesChange::ReloadConfiguration,
+            PreferencesChange::RegisterShortcuts,
             PreferencesChange::OpenNotificationSettings,
             PreferencesChange::OpenAutostartSettings,
             PreferencesChange::ResetLayouts,

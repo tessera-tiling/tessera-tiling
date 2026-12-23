@@ -180,10 +180,10 @@ fn every_sidebar_icon_is_a_system_symbol() {
         Some("viewfinder")
     );
     assert_eq!(nav_symbol(Symbol::Disclosure), None);
-    let glyphs = SectionId::all()
+    // A contributed section, which another test can register in this process, brings its own icon.
+    let glyphs = SECTIONS
         .iter()
-        .copied()
-        .map(Symbol::Section)
+        .map(|section| Symbol::Section(section.id))
         .chain([Symbol::Permission]);
     for glyph in glyphs {
         let name = nav_symbol(glyph).expect("the table names every nav glyph");

@@ -427,10 +427,9 @@ fn application_notice_channel_keeps_test_button_and_help_without_preview() {
 }
 
 #[test]
-fn the_notification_access_banner_has_a_title_a_bar_and_the_system_settings_button() {
+fn the_notification_access_banner_has_a_title_and_the_system_settings_button() {
     use tessera_ui::notification::NotificationAccess;
     use tessera_ui::preferences::pages::application;
-    use tessera_ui::toolkit::names::Measure;
     use tessera_ui::view_model::UiModel;
 
     let localizer = Localizer::with_locale("en");
@@ -449,7 +448,7 @@ fn the_notification_access_banner_has_a_title_a_bar_and_the_system_settings_butt
 
     let banner =
         find_node(&tree, &|n| n.id.key("banner") == Some("access")).expect("access banner");
-    assert_eq!(banner.layout.bar, Some(Measure::BannerBar));
+    assert_eq!(banner.layout.bar, None);
     let lines = &banner.children[0].children;
     assert_eq!(
         lines[0].text.as_ref().map(|t| t.id.as_str()),
@@ -628,11 +627,8 @@ fn layouts_custom_studio_error_banner_scripts_and_cli_helper() {
 }
 
 #[test]
-fn shortcuts_native_bases_inline_swap_and_cheat_sheet() {
+fn shortcuts_native_bases_inline_swap() {
     use tessera_ui::preferences::ModifierNames;
-    use tessera_ui::preferences::edit::Edit;
-    use tessera_ui::preferences::pages::dialogs::{DialogRequest, DialogsState};
-
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
     model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
@@ -655,28 +651,6 @@ fn shortcuts_native_bases_inline_swap_and_cheat_sheet() {
     assert_eq!(
         shortcuts::active_bases_summary(&model).as_deref(),
         Some("Mod1: Alt+Shift \u{b7} Mod2: Super")
-    );
-
-    let mut dialogs = DialogsState::new();
-    dialogs
-        .open(DialogRequest::ShortcutsCheatSheet {
-            entries: vec![dialogs::CheatSheetEntry {
-                section: tessera_i18n::ids::UI_SHORTCUTS_GROUP_WINDOWS,
-                label: "Focus clockwise".to_owned(),
-                keycaps: vec!["Alt".to_owned(), "J".to_owned()],
-            }],
-            markdown: "## Windows\n- **Focus clockwise**: `Alt + J`".to_owned(),
-        })
-        .expect("cheat sheet opens");
-    let sheet = dialogs.tree().expect("open sheet");
-    assert_eq!(sheet.root().kind, NodeKind::Sheet);
-    let _ = dialogs.on_event(
-        &dialogs::cheat_sheet_copy_button(&dialogs::window_id()),
-        Edit::Press,
-    );
-    assert_eq!(
-        dialogs.copy_request().map(|c| c.text.as_str()),
-        Some("## Windows\n- **Focus clockwise**: `Alt + J`")
     );
 }
 

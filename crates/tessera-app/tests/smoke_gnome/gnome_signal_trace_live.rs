@@ -187,7 +187,7 @@ fn multi_operation_trace_dates_every_resize() {
                     env!("CARGO_TARGET_TMPDIR"),
                     &config,
                 )
-                .args(["do", &action])
+                .args(["do", &action, "--json"])
                 .output()
                 .unwrap();
                 let said = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -195,7 +195,14 @@ fn multi_operation_trace_dates_every_resize() {
                     next_layout += 1;
                     break;
                 }
-                if said.contains("error-app-command-invalid-value") && refused < LAYOUTS.len() {
+                // The report names the error by its catalog id, then a colon and the detail.
+                let report: serde_json::Value =
+                    serde_json::from_slice(&out.stdout).unwrap_or_default();
+                let error = report["error"]
+                    .as_str()
+                    .and_then(|text| text.split(':').next());
+                let invalid = tessera_i18n::ids::ERROR_APP_COMMAND_INVALID_VALUE.as_str();
+                if error == Some(invalid) && refused < LAYOUTS.len() {
                     eprintln!("{action} refused, the windows do not fit: {said}");
                     next_layout += 1;
                     refused += 1;

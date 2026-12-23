@@ -2,7 +2,10 @@
 //! The listener runs only with Pro access: without it no socket is made, and
 //! losing it answers every waiting call before the listener stops.
 
-use std::io::{BufRead, Read};
+use std::io::BufRead;
+#[cfg(unix)]
+use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -26,6 +29,19 @@ fn sticky(id: u64, sticky: bool) -> Value {
 }
 
 /// Waits until the bridge woke the loop, which it does once a job is queued.
+#[cfg(windows)]
+fn wait_for_wake(woken: &mut std::os::windows::io::OwnedHandle) {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::{
+        Foundation::{HANDLE, WAIT_OBJECT_0},
+        System::Threading::WaitForSingleObject,
+    };
+    // SAFETY: the test owns the wake event throughout the bounded wait.
+    let result = unsafe { WaitForSingleObject(HANDLE(woken.as_raw_handle()), 5000) };
+    assert_eq!(result, WAIT_OBJECT_0);
+}
+
+#[cfg(unix)]
 fn wait_for_wake(woken: &mut UnixStream) {
     woken.set_nonblocking(false).unwrap();
     woken
@@ -40,6 +56,7 @@ fn wait_for_wake(woken: &mut UnixStream) {
 
 #[test]
 fn an_enabled_listener_without_pro_is_stopped_and_binds_nothing() {
+    #[cfg(unix)]
     let dir = tempfile::tempdir().unwrap();
     let on = config("mcp-enabled: true\n");
     for access in [Access::Locked, Access::Unsupported] {
@@ -53,6 +70,7 @@ fn an_enabled_listener_without_pro_is_stopped_and_binds_nothing() {
         };
         assert_eq!(follower.state(), expected);
     }
+    #[cfg(unix)]
     assert!(!ipc::socket_path(Some(dir.path())).unwrap().exists());
 }
 
@@ -66,10 +84,11 @@ fn gaining_pro_starts_the_listener_and_switching_off_while_locked_stops_it() {
 
     let error = follower.follow(&on, Access::Available, &en(), |policy| {
         let (waker, _wakes) = wake_channel().unwrap();
-        McpHost::start(Some(dir.path()), policy, waker)
+        McpHost::start(&crate::mcp_wire::endpoint(dir.path()), policy, waker)
     });
     assert!(error.is_none());
     assert_eq!(follower.state(), McpListenerState::Running);
+    #[cfg(unix)]
     assert!(ipc::socket_path(Some(dir.path())).unwrap().exists());
 
     let host = follower.take_host().expect("the running listener");
@@ -90,12 +109,16 @@ fn gaining_pro_starts_the_listener_and_switching_off_while_locked_stops_it() {
 fn losing_pro_answers_pending_and_queued_calls_before_the_listener_stops() {
     let dir = tempfile::tempdir().unwrap();
     let (waker, wakes) = wake_channel().unwrap();
-    let mut woken = UnixStream::from(wakes.reader().unwrap().unwrap());
+    let event = wakes.reader().unwrap().unwrap();
+    #[cfg(unix)]
+    let mut woken = UnixStream::from(event);
+    #[cfg(windows)]
+    let mut woken = event;
     let host = McpHost::start_with(
-        Some(dir.path()),
+        &crate::mcp_wire::endpoint(dir.path()),
         Policy::control(),
         waker,
-        Arc::new(tessera_control::peer::verify_peer),
+        Arc::new(ipc::verify_peer),
         LoopOptions::default(),
     )
     .unwrap();
@@ -165,5 +188,6 @@ fn losing_pro_answers_pending_and_queued_calls_before_the_listener_stops() {
         );
     }
     assert_eq!(pending.next_deadline(), None, "nothing is left waiting");
+    #[cfg(unix)]
     assert!(!ipc::socket_path(Some(dir.path())).unwrap().exists());
 }

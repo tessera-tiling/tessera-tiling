@@ -35,7 +35,7 @@ fn content() -> NodeId {
         .child("content")
 }
 
-fn pane() -> WindowSessionsPaneModel {
+pub(super) fn pane() -> WindowSessionsPaneModel {
     WindowSessionsPaneModel {
         sessions: vec![
             WindowSessionRow {
@@ -49,6 +49,7 @@ fn pane() -> WindowSessionsPaneModel {
                 saved_at: "2026-12-10 18:40".into(),
             },
         ],
+        misnamed_files: Vec::new(),
         restoring: false,
         report: None,
     }

@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use super::desktop_parts::read_without_desktop_parts;
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock};
 use tessera_core::model::OutputKey;
 use tessera_core::saved_session::{
@@ -67,6 +68,14 @@ fn launcher_and_app_value(dir: &std::path::Path) -> Option<(Rc<dyn Launcher>, &'
     ))
 }
 
+#[cfg(target_os = "macos")]
+fn launcher_and_app_value(_dir: &std::path::Path) -> Option<(Rc<dyn Launcher>, &'static str)> {
+    Some((
+        tessera_pro::launcher::session_launcher(),
+        "com.apple.ActivityMonitor",
+    ))
+}
+
 /// Sleeps on the backend's wake descriptor for at most `wait`.
 #[cfg(not(target_os = "macos"))]
 pub(crate) fn wait_for_session(app: &App, wait: std::time::Duration) {
@@ -97,14 +106,6 @@ fn wait_for_session(_app: &App, wait: std::time::Duration) {
     let mode = unsafe { kCFRunLoopDefaultMode };
     let slice = wait.min(tessera_core::timing::HEARTBEAT).as_secs_f64();
     let _ = CFRunLoop::run_in_mode(mode, slice, false);
-}
-
-#[cfg(target_os = "macos")]
-fn launcher_and_app_value(_dir: &std::path::Path) -> Option<(Rc<dyn Launcher>, &'static str)> {
-    Some((
-        tessera_pro::launcher::session_launcher(),
-        "com.apple.ActivityMonitor",
-    ))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -189,4 +190,14 @@ pub fn restore_launches_the_saved_application_and_places_its_window() {
     let report = app.last_restore_report().expect("the restore ended");
     println!("{report:?}");
     assert!(report.is_complete(), "{report:?}");
+    let saved_name = SessionName::new("saved").expect("a session name");
+    app.save_window_session(&sessions, saved_name.clone(), false, 0)
+        .expect("the session is saved");
+    let saved: Vec<String> = read_without_desktop_parts(&sessions, &saved_name)
+        .entries
+        .into_iter()
+        .map(|entry| entry.app.value.to_lowercase())
+        .collect();
+    println!("{saved:?}");
+    assert!(saved.contains(&value.to_lowercase()), "{saved:?}");
 }

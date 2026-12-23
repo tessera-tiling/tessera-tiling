@@ -244,6 +244,20 @@ impl UnsavedInputs {
         shown
     }
 
+    /// Draw a model-backed page from the same snapshot used to retire stale edits.
+    /// Keep the unmodified snapshot for the next comparison.
+    pub(super) fn refresh(
+        &mut self,
+        saved: &mut PreferencesModel,
+        next: PreferencesModel,
+    ) -> PreferencesModel {
+        self.follow(saved, &next);
+        *saved = next;
+        let mut shown = saved.clone();
+        self.apply(&mut shown);
+        shown
+    }
+
     /// Puts the values the session could not write in `model`.
     pub fn apply(&self, model: &mut PreferencesModel) {
         for (node, kept) in &self.kept {

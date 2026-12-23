@@ -4,6 +4,7 @@
 //! saved. The neutral ones are the theme's named colours and tints of its text; the teal,
 //! the seal tint, the toast and the failure border are the core's, per scheme.
 
+mod contrast;
 pub mod legible_accent;
 pub mod palette;
 pub mod rules;
@@ -20,6 +21,7 @@ use gtk4::prelude::*;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::names::Color;
 
+pub use contrast::set_provider_high_contrast;
 pub use legible_accent::install as install_legible_accent;
 pub use palette::GtkThemePalette;
 pub(crate) use palette::live_accent;

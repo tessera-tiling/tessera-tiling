@@ -333,7 +333,7 @@ fn report(page: &NodeId, report: &WindowSessionReport) -> TreeNode {
 }
 
 /// The page, a group under `content`, in this order: save form, saved sessions,
-/// last report.
+/// the files that cannot be listed, last report.
 #[must_use]
 pub fn page(content: &NodeId, model: &PreferencesModel, draft: &SessionsDraft) -> TreeNode {
     let id = page_id(content);
@@ -349,6 +349,14 @@ pub fn page(content: &NodeId, model: &PreferencesModel, draft: &SessionsDraft) -
                 .with_live(Live::Polite)
         }))
         .with_child(sessions)
+        .with_children((!pane.misnamed_files.is_empty()).then(|| {
+            TreeNode::new(id.child("misnamed"), NodeKind::Note)
+                .with_text(
+                    TextRef::new(pro_ids::UI_WINDOW_SESSIONS_MISNAMED)
+                        .arg("files", TextArg::Data(pane.misnamed_files.join(", "))),
+                )
+                .with_level(Level::Warning)
+        }))
         .with_children(pane.report.as_ref().map(|last| report(&id, last)));
     shell::headed(page, SECTION, model, None)
 }

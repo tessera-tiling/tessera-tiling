@@ -171,8 +171,7 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             { margin: 0; padding: 0; }\n\
              window.tessera-adw button.tessera-add-row \
              { border-radius: %NONE%; padding: %ADD_ROW_PAD_V% %ADD_ROW_PAD_H%; font-weight: 600; }\n\
-             window.tessera-adw .tessera-shortcut-row button.flat, \
-             window.tessera-adw .tessera-shortcut-row button.tessera-plain-button \
+             window.tessera-adw .tessera-shortcut-row button.flat \
              { padding-left: %NONE%; padding-right: %NONE%; }\n\
              window.tessera-adw list.tessera-cycle-list \
              { border-radius: %CARD_RADIUS%; box-shadow: none; \

@@ -28,6 +28,16 @@ impl PageHost for App {
         &self.store.config
     }
 
+    fn profile_facts(&self) -> crate::ProfileFacts {
+        self.editor_facts()
+    }
+    fn save_profiles(
+        &mut self,
+        revision: &str,
+        edit: &tessera_config::ProfileEdit,
+    ) -> Result<(), AppError> {
+        self.edit_profiles(revision, edit)
+    }
     fn profile_explanation(&self) -> Option<&Explanation> {
         App::profile_explanation(self)
     }
@@ -66,6 +76,10 @@ impl PageHost for App {
 
     fn resolve_sync_conflict(&mut self, key: &str, take_remote: bool) -> Result<(), AppError> {
         Ok(App::resolve_sync_conflict(self, key, take_remote)?)
+    }
+
+    fn close_restored_notice(&mut self) -> Result<(), AppError> {
+        Ok(App::close_restored_notice(self)?)
     }
 
     fn window_sessions(&self) -> Option<WindowSessionFacts> {
@@ -121,5 +135,25 @@ mod tests {
         let (_dir, mut session) = session_with_config("");
         let error = PageHost::delete_session(&mut session, "../x").unwrap_err();
         assert_eq!(error.message_id(), tessera_i18n::ids::ERROR_SESSION_NAME);
+    }
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+    use crate::wiring::session_helpers::session_with_config;
+    #[test]
+    fn profile_save_denied_without_access() {
+        let (_dir, mut app) = session_with_config("profiles: []\n");
+        let before = std::fs::read(app.store.path()).unwrap();
+        let facts = app.profile_facts();
+        assert!(
+            app.save_profiles(
+                &facts.revision,
+                &tessera_config::ProfileEdit::Delete { index: 0 }
+            )
+            .is_err()
+        );
+        assert_eq!(before, std::fs::read(app.store.path()).unwrap());
     }
 }

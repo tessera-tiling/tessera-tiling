@@ -247,21 +247,16 @@ pub fn serving_with_origin(
     origin: Arc<dyn PeerOrigin>,
 ) -> (Arc<KWinIpcClient>, zbus::Connection) {
     let client = Arc::new(KWinIpcClient::with_origin(timeouts, origin));
-    // The daemon never takes a name over, and a previous test's connection lives until its
-    // parked `Poll` (up to the 20 s long-poll) is answered: wait for the release, as a restarted
-    // daemon would.
-    let mut attempts = 0;
-    let service = loop {
-        match client.serve(zbus::connection::Builder::session()) {
-            Ok(service) => break service,
-            Err(tessera_backend_kwin::KWinIpcError::NameTaken) if attempts < 400 => {
-                attempts += 1;
-                thread::sleep(Duration::from_millis(100));
-            }
-            Err(error) => {
-                panic!("claim app.tesseratiling.Tessera.KWin on the private session bus: {error}")
-            }
+    let service = match client.serve(zbus::connection::Builder::session()) {
+        Ok(service) => service,
+        Err(tessera_backend_kwin::KWinIpcError::NameTaken) => {
+            tessera_backend_test_support::live_session::exit_unrun(
+                env!("CARGO_CRATE_NAME"),
+                "private KWin session",
+                "KWin service name already taken",
+            )
         }
+        Err(error) => panic!("claim app.tesseratiling.Tessera.KWin: {error}"),
     };
     (client, service)
 }

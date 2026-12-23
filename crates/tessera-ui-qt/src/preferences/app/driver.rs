@@ -105,10 +105,6 @@ impl QtApp {
             return;
         };
         *self.job.borrow_mut() = Some(handle.spawn(confirmed));
-        *self.integration.borrow_mut() = Some((
-            self.localizer.borrow().text("ui-integration-working"),
-            false,
-        ));
         self.post(WindowInput::IntegrationStarted);
         self.poll_job();
     }
@@ -127,11 +123,6 @@ impl QtApp {
                     return;
                 };
                 *app.job.borrow_mut() = None;
-                let words = app.localizer.borrow().clone();
-                *app.integration.borrow_mut() = Some(match &result {
-                    Ok(outcome) => (outcome_text(outcome, &words), false),
-                    Err(error) => (error_text(error, &words), true),
-                });
                 app.post(WindowInput::IntegrationEnded(result));
             }),
         );

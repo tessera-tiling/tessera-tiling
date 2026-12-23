@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A status band: an icon, the status in bold, the line that says
-// more in grey under it, and a bar of 4 px on the side, green while the status is on and grey
-// while it is off. `text` is the status, `detail` the line under it, `statusOn` the state;
-// `actionText` names the button at its end, none when empty.
+// An unboxed status and its optional action.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -27,13 +24,8 @@ FormCard.AbstractFormDelegate {
     readonly property color cardFill: Kirigami.Theme.backgroundColor
     readonly property color cardText: Kirigami.Theme.textColor
 
-    padding: Translation.measureBandInlineInset
-    background: Rectangle {
-        radius: Translation.values.measureCardRadius
-        color: root.cardFill
-        border.width: Translation.values.measureCardBorder
-        border.color: Qt.alpha(root.cardText, Translation.opacityPillOutline)
-    }
+    padding: 0
+    background: null
     focusPolicy: Qt.NoFocus
     Accessible.role: Accessible.StaticText
     Accessible.name: text
@@ -42,19 +34,11 @@ FormCard.AbstractFormDelegate {
     contentItem: RowLayout {
         spacing: Translation.values.spacingRelated
 
-        Rectangle {
-            objectName: root.objectName + "-bar"
-            implicitWidth: Translation.measureStatusBarWidth
-            Layout.fillHeight: true
-            radius: Translation.measureStatusBarRadius
-            color: root.statusOn ? Kirigami.Theme.positiveTextColor : Ui.mutedText
-        }
-
         Kirigami.Icon {
             objectName: root.objectName + "-icon"
             source: Ui.symbol(root.symbol)
             isMask: true
-            color: root.cardText
+            color: root.statusOn ? Kirigami.Theme.positiveTextColor : Ui.mutedText
             implicitWidth: Translation.iconRegular
             implicitHeight: Translation.iconRegular
             Accessible.ignored: true
@@ -69,7 +53,7 @@ FormCard.AbstractFormDelegate {
                 objectName: root.objectName + "-text"
                 Layout.fillWidth: true
                 text: root.text
-                font.weight: Font.Bold
+                font.weight: Font.DemiBold
                 wrapMode: Text.Wrap
                 Accessible.ignored: true
             }
