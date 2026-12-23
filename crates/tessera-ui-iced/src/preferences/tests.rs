@@ -549,6 +549,14 @@ fn pro_host(sink: Rc<RefCell<Vec<Item>>>, paints: Rc<std::cell::Cell<u32>>, gate
         NoticesState::new(window_id(), content_id(), true, false),
     )
     .with_open_windows(Rc::new(move || windows.clone()));
+    painted_host(session, sink, paints)
+}
+
+fn painted_host(
+    session: WindowSession,
+    sink: Rc<RefCell<Vec<Item>>>,
+    paints: Rc<Cell<u32>>,
+) -> Host {
     Host::new(
         session,
         DrawnValues::DEFAULT,
@@ -885,11 +893,19 @@ fn failure_band_permissions_button_opens_the_permissions_page() {
 #[test]
 fn pro_pages_follow_the_license_in_an_open_window() {
     use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
-    let _pages = register();
-    let mut host = pro_host(Rc::default(), Rc::default(), false);
-    let snapshot = Rc::new(RefCell::new((host.session.snapshot_provider)()));
+    let pages = register();
+    let items = Rc::default();
+    let words = Rc::new(Localizer::with_locale("en"));
+    let snapshot = Rc::new(RefCell::new(PreferencesModel::new(&words)));
     let current = snapshot.clone();
-    host.session.snapshot_provider = Rc::new(move || current.borrow().clone());
+    let session = WindowSession::new(
+        words,
+        Rc::new(|_| Ok(())),
+        Rc::new(move || current.borrow().clone()),
+        NoticesState::new(window_id(), content_id(), true, false),
+    )
+    .with_sections(pages);
+    let mut host = painted_host(session, Rc::clone(&items), Rc::default());
     host.open(SectionId::Session);
     for active in [false, true, false, true] {
         let expected = update(&mut snapshot.borrow_mut(), active);
@@ -905,6 +921,32 @@ fn pro_pages_follow_the_license_in_an_open_window() {
             );
         }
     }
+    host.handle_input(WindowInput::Search(String::new()));
+    let pages = update(&mut snapshot.borrow_mut(), true);
+    let (activate, sync) = (pages[0].0, pages[1].0);
+    host.handle_input(WindowInput::SectionPicked(sync));
+    assert_eq!(host.controller.shown(), sync);
+    let target = Rc::new(RefCell::new(None));
+    let heard = target.clone();
+    host.services.focus = Box::new(move |node| *heard.borrow_mut() = Some(node));
+    update(&mut snapshot.borrow_mut(), false);
+    let mut commands = Vec::new();
+    host.controller
+        .handle(WindowInput::ModelChanged, &mut commands);
+    for command in commands {
+        assert!(!matches!(command, WindowCommand::Present));
+        host.apply(command);
+    }
+    host.settle();
+    let row = nav::item_id(activate);
+    assert_eq!(host.controller.shown(), activate);
+    assert_eq!(target.borrow().as_ref(), Some(&row));
+    assert!(
+        items
+            .borrow()
+            .iter()
+            .any(|item| item.id == row && crate::a11y::focusable(item))
+    );
 }
 #[test]
 fn undo_on_the_painted_notice_reaches_the_controller_and_the_session() {
