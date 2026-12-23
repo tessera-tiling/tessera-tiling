@@ -458,7 +458,9 @@ fn welcome_window_keeps_actions_outside_scrolling_content() {
         needs_permission: false,
         can_arrange: true,
     });
-    let (body, footer) = welcome_parts(&model).unwrap();
+    let (body, footer, inset) = welcome_parts(&model).unwrap();
+    assert_eq!(inset, Some(tessera_ui::toolkit::names::Spacing::Page));
+    assert_eq!(body.layout.pad, None);
     assert_eq!(footer.children.len(), 2);
     assert_eq!(
         footer.children[1].id,

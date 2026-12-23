@@ -72,10 +72,21 @@ fn welcome_renders_the_login_control_and_both_answers() {
         needs_permission: false,
         can_arrange: true,
     }));
+    use tessera_ui::toolkit::{layout::TranslationTable, names::Spacing};
+    use tessera_ui_tables::windows::Win32Translation;
+
+    let inset = f64::from(Win32Translation.spacing(Spacing::Page));
     for key in ["ui-welcome-login", "ui-welcome-later", "ui-welcome-arrange"] {
         let name = localizer.text(key);
-        wait_until(APPEAR, || has_named_element(window, &name).then_some(()))
+        let control = wait_until(APPEAR, || rect_of(window, &name).filter(|r| r.right > r.left))
             .unwrap_or_else(|| panic!("missing welcome control {name}"));
+        let mut frame = RECT::default();
+        // SAFETY: the adapter keeps the window alive and frame is writable.
+        unsafe { GetWindowRect(window, &mut frame) }.expect("welcome window bounds");
+        assert!(
+            common::uia::dip(window, control.left - frame.left) >= inset - 1.0,
+            "{key} inside page margin: frame={frame:?} control={control:?}"
+        );
     }
     assert_title(window, &localizer.text("ui-welcome-title"));
 }
