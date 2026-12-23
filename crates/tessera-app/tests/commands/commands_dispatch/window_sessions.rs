@@ -736,3 +736,34 @@ fn working_set_aliases_of_one_installed_app_start_only_once() {
         .unwrap();
     assert_eq!(launcher.launched(), [gimp()]);
 }
+
+/// The session file cannot go, and from then on the settings file takes no save either.
+#[test]
+fn working_set_rename_that_fails_twice_keeps_the_shortcut_on_the_old_name() {
+    let config = format!("{CONFIG}session-shortcuts: {{ desk: '<Control><Alt>F9' }}\n");
+    let mut fx = fixture_with(&config, Some(snapshot()));
+    fx.session.with_feature_access(pro());
+    let dir = tempfile::tempdir().unwrap();
+    fx.session
+        .save_window_session(dir.path(), name("desk"), false, 0)
+        .unwrap();
+    let original = fx.session.config().session_shortcuts();
+    assert!(original.contains_key("desk"));
+
+    let desk = tessera_config::session_path(dir.path(), &name("desk"));
+    let work = tessera_config::session_path(dir.path(), &name("work"));
+    let settings = fx.config.clone();
+    let mut armed = true;
+    *fx.shared.on_shortcut_register.lock().unwrap() = Some(Box::new(move || {
+        if std::mem::take(&mut armed) {
+            std::fs::write(&desk, "{").unwrap();
+            tessera_app_test_support::harness::block_saves(&settings);
+        }
+    }));
+
+    fx.session
+        .rename_window_session(dir.path(), &name("desk"), &name("work"))
+        .unwrap_err();
+    assert!(!work.exists());
+    assert_eq!(fx.session.config().session_shortcuts(), original);
+}
