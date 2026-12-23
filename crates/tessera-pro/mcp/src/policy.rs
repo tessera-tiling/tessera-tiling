@@ -17,6 +17,9 @@ pub struct Grant {
     pub name: &'static str,
     pub class: ToolClass,
     /// The catalog id of the text a preferences page describes the grant with.
+    pub subject: &'static str,
+    pub needs_workspaces: bool,
+    pub name_text_id: &'static str,
     pub page_text_id: &'static str,
 }
 
@@ -26,6 +29,9 @@ pub fn grants() -> impl Iterator<Item = Grant> {
     let tools = crate::tools::registry().iter().map(|tool| Grant {
         name: tool.name,
         class: tool.class,
+        subject: tool.subject,
+        needs_workspaces: tool.needs_workspaces,
+        name_text_id: tool.name_text_id,
         page_text_id: tool.page_text_id,
     });
     let resources = crate::resources::RESOURCES
@@ -34,6 +40,9 @@ pub fn grants() -> impl Iterator<Item = Grant> {
         .map(|spec| Grant {
             name: spec.uri,
             class: ToolClass::Read,
+            subject: spec.subject,
+            needs_workspaces: spec.needs_workspaces,
+            name_text_id: spec.name_text_id,
             page_text_id: spec.page_text_id,
         });
     tools.chain(resources)
@@ -169,5 +178,32 @@ impl SharedLimiter {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take(now, class)
+    }
+}
+
+#[test]
+fn grant_permission_names() {
+    let all = grants().collect::<Vec<_>>();
+    assert_eq!(all.len(), 42);
+    for locale in [
+        "en", "pt-BR", "de", "fr", "es", "it", "ja", "ko", "ru", "zh-CN",
+    ] {
+        let catalog = std::fs::read_to_string(format!(
+            "{}/../features/i18n/{locale}/tessera-pro.ftl",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        for grant in &all {
+            assert!(["windows", "layouts", "places", "settings", "batch"].contains(&grant.subject));
+            assert!(
+                catalog
+                    .lines()
+                    .any(|line| line.split_once(" = ").is_some_and(|(key, value)| key
+                        == grant.name_text_id
+                        && !value.trim().is_empty())),
+                "{locale}: {}",
+                grant.name
+            );
+        }
     }
 }
