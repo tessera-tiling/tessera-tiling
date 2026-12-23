@@ -460,10 +460,23 @@ pub mod navigation_fixture {
             &mut commands,
         );
         assert_eq!(controller.shown(), SYNC.id);
+        // A missing folder can withdraw the page while its feature remains granted.
+        commands.clear();
+        model.borrow_mut().pages.remove(SYNC.slug);
+        controller.handle(WindowInput::ModelChanged, &mut commands);
+        assert_eq!(controller.shown(), ACTIVATE.id);
+        let ended = WindowCommand::Announce(tessera_ui::toolkit::component::TextRef::new(
+            tessera_i18n::ids::UI_PRO_ENDED,
+        ));
+        assert!(!commands.contains(&ended));
+        update(&mut model.borrow_mut(), true);
+        controller.handle(WindowInput::SectionPicked(SYNC.id), &mut commands);
+        assert_eq!(controller.shown(), SYNC.id);
         commands.clear();
         update(&mut model.borrow_mut(), false);
         controller.handle(WindowInput::ModelChanged, &mut commands);
         assert_eq!(controller.shown(), ACTIVATE.id);
+        assert!(commands.contains(&ended));
         assert!(commands.contains(&WindowCommand::Focus(nav::item_id(ACTIVATE.id))));
         assert!(!commands.contains(&WindowCommand::Present));
         pages

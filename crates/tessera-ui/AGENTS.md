@@ -12,7 +12,7 @@
 |File|Responsibility|
 |---|---|
 |`src/lib.rs`|Module list, public re-exports, named application actions, and UI error enums.|
-|`src/extension.rs`|The UI ports an extension fills: `SectionContribution` (a page `PageSet` opens before the core one), `TrayContribution` (entries `tray_menu_with` adds), `IconBundle` and its process registry (`register_icons`, `registered_icons`) the providers draw contributed section icons from.|
+|`src/extension.rs`|The UI ports an extension fills: `SectionContribution` (a page `PageSet` opens before the core one), `IconBundle` and its process registry (`register_icons`, `registered_icons`) the providers draw contributed section icons from.|
 |`src/preferences/model.rs`|`PreferencesModel`: the values the Preferences window renders.|
 |`src/preferences/change.rs`|`PreferencesChange`: the edits a window reports, and their mapping to application actions.|
 |`src/preferences/edit.rs`, `src/preferences/edit/`|Turns an edit of one native control into a `PreferencesChange`; `control_id.rs` holds the `ControlId` table, `bounds.rs` the numeric ranges.|
