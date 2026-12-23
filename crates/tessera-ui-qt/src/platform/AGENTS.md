@@ -1,7 +1,7 @@
 # crates/tessera-ui-qt/src/platform
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The code that touches Qt itself: cxx-qt bridges to QML, the safe Rust wrapper over the C++ shim, the single-instance claim on the session bus and the self-pipe that wakes the Qt loop. Page controllers realize the `tessera-ui` page trees through the Qt peer factory and keep no page value.
@@ -11,8 +11,7 @@ The code that touches Qt itself: cxx-qt bridges to QML, the safe Rust wrapper ov
 |---|---|
 | `appearance.rs` | `QtSystemAppearance`: the platform palette's accent and its change notice, behind the core's `SystemAppearanceSource` |
 | `bridge.rs` | `cxx-qt` models over the shared window state and `Bus` |
-| `about.rs, areas.rs, settings.rs, shortcuts.rs, pro.rs` | Controller of each page: tree declared by `tessera-ui`, realized by the Qt peer factory |
-| `dialog.rs` | Shared modal question host |
+| `about.rs, areas.rs, layouts.rs, rules.rs, settings.rs, shortcuts.rs` | Controller of each page: tree declared by `tessera-ui`, realized by the Qt peer factory |
 | `instance.rs` | `Instance`: `app.tesseratiling.Tessera` on the session bus, `org.freedesktop.Application`; `InstanceError` |
 | `shim.rs` | Safe Rust over `cpp/shim.cpp`; the only module with `unsafe`; `ShimError` |
 | `wake.rs` | Self-pipe that wakes the Qt loop from another thread |

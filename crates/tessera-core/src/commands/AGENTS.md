@@ -1,7 +1,7 @@
 # crates/tessera-core/src/commands
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The reducer arms behind `apply_command` in `../commands.rs`. Each file handles one family of `Command` variants against a `&mut Session` and returns effects or a `CoreError`.
@@ -22,6 +22,7 @@ The reducer arms behind `apply_command` in `../commands.rs`. Each file handles o
 | `session.rs` | Session-wide commands: scope, arrangement, workspace, tiling, toggles. |
 | `transfer.rs` | Moving a window to another output or workspace. |
 | `windows.rs` | Register, remove, focus, float and pin windows. |
+| `tests.rs` | Unit tests over every `Command` variant: which ones run in an extension and how commands treat the room of a full output. |
 
 ## For AI Agents
 

@@ -1,7 +1,7 @@
 # crates/tessera-backend-kwin/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The KWin Wayland adapter: the session-bus service the KWin script calls, peer attestation, the daemon-side client, the session driver with its facets, and the renderer of the shipped script package. `lib.rs` is gated by `#![cfg(target_os = "linux")]`.
@@ -10,6 +10,7 @@ The KWin Wayland adapter: the session-bus service the KWin script calls, peer at
 | File | Description |
 |---|---|
 | `lib.rs` | Lints, Linux gate, module list |
+| `client.rs` | `KWinIpcClient`, the daemon-side synchronous facade over the D-Bus service |
 | `protocol.rs` | Versioned wire DTOs, closed command enum |
 | `error.rs` | `KWinIpcError` and its `BackendError` mapping |
 | `fake_script.rs` | The fake KWin script and the bus turn the D-Bus contract tests share, behind the non-default `test-doubles` feature; only this crate's dev-dependency on itself enables it |
@@ -27,6 +28,8 @@ The KWin Wayland adapter: the session-bus service the KWin script calls, peer at
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
+| `service/` | Interface, peer checks and session state (see `service/AGENTS.md`) |
+| `session/` | `platform.rs`: the `CompositorPlatform` and picker |
 | `bin/` | `tessera-kwin-package` binary (see `bin/AGENTS.md`) |
 | `client/` | `KWinIpcClient` split by concern (see `client/AGENTS.md`) |
 

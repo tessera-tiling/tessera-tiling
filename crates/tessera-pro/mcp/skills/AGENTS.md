@@ -1,7 +1,7 @@
 # crates/tessera-pro/mcp/skills
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The agent skill documents Tessera serves as `skill://` resources. They are embedded at compile time by `../src/skills.rs` (`include_bytes!`), so a file added here must also be listed there to be served.
@@ -21,7 +21,7 @@ The agent skill documents Tessera serves as `skill://` resources. They are embed
 - The skills describe the MCP read and mutation tools; they never instruct an agent to change the configuration through MCP.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-mcp --test skills_protocol`.
+`cargo nextest run --locked -p tessera-mcp --test mcp_behavior skills_protocol::`.
 
 ### Common Patterns
 Markdown with a `Tool:` line listing the tools a section uses.

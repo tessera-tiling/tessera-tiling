@@ -1,7 +1,7 @@
 # crates/tessera-backend-kwin/tests/support
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Fixtures shared by the KWin test binaries.
@@ -13,7 +13,7 @@ Fixtures shared by the KWin test binaries.
 | `origin.rs` | Peer gate admitting the connection that owns `org.kde.KWin` |
 | `node_script.rs` | Runs a `tests/js` harness under `node` against the shipped script |
 | `script_behavior.rs` | Shared output contract for the script |
-| `kwin_live.rs`, `test_env.rs` | Live-session helpers and guard for the `kwin-wayland` profile |
+| `test_env.rs` | Live-session guard for the `kwin-wayland` profile; the live helpers are in `../smoke_kwin/kwin_live.rs` |
 
 ## For AI Agents
 

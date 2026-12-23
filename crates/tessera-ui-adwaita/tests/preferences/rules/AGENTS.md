@@ -1,7 +1,7 @@
 # crates/tessera-ui-adwaita/tests/preferences/rules
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The Rules page in a real window: switch, edit/remove buttons, "New rule", editor layer, default radios, feedback band.
@@ -11,6 +11,7 @@ The Rules page in a real window: switch, edit/remove buttons, "New rule", editor
 |---|---|
 | `mod.rs` | Fixtures (`feedback`, `wait_for_feedback`) and `mod` list. |
 | `editing.rs, order.rs, page.rs, row_height.rs, undo_retry.rs` | Page behaviours. |
+| `empty.rs` | An empty rule list is a padded block in a list card. |
 | `editor/` | Rule editor dialog tests (see `editor/AGENTS.md`) |
 
 ## For AI Agents

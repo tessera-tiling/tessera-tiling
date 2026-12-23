@@ -1,7 +1,7 @@
 # crates
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 
@@ -43,7 +43,10 @@ Every crate of the Cargo workspace. Each crate directory has its own `AGENTS.md`
 | `tessera-ui-platform-windows/` | Windows OS services shared by providers (see `tessera-ui-platform-windows/AGENTS.md`) |
 | `tessera-control/` | Daemon control contract: requests, answers, views, peer check (see `tessera-control/AGENTS.md`) |
 | `tessera-app/` | Composition root and `tessera` binary (see `tessera-app/AGENTS.md`) |
+| `tessera-app-build-support/` | Build-time helpers of `tessera-app` (see `tessera-app-build-support/AGENTS.md`) |
 | `tessera-app-test-support/` | Dev-only application test helpers (see `tessera-app-test-support/AGENTS.md`) |
+| `tessera-ui-linux-test-support/` | Linux GTK test support shared by the GTK-family providers and the app (see `tessera-ui-linux-test-support/AGENTS.md`) |
+| `tessera-pro/` | The Tessera Pro packages, under the Elastic License 2.0 (see `tessera-pro/AGENTS.md`) |
 
 ## For AI Agents
 

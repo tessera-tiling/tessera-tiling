@@ -1,7 +1,7 @@
 # tessera-settings
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -25,14 +25,15 @@ Paths are relative to `crates/tessera-settings/`.
 | `src/floating.rs` | Floating-rule models: `FloatingBundle`, `StoredValue`, `RemovedFloatingRule`. |
 | `src/profiles.rs` | Context profiles: `Profile`, `ProfileOverlay`, the closed `OverlayKey` set and `InvalidProfileKind`; names and conditions come from `tessera_core::profiles`. |
 | `src/shortcuts.rs` | `Bindings`, `KeyBinding`, chord parsing (`ChordError`) and `<Primary>` accelerator rules (`InvalidAccelerator`). |
-| `tests/` | Contract tests for accelerators, chords, defaults, language preference, shortcuts and validation. |
+| `Cargo.toml` | Manifest; `autotests = false` with the `settings` and `profiles` test targets. |
+| `tests/` | Contract tests for accelerators, chords, defaults, language preference, profiles, shortcuts and validation. |
 
 ## Subdirectories
 
 | Directory | Purpose |
 |---|---|
 | `src/` | Settings snapshot, preferences, limits, floating models and shortcuts (see `src/AGENTS.md`) |
-| `tests/` | The `settings` test target (see `tests/AGENTS.md`) |
+| `tests/` | The `settings` and `profiles` test targets (see `tests/AGENTS.md`) |
 
 ## Owns
 

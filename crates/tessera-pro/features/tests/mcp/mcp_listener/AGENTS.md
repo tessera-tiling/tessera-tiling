@@ -1,15 +1,15 @@
 # crates/tessera-pro/features/tests/mcp/mcp_listener
 
-**Parent context:** `../../../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The MCP listener's lifecycle and wire behavior over the real local socket, display-free. Own target (`main.rs`).
+The MCP listener's lifecycle and wire behavior over the real local socket, display-free. Part of the `mcp` target (`../main.rs`).
 
 ## Key Files
 | File | Description |
 |---|---|
-| `main.rs` | Target root. |
+| `../mcp_listener.rs` | Parent module of these files. |
 | `connections.rs, lifecycle.rs, pro.rs, queue.rs, rate_limit.rs` | Listener behavior groups (`pro.rs`: the listener with and without Pro access). |
 
 ## For AI Agents

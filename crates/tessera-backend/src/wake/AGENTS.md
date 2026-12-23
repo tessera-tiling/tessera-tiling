@@ -1,7 +1,7 @@
 # crates/tessera-backend/src/wake
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Wake channels that let a background thread interrupt the session loop.

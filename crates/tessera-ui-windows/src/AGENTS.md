@@ -1,7 +1,7 @@
 # crates/tessera-ui-windows/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Source of the WinUI 3 UI provider: the provider factory, the pure peers and profile, the runtime adapters that wire Preferences actions beside the `tessera-ui-platform-windows` services, and the Windows-only WinUI window code.
@@ -24,6 +24,8 @@ Source of the WinUI 3 UI provider: the provider factory, the pure peers and prof
 |---|---|
 | `platform/` | Windows-only FFI: theme bridge and native window frame (see `platform/AGENTS.md`) |
 | `preferences/` | Page shell, paint, SVG helpers and the window (see `preferences/AGENTS.md`) |
+| `peers/` | Dialog and service peers and the tree painter (see `peers/AGENTS.md`) |
+| `runtime/` | Preferences dispatch and the WinUI runtime adapter (see `runtime/AGENTS.md`) |
 
 ## For AI Agents
 

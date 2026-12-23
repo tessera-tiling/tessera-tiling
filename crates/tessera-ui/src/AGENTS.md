@@ -1,7 +1,7 @@
 # crates/tessera-ui/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Source of the neutral UI crate. `lib.rs` lists the modules and re-exports; each module decides what one surface or duty shows or does, as pure data. Providers (`tessera-ui-*`) realize it.
@@ -16,6 +16,15 @@ Source of the neutral UI crate. `lib.rs` lists the modules and re-exports; each 
 | `redact.rs`, `trust.rs`, `stacking.rs`, `wcag.rs` | Report redaction, plugin-trust judgement, surface stacking port, WCAG contrast math |
 | `thumbnail.rs` | Layout thumbnail raster and the tray bitmap encoder trait |
 | `hud.rs`, `tray.rs`, `preferences.rs`, `provider.rs` | Module roots of the directories of the same name |
+| `application.rs` | Contracts a provider runtime implements, one per duty, and `ApplicationHandle` |
+| `autostart.rs` | Login-autostart contract each platform provider implements |
+| `extension.rs` | UI ports an extension fills: Preferences pages, tray entries and icons |
+| `notification.rs` | `NotificationStrategy`, `HudNotificationStrategy` and the `Notifier` |
+| `plugin.rs` | ABI of a UI provider loaded from its own shared library |
+| `preview.rs` | Toolkit-free preview scene model of the tiling layouts |
+| `system_appearance.rs` | Port for the platform accent and its change notification |
+| `toolkit.rs` | Root of the neutral node model |
+| `view_model.rs` | `UiModel` and `PreferencesDraft`, shared by every provider |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -49,7 +58,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 `tessera-core`, `tessera-i18n`, `tessera-settings`.
 
 ### External
-`percent-encoding`, `strum`, `thiserror`, `unicode-normalization`.
+`percent-encoding`, `serde`, `serde_json`, `strum`, `thiserror`, `unicode-normalization`.
 
 ## Manual Notes
 
