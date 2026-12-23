@@ -11,7 +11,7 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 |---|---|
 | `../wiring.rs` | `App`, `UiBinding`, `Announcement`, module wiring. |
 | `input.rs` | The session's single entry point: `Input`, `Reply`, `Handled`, `ShutdownOutcome`. |
-| `startup.rs` | Controller startup: application claim, session load, poll loop (`run_mode`, `run_mode_with_ui`). |
+| `startup.rs` | Controller startup: application claim, session load, poll loop (`run_mode`). |
 | `lifecycle.rs` | Configuration load, command application and persistence (`StartupEnv`, `OperationTraceSpec`). |
 | `config_apply.rs, config_store.rs` | Project a decoded configuration onto core state; hold the file, the configuration in effect and the next write time. |
 | `custom_layouts.rs` | The session side of the custom-layout port: selection, licence checks, arbitration and applying the geometry the engine returns. |
