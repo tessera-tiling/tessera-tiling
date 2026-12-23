@@ -29,7 +29,6 @@ use crate::preferences::sections::{
     CommandShortcutRow, ShortcutFilter, base_tick_change, describe_command_shortcuts,
     shortcut_change, shortcut_filter_choices,
 };
-use crate::preferences::shortcuts::chord;
 use crate::preferences::{
     BASE_GROUP_COUNT, ChangeFailure, ModifierGroupError, PreferencesChange, PreferencesModel,
     ShortcutsPaneModel, combination_label, parse_shortcut,
