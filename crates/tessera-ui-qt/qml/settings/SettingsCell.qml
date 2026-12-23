@@ -582,7 +582,7 @@ Item {
 
             GridLayout {
                 id: line
-                readonly property bool across: cell.node.axis === "horizontal"
+                readonly property bool across: cell.node.axis === "horizontal" && !(Ui.compact && cell.node.stack)
                 columns: across ? cell.formLead.length + 1 + cell.formControls.length : 1
                 x: row.padInline
                 y: row.padBlock
@@ -609,18 +609,13 @@ Item {
                     Repeater {
                         model: cell.formLines.length
 
-                        QQC2.Label {
-                            textFormat: Text.PlainText
+                        Loader {
                             required property int index
                             readonly property var entry: cell.formLines[index] ?? null
-                            readonly property bool help: entry !== null && entry.kind === "Note"
-                            objectName: row.objectName + "-" + (entry ? entry.name : "")
-                            Layout.fillWidth: true
-                            text: Ui.text(entry)
-                            wrapMode: Text.Wrap
-                            font: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
-                            color: entry && entry.level === "failure" ? Kirigami.Theme.negativeTextColor : (help ? Ui.mutedText : Ui.textColor)
-                            Accessible.name: text
+                            // A group (the shortcut of a session) keeps its own width; a text wraps.
+                            readonly property bool grouped: entry?.kind === "Group"
+                            Layout.fillWidth: !grouped
+                            sourceComponent: grouped ? formGroup : formText
                         }
                     }
                 }
@@ -647,7 +642,7 @@ Item {
             case "Button": return formButton;
             case "Group": return formGroup;
             case "ShortcutRecorder": return formRecorder;
-            case "Note": return formNote;
+            case "Note": return formText;
             default: return null;
             }
         }
@@ -694,18 +689,19 @@ Item {
         }
     }
 
+    // A line of text of a form row: its name, a help line or a refusal.
     Component {
-        id: formNote
+        id: formText
 
         QQC2.Label {
             readonly property var entry: parent ? parent.entry : null
-            readonly property string nodeId: entry?.id ?? ""
+            readonly property bool help: entry?.kind === "Note"
             textFormat: Text.PlainText
             objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
             text: Ui.text(entry)
             wrapMode: Text.Wrap
-            font: Kirigami.Theme.smallFont
-            color: entry && entry.level === "failure" ? Kirigami.Theme.negativeTextColor : Ui.mutedText
+            font: help ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
+            color: entry && entry.level === "failure" ? Kirigami.Theme.negativeTextColor : (help ? Ui.mutedText : Ui.textColor)
             Accessible.name: text
         }
     }
@@ -749,7 +745,7 @@ Item {
             enabled: entry ? entry.enabled : false
             highlighted: entry ? entry.prominent === true : false
             icon.name: entry && entry.link ? "go-next" : ""
-            Accessible.name: text
+            Accessible.name: entry?.accessibleName || text
             onClicked: cell.controller.press(entry.id)
         }
     }
