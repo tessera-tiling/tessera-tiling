@@ -480,3 +480,43 @@ fn agents_undo_confirmation_needs_success_and_ends_at_next_change() {
     state.session_changed();
     assert!(state.tree().get(&undo).is_some());
 }
+
+#[test]
+fn agents_no_heading_without_rows() {
+    use tessera_ui::toolkit::component::HeadingLevel;
+    for (listener, undo) in [
+        (McpListenerState::Stopped, false),
+        (McpListenerState::Running, false),
+        (McpListenerState::Failed, false),
+        (McpListenerState::Running, true),
+    ] {
+        for unknown in [false, true] {
+            let names: &[&str] = if unknown {
+                &["list_windows", "obsolete"]
+            } else {
+                &["list_windows"]
+            };
+            let mut m = model("en", McpMode::ReadOnly, names);
+            m.general.mcp_enabled = listener != McpListenerState::Stopped;
+            m.general.mcp_listener = listener;
+            m.general.mcp_undo_count = if undo { 1 } else { 0 };
+            let state = state_of(m);
+            let tree = state.tree();
+            let has_group = |key: &str| tree.nodes().any(|n| n.id.key("group") == Some(key));
+            assert_eq!(has_group("ui-mcp-activity-title"), undo);
+            assert_eq!(has_group("ui-mcp-unknown-title"), unknown);
+            assert!(has_group("ui-mcp-tools-title"));
+            for heading in tree
+                .nodes()
+                .filter(|n| n.heading == Some(HeadingLevel::Two))
+            {
+                assert!(
+                    tree.nodes()
+                        .any(|row| row.id.is_under(&heading.id) && row.kind == NodeKind::ListRow),
+                    "empty group {} with {listener:?}",
+                    heading.id
+                );
+            }
+        }
+    }
+}
