@@ -294,6 +294,8 @@ mod tests {
                 frame,
                 extents: None,
             },
+            user_float: None,
+            own_size: None,
         }
     }
 
