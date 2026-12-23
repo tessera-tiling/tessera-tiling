@@ -257,9 +257,14 @@ fn check_notice_press(screen_reader: bool) {
                         .nodes
                         .iter()
                         .find(|(_, node)| {
-                            node.role() == accesskit::Role::Button && node.label() == Some(label)
+                            let role = if label == "Done" {
+                                accesskit::Role::Window
+                            } else {
+                                accesskit::Role::Button
+                            };
+                            node.role() == role && node.label() == Some(label)
                         })
-                        .expect("named button")
+                        .expect("named card element")
                         .0;
                     shared.send_action(
                         slot.window.unwrap(),
@@ -273,27 +278,78 @@ fn check_notice_press(screen_reader: bool) {
                 }
                 return;
             }
-            let (window, press, index) = {
-                let state = state.borrow();
-                let slot = state.slots.values().next().expect("the card has a slot");
-                (
-                    slot.window.expect("a window"),
-                    slot.view.press.clone(),
-                    slot.view
-                        .labels
-                        .iter()
-                        .position(|text| text == label)
-                        .expect("button"),
-                )
-            };
-            let _ = update(
-                &mut state.borrow_mut(),
-                Message::Press(window, press, index),
-                shared,
-            );
+            let messages = click_card(&state.borrow(), label);
+            for message in messages {
+                let _ = update(&mut state.borrow_mut(), message, shared);
+            }
         },
         || !state.borrow().windows.is_empty(),
     );
+}
+
+fn click_card(state: &State, label: &str) -> Vec<Message> {
+    use iced::advanced::{
+        Shell, clipboard,
+        layout::{self, Layout},
+        renderer::Headless as _,
+        widget::Tree,
+    };
+    use iced::{Size, mouse};
+    use tessera_ui::toolkit::{layout::TranslationTable, names::Measure};
+
+    let slot = state.slots.values().next().expect("card");
+    let rect = hud_draw::card_geometry(&slot.view, slot.area.expect("work area")).expect("fits");
+    let size = Size::new(rect.width() as f32, rect.height() as f32);
+    let renderer = iced::futures::executor::block_on(iced::Renderer::new(
+        crate::surface_draw::FONT,
+        iced::Pixels(16.0),
+        Some("tiny-skia"),
+    ))
+    .expect("headless renderer");
+    let mut card = view(state, slot.window.expect("window"));
+    let mut tree = Tree::new(&card);
+    let node =
+        card.as_widget_mut()
+            .layout(&mut tree, &renderer, &layout::Limits::new(Size::ZERO, size));
+    let layout = Layout::new(&node);
+    let frame = layout.bounds();
+    let lines = layout.child(0);
+    assert_eq!(lines.children().len(), 1 + slot.view.labels.len());
+    let at = if label == slot.view.title {
+        lines.child(0).child(0).bounds().center()
+    } else {
+        let index = slot
+            .view
+            .labels
+            .iter()
+            .position(|text| text == label)
+            .expect("button");
+        let bounds = lines.child(index + 1).bounds();
+        let least = tessera_ui_tables::iced::IcedTable.metric(Measure::MinTarget) as f32;
+        assert!(
+            bounds.width >= least && bounds.height >= least,
+            "{label}: {bounds:?}"
+        );
+        assert!(bounds.is_within(&frame), "{label}: {bounds:?} in {frame:?}");
+        bounds.center()
+    };
+    let mut messages = Vec::new();
+    for event in [
+        mouse::Event::ButtonPressed(mouse::Button::Left),
+        mouse::Event::ButtonReleased(mouse::Button::Left),
+    ] {
+        card.as_widget_mut().update(
+            &mut tree,
+            &iced::Event::Mouse(event),
+            layout,
+            mouse::Cursor::Available(at),
+            &renderer,
+            &mut clipboard::Null,
+            &mut Shell::new(&mut messages),
+            &frame,
+        );
+    }
+    messages
 }
 
 #[test]

@@ -374,10 +374,10 @@ impl tessera_ui::panel::PanelSurface for GuidePeer {
     }
 }
 
-/// A press on the card of a notice runs its action once and takes the card away for good, and a
+/// A press on a notice button runs its action once and takes the card away for good, and a
 /// target the provider installed for an earlier card runs nothing.
 ///
-/// `press` sends the interface's own press to the card on screen, `frames` lets the interface draw
+/// `press` targets the named button or the title (“Done”). `frames` lets the interface draw
 /// for a while, shorter than the surface holds a card, and `shown` reads its window.
 pub fn assert_notice_press(
     surface: &dyn tessera_ui::HudSurface,
@@ -394,24 +394,48 @@ pub fn assert_notice_press(
     let (tx, rx) = std::sync::mpsc::channel();
     input.bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
     let plain = HudNotice::from("Done".to_owned());
-    let action = plain.clone().with_actions(
-        NoticeAction {
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    let longest = longest_notice_label();
+    let primary = NoticeAction {
+        label: TextRef::verbatim(longest.clone()),
+        action: TrayAction::OpenPreferences,
+    };
+    let action = plain
+        .clone()
+        .with_actions(primary.clone(), None, &localizer);
+    let pair = plain.clone().with_actions(
+        primary,
+        Some(NoticeAction {
             label: TextRef::verbatim("Open"),
-            action: TrayAction::OpenPreferences,
-        },
-        None,
-        &tessera_i18n::Localizer::with_locale("en"),
+            action: TrayAction::OpenConfigFile,
+        }),
+        &localizer,
     );
-    surface.show(&Hud::tree(&action));
-    let target = input.current();
-    assert!(target.enabled());
-    frames();
-    assert!(shown(), "the card is on the screen");
-    press("Open");
-    frames();
-    assert_eq!(rx.try_recv(), Ok(TrayAction::OpenPreferences));
-    assert!(!shown(), "the pressed card stays away");
-    assert!(!target.activate());
+    for (notice, label, expected) in [
+        (&action, longest.as_str(), TrayAction::OpenPreferences),
+        (&pair, longest.as_str(), TrayAction::OpenPreferences),
+        (&pair, "Open", TrayAction::OpenConfigFile),
+    ] {
+        surface.show(&Hud::tree(notice));
+        let target = input.current();
+        assert!(target.enabled());
+        frames();
+        assert!(shown(), "the card is on the screen");
+        // AppKit's main-thread probe accepts button titles only.
+        #[cfg(not(target_os = "macos"))]
+        {
+            press("Done");
+            frames();
+            assert!(shown(), "pressing the title dismissed the card");
+            assert!(rx.try_recv().is_err(), "pressing the title ran an action");
+        }
+        press(label);
+        frames();
+        assert_eq!(rx.try_recv(), Ok(expected));
+        assert!(rx.try_recv().is_err());
+        assert!(!shown(), "the pressed card stays away");
+        assert!(!target.activate());
+    }
 
     // Exercise the same native press and focus checks on session progress.
     use tessera_ui::working_set::{Card, CardEvent};
@@ -457,6 +481,32 @@ pub fn assert_notice_press(
     assert!(!input.current().enabled());
     assert!(!input.current().activate());
     assert!(rx.try_recv().is_err());
+}
+
+fn longest_notice_label() -> String {
+    use tessera_i18n::ids::*;
+    tessera_i18n::shipped_locales()
+        .into_iter()
+        .flat_map(|locale| {
+            let l = tessera_i18n::Localizer::with_locale(locale);
+            [
+                UI_COMMAND_RESTORE_WINDOW_POSITIONS,
+                UI_TRAY_ORGANIZE,
+                UI_WELCOME_OPEN,
+                UI_BUTTON_NEW_VERSION_NOTES,
+                UI_ARRANGE_AGAIN,
+                UI_CONFIG_PREFERENCES,
+                UI_CONFIG_OPEN,
+                UI_TRAY_RELAUNCH,
+                UI_WORKING_CANCEL,
+                UI_WORKING_RETRY,
+                UI_WORKING_CLOSE,
+            ]
+            .into_iter()
+            .map(move |id| l.text(id))
+        })
+        .max_by_key(|label| label.chars().count())
+        .expect("notice labels")
 }
 
 /// Check the two page notice looks against the provider's expected design values.

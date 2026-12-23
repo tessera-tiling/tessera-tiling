@@ -1036,6 +1036,40 @@ fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
             let window = card().expect("card");
             // SAFETY: only query the current foreground window.
             assert_ne!(unsafe { GetForegroundWindow() }, window);
+            use tessera_ui::toolkit::{layout::TranslationTable, names::Measure};
+            use windows::Win32::UI::HiDpi::GetDpiForWindow;
+            let (frame, bounds) = common::uia::with_uia(window, |automation, root| {
+                let target = common::uia::named_element(automation, root, label)?;
+                // SAFETY: both peers belong to the live test window on the UIA thread.
+                unsafe {
+                    Ok((
+                        root.CurrentBoundingRectangle()?,
+                        target.CurrentBoundingRectangle()?,
+                    ))
+                }
+            })
+            .expect("realized card and named child");
+            assert!(
+                bounds.left >= frame.left
+                    && bounds.right <= frame.right
+                    && bounds.top >= frame.top
+                    && bounds.bottom <= frame.bottom,
+                "{label}: {bounds:?} in {frame:?}"
+            );
+            if label == "Done" {
+                assert!(bounds.right > bounds.left && bounds.bottom > bounds.top);
+                assert!(!common::uia::invoke_named(window, label));
+                return;
+            }
+            // SAFETY: the card is still on screen. UIA returns physical pixels.
+            let dpi = unsafe { GetDpiForWindow(window) };
+            assert_ne!(dpi, 0);
+            let least = tessera_ui_windows::WinUiTranslation::default().metric(Measure::MinTarget);
+            let pixels = i32::try_from((least * dpi).div_ceil(96)).unwrap();
+            assert!(
+                bounds.right - bounds.left >= pixels && bounds.bottom - bounds.top >= pixels,
+                "{label}: {bounds:?}, minimum {pixels}px"
+            );
             assert!(common::uia::invoke_named(window, label));
         },
         || card().is_some(),
