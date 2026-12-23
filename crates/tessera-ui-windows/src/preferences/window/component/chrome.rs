@@ -481,19 +481,18 @@ impl PreferencesWindow {
         let foot = f64::from(page_foot(tree));
         let room = crate::preferences::paint::page_room(self.width, compact, &drawn);
         let host = self.app.host();
-        let focus_button = if let Some(target) = host.focused()
-            && contains_node(tree, target)
-        {
-            let seq = host.focus_seq();
-            let effect_ref = self.page_item.clone();
-            context.use_effect("dialog-focus-return", seq, move || {
-                let _ = effect_ref.request_focus();
+        let focus_button =
+            if let Some(target) = crate::peers::tree::focus_in_tree(tree, host.focused()) {
+                let seq = host.focus_seq();
+                let effect_ref = self.page_item.clone();
+                context.use_effect("dialog-focus-return", seq, move || {
+                    let _ = effect_ref.request_focus();
+                    None
+                });
+                Some((target, &self.page_item))
+            } else {
                 None
-            });
-            Some((target.clone(), &self.page_item))
-        } else {
-            None
-        };
+            };
         drop(host);
         // The page tree heads itself with its title; the window adds none.
         let children = vec![KeyedView::new(
