@@ -280,7 +280,7 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
     use tessera_ui_gtk_toolkit::peers::GtkFactory;
     super::pump_for(std::time::Duration::from_millis(300));
     let strip = banner(window).expect("visible failure banner");
-    check_strip(window, &strip);
+    check_strip(window, &strip, "failure");
     let app = window.application().expect("application");
     let sample = gtk4::ApplicationWindow::builder()
         .application(&app)
@@ -322,12 +322,12 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
         sample.set_child(Some(&strip));
         sample.present();
         super::pump_for(std::time::Duration::from_millis(300));
-        check_strip(&sample, &strip);
+        check_strip(&sample, &strip, key);
     }
     sample.destroy();
 }
 
-fn check_strip(window: &gtk4::ApplicationWindow, strip: &gtk4::Widget) {
+fn check_strip(window: &gtk4::ApplicationWindow, strip: &gtk4::Widget, what: &str) {
     let icon = strip.first_child().expect("notice glyph");
     let root: &gtk4::Widget = window.upcast_ref();
     let bounds = icon.compute_bounds(root).expect("glyph inside window");
@@ -352,7 +352,8 @@ fn check_strip(window: &gtk4::ApplicationWindow, strip: &gtk4::Widget) {
     }
     assert!(
         best >= 3.0,
-        "notice icon contrast is {best}:1 on {ground:?}"
+        "{what}: notice icon contrast is {best}:1 on {ground:?}, window classes {:?}",
+        window.css_classes()
     );
 }
 
