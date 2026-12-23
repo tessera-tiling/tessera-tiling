@@ -2,8 +2,7 @@
 //! The accessibility tree of a painted window: one AccessKit tree per pane, built from the
 //! items the painter draws, and the neutral input an assistive-technology action stands for.
 //! Pure: no platform adapter or window handle here.
-//! shortcut: the tree is flat in paint order (the core's tree order); nest it when a
-//! screen-reader check asks for the core's depth.
+//! Painted items follow paint order. The open menu groups its actions under one node.
 
 use accesskit::{Action, Node, NodeId, Rect, Role, Toggled, TreeId, TreeInfo, TreeUpdate};
 use tessera_ui::toolkit::component::{Live, Role as CoreRole};
@@ -192,6 +191,25 @@ pub(crate) fn tree(
         tree_id: TreeId::ROOT,
         focus,
     }
+}
+
+/// The popup is a sibling of the painted controls. Keep item identities across key presses.
+pub(crate) fn menu(tree: &mut TreeUpdate, button: &CoreId, options: &[String], marked: usize) {
+    let popup = button.child("menu");
+    let id = node_id(&popup);
+    let mut menu = Node::new(Role::Menu);
+    tree.nodes[0].1.push_child(id);
+    for (index, label) in options.iter().enumerate() {
+        let child = node_id(&popup.keyed("item", index.to_string()));
+        let mut item = Node::new(Role::MenuItem);
+        item.set_label(label.as_str());
+        menu.push_child(child);
+        tree.nodes.push((child, item));
+        if index == marked {
+            tree.focus = child;
+        }
+    }
+    tree.nodes.push((id, menu));
 }
 
 /// Focus moves in the shell without dispatching a click.

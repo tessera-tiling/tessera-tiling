@@ -110,7 +110,7 @@ enum Message {
     GuideKey(guide::GuideKey),
     PaneKey(window::Id, iced::keyboard::key::Named, bool),
     Focused(window::Id),
-    CheckEntry(window::Id),
+    CheckEntry(window::Id, bool),
     EntryFocus(window::Id, Option<NodeId>),
     Held(iced::keyboard::Modifiers),
     ChangeKeys,
@@ -366,7 +366,8 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     if let Message::Blur(window) = message {
         a11y::adapter::window_focus(window, false);
     }
-    if let Message::CheckEntry(window) | Message::EntryFocus(window, _) = &message {
+    if let Message::CheckEntry(window, _) | Message::EntryFocus(window, _) = &message {
+        state.panes.dismiss_menu(&message);
         if state.guide.is_none()
             && state.panes.modal_over(*window).is_none()
             && let Some(scene) = state.panes.scene_of(*window)

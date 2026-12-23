@@ -39,6 +39,22 @@ pub(super) fn press(
 }
 
 impl Scene {
+    pub(super) fn preview(&self) -> Option<(&NodeId, &[String], usize)> {
+        let index = self.menu?;
+        let id = self.focus.as_ref()?;
+        Some((id, actions(&self.items, id)?, index))
+    }
+
+    fn close_menu(&mut self) -> bool {
+        if self.menu.take().is_none() {
+            return false;
+        }
+        if let Some(window) = self.window {
+            a11y::adapter::update(window, self.tree());
+        }
+        true
+    }
+
     pub(super) fn content(&self) -> Element<'_, Report> {
         let pane = surface_draw::element(
             &self.items,
@@ -47,10 +63,7 @@ impl Scene {
             self.focus.as_ref(),
         );
         let mut layers = stack![pane];
-        if let Some(index) = self.menu
-            && let Some(id) = &self.focus
-            && let Some(options) = actions(&self.items, id)
-        {
+        if let Some((id, options, index)) = self.preview() {
             let rows = options
                 .iter()
                 .enumerate()
@@ -75,16 +88,14 @@ impl Scene {
 impl Panes {
     pub(super) fn dismiss_menu(&mut self, message: &Message) -> bool {
         match message {
-            Message::Escape => self
-                .scenes
-                .values_mut()
-                .any(|scene| scene.menu.take().is_some()),
-            Message::Blur(window)
+            Message::Escape => self.scenes.values_mut().any(Scene::close_menu),
+            Message::CheckEntry(window, true)
+            | Message::Blur(window)
             | Message::Released(window)
             | Message::Control(window, _)
             | Message::Drag(window, _) => {
                 if let Some(scene) = self.scene_of(*window) {
-                    scene.menu = None;
+                    scene.close_menu();
                 }
                 false
             }

@@ -136,12 +136,16 @@ impl Scene {
     }
 
     pub(super) fn tree(&self) -> accesskit::TreeUpdate {
-        a11y::tree(
+        let mut tree = a11y::tree(
             &self.items,
             PANE_TITLE,
             self.parent.is_some(),
             self.focus.as_ref(),
-        )
+        );
+        if let Some((id, options, marked)) = self.preview() {
+            a11y::menu(&mut tree, id, options, marked);
+        }
+        tree
     }
 
     pub(super) fn move_focus(&mut self, window: window::Id, id: NodeId) -> Task<Message> {
@@ -170,7 +174,12 @@ impl Scene {
         let activate = matches!(key, Named::Enter | Named::Space);
         let reverse = matches!(key, Named::ArrowLeft | Named::ArrowUp);
         let msg = if let Some(options) = super::menu::actions(&self.items, id) {
-            super::menu::press(&mut self.menu, id, options.len(), activate, reverse)
+            let previous = self.menu;
+            let msg = super::menu::press(&mut self.menu, id, options.len(), activate, reverse);
+            if self.menu != previous {
+                a11y::adapter::update_focused(window, self.tree());
+            }
+            msg
         } else if activate {
             a11y::activate(&self.items, id)
         } else {
