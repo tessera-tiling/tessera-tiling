@@ -82,6 +82,10 @@ impl Bench {
         let sections = extensions.section_pages().to_vec();
         let present = running.desk.present;
         let mut env = StartupEnv::hermetic();
+        if !sections.is_empty() {
+            env.sync_state = Some(running.config.with_file_name("sync-state"));
+            env.sessions_dir = Some(running.config.with_file_name("sessions"));
+        }
         if running.desk.approval_required {
             env.autostart = AutostartState::Unavailable {
                 reason: AutostartError::ApprovalRequired,
@@ -225,6 +229,16 @@ impl Bench {
                         }
                         self.sent.push((change.clone(), answer.clone()));
                         inputs.push(WindowInput::ChangeAnswered(change, answer));
+                    }
+                    WindowCommand::ChooseFolder(id, _) => {
+                        let folder = self.config.with_file_name("walk-sync");
+                        std::fs::create_dir_all(&folder).unwrap();
+                        inputs.push(WindowInput::FolderChosen(
+                            id,
+                            tessera_ui::preferences::window_controller::FolderChoice::Selected(
+                                folder,
+                            ),
+                        ));
                     }
                     WindowCommand::Render
                     | WindowCommand::Refresh(_)

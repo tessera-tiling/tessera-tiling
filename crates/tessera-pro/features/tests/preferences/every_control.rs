@@ -17,6 +17,7 @@ fn desk(licensed: bool) -> Desk {
     desk.extensions = || {
         Extensions::none()
             .with_sections(&preferences::SECTIONS, preferences::pages())
+            .with_sync_folder(tessera_pro::sync_folder::open)
             .with_pages(preferences::pages::ProPages)
             .with_license(FakeLicense(free()))
     };
@@ -70,4 +71,26 @@ fn license_answers() {
             });
         }
     }
+}
+
+fn check(section: tessera_ui::preferences::navigation::SectionId) {
+    let found = walk_page(desk(true), section);
+    assert!(found.faults.is_empty(), "{section:?}: {:?}", found.faults);
+}
+
+#[test]
+fn folder_sync() {
+    use preferences::sync;
+    check(sync::SECTION);
+    desk(true).exercise(sync::SECTION, |b| {
+        let page = sync::page_id(&content());
+        press(b, sync::choose_id(&page));
+        let state = sync::state(&b.model());
+        assert!(
+            state.enabled && state.folder.unwrap().ends_with("walk-sync"),
+            "choose folder"
+        );
+        press(b, sync::disable_id(&page));
+        assert!(!sync::state(&b.model()).enabled, "disable sync");
+    });
 }
