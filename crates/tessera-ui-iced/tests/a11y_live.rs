@@ -92,6 +92,9 @@ fn steps(localizer: &Localizer) -> Vec<Step> {
     let text = |id: &str| localizer.text(id);
     vec![
         Step::Press(text("ui-section-debug-recovery")),
+        // Bracket the required dialog with negative checks on the same AppKit tree.
+        #[cfg(target_os = "macos")]
+        Step::Gone(Role::Dialog, text("ui-reset-layouts-confirm-title")),
         Step::Press(text("ui-button-reset-layouts")),
         Step::Shown(Role::Dialog, text("ui-reset-layouts-confirm-title")),
         Step::Press(text("ui-reset-layouts-cancel")),
