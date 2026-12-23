@@ -145,12 +145,16 @@ impl PanelSurface for Guide {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::preferences::set_provider_high_contrast;
+    use crate::preferences::{display_available, set_provider_high_contrast};
 
     /// The scroll position and the place of the screen reader live in the widgets.
     #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
     fn a_held_key_paints_the_widgets_that_stand() {
-        gtk::init().expect("GTK display required");
+        if !display_available("a_held_key_paints_the_widgets_that_stand") {
+            return;
+        }
+        gtk::init().expect("GTK display is available");
         let app = gtk::Application::new(None::<&str>, gtk::gio::ApplicationFlags::NON_UNIQUE);
         app.register(gtk::gio::Cancellable::NONE).unwrap();
         let l = tessera_i18n::Localizer::with_locale("en");
