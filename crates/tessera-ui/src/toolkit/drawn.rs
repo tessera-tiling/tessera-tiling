@@ -67,7 +67,7 @@ pub struct DrawnValues {
     /// Space between the status banner's glyph and text.
     pub banner_icon_gap: u32,
     /// Level colour mixed into the card ground of a page notice, in percent.
-    pub notice_fill_percent: u32,
+    pub notice_fill_percent: u8,
     /// Padding around the page of a preferences window, in logical pixels.
     pub page_padding: u32,
     /// Side padding of the page when the navigation is compact, in logical pixels.
