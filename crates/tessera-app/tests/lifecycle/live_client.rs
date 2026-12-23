@@ -18,14 +18,15 @@ try:
     gi.require_version("Gtk", "4.0")
 except ValueError:
     gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk
+from gi.repository import Gio, Gtk
 def activate(app):
     win = Gtk.ApplicationWindow(application=app, title=sys.argv[1])
     win.set_default_size(680, 560)
     if sys.argv[2] == "full":
         win.fullscreen()
     win.present()
-app = Gtk.Application()
+app = Gtk.Application(application_id="app.tesseratiling.WindowProbe",
+                      flags=Gio.ApplicationFlags.NON_UNIQUE)
 app.connect("activate", activate)
 app.run([])
 "#,

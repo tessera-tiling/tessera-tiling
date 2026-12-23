@@ -221,6 +221,13 @@ def run(machine):
 
 
 if __name__ == "__main__":
+    # Nextest target runner for the lifecycle test in the same Smoke identity.
+    if sys.argv[1:2] == ["--smoke-runner"]:
+        require_machine("macos", os.environ)
+        target = Path(os.environ["CARGO_TARGET_DIR"]).resolve(strict=True)
+        with tempfile.TemporaryDirectory(dir=target) as folder:
+            test = smoke_binary(Path(sys.argv[2]).resolve(strict=True), Path(folder))
+            raise SystemExit(subprocess.call([str(test), *sys.argv[3:]]))
     parser = argparse.ArgumentParser()
     parser.add_argument("machine", choices=[*LINUX, "macos", "windows"])
     try:

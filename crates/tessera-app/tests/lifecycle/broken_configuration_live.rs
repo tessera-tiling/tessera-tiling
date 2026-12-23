@@ -66,6 +66,7 @@ fn broken_configuration_live() {
         app.handle(Input::Tick).result.unwrap();
         std::thread::park_timeout(Duration::from_millis(100));
     };
+    app.handle(Input::Start).result.expect("paused first pass");
     for _ in 0..3 {
         std::thread::park_timeout(Duration::from_millis(150));
         app.handle(Input::Tick).result.unwrap();
