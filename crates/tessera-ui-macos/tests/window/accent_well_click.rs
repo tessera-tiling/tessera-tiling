@@ -105,6 +105,8 @@ mod native {
         let well = well.downcast_ref::<NSColorWell>().expect("a colour well");
         let panel = NSColorPanel::sharedColorPanel(mtm);
         panel.setAlphaValue(0.0);
+        // It is transparent, not away: a click of the person at the computer goes through it.
+        panel.setIgnoresMouseEvents(true);
         // The row of the well can stand below the part of the page that shows.
         well.scrollRectToVisible(well.bounds());
         crate::common::settle(&window);
