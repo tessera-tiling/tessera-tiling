@@ -287,6 +287,10 @@ pub fn assert_icon_contrast(window: &gtk4::ApplicationWindow) {
         .default_width(320)
         .default_height(90)
         .build();
+    // The rules of the notices reach only a preferences window: the sample carries its classes.
+    for class in window.css_classes() {
+        sample.add_css_class(&class);
+    }
     for (key, level) in [
         ("layout-suggestion", Level::Info),
         ("information", Level::Info),
