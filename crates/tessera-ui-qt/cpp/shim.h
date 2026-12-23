@@ -48,8 +48,6 @@ int tessera_qt_watch_palette(tessera_qt_tick tick, tessera_qt_release release, v
 // Deletes every object still waiting on `deleteLater`. The application is leaked, so a delete
 // left pending at exit would run in Qt Core's static destructors, after Qt Gui is gone.
 void tessera_qt_flush_deferred_deletes(void);
-// Puts the platform palette back, keeping the accent in force.
-void tessera_qt_restore_native_palette(void);
 // Puts the appearance `code` names (0 System, 1 Light, 2 Dark) in force and publishes the
 // window roles of that palette to Kirigami.
 void tessera_qt_apply_scheme(int code);

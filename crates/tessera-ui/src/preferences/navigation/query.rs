@@ -52,18 +52,6 @@ impl NavigationSearch {
         true
     }
 
-    /// A press on the clear mark empties the query; `true` when `node` is that mark and there
-    /// was something to clear, so the library refreshes the field.
-    pub fn on_clear(&mut self, node: &NodeId) -> bool {
-        let is_clear =
-            *node == search_clear_node() || *node == search_node().child("popup").child("clear");
-        if !is_clear || self.query.is_empty() {
-            return false;
-        }
-        self.query.clear();
-        true
-    }
-
     /// A blank query shows no results and no count.
     pub fn is_blank(&self) -> bool {
         self.query.trim().is_empty()
