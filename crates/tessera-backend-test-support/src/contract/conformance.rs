@@ -610,6 +610,18 @@ mod tests {
     }
 
     #[test]
+    fn the_focus_is_judged_before_a_window_is_kept_above() {
+        let at = |check| CASES.iter().position(|case| case.id == check);
+        let above = at(Check::Above).expect("the case of a window kept above");
+        for check in [Check::FocusRequest, Check::FocusNoop] {
+            assert!(
+                at(check).is_some_and(|focus| focus < above),
+                "{check:?} asks the focus for a window that may refuse it by then"
+            );
+        }
+    }
+
+    #[test]
     fn a_waiver_date_is_an_iso_calendar_date() {
         assert!(valid_date("2026-12-12"));
         for bad in [
