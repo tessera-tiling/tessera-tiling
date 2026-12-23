@@ -99,6 +99,7 @@ pub(super) fn model_check(
         | Check::Decorations
         | Check::Picker
         | Check::Maximize
+        | Check::FocusMinimized
         | Check::Minimize => unreachable!("{check:?} is a facet case run per scenario"),
         Check::EventsOrder
         | Check::EventsLoss

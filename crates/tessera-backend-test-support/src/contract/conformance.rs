@@ -99,6 +99,8 @@ pub enum Check {
     Maximize,
     /// Minimizing is answered and the next inventory shows the window minimized.
     Minimize,
+    /// A focus request restores a minimized window and gives it input focus.
+    FocusMinimized,
     /// `capabilities.derived`: the declaration is what the session's facets derive.
     DerivedCapabilities,
     /// `errors.classified`: a request on a vanished window is a transient error.
@@ -204,6 +206,7 @@ impl Check {
             | Self::Decorations
             | Self::Picker
             | Self::Maximize
+            | Self::FocusMinimized
             | Self::Minimize => unreachable!("{self:?} is a facet case listed in CASES"),
         }
     }
@@ -540,12 +543,16 @@ fn steady(
             failures.entry(check).or_default().extend(found(details));
         }
     }
+    let subject = ContractSubject {
+        minimized_window: session.population.window(Role::Minimized),
+        ..session.subject
+    };
     for case in CASES {
         if case_selected(case, &session.subject, &session.declared) {
             failures
                 .entry(case.id)
                 .or_default()
-                .extend(found((case.check)(&session.subject, &session.fixture)));
+                .extend(found((case.check)(&subject, &session.fixture)));
         }
     }
     for check in Check::ALL.iter().filter(|check| {

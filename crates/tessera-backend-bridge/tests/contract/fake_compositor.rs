@@ -26,7 +26,7 @@ use tessera_backend_bridge::{
     CompositorBridgeClient, CompositorPlatform, IpcFault, Observation, OperationReply, Page,
     Unanswered, WireRect,
 };
-use tessera_backend_test_support::contract::conformance::{Fault, Population};
+use tessera_backend_test_support::contract::conformance::{Fault, Population, Role};
 use tessera_backend_test_support::contract::fakes::{fault_events, populated};
 use tessera_backend_test_support::contract::{NativeFacts, rect};
 use tessera_core::geometry::{Point, RationalScale, Rect, Rotation};
@@ -86,6 +86,7 @@ pub fn work_area() -> Rect {
 struct World {
     frame: Rect,
     focused: Option<WindowId>,
+    restored: bool,
     /// Whether the managed window is gone from the compositor.
     removed: bool,
     events: Vec<BackendEvent>,
@@ -110,6 +111,7 @@ impl FakeCompositor {
             world: Arc::new(Mutex::new(World {
                 frame: rect(0, 0, 800, 600),
                 focused: None,
+                restored: false,
                 removed: false,
                 events: Vec::new(),
                 outputs: population().0.outputs,
@@ -212,7 +214,16 @@ impl CompositorBridgeClient for FakeClient {
             membership: WindowMembership::One(WORKSPACE),
             output: Some(output()),
         };
-        let (populated, _) = population();
+        let (mut populated, roles) = population();
+        if let Some(target) = roles.window(Role::Minimized)
+            && world.restored
+            && let Some(info) = populated
+                .windows
+                .iter_mut()
+                .find(|info| info.window == target)
+        {
+            info.state.iconic = tessera_core::observed::Observed::Known(false);
+        }
         let mut windows = if world.removed {
             Vec::new()
         } else {
@@ -283,10 +294,14 @@ impl BridgeMutationTransport for FakeClient {
                     signal_monotonic_us: None,
                 }
             }
-            BridgeCommand::Focus { window } if window == MANAGED => {
+            BridgeCommand::Focus { window }
+                if window == MANAGED
+                    || FakeCompositor::population().window(Role::Minimized) == Some(window) =>
+            {
                 let mut world = lock(&self.world);
                 let unchanged = world.focused == Some(window);
                 world.focused = Some(window);
+                world.restored |= window != MANAGED;
                 if !unchanged {
                     world
                         .events

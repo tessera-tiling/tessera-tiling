@@ -3,7 +3,7 @@
 
 use super::conformance::Check;
 use super::decorations::decorations_case;
-use super::focus::{focus_case, focus_noop_case, focus_read_case};
+use super::focus::{focus_case, focus_minimized_case, focus_noop_case, focus_read_case};
 use super::geometry::{
     confirmation_correlates_case, geometry_case, maximize_case, minimize_case, unmaximize_case,
 };
@@ -66,9 +66,9 @@ fn size_limits_case(subject: &ContractSubject<'_>, fixture: &ContractFixture) ->
 /// first, while the session still holds the native facts its fixture was read
 /// with (a focus request warps the pointer, a switch moves the workspace).
 /// Among the requests, un-maximizing comes first and maximizing near the end,
-/// because a maximized window ignores the frame it is given; minimizing is
-/// last, because nothing restores the window it leaves iconic. The focus is
-/// asked before the window is kept above, which may make it refuse the focus.
+/// because a maximized window ignores the frame it is given.
+/// The last focus request uses a separate minimized window because the main
+/// window may refuse focus after being kept above.
 pub const CASES: &[ContractCase] = &[
     ContractCase {
         id: Check::Inventory,
@@ -236,5 +236,12 @@ pub const CASES: &[ContractCase] = &[
         also_covers: &[],
         rule: "geometry",
         check: minimize_case,
+    },
+    ContractCase {
+        id: Check::FocusMinimized,
+        operation: BackendOperation::WindowFocusRequest,
+        also_covers: &[],
+        rule: "focus.minimized",
+        check: focus_minimized_case,
     },
 ];

@@ -70,6 +70,49 @@ pub(super) fn focus_noop_case(
     }
 }
 
+/// The population owns this second window. Never focus an arbitrary desktop window.
+pub(super) fn focus_minimized_case(
+    subject: &ContractSubject<'_>,
+    fixture: &ContractFixture,
+) -> Vec<String> {
+    use tessera_core::observed::Observed;
+
+    let (Some(driver), Some(request), Some(read)) = (
+        subject.driver,
+        subject.window_focus_request,
+        subject.window_focus_read,
+    ) else {
+        return vec!["focus.minimized-not-judged: missing session or focus facet".to_owned()];
+    };
+    let Some(window) = subject.minimized_window.filter(|id| *id != fixture.window) else {
+        return vec!["focus.minimized-not-judged: missing separate window".to_owned()];
+    };
+    let iconic = || {
+        let _ = driver.events();
+        driver
+            .snapshot()
+            .ok()?
+            .window(window)
+            .map(|info| info.state.iconic)
+    };
+    if !settle(subject.timeline(), || {
+        iconic() == Some(Observed::Known(true))
+    }) {
+        return vec!["focus.minimized-not-judged: window was not minimized".to_owned()];
+    }
+    match request.focus(window) {
+        Ok(OperationResult::Applied { .. } | OperationResult::Partial { .. }) => {}
+        other => return vec![format!("focus.minimized-request-failed: {other:?}")],
+    }
+    if settle(subject.timeline(), || {
+        iconic() == Some(Observed::Known(false)) && read.focused() == Ok(Some(window))
+    }) {
+        Vec::new()
+    } else {
+        vec!["focus.minimized-not-restored".to_owned()]
+    }
+}
+
 /// Focusing must become observable, and an unmanaged window must never be
 /// reported as focused.
 fn focus_violations_on(

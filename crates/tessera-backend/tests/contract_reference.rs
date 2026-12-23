@@ -252,6 +252,7 @@ enum Fault {
     GeometryAppliedNotObserved,
     FocusNoOp,
     FocusLeavesMinimized,
+    RestoreWithoutFocus,
     /// Answers `Applied` for a vanished window and does nothing.
     FocusAcceptsGoneWindow,
     FocusWarpRaisesUnsupported,
@@ -789,7 +790,9 @@ impl WindowFocusRequest for ContractDriver {
             at: Instant::now(),
         });
         if window == minimized_window() {
-            self.focused.set(Some(window));
+            if self.fault != Fault::RestoreWithoutFocus {
+                self.focused.set(Some(window));
+            }
             self.restored.set(self.fault != Fault::FocusLeavesMinimized);
             return executed;
         }
@@ -1257,6 +1260,7 @@ const FAULT_CASES: &[(Fault, &str)] = &[
         Fault::Answers(BackendOperation::WindowFocusRead, Answer::Unsupported),
         "focus.read-failed",
     ),
+    (Fault::RestoreWithoutFocus, "focus.minimized-not-restored"),
     (Fault::FocusLeavesMinimized, "focus.minimized-not-restored"),
     (Fault::FocusNoOp, "focus.focus-not-observed"),
     (
@@ -1466,6 +1470,7 @@ fn every_declared_facet_must_be_exposed_even_without_a_case() {
             "workspace.sticky-not-observed: false: no session to read back".to_owned(),
             "geometry.maximize-not-observed: no session to read back".to_owned(),
             "geometry.minimize-not-observed: no session to read back".to_owned(),
+            "focus.minimized-not-judged: missing session or focus facet".to_owned(),
         ]
     );
 }
@@ -1556,7 +1561,10 @@ fn every_case_has_a_fault_proving_it_catches_a_lie() {
         let caught = FAULT_CASES.iter().any(|(fault, rule)| {
             let driver = ContractDriver::new(*fault);
             (case.check)(
-                &ContractSubject::from_driver(&driver),
+                &ContractSubject {
+                    minimized_window: Some(minimized_window()),
+                    ..ContractSubject::from_driver(&driver)
+                },
                 &reference_fixture(&driver),
             )
             .iter()
