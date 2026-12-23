@@ -370,10 +370,11 @@ impl App {
 
     /// Builds the window when none is on screen and brings it to the front.
     fn present(&self) {
-        let visible = self
-            .with_prefs(|prefs| prefs.window.is_visible())
+        // Ordering a window front takes it out of the Dock with the page it holds.
+        let open = self
+            .with_prefs(|prefs| prefs.window.is_open())
             .unwrap_or(false);
-        if !visible {
+        if !open {
             self.build_window(None);
         }
         self.with_prefs(|prefs| {

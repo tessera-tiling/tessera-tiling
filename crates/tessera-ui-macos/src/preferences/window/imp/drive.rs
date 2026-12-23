@@ -164,7 +164,7 @@ impl App {
     pub(super) fn form(&self, narrow: bool) {
         self.form.set(Some(narrow));
         let stale = self
-            .with_prefs(|prefs| prefs.window.is_visible() && prefs.compact != narrow)
+            .with_prefs(|prefs| prefs.window.is_open() && prefs.compact != narrow)
             .unwrap_or(false);
         if stale {
             let shown = self.with_prefs(|prefs| prefs.shown.get());

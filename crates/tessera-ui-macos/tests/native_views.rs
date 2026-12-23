@@ -615,6 +615,10 @@ fn main() -> std::process::ExitCode {
             ("units_column", units_column::run),
             ("window_contract", window_contract::run),
             (
+                "a_window_in_the_dock_comes_back_with_its_page",
+                window_contract::a_window_in_the_dock_comes_back_with_its_page,
+            ),
+            (
                 "pro_pages_follow_the_license_in_an_open_window",
                 window_contract::pro_pages_follow_the_license_in_an_open_window,
             ),
