@@ -722,6 +722,55 @@ fn working_set_shows_refused_keys_and_can_cancel_or_remove() {
 }
 
 #[test]
+fn a_refused_key_stands_on_a_line_of_its_own_under_the_controls() {
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::layout::{Direction, Size, Viewport, solve};
+    use tessera_ui_test_support::test_support::TestTable;
+    let mut model = pro();
+    let mut data = pane();
+    data.shortcuts.insert("work".into(), "<Control>F9".into());
+    data.refused.push("work".into());
+    set_page_state(&mut model, SECTION, &data);
+    let tree = tree_of(&model);
+    let refusal = TextRef::new(pro_ids::UI_WORKING_REFUSED);
+    let refused = tree
+        .nodes()
+        .find(|node| node.text.as_ref() == Some(&refusal))
+        .expect("the refusal is on the page");
+    for width in [1120, 430] {
+        let frames = solve(
+            &tree,
+            &TestTable,
+            Viewport {
+                size: Size { width, height: 780 },
+                compact: width == 430,
+            },
+            Direction::Ltr,
+            &DrawnValues::DEFAULT,
+            |_, limit| Size {
+                width: limit.min(90),
+                height: 24,
+            },
+        );
+        let rect = |id: NodeId| {
+            let frame = frames.iter().find(|frame| frame.id == id);
+            frame.expect("the node is laid out").rect
+        };
+        let below = rect(refused.id.clone()).y;
+        for control in [
+            window_sessions::key_id(&page(), "work"),
+            window_sessions::remove_id(&page(), "work"),
+        ] {
+            let above = rect(control);
+            assert!(
+                below >= above.y + above.height,
+                "{width} px: the refusal at {below} is not under {above:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn session_recorder_tracks_the_row_and_refuses_a_bare_key_before_submit() {
     let mut sessions = state(pro());
     let key = window_sessions::key_id(&page(), "work");

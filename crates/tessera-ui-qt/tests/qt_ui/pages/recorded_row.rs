@@ -112,29 +112,30 @@ fn session(content: &NodeId, key: &str, held: &str) -> TreeNode {
             ..LayoutSpec::of(NodeKind::Group)
         })
     };
-    let parts = across(controls.child("line"))
-        .with_child(
-            TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
-                .with_text(words("Change"))
-                .with_accessible_name(words("Change"))
-                .with_state(NodeState::Text(held.to_owned())),
-        )
-        .with_children(remove);
+    let line = |id: NodeId| {
+        across(id)
+            .with_child(
+                TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
+                    .with_text(words("Change"))
+                    .with_accessible_name(words("Change"))
+                    .with_state(NodeState::Text(held.to_owned())),
+            )
+            .with_children(remove)
+    };
     let refused = TreeNode::new(controls.child("refused"), NodeKind::Note)
         .with_text(words(REFUSED))
         .with_level(Level::Failure);
-    let line = TreeNode::new(controls, NodeKind::Group)
-        .with_layout(LayoutSpec {
+    let name = TreeNode::new(row.child("copy").child("name"), NodeKind::Info);
+    let name = name.with_text(words("Morning"));
+    let mut session = if key == ROWS[0] {
+        let stack = TreeNode::new(controls.clone(), NodeKind::Group).with_layout(LayoutSpec {
             axis: Axis::Vertical,
             align: Align::Start,
             gap: Some(Spacing::OptionColumn),
             ..LayoutSpec::of(NodeKind::Group)
-        })
-        .with_children([parts, refused]);
-    let name = TreeNode::new(row.child("copy").child("name"), NodeKind::Info);
-    let name = name.with_text(words("Morning"));
-    let mut session = if key == ROWS[0] {
-        form_row(row, [name], [line])
+        });
+        let stack = stack.with_children([line(controls.child("line")), refused]);
+        form_row(row, [name], [stack])
     } else {
         let buttons = row.child("controls");
         let button = |part: &'static str| {
@@ -142,7 +143,7 @@ fn session(content: &NodeId, key: &str, held: &str) -> TreeNode {
         };
         let buttons =
             across(buttons.clone()).with_children(["open", "rename", "delete"].map(button));
-        form_row(row, [name, line], [buttons])
+        form_row(row, [name, line(controls.clone()), refused], [buttons])
     };
     session.layout.compact = Compact::Stack;
     session
