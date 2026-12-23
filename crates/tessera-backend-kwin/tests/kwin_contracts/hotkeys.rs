@@ -260,11 +260,11 @@ fn a_shortcut_that_woke_the_script_does_nothing_when_it_arrives_late() {
     let Some(daemon) = Daemon::start(QUICK) else {
         return;
     };
-    let script = Script::connect();
+    let script = crate::fake_script::connect_script();
     let component = futures_lite::future::block_on(async {
-        zbus::connection::Builder::session()?
-            .name("org.kde.kglobalaccel")?
-            .serve_at("/component/kwin", Shortcuts)?
+        zbus::connection::Builder::session()
+            .name("org.kde.kglobalaccel")
+            .serve_at("/component/kwin", Shortcuts)
             .build()
             .await
     })

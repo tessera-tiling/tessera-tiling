@@ -32,6 +32,7 @@ tessera-core = { workspace = true }
 test-doubles = []
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { workspace = true, features = ["p2p"] }
 tessera-backend-kwin = { workspace = true, features = ["test-doubles"] }
 # The guard of the live tests (Tier 4).
 tessera-backend-test-support.workspace = true

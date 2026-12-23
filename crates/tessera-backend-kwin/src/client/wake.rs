@@ -152,10 +152,8 @@ mod tests {
         let (_kwin, bus) = futures_lite::future::block_on(async {
             let kwin = zbus::connection::Builder::unix_stream(theirs)
                 .server(zbus::Guid::generate())
-                .unwrap()
                 .p2p()
                 .serve_at("/component/kwin", shortcuts)
-                .unwrap()
                 .build();
             let bus = zbus::connection::Builder::unix_stream(ours).p2p().build();
             futures_lite::future::try_zip(kwin, bus).await.unwrap()
