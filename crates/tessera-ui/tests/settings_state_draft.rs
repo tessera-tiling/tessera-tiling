@@ -707,7 +707,6 @@ fn a_saved_side_ends_the_one_distance_given_before_it() {
     let (mut page, session) = sides_page();
     set(&mut page, ControlId::PaddingTop, 3);
     let _ = page.on_event(&sides_switch(), Edit::Toggle(false));
-    let _ = page.on_event(&sides_switch(), Edit::Toggle(true));
     assert_eq!(distances(&page), [3; 4]);
 
     for side in &SIDES[..3] {
@@ -872,6 +871,8 @@ fn walk(seed: u64) {
         file: session.saved.borrow().clone(),
         unsaved: Vec::new(),
     };
+    // Few values bring the page back to what the file holds.
+    let values = 2 + usize::try_from(seed % 5).expect("small");
     let mut steps = Vec::new();
     for _ in 0..40 {
         let answer = [
@@ -880,7 +881,7 @@ fn walk(seed: u64) {
             Answer::Saved,
             Answer::Refused,
         ][pick(4)];
-        let value = u32::try_from(pick(6)).expect("small") + 1;
+        let value = u32::try_from(pick(values)).expect("small") + 4;
         let (on, _, sides) = expected.shown();
         let asked_for = match pick(8) {
             0..=2 => {
