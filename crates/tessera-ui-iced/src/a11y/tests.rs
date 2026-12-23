@@ -311,3 +311,21 @@ fn a_control_that_is_off_says_why() {
             .collect()
     });
 }
+
+#[test]
+fn folds_and_chips_expose_both_states_on_the_same_node() {
+    let fold = root().child("fold");
+    let chip = root().child("chip");
+    for on in [false, true, false] {
+        let update = tree(
+            &items(&[
+                TreeNode::new(fold.clone(), NodeKind::Fold).with_state(NodeState::Checked(on)),
+                TreeNode::new(chip.clone(), NodeKind::Chip).with_state(NodeState::Checked(on)),
+            ]),
+            "",
+            false,
+        );
+        assert_eq!(node(&update, &fold).is_expanded(), Some(on));
+        assert_eq!(node(&update, &chip).is_selected(), Some(on));
+    }
+}
