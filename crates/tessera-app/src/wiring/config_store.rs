@@ -249,9 +249,10 @@ impl ConfigStore {
         self.overrides.tiling_enabled
     }
 
-    /// Whether the file was gone or blank when the session last read it.
+    /// Whether the file was gone or blank when the session last read it. A broken file is there:
+    /// what the user corrects in it stands.
     pub(super) fn file_is_missing(&self) -> bool {
-        is_lost(self.file_text.as_deref())
+        self.fault.is_none() && is_lost(self.file_text.as_deref())
     }
 
     /// The text of the file now. One the session knew is waited for before it counts as removed.

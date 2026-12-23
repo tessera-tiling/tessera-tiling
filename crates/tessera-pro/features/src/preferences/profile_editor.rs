@@ -4,7 +4,7 @@ use super::profiles_pane::{ProfilesPaneModel, network_offer};
 use crate::i18n::ids::*;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use tessera_config::{ProfileEdit, profile_yaml};
+use tessera_config::{ProfileEdit, UnknownField, profile_yaml, take_unknown};
 use tessera_core::{IdentityField, layout::LayoutId, profiles::*};
 use tessera_i18n::Message;
 use tessera_ui::toolkit::component::{
@@ -53,6 +53,8 @@ pub(super) struct Draft {
     uneven: bool,
     show_file: bool,
     kept: Value,
+    /// The fields that no profile has; the save turns them into comments.
+    unknown: Vec<UnknownField>,
     platform: Platform,
 }
 
@@ -277,6 +279,7 @@ impl Draft {
                 }
             }
         }
+        let unknown = take_unknown(&mut kept);
         Self {
             index,
             confirming: false,
@@ -308,6 +311,7 @@ impl Draft {
             uneven,
             show_file: false,
             kept,
+            unknown,
             platform,
             base,
         }
@@ -373,7 +377,9 @@ impl Draft {
             return self.name.clone();
         }
         let name = slug(&self.name);
-        if !name.is_empty() || !self.name.chars().any(char::is_alphanumeric) {
+        // A name whose letters all got lost ("Дом 2") must not keep only its digits.
+        let has_letter = |name: &str| name.chars().any(char::is_alphabetic);
+        if has_letter(&name) || !has_letter(&self.name) {
             return name;
         }
         (1..=self.base.entries.len() + 1)
@@ -708,6 +714,19 @@ impl Draft {
                     TextRef::verbatim(profile_yaml(&self.kept)),
                 ]),
             ));
+        }
+        if !self.unknown.is_empty() {
+            let fields = self
+                .unknown
+                .iter()
+                .map(|field| TextRef::verbatim(field.yaml().trim_end().to_owned()));
+            nodes.push(
+                note(
+                    id.child("unknown"),
+                    TextRef::lines(std::iter::once(TextRef::new(UI_PE_UNKNOWN)).chain(fields)),
+                )
+                .with_level(Level::Warning),
+            );
         }
         nodes
     }

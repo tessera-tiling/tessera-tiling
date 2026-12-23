@@ -386,3 +386,209 @@ fn profiles_order_after_create_move_delete_and_reload() {
         );
     }
 }
+
+mod comments_and_repairs {
+    use super::save_config;
+    use serde_json::json;
+    use tessera_config::ProfileEdit;
+
+    const THREE: &str = "\
+profiles:
+  # OFFICE: two monitors on the desk
+  - name: office # office tail
+    priority: 30
+    when: { outputs: { connected-all: [DP-1] } }
+    set: { window-margin-size: 1 }
+  # TRAIN: laptop only
+  - name: train # train tail
+    priority: 20
+    when: { outputs: { connected-all: [DP-2] } }
+    set: { window-margin-size: 2 } # train gap
+  # HOME: the big screen
+  - name: home # home tail
+    priority: 10
+    when: { outputs: { connected-all: [DP-3] } }
+    set: { window-margin-size: 3 }
+";
+
+    /// Each profile's own comments are the ones between its marker line and the next marker.
+    fn owner(text: &str) -> Vec<(String, String)> {
+        let lines: Vec<&str> = text.lines().collect();
+        let mut out = vec![];
+        for (i, l) in lines.iter().enumerate() {
+            if let Some(c) = l.trim().strip_prefix("# ") {
+                let word = c.split(':').next().unwrap().to_lowercase();
+                let next = lines[i..].iter().find_map(|l| {
+                    let l = l.trim().trim_start_matches("- ");
+                    l.strip_prefix("name: ")
+                        .map(|n| n.split(" #").next().unwrap().trim().to_owned())
+                });
+                out.push((word, next.unwrap_or_else(|| "nothing".into())));
+            } else if let Some((head, tail)) = l
+                .split_once("name: ")
+                .and_then(|(_, r)| r.split_once(" # "))
+            {
+                out.push((tail.replace(" tail", ""), head.trim().to_owned()));
+            }
+        }
+        out
+    }
+    /// The comment above a deleted profile stays in the file, as above any removed entry.
+    fn check(what: &str, before: &str, edit: ProfileEdit, gone: &str) {
+        let saved = super::super::saved_by_a_session(before, |c| {
+            c.set_profiles(&edit).unwrap();
+        });
+        let text = saved.text();
+        for (comment, profile) in owner(&text).into_iter().filter(|(c, _)| c != gone) {
+            assert_eq!(
+                comment, profile,
+                "{what}: the comment of {comment} stands on {profile}\n{text}"
+            );
+        }
+        for name in ["office", "train", "home"].iter().filter(|n| **n != gone) {
+            assert!(
+                text.contains(&format!("# {}:", name.to_uppercase())),
+                "{what}: the comment of {name} is gone\n{text}"
+            );
+            assert!(
+                text.contains(&format!("# {name} tail")),
+                "{what}: the tail comment of {name} is gone\n{text}"
+            );
+        }
+    }
+    #[test]
+    fn a_move_carries_the_comments_of_each_profile() {
+        check("move", THREE, ProfileEdit::Move { from: 2, to: 0 }, "");
+    }
+    #[test]
+    fn a_delete_leaves_the_comments_of_the_others() {
+        check("delete", THREE, ProfileEdit::Delete { index: 1 }, "train");
+    }
+    #[test]
+    fn a_delete_of_the_first_leaves_the_comments_of_the_others() {
+        check(
+            "delete first",
+            THREE,
+            ProfileEdit::Delete { index: 0 },
+            "office",
+        );
+    }
+    #[test]
+    fn a_new_profile_keeps_the_comments_in_place() {
+        // In the second text the new profile takes the priority that `office` had.
+        let taken = THREE
+            .replace("priority: 30", "priority: 40")
+            .replace("priority: 20", "priority: 30")
+            .replace("priority: 10", "priority: 20");
+        for before in [THREE, &taken] {
+            check(
+                "new",
+                before,
+                ProfileEdit::Save {
+                    index: None,
+                    fields: json!({"name":"cafe","when":{"network":{"ssid":"x"}},"set":{"window-margin-size":7}}),
+                },
+                "",
+            );
+        }
+    }
+    #[test]
+    fn a_rename_keeps_the_comments_in_place() {
+        let saved = super::super::saved_by_a_session(THREE, |c| {
+            c.set_profiles(&ProfileEdit::Save {
+                index: Some(1),
+                fields: json!({"name":"bus"}),
+            })
+            .unwrap();
+        });
+        assert_eq!(saved.text(), THREE.replace("name: train", "name: bus"));
+    }
+    #[test]
+    fn an_empty_profiles_key_takes_a_first_profile() {
+        for text in ["profiles:\n", "profiles: null\n", "profiles: []\n"] {
+            let (mut c, d) = crate::support::TempConfig::with(text).load();
+            let r = c.set_profiles(&ProfileEdit::Save { index: None, fields: json!({"name":"cafe","when":{"network":{"ssid":"x"}},"set":{"window-margin-size":7}}) });
+            assert!(r.is_ok(), "{text:?}: {r:?}; diagnostics {d:?}");
+            let saved = super::super::saved_by_a_session(text, |held| *held = c.clone());
+            assert!(saved.text().contains("name: cafe"), "{}", saved.text());
+        }
+    }
+    /// Moves the first entry to the end, because a repaired one takes the last rank.
+    #[test]
+    fn a_repaired_entry_keeps_its_unknown_fields_as_comments() {
+        let text = "\
+profiles:
+  # OFFICE
+  - name: office # tail
+    future: # my plan
+      - 1
+      - two
+    when:
+      network: { ssid: x, bssid: aa }
+    set:
+      window-margn-size: 4 # typing error
+      window-margin-size: 1
+  # TRAIN
+  - name: train
+    when: { network: { ssid: z } }
+    set: { window-margin-size: 2 }
+";
+        let edit = ProfileEdit::Save {
+            index: Some(0),
+            fields: json!({"when":{"network":{"ssid":"y"}},"set":{"window-margin-size":7}}),
+        };
+        let saved = super::super::saved_by_a_session(text, |c| {
+            c.set_profiles(&edit).unwrap();
+        });
+        let text = saved.text();
+        let load = |text: &str| crate::support::TempConfig::with(text).load().0;
+        let (profiles, errors) = load(&text).profiles();
+        assert_eq!((profiles.len(), errors.len()), (2, 0), "{text}");
+        for own in [
+            "  # OFFICE\n  # when:\n  #   network:\n  #     bssid: aa\n  - name: office # tail\n",
+            "    # future: # my plan\n    #   - 1\n    #   - two\n",
+            "      # window-margn-size: 4 # typing error\n",
+        ] {
+            assert!(text.contains(own), "{own}\n{text}");
+        }
+    }
+    /// The name of the unknown field stands on the line of the dash.
+    #[test]
+    fn a_first_unknown_field_keeps_its_line_as_a_comment() {
+        let text = "\
+profiles:
+  - plan: # mine
+    - 1
+    name: a
+    when: { network: { ssid: x } }
+    set: { window-margin-size: 1 }
+";
+        let edit = ProfileEdit::Save {
+            index: Some(0),
+            fields: json!({"set":{"window-margin-size":7}}),
+        };
+        let saved = super::super::saved_by_a_session(text, |c| {
+            c.set_profiles(&edit).unwrap();
+        });
+        let text = saved.text();
+        assert!(
+            text.contains("  # plan: # mine\n  # - 1\n  - name: a\n"),
+            "{text}"
+        );
+    }
+    /// A list on one line has no place for the comment.
+    #[test]
+    fn a_save_that_would_lose_an_unknown_field_is_refused() {
+        let text = "profiles: [{ name: a, future: 1, when: { network: { ssid: x } }, set: { window-margin-size: 1 } }]\n";
+        let file = crate::support::TempConfig::with(text);
+        let (mut config, _) = file.load();
+        config
+            .set_profiles(&ProfileEdit::Save {
+                index: Some(0),
+                fields: json!({"set":{"window-margin-size":7}}),
+            })
+            .unwrap();
+        assert!(save_config(&file.path, &config).is_err());
+        assert_eq!(std::fs::read_to_string(&file.path).unwrap(), text);
+    }
+}
