@@ -265,11 +265,11 @@ pub enum PreferencesChange {
     SetAccentColor(String),
     /// Whether the embedded MCP server accepts AI agents (`mcp-enabled`).
     SetMcpEnabled(bool),
-    /// What an MCP agent may do (`mcp-mode`).
-    SetMcpMode(tessera_settings::McpMode),
-    /// Which tools an MCP agent sees (`mcp-allowed-tools`); empty means every tool the
-    /// mode allows.
-    SetMcpAllowedTools(Vec<String>),
+    /// The mode and its allow-list form one policy.
+    SetMcpPermissions {
+        mode: tessera_settings::McpMode,
+        tools: Vec<String>,
+    },
     /// Whether Tessera starts when the user logs in. The application asks the
     /// platform's autostart provider, the one the tray uses, and reports the
     /// provider's failure instead of keeping the switch on.
@@ -428,8 +428,7 @@ impl PreferencesChange {
             | Self::SetAccentFollow(_)
             | Self::SetAccentColor(_)
             | Self::SetMcpEnabled(_)
-            | Self::SetMcpMode(_)
-            | Self::SetMcpAllowedTools(_)
+            | Self::SetMcpPermissions{..}
             | Self::SetAutostart(_)
             | Self::SetTilingEnabled(_) => true,
         }

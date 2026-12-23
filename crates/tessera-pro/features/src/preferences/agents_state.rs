@@ -267,7 +267,10 @@ impl AgentsPageState {
         };
         self.refusals.remove(row);
         Some(self.send(
-            PreferencesChange::SetMcpAllowedTools(list),
+            PreferencesChange::SetMcpPermissions {
+                mode: self.model.general.mcp_mode,
+                tools: list,
+            },
             Some(row),
             Some(node),
         ))
@@ -425,7 +428,7 @@ impl PreferencesPage for AgentsPageState {
             Some(then) => then(self, outcome.clone()),
             None => match self.unsaved.retried(change) {
                 Some(node) => {
-                    let tools = matches!(change, PreferencesChange::SetMcpAllowedTools(_));
+                    let tools = matches!(change, PreferencesChange::SetMcpPermissions { .. });
                     let row = if tools {
                         Some(ControlId::McpToolsScope.id())
                     } else {

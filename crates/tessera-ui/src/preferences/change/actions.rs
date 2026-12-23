@@ -166,8 +166,7 @@ pub fn preference_control_id(
         PreferencesChange::SetAccentFollow(_) => tessera_i18n::ids::UI_LABEL_ACCENT_FOLLOW,
         PreferencesChange::SetAccentColor(_) => tessera_i18n::ids::UI_LABEL_ACCENT_COLOR,
         PreferencesChange::SetMcpEnabled(_) => tessera_i18n::ids::UI_PREFERENCES_MCP_ENABLED,
-        PreferencesChange::SetMcpMode(_) => tessera_i18n::ids::UI_PREFERENCES_MCP_MODE,
-        PreferencesChange::SetMcpAllowedTools(_) => {
+        PreferencesChange::SetMcpPermissions { .. } => {
             tessera_i18n::ids::UI_PREFERENCES_MCP_TOOLS_TITLE
         }
         PreferencesChange::SetAutostart(_) => tessera_i18n::ids::UI_LABEL_AUTOSTART,

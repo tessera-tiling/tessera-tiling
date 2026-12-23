@@ -372,28 +372,6 @@ pub fn change_for(
         (Some(K::OverflowPolicy), Edit::Choice(index)) => {
             Ok(C::SetOverflowPolicy(*OVERFLOW_POLICY_OPTIONS.get(index)?))
         }
-        (Some(K::McpMode), Edit::Choice(index)) => Ok(C::SetMcpMode(*MCP_MODES.get(index)?)),
-        (Some(K::McpToolsScope), Edit::Choice(0)) => Ok(C::SetMcpAllowedTools(Vec::new())),
-        // "Only mine" from "every tool" starts from what the mode offers; it keeps a list
-        // already chosen. A list with no tool never exists.
-        (Some(K::McpToolsScope), Edit::Choice(1)) => {
-            let general = &prefs.general;
-            let list: Vec<String> = match &general.mcp_allowed_tools {
-                crate::preferences::McpToolSelection::All => general
-                    .mcp_tools_offered()
-                    .into_iter()
-                    .map(|tool| tool.name.clone())
-                    .collect(),
-                crate::preferences::McpToolSelection::Selected(list) => list.clone(),
-            };
-            if list.is_empty() {
-                Err(FieldError::new(
-                    tessera_i18n::ids::ERROR_UI_PREFERENCES_MCP_TOOLS_EMPTY,
-                ))
-            } else {
-                Ok(C::SetMcpAllowedTools(list))
-            }
-        }
         (Some(K::RestoreLayouts), Edit::Toggle(on)) => Ok(C::SetRestoreLayoutsOnLaunch(on)),
         (Some(K::FocusFollowsMouse), Edit::Toggle(on)) => Ok(C::SetFocusFollowsMouse(on)),
         (Some(K::PointerWarp), Edit::Toggle(on)) => Ok(C::SetMouseFollowsFocus(on)),

@@ -149,8 +149,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetOverflowHudWarning(_)
         | C::SetWindowSessionsLaunch(_)
         | C::SetMcpEnabled(_)
-        | C::SetMcpMode(_)
-        | C::SetMcpAllowedTools(_) => Area::Behavior,
+        | C::SetMcpPermissions { .. } => Area::Behavior,
         C::SetLanguage(_)
         | C::SetWindowDecorations(_)
         | C::SetSmartGaps(_)

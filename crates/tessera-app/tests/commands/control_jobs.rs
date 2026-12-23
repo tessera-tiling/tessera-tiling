@@ -154,7 +154,10 @@ fn stopping_agents_keeps_the_undo_of_their_last_change() {
     assert_eq!(count(&fx.session), before + 1);
 
     for change in [
-        PreferencesChange::SetMcpMode(McpMode::ReadOnly),
+        PreferencesChange::SetMcpPermissions {
+            mode: McpMode::ReadOnly,
+            tools: vec![],
+        },
         PreferencesChange::SetMcpEnabled(false),
         PreferencesChange::UndoLastAgentAction,
     ] {

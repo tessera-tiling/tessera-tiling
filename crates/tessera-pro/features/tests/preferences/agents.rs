@@ -442,9 +442,10 @@ fn a_tool_chip_saves_the_list_with_the_tool_toggled() {
         )
         .expect("a bound control");
     assert!(
-        effects.contains(&PageEffect::Submit(PreferencesChange::SetMcpAllowedTools(
-            vec!["list_windows".to_owned(), "focus_window".to_owned()]
-        ))),
+        effects.contains(&PageEffect::Submit(PreferencesChange::SetMcpPermissions {
+            mode: tessera_settings::McpMode::Control,
+            tools: vec!["list_windows".to_owned(), "focus_window".to_owned()]
+        })),
         "{effects:?}"
     );
 }
@@ -464,7 +465,9 @@ fn asked_list(state: &mut AgentsPageState, node: &NodeId) -> Vec<String> {
         .expect("a bound control")
         .into_iter()
         .find_map(|effect| match effect {
-            PageEffect::Submit(PreferencesChange::SetMcpAllowedTools(list)) => Some(list),
+            PageEffect::Submit(PreferencesChange::SetMcpPermissions { tools: list, .. }) => {
+                Some(list)
+            }
             _ => None,
         })
         .expect("the press asks for a list")
@@ -513,9 +516,10 @@ fn a_list_that_names_a_resource_is_edited_box_by_box() {
     let chip = chip_of(state.tree(), "get_tiling_state");
     let list = asked_list(&mut state, &chip);
     session
-        .handle(Input::Preferences(PreferencesChange::SetMcpAllowedTools(
-            list,
-        )))
+        .handle(Input::Preferences(PreferencesChange::SetMcpPermissions {
+            mode: tessera_settings::McpMode::Control,
+            tools: list,
+        }))
         .result
         .unwrap();
     assert_eq!(
@@ -545,9 +549,10 @@ fn a_stored_name_that_grants_nothing_is_shown_and_can_be_removed() {
         let chip = chip_of(state.tree(), press);
         let list = asked_list(&mut state, &chip);
         session
-            .handle(Input::Preferences(PreferencesChange::SetMcpAllowedTools(
-                list,
-            )))
+            .handle(Input::Preferences(PreferencesChange::SetMcpPermissions {
+                mode: tessera_settings::McpMode::Control,
+                tools: list,
+            }))
             .result
             .unwrap();
         assert_eq!(session.config().mcp_allowed_tools(), expected);
