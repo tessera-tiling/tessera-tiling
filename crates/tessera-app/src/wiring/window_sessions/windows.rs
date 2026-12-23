@@ -1,8 +1,81 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! One step of a window on its way to its saved place.
+//! The open windows that a restore can claim, and the steps of each to its saved place.
 use super::*;
 
 impl App {
+    pub(super) fn session_app_id(&self, window: &tessera_core::observed::Window) -> Option<String> {
+        if self.platform != Some(tessera_ui::Platform::Windows) {
+            return None;
+        }
+        let pid = self
+            .backend
+            .window_metadata(window.id())
+            .ok()
+            .flatten()
+            .and_then(|m| m.pid);
+        self.window_sessions
+            .launcher
+            .application_id(pid, &window.observed.identity.executable)
+    }
+
+    /// The applications with an open window that Tessera does not manage, as a panel, a dock or
+    /// the desktop. A backend that cannot inspect names none.
+    pub(super) fn unmanaged_apps(&self) -> Result<HashSet<String>, AppError> {
+        let Ok(inspection) = self.backend.inspection() else {
+            return Ok(HashSet::new());
+        };
+        let request = InspectionRequest {
+            scope: InspectionScope::All,
+            titles: TitleVisibility::Redacted,
+        };
+        let windows = inspection
+            .windows(request, &WindowRuleSet::default())
+            .map_err(AppError::backend_operation)?;
+        Ok(windows
+            .into_iter()
+            .filter(|window| !window.is_managed)
+            .map(|window| window.app_name)
+            .collect())
+    }
+
+    /// The windows a restore may claim, with the titles only when an entry asks for one.
+    pub(super) fn open_windows(&self, restore: &mut ActiveRestore) -> Vec<OpenWindow> {
+        restore
+            .app_ids
+            .retain(|id, _| self.state.windows.contains_key(id));
+        let titles = restore
+            .run
+            .entries()
+            .iter()
+            .any(|entry| entry.title_pattern.is_some());
+        self.state
+            .windows
+            .values()
+            .filter(|window| capturable(window))
+            .map(|window| OpenWindow {
+                id: window.id(),
+                // The session keeps no stacking order: ties go to the lowest window id.
+                stacking: 0,
+                identity: {
+                    let mut identity = window.application_identity();
+                    if self.platform == Some(tessera_ui::Platform::Windows)
+                        && let Some(id) = restore
+                            .app_ids
+                            .entry(window.id())
+                            .or_insert_with(|| self.session_app_id(window))
+                    {
+                        identity.app_user_model_id = Some(id.clone());
+                    }
+                    identity
+                },
+                title: titles
+                    .then(|| self.backend.window_metadata(window.id()).ok().flatten())
+                    .flatten()
+                    .map(|metadata| WindowTitle::new(metadata.title)),
+            })
+            .collect()
+    }
+
     /// The tiled window `window` swaps with to take position `order` of its area, the
     /// last one when the area has fewer; `None` when `window` already holds it.
     fn slot_holder(&self, window: WindowId, order: u16) -> Option<WindowId> {
@@ -106,7 +179,3 @@ mod tests {
         );
     }
 }
-
-mod card;
-#[cfg(test)]
-mod working_set;
