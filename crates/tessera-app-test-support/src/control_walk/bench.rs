@@ -80,6 +80,8 @@ impl Bench {
         let clock = ManualClock::new();
         let extensions = (running.desk.extensions)();
         let sections = extensions.section_pages().to_vec();
+        let profiles = extensions
+            .context_profiles(Err(tessera_app::runtime::wakeup::WakeUnavailable::Missing));
         let mut listener =
             extensions.mcp_listener(Err(tessera_app::runtime::wakeup::WakeUnavailable::Missing));
         let present = running.desk.present;
@@ -110,6 +112,9 @@ impl Bench {
             },
         )
         .expect("the configuration loads");
+        if !sections.is_empty() {
+            app.install_context_profiles(profiles);
+        }
         app.with_feature_access((running.desk.access)());
         let app = Rc::new(RefCell::new(app));
         let notices = Rc::new(Recorder::default());

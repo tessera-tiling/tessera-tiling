@@ -13,6 +13,19 @@ use tessera_ui::{ChangeFailure, Platform, PreferencesChange};
 fn desk(licensed: bool) -> Desk {
     super::registered();
     let mut desk = Desk::public("layouts: [tall, wide]\n", Platform::Linux);
+    desk.configuration = r#"layouts: [tall, wide]
+profiles:
+  - name: evening
+    when:
+      time: { days: [mon], from: "18:00", to: "23:00" }
+    set:
+      window-margin-size: 12
+  - name: morning
+    when:
+      time: { days: [mon], from: "08:00", to: "10:00" }
+    set:
+      window-margin-size: 9
+"#;
     desk.access = if licensed { pro } else { free };
     desk.extensions = || {
         Extensions::none()
@@ -22,6 +35,16 @@ fn desk(licensed: bool) -> Desk {
                 ))
             })
             .with_mcp_tools(tessera_pro::mcp::tool_rows())
+            .with_context_profiles(|_| {
+                use tessera_app_test_support::{FakeContextProfiles, FakeWallClock};
+                use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
+                let clock = std::sync::Arc::new(FakeWallClock::default());
+                clock.set(Fact::Known(LocalTime {
+                    day: Weekday::Mon,
+                    minute: LocalMinute::from_hm(19, 0).unwrap(),
+                }));
+                Box::new(FakeContextProfiles::new(clock))
+            })
             .with_sections(&preferences::SECTIONS, preferences::pages())
             .with_sync_folder(tessera_pro::sync_folder::open)
             .with_pages(preferences::pages::ProPages)
@@ -141,5 +164,24 @@ fn saved_windows() {
         press(b, sessions::delete_id(&page, "later"));
         press(b, sessions::delete_confirm_id(&page, "later"));
         assert!(names(b).is_empty(), "delete later");
+    });
+}
+
+#[test]
+fn profile_rules() {
+    use preferences::{profiles, profiles_pane::ProfilesPaneModel};
+    check(profiles::SECTION);
+    desk(true).exercise(profiles::SECTION, |b| {
+        let page = profiles::page_id(&content());
+        let state = |b: &Bench| {
+            tessera_ui::extension::page_state::<ProfilesPaneModel>(&b.model(), profiles::SECTION)
+        };
+        assert_eq!(state(b).active.as_deref(), Some("evening"));
+        press(b, profiles::use_id(&page, "morning"));
+        assert!(state(b).manual);
+        assert_eq!(state(b).active.as_deref(), Some("morning"));
+        b.edit(&(profiles::automatic_id(&page), Edit::Toggle(true)));
+        assert!(!state(b).manual);
+        assert_eq!(state(b).active.as_deref(), Some("evening"));
     });
 }
