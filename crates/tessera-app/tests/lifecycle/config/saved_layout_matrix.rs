@@ -1227,19 +1227,25 @@ fn the_main_area_in_an_old_file_goes_to_one_workspace(
 topology-profiles:\n  A+B: {{ gap: 12, layout-memory: per-workspace, main-pane-ratio: {saved}, scope: all-outputs }}\n",
         base(true, false)
     );
-    let mut fx = fixture_with(&config, Some(snapshot()));
-    let desk = |fx: &Fixture, active, with_b: bool| {
-        let mut desk = beside_b(fx, active, false);
-        if !with_b {
-            desk.outputs.retain(|output| output.output != SCREEN_B);
-            for window in &mut desk.windows {
-                window.output = Some(SCREEN_A);
-            }
+    let without_b = |mut desk: tessera_backend::Snapshot| {
+        desk.outputs.retain(|output| output.output != SCREEN_B);
+        for window in &mut desk.windows {
+            window.output = Some(SCREEN_A);
         }
         desk
     };
-    let alone = desk(&fx, 1, false);
-    *fx.shared.inventory.lock().unwrap() = Some(alone);
+    let mut fx = fixture_with(&config, Some(without_b(snapshot())));
+    // The settings of the monitors apply when these are quiet.
+    let connect = |fx: &mut Fixture, desk| {
+        let clock = fx.manual_clock();
+        plug(fx, desk);
+        for _ in 0..6 {
+            clock.advance(std::time::Duration::from_secs(1));
+            fx.handle(Input::Tick).unwrap();
+        }
+    };
+    let alone = without_b(beside_b(&fx, 1, false));
+    *fx.shared.inventory.lock().unwrap() = Some(alone.clone());
     start(&mut fx.session);
     let ratios = |fx: &Fixture| {
         [0, 1].map(|workspace| {
@@ -1252,8 +1258,8 @@ topology-profiles:\n  A+B: {{ gap: 12, layout-memory: per-workspace, main-pane-r
     };
     assert_eq!(ratios(&fx), [Some(0.7), Some(0.62)], "before the monitor");
 
-    let both = desk(&fx, 1, true);
-    plug(&mut fx, both);
+    let both = beside_b(&fx, 1, false);
+    connect(&mut fx, both);
     assert_eq!(ratios(&fx), expected.map(Some));
     fx.write_scheduled_save();
     let (file, _) = tessera_config::load_config(&fx.config).unwrap();
@@ -1269,10 +1275,9 @@ topology-profiles:\n  A+B: {{ gap: 12, layout-memory: per-workspace, main-pane-r
         Some(&RawValue::Float(saved))
     );
 
-    let alone = desk(&fx, 1, false);
-    plug(&mut fx, alone);
-    let both = desk(&fx, 0, true);
-    plug(&mut fx, both);
+    connect(&mut fx, alone);
+    let both = beside_b(&fx, 0, false);
+    connect(&mut fx, both);
     assert_eq!(
         ratios(&fx),
         expected.map(Some),
