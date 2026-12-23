@@ -3,6 +3,35 @@
 //! system would look for outside the folder is refused right before the write or the removal.
 use super::*;
 
+/// Keep explicit JSON null distinct from an omitted field.
+pub(super) fn present_value<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<Option<serde_json::Value>, D::Error> {
+    serde_json::Value::deserialize(reader).map(Some)
+}
+
+pub(super) enum RemoteValue<'a> {
+    File(Option<&'a str>),
+    Setting(Option<RawValue>),
+}
+
+impl ConflictRecord {
+    pub(super) fn checked_remote(&self, dir: &Path) -> Result<RemoteValue<'_>, SyncError> {
+        let unread = || SyncError::Unread(dir.join(conflict_name(&self.key)));
+        let value = self.remote.as_ref().ok_or_else(unread)?;
+        if is_synced_file(&self.key) {
+            return match value {
+                serde_json::Value::Null => Ok(RemoteValue::File(None)),
+                serde_json::Value::String(text) => Ok(RemoteValue::File(Some(text))),
+                _ => Err(unread()),
+            };
+        }
+        Option::<RawValue>::deserialize(value)
+            .map(RemoteValue::Setting)
+            .map_err(|_| unread())
+    }
+}
+
 /// The longest file name. A path of Windows has 260 characters, with the state folder in it.
 const LONGEST_NAME: usize = if cfg!(windows) { 150 } else { 255 };
 

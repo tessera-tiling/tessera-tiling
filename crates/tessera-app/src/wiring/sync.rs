@@ -53,7 +53,7 @@ mod pane;
 use base::Base;
 pub use error::SyncError;
 use error::file_error;
-use files::{conflict_name, place, remove_in, write_in};
+use files::{RemoteValue, conflict_name, place, remove_in, write_in};
 use local::LocalFiles;
 
 type Files = BTreeMap<String, String>;
@@ -88,6 +88,11 @@ fn entries(files: &Files, path: &Path) -> Result<BTreeMap<String, RawValue>, Syn
 struct ConflictRecord {
     key: String,
     local: Option<serde_json::Value>,
+    #[serde(
+        default,
+        deserialize_with = "files::present_value",
+        skip_serializing_if = "Option::is_none"
+    )]
     remote: Option<serde_json::Value>,
     /// Id, label and generation of the snapshot the remote value came from.
     machine: String,
@@ -507,8 +512,13 @@ impl App {
     ) -> Result<(), SyncError> {
         self.store.refuse_while_broken()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
-        let record = link.conflict(key).filter(|_| link.has_place(key));
+        let record = link
+            .conflict(key)
+            .filter(|record| record.key == key && link.has_place(key));
         let record = record.ok_or_else(|| SyncError::NoConflict(key.to_owned()))?;
+        let remote = take_remote
+            .then(|| record.checked_remote(&link.state.conflicts_dir()))
+            .transpose()?;
         self.restore_lost()?;
         self.sync
             .link
@@ -520,7 +530,7 @@ impl App {
         if let Some(error) = here.refusal(key) {
             return Err(error);
         }
-        if take_remote && is_synced_file(key) {
+        if matches!(remote, Some(RemoteValue::File(_))) {
             let local = here.text(key).map(serde_json::Value::from);
             let listed = self.sync.listed.borrow().get(key).cloned();
             if local != listed.unwrap_or_else(|| record.local.clone()) {
@@ -529,8 +539,8 @@ impl App {
                 return Err(ConfigError::ChangedDuringSave { path }.into());
             }
         }
-        if take_remote {
-            self.take_remote(&record)?;
+        if let Some(value) = remote {
+            self.take_remote(key, value)?;
         }
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();
@@ -556,24 +566,22 @@ impl App {
         Ok(())
     }
 
-    fn take_remote(&mut self, record: &ConflictRecord) -> Result<(), SyncError> {
-        if is_synced_file(&record.key) {
-            let text = record.remote.as_ref().and_then(serde_json::Value::as_str);
-            if let Some(path) = self.put_synced_file(&record.key, text)? {
-                return Err(SyncError::NameTaken(path));
+    fn take_remote(&mut self, key: &str, remote: RemoteValue<'_>) -> Result<(), SyncError> {
+        match remote {
+            RemoteValue::File(text) => {
+                if let Some(path) = self.put_synced_file(key, text)? {
+                    return Err(SyncError::NameTaken(path));
+                }
             }
-        } else {
-            let value = record
-                .remote
-                .clone()
-                .and_then(|value| serde_json::from_value::<RawValue>(value).ok());
-            let path = self.store.path().to_path_buf();
-            if self.take_outside_edit()? {
-                // The value in the file now was not listed when the user answered.
-                return Err(ConfigError::ChangedDuringSave { path }.into());
+            RemoteValue::Setting(value) => {
+                let path = self.store.path().to_path_buf();
+                if self.take_outside_edit()? {
+                    // The value in the file now was not listed when the user answered.
+                    return Err(ConfigError::ChangedDuringSave { path }.into());
+                }
+                self.store
+                    .import_shared(&BTreeMap::from([(key.to_owned(), value)]))?;
             }
-            self.store
-                .import_shared(&BTreeMap::from([(record.key.clone(), value)]))?;
         }
         self.reload_config()?;
         Ok(())
