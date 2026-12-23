@@ -12,3 +12,6 @@ mod windows_multi_output_live;
 
 #[path = "smoke_windows/windows_first_start_live.rs"]
 mod windows_first_start_live;
+
+#[path = "smoke_windows/windows_notice_live.rs"]
+mod windows_notice_live;
