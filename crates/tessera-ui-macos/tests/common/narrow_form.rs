@@ -141,6 +141,7 @@ pub fn open(adapter: &AppKitRuntimeAdapter, width: u32, section: SectionId) -> R
     window.setIgnoresMouseEvents(true);
     window.setContentSize(NSSize::new(f64::from(width), HEIGHT));
     settle(&window);
+    assert!(!app.isActive(), "the test took the focus of the Mac");
     window
 }
 

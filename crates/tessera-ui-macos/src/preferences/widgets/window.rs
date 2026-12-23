@@ -106,7 +106,8 @@ pub fn set_front_tap(tap: Option<FrontTap>) {
 /// Sets the policy the app takes while a titled window of this thread is shown: `Regular` (the
 /// default, the product's) or `Accessory`, which a native test binary chooses so that its
 /// unbundled process never puts a tile in the Dock, a tile macOS can leave behind when the
-/// process is killed.
+/// process is killed. An `Accessory` process never activates itself either, so a test does not
+/// take the keyboard from the person at the Mac.
 pub fn set_shown_window_policy(policy: NSApplicationActivationPolicy) {
     SHOWN_POLICY.set(policy);
 }
@@ -337,7 +338,9 @@ impl Window {
                 });
             }
         });
-        crate::platform::runloop::activate();
+        if SHOWN_POLICY.get() == NSApplicationActivationPolicy::Regular {
+            crate::platform::runloop::activate();
+        }
     }
 
     /// Sets the title of the window.
