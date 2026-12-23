@@ -27,6 +27,9 @@ pub(crate) struct EventState {
     pub(super) arrived: HashMap<WindowId, Rect>,
     /// The pointer drag being followed, from the mouse-down to the end of the drag.
     pub(super) drag: DragTracker,
+    /// The monitor sends exactly one synchronous down per numbered request,
+    /// including presses with no readable point (which have no answer).
+    pub(super) press_number: u64,
     /// What the pointer rests on, for `PointerEntered`.
     pub(super) hover: super::hover::HoverTracker<ScreenWindow>,
     /// The window under the resting pointer that the inventory beside it did not list: a newer
@@ -54,6 +57,7 @@ impl EventState {
             notification,
             AxNotification::LeftButtonDown(_)
                 | AxNotification::LeftButtonDownOn(..)
+                | AxNotification::PressTarget(..)
                 | AxNotification::LeftButtonUp
         ) {
             self.invalidate_inventory();
@@ -131,7 +135,15 @@ impl EventState {
                     self.queue.push(BackendEvent::OutputsChanged);
                 }
             }
-            AxNotification::LeftButtonDown(point) => self.drag.press(point, &self.last),
+            AxNotification::LeftButtonDown(point) => {
+                self.press_number = self.press_number.wrapping_add(1);
+                self.drag.press(point, &self.last);
+            }
+            AxNotification::PressTarget(press, window) => {
+                if press == self.press_number {
+                    self.drag.confirm_click_target(window, now);
+                }
+            }
             AxNotification::LeftButtonDownOn(window, point) => {
                 self.drag.press_on(Some(point), &self.last, Some(window));
             }

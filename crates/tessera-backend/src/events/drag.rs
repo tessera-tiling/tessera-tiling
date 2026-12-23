@@ -147,6 +147,19 @@ impl DragTracker {
         });
     }
 
+    /// Add a native hit to the current notified press without restarting its grace.
+    /// A late answer can arrive before the first poll after the deadline.
+    pub fn confirm_click_target(&mut self, window: WindowId, now: Instant) {
+        if let Some(press) = &mut self.press
+            && press.notified_up.is_some()
+            && press
+                .released_at
+                .is_none_or(|at| now.saturating_duration_since(at) < LATE_MOVE_GRACE)
+        {
+            press.click_target = Some(window);
+        }
+    }
+
     /// The button went up, as the mouse-up notification reports it: a press heard from the
     /// mouse-down notification ends at the next poll.
     pub fn release(&mut self) {

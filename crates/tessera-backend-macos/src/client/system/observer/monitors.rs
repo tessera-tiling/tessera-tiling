@@ -82,39 +82,46 @@ pub(super) enum MouseEdge {
     Up,
 }
 
-impl MouseEdge {
+pub(super) struct HitRequest {
+    press: u64,
+    point: (i32, i32),
+}
+
+impl HitRequest {
     pub(super) fn resolve(
         self,
         hit: impl FnOnce((i32, i32)) -> Option<WindowId>,
-    ) -> AxNotification {
-        match self {
-            Self::Down(Some(point)) => match hit(point) {
-                Some(window) => AxNotification::LeftButtonDownOn(window, point),
-                None => AxNotification::LeftButtonDown(Some(point)),
-            },
-            Self::Down(None) => AxNotification::LeftButtonDown(super::super::current_pointer()),
-            Self::Up => AxNotification::LeftButtonUp,
-        }
+    ) -> Option<AxNotification> {
+        hit(self.point).map(|window| AxNotification::PressTarget(self.press, window))
     }
 }
 
-pub(super) fn clickable(kind: Option<crate::client::AxWindowKind>) -> bool {
-    matches!(kind, Some(crate::client::AxWindowKind::Standard))
-}
-
-/// Both edges travel together so a release cannot overtake a slow AX hit test.
+/// The main loop delivers every edge synchronously. Only the optional hit test
+/// uses the observer queue. Count even unreadable presses, just as the sink does.
 pub(super) fn mouse_channel(
     waker: Arc<Waker>,
+    sink: AxSink,
 ) -> (
     impl Fn(MouseEdge) + Clone,
-    std::sync::mpsc::Receiver<MouseEdge>,
+    std::sync::mpsc::Receiver<HitRequest>,
 ) {
     let (tx, rx) = std::sync::mpsc::channel();
+    let sequence = std::rc::Rc::new(std::cell::Cell::new(0_u64));
     (
-        move |edge| {
-            if tx.send(edge).is_ok() {
-                waker.wake();
+        move |edge| match edge {
+            MouseEdge::Down(point) => {
+                let press = sequence.get().wrapping_add(1);
+                sequence.set(press);
+                sink(AxNotification::LeftButtonDown(
+                    point.or_else(super::super::current_pointer),
+                ));
+                if let Some(point) = point
+                    && tx.send(HitRequest { press, point }).is_ok()
+                {
+                    waker.wake();
+                }
             }
+            MouseEdge::Up => sink(AxNotification::LeftButtonUp),
         },
         rx,
     )
@@ -163,7 +170,7 @@ mod tests {
             let clock = clock.clone();
             move |note| seen.lock().unwrap().push((clock.now(), note))
         });
-        let (send, pending) = mouse_channel(Arc::new(Waker::new().unwrap()));
+        let (send, pending) = mouse_channel(Arc::new(Waker::new().unwrap()), sink);
         let point = (12, 34);
         let start = clock.now();
         send(MouseEdge::Down(Some(point)));
@@ -171,9 +178,13 @@ mod tests {
         let end = clock.now();
         send(MouseEdge::Up);
         clock.advance(std::time::Duration::from_secs(1));
-        for edge in pending.try_iter() {
-            sink(edge.resolve(|_| None));
-        }
+        let request = pending.try_recv().unwrap();
+        assert!(pending.try_recv().is_err());
+        let id = WindowId::new(7);
+        assert_eq!(
+            request.resolve(|p| (p == point).then_some(id)),
+            Some(AxNotification::PressTarget(1, id))
+        );
         assert_eq!(
             *seen.lock().unwrap(),
             [
@@ -185,19 +196,27 @@ mod tests {
 
     #[test]
     fn managed_dialog_counts_as_a_click() {
-        use crate::client::AxWindowKind;
-        assert!(clickable(AxWindowKind::from_ax(
+        assert!(super::super::super::clickable(
             Some("AXWindow"),
             Some("AXDialog"),
             None
-        )));
+        ));
     }
 
     #[test]
     fn panels_and_unknown_kinds_cannot_confirm_a_click() {
-        use crate::client::AxWindowKind;
-        assert!(clickable(Some(AxWindowKind::Standard)));
-        assert!(!clickable(Some(AxWindowKind::Floating)));
-        assert!(!clickable(None));
+        use super::super::super::clickable;
+        assert!(clickable(Some("AXWindow"), Some("AXStandardWindow"), None));
+        for subrole in [
+            Some("AXFloatingWindow"),
+            Some("AXSheet"),
+            Some("AXDrawer"),
+            Some("AXAttached"),
+            Some("unknown"),
+            None,
+        ] {
+            assert!(!clickable(Some("AXWindow"), subrole, None));
+        }
+        assert!(!clickable(Some("AXSheet"), Some("AXDialog"), None));
     }
 }

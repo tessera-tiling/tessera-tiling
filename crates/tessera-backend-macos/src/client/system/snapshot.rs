@@ -238,6 +238,35 @@ pub(super) fn check_managed(el: &AXUIElement) -> AppWindowVerdict {
     is_app_window(kind)
 }
 
+pub(super) fn clickable_window(el: &AXUIElement) -> bool {
+    clickable(
+        read_string(el, AxAttribute::Role).as_deref(),
+        read_string(el, AxAttribute::Subrole).as_deref(),
+        read_string(el, AxAttribute::Custom("AXIdentifier")).as_deref(),
+    )
+}
+
+// Check the native role before classification folds sheets into dialogs.
+pub(super) fn clickable(
+    role: Option<&str>,
+    subrole: Option<&str>,
+    identifier: Option<&str>,
+) -> bool {
+    if role != Some("AXWindow")
+        || matches!(
+            subrole,
+            Some("AXSheet" | "AXDrawer" | "AXAttached" | "AXFloatingWindow")
+        )
+    {
+        return false;
+    }
+    let kind = AxWindowKind::from_ax(role, subrole, identifier).map(AxWindowKind::window_kind);
+    matches!(
+        is_app_window(Ok::<_, ()>(kind)),
+        AppWindowVerdict::AppWindow
+    )
+}
+
 pub(super) fn window_kind(el: &AXUIElement) -> Option<AxWindowKind> {
     AxWindowKind::from_ax(
         read_string(el, AxAttribute::Role).as_deref(),

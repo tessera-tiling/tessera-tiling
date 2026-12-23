@@ -242,21 +242,20 @@ fn run(
     stop: &AtomicBool,
     wakeups: &Wakeups,
     clock: &dyn Clock,
-    mouse: std::sync::mpsc::Receiver<MouseEdge>,
+    mouse: std::sync::mpsc::Receiver<HitRequest>,
 ) {
     let mut apps = Apps::new();
     let mut heartbeat = Heartbeat::observer();
     wakeups.waker.install();
     while !stop.load(Ordering::Acquire) {
         // Registry IDs are local counters, unrelated to AppKit window numbers.
-        if let Ok(edge) = mouse.try_recv() {
-            let note = edge.resolve(|(x, y)| {
-                super::window_at_matching(&shared.registry, x, y, |el| {
-                    clickable(super::window_kind(el))
-                })
-            });
-            (shared.sink)(note);
-            // Signals coalesce. Check for another edge after servicing the run loop.
+        if let Ok(request) = mouse.try_recv() {
+            if let Some(note) = request.resolve(|(x, y)| {
+                super::window_at_matching(&shared.registry, x, y, super::clickable_window)
+            }) {
+                (shared.sink)(note);
+            }
+            // Signals coalesce. Check for another request after servicing the run loop.
             wakeups.waker.wake();
         }
         let requested = take(&wakeups.resync) || apps.retry_due(clock.now());
@@ -363,7 +362,7 @@ pub(super) fn start(
     let stop = Arc::new(AtomicBool::new(false));
     let wakeups = Wakeups::new(inventory)?;
     let sink = shared.sink.clone();
-    let (send_mouse, mouse) = mouse_channel(wakeups.waker.clone());
+    let (send_mouse, mouse) = mouse_channel(wakeups.waker.clone(), sink.clone());
     let thread = {
         let (stop, wakeups) = (stop.clone(), wakeups.clone());
         std::thread::Builder::new()

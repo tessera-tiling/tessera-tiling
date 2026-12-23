@@ -282,6 +282,8 @@ pub enum AxNotification {
     LeftButtonDown(Option<(i32, i32)>),
     /// The native hit test identified a tracked window at the press.
     LeftButtonDownOn(WindowId, (i32, i32)),
+    /// Observer hit for the nth direct left press in this observation, starting at one.
+    PressTarget(u64, WindowId),
     /// The left mouse button was released: wakes the loop so the end of a drag is seen at once,
     /// not on the next heartbeat (releasing a button posts no Accessibility notification).
     LeftButtonUp,

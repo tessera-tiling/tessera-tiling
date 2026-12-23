@@ -787,8 +787,8 @@ fn only_a_tracked_click_surviving_the_drag_grace_is_reported() {
     }
 }
 
-fn hit_answer(_press: u64, id: WindowId) -> tessera_backend_macos::client::AxNotification {
-    tessera_backend_macos::client::AxNotification::LeftButtonDownOn(id, (100, 20))
+fn hit_answer(press: u64, id: WindowId) -> tessera_backend_macos::client::AxNotification {
+    tessera_backend_macos::client::AxNotification::PressTarget(press, id)
 }
 
 #[test]
@@ -829,4 +829,43 @@ fn older_hit_cannot_target_the_next_press() {
             .unwrap()
             .contains(&BackendEvent::WindowClicked(id))
     );
+}
+
+#[test]
+fn hit_at_deadline_cannot_revive_a_click_before_the_next_poll() {
+    use tessera_backend_macos::client::AxNotification;
+    use tessera_core::ops::LATE_MOVE_GRACE;
+
+    let (client, session, clock, id) = drag_rig();
+    client.emit(AxNotification::LeftButtonDown(Some((100, 20))));
+    client.emit(AxNotification::LeftButtonUp);
+    session.events().unwrap();
+    clock.advance(LATE_MOVE_GRACE);
+    client.emit(hit_answer(1, id));
+    assert!(
+        !session
+            .events()
+            .unwrap()
+            .contains(&BackendEvent::WindowClicked(id))
+    );
+}
+
+#[test]
+fn timely_hit_before_release_does_not_turn_a_late_move_into_a_click() {
+    use tessera_backend_macos::client::AxNotification;
+    use tessera_core::ops::LATE_MOVE_GRACE;
+
+    let (client, session, clock, id) = drag_rig();
+    client.emit(AxNotification::LeftButtonDown(Some((100, 20))));
+    client.emit(hit_answer(1, id));
+    client.emit(AxNotification::LeftButtonUp);
+    session.events().unwrap();
+    clock.advance(LATE_MOVE_GRACE / 2);
+    client.emit(AxNotification::WindowMoved(
+        id,
+        Rect::new(10, 0, 900, 1000).unwrap(),
+    ));
+    let events = session.events().unwrap();
+    assert_eq!(dropped(&events), [id]);
+    assert!(!events.contains(&BackendEvent::WindowClicked(id)));
 }

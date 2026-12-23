@@ -188,6 +188,7 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
                 .accepting_first_read_clamp(),
             arrived: HashMap::new(),
             drag: DragTracker::default(),
+            press_number: 0,
             hover: hover::HoverTracker::default(),
             hover_unlisted: None,
             inactive: false,
@@ -213,6 +214,7 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
                     n,
                     AxNotification::LeftButtonDown(_)
                         | AxNotification::LeftButtonDownOn(..)
+                        | AxNotification::PressTarget(..)
                         | AxNotification::LeftButtonUp
                 );
                 let inactive = {
