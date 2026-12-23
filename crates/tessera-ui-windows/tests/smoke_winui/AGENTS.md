@@ -18,6 +18,7 @@ Live Windows tests of WinUI, UI Automation, HUD and tray. `../smoke_winui.rs` bu
 | `tray_tooltip_locale.rs` | The tray tooltip follows state, layout and language |
 | `winui_about.rs` | The About card: vertical centering of the copy button, and the application mark |
 | `winui_areas_window_row.rs` | Areas page: two-line window rows and wrapped cards when compact, aligned cards of mixed monitors |
+| `winui_contrast_theme.rs` | The open window, a new notice and the shortcuts panel follow a contrast theme on and off |
 | `winui_headings.rs` | Rules page titles are UI Automation headings |
 | `winui_layouts_main_size.rs` | The "Main area size" slider and value |
 | `winui_layouts_matrix.rs` | Gallery grid, licence fold and rules verdict in both appearances and widths |
