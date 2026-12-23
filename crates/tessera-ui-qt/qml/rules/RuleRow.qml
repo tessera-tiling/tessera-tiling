@@ -24,6 +24,8 @@ Item {
     required property bool compact
     // The controller that changes the rule.
     required property var controller
+    // The reader asked for the editor of the rule.
+    signal editAsked()
 
     readonly property var controlsNode: Ui.part(modelData, "controls")
     readonly property var earlier: Ui.part(controlsNode, "move-earlier") ?? Ui.part(modelData, "move-earlier")
@@ -427,7 +429,10 @@ Item {
                 Accessible.name: readerName
                 QQC2.ToolTip.text: readerName
                 QQC2.ToolTip.visible: hovered
-                onClicked: line.controller.press(line.editButton.id)
+                onClicked: {
+                    line.controller.press(line.editButton.id);
+                    line.editAsked();
+                }
             }
             QQC2.ToolButton {
                 objectName: line.base + "remove-" + line.index

@@ -42,9 +42,12 @@ FocusScope {
     implicitHeight: card.implicitHeight + 2 * pad
     Accessible.role: Accessible.Pane
     Accessible.name: title
-    // A new rule starts on the application, as the GTK editor does.
-    onNodeChanged: {
-        if (node)
+    // A rule starts on the application, as the GTK editor does. Each edit hands over a new `node`,
+    // so only the opening moves the focus; the page calls `start` for a rule opened over another.
+    readonly property bool open: !!node
+    onOpenChanged: start()
+    function start() {
+        if (open)
             Qt.callLater(() => appField.forceActiveFocus());
     }
     // Escape goes to the page as Escape: it closes the editor and drops the draft.
