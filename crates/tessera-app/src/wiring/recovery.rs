@@ -3,7 +3,7 @@
 use super::*;
 use std::time::{Duration, Instant};
 use tessera_config::first_frames::{self, Entry};
-use tessera_core::observed::{InitialFrame, Window, matching_frame};
+use tessera_core::observed::{Window, matching_frame};
 use tessera_ui::hud::{HudNotice, RestoreOutcome};
 
 #[derive(Default)]
@@ -34,8 +34,8 @@ impl Recovery {
     }
 
     /// Gives `window` what an earlier run knew of it: the choice of the user, and the frame it had
-    /// before that run arranged it, which is the answer.
-    pub(super) fn claim(&mut self, window: &mut Window) -> Option<InitialFrame> {
+    /// before that run arranged it. The answer is its size before that run tiled it.
+    pub(super) fn claim(&mut self, window: &mut Window) -> Option<(u32, u32)> {
         let i = matching_frame(
             &window.observed.identity.class,
             window.observed.frame?,
@@ -46,7 +46,7 @@ impl Recovery {
             window.model.set_user_float(floating);
         }
         window.model.initial = Some(entry.first);
-        window.model.initial
+        entry.own_size
     }
 
     pub(super) fn flush(&mut self, state: &Session, now: Instant, force: bool) {
@@ -64,6 +64,7 @@ impl Recovery {
                     last: w.observed.frame?,
                     class: class.to_string(),
                     user_float: w.model.user_float(),
+                    own_size: state.frozen_natural_size(w.id()),
                 })
             })
             .take(first_frames::LIMIT)

@@ -103,9 +103,9 @@ impl App {
                     model: Default::default(),
                 };
                 if !known.contains(&state.id())
-                    && let Some(first) = self.recovery.claim(&mut state)
+                    && let Some(size) = self.recovery.claim(&mut state)
                 {
-                    self.state.restore_natural_size(state.id(), first);
+                    self.state.restore_natural_size(state.id(), size);
                 }
                 let observed_size = state.client_size();
                 let natural_size = self.state.natural_size(state.id(), observed_size);

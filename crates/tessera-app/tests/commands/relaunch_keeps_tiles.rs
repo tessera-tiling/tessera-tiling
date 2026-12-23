@@ -89,6 +89,33 @@ fn a_window_the_user_floated_floats_after_a_relaunch() {
     }
 }
 
+/// Tessera moved the window while it was small, so its first frame is small too. It became a tile
+/// only after it grew.
+#[test]
+fn a_small_window_that_grew_into_a_tile_is_a_tile_after_a_relaunch() {
+    let mut fx = desk();
+    let output = output_id(&fx.session, "B");
+    let window = WindowId::new(5);
+    fx.handle(Input::Command(Command::MoveWindowToOutput {
+        window,
+        output,
+    }))
+    .unwrap();
+    settle(&mut fx.session);
+    assert_eq!(floating(&fx), [5]);
+    let mut inventory = fx.shared.inventory.lock().unwrap();
+    let grown = &mut inventory.as_mut().unwrap().windows[4];
+    grown.frame = rect(grown.frame.x(), grown.frame.y(), 600, 600);
+    grown.client = grown.frame;
+    drop(inventory);
+    settle(&mut fx.session);
+    assert!(floating(&fx).is_empty(), "the setup");
+
+    relaunch(&mut fx);
+
+    assert!(floating(&fx).is_empty());
+}
+
 /// Without the record, a window is judged by the size it has.
 #[test]
 fn without_the_record_a_small_tile_floats_after_a_relaunch() {
