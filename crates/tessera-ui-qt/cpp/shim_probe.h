@@ -23,6 +23,9 @@ int tessera_qt_set_bool(void *object, const char *name, int value);
 // Whether the title bar of the window `object` offers a maximize button: 1 yes, 0 no, -1 when
 // `object` is not a window.
 int tessera_qt_window_has_maximize_button(void *object);
+// Whether the window `object` takes the pointer (1) or lets it through (0); -1 when `object` is
+// not a window.
+int tessera_qt_window_accepts_pointer(void *object);
 // Whether the window `object` is in the maximized (1) or fullscreen (1) state, 0 when it is
 // not, -1 when `object` is not a window.
 int tessera_qt_window_is_maximized(void *object);
