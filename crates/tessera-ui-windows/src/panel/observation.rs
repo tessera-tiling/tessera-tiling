@@ -69,7 +69,12 @@ fn observe() -> Value {
     let (title, role) = wait_until(WAIT, || {
         with_uia(window, |_, root| {
             // SAFETY: the root belongs to the live test window on this automation thread.
-            unsafe { Ok((root.CurrentName()?.to_string(), root.CurrentControlType()?)) }
+            unsafe {
+                Ok((
+                    String::from_utf16_lossy(&root.CurrentName()?),
+                    root.CurrentControlType()?,
+                ))
+            }
         })
     })
     .unwrap();
