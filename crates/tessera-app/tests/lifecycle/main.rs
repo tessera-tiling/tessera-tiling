@@ -14,5 +14,3 @@ mod platform_dirs;
 mod platform_macos;
 #[cfg(unix)]
 mod platform_trust;
-#[cfg(target_os = "linux")]
-mod undo_live;

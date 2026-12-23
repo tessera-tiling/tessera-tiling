@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Undo of a setting on a real desktop (`tessera_app_test_support::undo_live`): libadwaita on
 //! GNOME and plain GTK on Xfce. KDE Plasma, Windows and macOS have the same scenario in
-//! `tessera-ui-qt` (`plasma`), `tessera-ui-windows` and `smoke_macos_undo_live`.
+//! `tessera-ui-qt` (`runtime`), `tessera-ui-windows` and `tessera-ui-macos` (`native_loop`).
 
 use std::rc::Rc;
 

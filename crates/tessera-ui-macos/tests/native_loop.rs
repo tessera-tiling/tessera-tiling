@@ -37,6 +37,10 @@ mod native_status_item;
 mod native_status_item_backends;
 
 #[cfg(target_os = "macos")]
+#[path = "undo/undo_live.rs"]
+mod undo_live;
+
+#[cfg(target_os = "macos")]
 #[path = "status_item/wake_trigger.rs"]
 mod wake_trigger;
 
@@ -52,6 +56,7 @@ fn main() -> std::process::ExitCode {
                 "native_status_item_backends",
                 native_status_item_backends::run,
             ),
+            ("undo_live", undo_live::run),
             ("wake_trigger", wake_trigger::run),
         ],
     )

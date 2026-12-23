@@ -17,11 +17,18 @@ mod reload;
 mod support;
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 mod tray_open_page;
+#[cfg(all(target_os = "linux", tessera_qt_available))]
+mod undo;
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 fn main() -> std::process::ExitCode {
     if let Some(reason) = support::unrun_reason() {
         return reason.report("runtime");
+    }
+    // `undo` opens the session of the desktop, which only this live session has. It starts a Qt
+    // runtime of its own, and a process has one.
+    if std::env::var("TESSERA_TEST_ENV").is_ok_and(|env| env.starts_with("kwin-wayland:")) {
+        return support::run(undo::TESTS, None);
     }
     if reload::qt_failed() {
         return support::unrun::unrun("runtime", "Qt could not start on the offscreen platform");
