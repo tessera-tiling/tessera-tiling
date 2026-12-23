@@ -606,7 +606,8 @@ fn notices_distinguish_states_from_requests_without_an_accent_button_or_bar() {
         assert_eq!(node.symbol, Some(Symbol::Level(level)));
         if look == Look::StatusLine {
             assert_eq!(node.layout.pad, None);
-            assert!(DrawnValues::DEFAULT.look_box(look).is_none());
+            let line = DrawnValues::DEFAULT.look_box(look).unwrap();
+            assert_eq!((line.padding_inline, line.padding_block), (0, 0));
         }
     }
     let [title, detail] = two_lines();
@@ -615,4 +616,22 @@ fn notices_distinguish_states_from_requests_without_an_accent_button_or_bar() {
     assert_eq!(gate.layout.pad, None);
     assert_eq!(gate.children[1].opens, Some(SectionId::Layouts));
     assert!(!gate.children[1].prominent);
+}
+
+#[test]
+fn notice_ground_and_outline_follow_the_design() {
+    use tessera_ui::provider::Design;
+    for (design, fill, outline) in [
+        (Design::MacOs, 0, 0),
+        (Design::Gnome, 0, 0),
+        (Design::Kde, 12, 70),
+        (Design::Windows, 9, 0),
+        (Design::Xfce, 18, 0),
+    ] {
+        let drawn = DrawnValues::for_design(design);
+        assert_eq!(drawn.notice_fill_percent, fill);
+        assert_eq!(drawn.notice_outline_percent, outline);
+        assert_eq!(drawn.banner.border_width, 1);
+        assert_eq!(drawn.banner.radius, drawn.card.radius);
+    }
 }
