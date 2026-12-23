@@ -522,6 +522,61 @@ fn every_padding_side_that_is_not_saved_is_in_the_retry() {
     );
 }
 
+/// The switch for one distance per side.
+fn per_side(window: &mut Window, on: bool) {
+    let content = NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content");
+    let node = tessera_ui::preferences::pages::spacing::sides_id(&content);
+    window.input(WindowInput::Edit(node, Edit::Toggle(on)));
+}
+
+#[rstest]
+#[case::the_side_last(true, (10, 1, 1, 1))]
+#[case::the_side_first(false, (1, 1, 1, 1))]
+fn the_retry_saves_the_distances_in_the_order_they_were_given(
+    #[case] side_last: bool,
+    #[case] wanted: (u32, u32, u32, u32),
+) {
+    let mut window = on_the_sides();
+    window.answer = not_saved();
+    if !side_last {
+        give_side(&mut window, ControlId::PaddingLeft, 10);
+    }
+    per_side(&mut window, false);
+    per_side(&mut window, true);
+    if side_last {
+        give_side(&mut window, ControlId::PaddingTop, 10);
+    }
+    window.answer = Ok(());
+
+    window.edit(RETRY, 0, Edit::Press);
+
+    let held = window.held.borrow().general.screen_padding;
+    assert_eq!((held.top, held.right, held.bottom, held.left), wanted);
+    assert!(!window.offers_the_retry());
+}
+
+#[test]
+fn the_retry_saves_the_margins_and_the_size_given_after_them() {
+    let mut window = on_the_sides();
+    window.held.borrow_mut().general.window_margins = false;
+    window.input(WindowInput::ModelChanged);
+    window.answer = not_saved();
+    let switch = format!("row:{}/control", ControlId::OuterMargins.id());
+    window.edit(&switch, 0, Edit::Toggle(true));
+    give_side(&mut window, ControlId::TilingGap, 21);
+    window.answer = Ok(());
+
+    window.edit(RETRY, 0, Edit::Press);
+
+    let general = &window.held.borrow().general;
+    assert_eq!(
+        (general.window_margins, general.window_margin_size),
+        (true, 21)
+    );
+}
+
 #[test]
 fn a_retried_side_does_not_undo_a_side_the_session_changed_meanwhile() {
     let mut window = on_the_sides();
