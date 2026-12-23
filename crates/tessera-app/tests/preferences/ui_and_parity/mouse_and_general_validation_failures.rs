@@ -14,11 +14,12 @@ use tessera_ui::{Margins, PreferencesChange};
 
 #[test]
 fn a_failed_save_is_localized_and_the_new_value_stays() {
+    // Each value differs from the default, so the configuration changes.
     let changes = [
-        PreferencesChange::SetMouseFollowsFocus(false),
+        PreferencesChange::SetMouseFollowsFocus(true),
         PreferencesChange::SetFocusFollowsMouse(true),
-        PreferencesChange::SetMouseSwapsWindows(true),
-        PreferencesChange::SetMouseResizesWindows(true),
+        PreferencesChange::SetMouseSwapsWindows(false),
+        PreferencesChange::SetMouseResizesWindows(false),
         PreferencesChange::SetNotificationStyle(NotificationStyle::Hud),
         PreferencesChange::SetWindowDecorations(WindowDecorations::HideTiled),
         PreferencesChange::SetLanguage(Some("pt-BR")),

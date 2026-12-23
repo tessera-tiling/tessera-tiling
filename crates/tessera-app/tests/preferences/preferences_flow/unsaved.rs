@@ -253,7 +253,8 @@ fn each_setting_whose_save_failed_is_in_force_and_saved_later() {
                 std::fs::write(&fx.config, CONFIG).unwrap();
             }
             fx.session.handle(Input::Shutdown).result.unwrap();
-            let file = std::fs::read_to_string(&fx.config).unwrap();
+            // The order of new keys in the file may differ.
+            let file = tessera_config::load_config(&fx.config).unwrap().0;
             (in_force, policy, layouts, file)
         });
         assert_eq!(failed, saved, "{change:?}");
