@@ -3,7 +3,6 @@
 //! follows meanwhile.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 
 use crate::preferences::capture;
 use crate::preferences::edit::Edit;
@@ -56,23 +55,29 @@ impl Unsaved {
     }
 }
 
-/// The input the user gave each control of a page and the session has not taken yet.
+/// The input the user gave each control of a page and the session has not taken yet, the last one
+/// last: a change can carry the values of other controls, so the newest one counts.
 #[derive(Default)]
-pub struct UnsavedInputs(BTreeMap<NodeId, Unsaved>);
+pub struct UnsavedInputs(Vec<(NodeId, Unsaved)>);
 
 impl UnsavedInputs {
+    fn insert(&mut self, node: NodeId, kept: Unsaved) {
+        self.remove(&node);
+        self.0.push((node, kept));
+    }
+
     /// `control` shows `input` in place of what it kept before; a radio also takes the place of
     /// the other radios of its row.
     pub(super) fn keep(&mut self, control: &TreeNode, input: Edit) {
         if control.kind == NodeKind::Radio {
             self.0
-                .retain(|node, _| node.key("row") != control.id.key("row"));
+                .retain(|(node, _)| node.key("row") != control.id.key("row"));
         }
         let option = match input {
             Edit::Choice(index) => control.options.get(index).map(|option| option.key.clone()),
             _ => None,
         };
-        self.0.insert(
+        self.insert(
             control.id.clone(),
             Unsaved {
                 input,
@@ -84,7 +89,7 @@ impl UnsavedInputs {
 
     /// The session could not write `change`, which the input of `node` asked for.
     pub(super) fn failed(&mut self, node: &NodeId, change: &PreferencesChange) {
-        if let Some(kept) = self.0.get_mut(node) {
+        if let Some((_, kept)) = self.0.iter_mut().find(|(id, _)| id == node) {
             kept.failed = Some(change.clone());
         }
     }
@@ -97,7 +102,7 @@ impl UnsavedInputs {
         change: &PreferencesChange,
         outcome: &Result<(), ChangeFailure>,
     ) {
-        self.0.remove(node);
+        self.remove(node);
         if outcome.as_ref().is_err_and(ChangeFailure::is_not_saved) {
             let kept = Unsaved {
                 // The model shows the value: the control has no input of its own to put back.
@@ -105,18 +110,25 @@ impl UnsavedInputs {
                 option: None,
                 failed: Some(change.clone()),
             };
-            self.0.insert(node.clone(), kept);
+            self.insert(node.clone(), kept);
         }
     }
 
     /// Whether `node` held an input, which is gone now.
     pub(super) fn remove(&mut self, node: &NodeId) -> bool {
-        self.0.remove(node).is_some()
+        let held = self.0.len();
+        self.0.retain(|(id, _)| id != node);
+        self.0.len() < held
+    }
+
+    fn get(&self, node: &NodeId) -> Option<&Unsaved> {
+        let of_node = self.0.iter().find(|(id, _)| id == node);
+        of_node.map(|(_, kept)| kept)
     }
 
     /// Whether the control `node` shows the input it was given.
     pub(super) fn shown(&self, node: &NodeId) -> bool {
-        self.0.get(node).is_some_and(Unsaved::shown)
+        self.get(node).is_some_and(Unsaved::shown)
     }
 
     /// The control whose value the session could not write and `change` asks for again.
@@ -130,7 +142,7 @@ impl UnsavedInputs {
     /// The session went from `before` to `now` on its own: a value it could not write gives way
     /// when its setting is no longer the one it was asked over.
     pub fn follow(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
-        self.0.retain(|_, kept| {
+        self.0.retain_mut(|(_, kept)| {
             let Some(change) = kept.failed.take() else {
                 return true;
             };
@@ -144,7 +156,7 @@ impl UnsavedInputs {
     /// that depends on another one follows the value the reader sees.
     pub(super) fn over<'a>(&self, saved: &'a PreferencesDraft) -> Cow<'a, PreferencesDraft> {
         let mut shown = Cow::Borrowed(saved);
-        if self.0.values().any(Unsaved::failed) {
+        if self.0.iter().any(|(_, kept)| kept.failed()) {
             self.apply(&mut shown.to_mut().model.preferences);
         }
         shown
@@ -152,7 +164,7 @@ impl UnsavedInputs {
 
     /// Puts the values the session could not write in `model`.
     pub fn apply(&self, model: &mut PreferencesModel) {
-        for change in self.0.values().filter_map(|kept| kept.failed.as_ref()) {
+        for change in self.0.iter().filter_map(|(_, kept)| kept.failed.as_ref()) {
             capture::keep(model, change);
         }
     }
@@ -165,10 +177,10 @@ impl UnsavedInputs {
         change: &PreferencesChange,
         now: &PreferencesModel,
     ) {
-        self.0.remove(node);
+        self.remove(node);
         let mut now = now.clone();
         capture::keep(&mut now, change);
-        self.0.retain(|_, kept| {
+        self.0.retain(|(_, kept)| {
             kept.failed.as_ref().is_none_or(|older| {
                 let mut shown = now.clone();
                 capture::keep(&mut shown, older);
@@ -198,7 +210,7 @@ impl UnsavedInputs {
                 node.state = NodeState::Checked(self.shown(&node.id));
             }
         }
-        if let Some(kept) = self.0.get(&node.id).filter(|kept| kept.shown()) {
+        if let Some(kept) = self.get(&node.id).filter(|kept| kept.shown()) {
             kept.place(node);
         }
     }
