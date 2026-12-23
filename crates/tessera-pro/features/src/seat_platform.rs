@@ -208,9 +208,7 @@ impl SeatStore for FileStore {
         file.write_all(bytes)
             .and_then(|()| file.as_file().sync_all())
             .map_err(|_| SeatStoreError::Unavailable)?;
-        file.persist(&self.0)
-            .map(drop)
-            .map_err(|_| SeatStoreError::Unavailable)
+        tessera_config::replace_file(file, &self.0).map_err(|_| SeatStoreError::Unavailable)
     }
 }
 

@@ -10,6 +10,7 @@ Pieces of the settings pages (Application, AI agents, Appearance, Mouse).
 | File | Description |
 |---|---|
 | `SettingsCell.qml` | One item of the page: form row, heading, note, box, picture or tree block |
+| `RecorderControl.qml` | The shortcut a form row records, with KDE's own recorder |
 | `TreeNodeView.qml` | A block with no form row (a contributed page's panel, the Pro page), drawn node by node by kind |
 | `SpacingPreview.qml` | Margins preview rendered from the core's settled plan |
 

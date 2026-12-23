@@ -25,6 +25,7 @@ rustix = { workspace = true, features = ["event", "process", "time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
+tessera-backend-kwin.workspace = true
 tessera-ui-linux-test-support = { workspace = true, features = ["adwaita"] }
 x11rb.workspace = true
 

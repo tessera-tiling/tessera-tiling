@@ -77,8 +77,7 @@ pub(crate) fn remember(file: &Path, enabled: bool) -> std::io::Result<()> {
     let mut record = tempfile::NamedTempFile::new_in(marker.parent().unwrap_or(Path::new(".")))?;
     record.write_all(if enabled { b"on" } else { b"off" })?;
     record.as_file().sync_all()?;
-    record.persist(marker)?;
-    Ok(())
+    tessera_config::replace_file(record, &marker)
 }
 
 pub(crate) fn answered(file: &Path) {

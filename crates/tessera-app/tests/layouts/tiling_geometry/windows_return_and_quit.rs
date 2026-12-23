@@ -5,6 +5,8 @@ use super::monitor;
 
 #[path = "windows_return_and_quit/desks.rs"]
 mod desks;
+#[path = "windows_return_and_quit/open_reader.rs"]
+mod open_reader;
 #[path = "windows_return_and_quit/reused_number.rs"]
 mod reused_number;
 

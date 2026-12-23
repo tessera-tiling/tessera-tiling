@@ -134,7 +134,7 @@ impl SyncLink {
                 .unwrap_or_default()
         };
         !matches!(
-            manifest.verify(read, one_place),
+            manifest.verify(read, |path| folder.has_place(path), one_place),
             Err(SnapshotError::Missing(_) | SnapshotError::Mismatch(_))
         )
     }

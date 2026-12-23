@@ -351,6 +351,7 @@ error-ui-main-pane-ratio-invalid = メインペインの比率には { $min } �
 error-ui-small-window-threshold-invalid = 小さいウィンドウのしきい値には { $min } から { $max } までの整数を指定できます。
 error-ui-shortcut-accelerator-invalid = ショートカットには、<Alt>space のように修飾キーとキーが必要です。
 error-ui-window-rule-invalid = ウィンドウルールは、空でないパターンをコンマ区切りで指定します。
+error-ui-accent-color-invalid = 色は #336699 のように、# と 6 桁の 16 進数で指定します。
 
 ui-layout-tall = メイン左
 ui-layout-tall-right = メイン右
@@ -1797,6 +1798,7 @@ error-sync-session-invalid = 同期フォルダーのセッションファイル
 error-sync-snapshot-invalid = 同期フォルダーにあるコンピューターの設定を読み取れないため、そのコンピューターは同期されません
 error-sync-file-unread = このファイルまたはフォルダーは読み取れないか、大きすぎるか、テキストではないため同期されません。ほかのコンピューターは自分の版を保ちます
 error-sync-file-name-taken = 大文字と小文字だけが異なる同じ名前のファイルがここにあるため、このファイルはほかのコンピューターにだけあります
+error-sync-file-name-refused = Windows ではこのファイル名を使えないため、ほかのコンピューターで別の名前にするまで、このファイルはほかのコンピューターにだけあります
 error-sync-conflict-not-found = そのキーには競合が記録されていません
 
 ui-folder-chooser-title = フォルダーを選択…

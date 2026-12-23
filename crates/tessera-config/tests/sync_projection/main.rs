@@ -145,3 +145,35 @@ fn a_shared_file_with_an_anchor_is_refused_before_it_is_expanded() {
         assert_eq!(decode_shared(&written, path).unwrap(), shared, "{written}");
     }
 }
+
+/// A shortcut names a layout in free text. One that no synced script can have stays on its computer,
+/// also when an earlier version took it.
+#[test]
+fn a_shortcut_for_a_name_with_a_path_in_it_is_not_shared() {
+    let shortcuts = |names: &[&str]| -> String {
+        let line = |name: &&str| format!("'select-{name}-layout': {{ mod: mod1, key: u }}\n");
+        names.iter().map(line).collect()
+    };
+    let [shared, kept_back] = [
+        &["grid", "wide", "a?b", "a:b", "Grade 2"][..],
+        &["x/../y", r"x\..\y", "..", ".hidden", "a/b"][..],
+    ];
+    let file = TempConfig::with(&(shortcuts(shared) + &shortcuts(kept_back)));
+    let (config, _) = file.load();
+    let ours = shared_keys(&file.path, &config).unwrap();
+    let theirs = decode_shared(&(shortcuts(shared) + &shortcuts(kept_back)), &file.path).unwrap();
+    for keys in [ours, theirs] {
+        for name in shared {
+            assert!(
+                keys.contains_key(&format!("select-{name}-layout")),
+                "{name}"
+            );
+        }
+        for name in kept_back {
+            assert!(
+                !keys.contains_key(&format!("select-{name}-layout")),
+                "{name}"
+            );
+        }
+    }
+}

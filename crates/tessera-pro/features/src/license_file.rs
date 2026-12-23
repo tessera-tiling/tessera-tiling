@@ -31,8 +31,7 @@ pub fn write_license_file_atomic(path: &Path, text: &str) -> io::Result<()> {
     let mut temp = tempfile::NamedTempFile::new_in(parent)?;
     temp.write_all(text.as_bytes())?;
     temp.as_file().sync_all()?;
-    temp.persist(path).map_err(|e| e.error)?;
-    Ok(())
+    tessera_config::replace_file(temp, path)
 }
 
 /// Renames the licence file to `<name>.<unix_seconds>.bak` beside it and

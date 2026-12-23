@@ -22,6 +22,8 @@ mod tray_accent_capture;
 mod tray_explorer_restart;
 #[path = "smoke_winui/tray_tooltip_locale.rs"]
 mod tray_tooltip_locale;
+#[path = "smoke_winui/undo_live.rs"]
+mod undo_live;
 #[path = "smoke_winui/winui_about.rs"]
 mod winui_about;
 #[path = "smoke_winui/winui_areas_window_row.rs"]

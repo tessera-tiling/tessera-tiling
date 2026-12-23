@@ -391,6 +391,11 @@ crate::support::qt_tests! {
             window.text("layouts-cli-command", "text"),
             "tessera layout check my-layout.js"
         );
+        // A press on the tab that is shown leaves its mark.
+        assert!(window.root.emit("layouts-cli-tab-check", "toggle"));
+        assert!(window.root.emit("layouts-cli-tab-check", "clicked"));
+        support::settle();
+        assert_eq!(window.text("layouts-cli-tab-check", "checked"), "true");
     }
 
     /// Moving the layout the card shows says the place it took, in words a reader hears.

@@ -352,6 +352,7 @@ error-ui-main-pane-ratio-invalid = Das Größenverhältnis des Hauptbereichs akz
 error-ui-small-window-threshold-invalid = Der Schwellenwert für kleine Fenster akzeptiert ganze Zahlen von { $min } bis { $max }.
 error-ui-shortcut-accelerator-invalid = Tastenkürzel benötigen eine Modifikatortaste und eine Taste, z. B. <Alt>space.
 error-ui-window-rule-invalid = Fensterregeln sind durch Kommas getrennte, nicht leere Muster.
+error-ui-accent-color-invalid = Farben bestehen aus # und sechs hexadezimalen Ziffern, zum Beispiel #336699.
 
 ui-layout-tall = Hauptbereich links
 ui-layout-tall-right = Hauptbereich rechts
@@ -1832,6 +1833,7 @@ error-sync-session-invalid = eine Sitzungsdatei im Sync-Ordner ist keine gültig
 error-sync-snapshot-invalid = ein Computer im Sync-Ordner hat Einstellungen, die nicht gelesen werden können, daher wird er nicht synchronisiert
 error-sync-file-unread = diese Datei oder dieser Ordner ist nicht lesbar, zu groß oder kein Text, daher wird nicht synchronisiert und die anderen Computer behalten ihre Version
 error-sync-file-name-taken = eine andere Datei hat hier diesen Namen mit anderer Groß- und Kleinschreibung, daher gibt es diese nur auf den anderen Computern
+error-sync-file-name-refused = Windows erlaubt diesen Dateinamen nicht, daher gibt es die Datei nur auf den anderen Computern, bis sie dort einen anderen Namen bekommt
 error-sync-conflict-not-found = für diesen Schlüssel ist kein Konflikt verzeichnet
 
 ui-folder-chooser-title = Ordner auswählen…

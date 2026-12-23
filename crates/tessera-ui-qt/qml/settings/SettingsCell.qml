@@ -646,6 +646,8 @@ Item {
             case "Switch": return formSwitch;
             case "Button": return formButton;
             case "Group": return formGroup;
+            case "ShortcutRecorder": return formRecorder;
+            case "Note": return formNote;
             default: return null;
             }
         }
@@ -670,9 +672,41 @@ Item {
                 FormControl {
                     required property int index
                     entry: group.children[index] ?? null
+                    // A note takes a line of its own and never widens the controls.
+                    readonly property bool note: entry?.kind === "Note"
+                    Layout.columnSpan: note ? columns : 1
+                    Layout.fillWidth: note
+                    Layout.preferredWidth: note ? 0 : -1
                     Layout.alignment: Ui.alignment(group, across)
                 }
             }
+        }
+    }
+
+    Component {
+        id: formRecorder
+
+        RecorderControl {
+            node: parent ? parent.entry : null
+            name: "settings-row-" + cell.anchor + "-" + (node ? node.name : "")
+            subject: Ui.text(cell.formLines[0] ?? null)
+            controller: cell.controller
+        }
+    }
+
+    Component {
+        id: formNote
+
+        QQC2.Label {
+            readonly property var entry: parent ? parent.entry : null
+            readonly property string nodeId: entry?.id ?? ""
+            textFormat: Text.PlainText
+            objectName: "settings-row-" + cell.anchor + "-" + (entry ? entry.name : "")
+            text: Ui.text(entry)
+            wrapMode: Text.Wrap
+            font: Kirigami.Theme.smallFont
+            color: entry && entry.level === "failure" ? Kirigami.Theme.negativeTextColor : Ui.mutedText
+            Accessible.name: text
         }
     }
 
@@ -831,6 +865,7 @@ Item {
             descriptionProbeNodeId: cell.descriptionProbeId
             controlNodeId: cell.described ? cell.control.id : ""
             unitNodeId: cell.described && cell.unit ? cell.unit.id : ""
+            spokenName: cell.unit ? label : (cell.control.accessibleName || label)
             Accessible.name: label
             Accessible.description: cell.failed ? statusMessage : cell.spoken
 
@@ -863,8 +898,11 @@ Item {
             descriptionNodeId: cell.described ? cell.description.id : ""
             descriptionProbeNodeId: cell.descriptionProbeId
             controlNodeId: cell.described ? cell.control.id : ""
+            status: cell.failed ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+            statusMessage: Ui.text(cell.refusal)
             Accessible.name: label
-            Accessible.description: cell.spoken
+            Accessible.description: cell.failed ? statusMessage : cell.spoken
+            onEscaped: cell.sendEscape(row)
 
             // The pick is a text of the page, as the edit of an entry is.
             onPicked: hex => cell.controller.edit(cell.control.id, hex)
@@ -1045,14 +1083,11 @@ Item {
             enabled: cell.choice.enabled
             textRole: "text"
             model: cell.choice.options.map(option => ({ text: option.text }))
-            currentIndex: cell.choice.selected ?? -1
+            selected: cell.choice.selected ?? -1
             Accessible.name: label
             Accessible.description: cell.spoken
 
-            onActivated: position => {
-                cell.controller.choose(cell.choice.id, position);
-                currentIndex = Qt.binding(() => cell.choice.selected ?? -1);
-            }
+            onActivated: position => cell.controller.choose(cell.choice.id, position)
         }
     }
 
@@ -1077,10 +1112,7 @@ Item {
             // The scope of the tools sits in a box of its own.
             boxed: cell.node.boxed === true
 
-            onChosen: position => {
-                cell.controller.toggle(Ui.part(cell.options[position], "radio").id, true);
-                selected = Qt.binding(() => cell.options.findIndex(option => Ui.part(option, "radio").checked === true));
-            }
+            onChosen: position => cell.controller.toggle(Ui.part(cell.options[position], "radio").id, true)
 
             Loader {
                 parent: row.footerHost

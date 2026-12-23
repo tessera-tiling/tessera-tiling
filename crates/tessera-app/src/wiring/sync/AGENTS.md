@@ -12,6 +12,7 @@ Parts of the folder sync follower in `../sync.rs`.
 | `base.rs` | What this computer recorded at its last export or import, and the edits made since. |
 | `error.rs` | `SyncError`: why a sync step failed, and the message id the user reads for it. |
 | `export.rs` | Publishes the shared configuration, layout and session files of this computer. |
+| `files.rs` | The one way from a key or a file name of another computer to a file here; every write and removal of sync passes it. |
 | `import.rs` | Snapshot selection, validation and application. |
 | `local.rs` | The synced files of this computer; a file that could not be read is not treated as removed by the user. |
 | `pane.rs` | What the session knows about folder sync, for the page that shows it. |

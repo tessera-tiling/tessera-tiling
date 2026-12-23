@@ -59,8 +59,8 @@ Rectangle {
 
     // Puts the keyboard on the row at `position`: the list is the focus stop, the row its current one.
     function focusRow(position) {
-        list.currentIndex = position;
         list.forceActiveFocus();
+        list.currentIndex = position;
     }
 
     // Opens the answer the arrows stopped on, or the first one.
@@ -158,6 +158,13 @@ Rectangle {
                         text = results.searchText();
                     else
                         QQC2.ApplicationWindow.window.close();
+                }
+                // Tab leaves the field, and the answers with it.
+                Keys.onTabPressed: event => leave(event)
+                Keys.onBacktabPressed: event => leave(event)
+                function leave(event) {
+                    resultsPopup.close();
+                    event.accepted = false;
                 }
                 Keys.onDownPressed: {
                     if (results.count > 0) {
@@ -339,7 +346,13 @@ Rectangle {
 
         // Whether the pointer, not the keyboard, last drove the list; any key clears it.
         property bool byMouse: false
-        onActiveFocusChanged: if (!activeFocus) byMouse = false
+        // Tab comes in at the open page.
+        onActiveFocusChanged: {
+            if (activeFocus)
+                currentIndex = root.current;
+            else
+                byMouse = false;
+        }
         Keys.onPressed: event => {
             byMouse = false;
             event.accepted = false;
@@ -386,12 +399,15 @@ Rectangle {
             Accessible.name: item.model.choice
             Accessible.description: item.model.subtitle
 
+            // The row that Enter opens, while the keyboard is in the list.
+            readonly property bool place: list.activeFocus && !list.byMouse && ListView.isCurrentItem
+
             // `.nav-item[aria-current=page]` on KDE: the accent at the selection opacity with a
             // 1 px accent outline, square corners; hover is the accent at the hover opacity.
             background: Rectangle {
                 objectName: "section-" + item.index + "-row"
                 color: Qt.alpha(Kirigami.Theme.highlightColor, item.highlighted ? Translation.opacitySelection : (item.hovered ? Translation.opacityNavHover : 0))
-                border.width: item.highlighted ? Translation.values.measureHairline : 0
+                border.width: item.place ? Translation.spacingHairline : item.highlighted ? Translation.values.measureHairline : 0
                 border.color: Kirigami.Theme.highlightColor
             }
 

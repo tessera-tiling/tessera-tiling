@@ -352,6 +352,7 @@ error-ui-main-pane-ratio-invalid = La dimensione del riquadro principale accetta
 error-ui-small-window-threshold-invalid = La soglia per le finestre piccole accetta numeri interi da { $min } a { $max }.
 error-ui-shortcut-accelerator-invalid = Le scorciatoie richiedono un modificatore e un tasto, come <Alt>space.
 error-ui-window-rule-invalid = Le regole per le finestre sono pattern non vuoti separati da virgole.
+error-ui-accent-color-invalid = I colori sono un # e sei cifre esadecimali, come #336699.
 
 ui-layout-tall = Principale a sinistra
 ui-layout-tall-right = Principale a destra
@@ -1838,6 +1839,7 @@ error-sync-session-invalid = un file di sessione nella cartella di sincronizzazi
 error-sync-snapshot-invalid = un computer nella cartella di sincronizzazione ha impostazioni che non si possono leggere, quindi non viene sincronizzato
 error-sync-file-unread = questo file o questa cartella non si può leggere, è troppo grande o non è testo, quindi non viene sincronizzato e gli altri computer mantengono la loro versione
 error-sync-file-name-taken = un altro file qui ha questo nome con maiuscole o minuscole diverse, quindi questo si trova solo sugli altri computer
+error-sync-file-name-refused = Windows non consente questo nome di file, quindi il file si trova solo sugli altri computer finché lì non riceve un altro nome
 error-sync-conflict-not-found = nessun conflitto registrato per questa chiave
 
 ui-folder-chooser-title = Scegli cartella…
