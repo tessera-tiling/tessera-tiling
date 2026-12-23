@@ -102,7 +102,9 @@ impl App {
         session_files::rename_session(dir, from, to).map_err(|error| match error {
             SessionFileError::Exists(_) => session_error(error, to),
             error => session_error(error, from),
-        })
+        })?;
+        self.record_removed_files();
+        Ok(())
     }
 
     /// Deletes the session `name`; free, so a user without Pro can clean up.
@@ -112,7 +114,10 @@ impl App {
         name: &SessionName,
         force: bool,
     ) -> Result<(), AppError> {
-        session_files::delete_session(dir, name, force).map_err(|error| session_error(error, name))
+        session_files::delete_session(dir, name, force)
+            .map_err(|error| session_error(error, name))?;
+        self.record_removed_files();
+        Ok(())
     }
 
     /// Starts restoring `saved`. Windows already open are placed; with `launch`, the
@@ -260,6 +265,7 @@ impl App {
                 .into_iter()
                 .filter_map(|(_, read)| read.ok())
                 .collect(),
+            misnamed_files: session_files::misnamed_session_files(dir),
             restoring: self.restore_in_progress(),
             last_restore: self.window_sessions.last.as_ref().map(|last| {
                 (

@@ -106,6 +106,30 @@ impl SyncState {
         self.write(&self.settings_file(), &bytes.map_err(io_error(&self.dir))?)
     }
 
+    fn machine_id_file(&self) -> PathBuf {
+        self.dir.join("machine-id")
+    }
+
+    /// An id from the 128 bits `random` gives; it is not saved.
+    ///
+    /// # Errors
+    /// [`SyncStateError::Io`] when `random` fails.
+    pub fn new_machine_id(
+        &self,
+        random: impl FnOnce() -> std::io::Result<[u8; 16]>,
+    ) -> Result<String, SyncStateError> {
+        let bits = random().map_err(io_error(&self.machine_id_file()))?;
+        Ok(bits.iter().map(|byte| format!("{byte:02x}")).collect())
+    }
+
+    /// Makes `id` the id of this machine.
+    ///
+    /// # Errors
+    /// [`SyncStateError::Io`] when the file cannot be written.
+    pub fn save_machine_id(&self, id: &str) -> Result<(), SyncStateError> {
+        self.write(&self.machine_id_file(), id.as_bytes())
+    }
+
     /// This machine's id, made once from the 128 bits `random` gives and kept in
     /// `machine-id`. A file that holds no id is replaced.
     ///
@@ -115,15 +139,13 @@ impl SyncState {
         &self,
         random: impl FnOnce() -> std::io::Result<[u8; 16]>,
     ) -> Result<String, SyncStateError> {
-        let file = self.dir.join("machine-id");
-        if let Ok(id) = std::fs::read_to_string(&file)
+        if let Ok(id) = std::fs::read_to_string(self.machine_id_file())
             && is_machine_id(id.trim())
         {
             return Ok(id.trim().to_owned());
         }
-        let bits = random().map_err(io_error(&file))?;
-        let id: String = bits.iter().map(|byte| format!("{byte:02x}")).collect();
-        self.write(&file, id.as_bytes())?;
+        let id = self.new_machine_id(random)?;
+        self.save_machine_id(&id)?;
         Ok(id)
     }
 

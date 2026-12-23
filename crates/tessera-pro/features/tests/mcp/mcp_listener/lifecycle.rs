@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Elastic-2.0
+#[cfg(unix)]
 use std::io::{BufRead, Write};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
 use serde_json::json;
 use tessera_app::platform::wake_channel;
 use tessera_mcp::ipc;
@@ -30,6 +32,7 @@ fn disabled_by_default_starts_no_thread_and_no_socket() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_linux_listener_binds_without_asking_the_desktop() {
     let dir = tempfile::tempdir().unwrap();
     let enabled = config("mcp-enabled: true\n");
@@ -42,7 +45,7 @@ fn a_linux_listener_binds_without_asking_the_desktop() {
 fn start_checked(dir: &std::path::Path, check: tessera_pro::mcp::listener::PeerCheck) -> McpHost {
     let (waker, _wakes) = wake_channel().unwrap();
     McpHost::start_with(
-        Some(dir),
+        &crate::mcp_wire::endpoint(dir),
         Policy::read_only(),
         waker,
         check,
@@ -88,7 +91,7 @@ fn peer_check_runs_on_every_accept() {
         dir.path(),
         Arc::new(move |stream| {
             let _ = called.send(());
-            tessera_control::peer::verify_peer(stream)
+            ipc::verify_peer(stream)
         }),
     );
     let _wires: Vec<_> = (0..3).map(|_| Wire::connect(dir.path())).collect();
@@ -100,6 +103,7 @@ fn peer_check_runs_on_every_accept() {
 }
 
 #[test]
+#[cfg(unix)]
 fn foreign_uid_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let host = start_checked(
@@ -123,7 +127,7 @@ fn follower_start(
 ) -> impl FnOnce(Policy) -> Result<McpHost, tessera_pro::mcp::listener::McpHostError> + '_ {
     move |policy| {
         let (waker, _wakes) = wake_channel().unwrap();
-        McpHost::start(Some(dir), policy, waker)
+        McpHost::start(&crate::mcp_wire::endpoint(dir), policy, waker)
     }
 }
 
@@ -366,4 +370,23 @@ fn an_agent_connecting_or_leaving_is_announced_at_most_every_five_seconds() {
         "rate limited"
     );
     assert_eq!(follower.agent_notice(t0 + Duration::from_secs(6)), Some(0));
+}
+
+#[test]
+fn a_taken_endpoint_fails_before_the_listener_is_announced() {
+    let dir = tempfile::tempdir().unwrap();
+    let _first = start(dir.path(), Policy::read_only());
+    let mut follower = tessera_pro::mcp::listener::McpFollower::default();
+    let failure = follower.follow(
+        &config("mcp-enabled: true\n"),
+        Access::Available,
+        &en(),
+        follower_start(dir.path()),
+    );
+    assert!(failure.is_some());
+    assert!(follower.host().is_none());
+    assert_eq!(
+        follower.state(),
+        tessera_ui::preferences::McpListenerState::Failed
+    );
 }

@@ -95,6 +95,36 @@ fn another_monitor_on_the_same_port_shows_its_own_layout() {
     );
 }
 
+/// The same monitors are connected, so nothing is taken from the set stored under their new name.
+#[test]
+fn an_edid_that_arrives_late_is_no_other_set_of_monitors() {
+    let sets = format!(
+        "topology-profiles:\n  {FIRST}+port-b: {{ gap: 40, layout-memory: global, scope: active-output }}\n"
+    );
+    let mut f = fixture_with(
+        &format!("{INDEPENDENT}window-margin-size: 6\n{sets}"),
+        Some(desk(None, None)),
+    );
+    let policy = |f: &Fixture| {
+        let policy = &f.session.state().policy;
+        let size = policy.window_frame_margins.size;
+        (size, policy.layout_memory, policy.scope)
+    };
+    let before = policy(&f);
+    assert_eq!(before.0, 6);
+    std::fs::write(f.config.with_file_name("sets.yml"), sets).unwrap();
+
+    report(&mut f, desk(monitor(1, 7), None));
+    assert_eq!(policy(&f), before);
+    f.session.save().unwrap();
+    let (config, _) = tessera_config::load_config(&f.config).unwrap();
+    let (stored, _) = tessera_config::load_config(&f.config.with_file_name("sets.yml")).unwrap();
+    assert_eq!(
+        config.extra.get("topology-profiles"),
+        stored.extra.get("topology-profiles")
+    );
+}
+
 /// Both ports of a laptop, used one after the other for the same monitor.
 #[test]
 fn a_monitor_that_comes_back_to_its_port_shows_the_layout_chosen_on_the_other_one() {

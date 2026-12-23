@@ -298,6 +298,12 @@ impl Bench {
         std::fs::read(&self.config).unwrap()
     }
 
+    /// A change made outside of the window, which the window keeps no step of.
+    pub(super) fn pick_elsewhere(&mut self, change: PreferencesChange) {
+        (self.on_change)(change).expect("the session takes the change");
+        self.settle();
+    }
+
     fn tick(&mut self) {
         self.app
             .borrow_mut()

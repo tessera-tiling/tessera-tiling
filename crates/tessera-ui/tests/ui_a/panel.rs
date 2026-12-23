@@ -5,6 +5,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::PreferencesModel;
 use tessera_ui::panel::Panel;
 
+mod contrast;
 mod held_keys;
 mod refused_keys;
 mod session;

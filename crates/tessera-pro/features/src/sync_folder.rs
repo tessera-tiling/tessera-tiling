@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-use tessera_app::platform::flush_directory;
+use tessera_app::platform::{flush_directory, is_listed, open_regular_file};
 use tessera_core::sync::folder::{
     MANIFEST_FILE, SyncFolder, SyncFolderError, check_paths, folder_cap, is_machine_id,
 };
@@ -93,6 +93,11 @@ impl FolderSync {
         file.write_all(bytes).map_err(io_error(&dir))?;
         file.as_file().sync_all().map_err(io_error(&dir))?;
         let final_path = dir.join(target.file_name().unwrap_or_default());
+        // A rename keeps the upper and lower case of a name that is there; the other computers
+        // look for the new one.
+        if final_path.exists() && !is_listed(&final_path).map_err(io_error(&final_path))? {
+            std::fs::remove_file(&final_path).map_err(io_error(&final_path))?;
+        }
         file.persist(&final_path)
             .map_err(|error| io_error(&final_path)(error.error))?;
         flush_directory(&dir).map_err(io_error(&dir))
@@ -126,7 +131,7 @@ impl SyncFolder for FolderSync {
         let Some(file) = self.resolve(&relative, false)? else {
             return Ok(None);
         };
-        let content = std::fs::File::open(&file).map_err(io_error(&file))?;
+        let content = open_regular_file(&file).map_err(io_error(&file))?;
         let mut size = content.metadata().map_err(io_error(&file))?.len();
         let mut bytes = Vec::new();
         if size <= cap {
@@ -142,6 +147,20 @@ impl SyncFolder for FolderSync {
             });
         }
         Ok(Some(bytes))
+    }
+
+    fn is_one_place(
+        &self,
+        machine: &str,
+        path: &str,
+        other: &str,
+    ) -> Result<bool, SyncFolderError> {
+        let dir = self.root.join("machines").join(machine);
+        let listed = |path: &str| {
+            let file = dir.join(path);
+            is_listed(&file).map_err(io_error(&file))
+        };
+        Ok(!(listed(path)? && listed(other)?))
     }
 
     fn publish(

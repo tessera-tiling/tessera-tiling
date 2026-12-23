@@ -49,6 +49,7 @@ pub(super) fn pane() -> WindowSessionsPaneModel {
                 saved_at: "2026-12-10 18:40".into(),
             },
         ],
+        misnamed_files: Vec::new(),
         restoring: false,
         report: None,
     }

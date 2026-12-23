@@ -6,6 +6,7 @@ mod config_compat;
 mod config_paths;
 mod diagnostic_ids_and_paths;
 mod extension_keys;
+mod list_comments;
 mod main_pane;
 mod malformed_layout;
 mod mutation_guards;

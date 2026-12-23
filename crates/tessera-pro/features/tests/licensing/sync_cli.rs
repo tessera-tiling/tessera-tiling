@@ -191,6 +191,43 @@ mod daemon {
         );
     }
 
+    /// The name and the text of a script come from the folder and go to a terminal.
+    #[test]
+    fn status_prints_no_control_character_of_a_script() {
+        tessera_pro::i18n::register();
+        let fixture = Fixture::new();
+        let name = "layouts/a\u{1b}]0;title\u{7}\u{202e}\n.js";
+        let mut report = off();
+        report["enabled"] = true.into();
+        report["last_error"] = format!("error-sync-file-unread: {name}").into();
+        report["restored"] = serde_json::json!([format!("/home/ana/{name}")]);
+        report["conflicts"] = serde_json::json!([{
+            "key": name, "local": "one\n\ttwo", "remote": "\u{1b}[2Jthree",
+            "machine": "b".repeat(32), "label": "laptop", "generation": 3,
+        }]);
+        let reply = serde_json::json!({"ok": true, "sync": report});
+        let daemon = fake_daemon(&fixture.runtime(), reply);
+        let (result, out) = run(&fixture.cli(licensed()), SyncAction::Status);
+        request(daemon);
+        assert_eq!(result, Ok(()));
+        let hostile = |c: char| c != '\n' && c != '\t' && tessera_core::text::is_hostile(c);
+        // Fluent puts its own isolation marks around an argument.
+        let ours: String = out
+            .chars()
+            .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
+            .collect();
+        assert!(!ours.contains(hostile), "{ours:?}");
+        assert!(ours.contains("layouts/a]0;title.js"), "{ours:?}");
+        assert!(
+            ours.contains("synced.\n/home/ana/layouts/a]0;title.js\n"),
+            "{ours:?}"
+        );
+        assert!(
+            ours.contains("one\n\ttwo") && ours.contains("[2Jthree"),
+            "{ours:?}"
+        );
+    }
+
     #[test]
     fn status_prints_the_folder_times_machines_and_each_conflict_with_both_values() {
         let fixture = Fixture::new();

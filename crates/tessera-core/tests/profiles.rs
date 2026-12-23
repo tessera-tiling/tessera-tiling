@@ -31,6 +31,7 @@ fn at(day: Weekday, hour: u8, min: u8) -> LocalTime {
 fn output(key: &str) -> ConnectedOutput {
     ConnectedOutput {
         names: vec![key.to_owned()],
+        connector: None,
     }
 }
 
@@ -90,6 +91,7 @@ mod conditions {
             ConnectedOutput {
                 // An output storage key fixture, not a secret.
                 names: vec!["dell-u2720q-ABC".to_owned(), "DP-1".to_owned()], // gitleaks:allow
+                connector: Some("DP-1".to_owned()),
             },
         ]);
         for (condition, expected) in [
@@ -574,4 +576,45 @@ mod wall_clock {
         assert_eq!(before, Some(180));
         assert_eq!(after, Some(330));
     }
+}
+
+#[test]
+fn profile_verdicts_follow_selection_and_report_failed_facts() {
+    use tessera_core::profiles::{Verdict, verdicts};
+    let names = ["a", "b", "c", "d"].map(name);
+    let conditions = [
+        evening_when(),
+        evening_when(),
+        docked_when(),
+        meeting_when(),
+    ];
+    let rules: Vec<_> = names
+        .iter()
+        .zip(&conditions)
+        .map(|(name, when)| ProfileRule {
+            name,
+            priority: 10,
+            when,
+        })
+        .collect();
+    let mut context = facts();
+    context.local_time = Fact::Known(at(Weekday::Mon, 19, 0));
+    context.focused_app = Fact::Unknown(UnknownReason::PermissionMissing);
+    let selected = select(
+        &rules,
+        &context,
+        &mut SelectionState::default(),
+        Instant::now(),
+    );
+    let results = verdicts(&rules, &context, selected.active.as_ref());
+    assert_eq!(results[0], Verdict::Active);
+    assert_eq!(results[1], Verdict::Preceded(names[0].clone()));
+    assert_eq!(results[2], Verdict::Failed(vec![(Trigger::Outputs, None)]));
+    assert_eq!(
+        results[3],
+        Verdict::Failed(vec![(
+            Trigger::FocusedApp,
+            Some(UnknownReason::PermissionMissing)
+        )])
+    );
 }

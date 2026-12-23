@@ -14,7 +14,12 @@ use tessera_backend_kwin::{KWinIpcClient, Timeouts};
 /// `true` under a profile whose private session bus these tests may claim a name on; elsewhere
 /// the test prints `UNRUN` and returns.
 pub fn on_bus() -> bool {
-    crate::test_env::require_profile(env!("CARGO_CRATE_NAME"), &["all", "dbus"])
+    let test = env!("CARGO_CRATE_NAME");
+    if !crate::test_env::require_profile(test, &["all", "dbus"]) {
+        return false;
+    }
+    crate::test_env::private_session_bus(test);
+    true
 }
 
 pub fn serve_on_bus(

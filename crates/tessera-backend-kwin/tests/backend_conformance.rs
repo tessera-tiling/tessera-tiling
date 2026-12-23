@@ -8,8 +8,6 @@ use crate::origin;
 
 use crate::fake_script;
 
-use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
@@ -63,34 +61,6 @@ const ROLES: [(Role, u64); 7] = [
     (Role::Sticky, 15),
     (Role::Transient, 16),
 ];
-
-/// A `dbus-daemon` serving a session bus of this test alone, stopped when dropped.
-struct PrivateBus(Child);
-
-impl PrivateBus {
-    fn start() -> Self {
-        let mut daemon = Command::new("dbus-daemon")
-            .args(["--session", "--nofork", "--print-address=1"])
-            .stdout(Stdio::piped())
-            .spawn()
-            .expect("dbus-daemon starts a private session bus");
-        let mut address = String::new();
-        BufReader::new(daemon.stdout.take().expect("the daemon's address"))
-            .read_line(&mut address)
-            .expect("the daemon prints its address");
-        // SAFETY: no other thread of this test process has started yet, so none reads the
-        // environment while it changes.
-        unsafe { std::env::set_var("DBUS_SESSION_BUS_ADDRESS", address.trim()) };
-        Self(daemon)
-    }
-}
-
-impl Drop for PrivateBus {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
 
 /// One poll of the script's loop; `None` when the bus call timed out.
 fn poll(script: &Script, epoch: u64) -> Option<KWinReply> {
@@ -516,8 +486,30 @@ impl ConformanceHarness for KwinHarness {
 
 #[test]
 fn the_kwin_backend_passes_the_backend_contract() {
-    let bus = PrivateBus::start();
+    crate::test_env::private_session_bus(env!("CARGO_CRATE_NAME"));
     let found = run(&KwinHarness::default());
-    drop(bus);
     assert!(found.is_empty(), "{found:#?}");
+}
+
+/// `callDBus` tells the script nothing about a call that failed, so a script whose `Poll` is open
+/// at the quit, or comes during it, gets its refusal before the connection closes.
+#[test]
+fn a_quit_refuses_the_open_poll_before_it_leaves_the_bus() {
+    crate::test_env::private_session_bus(env!("CARGO_CRATE_NAME"));
+    let adapter = KWinWaylandAdapter::with_client(Arc::new(KWinIpcClient::with_origin(
+        Timeouts::default(),
+        Arc::new(AdmitOwnerOrigin),
+    )));
+    let service = adapter
+        .serve(zbus::connection::Builder::session())
+        .expect("the name is free on a private bus");
+    let script = Script::connect();
+    let epoch = script.open();
+    let open = std::thread::spawn(move || poll(&script, epoch));
+    adapter.leave(service);
+    let answer = open.join().expect("the script thread ends");
+    assert!(
+        matches!(answer, Some(KWinReply::Refused { .. })),
+        "{answer:?}"
+    );
 }

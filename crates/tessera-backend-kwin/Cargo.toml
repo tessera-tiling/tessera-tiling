@@ -27,9 +27,11 @@ tessera-backend = { workspace = true }
 tessera-backend-bridge = { workspace = true }
 tessera-core = { workspace = true }
 
+tessera-backend-test-support = { workspace = true, optional = true }
+
 [features]
 # The fake KWin script of `src/fake_script.rs`, for tests only; no shipped target enables it.
-test-doubles = []
+test-doubles = ["dep:tessera-backend-test-support"]
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 tessera-backend-kwin = { workspace = true, features = ["test-doubles"] }

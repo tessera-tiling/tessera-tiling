@@ -193,7 +193,7 @@ pub fn save_with(
         None => encoded,
     };
     let text = match existing {
-        Some(existing) => super::preserve::carry_over(path, existing, &encoded)?,
+        Some(existing) => super::preserve::carry_over(path, existing, &encoded, floating_source)?,
         None => encoded,
     };
     let verify = || {
@@ -289,6 +289,15 @@ impl SessionSave<'_> {
             let adopted = if on_disk.as_deref() == self.file_text {
                 None
             } else {
+                // A profile edit addresses an entry of one exact list. Never replay
+                // those positions on another snapshot, even on a retry.
+                if self.config.extra.get(crate::PROFILES_KEY)
+                    != self.file_config.extra.get(crate::PROFILES_KEY)
+                {
+                    return Err(ConfigError::ChangedDuringSave {
+                        path: self.path.to_path_buf(),
+                    });
+                }
                 Some(self.merge_external_edit(on_disk.as_deref())?)
             };
             let (config, file_config) = adopted

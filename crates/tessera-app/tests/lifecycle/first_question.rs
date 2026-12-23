@@ -418,14 +418,10 @@ fn first_question_existing_settings_do_not_create_markers_even_on_failure() {
             Box::new(SystemClock),
             env,
         );
-        if contents.starts_with(b"tiling") {
-            let (mut session, _) = loaded.unwrap();
-            session.wait_for_welcome_at_login();
-            assert!(!session.take_welcome_at_login());
-            assert!(session.welcome().is_none());
-        } else {
-            assert!(loaded.is_err());
-        }
+        let (mut session, _) = loaded.unwrap();
+        session.wait_for_welcome_at_login();
+        assert!(!session.take_welcome_at_login());
+        assert!(session.welcome().is_none());
         assert_eq!(std::fs::read(&fx.config).unwrap(), contents);
     }
 }

@@ -13,6 +13,7 @@ mod desk;
 mod inputs;
 #[cfg(test)]
 mod problems;
+mod undo;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -32,6 +33,9 @@ use bench::leaves_the_process;
 pub use desk::Desk;
 pub use inputs::inputs;
 use inputs::{Step, shown};
+pub use undo::{
+    undo_a_change_that_failed_once_saved, undo_from_another_workspace, undo_preserves_unread_edit,
+};
 
 /// How a control fails the reader.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -516,22 +520,6 @@ pub fn restore_desk(desk: Desk) {
             "{section:?} {sent}"
         );
     }
-}
-
-/// An editor can change the file before the session has received its reload.
-pub fn undo_preserves_unread_edit(desk: Desk) {
-    let running = desk.set_up();
-    let mut b = Bench::open(&running, SectionId::Mouse);
-    let edit = PreferencesChange::SetFocusFollowsMouse(true);
-    b.input(WindowInput::Submit(edit));
-    b.settle();
-    assert!(b.window.can_undo());
-    let external = "focus-follows-mouse: false\n# edited after the window saved\n";
-    std::fs::write(&running.config, external).unwrap();
-    b.sent.clear();
-    b.input(WindowInput::Undo);
-    assert!(b.sent.is_empty());
-    assert_eq!(std::fs::read_to_string(&running.config).unwrap(), external);
 }
 
 /// Compare the open page, the saved file and a new session for a setting shortcut.

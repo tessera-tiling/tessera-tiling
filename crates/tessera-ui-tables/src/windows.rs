@@ -365,6 +365,53 @@ impl TranslationTable for Win32Translation {
     }
 }
 
+/// The colours of a contrast theme of Windows, `0x00BBGGRR` as the system answers them. The user
+/// chose them, so a role takes one of them as it is: never a blend, a tint or a value of Tessera.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ContrastTheme {
+    pub window: u32,
+    pub window_text: u32,
+    pub highlight: u32,
+    pub highlight_text: u32,
+    pub gray_text: u32,
+}
+
+impl ContrastTheme {
+    /// The colour of a text, a glyph or a line of `role`: all of them read on the window, but for
+    /// what stands on the accent.
+    #[must_use]
+    pub const fn ink(self, role: Color) -> u32 {
+        match role {
+            Color::DisabledText => self.gray_text,
+            Color::OnAccent | Color::OnSelection => self.highlight_text,
+            _ => self.window_text,
+        }
+    }
+
+    /// Whether the window of the theme is darker than its text.
+    #[must_use]
+    pub const fn is_dark(self) -> bool {
+        const fn light(bgr: u32) -> u32 {
+            (bgr & 0xff) * 3 + (bgr >> 8 & 0xff) * 6 + (bgr >> 16 & 0xff)
+        }
+        light(self.window) < light(self.window_text)
+    }
+
+    /// The colour of a surface of `spec`: the highlight for a whole accent, else the window. A
+    /// tint is the window too, because the text on it is the text of the window.
+    #[must_use]
+    pub const fn fill(self, spec: ColorSpec) -> u32 {
+        match spec.role {
+            Color::Accent | Color::Selection | Color::Focus | Color::OverlayAccent
+                if spec.alpha >= 100 && spec.mix.is_none() =>
+            {
+                self.highlight
+            }
+            _ => self.window,
+        }
+    }
+}
+
 #[cfg(test)]
 mod color_tests {
     use super::Win32Translation as T;

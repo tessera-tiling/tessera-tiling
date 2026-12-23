@@ -88,3 +88,38 @@ pub(crate) fn resync(client: &KWinIpcClient, script: &Script, epoch: u64) {
 pub(crate) fn connector(name: &str) -> tessera_backend::facets::OutputId {
     tessera_backend::facets::OutputId::from_stable_key(name)
 }
+
+#[test]
+#[ignore = "requires a private D-Bus session"]
+fn private_bus_refuses_occupied_names() {
+    use std::{env, process::Command};
+
+    test_env::private_session_bus(env!("CARGO_CRATE_NAME"));
+    let claim = || {
+        let client = KWinIpcClient::with_timeouts(fake_script::QUICK);
+        fake_script::claim_bus(|builder| client.serve(builder))
+    };
+    if let Ok(peer) = env::var("TESSERA_TEST_COLLISION") {
+        if peer == "script" {
+            let _second = Script::connect();
+        } else {
+            let _second = claim();
+        }
+        panic!("a second {peer} claimed the same name");
+    }
+    let _script = Script::connect();
+    let _daemon = claim();
+    for peer in ["script", "daemon"] {
+        let output = Command::new(env::current_exe().expect("contract binary"))
+            .args(env::args_os().skip(1))
+            .env("TESSERA_TEST_COLLISION", peer)
+            .output()
+            .expect("second claimant");
+        assert_eq!(output.status.code(), Some(3), "{output:?}");
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            error.contains("UNRUN:") && error.contains("already taken"),
+            "{error}"
+        );
+    }
+}
