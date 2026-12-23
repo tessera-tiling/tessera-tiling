@@ -5,6 +5,7 @@ that every change follows.
 
 ## Commits
 
+- Branch from `beta` and open the pull request against `beta`, not against `main`.
 - Conventional Commits, signed (`git commit -S`), staged by explicit path.
 - Every Rust test runs with `cargo nextest run --locked`.
 - Every new source file starts with its SPDX line. `.github/scripts/spdx-headers.py` adds any
