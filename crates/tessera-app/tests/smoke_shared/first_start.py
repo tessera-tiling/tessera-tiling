@@ -41,6 +41,8 @@ def by_name(nodes):
 
 
 def click(node):
+    # A text has actions too, and none of them presses the button around it.
+    assert node.get_role() != Atspi.Role.LABEL, node.get_name()
     actions = node.get_action_iface()
     assert actions and actions.get_n_actions(), node.get_name()
     assert actions.do_action(0), node.get_name()
