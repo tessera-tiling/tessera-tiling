@@ -77,6 +77,7 @@ pub(crate) fn host_of(model: PreferencesModel, sink: Rc<RefCell<Vec<Item>>>) -> 
         Box::new(move |items, _, _| *sink.borrow_mut() = items),
         Box::new(|| {}),
         Services {
+            focus: Box::new(|_| {}),
             copy: Box::new(|_| {}),
             run: Box::new(|_| {}),
             paint_dialog: Rc::new(|_, _| {}),
@@ -557,6 +558,7 @@ fn pro_host(sink: Rc<RefCell<Vec<Item>>>, paints: Rc<std::cell::Cell<u32>>, gate
         }),
         Box::new(|| {}),
         Services {
+            focus: Box::new(|_| {}),
             copy: Box::new(|_| {}),
             run: Box::new(|_| {}),
             paint_dialog: Rc::new(|_, _| {}),
@@ -805,6 +807,7 @@ impl FailureBand {
             },
             Box::new(|| {}),
             Services {
+                focus: Box::new(|_| {}),
                 copy: Box::new(|_| {}),
                 run: Box::new(|_| {}),
                 paint_dialog: Rc::new(|_, _| {}),
@@ -930,6 +933,7 @@ fn undo_on_the_painted_notice_reaches_the_controller_and_the_session() {
         Box::new(move |items, _, _| *paint.borrow_mut() = items),
         Box::new(|| {}),
         Services {
+            focus: Box::new(|_| {}),
             copy: Box::new(|_| {}),
             run: Box::new(|_| {}),
             paint_dialog: Rc::new(|_, _| {}),
