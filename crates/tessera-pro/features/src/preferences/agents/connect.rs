@@ -32,7 +32,15 @@ pub(super) fn append(page: &NodeId, nodes: &mut [TreeNode], model: &PreferencesM
     let detail = if agents.is_empty() {
         loc.text("ui-mcp-choose")
     } else {
-        let mut lines=agents.iter().filter(|a|!a.connected).map(|a|loc.text_with("ui-mcp-away",&tessera_i18n::fluent_args!["name"=>name(&loc,&a.name),"time"=>ago(&loc,a.seen)])).collect::<Vec<_>>();
+        let mut lines = agents
+            .iter()
+            .filter(|a| !a.connected)
+            .map(|a| {
+                let args =
+                    tessera_i18n::fluent_args!["name"=>name(&loc,&a.name),"time"=>ago(&loc,a.seen)];
+                loc.text_with("ui-mcp-away", &args)
+            })
+            .collect::<Vec<_>>();
         lines.push(loc.text("ui-mcp-reported"));
         lines.join(" ")
     };
@@ -40,6 +48,12 @@ pub(super) fn append(page: &NodeId, nodes: &mut [TreeNode], model: &PreferencesM
     let id = page.keyed("group", "ui-mcp-permission-title").child("card");
     if let Some(card) = find_mut(nodes, &id) {
         let row = id.keyed("row", "connect");
+        let button = TreeNode::new(row.child("connect"), NodeKind::Button);
+        let button = if agents.is_empty() {
+            button.with_prominent()
+        } else {
+            button
+        };
         card.children.push(
             TreeNode::new(row.clone(), NodeKind::ListRow)
                 .with_look(Look::FormRow)
@@ -50,15 +64,11 @@ pub(super) fn append(page: &NodeId, nodes: &mut [TreeNode], model: &PreferencesM
                     TextRef::verbatim(detail),
                     None,
                 ))
-                .with_child(
-                    TreeNode::new(row.child("connect"), NodeKind::Button)
-                        .with_prominent()
-                        .with_text(subjects::label(if agents.is_empty() {
-                            "ui-mcp-connect-button"
-                        } else {
-                            "ui-mcp-another"
-                        })),
-                ),
+                .with_child(button.with_text(subjects::label(if agents.is_empty() {
+                    "ui-mcp-connect-button"
+                } else {
+                    "ui-mcp-another"
+                }))),
         );
     }
 }
@@ -192,7 +202,12 @@ impl Sheet {
         if self.tree.is_none() {
             self.opened = log.joins;
         }
-        let wait = if log.joins != self.opened {
+        let wait = if log.joins != self.opened
+            && log
+                .agents
+                .iter()
+                .any(|a| a.connected && a.name == log.latest)
+        {
             loc.text_with(
                 "ui-mcp-arrived",
                 &tessera_i18n::fluent_args!["name"=>name(&loc,&log.latest)],

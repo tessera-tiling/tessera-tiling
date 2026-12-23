@@ -361,6 +361,7 @@ fn a_program_path_is_escaped_in_both_texts() {
     assert_eq!(pane.cli(), r#"'/My "Apps"/it'\''s/tessera' mcp"#);
 }
 
+#[test]
 fn the_revert_row_keeps_its_button_beside_its_copy() {
     let mut m = model("en", McpMode::ReadOnly, &[]);
     m.general.agent_undo = AgentUndo::Ready(None);
@@ -537,56 +538,67 @@ fn agents_undo_follows_session_even_when_off() {
 #[test]
 fn agents_no_heading_without_rows() {
     use tessera_ui::toolkit::component::HeadingLevel;
-    for (listener, undo) in [
-        (McpListenerState::Stopped, false),
-        (McpListenerState::Running, false),
-        (McpListenerState::Failed, false),
-        (McpListenerState::Running, true),
+    for listener in [
+        McpListenerState::Stopped,
+        McpListenerState::Running,
+        McpListenerState::Failed,
     ] {
-        for unknown in [false, true] {
-            let names: &[&str] = if unknown {
-                &["list_windows", "obsolete"]
-            } else {
-                &["list_windows"]
-            };
-            let mut m = model("en", McpMode::ReadOnly, names);
-            m.general.mcp_enabled = listener != McpListenerState::Stopped;
-            m.general.mcp_listener = listener;
-            if undo {
-                m.general.agent_undo = AgentUndo::Ready(Some(7));
-            }
-            if unknown {
-                m.general.agent_activity.actions.push(action());
-                m.general
-                    .agent_activity
-                    .agents
-                    .push(tessera_core::mcp::activity::Agent {
-                        name: "Client".into(),
-                        connected: true,
-                        seen: std::time::Instant::now(),
-                    });
-            }
-            let state = state_of(m);
-            let tree = state.tree();
-            let has_group = |key: &str| tree.nodes().any(|n| n.id.key("group") == Some(key));
-            assert_eq!(has_group("ui-mcp-activity-title"), undo || unknown);
-            assert_eq!(has_group("ui-mcp-unknown-title"), unknown);
-            assert!(has_group("ui-mcp-tools-title"));
-            for heading in tree
-                .nodes()
-                .filter(|n| n.heading == Some(HeadingLevel::Two))
-            {
-                assert!(
-                    tree.nodes()
-                        .any(|row| row.id.is_under(&heading.id) && row.kind == NodeKind::ListRow),
-                    "empty group {} with {listener:?}",
-                    heading.id
-                );
+        for undo in [
+            AgentUndo::Empty,
+            AgentUndo::Ready(Some(7)),
+            AgentUndo::Undone(Some(7)),
+        ] {
+            for connected in [true, false] {
+                for recent in [true, false] {
+                    for unknown in [false, true] {
+                        let names: &[&str] = if unknown {
+                            &["list_windows", "obsolete"]
+                        } else {
+                            &["list_windows"]
+                        };
+                        let mut m = model("en", McpMode::ReadOnly, names);
+                        m.general.mcp_enabled = listener != McpListenerState::Stopped;
+                        m.general.mcp_listener = listener;
+                        m.general.agent_undo = undo;
+                        if recent {
+                            m.general.agent_activity.actions.push(action());
+                        }
+                        if connected {
+                            m.general.agent_activity.agents.push(
+                                tessera_core::mcp::activity::Agent {
+                                    name: "Client".into(),
+                                    connected: true,
+                                    seen: std::time::Instant::now(),
+                                },
+                            );
+                        }
+                        let state = state_of(m);
+                        let tree = state.tree();
+                        let has_group =
+                            |key: &str| tree.nodes().any(|n| n.id.key("group") == Some(key));
+                        assert_eq!(
+                            has_group("ui-mcp-activity-title"),
+                            undo != AgentUndo::Empty || recent
+                        );
+                        assert_eq!(has_group("ui-mcp-unknown-title"), unknown);
+                        assert!(has_group("ui-mcp-tools-title"));
+                        for heading in tree
+                            .nodes()
+                            .filter(|n| n.heading == Some(HeadingLevel::Two))
+                        {
+                            assert!(
+                                tree.nodes().any(|row| row.id.is_under(&heading.id)
+                                    && row.kind == NodeKind::ListRow),
+                                "empty group {} with {listener:?}",
+                                heading.id
+                            );
+                        }
+                    }
+                }
             }
         }
     }
 }
-
 fn action() -> Action {
     Action {
         agent: "Client".into(),
@@ -600,7 +612,10 @@ fn action() -> Action {
 fn agents_activity_sheet_stays_open() {
     let mut m = model("en", McpMode::ReadOnly, &[]);
     m.general.agent_activity.actions.push(action());
-    let mut state = state_of(m);
+    let snapshot = Rc::new(std::cell::RefCell::new(m));
+    let read = Rc::clone(&snapshot);
+    let mut state =
+        AgentsPageState::new(content(), Rc::new(move || read.borrow().clone())).unwrap();
     let see = state
         .tree()
         .nodes()
@@ -609,7 +624,23 @@ fn agents_activity_sheet_stays_open() {
         .id
         .clone();
     state.handle_event(&see, Edit::Press).unwrap();
-    state.session_changed();
+    snapshot
+        .borrow_mut()
+        .general
+        .agent_activity
+        .actions
+        .push(Action {
+            number: 8,
+            ..action()
+        });
+    assert!(!state.session_changed().is_empty());
+    assert!(
+        state
+            .dialog()
+            .unwrap()
+            .nodes()
+            .any(|n| n.id.key("action") == Some("8"))
+    );
     assert!(
         state
             .dialog()
@@ -639,6 +670,16 @@ fn agents_open_guide_follows_a_new_handshake_once() {
     assert!(state.session_changed().is_empty());
     snapshot.borrow_mut().general.agent_activity.joins = 1;
     snapshot.borrow_mut().general.agent_activity.latest = "Client".into();
+    snapshot
+        .borrow_mut()
+        .general
+        .agent_activity
+        .agents
+        .push(tessera_core::mcp::activity::Agent {
+            name: "Client".into(),
+            connected: true,
+            seen: std::time::Instant::now(),
+        });
     assert!(!state.session_changed().is_empty());
     let wait = state
         .dialog()
@@ -654,4 +695,56 @@ fn agents_open_guide_follows_a_new_handshake_once() {
             .contains("Client")
     );
     assert!(state.focus_return().is_none());
+    snapshot.borrow_mut().general.agent_activity.agents[0].connected = false;
+    assert!(!state.session_changed().is_empty());
+    assert!(
+        !state
+            .dialog()
+            .unwrap()
+            .nodes()
+            .find(|n| n.id.name() == Some("wait"))
+            .unwrap()
+            .text
+            .as_ref()
+            .unwrap()
+            .resolve(&Localizer::with_locale("en"))
+            .contains("Client")
+    );
+}
+
+#[test]
+fn agents_undo_names_only_the_matching_call() {
+    for undo in [
+        AgentUndo::Ready(None),
+        AgentUndo::Ready(Some(8)),
+        AgentUndo::Ready(Some(7)),
+        AgentUndo::Undone(Some(7)),
+    ] {
+        let mut m = model("en", McpMode::ReadOnly, &[]);
+        m.general.agent_activity.actions.push(action());
+        m.general.agent_undo = undo;
+        let state = state_of(m);
+        let text = |row: &str| {
+            state
+                .tree()
+                .nodes()
+                .filter(|n| n.id.key("row") == Some(row))
+                .filter_map(|n| n.text.as_ref())
+                .map(|t| t.resolve(&Localizer::with_locale("en")))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let row = text("undo");
+        assert!(row.contains("Last layout change"));
+        assert_eq!(
+            row.contains("See windows"),
+            matches!(undo, AgentUndo::Ready(Some(7)) | AgentUndo::Undone(Some(7)))
+        );
+        assert_eq!(row.contains("Client"), undo == AgentUndo::Ready(Some(7)));
+        assert_eq!(
+            row.contains("changed later"),
+            undo == AgentUndo::Undone(Some(7))
+        );
+        assert!(text("activity").contains("refused"));
+    }
 }

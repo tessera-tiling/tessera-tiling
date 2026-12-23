@@ -293,7 +293,7 @@ ui-sync-tiling = Organizza finestre
 ui-sync-paths = Percorsi di cartelle e file
 ui-sync-permissions = Chiave di licenza e permessi degli agenti
 ui-mcp-action-apply-batch = Raggruppare modifiche
-ui-mcp-action-list-windows = Vedere finestre senza titoli
+ui-mcp-action-list-windows = Vedere le finestre, senza i titoli
 ui-mcp-action-get-active-window = Vedere la finestra attiva
 ui-mcp-action-focus-window = Attivare una finestra
 ui-mcp-action-focus-direction = Attivare la finestra vicina
@@ -320,7 +320,7 @@ ui-mcp-action-adjust-main-pane = Regolare il riquadro principale
 ui-mcp-action-set-main-pane-count = Impostare il numero di finestre principali
 ui-mcp-action-equalize-splits = Uniformare le dimensioni
 ui-mcp-action-flip-bsp-split = Ruotare la divisione
-ui-mcp-action-restore-last-arrangement = Annullare l’ultima modifica
+ui-mcp-action-restore-last-arrangement = Annullare l’ultima modifica dell’agente
 ui-mcp-action-list-workspaces = Vedere le aree di lavoro
 ui-mcp-action-list-outputs = Vedere gli schermi
 ui-mcp-action-move-window-to-output = Spostare su un altro schermo
@@ -371,7 +371,7 @@ ui-mcp-none-connected = Nessun agente connesso
 ui-mcp-connected = Connessi: { $names }
 ui-mcp-away = { $name } non è connesso. Ultimo contatto { $time }. Si riconnette al prossimo uso.
 ui-mcp-reported = Ogni agente indica il proprio nome.
-ui-mcp-another = Connetti un altro…
+ui-mcp-another = Collega un altro…
 ui-mcp-unnamed = Agente senza nome
 ui-mcp-now = adesso
 ui-mcp-minutes = { $count ->
@@ -392,3 +392,8 @@ ui-mcp-refused = Rifiutato
 ui-mcp-unconfirmed = Non confermato
 ui-mcp-history = Attività degli agenti
 ui-mcp-history-note = Le ultime 50 azioni dall’avvio di Tessera. I titoli delle finestre non vengono conservati.
+ui-mcp-kept = Le modifiche successive restano invariate.
+ui-mcp-refused-count = { $count ->
+    [one] { $count } rifiutata
+   *[other] { $count } rifiutate
+}

@@ -339,7 +339,7 @@ ui-mcp-subject-windows = Janelas
 ui-mcp-subject-layouts = Layouts de janelas
 ui-mcp-subject-places = Áreas de trabalho e monitores
 ui-mcp-subject-settings = Ajustes do Tessera
-ui-mcp-subject-monitors = Telas
+ui-mcp-subject-monitors = Monitores
 ui-mcp-level-none = Nada
 ui-mcp-level-see = Ver
 ui-mcp-level-change = Mudar
@@ -369,7 +369,7 @@ ui-mcp-check = Para conferir a conexão, rode
 ui-mcp-active = Ativo
 
 ui-mcp-none-connected = Nenhum agente conectado
-ui-mcp-connected = Conectado: { $names }
+ui-mcp-connected = Conexão: { $names }
 ui-mcp-away = { $name } está sem conexão. Último contato { $time }. Volta quando usado.
 ui-mcp-reported = Cada agente informa o próprio nome.
 ui-mcp-another = Conectar outro…
@@ -393,3 +393,8 @@ ui-mcp-refused = Recusado
 ui-mcp-unconfirmed = Sem confirmação
 ui-mcp-history = Atividade dos agentes
 ui-mcp-history-note = As últimas 50 ações desde que o Tessera abriu. Títulos de janelas não são guardados.
+ui-mcp-kept = Suas alterações posteriores são mantidas.
+ui-mcp-refused-count = { $count ->
+    [one] { $count } recusada
+   *[other] { $count } recusadas
+}

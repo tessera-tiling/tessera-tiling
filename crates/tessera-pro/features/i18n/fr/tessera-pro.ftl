@@ -293,7 +293,7 @@ ui-sync-tiling = Organiser les fenêtres
 ui-sync-paths = Chemins des fichiers et dossiers
 ui-sync-permissions = Clé de licence et autorisations des agents
 ui-mcp-action-apply-batch = Regrouper les changements
-ui-mcp-action-list-windows = Voir les fenêtres sans titre affiché
+ui-mcp-action-list-windows = Voir les fenêtres, sans leurs titres
 ui-mcp-action-get-active-window = Voir la fenêtre active
 ui-mcp-action-focus-window = Activer une fenêtre
 ui-mcp-action-focus-direction = Activer la fenêtre voisine
@@ -320,7 +320,7 @@ ui-mcp-action-adjust-main-pane = Ajuster le volet principal
 ui-mcp-action-set-main-pane-count = Définir le nombre de fenêtres principales
 ui-mcp-action-equalize-splits = Égaliser les tailles
 ui-mcp-action-flip-bsp-split = Pivoter la séparation
-ui-mcp-action-restore-last-arrangement = Annuler le dernier changement
+ui-mcp-action-restore-last-arrangement = Annuler la dernière modification de l’agent
 ui-mcp-action-list-workspaces = Voir les espaces de travail
 ui-mcp-action-list-outputs = Voir les écrans
 ui-mcp-action-move-window-to-output = Déplacer vers un autre écran
@@ -392,3 +392,8 @@ ui-mcp-refused = Refusé
 ui-mcp-unconfirmed = Sans confirmation
 ui-mcp-history = Activité des agents
 ui-mcp-history-note = Les 50 dernières actions depuis le démarrage de Tessera. Les titres des fenêtres ne sont jamais conservés.
+ui-mcp-kept = Vos modifications ultérieures sont conservées.
+ui-mcp-refused-count = { $count ->
+    [one] { $count } refusée
+   *[other] { $count } refusées
+}

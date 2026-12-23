@@ -293,7 +293,7 @@ ui-sync-tiling = Organizar ventanas
 ui-sync-paths = Rutas de carpetas y archivos
 ui-sync-permissions = Clave de licencia y permisos de agentes
 ui-mcp-action-apply-batch = Agrupar cambios
-ui-mcp-action-list-windows = Ver ventanas sin títulos
+ui-mcp-action-list-windows = Ver las ventanas, sin sus títulos
 ui-mcp-action-get-active-window = Ver la ventana activa
 ui-mcp-action-focus-window = Enfocar una ventana
 ui-mcp-action-focus-direction = Enfocar la ventana contigua
@@ -320,7 +320,7 @@ ui-mcp-action-adjust-main-pane = Ajustar el panel principal
 ui-mcp-action-set-main-pane-count = Fijar número de ventanas principales
 ui-mcp-action-equalize-splits = Igualar tamaños
 ui-mcp-action-flip-bsp-split = Girar división
-ui-mcp-action-restore-last-arrangement = Deshacer el último cambio
+ui-mcp-action-restore-last-arrangement = Deshacer el último cambio del agente
 ui-mcp-action-list-workspaces = Ver espacios de trabajo
 ui-mcp-action-list-outputs = Ver monitores
 ui-mcp-action-move-window-to-output = Mover a otro monitor
@@ -368,7 +368,7 @@ ui-mcp-check = Para comprobar la conexión, ejecuta
 ui-mcp-active = Activo
 
 ui-mcp-none-connected = Ningún agente conectado
-ui-mcp-connected = Conectado: { $names }
+ui-mcp-connected = Conexión: { $names }
 ui-mcp-away = { $name } sin conexión. Último contacto { $time }. Vuelve al usarlo.
 ui-mcp-reported = Cada agente indica su nombre.
 ui-mcp-another = Conectar otro…
@@ -392,3 +392,8 @@ ui-mcp-refused = Rechazado
 ui-mcp-unconfirmed = Sin confirmar
 ui-mcp-history = Actividad de los agentes
 ui-mcp-history-note = Las últimas 50 acciones desde que se inició Tessera. No se guardan los títulos de las ventanas.
+ui-mcp-kept = Se conservan tus cambios posteriores.
+ui-mcp-refused-count = { $count ->
+    [one] { $count } rechazada
+   *[other] { $count } rechazadas
+}

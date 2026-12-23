@@ -60,7 +60,11 @@ pub(super) fn card(content: &NodeId, model: &PreferencesModel) -> Option<TreeNod
                 TextRef::verbatim(format!(
                     "{}. {}",
                     loc.text("ui-mcp-activity-undo-title"),
-                    detail(&loc, a)
+                    if matches!(undo, AgentUndo::Undone(_)) {
+                        loc.text("ui-mcp-kept")
+                    } else {
+                        detail(&loc, a)
+                    }
                 )),
                 None,
             )
@@ -69,6 +73,7 @@ pub(super) fn card(content: &NodeId, model: &PreferencesModel) -> Option<TreeNod
             TreeNode::new(copy.clone(), NodeKind::Group)
                 .with_layout(LayoutSpec {
                     size: SizeRule::Fill,
+                    gap: Some(Spacing::RowDescription),
                     ..LayoutSpec::of(NodeKind::Group)
                 })
                 .with_child(
@@ -106,7 +111,11 @@ pub(super) fn card(content: &NodeId, model: &PreferencesModel) -> Option<TreeNod
             .map(|(name, n, r)| {
                 let mut text = format!("{}: {n}", connect::name(&loc, name));
                 if r > 0 {
-                    text.push_str(&format!(" ({}: {r})", loc.text("ui-mcp-refused")));
+                    let refused = loc.text_with(
+                        "ui-mcp-refused-count",
+                        &tessera_i18n::fluent_args!["count"=>r],
+                    );
+                    text.push_str(&format!(" ({refused})"));
                 }
                 text
             })

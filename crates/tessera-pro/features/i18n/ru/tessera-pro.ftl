@@ -295,7 +295,7 @@ ui-sync-tiling = Упорядочивание окон
 ui-sync-paths = Пути к папкам и файлам
 ui-sync-permissions = Ключ лицензии и разрешения агентов
 ui-mcp-action-apply-batch = Объединить изменения
-ui-mcp-action-list-windows = Просмотр окон без заголовков
+ui-mcp-action-list-windows = Просмотр окон, без их заголовков
 ui-mcp-action-get-active-window = Просмотр активного окна
 ui-mcp-action-focus-window = Выбрать окно
 ui-mcp-action-focus-direction = Выбрать соседнее окно
@@ -322,7 +322,7 @@ ui-mcp-action-adjust-main-pane = Изменить главную область
 ui-mcp-action-set-main-pane-count = Задать число главных окон
 ui-mcp-action-equalize-splits = Выровнять размеры
 ui-mcp-action-flip-bsp-split = Повернуть разделитель
-ui-mcp-action-restore-last-arrangement = Отменить последнее изменение
+ui-mcp-action-restore-last-arrangement = Отменить последнее изменение агента
 ui-mcp-action-list-workspaces = Просмотр рабочих столов
 ui-mcp-action-list-outputs = Просмотр мониторов
 ui-mcp-action-move-window-to-output = Переместить на другой монитор
@@ -398,3 +398,10 @@ ui-mcp-refused = Отказано
 ui-mcp-unconfirmed = Нет подтверждения
 ui-mcp-history = Действия агентов
 ui-mcp-history-note = Последние 50 действий с запуска Tessera. Заголовки окон не сохраняются.
+ui-mcp-kept = Ваши последующие изменения сохраняются.
+ui-mcp-refused-count = { $count ->
+    [one] { $count } отклонено
+    [few] { $count } отклонено
+    [many] { $count } отклонено
+   *[other] { $count } отклонено
+}

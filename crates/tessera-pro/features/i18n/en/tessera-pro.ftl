@@ -392,3 +392,8 @@ ui-mcp-refused = Refused
 ui-mcp-unconfirmed = Not confirmed
 ui-mcp-history = Agent activity
 ui-mcp-history-note = The last 50 actions since Tessera started. Window titles are never kept.
+ui-mcp-kept = What you changed later stays as it is.
+ui-mcp-refused-count = { $count ->
+    [one] { $count } refused
+   *[other] { $count } refused
+}

@@ -293,7 +293,7 @@ ui-sync-tiling = Fenster anordnen
 ui-sync-paths = Ordner- und Dateipfade
 ui-sync-permissions = Lizenzschlüssel und Agentenberechtigungen
 ui-mcp-action-apply-batch = Änderungen bündeln
-ui-mcp-action-list-windows = Fenster ohne Titel anzeigen
+ui-mcp-action-list-windows = Fenster anzeigen, ohne Titel
 ui-mcp-action-get-active-window = Aktives Fenster anzeigen
 ui-mcp-action-focus-window = Fenster fokussieren
 ui-mcp-action-focus-direction = Nachbarfenster fokussieren
@@ -317,10 +317,10 @@ ui-mcp-action-cycle-layout = Layout wechseln
 ui-mcp-action-apply-preset = Vorlage anwenden
 ui-mcp-action-set-main-ratio = Hauptbereich skalieren
 ui-mcp-action-adjust-main-pane = Hauptbereich anpassen
-ui-mcp-action-set-main-pane-count = Fenster im Hauptbereich zählen und festlegen
+ui-mcp-action-set-main-pane-count = Anzahl der Fenster im Hauptbereich festlegen
 ui-mcp-action-equalize-splits = Größen angleichen
 ui-mcp-action-flip-bsp-split = Teilung drehen
-ui-mcp-action-restore-last-arrangement = Letzte Änderung rückgängig machen
+ui-mcp-action-restore-last-arrangement = Die letzte Änderung des Agenten rückgängig machen
 ui-mcp-action-list-workspaces = Arbeitsflächen anzeigen
 ui-mcp-action-list-outputs = Monitore anzeigen
 ui-mcp-action-move-window-to-output = Auf anderen Monitor verschieben
@@ -392,3 +392,8 @@ ui-mcp-refused = Abgelehnt
 ui-mcp-unconfirmed = Unbestätigt
 ui-mcp-history = Aktivität der Agenten
 ui-mcp-history-note = Die letzten 50 Aktionen seit dem Start von Tessera. Fenstertitel werden nie gespeichert.
+ui-mcp-kept = Ihre späteren Änderungen bleiben erhalten.
+ui-mcp-refused-count = { $count ->
+    [one] { $count } abgelehnt
+   *[other] { $count } abgelehnt
+}

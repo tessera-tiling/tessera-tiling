@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The listener switch and failures, permissions by subject, connection guide and undo.
-//! The page contributes no connection or activity claims beyond the current session.
+//! The session supplies reported names, recent actions and the current undo target.
 
 use super::agents_pane::AgentsPaneModel;
 use crate::access::{Access, ProFeature};
