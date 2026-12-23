@@ -250,6 +250,13 @@ fn assert_disjoint_tiles(fx: &mut Fixture, clock: &ManualClock, step: &Step) {
     let state = fx.session.state();
     let inventory = fx.shared.inventory.lock().unwrap();
     let desk = inventory.as_ref().unwrap();
+    for window in state.windows.values() {
+        assert!(
+            !window.is_floating(),
+            "after {step:?}: window {:?} unexpectedly floats",
+            window.id()
+        );
+    }
     let mut tiles = Vec::new();
     for window in state.windows.values().filter(|w| state.is_window_tiled(w)) {
         // Maximized and the secondary stack of TwoPane share space by design.
