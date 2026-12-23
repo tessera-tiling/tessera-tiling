@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Page states a test sets up itself, in pt-BR: the toast of a window move with and without a
-//! failure, the line above the sidebar's last row, the hint over the layout cycle, the "each side" strip of the spacing page, the layouts page with two monitors and
+//! failure, the line above the sidebar's last row, the hint on how to reorder the layout cycle, the "each side" strip of the spacing page, the layouts page with two monitors and
 //! the padding of the rows in its organization card.
 
 use std::rc::Rc;
@@ -20,11 +20,11 @@ use tessera_ui_tables::windows::Win32Translation;
 use tessera_ui_windows::{WinUiRuntimeAdapter, platform};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::{
-    IUIAutomationElement, IUIAutomationExpandCollapsePattern, IUIAutomationInvokePattern,
-    IUIAutomationRangeValuePattern, IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern,
-    IUIAutomationValuePattern, TreeScope_Descendants, UIA_ExpandCollapsePatternId,
-    UIA_InvokePatternId, UIA_RangeValuePatternId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
-    UIA_ValuePatternId,
+    IUIAutomation, IUIAutomationElement, IUIAutomationExpandCollapsePattern,
+    IUIAutomationInvokePattern, IUIAutomationRangeValuePattern, IUIAutomationSelectionItemPattern,
+    IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Descendants,
+    UIA_ExpandCollapsePatternId, UIA_InvokePatternId, UIA_RangeValuePatternId,
+    UIA_SelectionItemPatternId, UIA_TogglePatternId, UIA_ValuePatternId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetDesktopWindow, GetWindowRect, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
@@ -43,6 +43,7 @@ const COMBO_BOX: i32 = 50003;
 const EDIT: i32 = 50004;
 const LIST_ITEM: i32 = 50007;
 const LIST: i32 = 50008;
+const IMAGE: i32 = 50006;
 const TEXT: i32 = 50020;
 
 type Sink = Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>;
@@ -82,30 +83,38 @@ fn frame(window: HWND) -> RECT {
 /// is exactly `name`.
 fn rects(window: HWND, name: &str, kind: Option<i32>) -> Vec<RECT> {
     with_uia(window, |automation, root| {
-        // SAFETY: plain reads of the live UI Automation tree under `root`.
-        unsafe {
-            let all = root.FindAll(
-                TreeScope_Descendants,
-                &common::uia::named_condition(automation, name)?,
-            )?;
-            let mut out = Vec::new();
-            for index in 0..all.Length()? {
-                let element = all.GetElement(index)?;
-                let control = element.CurrentControlType()?.0;
-                if kind.is_some_and(|kind| control != kind)
-                    || element.CurrentIsOffscreen()?.as_bool()
-                {
-                    continue;
-                }
-                let rect = element.CurrentBoundingRectangle()?;
-                if rect.right > rect.left && rect.bottom > rect.top {
-                    out.push(rect);
-                }
-            }
-            Ok(out)
-        }
+        rects_in(automation, root, name, kind)
     })
     .unwrap_or_default()
+}
+
+/// [`rects`] of the elements under `root`.
+fn rects_in(
+    automation: &IUIAutomation,
+    root: &IUIAutomationElement,
+    name: &str,
+    kind: Option<i32>,
+) -> windows::core::Result<Vec<RECT>> {
+    // SAFETY: plain reads of the live UI Automation tree under `root`.
+    unsafe {
+        let all = root.FindAll(
+            TreeScope_Descendants,
+            &common::uia::named_condition(automation, name)?,
+        )?;
+        let mut out = Vec::new();
+        for index in 0..all.Length()? {
+            let element = all.GetElement(index)?;
+            let control = element.CurrentControlType()?.0;
+            if kind.is_some_and(|kind| control != kind) || element.CurrentIsOffscreen()?.as_bool() {
+                continue;
+            }
+            let rect = element.CurrentBoundingRectangle()?;
+            if rect.right > rect.left && rect.bottom > rect.top {
+                out.push(rect);
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// Scrolls the page through its extent until `name` shows, and returns its rectangle.
@@ -615,11 +624,12 @@ fn the_sidebar_line_stands_above_about_in_the_core_geometry() {
     );
 }
 
-/// Every part of the hint over the cycle shows inside the cycle's column, in the window's own
-/// width and at 430 px: the sentence breaks its lines there and none of it is cut.
+/// Every part of the hint on how to reorder the cycle shows inside the area the page gives it: over
+/// the card beside the cycle in the window's own width, and under the cycle at 430 px. The sentence
+/// breaks its lines there and none of it is cut.
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
-fn the_reorder_hint_shows_whole_in_the_cycle_column() {
+fn the_reorder_hint_shows_whole_in_its_area() {
     let localizer = Localizer::with_locale("en");
     let adapter = open_host(
         model(&localizer),
@@ -652,25 +662,53 @@ fn the_reorder_hint_shows_whole_in_the_cycle_column() {
             .expect("the window takes the narrow size");
         }
         let mut raw = String::new();
-        let whole = wait_until(Duration::from_secs(10), || {
+        let whole = common::uia::scroll_until(window, TIMEOUT, |automation, root| {
             let page = frame(window);
-            let column = rects(window, &cycle, Some(LIST)).into_iter().next()?;
-            let shown: Vec<_> = parts
-                .iter()
-                .map(|part| rects(window, part, Some(TEXT)).into_iter().next())
-                .collect();
-            raw = format!("window {page:?}, column {column:?}, parts {shown:?}");
-            shown
-                .iter()
-                .all(|part| {
-                    part.is_some_and(|part| {
-                        // The list stands inside the border of its card, the hint does not.
-                        part.left >= column.left - px(window, 1)
-                            && part.right <= column.right + px(window, 1)
-                            && part.bottom <= column.top
-                    })
-                })
-                .then_some(())
+            let cycle = rects_in(automation, root, &cycle, Some(LIST))?;
+            let mut shown = Vec::new();
+            for part in &parts {
+                shown.extend(
+                    rects_in(automation, root, part, Some(TEXT))?
+                        .first()
+                        .copied(),
+                );
+            }
+            // The picture is the first part of the card and as wide as the card inside its padding.
+            let picture = rects_in(automation, root, "", Some(IMAGE))?
+                .into_iter()
+                .find(|image| cycle.first().is_some_and(|cycle| image.left > cycle.right));
+            raw = format!("window {page:?}, cycle {cycle:?}, picture {picture:?}, parts {shown:?}");
+            let missing = windows::core::Error::empty;
+            let cycle = cycle.first().ok_or_else(missing)?;
+            let first = shown.first().ok_or_else(missing)?;
+            let area = if narrow {
+                // The list stands inside the border of its card, the hint does not.
+                RECT {
+                    left: cycle.left - px(window, 1),
+                    top: cycle.bottom,
+                    right: cycle.right + px(window, 1),
+                    bottom: page.bottom,
+                }
+            } else {
+                let picture = picture.ok_or_else(missing)?;
+                RECT {
+                    left: cycle.right,
+                    top: page.top,
+                    right: picture.right + (picture.left - first.left),
+                    bottom: picture.top,
+                }
+            };
+            let inside = shown.iter().all(|part| {
+                part.left >= area.left
+                    && part.top >= area.top
+                    && part.right <= area.right
+                    && part.bottom <= area.bottom
+            });
+            if inside && shown.len() == parts.len() {
+                Ok(shown)
+            } else {
+                Err(missing())
+            }
         });
         eprintln!("reorder hint raw, narrow {narrow}: {raw}");
         assert!(
