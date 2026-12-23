@@ -27,6 +27,8 @@ fn the_main_area_label_is_one_line_and_the_steps_take_the_core_knob_gap() {
     gtk4::test_synced(|| {
         let open = support::OpenPreferences::builder(Rc::new(PlainLook))
             .id("gtkLayouts.main-area-one-line")
+            // Away from its limits the count has no line of its own between the two rows.
+            .model(|model| model.main_pane_count = 2)
             .size(1120, 780)
             .open();
         let page = open.page(tessera_ui::preferences::navigation::SectionId::Layouts);
@@ -132,17 +134,15 @@ fn the_main_area_label_is_one_line_and_the_steps_take_the_core_knob_gap() {
                 .compute_bounds(&page)
                 .unwrap_or_else(|| panic!("{widget:?} is laid out"))
         };
-        // A count at its limit has the line that says so under it, above the ratio.
-        let above = ratio.prev_sibling().expect("a row above the ratio");
-        let (above, ratio) = (place(&above), place(&ratio));
-        let gap = ratio.y() - (above.y() + above.height());
+        let (count, ratio) = (place(&count), place(&ratio));
+        let gap = ratio.y() - (count.y() + count.height());
         assert!(
             (gap - expected as f32).abs() <= 2.0,
-            "knob-row visual gap: the ratio is {}px under the row above it, not the core knob gap {}px (that row at y={} h={}, ratio at y={})",
+            "knob-row visual gap: the step rows are {}px apart, not the core knob gap {}px (count at y={} h={}, ratio at y={})",
             gap,
             expected,
-            above.y(),
-            above.height(),
+            count.y(),
+            count.height(),
             ratio.y()
         );
     });
