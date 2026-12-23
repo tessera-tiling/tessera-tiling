@@ -124,6 +124,7 @@ pub(crate) struct Item {
 /// fill, which an assistive technology never sees.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Semantics {
+    pub(crate) order: Option<usize>,
     pub(crate) role: Option<tessera_ui::toolkit::component::Role>,
     /// The core's accessible name, else the node's text.
     pub(crate) name: String,
@@ -132,10 +133,23 @@ pub(crate) struct Semantics {
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
 }
 
+/// Preserve paint stacking while keeping the core's traversal order.
+pub(crate) fn set_order(items: &mut [Item], tree: &tessera_ui::toolkit::component::Tree) {
+    let order: std::collections::HashMap<_, _> = tree
+        .nodes()
+        .enumerate()
+        .map(|(index, node)| (&node.id, index))
+        .collect();
+    for item in items {
+        item.semantics.order = order.get(&item.id).copied();
+    }
+}
+
 impl Semantics {
     /// The semantics the core resolved for `node`.
     pub(crate) fn of(node: &ResolvedNode) -> Self {
         Self {
+            order: None,
             // A separator is decorative: no assistive technology lists it.
             role: (node.kind != tessera_ui::toolkit::component::NodeKind::Separator)
                 .then_some(node.role),
