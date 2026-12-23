@@ -63,7 +63,6 @@ fn frame(window: HWND) -> Option<Rect> {
         u32::try_from(rect.right - rect.left).ok()?,
         u32::try_from(rect.bottom - rect.top).ok()?,
     )
-    .ok()
 }
 
 /// The controls of the WinUI window, by their accessible names.
