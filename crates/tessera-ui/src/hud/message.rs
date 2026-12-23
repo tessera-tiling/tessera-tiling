@@ -174,8 +174,8 @@ impl HudMessage<'_> {
             Self::ReorganizedWaiting { .. } => tessera_i18n::ids::HUD_REORGANIZED_WAITING,
             Self::ReorganizedBlocked { .. } => tessera_i18n::ids::HUD_REORGANIZED_BLOCKED,
             Self::PermissionRevoked => tessera_i18n::ids::HUD_PERMISSION_REVOKED,
-            Self::TilingLeftOff => tessera_i18n::ids::UI_WELCOME_OFF,
-            Self::FirstArrangement { .. } => tessera_i18n::ids::UI_WELCOME_ARRANGED,
+            Self::TilingLeftOff => tessera_i18n::ids::HUD_TILING_LEFT_OFF,
+            Self::FirstArrangement { .. } => tessera_i18n::ids::HUD_FIRST_ARRANGEMENT,
             Self::PermissionGranted => tessera_i18n::ids::HUD_PERMISSION_GRANTED,
             Self::ShortcutNeedsAccessibility { .. } => {
                 tessera_i18n::ids::HUD_SHORTCUT_NEEDS_ACCESSIBILITY
