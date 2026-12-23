@@ -816,30 +816,43 @@ mod platform {
 
     use super::{Client, Found, POLL, Role, STEP, Step, fail, pass};
 
-    pub struct AppKit(MainThreadMarker);
-
-    pub fn connect() -> Result<AppKit, String> {
-        check_selector_guard();
-        MainThreadMarker::new()
-            .map(AppKit)
-            .ok_or_else(|| "not on the main thread".to_owned())
+    pub struct AppKit {
+        main: MainThreadMarker,
+        missing: std::cell::RefCell<std::collections::BTreeSet<String>>,
     }
 
-    // AppKit can put proxies with only part of NSAccessibility in the tree.
-    // Keep each capability probe and its message on the same selector.
-    macro_rules! read_attribute {
-        ($object:expr, $selector:ident, $ty:ty) => {{
+    pub fn connect() -> Result<AppKit, String> {
+        let main = MainThreadMarker::new().ok_or_else(|| "not on the main thread".to_owned())?;
+        check_selector_guard();
+        Ok(AppKit {
+            main,
+            missing: Default::default(),
+        })
+    }
+
+    fn class_name(object: &AnyObject) -> &'static str {
+        object.class().name().to_str().unwrap_or("<unknown>")
+    }
+
+    // AppKit proxies can implement only part of NSAccessibility. Bind the
+    // probe to the send so a different selector cannot slip through.
+    macro_rules! guarded {
+        ($missing:expr, $object:expr, $parent:expr, $selector:ident) => {{
             let object: &AnyObject = $object;
-            // SAFETY: AppKit objects support NSObject introspection. Each getter below
-            // takes no arguments and returns the specified object type or nil.
-            unsafe {
-                let supported: bool = msg_send![object, respondsToSelector: sel!($selector)];
-                let value: Option<Retained<$ty>> = if supported {
-                    msg_send![object, $selector]
-                } else {
-                    None
-                };
-                value
+            // SAFETY: AppKit objects support NSObject introspection.
+            let supported: bool = unsafe { msg_send![object, respondsToSelector: sel!($selector)] };
+            if supported {
+                // SAFETY: Each supported selector below takes no arguments and
+                // returns BOOL or a nullable object of the indicated type.
+                unsafe { msg_send![object, $selector] }
+            } else {
+                $missing.borrow_mut().insert(format!(
+                    "{} (parent {}) lacks {}",
+                    class_name(object),
+                    $parent,
+                    stringify!($selector)
+                ));
+                Default::default()
             }
         }};
     }
@@ -872,43 +885,53 @@ mod platform {
     }
 
     impl Client for AppKit {
-        type Handle = Retained<AnyObject>;
+        type Handle = (Retained<AnyObject>, &'static str);
 
-        fn nodes(&self) -> Vec<Found<Retained<AnyObject>>> {
-            let app: Retained<AnyObject> = NSApplication::sharedApplication(self.0).into();
-            let mut stack = vec![app];
+        fn nodes(&self) -> Vec<Found<Self::Handle>> {
+            let app: Retained<AnyObject> = NSApplication::sharedApplication(self.main).into();
+            let mut stack = vec![(app, "<root>")];
             let mut out = Vec::new();
-            while let Some(object) = stack.pop() {
-                let children = read_attribute!(&object, accessibilityChildren, NSArray<AnyObject>);
-                stack.extend(children.into_iter().flat_map(|children| children.to_vec()));
-                let title = text(read_attribute!(&object, accessibilityTitle, NSString));
-                let subrole = text(read_attribute!(&object, accessibilitySubrole, NSString));
+            while let Some((object, parent)) = stack.pop() {
+                let children: Option<Retained<NSArray<AnyObject>>> =
+                    guarded!(self.missing, &object, parent, accessibilityChildren);
+                if let Some(children) = children {
+                    let class = class_name(&object);
+                    stack.extend(children.to_vec().into_iter().map(|child| (child, class)));
+                }
+                let title = text(guarded!(self.missing, &object, parent, accessibilityTitle));
+                let subrole = text(guarded!(
+                    self.missing,
+                    &object,
+                    parent,
+                    accessibilitySubrole
+                ));
                 out.push(Found {
                     name: if title.is_empty() {
-                        text(read_attribute!(&object, accessibilityLabel, NSString))
+                        text(guarded!(self.missing, &object, parent, accessibilityLabel))
                     } else {
                         title
                     },
                     role: match (
-                        text(read_attribute!(&object, accessibilityRole, NSString)).as_str(),
+                        text(guarded!(self.missing, &object, parent, accessibilityRole)).as_str(),
                         subrole.as_str(),
                     ) {
                         (_, "AXDialog") => Role::Dialog,
                         (_, "AXApplicationStatus") => Role::Status,
                         _ => Role::Other,
                     },
-                    handle: object,
+                    handle: (object, parent),
                 });
             }
             out
         }
 
-        fn press(&self, object: &Retained<AnyObject>) -> bool {
-            // SAFETY: `accessibilityPerformPress` takes no argument and answers a BOOL.
-            unsafe {
-                let supported: bool =
-                    msg_send![&**object, respondsToSelector: sel!(accessibilityPerformPress)];
-                supported && msg_send![&**object, accessibilityPerformPress]
+        fn press(&self, (object, parent): &Self::Handle) -> bool {
+            guarded!(self.missing, object, parent, accessibilityPerformPress)
+        }
+
+        fn finish(&self) {
+            for diagnostic in self.missing.borrow().iter() {
+                println!("a11y_live: {diagnostic}");
             }
         }
     }
