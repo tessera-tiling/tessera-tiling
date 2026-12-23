@@ -156,6 +156,18 @@ pub struct SystemAxClient {
     foreign_unreadable: AtomicBool,
     /// Start no observer, so the session falls back to the inventory poll (smoke hook).
     force_poll: bool,
+    /// Read only the other processes of this bundle; `None`, the only value of a shipped
+    /// build, reads every regular app.
+    only_app: Option<&'static str>,
+    #[cfg(feature = "test-doubles")]
+    probe_target: Mutex<Option<ProbeTarget>>,
+}
+
+#[cfg(feature = "test-doubles")]
+#[derive(Clone, Copy)]
+struct ProbeTarget {
+    number: u32,
+    point: (i32, i32),
 }
 
 /// What one scan of the running apps found, before it is merged with the registry.
@@ -221,6 +233,21 @@ impl SystemAxClient {
         self
     }
 
+    /// Supply the host's window number and a synthetic pointer without sampling the desktop.
+    #[cfg(feature = "test-doubles")]
+    pub fn point_at_host(&self, number: u32, point: (i32, i32)) {
+        *lock(&self.probe_target) = Some(ProbeTarget { number, point });
+    }
+
+    /// Reads only the other processes of the bundle `only_app`, regular apps or not: a probe
+    /// measures its own test apps and leaves the windows of the person alone.
+    #[cfg(feature = "test-doubles")]
+    #[must_use]
+    pub fn with_only_app(mut self, only_app: &'static str) -> Self {
+        self.only_app = Some(only_app);
+        self
+    }
+
     #[must_use]
     pub fn new() -> Self {
         // SAFETY: system-wide element is a process-global token; setting the messaging
@@ -273,17 +300,9 @@ impl SystemAxClient {
 
     /// Enumerates the running apps' windows from the AX server, never the registry.
     fn scan_apps(&self) -> ScanOutcome {
-        let apps: Vec<(u32, String)> = NSWorkspace::sharedWorkspace()
-            .runningApplications()
-            .to_vec()
-            .iter()
-            .filter(|app| app.activationPolicy() == NSApplicationActivationPolicy::Regular)
-            .filter_map(|app| {
-                let pid = u32::try_from(app.processIdentifier()).ok()?;
-                let (executable, _) = app_names(app);
-                let bundle_id = app.bundleIdentifier().map(|s| s.to_string());
-                Some((pid, stable_app_id(bundle_id, &executable, pid)))
-            })
+        let apps: Vec<(u32, String)> = read_apps(self.only_app)
+            .into_iter()
+            .filter_map(|(pid, app_id)| Some((u32::try_from(pid).ok()?, app_id)))
             .collect();
         let mut scan = ScanOutcome::default();
         for (pid, app_id, read) in per_app(apps, |(pid, app_id)| (pid, app_id, self.scan_app(pid)))
@@ -411,6 +430,44 @@ impl SystemAxClient {
         self.read_application(pid as u32, || Ok(is_gone(element)))
             .unwrap_or(false)
     }
+}
+
+/// Whether an app is read: a regular one, or one of the bundle `only` when that is set.
+fn takes_app(
+    only: Option<&str>,
+    regular: bool,
+    pid: u32,
+    bundle_id: impl FnOnce() -> Option<String>,
+) -> bool {
+    match only {
+        None => regular,
+        Some(only) => pid != std::process::id() && bundle_id().as_deref() == Some(only),
+    }
+}
+
+/// The running apps the scan and the observer take, each with its stable id.
+fn read_apps(only: Option<&str>) -> Vec<(i32, String)> {
+    let bundle_id = |app: &NSRunningApplication| app.bundleIdentifier().map(|s| s.to_string());
+    NSWorkspace::sharedWorkspace()
+        .runningApplications()
+        .to_vec()
+        .iter()
+        .filter(|app| {
+            let regular = app.activationPolicy() == NSApplicationActivationPolicy::Regular;
+            takes_app(
+                only,
+                regular,
+                app.processIdentifier().unsigned_abs(),
+                || bundle_id(app),
+            )
+        })
+        .map(|app| (app.processIdentifier(), app))
+        .map(|(pid, app)| {
+            let (executable, _) = app_names(app);
+            let app_id = stable_app_id(bundle_id(app), &executable, pid.unsigned_abs());
+            (pid, app_id)
+        })
+        .collect()
 }
 
 /// Whether the user granted the process Accessibility permission, without prompting.
