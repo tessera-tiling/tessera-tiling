@@ -123,16 +123,31 @@ pub fn misnamed_session_files(dir: &Path) -> Vec<String> {
 /// [`SessionFileError`] when the session is too large, the existing file is unreadable,
 /// or the folder or file cannot be written.
 pub fn write_session(dir: &Path, session: &SavedSession) -> Result<(), SessionFileError> {
+    write_session_with_replace(dir, session, true)
+}
+
+/// Writes a session atomically, creating it exclusively unless replacement is allowed.
+///
+/// # Errors
+/// Returns [`SessionFileError::Exists`] if another writer claimed the name and
+/// replacement is disabled, or the errors of [`write_session`].
+pub fn write_session_with_replace(
+    dir: &Path,
+    session: &SavedSession,
+    replace: bool,
+) -> Result<(), SessionFileError> {
     let path = session_path(dir, &session.name);
     if session.entries.len() > SESSION_MAX_ENTRIES {
         return Err(SessionFileError::TooLarge(path));
     }
-    match read_session(dir, &session.name) {
-        Ok(_) | Err(SessionFileError::NotFound(_)) => {}
-        Err(error) => return Err(error),
+    if replace {
+        match read_session(dir, &session.name) {
+            Ok(_) | Err(SessionFileError::NotFound(_)) => {}
+            Err(error) => return Err(error),
+        }
     }
     let raw = serde_json::to_value(session).map_err(|_| SessionFileError::Corrupt(path.clone()))?;
-    write_raw(&path, &raw, true)
+    write_raw(&path, &raw, replace)
 }
 
 /// Renames a session, keeping every field of its file, including fields this version
