@@ -230,8 +230,15 @@ impl App {
         if before == self.state.policy.arrangement || before != ArrangementMode::Shared {
             return Ok(());
         }
+        // Reading the entries again does not end what the user chose over the profile.
+        let entries = self.state.layouts().iter();
+        let chosen: Vec<_> = entries
+            .filter(|(_, entry)| entry.is_over_profile())
+            .map(|(slot, _)| *slot)
+            .collect();
         self.restore_output_layouts();
         self.seed_layouts_from_config(true, None, Some(&self.connected_monitors()))?;
+        self.state.keep_over_profile(&chosen);
         self.show_profile_layouts()
     }
 
