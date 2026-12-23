@@ -35,11 +35,35 @@ fn decide(file: &Path, flag: Option<bool>, create: impl Fn(&Path) -> std::io::Re
             }
         }
     }
-    if flag.is_some() {
+    if flag.is_some() || remembered(file).is_some() {
         return false;
     }
     tracing::info!("waiting for the first tiling decision");
     true
+}
+
+/// Only exact, complete records are answers. An empty marker means pending.
+pub(crate) fn remembered(file: &Path) -> Option<bool> {
+    let marker = file.with_file_name(PENDING);
+    let meta = marker.symlink_metadata().ok()?;
+    if !meta.is_file() || meta.len() > 3 {
+        return None;
+    }
+    match std::fs::read(marker).ok()?.as_slice() {
+        b"off" => Some(false),
+        b"on" => Some(true),
+        _ => None,
+    }
+}
+
+pub(crate) fn remember(file: &Path, enabled: bool) -> std::io::Result<()> {
+    use std::io::Write;
+    let marker = file.with_file_name(PENDING);
+    let mut record = tempfile::NamedTempFile::new_in(marker.parent().unwrap_or(Path::new(".")))?;
+    record.write_all(if enabled { b"on" } else { b"off" })?;
+    record.as_file().sync_all()?;
+    record.persist(marker)?;
+    Ok(())
 }
 
 pub(crate) fn answered(file: &Path) {

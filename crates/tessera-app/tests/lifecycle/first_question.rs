@@ -77,7 +77,7 @@ fn first_question_commands_save_even_an_unchanged_switch() {
 }
 
 #[test]
-fn first_question_save_failure_is_visible_and_keeps_the_marker() {
+fn first_question_save_failure_remembers_off_across_restart() {
     let mut fx = waiting();
     let previous = std::fs::read(&fx.config).unwrap();
     block_saves(&fx.config);
@@ -89,8 +89,30 @@ fn first_question_save_failure_is_visible_and_keeps_the_marker() {
     std::fs::write(&fx.config, previous).unwrap();
     restart(&mut fx);
     fx.session.handle(Input::Start).result.unwrap();
-    assert!(fx.session.welcome().is_some());
+    assert!(fx.session.welcome().is_none());
     still(&fx);
+    fx.session.handle(Input::Reload).result.unwrap();
+    still(&fx);
+    fx.session.save().unwrap();
+    assert!(!fx.config.with_file_name("welcome-pending").exists());
+    restart(&mut fx);
+    assert!(!fx.session.config().tiling_enabled);
+    assert!(fx.session.welcome().is_none());
+}
+
+#[test]
+fn first_question_save_failure_remembers_on_across_restart() {
+    let mut fx = waiting();
+    block_saves(&fx.config);
+    fx.session
+        .handle(Input::Command(Command::EnableTiling))
+        .result
+        .unwrap();
+    std::fs::remove_dir(&fx.config).unwrap();
+    std::fs::write(&fx.config, "tiling-enabled: false\n").unwrap();
+    restart(&mut fx);
+    assert!(fx.session.welcome().is_none());
+    assert!(fx.session.config().tiling_enabled);
 }
 
 #[test]

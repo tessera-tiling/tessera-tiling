@@ -75,6 +75,9 @@ impl ConfigStore {
         let (file_config, diagnostics, file_text) =
             load_or_default(&path, false, &std::thread::sleep)?;
         let mut config = file_config.clone();
+        if let Some(enabled) = super::startup::first_start::remembered(&path) {
+            config.tiling_enabled = enabled;
+        }
         config.apply_overrides(overrides);
         let store = Self {
             path,
@@ -103,6 +106,11 @@ impl ConfigStore {
             load_or_default(&self.path, self.file_text.is_some(), &self.pause)?;
         self.file_config = file_config;
         self.config = self.layered(&self.file_config);
+        if self.tiling_override().is_none()
+            && let Some(enabled) = super::startup::first_start::remembered(&self.path)
+        {
+            self.config.tiling_enabled = enabled;
+        }
         self.file_text = file_text;
         self.malformed_reported = false;
         self.floating_undo = None;
@@ -304,6 +312,11 @@ impl ConfigStore {
     fn adopt_saved(&mut self, saved: SavedSession) {
         self.last_write_failure = None;
         self.file_config = saved.document;
+        if self.tiling_override().is_none()
+            && super::startup::first_start::remembered(&self.path).is_some()
+        {
+            super::startup::first_start::answered(&self.path);
+        }
         if let Some(config) = saved.adopted {
             // shortcut: a profiled value the session changed is lost when an
             // outside edit is merged in the same save; keep it if users hit it.
