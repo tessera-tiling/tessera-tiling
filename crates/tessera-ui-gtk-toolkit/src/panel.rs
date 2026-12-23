@@ -16,9 +16,11 @@ fn put(cell: &Cell<Option<PanelEvent>>, event: PanelEvent) {
 }
 fn css(c: &tessera_ui::panel::Cell) -> String {
     // An inner shadow: a border needs room and would move the text.
-    let line = c.line.map_or_else(String::new, |(width, color)| {
-        format!(" box-shadow: inset 0 0 0 {width}px {};", hex(color))
-    });
+    // The flat Edit button must also clear the theme's default drop shadow.
+    let line = c.line.map_or_else(
+        || " box-shadow: none;".to_owned(),
+        |(width, color)| format!(" box-shadow: inset 0 0 0 {width}px {};", hex(color)),
+    );
     format!(
         "* {{ color: {}; background: {}; border-radius: {}px; font-size: {}px; border:0; padding:0; min-width:0; min-height:0;{line} }}",
         hex(c.ink),
@@ -108,6 +110,9 @@ impl PanelSurface for Guide {
                     }
                 });
                 button.upcast()
+            } else if c.text.is_empty() {
+                // Even an empty label reserves a line, taller than some preview tiles.
+                gtk::Box::new(gtk::Orientation::Horizontal, 0).upcast()
             } else {
                 let label = gtk::Label::new(Some(&c.text));
                 label.set_xalign(if c.fill.is_some() { 0.5 } else { 0. });
