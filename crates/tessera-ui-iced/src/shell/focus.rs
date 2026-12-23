@@ -86,12 +86,14 @@ fn adjust(items: &[Item], id: &NodeId, backwards: bool) -> Option<Msg> {
             };
             IcedInput::Number(next.clamp(*low, (*high).max(*low)))
         }
-        Widget::Choice { options, selected } if !options.is_empty() => {
+        // Action menus have no current value to adjust.
+        Widget::Choice {
+            options,
+            selected: Some(at),
+        } if *at < options.len() => {
             let len = options.len();
-            let index = selected.map_or(if backwards { len - 1 } else { 0 }, |at| {
-                (at + if backwards { len - 1 } else { 1 }) % len
-            });
-            IcedInput::Choice(index)
+            let delta = if backwards { len - 1 } else { 1 };
+            IcedInput::Choice((at + delta) % len)
         }
         _ => return None,
     };
