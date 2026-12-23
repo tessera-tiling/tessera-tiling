@@ -25,6 +25,7 @@ mod pages_dialogs;
 mod pages_rules;
 mod pages_shell;
 mod pages_shortcuts;
+mod pages_unsaved_value;
 mod pane_context;
 mod paragraph_cap;
 mod preferences_config_defaults;
