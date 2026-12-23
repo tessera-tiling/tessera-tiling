@@ -37,7 +37,8 @@ if extra:
 PY
 cd "$dest"
 if [[ ${2:-} != --metadata-only ]]; then
-    cargo build --locked
-    cargo nextest run --locked --workspace
     cargo deny --locked check
+    cargo build --locked
+    # Without --no-fail-fast an UNRUN test (exit 3) stops the run, and the gate counts that as no failure.
+    cargo nextest run --locked --workspace --no-fail-fast
 fi
