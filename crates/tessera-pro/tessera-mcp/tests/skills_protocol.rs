@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use crate::common;
 // The skills extension: the catalog directly, then through the transport.
 

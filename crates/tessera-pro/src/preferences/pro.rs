@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Pro page of the Preferences window: a license panel (name, terms, status, the buy
 //! action where a Free session can purchase, and decorative tiled windows), the supported
 //! benefits, then license management. The shell already heads the page.

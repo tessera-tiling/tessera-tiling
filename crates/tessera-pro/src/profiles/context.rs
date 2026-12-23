@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The context facts the operating system answers for profile conditions: the
 //! local wall time from the time zone database, and the primary network
 //! connection from the platform's network service.

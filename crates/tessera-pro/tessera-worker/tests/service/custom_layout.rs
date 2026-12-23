@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Behavioral tests for the sandboxed QuickJS custom-layout worker.
 //!
 //! Every test talks to the real `tessera-layout-worker` sidecar through the

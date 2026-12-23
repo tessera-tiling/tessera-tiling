@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Tessera Pro: the closed extension of the Tessera core.
 
 pub mod access;

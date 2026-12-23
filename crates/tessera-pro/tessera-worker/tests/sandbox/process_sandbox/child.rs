@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The body that runs only in the isolated child process.
 //!
 //! Stages: a baseline before the hardening (every probe must succeed or fail

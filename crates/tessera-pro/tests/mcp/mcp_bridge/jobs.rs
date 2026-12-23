@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use super::*;
 use tessera_app_test_support::FakeCustomLayouts;
 

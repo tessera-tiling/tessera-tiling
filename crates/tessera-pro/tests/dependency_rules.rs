@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The crate rules of the closed workspace, run against its `cargo metadata`.
 //!
 //! - The licence verifier stays pure: its normal and build dependencies are [`LICENSE_DEPENDENCIES`].

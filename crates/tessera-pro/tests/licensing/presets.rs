@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Named layout presets are Pro: saving and applying one needs access, losing
 //! Pro keeps the saved presets, and deleting one stays free.
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The licence refuses a feature its access does not allow, with exit status 4 when Pro would unlock it.
 
 use rstest::rstest;

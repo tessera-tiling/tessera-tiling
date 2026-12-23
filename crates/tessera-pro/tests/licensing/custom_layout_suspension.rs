@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! A custom layout chosen with Pro is suspended, not forgotten, when Pro goes
 //! away, and resumes when it comes back.
 

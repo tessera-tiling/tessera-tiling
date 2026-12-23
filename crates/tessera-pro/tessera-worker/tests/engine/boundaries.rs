@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Exact boundaries of the engine's request and result limits.
 //!
 //! Each limit is tested on both sides: the largest accepted value passes and

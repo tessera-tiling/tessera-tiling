@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Process-level hardening for the layout worker sidecar.
 //!
 //! One module per mechanism, one [`apply`] per operating system, both answering
