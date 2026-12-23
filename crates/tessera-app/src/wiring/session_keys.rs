@@ -13,12 +13,6 @@ use tessera_core::{
 impl App {
     pub(super) fn add_session_keys(&self, bindings: &mut Vec<KeyBinding>) -> Vec<String> {
         let mut names = Vec::new();
-        if self
-            .require(crate::extensions::Feature::WINDOW_SESSIONS)
-            .is_err()
-        {
-            return names;
-        }
         let Ok(dir) = self.sessions_dir() else {
             return names;
         };
@@ -100,21 +94,18 @@ impl App {
         from: &SessionName,
         to: Option<&SessionName>,
     ) -> Result<(), AppError> {
-        let Some(keys) = self.store.config.session_shortcuts().remove(from.as_str()) else {
+        if !self
+            .store
+            .config
+            .session_shortcuts()
+            .contains_key(from.as_str())
+        {
             return Ok(());
-        };
+        }
         change_and_register(self, |app| {
-            let primary = primary_modifier(app.platform);
-            let mut config = app.store.config.clone();
-            config
-                .set_session_shortcut(from.as_str(), "", primary)
-                .map_err(shortcut_change_error)?;
-            if let Some(to) = to {
-                config
-                    .set_session_shortcut(to.as_str(), &keys, primary)
-                    .map_err(shortcut_change_error)?;
-            }
-            app.store.config = config;
+            app.store
+                .config
+                .move_session_shortcut(from.as_str(), to.map(SessionName::as_str));
             Ok(())
         })
     }
@@ -128,11 +119,8 @@ impl App {
         else {
             return;
         };
-        if self
-            .require(crate::extensions::Feature::WINDOW_SESSIONS)
-            .is_err()
-        {
-            return;
+        if let Err(error) = self.require(crate::extensions::Feature::WINDOW_SESSIONS) {
+            self.push_feedback(error.render(&self.localizer));
         } else if self.opening_name() == Some(&name) {
             self.cancel_opening();
         } else if let Err(error) = self.restore_session_named(&name) {

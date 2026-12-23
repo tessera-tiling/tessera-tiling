@@ -31,6 +31,16 @@ fn session_chord(value: &str, primary: PrimaryModifier) -> Result<super::Chord, 
 }
 
 impl AppConfig {
+    /// Transfer an existing chord without releasing it to a yielded default.
+    pub fn move_session_shortcut(&mut self, from: &str, to: Option<&str>) {
+        if let Some(RawValue::Mapping(slots)) = self.extra.get_mut(SESSIONS)
+            && let Some(keys) = slots.remove(from)
+            && let Some(to) = to
+        {
+            slots.insert(to.to_owned(), keys);
+        }
+    }
+
     pub fn session_shortcuts(&self) -> BTreeMap<String, String> {
         let Some(RawValue::Mapping(values)) = self.extra.get(SESSIONS) else {
             return BTreeMap::new();
@@ -148,9 +158,6 @@ impl AppConfig {
         for (command, binding) in &bindings.commands {
             if !is_command_key(command) {
                 return Err(InvalidReason::UnknownCommand.at(command));
-            }
-            if bindings.yielded.contains(command) && *binding == CommandBinding::Disabled {
-                continue;
             }
             if bindings.yielded.contains(command) && *binding == CommandBinding::Disabled {
                 continue;

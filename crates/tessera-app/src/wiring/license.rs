@@ -139,14 +139,6 @@ impl App {
             self.push_feedback(self.localizer.text(ids::UI_PRO_ENDED));
             self.window_sessions.card = false;
         }
-        if before.shows(Some(Feature::WINDOW_SESSIONS))
-            != self.require(Feature::WINDOW_SESSIONS).is_ok()
-            && self.shortcuts.registration.is_some()
-        {
-            if let Err(error) = self.register_shortcuts() {
-                report(&self.localizer, &error);
-            }
-        }
         type Transition = fn(&mut App, bool, bool);
         const TRANSITIONS: &[(Feature, Transition)] = &[
             (Feature::WINDOW_SESSIONS, |app, had, _| {

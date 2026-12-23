@@ -192,6 +192,19 @@ pub fn remove_id(page: &NodeId, name: &str) -> NodeId {
     row_id(page, name).child("controls").child("remove")
 }
 
+impl SessionsDraft {
+    pub(super) fn selected<'a>(
+        &'a self,
+        pane: &'a WindowSessionsPaneModel,
+    ) -> impl Iterator<Item = u64> + 'a {
+        self.picks
+            .iter()
+            .flatten()
+            .filter(|(key, _)| pane.windows.iter().any(|(id, _)| id == key))
+            .map(|(key, _)| *key)
+    }
+}
+
 fn save(
     page: &NodeId,
     draft: &SessionsDraft,
@@ -210,7 +223,7 @@ fn save(
             size: SizeRule::AtLeast(Measure::EntryMinWidth),
             ..LayoutSpec::of(NodeKind::TextField)
         });
-    let count = draft.picks.as_ref().map_or(0, Vec::len);
+    let count = draft.selected(pane).count();
     let caption = if count == 0 {
         TextRef::new(pro_ids::UI_WORKING_PICK)
     } else if count == 1 {

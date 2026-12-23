@@ -133,10 +133,7 @@ impl WindowSessionsPageState {
                     if name.is_empty() {
                         return Some(Vec::new());
                     }
-                    let Some(picks) = &self.draft.picks else {
-                        return Some(Vec::new());
-                    };
-                    let windows: Vec<_> = picks.iter().map(|(key, _)| *key).collect();
+                    let windows: Vec<_> = self.draft.selected(&pane).collect();
                     if windows.is_empty() {
                         return Some(Vec::new());
                     }

@@ -54,14 +54,14 @@ impl App {
             return;
         }
         self.window_sessions.dismiss = None;
-        if event == CardEvent::Retry {
-            if let Some(last) = &self.window_sessions.last {
-                let name = last.name.as_str().to_owned();
-                if let Err(error) = self.restore_session_named(&name) {
-                    self.push_feedback(error.render(&self.localizer));
-                }
-                return;
+        if event == CardEvent::Retry
+            && let Some(last) = &self.window_sessions.last
+        {
+            let name = last.name.as_str().to_owned();
+            if let Err(error) = self.restore_session_named(&name) {
+                self.push_feedback(error.render(&self.localizer));
             }
+            return;
         }
         self.window_sessions.card = false;
     }
