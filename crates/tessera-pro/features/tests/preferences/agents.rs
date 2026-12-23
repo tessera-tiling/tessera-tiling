@@ -873,3 +873,39 @@ fn agents_failed_raise_keeps_the_effective_summary() {
             .contains("Agents can view")
     );
 }
+
+#[test]
+fn agents_monitors_only_offer_actions_available_without_workspaces() {
+    let mut m = model("en", McpMode::Control, &[]);
+    m.general.workspace_assignments_unsupported = Some("Unavailable".into());
+    let mut state = state_of(m);
+    let title = agents::page_id(&content())
+        .keyed("group", "ui-mcp-tools-title")
+        .child("card")
+        .keyed("row", "places")
+        .child("copy")
+        .child("title");
+    assert_eq!(
+        state
+            .tree()
+            .get(&title)
+            .unwrap()
+            .text
+            .as_ref()
+            .unwrap()
+            .resolve(&Localizer::with_locale("en")),
+        "Monitors"
+    );
+    state.handle_event(&title, Edit::Press).unwrap();
+    for grant in tessera_mcp::policy::grants().filter(|g| g.subject == "places") {
+        assert_eq!(
+            state
+                .tree()
+                .nodes()
+                .any(|n| n.id.key("tool") == Some(grant.name)),
+            !grant.needs_workspaces,
+            "{}",
+            grant.name
+        );
+    }
+}
