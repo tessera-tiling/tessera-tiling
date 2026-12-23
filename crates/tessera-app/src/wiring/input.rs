@@ -212,6 +212,12 @@ impl App {
             result = result.and(step(self));
         }
         let inventory_failure = self.inventory_failure();
+        if result.is_ok()
+            && inventory_failure.is_none()
+            && let Some(notice) = self.first_arrangement()
+        {
+            self.push_feedback(notice);
+        }
         result.map(|()| Reply::Ticked { inventory_failure })
     }
 
@@ -295,6 +301,7 @@ impl App {
             TrayAction::RestoreSession(name) => {
                 self.restore_session_named(&name).map(|()| Reply::Applied)
             }
+            TrayAction::ShowShortcuts => self.action(tessera_core::actions::ids::SHOW_SHORTCUTS),
             TrayAction::Relaunch => self.action(tessera_core::actions::ids::RELAUNCH_CONTROLLER),
             TrayAction::Quit => Ok(Reply::Quit),
         }

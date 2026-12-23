@@ -119,7 +119,11 @@ fn the_menu_follows_the_design_order() {
         order.windows(2).all(|pair| pair[0] < pair[1]),
         "the entries do not follow the design order: {order:?}"
     );
-    assert!(before(&menu, preferences).is_separator());
+    assert_eq!(
+        before(&menu, preferences).action,
+        Some(TrayAction::ShowShortcuts)
+    );
+    assert!(before(&menu, entry(&menu, &TrayAction::ShowShortcuts)).is_separator());
     assert!(before(&menu, quit).is_separator());
     assert_eq!(
         menu.last().and_then(|item| item.action.as_ref()),
@@ -413,4 +417,22 @@ fn the_state_text_is_localized() {
         pt.0
     );
     assert_eq!(pt.2, localizer.text("ui-tray-organize"));
+}
+
+#[test]
+fn shortcuts_entry_above_preferences_even_when_paused_and_without_permission() {
+    for key in [TrayShortcut::parse("<Alt><Shift>slash"), None] {
+        let items = TrayMenuModel::new(false, LayoutId::Tall, vec![LayoutId::Tall])
+            .with_permission_missing(true)
+            .with_panel_shortcut(key.clone())
+            .tree_items(&Localizer::with_locale("en"));
+        let index = items
+            .iter()
+            .position(|i| i.action == Some(TrayAction::OpenPreferences))
+            .unwrap();
+        let panel = &items[index - 1];
+        assert_eq!(panel.action, Some(TrayAction::ShowShortcuts));
+        assert!(panel.is_enabled());
+        assert_eq!(panel.shortcut, key);
+    }
 }

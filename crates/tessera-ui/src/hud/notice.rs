@@ -72,6 +72,7 @@ pub struct Reorganized {
 /// localizer the notice was built with; the tree is built from `refs`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HudNotice {
+    pub(crate) avoid_prompt: bool,
     /// The whole announcement on one line.
     pub text: String,
     /// A layout card's title, when it differs from `text`: the bare layout name.
@@ -91,6 +92,7 @@ impl HudNotice {
             title: None,
             detail: None,
             layout: message.layout(),
+            avoid_prompt: matches!(message, HudMessage::FirstArrangement { .. }),
             refs: NoticeRefs {
                 summary,
                 title: None,
@@ -134,6 +136,7 @@ impl HudNotice {
             title: Some(title.resolve(localizer)),
             detail: detail.as_ref().map(|detail| detail.resolve(localizer)),
             layout: Some(layout),
+            avoid_prompt: false,
             refs: NoticeRefs {
                 summary,
                 title: Some(title),
@@ -183,6 +186,7 @@ impl HudNotice {
             None => line.to_owned(),
         };
         Self {
+            avoid_prompt: self.avoid_prompt,
             refs: NoticeRefs {
                 // A plain notice's title is its whole line: keep it as it was.
                 title: self
@@ -205,6 +209,7 @@ impl HudNotice {
 impl From<String> for HudNotice {
     fn from(text: String) -> Self {
         Self {
+            avoid_prompt: false,
             refs: NoticeRefs {
                 summary: TextRef::verbatim(text.clone()),
                 title: None,

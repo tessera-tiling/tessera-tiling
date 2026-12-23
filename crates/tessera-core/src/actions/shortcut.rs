@@ -60,7 +60,9 @@ pub enum ShortcutAction {
     /// `disable-tiling`.
     DisableTiling,
     /// `reevaluate-windows`.
+    /// `show-shortcuts`.
     ReevaluateWindows,
+    ShowShortcuts,
     /// `toggle-focus-follows-mouse`.
     ToggleFocusFollowsMouse,
     /// `toggle-new-windows-to-main`.

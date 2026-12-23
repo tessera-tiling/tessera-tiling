@@ -153,8 +153,15 @@ impl Bench {
                         } else {
                             (self.on_change)(change.clone())
                         };
+                        if matches!(change, PreferencesChange::ShowShortcuts) {
+                            assert!(self.app.borrow().panel_requested());
+                        }
                         self.sent.push((change.clone(), answer.clone()));
                         inputs.push(WindowInput::ChangeAnswered(change, answer));
+                    }
+                    WindowCommand::Copy(text) => {
+                        assert!(!text.is_empty());
+                        self.asked.push(WindowCommand::Copy(text));
                     }
                     WindowCommand::Render
                     | WindowCommand::Refresh(_)

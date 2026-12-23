@@ -88,6 +88,7 @@ pub(crate) enum PaneEvent {
 
 #[derive(Clone, Debug)]
 pub(crate) enum Queued {
+    Guide(Option<Box<tessera_ui::panel::Panel>>),
     Cmd(HudCommand),
     Pane(PaneCommand),
     /// An assistive technology's action on a node of a pane window.
@@ -97,6 +98,9 @@ pub(crate) enum Queued {
 
 #[derive(Clone, Debug)]
 enum Message {
+    Held(iced::keyboard::Modifiers),
+    ChangeKeys,
+    Blur(window::Id),
     Tick,
     Opened(window::Id),
     Sink,
@@ -128,6 +132,7 @@ struct Slot {
 
 #[derive(Default)]
 struct State {
+    guide: Option<guide::GuideWindow>,
     slots: HashMap<u64, Slot>,
     windows: HashMap<window::Id, u64>,
     panes: Panes,
@@ -260,7 +265,9 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
     )
     .default_font(crate::surface_draw::FONT)
     .title(|state: &State, window: window::Id| {
-        if state.panes.windows.contains_key(&window) {
+        if let Some(g) = state.guide.as_ref().filter(|g| g.id == window) {
+            g.title.clone()
+        } else if state.panes.windows.contains_key(&window) {
             PANE_TITLE.to_string()
         } else {
             "Tessera HUD".to_string()
@@ -288,14 +295,15 @@ fn subscription(state: &State) -> Subscription<Message> {
         time::every(TICK).map(|_| Message::Tick),
         window::open_events().map(Message::Opened),
         window::close_events().map(Message::Closed),
-        window::resize_events().map(|(id, size)| Message::Resized(id, size)),
         window::events().filter_map(|(id, event)| match event {
+            window::Event::Unfocused => Some(Message::Blur(id)),
             window::Event::Moved(origin) => Some(Message::Moved(id, origin)),
             _ => None,
         }),
         iced::system::theme_changes().filter_map(theme_change),
         iced::event::listen_with(drag::pointer),
         iced::keyboard::listen().filter_map(|event| match event {
+            iced::keyboard::Event::ModifiersChanged(m) => Some(Message::Held(m)),
             iced::keyboard::Event::KeyPressed {
                 key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
                 ..
@@ -316,6 +324,34 @@ fn theme_change(mode: iced::theme::Mode) -> Option<Message> {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if let Message::Held(m) = message
+        && state.guide.is_some()
+    {
+        let held = tessera_ui::panel::Held {
+            ctrl: m.control(),
+            alt: m.alt(),
+            shift: m.shift(),
+            meta: m.logo(),
+        };
+        *shared.guide_event.lock().unwrap() = Some(tessera_ui::panel::PanelEvent::Held(held));
+        return Task::none();
+    }
+
+    if let Some(g) = &state.guide {
+        if matches!(message,Message::Opened(id) if id==g.id) {
+            return Task::none();
+        }
+        if matches!(message, Message::Escape | Message::ChangeKeys)
+            || matches!(message,Message::Blur(id)|Message::Closed(id) if id==g.id)
+        {
+            *shared.guide_event.lock().unwrap() = Some(if matches!(message, Message::ChangeKeys) {
+                tessera_ui::panel::PanelEvent::Change
+            } else {
+                tessera_ui::panel::PanelEvent::Closed
+            });
+            return guide::apply_guide(state, None);
+        }
+    }
     if let Message::Closed(window) = message {
         a11y::adapter::detach(window);
         // A window the daemon closed itself (or a HUD) is no pane event.
@@ -382,6 +418,7 @@ fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Mes
     }
     for queued in batch {
         match queued {
+            Queued::Guide(panel) => tasks.push(guide::apply_guide(state, panel.map(|p| *p))),
             Queued::Quit => tasks.push(iced::exit()),
             Queued::Pane(command) => tasks.push(apply_pane(&mut state.panes, command, shared)),
             Queued::Action(window, request) => {
@@ -450,61 +487,8 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
     }
 }
 
-fn apply_pane(panes: &mut Panes, command: PaneCommand, shared: &Arc<Shared>) -> Task<Message> {
-    match command {
-        PaneCommand::Show {
-            key,
-            parent,
-            size,
-            dark,
-            items,
-        } => {
-            let size = iced::Size::new(size.0 as f32, size.1 as f32);
-            let tree = a11y::tree(&items, PANE_TITLE, parent.is_some());
-            // A repaint never resizes the window: the reader owns its size, and a stale size
-            // here fights the reader's drag.
-            if let Some(window) = panes.show(key, parent, size, dark, items) {
-                a11y::adapter::update(window, tree);
-                return Task::none();
-            }
-            let position = panes
-                .origin_for(key)
-                .map_or(window::Position::Centered, window::Position::Specific);
-            // Hidden until the accessibility adapter is attached: the Windows adapter refuses a
-            // window that was ever visible, the macOS one a view anything observed.
-            let (window, task) = window::open(window::Settings {
-                size,
-                position,
-                visible: false,
-                ..window::Settings::default()
-            });
-            panes.opened(key, window);
-            a11y::adapter::expect(window, tree);
-            let shared = Arc::clone(shared);
-            task.then(move |window| {
-                let shared = Arc::clone(&shared);
-                window::run(window, move |handle| {
-                    a11y::adapter::attach(handle, window, shared);
-                })
-                .then(move |()| window::set_mode(window, window::Mode::Windowed))
-                // Where it landed, for a dialog that opens over it later.
-                .chain(window::position(window).map(move |origin| {
-                    origin.map_or(Message::Sink, |at| Message::Moved(window, at))
-                }))
-            })
-        }
-        PaneCommand::Copy(text) => iced::clipboard::write(text),
-        PaneCommand::Close(key) => panes.close(key).map_or_else(Task::none, close),
-        PaneCommand::CloseAll => Task::batch(panes.close_all().into_iter().map(close)),
-    }
-}
-
-/// Closes a pane window, its accessibility adapter first.
-fn close(window: window::Id) -> Task<Message> {
-    a11y::adapter::detach(window);
-    window::close(window)
-}
-
+mod pane;
+use pane::apply_pane;
 /// Opens or moves the card's window to the rectangle the card fits in.
 fn place(state: &mut State, id: u64) -> Task<Message> {
     let Some(slot) = state.slots.get(&id) else {
@@ -554,7 +538,11 @@ fn hud_window_settings(origin: iced::Point, size: iced::Size) -> window::Setting
     }
 }
 
+pub(crate) mod guide;
 fn view(state: &State, window: window::Id) -> Element<'_, Message> {
+    if let Some(g) = state.guide.as_ref().filter(|g| g.id == window) {
+        return guide::guide_view(g, Message::ChangeKeys);
+    }
     if let Some(scene) = state
         .panes
         .windows

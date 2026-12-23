@@ -1756,9 +1756,8 @@ ui-layouts-cli-title = Studio JS
 ui-layouts-cli-description = Crea, verifica e osserva script di layout dal terminale.
 ui-layouts-cli-copied = Comando copiato negli appunti.
 ui-shortcuts-cheat-sheet = Guida rapida
-ui-shortcuts-cheat-sheet-title = Scorciatoie da tastiera
 ui-shortcuts-cheat-sheet-copy = Copia Markdown
-ui-shortcuts-cheat-sheet-copied = Guida rapida copiata negli appunti.
+ui-shortcuts-cheat-sheet-copied = Scorciatoie copiate negli appunti.
 
 
 
@@ -1843,3 +1842,17 @@ error-session-partial = la sessione { $name } è stata ripristinata solo in part
 
 error-access-store-unavailable = La credenziale del posto non può essere letta né salvata su questo computer.
 ui-preferences-license-deactivate = Disattiva questo computer
+
+ui-command-show-shortcuts = Mostra le scorciatoie sullo schermo
+ui-tray-shortcuts = Scorciatoie sullo schermo
+hud-first-arrangement = Finestre organizzate. Tutte le scorciatoie: { $key }
+ui-panel-hold = Tieni premuto e premi
+ui-panel-toggle = apre e chiude
+ui-panel-close = chiude
+ui-panel-change = Modifica scorciatoie…
+ui-panel-active = in uso
+ui-panel-title = Scorciatoie
+ui-panel-layouts = Disposizioni
+ui-panel-windows = Finestre
+ui-panel-monitors = Monitor
+ui-panel-areas = Monitor e spazi

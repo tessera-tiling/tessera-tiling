@@ -33,6 +33,7 @@ fn every_command() -> Vec<Command> {
         Command::ToggleNewWindowsToMain,
         Command::Relaunch,
         Command::ReevaluateWindows,
+        Command::ShowShortcuts,
         Command::DisplayLayoutHud,
         Command::CustomLayoutCommand(CustomCommand::Command1),
         Command::SwapWindows {
@@ -141,7 +142,7 @@ fn every_command_is_listed_once() {
         })
         .collect();
     assert_eq!(names.len(), every_command().len());
-    assert_eq!(names.len(), 63, "Command has 63 variants");
+    assert_eq!(names.len(), 64, "Command has 64 variants");
 }
 
 /// Commands that keep the windows of an output and may still leave them no room: they set the

@@ -38,6 +38,7 @@ use super::{
 /// Pattern: none; it is the poll loop's state, split out so each step of the
 /// tick is a method. [`TickState::tick`] runs the steps in a fixed order.
 pub(super) struct TickState {
+    pub(super) panel: tessera_ui::panel::Controller,
     pub(super) session: Rc<RefCell<App>>,
     pub(super) app_notifier: Rc<RefCell<Notifier>>,
     pub(super) application: ApplicationHandle,
@@ -134,6 +135,21 @@ impl TickState {
         }
         apply_live_settings(&self.session, &self.hud, &self.app_notifier);
         show_feedback(&self.app_notifier.borrow(), &self.localizer, feedback);
+        let requested = !quit && !relaunch && self.session.borrow().panel_requested();
+        if let Some(event) = self.panel.update(
+            requested,
+            || self.application.hud().create_panel(),
+            || self.session.borrow().panel_model(),
+        ) {
+            self.session.borrow_mut().close_panel();
+            if matches!(event, tessera_ui::panel::PanelEvent::Change) {
+                show_page(
+                    &self.control,
+                    &self.application,
+                    tessera_ui::SectionId::Shortcuts,
+                );
+            }
+        }
         self.mirror_tray(tray.touched);
         // After every input of the tick, so an open preferences window follows a shortcut, the
         // tray and an agent at once. A monitor plugged in or out rebuilds the window; any other
@@ -220,6 +236,7 @@ impl TickState {
         match result {
             Ok(()) => {
                 self.backend_failures.reset();
+
                 // The reconciliation applied everything the session owed the
                 // backend: the layout pass of this tick succeeded. The gate
                 // closes the startup sequence the first time it happens, and

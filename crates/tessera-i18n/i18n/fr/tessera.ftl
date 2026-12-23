@@ -1759,9 +1759,8 @@ ui-layouts-cli-title = Studio JS
 ui-layouts-cli-description = Créez, validez et surveillez des scripts de disposition depuis le terminal.
 ui-layouts-cli-copied = Commande copiée dans le presse-papiers.
 ui-shortcuts-cheat-sheet = Aide-mémoire
-ui-shortcuts-cheat-sheet-title = Raccourcis clavier
 ui-shortcuts-cheat-sheet-copy = Copier en Markdown
-ui-shortcuts-cheat-sheet-copied = Aide-mémoire copié dans le presse-papiers.
+ui-shortcuts-cheat-sheet-copied = Raccourcis copiés dans le presse-papiers.
 
 
 
@@ -1846,3 +1845,17 @@ error-session-partial = la session { $name } n’a été restaurée qu’en part
 
 error-access-store-unavailable = L’identifiant du poste ne peut être ni lu ni enregistré sur cet ordinateur.
 ui-preferences-license-deactivate = Désactiver cet ordinateur
+
+ui-command-show-shortcuts = Afficher les raccourcis à l’écran
+ui-tray-shortcuts = Raccourcis à l’écran
+hud-first-arrangement = Fenêtres organisées. Tous les raccourcis: { $key }
+ui-panel-hold = Maintenir puis appuyer
+ui-panel-toggle = ouvre et ferme
+ui-panel-close = ferme
+ui-panel-change = Modifier les raccourcis…
+ui-panel-active = actif
+ui-panel-title = Raccourcis
+ui-panel-layouts = Dispositions
+ui-panel-windows = Fenêtres
+ui-panel-monitors = Écrans
+ui-panel-areas = Écrans et espaces

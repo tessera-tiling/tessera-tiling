@@ -135,6 +135,7 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
         },
         HudMessage::PermissionRevoked,
         HudMessage::PermissionGranted,
+        HudMessage::FirstArrangement { key: "Alt+Shift+/" },
         HudMessage::FocusFollowsMouseChanged(true),
         HudMessage::FocusFollowsMouseChanged(false),
         HudMessage::TilingSwitched(true),
@@ -160,7 +161,8 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
     ];
     for message in &all {
         match message {
-            HudMessage::LayoutChanged(_)
+            HudMessage::FirstArrangement { .. }
+            | HudMessage::LayoutChanged(_)
             | HudMessage::LayoutChangedIn { .. }
             | HudMessage::CardDetail { .. }
             | HudMessage::CardLayout

@@ -66,9 +66,10 @@ fn classify(command: &Command) -> Parity {
         Command::FocusScreen(_) | Command::ThrowScreen(_) => Excluded(
             "screen targets are covered by output ids: use focus_window and move_window_to_output",
         ),
-        Command::Relaunch | Command::DisplayLayoutHud | Command::CustomLayoutCommand(_) => {
-            Excluded(SHORTCUT)
-        }
+        Command::Relaunch
+        | Command::ShowShortcuts
+        | Command::DisplayLayoutHud
+        | Command::CustomLayoutCommand(_) => Excluded(SHORTCUT),
         Command::IncreaseMainPaneCount
         | Command::DecreaseMainPaneCount
         | Command::IncreaseWindowMaxCount

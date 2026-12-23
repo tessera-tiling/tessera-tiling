@@ -125,6 +125,10 @@ impl PreferencesHost for WinUiRuntimeAdapter {
 }
 
 impl HudHost for WinUiRuntimeAdapter {
+    #[cfg(windows)]
+    fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
+        Some(Box::new(crate::panel::Guide::new()))
+    }
     fn create_hud(
         &self,
         timeout: Duration,

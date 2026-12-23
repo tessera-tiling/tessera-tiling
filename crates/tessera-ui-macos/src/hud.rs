@@ -100,3 +100,5 @@ pub use imp::{HudWindow, NativeHud};
 
 #[cfg(target_os = "macos")]
 mod imp;
+#[cfg(target_os = "macos")]
+pub(crate) mod panel;

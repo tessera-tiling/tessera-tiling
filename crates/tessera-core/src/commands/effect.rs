@@ -89,6 +89,7 @@ pub enum Effect {
         enabled: bool,
     },
     Relaunch,
+    ShowShortcuts,
     ReevaluateWindows,
     /// Forward `command` to the active custom layout's `commands` table.
     ///
@@ -130,6 +131,7 @@ impl Effect {
             | Self::SetFocusFollowsMouse { .. }
             | Self::SetTilingEnabled { .. }
             | Self::SetNewWindowsToMain { .. }
+            | Self::ShowShortcuts
             | Self::Relaunch => false,
         }
     }

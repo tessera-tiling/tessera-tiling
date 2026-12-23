@@ -291,9 +291,7 @@ impl PreferencesPage for ShortcutsPageState {
     }
 
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        let mut effects = self.on_event(node, input);
-        effects.extend(self.dialog_request().cloned().map(PageEffect::Ask));
-        effects
+        self.on_event(node, input)
     }
 
     fn change_answered(

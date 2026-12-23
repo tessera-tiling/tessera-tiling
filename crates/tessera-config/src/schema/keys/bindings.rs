@@ -274,6 +274,13 @@ pub(super) const BINDINGS: &[ConfigKey] = &[
         doc: "Re-query windows and re-evaluate layout geometry.",
     },
     ConfigKey {
+        key: "show-shortcuts",
+        kind: KeyKind::Binding,
+        value: ValueType::Map,
+        default: Some("{\"mod\": \"mod1\", \"key\": \"/\"}"),
+        doc: "Show the shortcuts on screen.",
+    },
+    ConfigKey {
         key: "toggle-focus-follows-mouse",
         kind: KeyKind::Binding,
         value: ValueType::Map,

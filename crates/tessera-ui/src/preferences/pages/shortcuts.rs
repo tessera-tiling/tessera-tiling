@@ -199,5 +199,11 @@ pub fn page(
         }));
     let cheat_sheet = TreeNode::new(cheat_sheet_id(&id), NodeKind::Button)
         .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET));
-    super::shell::headed(page, SectionId::Shortcuts, model, Some(cheat_sheet))
+    let copy = TreeNode::new(copy_id(&id), NodeKind::Button).with_text(TextRef::new(
+        tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET_COPY,
+    ));
+    super::shell::headed_with(page, SectionId::Shortcuts, model, [cheat_sheet, copy])
+}
+pub fn copy_id(page: &NodeId) -> NodeId {
+    super::shell::page_head_line(page).child("copy-markdown")
 }

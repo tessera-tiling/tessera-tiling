@@ -1825,9 +1825,8 @@ ui-layouts-cli-title = JS-студия
 ui-layouts-cli-description = Создавайте, проверяйте и отслеживайте скрипты раскладок из терминала.
 ui-layouts-cli-copied = Команда скопирована в буфер обмена.
 ui-shortcuts-cheat-sheet = Шпаргалка
-ui-shortcuts-cheat-sheet-title = Сочетания клавиш
 ui-shortcuts-cheat-sheet-copy = Копировать Markdown
-ui-shortcuts-cheat-sheet-copied = Шпаргалка скопирована в буфер обмена.
+ui-shortcuts-cheat-sheet-copied = Сочетания клавиш скопированы в буфер обмена.
 
 
 
@@ -1912,3 +1911,17 @@ error-session-partial = сеанс { $name } восстановлен лишь �
 
 error-access-store-unavailable = Учётные данные места нельзя прочитать или сохранить на этом компьютере.
 ui-preferences-license-deactivate = Деактивировать этот компьютер
+
+ui-command-show-shortcuts = Показать сочетания клавиш на экране
+ui-tray-shortcuts = Сочетания клавиш на экране
+hud-first-arrangement = Окна упорядочены. Все сочетания клавиш: { $key }
+ui-panel-hold = Удерживайте и нажмите
+ui-panel-toggle = открывает и закрывает
+ui-panel-close = закрывает
+ui-panel-change = Изменить сочетания…
+ui-panel-active = активна
+ui-panel-title = Сочетания клавиш
+ui-panel-layouts = Раскладки
+ui-panel-windows = Окна
+ui-panel-monitors = Мониторы
+ui-panel-areas = Мониторы и рабочие столы

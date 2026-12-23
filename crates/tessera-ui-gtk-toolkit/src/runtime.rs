@@ -292,6 +292,9 @@ impl Timers for GtkRuntimeAdapter {
 }
 
 impl HudHost for GtkRuntimeAdapter {
+    fn create_panel(&self) -> Option<Box<dyn tessera_ui::panel::PanelSurface>> {
+        Some(Box::new(crate::panel::Guide::new(&self.app)))
+    }
     fn create_hud(
         &self,
         timeout: Duration,

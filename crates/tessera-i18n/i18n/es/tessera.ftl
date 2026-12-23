@@ -1756,9 +1756,8 @@ ui-layouts-cli-title = Estudio JS
 ui-layouts-cli-description = Crea, valida y observa scripts de diseño desde la terminal.
 ui-layouts-cli-copied = Comando copiado al portapapeles.
 ui-shortcuts-cheat-sheet = Chuleta de atajos
-ui-shortcuts-cheat-sheet-title = Atajos de teclado
 ui-shortcuts-cheat-sheet-copy = Copiar Markdown
-ui-shortcuts-cheat-sheet-copied = Chuleta copiada al portapapeles.
+ui-shortcuts-cheat-sheet-copied = Atajos copiados al portapapeles.
 
 
 
@@ -1843,3 +1842,17 @@ error-session-partial = la sesión { $name } solo se restauró en parte
 
 error-access-store-unavailable = La credencial del puesto no se puede leer ni guardar en este equipo.
 ui-preferences-license-deactivate = Desactivar este equipo
+
+ui-command-show-shortcuts = Mostrar los atajos en pantalla
+ui-tray-shortcuts = Atajos en pantalla
+hud-first-arrangement = Ventanas organizadas. Todos los atajos: { $key }
+ui-panel-hold = Mantén y pulsa
+ui-panel-toggle = abre y cierra
+ui-panel-close = cierra
+ui-panel-change = Cambiar atajos…
+ui-panel-active = en uso
+ui-panel-title = Atajos
+ui-panel-layouts = Diseños
+ui-panel-windows = Ventanas
+ui-panel-monitors = Monitores
+ui-panel-areas = Monitores y espacios

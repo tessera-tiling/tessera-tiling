@@ -11,7 +11,7 @@ use tessera_core::actions::ids;
 use tessera_ui::command_message_id;
 
 /// The id-to-message pairs of the pre-move action table.
-const GOLDEN: [(&str, &str); 30] = [
+const GOLDEN: [(&str, &str); 31] = [
     (ids::CYCLE_LAYOUT, "ui-command-cycle-layout"),
     (
         ids::CYCLE_LAYOUT_BACKWARD,
@@ -39,6 +39,7 @@ const GOLDEN: [(&str, &str); 30] = [
     (ids::ENABLE_TILING, "ui-command-enable-tiling"),
     (ids::DISABLE_TILING, "ui-command-disable-tiling"),
     (ids::REEVALUATE_WINDOWS, "ui-command-reevaluate-windows"),
+    (ids::SHOW_SHORTCUTS, "ui-command-show-shortcuts"),
     (
         ids::DISPLAY_CURRENT_LAYOUT,
         "ui-command-display-current-layout",

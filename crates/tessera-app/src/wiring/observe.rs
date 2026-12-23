@@ -174,9 +174,12 @@ impl App {
         let (workspaces, count_known) = self.translator.translate_workspaces(&snapshot);
         let fallback_output = ObservationTranslator::fallback_output(&outputs);
         let observed_workspace = CoreWorkspaceId::new(snapshot.workspace.raw());
-        let observed_active = snapshot
-            .active_window
-            .filter(|active| snapshot.windows.iter().any(|w| w.window == *active));
+        // A keyboard grab by the guide can leave the desktop without an active
+        // client. Keep the former target only while it is still in the inventory.
+        let listed = |active: &WindowId| snapshot.windows.iter().any(|w| w.window == *active);
+        let observed_active = self
+            .guide_focus(snapshot.active_window.filter(listed))
+            .filter(listed);
 
         let previous_order: Vec<WindowId> = self.state.windows.keys().copied().collect();
         let mut refreshed =

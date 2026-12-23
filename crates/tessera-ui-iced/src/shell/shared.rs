@@ -43,6 +43,7 @@ struct SchedState {
 
 /// Everything the loop and the poller threads share.
 pub(crate) struct Shared {
+    pub(crate) guide_event: Mutex<Option<tessera_ui::panel::PanelEvent>>,
     pub(super) queue: Mutex<VecDeque<Queued>>,
     sched: Mutex<SchedState>,
     pub(super) events: Mutex<VecDeque<PaneEvent>>,
@@ -53,6 +54,7 @@ impl Shared {
     #[must_use]
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
+            guide_event: Mutex::new(None),
             queue: Mutex::new(VecDeque::new()),
             sched: Mutex::new(SchedState::default()),
             events: Mutex::new(VecDeque::new()),
@@ -64,6 +66,9 @@ impl Shared {
         self.queue.lock().expect("queue").push_back(queued);
     }
 
+    pub(crate) fn guide(&self, panel: Option<tessera_ui::panel::Panel>) {
+        self.push(Queued::Guide(panel.map(Box::new)));
+    }
     pub(crate) fn send_pane(&self, command: PaneCommand) {
         self.push(Queued::Pane(command));
     }
