@@ -1026,6 +1026,12 @@ pub(crate) fn main(extension: PreviewExtension) {
     {
         runtime.set_work_area_width_for_test(Some(width));
     }
+    if quiet() {
+        // The grant is not read: the ad-hoc signed bundle of a quiet run has none.
+        runtime.set_accessibility_probe_for_test(Rc::new(
+            tessera_ui::preferences::pages::permission::UnsupportedProbe,
+        ));
+    }
     runtime.set_sections(extension.sections);
     runtime.configure_preferences(
         initial,

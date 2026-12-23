@@ -18,7 +18,8 @@
 # TESSERA_CAPTURE_DUMP_STATES supplies space-separated <checklist cell>:<preview state>
 # pairs to capture and dump in light and dark in the same signed bundle.
 # TESSERA_CAPTURE_QUIET=1 (with TESSERA_CAPTURE_DUMP and TESSERA_CAPTURE_PAGES, without state names):
-#   dumps only, for a Mac a person works at. The clipboard and the menu bar stay as they are. No
+#   dumps only, for a Mac a person works at. The clipboard and the menu bar stay as they are, and
+#   the bundle is signed ad hoc, so the keychain is not asked. No
 #   window is seen, takes the keyboard or comes to the front, and no picture is taken, so no Screen
 #   Recording grant is needed. The cells that need an active window or an open menu get a reason.
 set -euo pipefail
@@ -42,6 +43,8 @@ if [ -z "${TESSERA_CAPTURE_LOCKED:-}" ]; then
 fi
 lang=${TESSERA_LANG:-pt-BR}
 identity=${TESSERA_SIGN_IDENTITY:-0E1AF6FE9A3395917EE3943DED8986674BE0F28B}
+# A key of the keychain can bring up a dialog; an ad-hoc signature needs none.
+[ -z "${TESSERA_CAPTURE_QUIET:-}" ] || identity=-
 work=$(mktemp -d)
 app=$work/App.app
 mkdir -p "$app/Contents/MacOS" "$work/home/tmp" "$out"
