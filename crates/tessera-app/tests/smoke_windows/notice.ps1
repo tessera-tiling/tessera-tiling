@@ -16,7 +16,8 @@ function Notices {
 $env:XDG_CONFIG_HOME = $Dir; $env:TESSERA_LANG = 'en'
 New-Item -ItemType Directory -Force -Path (Join-Path $Dir 'tessera') | Out-Null
 Set-Content -Encoding ascii (Join-Path $Dir 'tessera\tessera.yml') 'layouts: ]'
-$before = Notices
+# Windows keeps only so many notices of one program: with a full list the count could not grow.
+foreach ($id in (Notices).Keys) { $history.Clear($id) }
 $log = Join-Path $Dir 'app.err'
 $daemon = Start-Process $App -ArgumentList '--autostart', '--log' -PassThru -RedirectStandardError $log -RedirectStandardOutput (Join-Path $Dir 'app.out')
 try {
@@ -24,7 +25,7 @@ try {
     do {
         Start-Sleep -Milliseconds 250
         $now = Notices
-        $new = $now.Keys | Where-Object { $now[$_] -gt [int]$before[$_] } | Select-Object -First 1
+        $new = $now.Keys | Where-Object { $now[$_] -gt 0 } | Select-Object -First 1
         if (!$new -and ($daemon.HasExited -or [DateTime]::UtcNow -gt $limit)) {
             throw "Windows keeps no notice of Tessera; its log: $(Get-Content $log -Raw)"
         }
