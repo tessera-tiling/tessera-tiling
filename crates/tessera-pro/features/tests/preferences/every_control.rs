@@ -16,6 +16,12 @@ fn desk(licensed: bool) -> Desk {
     desk.access = if licensed { pro } else { free };
     desk.extensions = || {
         Extensions::none()
+            .with_mcp_listener(|_| {
+                Box::new(tessera_app_test_support::FakeMcpListener::observing(
+                    tessera_ui::preferences::McpListenerState::Running,
+                ))
+            })
+            .with_mcp_tools(tessera_pro::mcp::tool_rows())
             .with_sections(&preferences::SECTIONS, preferences::pages())
             .with_sync_folder(tessera_pro::sync_folder::open)
             .with_pages(preferences::pages::ProPages)
@@ -93,4 +99,15 @@ fn folder_sync() {
         press(b, sync::disable_id(&page));
         assert!(!sync::state(&b.model()).enabled, "disable sync");
     });
+}
+
+#[test]
+fn agents() {
+    let found = walk_page(desk(true), preferences::agents::SECTION);
+    assert!(found.faults.is_empty(), "agents: {:?}", found.faults);
+    for id in tessera_ui::preferences::edit::ControlId::ALL {
+        if id.id().starts_with("application.mcp-") {
+            assert!(found.settings.contains(id.id()), "agents: {}", id.id());
+        }
+    }
 }

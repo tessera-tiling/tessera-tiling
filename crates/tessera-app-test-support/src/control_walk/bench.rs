@@ -80,6 +80,8 @@ impl Bench {
         let clock = ManualClock::new();
         let extensions = (running.desk.extensions)();
         let sections = extensions.section_pages().to_vec();
+        let mut listener =
+            extensions.mcp_listener(Err(tessera_app::runtime::wakeup::WakeUnavailable::Missing));
         let present = running.desk.present;
         let mut env = StartupEnv::hermetic();
         if !sections.is_empty() {
@@ -122,6 +124,14 @@ impl Bench {
                 LocaleEnv::default(),
             ));
         let localizer = Rc::new(Localizer::with_locale("en"));
+        if !sections.is_empty() {
+            listener.follow(
+                &app,
+                &RefCell::new(tessera_app::control::PendingOps::default()),
+                &localizer,
+                &mut vec![],
+            );
+        }
         let root = NodeId::root(Surface::Preferences).child("window");
         let content = root.child("content");
         let read = Rc::clone(&app);
