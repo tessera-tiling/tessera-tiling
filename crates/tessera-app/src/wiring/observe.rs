@@ -386,10 +386,22 @@ impl App {
                 active_profile,
             );
             if let Some(profile) = &mut restored {
+                let changed_memory = self.state.policy.layout_memory != profile.layout_memory;
+                let per_workspace =
+                    profile.layout_memory == tessera_core::LayoutMemory::PerWorkspace;
+                if changed_memory {
+                    self.store
+                        .edit_prefs(|prefs| prefs.per_workspace_layouts = per_workspace)?;
+                }
                 self.state.update_policy(|policy| {
                     policy.layout_memory = profile.layout_memory;
                     policy.scope = profile.scope;
                 });
+                if changed_memory && per_workspace {
+                    // A start with global memory left the saved workspace slots on disk.
+                    self.seed_workspace_layouts()?;
+                    self.resume_custom_layouts();
+                }
                 if profile.workspace.is_none() {
                     profile.workspace = self.workspace_of_an_old_ratio(profile.main_pane_ratio);
                     if let Some(workspace) = profile.workspace {
@@ -430,12 +442,10 @@ impl App {
                     })?;
                 }
                 self.persist_workspace_layouts();
-                let overlay = self.store.overlay();
-                if overlay.is_none_or(|overlay| overlay.window_margin_size.is_none()) {
-                    self.store.config.window_margin_size = profile.gap;
-                    self.state
-                        .update_policy(|policy| policy.window_frame_margins.size = profile.gap);
-                }
+                self.store.restore_monitor_gap(profile.gap);
+                let gap = self.store.config.window_margin_size;
+                self.state
+                    .update_policy(|policy| policy.window_frame_margins.size = gap);
                 self.frames.owe(RelayoutCause::OutputGeometry);
             }
         }
