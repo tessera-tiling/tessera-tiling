@@ -11,7 +11,7 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_settings::FloatingBundle;
 use tessera_ui::SectionId;
-use tessera_ui::preferences::edit::Edit;
+use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::pages::about_state::AboutPageState;
 use tessera_ui::preferences::pages::areas_state::AreasPageState;
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
@@ -462,4 +462,103 @@ fn a_page_keeps_its_value_in_another_language() {
     window.input(WindowInput::SectionPicked(SectionId::Rules));
     assert_eq!(window.rules_on(), [false, true], "a page the reader left");
     assert!(window.offers_the_retry());
+}
+
+#[test]
+fn a_retried_removal_does_not_move_the_next_retry_to_another_rule() {
+    let mut three = model();
+    three.floating.applications.push(rule("org.three"));
+    let mut window = Window::open(three);
+    window.answer = not_saved();
+    window.edit("/controls/remove", 0, Edit::Press);
+    window.edit(RULE, 1, Edit::Toggle(false));
+    window.answer = Ok(());
+
+    window.edit(RETRY, 0, Edit::Press);
+
+    let held = window.held.borrow().floating.applications.clone();
+    assert_eq!(held, [rule("org.two"), rule("org.three")]);
+    assert!(!window.offers_the_retry());
+}
+
+/// The window on "Spacing", with one distance for each side of the screen.
+fn on_the_sides() -> Window {
+    let mut saved = model();
+    saved.general.screen_padding = tessera_ui::preferences::Margins {
+        top: 1,
+        right: 2,
+        bottom: 0,
+        left: 0,
+    };
+    let mut window = Window::open(saved);
+    window.input(WindowInput::SectionPicked(SectionId::Spacing));
+    window
+}
+
+fn give_side(window: &mut Window, side: ControlId, value: u32) {
+    let page = window.window.finished_page().expect("a page");
+    let node = page
+        .nodes()
+        .find(|node| node.kind == NodeKind::Number && node.id.key("row") == Some(side.id()));
+    let node = node.expect("the side").id.clone();
+    window.input(WindowInput::Edit(node, Edit::Number(value)));
+}
+
+#[test]
+fn every_padding_side_that_is_not_saved_is_in_the_retry() {
+    let mut window = on_the_sides();
+    window.answer = not_saved();
+    give_side(&mut window, ControlId::PaddingTop, 10);
+    give_side(&mut window, ControlId::PaddingLeft, 5);
+    give_side(&mut window, ControlId::PaddingRight, 3);
+    window.answer = Ok(());
+
+    window.edit(RETRY, 0, Edit::Press);
+
+    let held = window.held.borrow().general.screen_padding;
+    assert_eq!(
+        (held.top, held.right, held.bottom, held.left),
+        (10, 3, 0, 5)
+    );
+}
+
+#[test]
+fn the_retry_of_an_undo_that_is_not_saved_undoes_its_step() {
+    let mut window = Window::open(model());
+    window.edit(RULE, 0, Edit::Toggle(false));
+    window.answer = not_saved();
+    window.edit("mode/option:float", 0, Edit::Toggle(true));
+    window.input(WindowInput::Undo);
+    window.answer = Ok(());
+
+    window.edit(RETRY, 0, Edit::Press);
+
+    assert_eq!(window.rules_on(), [true, true]);
+    assert!(!window.offers_the_retry());
+    window.input(WindowInput::Undo);
+    assert_eq!(window.rules_on(), [true, true], "the step is used up");
+}
+
+#[test]
+fn an_answer_after_the_window_closed_is_not_offered_in_the_next_one() {
+    let mut window = Window::open(model());
+    let node = window.nodes(RULE)[0].id.clone();
+    let mut commands = Vec::new();
+    let edit = WindowInput::Edit(node, Edit::Toggle(false));
+    window.window.handle(edit, &mut commands);
+    let sent = commands.into_iter().find_map(|command| match command {
+        WindowCommand::Submit(change) => Some(change),
+        _ => None,
+    });
+
+    window.input(WindowInput::Closed);
+    window.input(WindowInput::ChangeAnswered(
+        sent.expect("a change"),
+        not_saved(),
+    ));
+    window.input(WindowInput::Open { page: None });
+    window.input(WindowInput::SectionPicked(SectionId::Rules));
+
+    assert!(!window.offers_the_retry());
+    assert_eq!(window.rules_on(), [true, true]);
 }
