@@ -117,7 +117,8 @@ mod tests {
                     (said.x1 - left, drawn.x + drawn.width),
                     (said.y1 - top, drawn.y + drawn.height),
                 ] {
-                    assert!((said - f64::from(drawn)).abs() <= 1.0, "{said} for {drawn}");
+                    // The card rounds the title and the detail up, each by less than a pixel.
+                    assert!((said - f64::from(drawn)).abs() < 2.0, "{said} for {drawn}");
                 }
             }
         }
