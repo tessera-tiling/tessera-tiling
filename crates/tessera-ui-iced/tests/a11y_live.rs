@@ -537,8 +537,7 @@ mod platform {
                 }
                 // First reach navigation from wherever opening left focus.
                 for (key, initial) in [("Tab", true), ("Tab", false), ("shift+Tab", false)] {
-                    let mut visit =
-                        tessera_ui_test_support::test_support::tab_walk::PageVisit::default();
+                    let mut visit = tessera_ui_test_support::test_support::PageVisit::default();
                     let mut seen = std::collections::HashSet::new();
                     loop {
                         let owner = Command::new("xdotool")
