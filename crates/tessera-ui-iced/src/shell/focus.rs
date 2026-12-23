@@ -243,4 +243,29 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn menu_keys_preview_then_confirm_the_marked_action() {
+        for (menu, open) in [
+            (
+                choice("more", &["Restore", "Disable", "Swap"], None),
+                Named::Enter,
+            ),
+            (choice("move", &["Up", "Down"], None), Named::Space),
+        ] {
+            let id = menu.id.clone();
+            let mut panes = crate::shell::Panes::default();
+            let window = window::Id::unique();
+            panes.show(1, None, iced::Size::new(430., 600.), false, vec![menu]);
+            let scene = panes.scenes.get_mut(&1).unwrap();
+            scene.focus = Some(id.clone());
+            assert_eq!(scene.key(window, open, false).units(), 0);
+            assert_eq!(scene.menu, Some(0));
+            assert_eq!(scene.key(window, Named::ArrowDown, false).units(), 0);
+            assert_eq!(scene.menu, Some(1));
+            assert_eq!(scene.key(window, Named::Enter, false).units(), 1);
+            assert_eq!(scene.menu, None);
+            assert_eq!(scene.key(window, Named::ArrowUp, false).units(), 0);
+        }
+    }
 }
