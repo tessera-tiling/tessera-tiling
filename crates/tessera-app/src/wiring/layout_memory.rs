@@ -521,7 +521,8 @@ impl App {
                 }
                 continue;
             }
-            let base_options = self.state.effective(None).options;
+            let shared = self.state.effective(None);
+            let base_options = shared.user().options;
             let options = seeded_options(base_options, &entry);
             let stays = |output| !apply_active && target_ws == self.state.live_workspace(output);
             let entries: Vec<_> = self
@@ -554,10 +555,8 @@ impl App {
             // Docking can save a workspace ratio before the profile switch.
             // Restore that entry beneath the shared profile, as for global memory.
             let mut restored = SlotLayout::new(entry.layout, entry.custom, options);
-            if let Some(shown) = self.state.stored_layout(Some(target_ws), None)
-                && shown.shows_profile_layout()
-            {
-                restored = restored.with_profile_layout(shown.layout());
+            if target_ws == self.state.live_workspace(None) && shared.shows_profile_layout() {
+                restored = restored.with_profile_layout(shared.layout());
             }
             self.apply(Command::RestoreSlot {
                 workspace: Some(target_ws),
