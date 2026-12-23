@@ -302,26 +302,25 @@ fn the_agents_rows_are_unavailable_on_windows_only() {
     }
 }
 
-/// About names why Windows has no MCP bridge; where MCP is licensed its switch is offered.
 #[test]
-fn about_names_the_missing_windows_bridge_and_licensed_mcp_offers_its_switch() {
+fn the_desktop_offers_mcp_and_about_does_not_list_it_as_missing() {
     use tessera_ui::Platform;
     let (_dir, session) = session_with_config("");
     let en = tessera_i18n::Localizer::with_locale("en");
     let mut model = preferences_model(&session);
-    model.general.unavailable =
-        unavailable_controls(&session.backend, &en, false, Some(Platform::Windows));
-    let rows = tessera_ui::preferences::hidden_controls(&model, &en);
-    let row = rows
-        .iter()
-        .find(|row| row.ids.iter().any(|id| id == "application.mcp-enabled"))
-        .expect("About lists the MCP bridge");
-    assert!(row.reason.contains("tessera mcp"), "{}", row.reason);
-    model.general.unavailable =
-        unavailable_controls(&session.backend, &en, false, Some(Platform::Linux));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
-    assert!(model.general.control_offered("application.mcp-enabled"));
+    for platform in [Platform::Windows, Platform::MacOs, Platform::Linux] {
+        model.general.unavailable =
+            unavailable_controls(&session.backend, &en, false, Some(platform));
+        let rows = tessera_ui::preferences::hidden_controls(&model, &en);
+        assert!(
+            !rows
+                .iter()
+                .any(|row| row.ids.iter().any(|id| id == "application.mcp-enabled"))
+        );
+        assert!(model.general.control_offered("application.mcp-enabled"));
+    }
 }
+
 /// A start-at-login state the platform could not read is "unavailable", never
 /// "off": the switch must not claim a state nobody verified.
 #[test]
