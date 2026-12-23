@@ -790,3 +790,29 @@ fn two_sessions_have_a_port_each_even_after_an_upgrade() {
     let error = super::transport::connect(dir.path()).err().expect("no session file");
     assert_eq!(error.detail(), Some("Tessera is not running in this Windows session."));
 }
+
+#[test]
+fn two_sessions_have_a_port_each() {
+    use super::transport::{connect_tcp, port_path};
+    use std::io::{Read, Write};
+    let dir = tempfile::tempdir().expect("runtime directory");
+    let first = port_path(dir.path(), 1);
+    let second = port_path(dir.path(), 2);
+    assert_ne!(first, second);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listen");
+    let number = listener.local_addr().expect("address").port();
+    std::fs::write(&second, format!("{number}\nsecond\nproof\n")).expect("second port");
+    std::fs::write(&first, "invalid").expect("first port");
+    std::fs::remove_file(first).expect("first session stops");
+    assert!(connect_tcp(dir.path(), 1).is_err());
+    let (mut client, secrets) = connect_tcp(dir.path(), 2).expect("second still running");
+    assert_eq!(secrets.token.as_deref(), Some("second"));
+    let (mut server, _) = listener.accept().expect("connection");
+    client.write_all(b"ping").expect("command");
+    let mut bytes = [0; 4];
+    server.read_exact(&mut bytes).expect("receive");
+    assert_eq!(&bytes, b"ping");
+    server.write_all(b"pong").expect("answer");
+    client.read_exact(&mut bytes).expect("reply");
+    assert_eq!(&bytes, b"pong");
+}
