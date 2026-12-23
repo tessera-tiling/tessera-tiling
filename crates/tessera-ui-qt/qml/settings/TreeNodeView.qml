@@ -246,6 +246,7 @@ Item {
             value: view.node.value ?? ""
             Accessible.name: label
             onPicked: hex => view.controller.edit(view.node.id, hex)
+            onEscaped: view.controller.escape()
         }
     }
 

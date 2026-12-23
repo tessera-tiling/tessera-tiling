@@ -51,7 +51,7 @@ FieldRow {
             Layout.alignment: root.compact || root.formRow ? Qt.AlignLeft : Qt.AlignRight
             implicitContentWidthPolicy: QQC2.ComboBox.WidestText
             Accessible.name: root.label
-            Accessible.description: [root.Accessible.description, root.help].filter(text => text !== "").join(" ")
+            Accessible.description: [root.spokenField, root.help].filter(text => text !== "").join(" ")
             onActivated: position => root.activated(position)
         }
 

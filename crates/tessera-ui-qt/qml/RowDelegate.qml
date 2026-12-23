@@ -354,6 +354,7 @@ DelegateChooser {
             required property string rowTitle
             required property string rowDescription
             required property string rowValue
+            required property string rowError
             required property bool rowActive
             required property string rowDisabledReason
             required property bool rowInFold
@@ -370,8 +371,11 @@ DelegateChooser {
             leftPadding: rightPadding + (rowInFold && !formRow ? Translation.values.spacingSection : 0)
             implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, formRow ? 0 : Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
-            Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
+            Accessible.description: rowError !== "" ? rowError : rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
+            status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+            statusMessage: rowError
             value: rowValue
+            onEscaped: chooser.sendEscape(control)
 
             // The pick reaches the core as the text `#rrggbb`, like any edit of a text.
             onPicked: hex => chooser.rowsModel.text(control.index, hex)

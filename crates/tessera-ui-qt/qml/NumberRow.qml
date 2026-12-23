@@ -34,6 +34,9 @@ FieldRow {
     // The field draws the focus; the row draws no hover band.
     background: null
 
+    // The slider and the field are the stops of the row.
+    focusPolicy: Qt.NoFocus
+    onActiveFocusChanged: if (activeFocus) spinbox.forceActiveFocus(focusReason)
     onClicked: spinbox.forceActiveFocus()
 
     // One layout for both: two items each reparented into `fieldHost` land in whatever order
@@ -89,6 +92,7 @@ FieldRow {
                 color: Kirigami.Theme.highlightColor
             }
             Accessible.name: root.label
+            Accessible.description: root.spokenField
 
             // The slider follows the field (a refused or reverted value moves it back).
             Binding {
@@ -119,7 +123,7 @@ FieldRow {
             Layout.preferredWidth: Translation.measureNumericWidth
             Accessible.name: root.label
             // The unit drawn beside the box is hidden from readers: the box carries it.
-            Accessible.description: root.unit
+            Accessible.description: root.spokenField
             editable: true
             validator: null
             valueFromText: (text, locale) => value

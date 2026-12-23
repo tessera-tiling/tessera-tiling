@@ -808,8 +808,11 @@ Item {
             descriptionNodeId: cell.described ? cell.description.id : ""
             descriptionProbeNodeId: cell.descriptionProbeId
             controlNodeId: cell.described ? cell.control.id : ""
+            status: cell.failed ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
+            statusMessage: Ui.text(cell.refusal)
             Accessible.name: label
-            Accessible.description: cell.spoken
+            Accessible.description: cell.failed ? statusMessage : cell.spoken
+            onEscaped: cell.sendEscape(row)
 
             // The pick is a text of the page, as the edit of an entry is.
             onPicked: hex => cell.controller.edit(cell.control.id, hex)
