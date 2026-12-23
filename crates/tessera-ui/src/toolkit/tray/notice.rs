@@ -39,6 +39,13 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
         HudMessage::WindowNotPlaced { app }
         | HudMessage::RuleSaved { app }
         | HudMessage::ScratchpadAssigned { app } => text.arg("app", TextArg::Data(app.to_owned())),
+        HudMessage::NewVersion { version, running } => TextRef::lines([
+            crate::preferences::updates::version_text(
+                tessera_i18n::ids::UI_NEW_VERSION_AVAILABLE,
+                version,
+            ),
+            text.arg("version", TextArg::Data(running.into())),
+        ]),
         HudMessage::LayoutSuggestion { output, .. } => {
             text.arg("output", TextArg::Data(output.to_owned()))
         }

@@ -25,6 +25,8 @@ mod readmission;
 mod refusal_per_monitor;
 #[path = "size_limit_convergence/refused_command.rs"]
 mod refused_command;
+#[path = "size_limit_convergence/refused_in_preferences.rs"]
+mod refused_in_preferences;
 #[path = "size_limit_convergence/refused_size_per_monitor.rs"]
 mod refused_size_per_monitor;
 #[path = "size_limit_convergence/reorganize_per_monitor.rs"]

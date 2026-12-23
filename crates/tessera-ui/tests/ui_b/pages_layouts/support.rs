@@ -19,7 +19,9 @@ pub(crate) fn english() -> Localizer {
 
 pub(crate) fn model() -> PreferencesModel {
     let mut model = PreferencesModel::new(&english());
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model
 }
 

@@ -320,7 +320,9 @@ mod native {
         let model = || {
             let mut model = PreferencesModel::new(&Localizer::with_locale("pt-BR"));
             // Licensed, so every page is offered and unlocked.
-            model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+            model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+                .into_iter()
+                .collect();
             model
         };
         adapter.configure_preferences(

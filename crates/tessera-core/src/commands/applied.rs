@@ -4,13 +4,15 @@
 use super::Effect;
 use crate::model::Session;
 
-/// Saved portions of a successful transition.
+/// State differences of a successful transition.
 #[derive(Debug, Default, PartialEq)]
 pub struct Changed {
     pub policy: bool,
     pub layouts: bool,
     pub presets: bool,
     pub splits: bool,
+    /// A change to window order or pane geometry within a layout.
+    pub rearranged: bool,
     pub workspaces: std::collections::BTreeSet<crate::WorkspaceId>,
 }
 
@@ -44,6 +46,9 @@ impl Applied {
                 continue;
             }
             if before.layouts.get(slot) != after.layouts.get(slot) {
+                let old = before.effective(slot.output);
+                let new = after.effective(slot.output);
+                changed.rearranged |= old.layout() == new.layout() && old.options != new.options;
                 changed.layouts = true;
                 changed
                     .workspaces
@@ -51,20 +56,19 @@ impl Applied {
             }
         }
         for key in before.areas.keys().chain(after.areas.keys()) {
+            let previous = before.areas.get(key);
+            let current = after.areas.get(key);
+            if !changed.rearranged {
+                changed.rearranged = previous.map_or(&[][..], |area| area.rank.as_slice())
+                    != current.map_or(&[][..], |area| area.rank.as_slice());
+            }
             let splits =
                 |area: &&crate::model::Area| !area.weights.is_empty() || area.bsp.is_some();
-            if before
-                .areas
-                .get(key)
-                .filter(splits)
-                .map(|a| (&a.weights, &a.bsp))
-                != after
-                    .areas
-                    .get(key)
-                    .filter(splits)
-                    .map(|a| (&a.weights, &a.bsp))
+            if previous.filter(splits).map(|a| (&a.weights, &a.bsp))
+                != current.filter(splits).map(|a| (&a.weights, &a.bsp))
             {
                 changed.splits = true;
+                changed.rearranged = true;
                 changed.workspaces.insert(key.0);
             }
         }

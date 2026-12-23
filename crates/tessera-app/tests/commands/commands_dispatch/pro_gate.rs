@@ -77,7 +77,7 @@ fn the_core_build_refuses_saving_and_applying_presets_but_deletes_them() {
 #[test]
 fn an_unknown_platform_refuses_a_custom_layout_as_unavailable() {
     let mut fx = gated(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Unsupported,
+        tessera_app::FeatureGate::Unsupported,
     ));
 
     assert_eq!(

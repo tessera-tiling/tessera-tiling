@@ -36,6 +36,9 @@ pub struct ArgError(pub String);
 pub struct ToolSpec {
     pub name: &'static str,
     pub class: ToolClass,
+    pub subject: &'static str,
+    pub needs_workspaces: bool,
+    pub name_text_id: &'static str,
     pub page_text_id: &'static str,
     pub description: &'static str,
     pub args: &'static [ArgSpec],

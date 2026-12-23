@@ -43,6 +43,9 @@ fn collect_debug_info_with_session(
     // named), with the inventory fields left empty. Mirrors
     // `open_windows_model`, where an un-inspectable backend degrades instead of
     // reading as an empty desktop. The failure itself is named in the report.
+    let reports_mouse_resize = session
+        .as_ref()
+        .is_ok_and(|backend| backend.reports_mouse_resize());
     let (inspection, capabilities, backend_experimental, hidden_controls) = match session {
         Ok(session) => {
             let inspection = read_inspection(session.inspection(), &rules, include_apps, locale);
@@ -95,6 +98,7 @@ fn collect_debug_info_with_session(
         apps: inspection.apps,
         inspection_failures: inspection.failures,
         capabilities,
+        reports_mouse_resize,
         backend_experimental,
         ui,
         ui_plugins: crate::platform::loaded_ui_plugins()

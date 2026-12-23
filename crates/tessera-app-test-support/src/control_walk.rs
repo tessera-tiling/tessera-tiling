@@ -14,6 +14,7 @@ mod inputs;
 #[cfg(test)]
 mod problems;
 mod undo;
+mod unsaved;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -31,8 +32,8 @@ use tessera_ui::{ArrangementChoice, ChangeFailure, PreferencesChange};
 pub use bench::Bench;
 use bench::leaves_the_process;
 pub use desk::Desk;
-pub use inputs::inputs;
 use inputs::{Step, shown};
+pub use inputs::{inputs, skip_reason};
 pub use undo::{
     undo_a_change_that_failed_once_saved, undo_from_another_workspace, undo_preserves_unread_edit,
 };
@@ -65,6 +66,7 @@ pub enum Fault {
 /// What the walk of the pages came to.
 #[derive(Default)]
 pub struct Walk {
+    pub driven: usize,
     /// Each fault with the path of its control; `per monitor:` marks those that only the
     /// arrangement with one layout per monitor has.
     pub faults: BTreeSet<(String, Fault)>,
@@ -85,6 +87,7 @@ pub fn walk(desk: Desk) -> Walk {
         for page in pages {
             let page = page.join().expect("the page is walked");
             all.faults.extend(page.faults);
+            all.driven += page.driven;
             all.settings.extend(page.settings);
         }
         let approval = walk_arranged(
@@ -94,6 +97,7 @@ pub fn walk(desk: Desk) -> Walk {
             },
             SectionId::Application,
         );
+        all.driven += approval.driven + 1;
         all.settings.extend(approval.settings);
         all.faults.extend(approval.faults);
         let running = desk.set_up();
@@ -141,6 +145,7 @@ pub fn walk_page(desk: Desk, section: SectionId) -> Walk {
         .map(|(control, fault)| (format!("per monitor: {control}"), *fault));
     let more: Vec<_> = idle.chain(only_per_monitor).collect();
     shared.faults.extend(more);
+    shared.driven += per_monitor.driven;
     shared.settings.extend(per_monitor.settings);
     shared
 }
@@ -170,24 +175,35 @@ fn walk_arranged(desk: Desk, section: SectionId) -> Walk {
                 .nodes()
                 .filter(|n| n.enabled && n.kind == NodeKind::TextField)
             {
-                let text = if shown(node).as_deref() == Some("org.example.New") {
-                    "renamed"
-                } else {
-                    "org.example.New"
-                };
-                let step = (node.id.clone(), Edit::Text(text.into()));
+                let (edit, _) = inputs(node).pop().expect("editable draft field");
+                let step = (node.id.clone(), edit);
                 at_place.edit(&step);
-                walked.insert(node.id.clone());
+                if walked.insert(node.id.clone()) {
+                    found.driven += 1;
+                }
                 place.push(step);
             }
         }
         for node in at_place.tree().nodes() {
             let setting = node.id.key("row").and_then(ControlId::parse);
             found.settings.extend(setting.map(ControlId::id));
+            // A disabled peer cannot receive input. Leave it unvisited until
+            // a later state enables it. Replayed paths share the same node id.
             if !node.enabled || !walked.insert(node.id.clone()) {
                 continue;
             }
-            for (edit, wanted) in inputs(node) {
+            let edits = inputs(node);
+            if edits.is_empty() {
+                assert!(
+                    inputs::skip_reason(node).is_some(),
+                    "{section:?}: undriven {} {:?}",
+                    node.id,
+                    node.kind
+                );
+                continue;
+            }
+            found.driven += 1;
+            for (edit, wanted) in edits {
                 let step = (node.id.clone(), edit);
                 let led_on = try_control(desk, section, &place, node, &step, wanted, &mut found);
                 if led_on {
@@ -196,6 +212,7 @@ fn walk_arranged(desk: Desk, section: SectionId) -> Walk {
             }
         }
     }
+    assert!(found.driven > 0, "{section:?}: no control driven");
     found
 }
 
@@ -280,7 +297,7 @@ fn try_control(
         return led_on;
     }
     if checks && !rearranged {
-        unsaved_faults(desk, section, place, step, &wanted, &bench, &mut fault);
+        unsaved::unsaved_faults(desk, section, place, step, &wanted, &bench, &mut fault);
     }
     // A place reached by a removal cannot be reached twice: its values are not read again.
     let checks = checks && repeats;
@@ -322,64 +339,6 @@ fn try_control(
     }
     *found.moved.entry(control).or_default() |= changed.0 != before.2;
     led_on
-}
-
-/// What is wrong with the page after `step` when the file cannot be written: the control keeps the
-/// value given, and the page offers the controls it offers once that value is `saved`.
-fn unsaved_faults(
-    desk: Desk,
-    section: SectionId,
-    place: &[Step],
-    step: &Step,
-    wanted: &Option<String>,
-    saved: &Bench,
-    fault: &mut impl FnMut(Fault),
-) {
-    let running = desk.set_up();
-    let mut bench = Bench::open(&running, section);
-    place.iter().for_each(|step| bench.edit(step));
-    bench.settle();
-    bench.sent.clear();
-    crate::harness::block_saves(&running.config);
-    bench.edit(step);
-    let not_saved = |(_, answer): &(_, Result<(), ChangeFailure>)| {
-        answer.as_ref().is_err_and(ChangeFailure::is_not_saved)
-    };
-    if !bench.sent.iter().any(not_saved) {
-        return;
-    }
-    if bench.shown(&step.0) != *wanted {
-        fault(Fault::NotKept);
-    }
-    let mut offered = controls(saved);
-    if step.0.key("row") == Some(ControlId::UiStyle.id()) {
-        // A restart takes the look from the file, so the page offers it only for a saved look.
-        offered.retain(|id| id.key("row") != Some(ControlId::UiStyleRelaunch.id()));
-    }
-    let kept = controls(&bench);
-    if kept != offered {
-        eprintln!(
-            "{}: missing {:?}, not expected {:?}",
-            step.0,
-            offered.difference(&kept).collect::<Vec<_>>(),
-            kept.difference(&offered).collect::<Vec<_>>()
-        );
-        fault(Fault::DependentsBehind);
-    }
-}
-
-/// The controls of the page the reader can act on, without the band that tells the failed save, the
-/// restore, which changes what the file holds, and the undo of a toast, which a save replaces.
-fn controls(bench: &Bench) -> BTreeSet<NodeId> {
-    let tree = bench.tree();
-    tree.nodes()
-        .filter(|node| node.enabled && !inputs(node).is_empty())
-        .filter(|node| node.id.key("row") != Some("save-failed"))
-        .filter(|node| node.id.key("banner") != Some("save-failed"))
-        .filter(|node| node.id.name() != Some("restore-page"))
-        .filter(|node| !node.id.to_string().contains("/toast:"))
-        .map(|node| node.id.clone())
-        .collect()
 }
 
 /// Each edit starts with its own file. A fresh bench reads back the inverse

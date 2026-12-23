@@ -74,11 +74,13 @@ impl Problem {
     }
 }
 
+/// `open`: the change that is not saved is in force, and its save is tried again.
 pub fn notice(
     m: &PreferencesModel,
     problems: &[Problem],
     start: bool,
     held: bool,
+    open: bool,
     l: &Localizer,
 ) -> HudNotice {
     let mut lines = Vec::new();
@@ -94,7 +96,11 @@ pub fn notice(
     }
     for problem in problems {
         if *problem == Problem::Save && !m.debug.window_sizes_unsaved {
-            lines.push(label("error-app-config-save"));
+            lines.push(label(if open {
+                "error-app-config-save-open"
+            } else {
+                "error-app-config-save"
+            }));
         } else {
             lines.push(problem.title(m));
         }

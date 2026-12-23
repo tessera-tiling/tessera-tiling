@@ -27,8 +27,8 @@ Item {
 
     // The title with its rule, as the other groups of the page draw theirs.
     GroupHeading {
+        readonly property string titleOf: group.nodeId
         objectName: "layouts-where-heading"
-        Layout.fillWidth: true
         title: Ui.text(group.where)
     }
 
@@ -103,6 +103,7 @@ Item {
                 model: headRow.columns
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: modelData?.id ?? ""
                     required property var modelData
                     objectName: "layouts-where-column-" + modelData.key
@@ -132,6 +133,7 @@ Item {
                 rowSpacing: Translation.values.spacingTight
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "layouts-where-area-" + line.modelData.key
                     Layout.preferredWidth: group.compact ? -1 : whereTable.cellWidth
                     Layout.fillWidth: group.compact
@@ -159,6 +161,7 @@ Item {
                         spacing: Translation.spacingNone
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             readonly property string nodeId: cell.monitor?.id ?? ""
                             objectName: "layouts-where-monitor-" + line.modelData.key + "-" + cell.modelData.key
                             Layout.fillWidth: true
@@ -198,6 +201,7 @@ Item {
 
     // Why a change of "Where to use" was refused.
     QQC2.Label {
+        textFormat: Text.PlainText
         readonly property string nodeId: error?.id ?? ""
         objectName: "layouts-where-error"
         Layout.fillWidth: true

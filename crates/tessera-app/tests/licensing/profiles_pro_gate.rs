@@ -17,7 +17,7 @@ use tessera_control::{CONFIRM_DEADLINE, Request, Response};
 
 use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
 use tessera_i18n::ids;
-use tessera_ui::hud::{HudMessage, HudNotice};
+use tessera_ui::hud::HudNotice;
 use tokio::sync::oneshot;
 
 const EVENING: &str = "\
@@ -31,11 +31,11 @@ profiles:
 ";
 
 fn pro() -> tessera_app::LicenseState {
-    tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Available)
+    tessera_app::uniform_state(tessera_app::FeatureGate::Available)
 }
 
 fn free() -> tessera_app::LicenseState {
-    tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Locked)
+    tessera_app::uniform_state(tessera_app::FeatureGate::Locked)
 }
 
 /// A session on [`EVENING`] with `access`, at Monday 19:00, after one tick.
@@ -69,6 +69,7 @@ fn ask(session: &mut App, request: Request) -> Value {
         session,
         &|_| true,
         ControlJob {
+            number: None,
             request,
             deadline: CONFIRM_DEADLINE,
             reply,
@@ -86,9 +87,7 @@ fn ask(session: &mut App, request: Request) -> Value {
 
 #[rstest]
 #[case::free(free())]
-#[case::unknown_platform(tessera_app::uniform_state(
-    tessera_ui::extension::FeatureGate::Unsupported
-))]
+#[case::unknown_platform(tessera_app::uniform_state(tessera_app::FeatureGate::Unsupported))]
 fn without_pro_a_matching_profile_stays_inactive(#[case] access: tessera_app::LicenseState) {
     let (_dir, mut session) = evening_session(access);
     assert_eq!(active(&session), None);
@@ -103,7 +102,7 @@ fn without_pro_a_matching_profile_stays_inactive(#[case] access: tessera_app::Li
 #[rstest]
 #[case::free(free(), ids::ERROR_PRO_REQUIRED.as_str())]
 #[case::unknown_platform(
-    tessera_app::uniform_state(tessera_ui::extension::FeatureGate::Unsupported),
+    tessera_app::uniform_state(tessera_app::FeatureGate::Unsupported),
     ids::ERROR_ACCESS_PLATFORM_UNAVAILABLE.as_str()
 )]
 fn an_explicit_choice_without_pro_is_refused(
@@ -133,7 +132,7 @@ fn losing_pro_applies_the_base_configuration_once_without_writing_the_file() {
 
     assert_eq!(active(&session), None);
     assert_eq!(session.config().window_margin_size, 4);
-    let expected = HudNotice::new(HudMessage::ProfileSwitched(None), session.localizer());
+    let expected = HudNotice::from(session.localizer().text(tessera_i18n::ids::UI_PRO_ENDED));
     assert_eq!(session.drain_feedback(), vec![expected]);
     let handled = session.handle(Input::Tick);
     handled.result.expect("tick");

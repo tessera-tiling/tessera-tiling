@@ -8,11 +8,14 @@
 //! `mapToItem(null)`, and `solve` receives only the live Kirigami inputs.
 //! Missing items fail the same check as misplaced items.
 
-use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe};
+use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe, wait_until_still};
 use std::collections::HashMap;
 use tessera_i18n::Localizer;
+use tessera_ui::preferences::OpenWindows;
+use tessera_ui::preferences::navigation::SECTIONS;
 use tessera_ui::preferences::pages::settings_state::sections;
 use tessera_ui::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
+use tessera_ui::{Platform, SectionId};
 
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::NodeId;
@@ -20,8 +23,8 @@ use tessera_ui::toolkit::layout::{Rect, Size, Viewport};
 use tessera_ui::toolkit::names::ColorScheme;
 use tessera_ui_qt::profile::{QtProfile, QtRole};
 use tessera_ui_test_support::conformance::{
-    PeerFacts, PeerInventory, SWEPT_SCHEMES, dump_swept_page, layout_violations, order_violations,
-    peer_violations, sweep,
+    PeerFacts, PeerInventory, SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, dump_swept_page,
+    layout_violations, order_violations, peer_violations, sweep, swept_session,
 };
 
 use tessera_ui_tables::qt::QtTable;
@@ -227,20 +230,66 @@ fn read_window<'a>(open: &OpenWindow, tree: &'a Tree) -> (QtTable, Window<'a>) {
     (live, window)
 }
 
-/// Waits until the page shown stands where the resolver puts it, on a busy machine too, and still
-/// does so a moment later: a layout that moves the items back and forth is not at rest.
-fn wait_for_rest(open: &OpenWindow) {
-    let at_rest = || {
-        settings_tree(open).is_none_or(|tree| {
-            let (live, window) = read_window(open, &tree);
-            peer_violations::<QtProfile>(&tree, &live, &window).is_empty()
-        })
-    };
-    crate::support::until(at_rest);
-    crate::support::settle();
+/// Every way the page `at` stands off the resolver's frames or breaks a layout invariant.
+fn page_violations(at: &str, tree: &Tree, live: &QtTable, window: &Window) -> Vec<String> {
+    let peers = peer_violations::<QtProfile>(tree, live, window);
+    let layout = layout_violations::<QtProfile>(tree, live, window)
+        .into_iter()
+        .map(|violation| format!("{:?}: {}", violation.invariant, violation.message));
+    peers
+        .into_iter()
+        .chain(layout)
+        .chain(order_violations(tree, window))
+        .map(|line| format!("{at}: {line}"))
+        .collect()
 }
 
+/// Pin the palette once for the whole pass. Re-theming per page dominates the deadline.
+fn check_swept_pages(scheme: ColorScheme) {
+    let open = OpenWindow::builder().locale("en").open();
+    let mut wrong = Vec::new();
+    let mut without = Vec::new();
+    let mut read = 0;
+    let _scheme = PinnedScheme::new(scheme == ColorScheme::Dark);
+    for page in sweep::<QtProfile>(Platform::Linux).filter(|page| page.scheme == scheme) {
+        let width = page.viewport.size.width.to_string();
+        assert!(open.root.set_text("preferences", "fixedWidth", &width));
+        open.show(page.section);
+        wait_until_still(open.root);
+        let at = format!("{:?} at {width} ({:?})", page.section, page.scheme);
+        let Some(tree) = settings_tree(&open) else {
+            without.push(at);
+            continue;
+        };
+        let (live, window) = read_window(&open, &tree);
+        read += window.items.len();
+        wrong.extend(page_violations(&at, &tree, &live, &window));
+        dump_swept_page("kde", &page, &tree, &window);
+    }
+    assert!(without.is_empty(), "pages with no tree: {without:?}");
+    assert!(
+        read > 0,
+        "no item named its node: the readout reads nothing"
+    );
+    assert!(
+        wrong.is_empty(),
+        "layout invariants broken:\n{}",
+        wrong.join("\n")
+    );
+}
+
+const LIGHT: ColorScheme = ColorScheme::Light;
+const DARK: ColorScheme = ColorScheme::Dark;
+
 crate::support::qt_tests! {
+    fn the_scheme_cases_cover_every_swept_page_once() {
+        let cases = [LIGHT, DARK];
+        assert_eq!(cases.len(), SWEPT_SCHEMES.len());
+        for page in sweep::<QtProfile>(Platform::Linux) {
+            let matches = cases.iter().filter(|&&scheme| scheme == page.scheme).count();
+            assert_eq!(matches, 1, "{:?} {:?} {:?}", page.section, page.state, page.scheme);
+        }
+    }
     /// The live `Translation.qml` answers every number the core resolves.
     fn the_live_translation_answers_every_core_name() {
         let open = OpenWindow::open();
@@ -260,7 +309,7 @@ crate::support::qt_tests! {
         let mut without = Vec::new();
         for section in sections() {
             open.show(*section);
-            wait_for_rest(&open);
+            wait_until_still(open.root);
             let Some(tree) = settings_tree(&open) else {
                 without.push(format!("{section:?}"));
                 continue;
@@ -276,44 +325,41 @@ crate::support::qt_tests! {
         assert!(wrong.is_empty(), "items off the resolver's frames:\n{}", wrong.join("\n"));
     }
 
-    /// Every swept page the window draws keeps the layout invariants and the core's order, at
-    /// the page's width and scheme, against the live `Translation.qml`. Every page must have a tree.
-    fn every_swept_page_keeps_the_layout_invariants() {
-        let open = OpenWindow::builder().locale("en").open();
+    fn swept_pages_keep_the_layout_invariants_in_light_mode() {
+        check_swept_pages(LIGHT);
+    }
+
+    fn swept_pages_keep_the_layout_invariants_in_dark_mode() {
+        check_swept_pages(DARK);
+    }
+
+    /// The pages of a session with two monitors, windows, rules and a selection keep the same
+    /// invariants: a part that names no node, or that keeps a place of its own, fails here.
+    fn every_page_of_a_busy_session_keeps_the_layout_invariants() {
+        let (model, windows) = swept_session(SessionState::Populated, Platform::Linux);
+        let open = OpenWindow::builder()
+            .locale("en")
+            .model(model)
+            .windows(OpenWindows::Listed(windows))
+            .open();
         let mut wrong = Vec::new();
-        let mut without = Vec::new();
-        let mut read = 0;
-        let pages: Vec<_> = sweep::<QtProfile>(tessera_ui::Platform::Linux).collect();
-        // One scheme pinned per pass: re-theming the whole application costs more than
-        // checking a page, so a pin per page spends most of the deadline on it.
-        for scheme in SWEPT_SCHEMES {
-            let _scheme = PinnedScheme::new(scheme == ColorScheme::Dark);
-            for page in pages.iter().filter(|page| page.scheme == scheme) {
-                let width = page.viewport.size.width.to_string();
-                assert!(open.root.set_text("preferences", "fixedWidth", &width));
-                open.show(page.section);
-                wait_for_rest(&open);
-                let at = format!("{:?} at {width} ({:?})", page.section, page.scheme);
-                let Some(tree) = settings_tree(&open) else {
-                    without.push(at);
-                    continue;
-                };
-                let (live, window) = read_window(&open, &tree);
-                read += window.items.len();
-                for line in peer_violations::<QtProfile>(&tree, &live, &window) {
-                    wrong.push(format!("{at}: {line}"));
-                }
-                for violation in layout_violations::<QtProfile>(&tree, &live, &window) {
-                    wrong.push(format!("{at}: {:?}: {}", violation.invariant, violation.message));
-                }
-                for line in order_violations(&tree, &window) {
-                    wrong.push(format!("{at}: {line}"));
-                }
-                dump_swept_page("kde", page, &tree, &window);
+        let mut check = |at: String| {
+            wait_until_still(open.root);
+            let tree = settings_tree(&open).unwrap_or_else(|| panic!("{at} has no tree"));
+            let (live, window) = read_window(&open, &tree);
+            wrong.extend(page_violations(&at, &tree, &live, &window));
+        };
+        for width in SWEPT_WIDTHS {
+            assert!(open.root.set_text("preferences", "fixedWidth", &width.to_string()));
+            for section in SECTIONS {
+                open.show(section.id);
+                check(format!("{:?} at {width}", section.id));
             }
+            open.show(SectionId::Session);
+            assert!(open.root.emit("areas-window-10", "toggled"), "the window is listed");
+            check(format!("a selection at {width}"));
+            assert!(open.root.emit("areas-clear", "clicked"), "the bar drops the selection");
         }
-        assert!(without.is_empty(), "pages with no tree: {without:?}");
-        assert!(read > 0, "no item named its node: the readout reads nothing");
-        assert!(wrong.is_empty(), "layout invariants broken:\n{}", wrong.join("\n"));
+        assert!(wrong.is_empty(), "{} broken:\n{}", wrong.len(), wrong.join("\n"));
     }
 }

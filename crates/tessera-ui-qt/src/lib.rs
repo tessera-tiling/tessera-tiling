@@ -16,7 +16,6 @@
 
 extern crate self as tessera_ui_qt;
 
-pub mod announce;
 pub mod hud;
 pub mod palette;
 mod panel;

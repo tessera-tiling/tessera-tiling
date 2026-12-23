@@ -82,7 +82,7 @@ fn harness(
     let look = adwaita_look();
     // The kit's scenario expects the sidebar of a session that offers every gated feature.
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Locked;
+    model.features = Default::default();
     let services = PreferencesServices::new(Rc::new(move || model.clone()), Rc::new(|_| Ok(())));
     Harness {
         inner: NativeWindow::new(&app, look, &services),

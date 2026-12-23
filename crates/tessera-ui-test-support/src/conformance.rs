@@ -17,7 +17,7 @@ mod announcements;
 mod chord;
 mod cycle_rows;
 mod disabled_reason;
-mod guide;
+pub mod guide;
 mod hud;
 mod invariants;
 mod keyboard;
@@ -57,8 +57,8 @@ pub use rows::{
 };
 pub use sweep::{
     SWEPT_SCHEMES, SWEPT_WIDTHS, SessionState, SweptPage, Transition, assert_patched_equals_fresh,
-    dump_swept_page, node_dump, order_violations, patched_violations, sweep, transitions,
-    welcome_sweep, welcome_window_tree,
+    dump_swept_page, node_dump, order_violations, patched_violations, sweep, swept_session,
+    transitions, welcome_sweep, welcome_window_tree,
 };
 pub use undo::assert_undo_conforms;
 pub use window::{
@@ -355,6 +355,7 @@ impl TrayHost for NoopRuntime {
 /// A panel peer for testing the poll-loop controller without a desktop.
 #[derive(Clone, Default)]
 pub struct GuidePeer {
+    pub panels: Rc<std::cell::RefCell<Vec<tessera_ui::panel::Panel>>>,
     pub scenes: std::rc::Rc<std::cell::RefCell<Vec<tessera_ui::panel::Scene>>>,
     pub closed: std::rc::Rc<std::cell::Cell<usize>>,
     pub events:
@@ -362,6 +363,7 @@ pub struct GuidePeer {
 }
 impl tessera_ui::panel::PanelSurface for GuidePeer {
     fn show(&mut self, panel: &tessera_ui::panel::Panel) {
+        self.panels.borrow_mut().push(panel.clone());
         self.scenes.borrow_mut().push(panel.scene(&[]));
     }
     fn close(&mut self) {
@@ -474,3 +476,10 @@ mod guide_tests {
         assert_eq!(peer.closed.get(), 3);
     }
 }
+
+#[cfg(any(target_os = "linux", windows))]
+mod notice_events;
+#[cfg(any(target_os = "linux", windows))]
+pub use notice_events::NoticeEvents;
+mod reader;
+pub use reader::{ReaderControl, ReaderState, assert_reader_conforms, assert_shortcut_states};

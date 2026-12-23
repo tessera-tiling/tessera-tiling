@@ -6,7 +6,9 @@
 use std::path::Path;
 
 use crate::extensions::Feature;
-use tessera_backend::{BackendOperation, InspectionRequest, InspectionScope, TitleVisibility};
+use tessera_backend::{
+    BackendError, BackendOperation, InspectionRequest, InspectionScope, TitleVisibility,
+};
 use tessera_config::{self as session_files, SessionFileError};
 use tessera_core::observed::WindowTitle;
 use tessera_core::rules::WindowRuleSet;
@@ -55,6 +57,19 @@ struct ActiveRestore {
 }
 
 impl App {
+    /// Refuses while no output is known: the desktop was not read yet, so a window that is
+    /// missing from the state may still be open.
+    fn require_inventory(&self) -> Result<(), AppError> {
+        if self.state.outputs.is_empty() {
+            return Err(AppError::backend_operation_with_detail(
+                &BackendError::NoInventory,
+                self.localizer
+                    .text(tessera_i18n::ids::UI_WELCOME_CONNECTING),
+            ));
+        }
+        Ok(())
+    }
+
     /// Saves the current session as `name` in `dir`; an existing session is replaced
     /// only with `replace`.
     pub fn save_window_session(
@@ -65,6 +80,15 @@ impl App {
         saved_at_unix: u64,
     ) -> Result<(), AppError> {
         self.require(Feature::WINDOW_SESSIONS)?;
+        self.require_inventory()?;
+        // Without the grant macOS lists the monitors and no window.
+        if self.accessibility_withheld() {
+            return Err(AppError::backend_operation(
+                BackendError::PermissionRequired {
+                    operation: BackendOperation::WindowEnumerate,
+                },
+            ));
+        }
         if !replace && session_files::session_path(dir, &name).exists() {
             return Err(session_error(SessionFileError::Exists(dir.into()), &name));
         }
@@ -129,6 +153,7 @@ impl App {
         launcher: &dyn Launcher,
         launch: bool,
     ) -> Result<(), AppError> {
+        self.require_inventory()?;
         if self.window_sessions.active.is_some() {
             return Err(AppError::new(tessera_i18n::ids::ERROR_SESSION_BUSY));
         }
@@ -309,16 +334,22 @@ impl App {
         restore.run.claim(&windows);
         let workspace_moves = self.workspace_moves();
         for (index, window) in restore.run.placing() {
-            // A window that closed is left to the timeout.
+            // Only place a window whose application is still observable and eligible.
+            let entry = &restore.run.entries()[index];
+            if !windows.iter().any(|current| {
+                current.id == window
+                    && current.identity.get_field(entry.app.field) == Some(entry.app.value.as_str())
+            }) {
+                continue;
+            }
             let Some(observed) = self.state.windows.get(&window) else {
                 continue;
             };
-            let plan = plan_entry(
-                &restore.run.entries()[index],
-                observed,
-                &self.state,
-                workspace_moves,
-            );
+            let mut entry = restore.run.entries()[index].clone();
+            if let Some(key) = self.monitor_key(entry.output.as_str()) {
+                entry.output = tessera_core::OutputKey::new(key);
+            }
+            let plan = plan_entry(&entry, observed, &self.state, workspace_moves);
             let next = plan
                 .steps
                 .into_iter()

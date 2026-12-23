@@ -34,10 +34,10 @@ fn line_weights_round_trip_under_an_output_and_layout_key() {
     let (_dir, path, mut config) = load(USER_FILE);
     // Weights go far past the 900 of a split position, and live next to the
     // BSP splits of the same output without touching them.
-    assert!(config.set_bsp_splits(0, "DP-0", &[620, 380]).unwrap());
+    assert!(config.set_bsp_splits(0, "DP-0", &[], &[620, 380]).unwrap());
     assert!(
         config
-            .set_bsp_splits(0, "DP-0:grid", &[500, 4000, 500, 500, 500, 500])
+            .set_bsp_splits(0, "DP-0:grid", &[], &[500, 4000, 500, 500, 500, 500])
             .unwrap()
     );
     save_config(&path, &config).unwrap();
@@ -50,7 +50,11 @@ fn line_weights_round_trip_under_an_output_and_layout_key() {
 
     // Back at the defaults, the weights leave the file again.
     let mut config = reloaded;
-    assert!(config.set_bsp_splits(0, "DP-0:grid", &[500; 6]).unwrap());
+    assert!(
+        config
+            .set_bsp_splits(0, "DP-0:grid", &[], &[500; 6])
+            .unwrap()
+    );
     assert!(!config.bsp_splits(0).contains_key("DP-0:grid"));
 }
 
@@ -59,13 +63,17 @@ fn line_weights_round_trip_under_an_output_and_layout_key() {
 #[test]
 fn edited_splits_equal_the_config_reloaded_from_the_saved_file() {
     let (_dir, path, mut config) = load(USER_FILE);
-    assert!(config.set_bsp_splits(0, "DP-0", &[620, 380]).unwrap());
+    assert!(config.set_bsp_splits(0, "DP-0", &[], &[620, 380]).unwrap());
     save_config(&path, &config).unwrap();
 
     let (mut reloaded, _) = load_config(&path).unwrap();
 
     assert_eq!(reloaded, config);
-    assert!(!reloaded.set_bsp_splits(0, "DP-0", &[620, 380]).unwrap());
+    assert!(
+        !reloaded
+            .set_bsp_splits(0, "DP-0", &[], &[620, 380])
+            .unwrap()
+    );
 }
 
 /// Lists an earlier version left behind when a window took the whole screen
@@ -135,7 +143,7 @@ fn a_new_split_takes_the_place_of_a_damaged_list() {
     let (_dir, path, mut config) = load(DAMAGED_FILE);
     assert!(
         config
-            .set_bsp_splits(0, "A:column", &[500, 600, 400])
+            .set_bsp_splits(0, "A:column", &[], &[500, 600, 400])
             .unwrap()
     );
     save_config(&path, &config).unwrap();
@@ -184,7 +192,7 @@ fn a_weight_above_the_limit_is_reported_and_kept() {
 #[test]
 fn saving_after_a_split_resize_adds_only_the_split_key() {
     let (_dir, path, mut config) = load(USER_FILE);
-    assert!(config.set_bsp_splits(0, "DP-0", &[620, 380]).unwrap());
+    assert!(config.set_bsp_splits(0, "DP-0", &[], &[620, 380]).unwrap());
     save_config(&path, &config).unwrap();
     let saved = std::fs::read_to_string(&path).unwrap();
 
@@ -219,10 +227,10 @@ fn saving_after_a_split_resize_adds_only_the_split_key() {
 #[test]
 fn default_splits_are_not_stored_and_forgetting_restores_the_file() {
     let (_dir, path, mut config) = load(USER_FILE);
-    assert!(!config.set_bsp_splits(0, "DP-0", &[500, 500]).unwrap());
-    assert!(config.set_bsp_splits(0, "DP-0", &[700]).unwrap());
-    assert!(config.set_bsp_splits(0, "DP-0", &[500]).unwrap());
-    assert!(!config.set_bsp_splits(0, "DP-0", &[500]).unwrap());
+    assert!(!config.set_bsp_splits(0, "DP-0", &[], &[500, 500]).unwrap());
+    assert!(config.set_bsp_splits(0, "DP-0", &[], &[700]).unwrap());
+    assert!(config.set_bsp_splits(0, "DP-0", &[], &[500]).unwrap());
+    assert!(!config.set_bsp_splits(0, "DP-0", &[], &[500]).unwrap());
     save_config(&path, &config).unwrap();
     // Workspace 0 keeps the mapping form: only the split keys went away.
     assert_eq!(std::fs::read_to_string(&path).unwrap(), USER_FILE);
@@ -231,13 +239,13 @@ fn default_splits_are_not_stored_and_forgetting_restores_the_file() {
 #[test]
 fn a_workspace_without_an_entry_stores_nothing() {
     let mut config = AppConfig::default();
-    assert!(!config.set_bsp_splits(4, "DP-0", &[700]).unwrap());
+    assert!(!config.set_bsp_splits(4, "DP-0", &[], &[700]).unwrap());
 }
 
 #[test]
 fn a_plain_layout_entry_grows_into_the_mapping_form() {
     let (_dir, path, mut config) = load("tessera-workspace-layouts:\n  \"1\": bsp\n");
-    assert!(config.set_bsp_splits(1, "HDMI-1", &[300]).unwrap());
+    assert!(config.set_bsp_splits(1, "HDMI-1", &[], &[300]).unwrap());
     save_config(&path, &config).unwrap();
     let (reloaded, diagnostics) = load_config(&path).unwrap();
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
@@ -312,7 +320,7 @@ fn unknown_keys_next_to_the_splits_survive_a_load_and_save() {
             )
             .unwrap()
     );
-    assert!(config.set_bsp_splits(0, "DP-2", &[400]).unwrap());
+    assert!(config.set_bsp_splits(0, "DP-2", &[], &[400]).unwrap());
     assert!(
         config
             .set_workspace_output_layout_entry(
@@ -396,12 +404,12 @@ fn the_setter_refuses_unreadable_splits_and_keeps_them_byte_for_byte() {
             let original = splits[key].clone();
             assert!(!config.bsp_splits(0).contains_key(key));
             assert_eq!(
-                config.set_bsp_splits(0, key, ratios),
+                config.set_bsp_splits(0, key, &[], ratios),
                 Err(MalformedExtension {
                     key: WORKSPACE_LAYOUTS_KEY
                 })
             );
-            assert!(config.set_bsp_splits(0, "B", &[700]).unwrap());
+            assert!(config.set_bsp_splits(0, "B", &[], &[700]).unwrap());
             save_config(&path, &config).unwrap();
             let (mut saved, _) = load_config(&path).unwrap();
             let RawValue::Mapping(workspaces) = &saved.extra[WORKSPACE_LAYOUTS_KEY] else {
@@ -420,7 +428,7 @@ fn the_setter_refuses_unreadable_splits_and_keeps_them_byte_for_byte() {
             // Forgetting is refused as well: the unreadable value is never removed.
             let before_forget = saved.extra[WORKSPACE_LAYOUTS_KEY].clone();
             assert_eq!(
-                saved.set_bsp_splits(0, key, &[]),
+                saved.set_bsp_splits(0, key, &[], &[]),
                 Err(MalformedExtension {
                     key: WORKSPACE_LAYOUTS_KEY
                 })
@@ -435,20 +443,32 @@ fn the_setter_refuses_unreadable_splits_and_keeps_them_byte_for_byte() {
 #[test]
 fn flipped_splits_round_trip_and_leave_with_the_last_flip() {
     let (_dir, path, mut config) = load(USER_FILE);
-    assert!(!config.set_bsp_flips(0, "DP-0", &[false, false]).unwrap());
     assert!(
         !config
-            .set_every_output_flips(LayoutId::Bsp, 0, "DP-0", &[false])
+            .set_bsp_flips(0, "DP-0", &[], &[false, false])
+            .unwrap()
+    );
+    assert!(
+        !config
+            .set_every_output_flips(LayoutId::Bsp, 0, "DP-0", &[], &[false])
             .unwrap()
     );
     save_config(&path, &config).unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), USER_FILE);
 
-    assert!(config.set_bsp_flips(0, "DP-0", &[false, true]).unwrap());
-    assert!(!config.set_bsp_flips(0, "DP-0", &[false, true]).unwrap());
     assert!(
         config
-            .set_every_output_flips(LayoutId::Bsp, 1, "DP-0", &[true])
+            .set_bsp_flips(0, "DP-0", &[], &[false, true])
+            .unwrap()
+    );
+    assert!(
+        !config
+            .set_bsp_flips(0, "DP-0", &[], &[false, true])
+            .unwrap()
+    );
+    assert!(
+        config
+            .set_every_output_flips(LayoutId::Bsp, 1, "DP-0", &[], &[true])
             .unwrap()
     );
     save_config(&path, &config).unwrap();
@@ -463,10 +483,14 @@ fn flipped_splits_round_trip_and_leave_with_the_last_flip() {
         [(1, "DP-0".to_owned(), vec![true])]
     );
 
-    assert!(reloaded.set_bsp_flips(0, "DP-0", &[false, false]).unwrap());
     assert!(
         reloaded
-            .set_every_output_flips(LayoutId::Bsp, 1, "DP-0", &[false])
+            .set_bsp_flips(0, "DP-0", &[], &[false, false])
+            .unwrap()
+    );
+    assert!(
+        reloaded
+            .set_every_output_flips(LayoutId::Bsp, 1, "DP-0", &[], &[false])
             .unwrap()
     );
     save_config(&path, &reloaded).unwrap();
@@ -487,7 +511,10 @@ fn unreadable_flips_are_reported_and_kept() {
         let codes: Vec<_> = diagnostics.iter().map(|d| d.code.as_str()).collect();
         assert_eq!(codes, ["error-config-layout-flips-shape"], "{flips}");
         assert!(config.bsp_flips(0).is_empty());
-        assert!(config.set_bsp_flips(0, "A", &[true]).is_err(), "{flips}");
+        assert!(
+            config.set_bsp_flips(0, "A", &[], &[true]).is_err(),
+            "{flips}"
+        );
         save_config(&temp.path, &config).unwrap();
         assert!(std::fs::read_to_string(&temp.path).unwrap().contains(flips));
     }

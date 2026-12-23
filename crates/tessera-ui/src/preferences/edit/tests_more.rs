@@ -70,26 +70,6 @@ fn the_overflow_policy_choice_indexes_the_four_policies() {
 }
 
 #[test]
-fn the_mcp_mode_choice_is_read_only_or_control() {
-    assert_eq!(
-        choices("application.mcp-mode", &prefs(), &en()),
-        [
-            en().text("ui-preferences-mcp-mode-read-only"),
-            en().text("ui-preferences-mcp-mode-control")
-        ]
-    );
-    assert_eq!(
-        change("application.mcp-mode", Edit::Choice(0)),
-        Some(Ok(PreferencesChange::SetMcpMode(McpMode::ReadOnly)))
-    );
-    assert_eq!(
-        change("application.mcp-mode", Edit::Choice(1)),
-        Some(Ok(PreferencesChange::SetMcpMode(McpMode::Control)))
-    );
-}
-
-/// The overlay comes first; index 0 selects it.
-#[test]
 fn the_overlay_is_the_first_notice_channel() {
     assert_eq!(
         choices("application.notification-style", &prefs(), &en()),

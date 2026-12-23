@@ -11,6 +11,8 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Rectangle {
+    readonly property string nodeId: modelData.id
+    readonly property bool placesItself: true
     id: line
 
     required property var modelData
@@ -184,6 +186,7 @@ Rectangle {
                 Layout.minimumWidth: 0
                 spacing: Translation.values.spacingTight
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "areas-window-app-" + line.modelData.key
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -195,6 +198,7 @@ Rectangle {
                     Accessible.ignored: true
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     objectName: "areas-window-title-" + line.modelData.key
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0

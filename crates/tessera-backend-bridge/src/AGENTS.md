@@ -10,6 +10,7 @@ What the GNOME and KWin extension backends share: serde wire types, one session 
 | File | Description |
 |---|---|
 | `lib.rs` | Module list and public re-exports, including `gate` |
+| `kernel_edid.rs` | The EDID of a port from `/sys/class/drm`, read only when one connected port fits |
 | `wire.rs` | Shared wire types, `OperationReply`, `WireRect` conversions |
 | `preapply.rs` | Refuses or clamps a geometry request from the last snapshot before it is sent |
 | `driver.rs` | `BridgeSessionDriver` and its `SessionDriver` implementation; the rest is in `driver/` |
@@ -30,7 +31,7 @@ What the GNOME and KWin extension backends share: serde wire types, one session 
 ## For AI Agents
 
 ### Working In This Directory
-- No I/O, no `BackendFactory`, no compositor calls; a compositor difference becomes an associated item of `CompositorPlatform`, never a branch on a name.
+- No I/O except files that the Linux kernel publishes under `/proc` and `/sys`, no `BackendFactory`, no compositor calls; a compositor difference becomes an associated item of `CompositorPlatform`, never a branch on a name.
 - Every wire struct and enum denies unknown fields.
 - A value both scripts enforce goes in `policy.rs`; both scripts get it by rendering, never by hand.
 - `driver.rs` names `unix` and `target_os = "linux"`, as the charter records.

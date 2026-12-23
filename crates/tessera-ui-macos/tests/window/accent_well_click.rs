@@ -74,6 +74,8 @@ mod native {
     }
 
     pub fn main() {
+        // The colour panel can take the keyboard.
+        tessera_backend_test_support::live_session::needs_disposable_desktop("accent_well_click");
         let mtm = MainThreadMarker::new().expect("the runner owns the main thread");
         let app = NSApplication::sharedApplication(mtm);
 
@@ -105,6 +107,8 @@ mod native {
         let well = well.downcast_ref::<NSColorWell>().expect("a colour well");
         let panel = NSColorPanel::sharedColorPanel(mtm);
         panel.setAlphaValue(0.0);
+        // It is transparent, not away: a click of the person at the computer goes through it.
+        panel.setIgnoresMouseEvents(true);
         // The row of the well can stand below the part of the page that shows.
         well.scrollRectToVisible(well.bounds());
         crate::common::settle(&window);

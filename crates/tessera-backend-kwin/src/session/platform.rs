@@ -13,6 +13,7 @@ impl CompositorPlatform for KwinPlatform {
             ipc: Arc::clone(&self.client),
             desktops: Arc::clone(&self.desktops),
             held: Arc::clone(&self.held),
+            held_epoch: self.client.epoch(),
             hotkeys: Arc::clone(&self.hotkeys),
             inspect_pages: None,
             snapshot_walk_started: None,

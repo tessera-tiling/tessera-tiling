@@ -92,7 +92,7 @@ fn reflowing(
 ) -> (Built, gtk4::FlowBox, Rc<Cell<u32>>) {
     let track = Rc::clone(&built.host.as_ref().expect("a grid hosts its cards").track);
     // The line reflows with the room it is given: the first read when the grid is mapped,
-    // then every change of the viewport it sits in.
+    // then every change of its allocation.
     {
         // The cards arrive after the grid is mapped: lay the line out again for their minima.
         let wrap = wrap.downgrade();
@@ -106,17 +106,30 @@ fn reflowing(
                 }
             });
     }
+    // A viewport notification can precede allocation of its child, or
+    // never fire when only the grid changes width. Read the grid after layout.
+    let handler = Rc::new(RefCell::new(None));
     let mapped = Rc::clone(&track);
+    let active = Rc::clone(&handler);
     wrap.connect_map(move |wrap| {
         lay_out_grid(wrap, least, mapped.get(), columns);
-        if let Some(scrolled) = scrolled_page(wrap.upcast_ref()) {
+        if let Some(clock) = wrap.frame_clock() {
             let wrap = wrap.downgrade();
             let track = Rc::clone(&mapped);
-            scrolled.hadjustment().connect_page_size_notify(move |_| {
-                if let Some(wrap) = wrap.upgrade() {
+            let previous = Cell::new(0);
+            let id = clock.connect_layout(move |_| {
+                if let Some(wrap) = wrap.upgrade()
+                    && previous.replace(wrap.width()) != wrap.width()
+                {
                     lay_out_grid(&wrap, least, track.get(), columns);
                 }
             });
+            active.replace(Some((clock, id)));
+        }
+    });
+    wrap.connect_unmap(move |_| {
+        if let Some((clock, id)) = handler.take() {
+            clock.disconnect(id);
         }
     });
     (built, wrap, track)

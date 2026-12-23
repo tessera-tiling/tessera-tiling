@@ -202,7 +202,7 @@ crate::support::qt_tests! {
     fn a_custom_layout_that_fails_is_said_over_the_cycle() {
         let window = OpenWindow::builder()
             .edit(|model| {
-                model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+                model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS].into_iter().collect();
                 model.layouts.custom_layouts = vec![CustomLayoutRow {
                     id: "broken".to_owned(),
                     name: "broken.js".to_owned(),
@@ -371,7 +371,7 @@ crate::support::qt_tests! {
     /// the tab chosen and the button that copies it; pressing a tab shows its command.
     fn the_custom_layouts_card_draws_the_js_studio_row() {
         let mut model = gallery_model();
-        model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS].into_iter().collect();
         let window = open_gallery(model, 1400, 900, false);
         assert_eq!(window.text("layouts-cli", "visible"), "true");
         assert_eq!(window.text("layouts-cli-tab-new", "checked"), "true");
@@ -487,6 +487,17 @@ crate::support::qt_tests! {
                 assert!((list[1] - card[1]).abs() < 1.0, "{places}");
             }
         }
+    }
+
+    /// The title of "Where to use" is drawn over its rows, whole.
+    fn the_title_of_where_to_use_is_drawn() {
+        let window = OpenWindow::open();
+        window.show(SectionId::Layouts);
+        let title = "layouts-where-heading-title";
+        let whole = || window.number(title, "width") >= window.number(title, "implicitWidth");
+        support::until(whole);
+        support::settle();
+        assert!(whole(), "the title is {} px wide", window.number(title, "width"));
     }
 
     /// A cycle edit the session refuses is said by the line under the cycle, in words, and the

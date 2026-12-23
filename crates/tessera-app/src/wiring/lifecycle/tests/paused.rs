@@ -12,6 +12,7 @@ fn submit(app: &mut App, request: Request) -> Response {
         app,
         &|_| true,
         ControlJob {
+            number: None,
             request,
             reply,
             deadline: tessera_control::CONFIRM_DEADLINE,
@@ -187,7 +188,10 @@ fn edits() -> Vec<Change> {
         },
         Change::SetLanguage(None),
         Change::SetAccentColor("#112233".into()),
-        Change::SetMcpAllowedTools(Vec::new()),
+        Change::SetMcpPermissions {
+            mode: Default::default(),
+            tools: Vec::new(),
+        },
         Change::OpenPreferences,
         Change::SelectLayout(LayoutId::Tall),
         Change::SetPaddingSides {
@@ -252,7 +256,6 @@ fn edits() -> Vec<Change> {
         Change::SetWindowDecorations(Default::default()),
         Change::SetSmartGaps(Default::default()),
         Change::SetTheme(Default::default()),
-        Change::SetMcpMode(Default::default()),
     ]);
     edits
 }
@@ -368,6 +371,29 @@ fn a_session_stopped_while_a_monitor_returns_can_restart() {
         .result
         .unwrap();
     assert!(app.relaunch_requested());
+}
+
+/// A setting that reads the windows still works after the stop.
+#[test]
+fn a_stopped_session_opens_no_wait_for_a_monitor() {
+    use std::sync::Arc;
+    use tessera_app_test_support::harness::{Factory, Shared, snapshot};
+    let shared = Arc::new(Shared::default());
+    let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "layouts: [tall]\n").unwrap();
+    *shared.inventory.lock().unwrap() = Some(snapshot());
+    let mut app = scripted_session(path, factory);
+    app.handle(Input::Start).result.unwrap();
+    app.stop_arranging();
+    let mut away = snapshot();
+    away.outputs.pop();
+    *shared.inventory.lock().unwrap() = Some(away);
+    app.handle(Input::Preferences(Change::SetIgnoreMenuBar(false)))
+        .result
+        .unwrap();
+    assert!(!app.monitors.held());
 }
 
 #[test]

@@ -62,6 +62,17 @@ impl Desk {
         run(&mut bench);
     }
 
+    /// Reopen the same file without replacing the window under test.
+    pub fn with_restart(
+        self,
+        section: tessera_ui::preferences::navigation::SectionId,
+        run: impl FnOnce(&mut super::Bench, &dyn Fn() -> super::Bench),
+    ) {
+        let running = self.set_up();
+        let open = || super::Bench::open(&running, section);
+        run(&mut open(), &open);
+    }
+
     pub(super) fn set_up(self) -> Running {
         let dir = tempfile::tempdir().unwrap();
         // A folder of its own: sync refuses a folder inside the one with the settings.
@@ -79,10 +90,14 @@ impl Desk {
                 .push(window(id, output, rect(x, 100, 600, 600)));
         }
         *shared.inventory.lock().unwrap() = Some(desktop);
-        *shared.storage_keys.lock().unwrap() = [
+        *shared.handles.lock().unwrap() = [
             (SCREEN_A, "11111111-AAAA-4AAA-8AAA-111111111111".to_owned()),
             (SCREEN_B, "22222222-BBBB-4BBB-8BBB-222222222222".to_owned()),
         ]
+        .map(|(output, handle)| {
+            let older_keys = Vec::new();
+            (output, tessera_backend::OutputHandle { handle, older_keys })
+        })
         .into();
         Running {
             desk: self,

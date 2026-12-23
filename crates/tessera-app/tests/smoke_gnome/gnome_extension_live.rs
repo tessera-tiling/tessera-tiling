@@ -280,6 +280,7 @@ fn spawn_shell(data: &Path, log: &Path) -> (Controller, Session) {
                 "LOGNAME",
                 "XDG_RUNTIME_DIR",
                 "DBUS_SESSION_BUS_ADDRESS",
+                "DBUS_SYSTEM_BUS_ADDRESS",
             ]
             .iter()
             .filter_map(|k| std::env::var_os(k).map(|v| (*k, v))),
@@ -307,16 +308,16 @@ fn xwayland_answers(session: &Session) -> bool {
 }
 
 fn finish_start(shell: Controller, session: &Session) -> Controller {
-    // `org.gnome.Shell.Extensions` is a separate gjs service the bus activates through the user
-    // manager, with the manager's environment: that of the Shell this one replaces. Hand it the
+    // `org.gnome.Shell.Extensions` is a separate gjs service that the bus activates, itself or
+    // through the user manager, with the environment of the Shell this one replaces. Hand both the
     // new session.
     let assignments: Vec<String> = session.iter().map(|(k, v)| format!("{k}={v}")).collect();
     let (ok, text) = capture(
-        Command::new("systemctl")
-            .args(["--user", "set-environment"])
+        Command::new("dbus-update-activation-environment")
+            .arg("--systemd")
             .args(&assignments),
     );
-    assert!(ok, "systemctl --user set-environment: {text}");
+    assert!(ok, "dbus-update-activation-environment: {text}");
     // The Shell scans extensions and answers Extensions calls shortly after it owns its name.
     // Every attempt is bounded: a call the service never answers must fail the wait, not hang it.
     let end = Instant::now() + Duration::from_secs(60);
@@ -517,8 +518,10 @@ fn install_enable_tile_and_remove_the_extension_on_a_real_gnome_shell() {
     drop(observer);
     std::fs::create_dir_all(config.join("tessera")).unwrap();
     let log = std::fs::File::create(dir.join("tessera.log")).unwrap();
+    let mut daemon = tessera(&session, &config, &data);
+    common::ui_plugin::provide(&mut daemon, env!("CARGO_TARGET_TMPDIR"));
     let controller = Controller(
-        tessera(&session, &config, &data)
+        daemon
             .args(["--autostart", "--tiling-enabled", "--log"])
             .stdout(Stdio::from(log.try_clone().unwrap()))
             .stderr(Stdio::from(log))

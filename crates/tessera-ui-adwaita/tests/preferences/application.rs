@@ -38,7 +38,9 @@ impl Open {
 
     fn with_model(id: &str, look: &Rc<dyn GtkLook>, model: &PreferencesModel) -> Self {
         let mut model = model.clone();
-        model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         let open = OpenPreferences::builder(Rc::clone(look))
             .id(&format!("application.{id}"))
             .model(move |shown| *shown = model.clone())

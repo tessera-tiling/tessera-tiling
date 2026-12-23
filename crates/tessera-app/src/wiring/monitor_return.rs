@@ -3,6 +3,7 @@
 //! effect under the hold, before window intents and the single final layout.
 use super::*;
 use frame_conciliation::trace::RelayoutCause;
+use observe::MonitorChange;
 use tessera_config::monitor_arrangements::{self, Archive};
 use tessera_core::{
     conciliation::OrderWait,
@@ -10,9 +11,11 @@ use tessera_core::{
         TopologyKey,
         arrangement::{Arrangement, Monitors},
     },
-    observed::matching_frame,
+    observed::{WindowOwner, matching_frame},
     profiles::Trigger,
 };
+
+mod archive;
 
 const QUIET: Duration = Trigger::Outputs.settle();
 type Position = (OutputId, CoreWorkspaceId, Option<Rect>);
@@ -22,16 +25,17 @@ pub(super) struct MonitorReturn {
     path: Option<PathBuf>,
     data: Archive,
     slots: BTreeMap<WindowId, WindowId>,
+    applications: BTreeMap<WindowId, WindowOwner>,
     waiting: BTreeSet<WindowId>,
-    identities: BTreeMap<String, String>,
+    connected: BTreeSet<OutputId>,
     monitors: Option<Monitors>,
     topology: Option<TopologyKey>,
     pub(super) applying: bool,
     pub(super) dropped: Option<WindowId>,
     recorded: Option<Arrangement>,
-    owners: BTreeMap<WindowId, String>,
+    owners: BTreeMap<WindowId, OutputId>,
     /// The connected monitors that were away at some moment since the last settled set.
-    returned: BTreeSet<String>,
+    returned: BTreeSet<OutputId>,
     until: Option<Instant>,
     pub(super) tick: Option<Instant>,
     candidate: Option<(Instant, Arrangement)>,
@@ -43,17 +47,6 @@ pub(super) struct MonitorReturn {
     disabled: bool,
 }
 
-fn identity_key(identity: &tessera_backend::MonitorIdentity) -> String {
-    format!(
-        "{}:{}{}:{}{}",
-        identity.maker.len(),
-        identity.maker,
-        identity.model.len(),
-        identity.model,
-        identity.serial.as_deref().unwrap_or_default()
-    )
-}
-
 fn position(w: &Window) -> Position {
     (
         w.observed.output,
@@ -63,23 +56,6 @@ fn position(w: &Window) -> Position {
 }
 
 impl MonitorReturn {
-    pub(super) fn load(path: Option<PathBuf>) -> Self {
-        let data = path
-            .as_deref()
-            .map(monitor_arrangements::load)
-            .transpose()
-            .unwrap_or_else(|_| {
-                tracing::warn!("Cannot read monitor-arrangements.json");
-                None
-            })
-            .unwrap_or_default();
-        Self {
-            path,
-            waiting: data.entries.keys().copied().collect(),
-            data,
-            ..Self::default()
-        }
-    }
     pub(super) fn held(&self) -> bool {
         self.until.is_some()
     }
@@ -90,31 +66,6 @@ impl MonitorReturn {
         self.until
             .filter(|_| self.monitors.is_some())
             .or_else(|| self.candidate.as_ref().map(|(time, _)| *time))
-    }
-    pub(super) fn disable(&mut self) {
-        if self.disabled {
-            return;
-        }
-        if let Some(path) = &self.path
-            && monitor_arrangements::clear(path).is_err()
-        {
-            tracing::warn!("Cannot clear monitor-arrangements.json");
-        }
-        *self = Self {
-            path: self.path.take(),
-            disabled: true,
-            tick: self.tick,
-            ..Self::default()
-        };
-    }
-    fn save(&mut self) {
-        if self.dirty
-            && let Some(path) = &self.path
-            && monitor_arrangements::save(path, &self.data).is_err()
-        {
-            tracing::warn!("Cannot save monitor-arrangements.json");
-        }
-        self.dirty = false;
     }
     /// `every`: a window the session never listed is closed, not only out of sight.
     fn bind(&mut self, state: &Session, snapshot: &tessera_backend::Snapshot, every: bool) {
@@ -127,39 +78,30 @@ impl MonitorReturn {
                     self.data.entries.get(slot).is_some_and(|(class, last)| {
                         state.windows.values().any(|w| {
                             w.observed.identity.class.as_ref() == class
-                                && w.observed.frame == Some(*last)
+                                && w.observed.frame.is_some_and(|frame| {
+                                    frame == *last || self.data.last_shown.get(slot) == Some(&frame)
+                                })
                         })
                     })
                 });
             }
         }
+        // The archive holds only classes. Executables live as long as the binding.
         for (&id, w) in &state.windows {
-            if self.slots.contains_key(&id) {
-                continue;
+            let identity = &w.observed.identity;
+            if self
+                .applications
+                .entry(id)
+                .or_default()
+                .observe(&identity.class, &identity.executable)
+            {
+                self.slots.remove(&id);
             }
-            let Some(frame) = w.observed.frame else {
-                continue;
-            };
-            let class = w.observed.identity.class.as_ref();
-            let mut matches = self.waiting.iter().copied().filter(|slot| {
-                let (name, last) = &self.data.entries[slot];
-                matching_frame(class, frame, std::iter::once((name.as_str(), *last))).is_some()
-            });
-            let first = matches.next();
-            let unique = matches.next().is_none()
-                && state
-                    .windows
-                    .values()
-                    .filter(|other| {
-                        other.observed.frame == Some(frame)
-                            && other.observed.identity.class.as_ref() == class
-                    })
-                    .count()
-                    == 1;
-            if let Some(slot) = first.filter(|_| unique) {
-                self.waiting.remove(&slot);
-                self.slots.insert(id, slot);
-            }
+        }
+        self.owners.retain(|id, _| self.slots.contains_key(id));
+        self.bind_frames(state, |_, _, target| Some(*target));
+        if !self.data.last_shown.is_empty() {
+            self.bind_frames(state, |data, slot, _| data.last_shown.get(slot).copied());
         }
         self.drop_unused_entries();
         for (&id, w) in &state.windows {
@@ -181,12 +123,18 @@ impl MonitorReturn {
                 self.slots.insert(id, slot);
                 slot
             };
-            let row = (w.observed.identity.class.to_string(), frame);
+            let class: &str = w.observed.identity.class.as_ref();
+            // A window whose name is not known at the moment keeps the last one.
+            let known = self.data.entries.get(&slot).filter(|_| class.is_empty());
+            let name = known.map_or(class, |(name, _)| name);
+            let row = (name.to_owned(), frame);
             if self.data.entries.get(&slot) != Some(&row) {
                 self.data.entries.insert(slot, row);
                 self.dirty = true;
             }
         }
+        self.applications
+            .retain(|id, _| self.slots.contains_key(id));
     }
     /// Forgets every entry that belongs to no window and waits for none.
     fn drop_unused_entries(&mut self) {
@@ -194,6 +142,7 @@ impl MonitorReturn {
         let n = self.data.entries.len();
         self.data.entries.retain(|slot, _| live.contains(slot));
         if n != self.data.entries.len() {
+            self.data.last_shown.retain(|slot, _| live.contains(slot));
             self.data.store.retain(|slot| live.contains(&slot));
             self.pending.retain(|slot| live.contains(slot));
             self.dirty = true;
@@ -247,6 +196,13 @@ impl MonitorReturn {
         self.dirty = true;
     }
 
+    /// The same monitors have other keys: no new set, and nothing to wait for.
+    pub(super) fn rename_set(&mut self, before: &TopologyKey, now: &TopologyKey) {
+        if self.topology.as_ref() == Some(before) {
+            self.topology = Some(now.clone());
+        }
+    }
+
     pub(super) fn cancel_wait(&mut self) {
         self.until = None;
     }
@@ -258,22 +214,38 @@ impl MonitorReturn {
     ) {
         self.until = None;
         self.candidate = None;
-        if self.disabled {
+        // Without a set of monitors no window was looked for, so none of them is gone.
+        if self.disabled || self.topology.is_none() {
             return;
         }
         for (id, slot) in &self.slots {
-            let target = put_back.get(id).map(|&(_, target)| target);
-            let last = target.or_else(|| Some(snapshot?.window(*id)?.frame));
-            if let Some(last) = last
-                && let Some((_, frame)) = self.data.entries.get_mut(slot)
-            {
+            let shown = snapshot.and_then(|s| s.window(*id)).map(|w| w.frame);
+            let (last, fallback) = match put_back.get(id) {
+                Some(&(before, target)) => (
+                    target,
+                    Some(shown.unwrap_or(before)).filter(|f| *f != target),
+                ),
+                None => {
+                    let Some(frame) = shown else { continue };
+                    (frame, None)
+                }
+            };
+            if let Some((_, frame)) = self.data.entries.get_mut(slot) {
                 self.dirty |= *frame != last;
                 *frame = last;
+                if let Some(other) = fallback {
+                    self.data.last_shown.insert(*slot, other);
+                    self.dirty = true;
+                }
             }
         }
-        if !self.waiting.is_empty() {
+        // While the desktop does not answer, a window that is missing can still be open.
+        if !self.waiting.is_empty() && snapshot.is_some() {
             self.data
                 .entries
+                .retain(|slot, _| !self.waiting.contains(slot));
+            self.data
+                .last_shown
                 .retain(|slot, _| !self.waiting.contains(slot));
             self.data.store.retain(|slot| !self.waiting.contains(&slot));
             self.dirty = true;
@@ -290,7 +262,7 @@ impl MonitorReturn {
             self.monitors = None;
             self.candidate = None;
             self.pending.clear();
-            self.identities.clear();
+            self.connected.clear();
         }
     }
     pub(super) fn exclude(&mut self, id: WindowId) {
@@ -337,10 +309,8 @@ impl MonitorReturn {
                 }
                 self.candidate = None;
                 for &id in a.windows.keys() {
-                    if let Some(w) = s.window(id)
-                        && let Some(o) = s.outputs.iter().find(|o| o.id == w.output())
-                    {
-                        self.owners.insert(id, o.key.as_str().into());
+                    if let Some(w) = s.window(id) {
+                        self.owners.insert(id, w.output());
                     }
                 }
                 self.recorded = Some(a.clone());
@@ -366,8 +336,9 @@ impl App {
         snapshot: &tessera_backend::Snapshot,
         key: TopologyKey,
     ) -> Result<(), AppError> {
-        // The file can turn this off, and the desktops have no numbers of the file yet.
-        if self.store.fault.is_some() {
+        // A broken file can turn this off, and the desktops have no numbers of the file yet. A
+        // stopped session could not put a window back, and an open wait keeps it from a restart.
+        if self.store.allow_arrangement().is_err() {
             return Ok(());
         }
         let now = self.monitor_now();
@@ -403,28 +374,24 @@ impl App {
             return self.apply_topology(key);
         }
         // Another monitor on the same port: the laptop slept between two desks.
-        for out in snapshot.outputs.iter().filter(|o| o.connected) {
-            if let Some(identity) = &out.identity
-                && let Some(id) = self.translator.output_id(out.output)
-                && let Some(o) = self.state.outputs.iter().find(|o| o.id == id)
-                && r.identities
-                    .get(o.key.as_str())
-                    .is_some_and(|old| !old.is_empty() && *old != identity_key(identity))
-            {
-                r.identities.remove(o.key.as_str());
-                r.monitors = None;
-            }
+        let changes = self.translator.monitor_changes();
+        if changes.values().any(|it| *it == MonitorChange::Other) {
+            r.monitors = None;
         }
-        let change = r.topology.as_ref() != Some(&key) || r.monitors.is_none();
+        let connected: BTreeSet<_> = self.state.outputs.iter().map(|o| o.id).collect();
+        // A monitor that moved to another port keeps its key, and its output is a new one.
+        let change =
+            r.topology.as_ref() != Some(&key) || r.monitors.is_none() || r.connected != connected;
         if change && r.topology.is_some() {
             r.until = Some(now + QUIET);
-            let connected = || key.0.iter().map(|k| k.as_str());
-            r.returned.retain(|port| connected().any(|k| k == port));
-            r.returned.extend(
-                connected()
-                    .filter(|k| !r.identities.contains_key(*k))
-                    .map(str::to_owned),
-            );
+            for (output, _) in changes
+                .iter()
+                .filter(|(_, it)| **it == MonitorChange::Other)
+            {
+                r.connected.remove(output);
+            }
+            r.returned.retain(|output| connected.contains(output));
+            r.returned.extend(connected.difference(&r.connected));
             r.recorded = None;
             r.candidate = None;
             r.pending.clear();
@@ -434,32 +401,13 @@ impl App {
             self.frames.drop_plan();
             self.frames.conciliator.plan_frames(&[]);
         }
-        r.identities
-            .retain(|k, _| key.0.iter().any(|x| x.as_str() == k));
-        for out in snapshot.outputs.iter().filter(|o| o.connected) {
-            let Some(id) = self.translator.output_id(out.output) else {
-                continue;
-            };
-            let Some(o) = self.state.outputs.iter().find(|o| o.id == id) else {
-                continue;
-            };
-            let entry = r.identities.entry(o.key.as_str().to_owned()).or_default();
-            if let Some(identity) = &out.identity {
-                *entry = identity_key(identity);
-            }
-        }
+        r.connected = connected;
         let m = Monitors::new(self.state.outputs.iter().filter_map(|o| {
-            let port = o.key.as_str();
             let frame = o
                 .frame
                 .or(o.work_area(false, self.state.work_area_source))?;
-            Some((
-                o.id,
-                port,
-                r.identities.get(port)?.as_str(),
-                frame.x(),
-                frame.y(),
-            ))
+            let identity = self.translator.monitor_identity(o.id)?;
+            Some((o.id, identity, frame.x(), frame.y()))
         }));
         let late = r.monitors.as_ref().is_some_and(|old| old.key != m.key) && !change;
         if late {
@@ -507,7 +455,7 @@ impl App {
                     .find(|(_, v)| *v == slot)
                     .and_then(|(id, _)| r.owners.get(id));
                 if !r.returned.is_empty()
-                    || owner.is_some_and(|port| !r.identities.contains_key(port))
+                    || owner.is_some_and(|output| !r.connected.contains(output))
                 {
                     r.pending.insert(*slot);
                 }

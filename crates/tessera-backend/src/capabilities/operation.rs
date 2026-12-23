@@ -149,52 +149,6 @@ impl BackendOperation {
         Self::OutputObserve,
     ];
 
-    /// Whether the operation is part of the minimal set required for tiling.
-    #[must_use]
-    pub fn is_required_for_tiling(self) -> bool {
-        TILING_REQUIRED.contains(&self)
-    }
-
-    /// Whether the operation mutates window manager state.
-    ///
-    /// A mutating operation answers with an `OperationResult`: only an
-    /// observed state is `Applied`. Exhaustive on purpose: a new operation must
-    /// be classified here, or it would silently skip the confirmation deadline.
-    #[must_use]
-    pub const fn is_mutation(self) -> bool {
-        match self {
-            Self::WindowMove
-            | Self::WindowResize
-            | Self::WindowUnmaximize
-            | Self::WindowMinimize
-            | Self::WindowMaximize
-            | Self::WindowFocusRequest
-            | Self::WorkspaceActivate
-            | Self::WindowWorkspaceMove
-            | Self::WindowSticky
-            | Self::GlobalHotkeyRegister
-            | Self::GlobalHotkeyUnregister
-            | Self::DecorationSet
-            | Self::WindowAbove
-            | Self::WindowBackground
-            | Self::WindowFullscreen => true,
-            Self::WindowEnumerate
-            | Self::WindowObserve
-            | Self::WindowGeometryRead
-            | Self::WindowFocusRead
-            | Self::WorkspaceEnumerate
-            | Self::WorkspaceObserve
-            | Self::OutputEnumerate
-            | Self::OutputGeometryRead
-            | Self::OutputObserve
-            | Self::DecorationRead
-            | Self::WindowPick
-            | Self::WindowInspect
-            | Self::PointerRead
-            | Self::WindowSizeLimitsRead => false,
-        }
-    }
-
     /// Whether the session contract itself serves this operation: the window
     /// inventory, the window geometry and the window changes (§3.2).
     ///

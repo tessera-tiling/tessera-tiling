@@ -903,13 +903,6 @@ fn flow_lines_keep_a_child_wider_than_the_room_alone_on_its_line() {
 }
 
 #[test]
-fn a_slot_is_the_content_and_both_margins_between_the_least_and_the_room() {
-    assert_eq!(slot_width(50, 4, 30, 100), 58);
-    assert_eq!(slot_width(10, 4, 30, 100), 30);
-    assert_eq!(slot_width(200, 4, 30, 100), 100);
-}
-
-#[test]
 fn a_grid_holds_as_many_tracks_as_fit_between_one_and_its_cap() {
     assert_eq!(grid_columns(100, 10, 40, 5, 9), 2, "110 / (40 + 10)");
     assert_eq!(grid_columns(0, 10, 40, 5, 9), 1, "never fewer than one");
@@ -2117,4 +2110,50 @@ fn a_row_parts_its_text_from_its_control_by_the_row_gap_in_both_forms() {
         Some(10),
         "the gap of `.row` in the narrow window"
     );
+}
+
+#[test]
+fn answer_lines_include_padding_and_lead_and_keep_each_line_at_the_end() {
+    let id = NodeId::root(Surface::Preferences);
+    let question = TreeNode::new(id.clone(), NodeKind::Question)
+        .with_layout(LayoutSpec {
+            pad: Some(Spacing::Section),
+            gap: Some(Spacing::Tight),
+            ..LayoutSpec::of(NodeKind::Question)
+        })
+        .with_child(TreeNode::new(id.child("cancel"), NodeKind::Button))
+        .with_child(
+            TreeNode::new(id.child("confirm"), NodeKind::Button).with_layout(LayoutSpec {
+                lead: Some(Spacing::Related),
+                ..LayoutSpec::of(NodeKind::Button)
+            }),
+        );
+    for (width, count) in [(148, 1), (147, 2)] {
+        let mut root = question.clone();
+        answer_lines(
+            &mut root,
+            width,
+            &Table,
+            &DrawnValues::DEFAULT,
+            |_, room| {
+                assert_eq!(room, width - 40);
+                50
+            },
+        );
+        assert_eq!(root.children.len(), count);
+        for row in &root.children {
+            assert_eq!(row.layout.axis, Axis::Horizontal);
+            assert_eq!(row.layout.buttons, Some(Align::End));
+        }
+        let ids: Vec<_> = root
+            .children
+            .iter()
+            .flat_map(|row| {
+                row.children
+                    .iter()
+                    .map(|answer| answer.id.moved(&row.id, &id).unwrap())
+            })
+            .collect();
+        assert_eq!(ids, [id.child("cancel"), id.child("confirm")]);
+    }
 }

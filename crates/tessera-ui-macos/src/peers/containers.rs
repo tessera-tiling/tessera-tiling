@@ -33,40 +33,14 @@ mod configure;
 pub(in crate::peers) use configure::*;
 
 impl AppKitFactory {
-    /// The glyph that leads a node of `symbol`: the system's symbol, tinted with the colour of
-    /// its level, as wide and high as an icon beside a line of text. A symbol with no system
-    /// symbol of its own shows the glyph of the node's level.
+    /// The glyph that leads a node of `symbol`, as wide and high as an icon beside a line of text.
     pub(in crate::peers) fn level_glyph(
         &self,
         node: &ResolvedNode,
         symbol: Symbol,
     ) -> Retained<NSImageView> {
-        let level = match symbol {
-            Symbol::Level(level) => level,
-            _ => node.level,
-        };
-        let name = match symbol {
-            Symbol::StatusGranted | Symbol::StatusDenied | Symbol::Warning | Symbol::Level(_) => {
-                symbol
-            }
-            _ => Symbol::Level(level),
-        };
-        let name = sf_symbol(name).expect("a level symbol has an SF symbol");
-        let tint = match level {
-            Level::Failure => system_color(Color::Danger),
-            Level::Warning => system_color(Color::Warning),
-            Level::Success => system_color(Color::Success),
-            Level::Info => super::accent_color(),
-        };
         let glyph = NSImageView::new(self.mtm);
-        glyph.setImage(
-            NSImage::imageWithSystemSymbolName_accessibilityDescription(
-                &NSString::from_str(name),
-                None,
-            )
-            .as_deref(),
-        );
-        glyph.setContentTintColor(Some(&tint));
+        paint_glyph(&glyph, node, symbol);
         let side = f64::from(self.table.metric(Measure::IconSide));
         widgets::activate(&[
             glyph.widthAnchor().constraintEqualToConstant(side),
@@ -75,6 +49,34 @@ impl AppKitFactory {
         widgets::decorative(&glyph);
         glyph
     }
+}
+
+/// Draws the leading `glyph` of `node`: the system's symbol, tinted with the colour of its level.
+/// A symbol with no system symbol of its own shows the glyph of the node's level.
+pub(in crate::peers) fn paint_glyph(glyph: &NSImageView, node: &ResolvedNode, symbol: Symbol) {
+    let level = match symbol {
+        Symbol::Level(level) => level,
+        _ => node.level,
+    };
+    let name = match symbol {
+        Symbol::StatusGranted | Symbol::StatusDenied | Symbol::Warning | Symbol::Level(_) => symbol,
+        _ => Symbol::Level(level),
+    };
+    let name = sf_symbol(name).expect("a level symbol has an SF symbol");
+    let tint = match level {
+        Level::Failure => system_color(Color::Danger),
+        Level::Warning => system_color(Color::Warning),
+        Level::Success => system_color(Color::Success),
+        Level::Info => super::accent_color(),
+    };
+    glyph.setImage(
+        NSImage::imageWithSystemSymbolName_accessibilityDescription(
+            &NSString::from_str(name),
+            None,
+        )
+        .as_deref(),
+    );
+    glyph.setContentTintColor(Some(&tint));
 }
 
 impl AppKitFactory {

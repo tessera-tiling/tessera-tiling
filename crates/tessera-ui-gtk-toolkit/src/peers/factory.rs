@@ -22,7 +22,7 @@ use tessera_ui::toolkit::component::{
     GroupFrame as DeclaredFrame, HeadingLevel, Level, Look, Miniature, NodeKind, Symbol, TagTone,
     Tree, TreeNode,
 };
-use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues, TagValues};
+use tessera_ui::toolkit::drawn::{DrawnValues, TagValues};
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::factory::{ResolvedNode, ToolkitFactory};
 use tessera_ui::toolkit::id::{NodeId, Surface as TreeSurface};

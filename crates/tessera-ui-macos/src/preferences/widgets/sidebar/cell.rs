@@ -165,6 +165,10 @@ pub(crate) fn sidebar_cell(
         let pill =
             crate::peers::nav_badge(mtm, &DrawnValues::for_design(Design::MacOs), level, text);
         pill.setTranslatesAutoresizingMaskIntoConstraints(false);
+        pill.setWantsLayer(true);
+        if let Some(layer) = pill.layer() {
+            layer.setZPosition(1.0);
+        }
         cell.addSubview(&pill);
         activate(&[
             pill.trailingAnchor()

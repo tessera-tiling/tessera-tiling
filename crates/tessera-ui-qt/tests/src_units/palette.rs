@@ -1,27 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The Qt colour palette: every role resolves, and the QML reads its colours from the live theme.
 
+use tessera_ui::toolkit::names::Color;
 use tessera_ui::toolkit::names::ColorSpec;
-use tessera_ui::toolkit::names::{Color, ColorScheme, ThemePalette};
-use tessera_ui_qt::palette::QtThemePalette;
+use tessera_ui_qt::palette::resolve;
 
 #[test]
-fn qt_palette_resolves_all_color_roles() {
-    let palette = QtThemePalette;
-    for scheme in [ColorScheme::Light, ColorScheme::Dark] {
+fn qt_resolves_every_role_and_tracks_the_color_scheme() {
+    for dark in [false, true] {
         for &role in Color::ALL {
-            assert!(palette.color(role, scheme).alpha_percent <= 100);
-        }
-    }
-}
-
-#[test]
-fn every_color_role_has_a_native_entry_in_each_provider_table() {
-    let palette = QtThemePalette;
-    for scheme in [ColorScheme::Light, ColorScheme::Dark] {
-        for &role in Color::ALL {
-            let resolved = ColorSpec::role(role).resolve_with(&palette, scheme);
-            assert_eq!(resolved.alpha_percent, 100, "{role:?} in {scheme:?}");
+            let resolved = resolve(ColorSpec::role(role), dark);
+            assert_eq!(resolved.alpha_percent, 100, "{role:?} with dark={dark}");
         }
     }
     for role in [
@@ -32,29 +21,32 @@ fn every_color_role_has_a_native_entry_in_each_provider_table() {
     ] {
         let spec = ColorSpec::role(role);
         assert_ne!(
-            spec.resolve_with(&palette, ColorScheme::Light),
-            spec.resolve_with(&palette, ColorScheme::Dark),
+            resolve(spec, false),
+            resolve(spec, true),
             "{role:?} must update when theme scheme changes"
         );
     }
 }
 #[test]
 fn resolved_roles_meet_wcag_in_light_dark_and_high_contrast() {
-    use tessera_ui::wcag::role_contrast;
+    use tessera_ui::wcag::contrast_ratio;
 
-    let palette = QtThemePalette;
     let pairs = [
         (Color::Text, Color::WindowBackground),
         (Color::OnAccent, Color::Accent),
         (Color::OnSelection, Color::Selection),
         (Color::OnOverlay, Color::Overlay),
     ];
-    for scheme in [ColorScheme::Light, ColorScheme::Dark] {
+    for dark in [false, true] {
         for (foreground, background) in pairs {
-            let ratio = role_contrast(&palette, scheme, foreground, background);
+            let rgb = |role| {
+                let color = resolve(ColorSpec::role(role), dark);
+                [color.red, color.green, color.blue].map(f64::from)
+            };
+            let ratio = contrast_ratio(rgb(foreground), rgb(background));
             assert!(
                 ratio >= 4.5,
-                "{foreground:?} on {background:?} in {scheme:?}: {ratio:.2}"
+                "{foreground:?} on {background:?} with dark={dark}: {ratio:.2}"
             );
         }
     }

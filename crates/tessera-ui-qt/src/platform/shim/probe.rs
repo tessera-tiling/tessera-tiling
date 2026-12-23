@@ -6,9 +6,20 @@
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::time::Duration;
 
+use tessera_ui::color_scheme::SchemeChoice;
+
+use super::scheme::Appearance;
 use super::{Root, c_string, copy_text, milliseconds, on_app_thread};
 
 unsafe extern "C" {
+    fn tessera_qt_scheme_on_desktop(
+        code: c_int,
+        fallback: Appearance,
+        face: c_int,
+        ink: c_int,
+        high_contrast: c_int,
+        out: *mut c_int,
+    );
     fn tessera_qt_clipboard_text(out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_translate_qt(
         context: *const c_char,
@@ -33,6 +44,7 @@ unsafe extern "C" {
     fn tessera_qt_scroll_to_end(root: *mut c_void) -> c_int;
     fn tessera_qt_grab_png(root: *mut c_void, path: *const c_char) -> c_int;
     fn tessera_qt_grab_stats(root: *mut c_void, out: *mut c_int) -> c_int;
+    fn tessera_qt_notice_contrast(root: *mut c_void, name: *const c_char) -> f64;
     fn tessera_qt_item_pixel(
         root: *mut c_void,
         name: *const c_char,
@@ -43,6 +55,7 @@ unsafe extern "C" {
     fn tessera_qt_top_window(name: *const c_char) -> *mut c_void;
     fn tessera_qt_items_painting(root: *mut c_void, prefix: *const c_char, rgb: c_int) -> c_int;
     fn tessera_qt_accessible_expanded(root: *mut c_void, name: *const c_char) -> c_int;
+    fn tessera_qt_accessible_selected(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_item_rect(root: *mut c_void, name: *const c_char, out: *mut f64) -> c_int;
     fn tessera_qt_accessible_role(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_set_bool(object: *mut c_void, name: *const c_char, value: c_int) -> c_int;
@@ -80,6 +93,7 @@ unsafe extern "C" {
     ) -> c_int;
     fn tessera_qt_activate(root: *mut c_void, name: *const c_char, index: c_int) -> c_int;
     fn tessera_qt_point_at(root: *mut c_void, object_name: *const c_char, down: c_int) -> c_int;
+    fn tessera_qt_tab_focus(root: *mut c_void, start: c_int, region: *mut c_int) -> usize;
     fn tessera_qt_key(
         root: *mut c_void,
         name: *const c_char,
@@ -236,6 +250,17 @@ impl Root {
         })
     }
 
+    /// Selection reported by the accessible interface of a segment or sidebar row.
+    pub fn accessible_selected(self, object_name: &str) -> Option<bool> {
+        let name = c_string(object_name);
+        // SAFETY: the root and the string remain live throughout this query.
+        match unsafe { tessera_qt_accessible_selected(self.0, name.as_ptr()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// Whether a reader hears the child `object_name` as open (`Some(true)`) or closed
     /// (`Some(false)`); `None` when the child is missing or not expandable.
     pub fn accessible_expanded(self, object_name: &str) -> Option<bool> {
@@ -292,6 +317,16 @@ impl Root {
         let name = c_string(object_name);
         // SAFETY: as `emit`.
         unsafe { tessera_qt_activate(self.0, name.as_ptr(), index) != 0 }
+    }
+
+    /// The active item identity and whether it belongs to the section list or page.
+    /// Start a walk by placing keyboard focus on the list.
+    #[must_use]
+    pub fn tab_focus(self, start: bool) -> (usize, bool, bool) {
+        let mut region = 0;
+        // SAFETY: the live root is on the GUI thread and region is writable for the call.
+        let item = unsafe { tessera_qt_tab_focus(self.0, i32::from(start), &mut region) };
+        (item, region == 1, region == 2)
     }
 
     /// Delivers a press of `key` with `modifiers` (`Qt::Key`, `Qt::KeyboardModifiers`) to the
@@ -394,6 +429,14 @@ impl Root {
         usize::try_from(painting).ok()
     }
 
+    /// Peak contrast of the inline message icon in the composited window, zero if missing.
+    pub fn notice_contrast(self, object_name: &str) -> f64 {
+        on_app_thread();
+        let name = c_string(object_name);
+        // SAFETY: the root is live on the GUI thread and the name outlives the call.
+        unsafe { tessera_qt_notice_contrast(self.0, name.as_ptr()) }
+    }
+
     /// The pixel of the item `object_name` rendered alone, at (`x`, `y`) in the item's own
     /// coordinates, as premultiplied `[alpha, red, green, blue]`; `None` when the item is missing,
     /// empty, or the grab does not finish.
@@ -471,4 +514,28 @@ pub fn take_announcements() -> Vec<(Politeness, String)> {
             Some((politeness, message.to_owned()))
         })
         .collect()
+}
+
+/// The window face, the ink over it and the ink of a link (`0xRRGGBB`) of the appearance `choice` names on a desktop
+/// that draws `face` and `ink` whatever appearance it is asked for.
+pub fn scheme_on_desktop(
+    choice: SchemeChoice,
+    (face, ink): (i32, i32),
+    high_contrast: bool,
+) -> [i32; 3] {
+    on_app_thread();
+    let fallback = Appearance::of_the_core(choice == SchemeChoice::Dark);
+    let mut out = [0; 3];
+    // SAFETY: the application exists on this thread and `out` holds the three values written.
+    unsafe {
+        tessera_qt_scheme_on_desktop(
+            c_int::from(choice.code()),
+            fallback,
+            face,
+            ink,
+            c_int::from(high_contrast),
+            out.as_mut_ptr(),
+        );
+    }
+    out
 }

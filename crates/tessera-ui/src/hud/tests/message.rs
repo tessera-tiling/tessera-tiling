@@ -168,6 +168,10 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
         HudMessage::ScratchpadAssigned { app: "Editor" },
         HudMessage::ZoomToggled(true),
         HudMessage::ZoomToggled(false),
+        HudMessage::NewVersion {
+            version: "2.0.0",
+            running: "1.0.0",
+        },
         HudMessage::LayoutSuggestion {
             output: "DP-1",
             layout: LayoutId::Centered,
@@ -229,6 +233,7 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             | HudMessage::WindowMaximumChanged(_)
             | HudMessage::ScratchpadAssigned { .. }
             | HudMessage::ZoomToggled(_)
+            | HudMessage::NewVersion { .. }
             | HudMessage::LayoutSuggestion { .. }
             | HudMessage::ProfileSwitched(_) => {}
         }

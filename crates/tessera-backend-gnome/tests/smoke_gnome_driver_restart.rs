@@ -134,11 +134,9 @@ fn a_restarted_shell_is_redialed_by_the_driver_that_suspended() {
         assert!(suspended(&tick) && tick.snapshot.is_none(), "{tick:?}");
         tick::wait_for_work(&*driver, POLL);
     }
-    let geometry = driver.geometry_request().expect("geometry offered");
-    let outcome = geometry.request(old_window, Rect::new(0, 0, 400, 300).unwrap());
     assert!(
-        matches!(outcome, Ok(OperationResult::Unsupported { .. })),
-        "an operation of the gone Shell must never apply: {outcome:?}"
+        driver.geometry_request().is_none(),
+        "a driver without its Shell must offer no operation"
     );
     assert!(!adapter.probe().is_available());
 

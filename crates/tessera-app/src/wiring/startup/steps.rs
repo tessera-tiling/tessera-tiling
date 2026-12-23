@@ -42,6 +42,10 @@ fn startup_env(ui: UiChoice, extensions: crate::Extensions) -> Result<StartupEnv
             .and_then(tessera_ui::Desktop::named_by),
     );
     Ok(StartupEnv {
+        releases: (!crate::platform::in_flatpak_sandbox()).then(|| {
+            std::sync::Arc::new(crate::platform::releases::read) as super::super::ReleaseReader
+        }),
+        update_state: crate::platform::dirs()?.update_state(),
         first_question: false,
         autostart,
         host: HostServices {

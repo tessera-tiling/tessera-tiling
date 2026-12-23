@@ -38,11 +38,13 @@ fn source(locale: &str) -> &'static str {
 fn entries(source: &str) -> BTreeMap<String, (BTreeSet<String>, String)> {
     let resource = parser::parse(source).expect("valid Fluent catalog");
     let mut entries = BTreeMap::new();
+    let mut seen = BTreeSet::new();
     for entry in &resource.body {
         let ast::Entry::Message(message) = entry else {
             continue;
         };
         let id = message.id.name;
+        assert!(seen.insert(id), "duplicate message {id}");
         if let Some(value) = &message.value {
             entries.insert(id.to_owned(), pattern(value));
         }

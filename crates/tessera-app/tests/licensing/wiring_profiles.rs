@@ -41,7 +41,7 @@ fn evening_session() -> (tempfile::TempDir, App, Arc<FakeWallClock>) {
     clock.set(monday(12));
     session.install_context_profiles(Box::new(FakeContextProfiles::new(clock.clone())));
     session.with_feature_access(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Available,
+        tessera_app::FeatureGate::Available,
     ));
     session.handle(Input::Tick).result.expect("tick");
     session.drain_feedback();

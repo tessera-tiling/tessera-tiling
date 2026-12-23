@@ -170,7 +170,9 @@ fn spacing_highlight_and_monitor_box_cross_render_cleanly() {
 fn rules_shadowing_verdict_chain_and_editor_reach_cap() {
     let localizer = Rc::new(Localizer::with_locale("en"));
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.workspace_assignment_rows = vec![
         WorkspaceAssignmentRow {
             id: "org.example.Term".to_string(),
@@ -284,7 +286,9 @@ fn layouts_categorized_sheet_and_ratio_presets() {
 
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.main_pane_ratio_percent = 50;
     let content = NodeId::root(Surface::Preferences).child("content");
     let cycle = CycleState::new(&model, &localizer);
@@ -307,7 +311,9 @@ fn layouts_categorized_sheet_and_ratio_presets() {
 fn shortcuts_closed_fold_summary_and_internal_swap_action() {
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.shortcuts.modifier_groups = [
         Some(vec!["Super".to_string(), "Alt".to_string()]),
         None,
@@ -317,7 +323,9 @@ fn shortcuts_closed_fold_summary_and_internal_swap_action() {
     let summary = shortcuts::active_bases_summary(&model).expect("base summary");
     assert!(summary.contains("Mod1: Super+Alt"));
     let mut german = PreferencesModel::new(&Localizer::with_locale("de"));
-    german.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    german.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     german.shortcuts.modifier_groups = [
         Some(vec!["control".to_owned(), "shift".to_owned()]),
         None,
@@ -426,7 +434,9 @@ fn the_notification_access_banner_has_a_title_and_the_system_settings_button() {
 
     let localizer = Localizer::with_locale("en");
     let mut model = UiModel::for_locale("en");
-    model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.preferences.general.notification_access = NotificationAccess::NotDetermined;
     let page = PreferencesDraft::from_model(model)
         .pages(&localizer)
@@ -531,7 +541,9 @@ fn layouts_custom_studio_error_banner_scripts_and_cli_helper() {
 
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.layouts.custom_layouts = vec![
         CustomLayoutRow {
             id: "grid-plus".to_owned(),
@@ -563,16 +575,13 @@ fn layouts_custom_studio_error_banner_scripts_and_cli_helper() {
         Some(TextRef::lines([TextRef::verbatim("Broken: SyntaxError")])),
         "it names the script that fails and why, and no other"
     );
-    for gate in [
-        tessera_ui::extension::FeatureGate::Locked,
-        tessera_ui::extension::FeatureGate::Unsupported,
-    ] {
+    {
         let mut model = model.clone();
-        model.custom_layouts = gate;
+        model.features = Default::default();
         let page = layouts::page(&content, &cycle, &model, &refusals, Vec::new());
         assert!(
             find_node(&page, &|n| n.id.key("banner").is_some()).is_none(),
-            "{gate:?}: no script runs, so none failed"
+            "Without a grant no script runs, so none failed"
         );
     }
 
@@ -622,7 +631,9 @@ fn shortcuts_native_bases_inline_swap() {
     use tessera_ui::preferences::ModifierNames;
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.shortcuts.modifier_groups[0] = Some(vec!["option".to_owned(), "shift".to_owned()]);
     model.shortcuts.modifier_groups[1] = Some(vec!["command".to_owned()]);
 
@@ -653,7 +664,9 @@ fn the_shortcuts_row_badge_counts_the_conflicts_the_page_shows() {
 
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     assert!(section_badges(&model).is_empty());
 
     let command = ShortcutAction::CycleLayoutForward.action_id();
@@ -692,15 +705,11 @@ fn the_nav_badge_is_the_filled_pill_of_the_prototype() {
         assert_eq!(badge.pill.text_weight, Weight::Semibold, "{design:?}");
         assert_eq!(
             badge.fill(Level::Warning),
-            ColorSpec {
-                role: Color::Warning,
-                alpha: 18,
-                mix: None
-            },
+            ColorSpec::role(Color::Card).mixed(Color::Warning, 18),
             "{design:?}"
         );
-        assert_eq!(badge.fill(Level::Failure).role, Color::Danger);
-        assert_eq!(badge.fill(Level::Info).alpha, 16);
+        assert_eq!(badge.fill(Level::Failure).mix.unwrap().with, Color::Danger);
+        assert_eq!(badge.fill(Level::Info).alpha, 100);
         assert_eq!(NavBadgeValues::ink(Level::Warning), Color::Warning);
     }
 }

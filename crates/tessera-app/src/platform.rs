@@ -55,6 +55,14 @@ fn notification_backend() -> tessera_ui_platform_macos::notification::UserNotifi
     )
 }
 
+pub(crate) fn request_notification_access() {
+    #[cfg(target_os = "macos")]
+    {
+        use tessera_ui::NativeNotificationBackend as _;
+        notification_backend().request_access();
+    }
+}
+
 /// What the user allowed for system notifications; only macOS asks.
 #[cfg(target_os = "macos")]
 pub fn notification_access() -> tessera_ui::NotificationAccess {
@@ -257,6 +265,7 @@ mod files;
 pub mod gnome;
 mod legacy_config;
 pub(crate) mod preferences_session;
+pub(crate) mod releases;
 mod sync_folder;
 // The one place the operating system is chosen. Each platform module implements
 // `NativePlatform` on its own `Native`; adding a platform is a new file plus one line here.
@@ -326,6 +335,15 @@ trait NativePlatform {
         out: &mut dyn std::io::Write,
     ) -> Option<Result<(), crate::AppError>>;
 }
+/// Tells a compositor script that kept the session of a Tessera that crashed to look for this one,
+/// through `chord`, a shortcut that changes no window.
+pub(crate) fn wake_integrations(chord: tessera_backend::facets::KeyChord) {
+    #[cfg(target_os = "linux")]
+    native::wake_script(chord);
+    #[cfg(not(target_os = "linux"))]
+    drop(chord);
+}
+
 /// Allow a background launch to acquire the first inventory before selection.
 pub fn wait_for_integrations() {
     #[cfg(target_os = "linux")]

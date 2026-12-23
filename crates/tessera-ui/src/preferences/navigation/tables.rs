@@ -51,6 +51,18 @@ pub(super) const APPLICATION_ANCHORS: &[SearchAnchor] = &[
     )
     .on_menu_bar(tessera_i18n::ids::UI_LABEL_SHOW_MENUBAR_ICON),
     SearchAnchor::control(
+        crate::preferences::edit::ControlId::NotifyNewVersion.id(),
+        tessera_i18n::ids::UI_LABEL_NOTIFY_NEW_VERSION,
+        &[tessera_i18n::ids::UI_SECTION_APPLICATION_UPDATES],
+    )
+    .when_offered(),
+    SearchAnchor::control(
+        crate::preferences::edit::ControlId::CheckNewVersion.id(),
+        tessera_i18n::ids::UI_BUTTON_CHECK_NEW_VERSION,
+        &[tessera_i18n::ids::UI_SECTION_APPLICATION_UPDATES],
+    )
+    .when_offered(),
+    SearchAnchor::control(
         crate::preferences::edit::ControlId::NotificationStyle.id(),
         tessera_i18n::ids::UI_SEARCH_ENTRY_NOTICES,
         &[NOTIFICATIONS],
@@ -288,6 +300,8 @@ pub(super) const LAYOUTS_ANCHORS: &[SearchAnchor] = &[
         tessera_i18n::ids::UI_SECTION_LAYOUTS_CUSTOM,
         &[LAYOUTS],
     )
+    .requiring(crate::extension::Feature::CUSTOM_LAYOUTS)
+    .when_offered()
     .focusing("layouts.custom-layouts-folder"),
     SearchAnchor::control(
         "layouts.available",
@@ -350,6 +364,8 @@ pub(super) const LAYOUTS_ANCHORS: &[SearchAnchor] = &[
         tessera_i18n::ids::UI_LABEL_OPEN_CUSTOM_LAYOUTS_FOLDER,
         &[LAYOUTS],
     )
+    .requiring(crate::extension::Feature::CUSTOM_LAYOUTS)
+    .when_offered()
     .named(tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER),
     SearchAnchor::control(
         "layouts.table",

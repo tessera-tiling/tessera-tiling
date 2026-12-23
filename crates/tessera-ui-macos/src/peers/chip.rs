@@ -13,7 +13,7 @@ use objc2_app_kit::{
 use objc2_core_foundation::{CGRect, CGSize};
 use objc2_foundation::{NSEdgeInsets, NSMutableAttributedString, NSRange, NSString};
 use tessera_ui::toolkit::component::{Level, NodeKind};
-use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues, SchemeValues, TagValues};
+use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues, TagValues};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{ColorSpec, Text, Tint};
@@ -344,10 +344,13 @@ pub(super) struct PillLook<'a> {
 /// its level at the share the core declares, no outline, its text in that colour.
 pub(super) fn nav_badge_look(drawn: &DrawnValues, level: Level, role: Text) -> PillLook<'_> {
     let badge = &drawn.nav_badge;
-    let ink = super::helpers::spec_color(ColorSpec::role(NavBadgeValues::ink(level)));
+    let values = *badge;
+    let ink = super::helpers::declared_color(move |dark| values.colors(level, dark).1);
     PillLook {
         values: &badge.pill,
-        fill: Some(super::helpers::spec_color(badge.fill(level))),
+        fill: Some(super::helpers::declared_color(move |dark| {
+            values.colors(level, dark).0
+        })),
         outline: ink.clone(),
         ink,
         role,

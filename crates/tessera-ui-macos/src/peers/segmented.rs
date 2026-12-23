@@ -41,6 +41,7 @@ pub(super) struct SegmentsIvars {
 /// What the control draws itself: the tray, the pill of the chosen segment, the room round a
 /// letter and the radius of the tray.
 struct Look {
+    selected_ink: Option<Retained<NSColor>>,
     tray: Retained<NSColor>,
     pill: Retained<NSColor>,
     padding: f64,
@@ -112,12 +113,21 @@ define_class!(
 );
 
 impl Segments {
-    fn new(mtm: MainThreadMarker, drawn: &DrawnValues) -> Retained<Self> {
+    fn new(mtm: MainThreadMarker, drawn: &DrawnValues, levels: bool) -> Retained<Self> {
         let store = stack::stack(mtm, stack::Axis::Horizontal, 0.0);
         let fill = drawn.card.fill;
         let look = Look {
-            tray: system_color(Color::Inset),
-            pill: dynamic_spec_color(move |dark| if dark { fill.dark } else { fill.light }),
+            selected_ink: levels.then(|| system_color(drawn.levels().2)),
+            tray: system_color(if levels {
+                drawn.levels().0
+            } else {
+                Color::Inset
+            }),
+            pill: if levels {
+                system_color(drawn.levels().1)
+            } else {
+                dynamic_spec_color(move |dark| if dark { fill.dark } else { fill.light })
+            },
             padding: f64::from(drawn.chip.padding_inline),
             radius: f64::from(drawn.control_radius),
         };
@@ -255,7 +265,13 @@ impl Segments {
             };
             let font = if chosen { bold(self) } else { regular(self) };
             let ink = if self.isEnabledForSegment(at) {
-                NSColor::labelColor()
+                if chosen {
+                    look.selected_ink
+                        .clone()
+                        .unwrap_or_else(NSColor::labelColor)
+                } else {
+                    NSColor::labelColor()
+                }
             } else {
                 NSColor::disabledControlTextColor()
             };
@@ -373,7 +389,11 @@ impl AppKitFactory {
     /// The group of chips the core declares segmented: the control, whose stack takes the
     /// chips.
     pub(super) fn realize_segments(&mut self, node: &ResolvedNode) -> AppKitPeer {
-        let segments = Segments::new(self.mtm, &node.drawn);
+        let segments = Segments::new(
+            self.mtm,
+            &node.drawn,
+            node.look == tessera_ui::toolkit::component::Look::Levels,
+        );
         let store = segments.ivars().store.clone();
         let built = Built::view(Retained::into_super(segments)).with_slot(Slot::Stack(store));
         self.peer(node, NodeKind::Group, built)

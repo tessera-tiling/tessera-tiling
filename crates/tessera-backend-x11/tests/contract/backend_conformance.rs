@@ -21,14 +21,15 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use tessera_backend::facets::WorkAreaSource;
 use tessera_backend::timing::{BackendTimings, PICK_TIMEOUT};
 use tessera_backend::{
-    BackendError, BackendEvent, BackendOperation, BackendSlug, CapabilityReport, OutputId,
-    SupportProfile, WindowId, WindowSizeLimits,
+    BackendError, BackendEvent, BackendOperation, BackendSlug, CapabilityReport, OutputHandle,
+    OutputId, OutputInfo, SupportProfile, WindowId, WindowSizeLimits,
 };
 use tessera_backend_test_support::FakeClock;
 use tessera_backend_test_support::contract::conformance::{
     Check, ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, run,
 };
+use tessera_backend_test_support::contract::monitors::NativeMonitor;
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
@@ -635,6 +636,11 @@ impl ConformanceHarness for XfceHarness {
             transient: !property(AtomEnum::WM_TRANSIENT_FOR, AtomEnum::WINDOW).is_empty(),
             ..ManageabilityFacts::default()
         }
+    }
+
+    // The private display takes no monitor with an EDID; the scripted server does.
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        crate::fake_conformance::scripted_monitors(connected)
     }
 
     // Two sessions of the same display list its outputs; RandR states their rotation.

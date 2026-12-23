@@ -176,7 +176,10 @@ impl WindowController {
         let effects = self.with_page(|page| page.question_answered(&result));
         match result {
             DialogResult::RestorePage => self.begin_restore(host),
-            DialogResult::Run(confirmed) => host.apply(WindowCommand::RunIntegration(confirmed)),
+            DialogResult::Run(confirmed) => {
+                self.pending_integration = Some(confirmed.action());
+                host.apply(WindowCommand::RunIntegration(confirmed));
+            }
             DialogResult::Submit(change) => {
                 // The restore notice waits for the answer of the session.
                 if !matches!(change, PreferencesChange::ReloadConfiguration) {
@@ -191,6 +194,7 @@ impl WindowController {
         }
         self.run(effects, host);
         if let Some(node) = focus_return {
+            self.focus = Some(node.clone());
             host.apply(WindowCommand::Focus(node));
         }
         if let Some((next, _)) = self.questions.front().cloned() {
@@ -346,7 +350,7 @@ impl WindowController {
                 host.apply(WindowCommand::About(action));
             }
             AboutAction::Copy => host.apply(WindowCommand::About(action)),
-            AboutAction::Install | AboutAction::Remove => {}
+            AboutAction::NewVersionNotes | AboutAction::Install | AboutAction::Remove => {}
         }
     }
 
