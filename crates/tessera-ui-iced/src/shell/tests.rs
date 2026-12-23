@@ -1,6 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::events::theme_change;
 use super::*;
+#[test]
+fn card_motion_tracks_each_show() {
+    let mut state = State::default();
+    crate::runtime::check_card_motion(
+        tessera_ui::hud::HudPlacement::WindowManager(crate::hud::UNPLACED),
+        |shared| {
+            for queued in shared.take_queue() {
+                if let Queued::Cmd(command) = queued {
+                    let _ = apply(&mut state, command);
+                }
+            }
+            let slot = state.slots.values().next().expect("one card");
+            (slot.view.clone(), slot.deadline.expect("the card expires"))
+        },
+    );
+}
 
 fn pane_window() -> window::Id {
     window::Id::unique()
