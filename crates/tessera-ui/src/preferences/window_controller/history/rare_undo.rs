@@ -259,3 +259,57 @@ fn unknown_workspaces_keep_the_inactive_step_until_the_list_returns() {
     w.handle(WindowInput::Undo, &mut host);
     assert_eq!(writes(host), [C::SelectLayout(LayoutId::Wide)]);
 }
+
+#[test]
+fn explicit_layout_follows_two_missed_removals_even_before_the_answer() {
+    let (mut w, model) = window(vec![ratio()]);
+    w.history.steps.clear();
+    let mut row = model.borrow().workspace_layout_rows[0].clone();
+    row.workspace = 2;
+    model.borrow_mut().workspace_layout_rows.push(row);
+    model.borrow_mut().workspace_identities = [(0, 10), (1, 11), (2, 12)].into();
+    let edit = C::SetWorkspaceLayout {
+        workspace: 2,
+        layout: LayoutId::Wide,
+    };
+    w.handle(WindowInput::Submit(edit.clone()), &mut vec![]);
+    {
+        let mut m = model.borrow_mut();
+        m.workspace_layout_rows.truncate(1);
+        m.workspace_layout_rows[0].layout = LayoutId::Wide;
+        m.workspace_identities = [(0, 12)].into();
+    }
+    w.handle(WindowInput::ChangeAnswered(edit, Ok(())), &mut vec![]);
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert_eq!(
+        writes(host),
+        [C::SetWorkspaceLayout {
+            workspace: 0,
+            layout: LayoutId::Tall
+        }]
+    );
+}
+
+#[test]
+fn a_batch_never_continues_on_a_replacement_with_the_same_number() {
+    let (mut w, model) = window(vec![]);
+    w.history.steps.clear();
+    model.borrow_mut().workspace_identities = [(0, 10), (1, 11)].into();
+    let count = Delta {
+        key: Setting::Control(ControlId::MainPaneCount),
+        before: C::SetMainPaneCount(2),
+        after: C::SetMainPaneCount(1),
+    };
+    w.history.preview = vec![ratio(), count];
+    w.begin_restore(&mut vec![]);
+    model.borrow_mut().workspace_layout_rows.pop();
+    model.borrow_mut().workspace_identities = [(0, 11)].into();
+    let mut host = vec![];
+    w.handle(
+        WindowInput::ChangeAnswered(ratio().before, Ok(())),
+        &mut host,
+    );
+    assert!(writes(host).is_empty());
+    assert!(!w.can_undo());
+}
