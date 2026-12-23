@@ -289,14 +289,23 @@ impl App {
         let switched = command.clone();
         let queued = self.effects.len();
         if let Err(error) = self.apply_classified(command) {
-            if let EffectFailure::Transient(reason) = &error
-                && reason.message_id() == tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
-            {
-                // The core has one answer for "no focus" and "no window in the scratchpad".
-                let notice = if switched == Command::ToggleScratchpad {
-                    HudNotice::new(HudMessage::ScratchpadEmpty, &self.localizer)
-                } else {
-                    reason.render(&self.localizer).into()
+            if let EffectFailure::Transient(reason) = &error {
+                let notice = match reason.message_id() {
+                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_TILED_WINDOW
+                        if matches!(switched, Command::SwapCardinal(_))
+                            && !self.state.policy.tiling_enabled =>
+                    {
+                        HudNotice::new(HudMessage::TilingSwitched(false), &self.localizer)
+                    }
+                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+                        if switched == Command::ToggleScratchpad =>
+                    {
+                        HudNotice::new(HudMessage::ScratchpadEmpty, &self.localizer)
+                    }
+                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW => {
+                        reason.render(&self.localizer).into()
+                    }
+                    _ => return Err(error),
                 };
                 self.push_feedback(notice);
             }
