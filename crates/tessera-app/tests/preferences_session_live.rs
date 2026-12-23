@@ -41,12 +41,12 @@ impl Window {
         Self { reader, writer }
     }
 
-    fn line(&mut self) -> Option<String> {
+    fn line(&mut self, last: &str) -> Option<String> {
         let mut line = String::new();
         match self.reader.read_line(&mut line) {
             Ok(0) => None,
             Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
-                panic!("preferences session read timed out")
+                panic!("preferences session read timed out, last line: {last}")
             }
             Err(e) => panic!("preferences session read failed: {e}"),
             Ok(_) => Some(line.trim().to_owned()),
@@ -55,18 +55,20 @@ impl Window {
 
     fn require_end(&mut self, timeout: Duration) {
         let deadline = Instant::now() + timeout;
+        let mut last = String::from("<none>");
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
             assert!(
                 !remaining.is_zero(),
-                "preferences session did not close before the deadline"
+                "preferences session read timed out, last line: {last}"
             );
             self.reader
                 .get_ref()
                 .set_read_timeout(Some(remaining))
                 .expect("bound the final read");
-            let Some(line) = self.line() else { return };
+            let Some(line) = self.line(&last) else { return };
             decode_server(&line).expect("a queued server message before EOF");
+            last = line;
         }
     }
 
@@ -75,7 +77,7 @@ impl Window {
     }
 
     fn server(&mut self) -> ServerMessage {
-        let line = self.line().expect("the controller answers");
+        let line = self.line("<none>").expect("the controller answers");
         decode_server(&line).expect("a message of this wire version")
     }
 }
