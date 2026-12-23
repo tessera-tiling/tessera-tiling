@@ -6,7 +6,7 @@
 //!
 //! The section is registered for the whole process, so each test runs in a child of its own.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -162,8 +162,9 @@ fn tree(content: &NodeId, model: &PreferencesModel) -> Tree {
 const LINES: [&str; 3] = ["docked", "meeting", "travel"];
 
 /// Lists of rows the core draws as cards (`Look::RowList`), as the Profiles page declares them: a
-/// card with the row of a switch, and a titled list of names with a note and a button each.
-fn lists(page: &NodeId) -> [TreeNode; 2] {
+/// card with the row of a switch, and a titled list of names with a note and a button each. Then
+/// a row of levels, as the agents page declares it.
+fn lists(page: &NodeId) -> [TreeNode; 3] {
     let card = page.child("automatic");
     let row = card.keyed("row", "automatic");
     let switch = TreeNode::new(row.child("control"), NodeKind::Switch)
@@ -172,6 +173,33 @@ fn lists(page: &NodeId) -> [TreeNode; 2] {
     let automatic = TreeNode::new(row, NodeKind::ListRow)
         .with_text(TextRef::new(ids::UI_SECTION_ACTIONS))
         .with_child(switch);
+    let access = page.child("access");
+    let row = access.keyed("row", "levels");
+    let copy = row.child("copy");
+    let levels = row.child("level");
+    let level = |key: &str, checked| {
+        TreeNode::new(levels.keyed("level", key), NodeKind::Chip)
+            .with_text(TextRef::verbatim(key.to_owned()))
+            .with_state(NodeState::Checked(checked))
+    };
+    let may_change = MAY_CHANGE.get();
+    let levels = TreeNode::new(row, NodeKind::ListRow)
+        .with_child(
+            TreeNode::new(copy.clone(), NodeKind::Group)
+                .with_child(
+                    TreeNode::new(copy.child("title"), NodeKind::Info)
+                        .with_text(TextRef::new(ids::UI_SECTION_ACTIONS)),
+                )
+                .with_child(
+                    TreeNode::new(copy.child("description"), NodeKind::Note)
+                        .with_text(TextRef::new(ids::UI_HEADER_DESC_APPLICATION)),
+                ),
+        )
+        .with_child(
+            TreeNode::new(levels.clone(), NodeKind::Group)
+                .with_look(Look::Levels)
+                .with_children([level("see", !may_change), level("change", may_change)]),
+        );
     let list = page.child("list");
     let lines = LINES.map(|key| {
         let line = list.child("card").keyed("line", key);
@@ -195,6 +223,7 @@ fn lists(page: &NodeId) -> [TreeNode; 2] {
                     .with_heading(HeadingLevel::Two),
             )
             .with_child(card_at(list.child("card"), lines.into()).with_look(Look::RowList)),
+        card_at(access, vec![levels]),
     ]
 }
 
@@ -363,9 +392,13 @@ fn glyph(key: &str) -> String {
 thread_local! {
     /// What the reader did to the nodes of the page, as the page heard it.
     static HEARD: RefCell<Vec<(String, Edit)>> = const { RefCell::new(Vec::new()) };
+    /// Whether the page holds the level `change`, not `see`.
+    static MAY_CHANGE: Cell<bool> = const { Cell::new(false) };
 }
 
 struct Panel {
+    content: NodeId,
+    snapshot: Rc<dyn Fn() -> PreferencesModel>,
     tree: Tree,
 }
 
@@ -378,7 +411,12 @@ impl PreferencesPage for Panel {
     }
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         HEARD.with_borrow_mut(|heard| heard.push((node.to_string(), input)));
-        Some(Vec::new())
+        let Some(level) = node.key("level") else {
+            return Some(Vec::new());
+        };
+        MAY_CHANGE.set(level == "change");
+        self.tree = tree(&self.content, &(self.snapshot)());
+        Some(vec![PageEffect::Realize])
     }
     fn handle_escape(&mut self) -> Vec<PageEffect> {
         Vec::new()
@@ -402,6 +440,8 @@ impl SectionContribution for Section {
     ) -> Result<Box<dyn PreferencesPage>, RowsError> {
         Ok(Box::new(Panel {
             tree: tree(&content, &snapshot()),
+            content,
+            snapshot,
         }))
     }
 }
@@ -572,6 +612,25 @@ crate::support::qt_tests! {
         }
         assert_eq!(open.text("settings-row-stacked-card", "visible"), "false");
         keep_both_schemes(open.root, "contributed-lists");
+    }
+
+    /// The page draws its levels again after a press.
+    fn a_press_on_a_level_keeps_the_keyboard_on_it() {
+        if !in_the_child("a_press_on_a_level_keeps_the_keyboard_on_it") {
+            return;
+        }
+        let open = open("1120", "2000");
+        let levels = page().child("access").keyed("row", "levels").child("level");
+        for key in ["change", "see"] {
+            let level = levels.keyed("level", key).to_string();
+            assert!(open.root.emit(&level, "forceActiveFocus"), "no {level}");
+            open.click(&level, "press a level");
+            assert!(support::until(|| open.text(&level, "checked") == "true"), "{key}");
+            assert!(
+                support::until(|| open.text(&level, "activeFocus") == "true"),
+                "{key} lost the focus"
+            );
+        }
     }
 
     /// Buttons a group below the controls of a row are drawn on the axis the core declares, and
