@@ -9,7 +9,7 @@ State of the secondary surfaces of the Preferences window: at most one question,
 ## Key Files
 | File | Description |
 |---|---|
-| `state.rs` | `DialogRequest`, `DialogRefusal`, `CheatSheetEntry` and the open-dialog state |
+| `state.rs` | `DialogRequest`, `DialogRefusal` and the open-dialog state |
 
 ## For AI Agents
 

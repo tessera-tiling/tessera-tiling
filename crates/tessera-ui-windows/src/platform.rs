@@ -45,12 +45,14 @@ pub(crate) fn open(
     trigger: WakeTrigger,
 ) -> Result<(), WinUiBootstrapError> {
     let _ = localizer;
+    let welcome = model.welcome.is_some();
+    let key = if welcome { "welcome" } else { PREFERENCES };
     let model = model.clone();
     let channel = OwnerChannel::new(requests, trigger);
     tessera_ui_platform_windows::shell::open_window(
-        PREFERENCES,
+        key,
         Box::new(move || {
-            if crate::preferences::window::is_live() {
+            if crate::preferences::window::mounted(welcome) {
                 crate::preferences::window::request_open(
                     page,
                     model.clone(),
@@ -62,10 +64,7 @@ pub(crate) fn open(
                 crate::preferences::window::WinUiInit::new(model, open_windows, channel, page)
                     .with_sections(sections);
             Box::new(move |view| {
-                view.window::<crate::preferences::window::PreferencesWindow>(
-                    PREFERENCES,
-                    init.clone(),
-                )
+                view.window::<crate::preferences::window::PreferencesWindow>(key, init.clone())
             })
         }),
     )
@@ -121,7 +120,7 @@ pub(crate) fn reload(
     requests: Sender<OwnerRequest>,
     trigger: WakeTrigger,
 ) {
-    if crate::preferences::window::is_live() {
+    if crate::preferences::window::is_live() || crate::preferences::window::mounted(true) {
         crate::preferences::window::request_reload(
             model.clone(),
             open_windows,
@@ -137,7 +136,7 @@ pub(crate) fn follow(
     requests: Sender<OwnerRequest>,
     trigger: WakeTrigger,
 ) {
-    if crate::preferences::window::is_live() {
+    if crate::preferences::window::is_live() || crate::preferences::window::mounted(true) {
         crate::preferences::window::request_follow(
             model.clone(),
             open_windows,
@@ -165,9 +164,11 @@ pub(crate) fn ask(
     let question = crate::preferences::window::ConfirmDialog::of(question, localizer)
         .ok_or_else(|| WinUiBootstrapError::Run("not a question".to_owned()))?;
     let answer = crate::preferences::window::ask(question);
+    let mut page_model = model.clone();
+    page_model.welcome = None;
     open(
         localizer,
-        model,
+        &page_model,
         open_windows,
         sections,
         SectionId::Application,

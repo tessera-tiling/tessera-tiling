@@ -4,6 +4,7 @@ use std::time::Duration;
 use serde_json::json;
 use tessera_app::control::ControlJob;
 use tessera_control::{CONFIRM_DEADLINE, Request};
+#[cfg(unix)]
 use tessera_mcp::ipc;
 use tessera_mcp::policy::Policy;
 use tessera_pro::mcp::listener::{QUEUE_CAPACITY, tick_jobs};
@@ -12,6 +13,7 @@ use super::mcp_wire::{Wire, start};
 use super::{config, en};
 
 #[test]
+#[cfg(unix)]
 fn start_binds_the_socket_and_drop_removes_it() {
     let dir = tempfile::tempdir().unwrap();
     let socket = ipc::socket_path(Some(dir.path())).unwrap();
@@ -20,6 +22,17 @@ fn start_binds_the_socket_and_drop_removes_it() {
     assert!(socket.exists());
     drop(host);
     assert!(!socket.exists(), "the socket goes with the listener");
+}
+
+/// The first agent keeps its end open: on Windows the new listener must still claim the name.
+#[test]
+fn a_listener_starts_again_while_an_agent_of_the_last_one_holds_its_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let host = start(dir.path(), Policy::read_only());
+    let _first = Wire::established(dir.path());
+    drop(host);
+    let _host = start(dir.path(), Policy::read_only());
+    Wire::established(dir.path());
 }
 
 #[test]

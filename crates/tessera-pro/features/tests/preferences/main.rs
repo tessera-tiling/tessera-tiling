@@ -19,3 +19,5 @@ fn registered() {
     let _ = tessera_ui::register_sections(&tessera_pro::preferences::SECTIONS);
     let _ = tessera_ui::extension::register_icons(tessera_pro::preferences::ICONS);
 }
+
+mod every_control;

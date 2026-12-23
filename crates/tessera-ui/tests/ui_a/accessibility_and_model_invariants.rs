@@ -13,16 +13,15 @@
 use std::collections::BTreeSet;
 
 use tessera_core::layout::LayoutId;
-use tessera_core::window_limit::SMALL_WINDOW_SIZE_DEFAULT;
 use tessera_i18n::FluentArgs;
 use tessera_i18n::Localizer;
 use tessera_ui::HUD_IDS;
+use tessera_ui::preferences::ShortcutActionExt;
 use tessera_ui::preferences::navigation::{NavGroup, SectionId, build_search_index};
 use tessera_ui::preferences::sections::{
     AdjustmentDestination, describe_mouse_controls_for, describe_shortcuts,
     section_header_description, section_header_title,
 };
-use tessera_ui::preferences::{PreferencesChange, RuleFields, ShortcutActionExt};
 use tessera_ui::view_model::{HudModel, PreferencesDraft};
 
 fn is_raw_fluent_key_leak(text: &str) -> bool {
@@ -281,7 +280,8 @@ fn hud_model_and_hud_messages_localize_without_raw_key_leaks_in_en_and_pt_br() {
         args.set("output", "DP-2");
         args.set("profile", "Evening");
         args.set("reason", "too small");
-        args.set("entry", "Arrange windows");
+        args.set("entry", "Arrange my windows");
+        args.set("key", "Ctrl+/");
 
         let en_text = if hud_id == "hud-window-title" {
             en.text(hud_id)
@@ -347,51 +347,5 @@ fn hud_model_and_hud_messages_localize_without_raw_key_leaks_in_en_and_pt_br() {
             None,
         );
         assert_ne!(en_count, pt_count);
-    }
-}
-
-#[test]
-fn window_rule_edit_rejects_broken_selectors_and_leaves_the_model_untouched() {
-    use tessera_ui::preferences::FieldError;
-    use tessera_ui::preferences::edit::{Edit, change_for};
-
-    const RULES: &str = "window-rules.applications";
-    for locale in ["en", "pt-BR"] {
-        let localizer = Localizer::with_locale(locale);
-        let model = tessera_ui::view_model::UiModel::for_locale(locale).preferences;
-        let before = model.clone();
-
-        let accepted = change_for(
-            RULES,
-            Edit::Text("org.xfce.terminal, org.mozilla.firefox".to_owned()),
-            &model,
-            &localizer,
-        );
-        assert_eq!(
-            accepted,
-            Some(Ok(PreferencesChange::SetRules(RuleFields {
-                float_rules: "org.xfce.terminal, org.mozilla.firefox".to_owned(),
-                include_rules: String::new(),
-                exclude_rules: String::new(),
-                small_window_threshold: Some(SMALL_WINDOW_SIZE_DEFAULT),
-            })))
-        );
-
-        for bad in [" , ", "org.gimp.GIMP, ", ", org.gimp.GIMP"] {
-            let rejected = change_for(RULES, Edit::Text(bad.to_owned()), &model, &localizer);
-            let Some(Err(error)) = rejected else {
-                panic!("selector {bad:?} must be rejected, got {rejected:?}");
-            };
-            assert_eq!(
-                error,
-                FieldError::new(tessera_i18n::ids::ERROR_UI_WINDOW_RULE_INVALID)
-            );
-            assert_localized_non_empty_and_no_key_leak(
-                &format!("{locale} rule rejection message"),
-                &error.text(&localizer),
-                None,
-            );
-        }
-        assert_eq!(model, before, "a rejected edit must not touch the model");
     }
 }

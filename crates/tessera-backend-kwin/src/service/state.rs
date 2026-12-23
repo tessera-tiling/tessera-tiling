@@ -113,6 +113,10 @@ pub(crate) struct State {
     /// `(peer, owner, epoch)` the origin last admitted: the owner pid is resolved over the bus
     /// only when this key changes. Refusals are never stored.
     pub(super) admitted: Option<(String, String, u64)>,
+    /// The daemon quits: no `Hello` opens a session any more.
+    pub(crate) leaving: bool,
+    /// A session call was refused since the daemon began to quit.
+    pub(crate) dismissed: bool,
 }
 
 impl State {
@@ -132,6 +136,8 @@ impl State {
             watch: None,
             last_refused_hello: None,
             admitted: None,
+            leaving: false,
+            dismissed: false,
         }
     }
 

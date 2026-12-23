@@ -63,12 +63,18 @@ async fn audit_event_has_ids_but_no_arguments_or_titles() {
     )
     .await;
 
+    wire.call(
+        3,
+        "tools/call",
+        json!({"name":"private-secret","arguments":{}}),
+    )
+    .await;
     let log = String::from_utf8(captured.0.lock().unwrap().clone()).unwrap();
     let lines: Vec<_> = log
         .lines()
         .filter(|l| l.contains("tessera::mcp::audit"))
         .collect();
-    assert_eq!(lines.len(), 2, "{log}");
+    assert_eq!(lines.len(), 3, "{log}");
     assert!(lines[0].contains("tool=select_layout"), "{}", lines[0]);
     assert!(lines[0].contains("outcome=rejected"), "{}", lines[0]);
     assert!(lines[0].contains("pid=4242"), "{}", lines[0]);
@@ -78,5 +84,6 @@ async fn audit_event_has_ids_but_no_arguments_or_titles() {
         "{}",
         lines[1]
     );
-    assert!(!log.contains("private-window-title"), "{log}");
+    assert!(!log.contains("private-window-title"));
+    assert!(!log.contains("private-secret"));
 }

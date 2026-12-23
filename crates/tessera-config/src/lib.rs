@@ -90,6 +90,7 @@ pub mod monitor_arrangements;
 mod overrides;
 pub mod preferences;
 mod profiles;
+pub use profiles::{ProfileEdit, ProfileError, UnknownField, profile_yaml, take_unknown};
 mod projection;
 mod raw;
 pub mod schema;
@@ -118,7 +119,8 @@ pub use schema::{
 };
 pub use session_files::{
     ListedSession, SESSION_FILE_MAX_BYTES, SESSION_MAX_ENTRIES, SessionFileError, check_session,
-    delete_session, list_sessions, read_session, rename_session, session_path, write_session,
+    delete_session, list_sessions, misnamed_session_files, read_session, rename_session,
+    session_path, write_session,
 };
 pub use settings::StoredKey;
 pub use tessera_settings::shortcuts::{CommandBinding, KeyBinding};

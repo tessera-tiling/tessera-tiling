@@ -15,6 +15,7 @@ pub use bridge::KwinBridgeClient;
 
 use std::os::fd::BorrowedFd;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use futures_lite::future;
 use tessera_backend::Slot;
@@ -32,6 +33,9 @@ use crate::protocol::{
     BUS_NAME, KWinCommand, KWinEvent, KWinResponse, OBJECT_PATH, OperationReply,
 };
 use crate::service::{KWinService, Session, Shared, State, Timeouts, close_session};
+
+/// How long a quit waits for the script to hear of it, and then for the last answers to go out.
+const FAREWELL: Duration = Duration::from_millis(250);
 
 /// The daemon's end of the script IPC. Every method takes `&self`, so one client is shared with
 /// `Arc` between the adapter and its session driver.
@@ -143,12 +147,38 @@ impl KWinIpcClient {
         })
     }
 
+    /// Ends the script session for good and closes the `connection` of [`Self::serve`].
+    ///
+    /// The script hears nothing of a call that fails, and then keeps its session until the
+    /// liveness window ends. So the call it has open, or the next one it makes, is refused before
+    /// the connection closes. A script that makes none within [`FAREWELL`] is not waited for.
+    pub fn leave(&self, connection: zbus::Connection) {
+        {
+            let mut state = self.shared.state();
+            state.leaving = true;
+            if state.session.is_some() {
+                close_session(&mut state);
+                let _ = self
+                    .shared
+                    .heard
+                    .wait_timeout_while(state, FAREWELL, |state| !state.dismissed);
+            }
+        }
+        future::block_on(future::or(connection.graceful_shutdown(), async {
+            async_io::Timer::after(FAREWELL).await;
+        }));
+    }
+
     /// Whether a script session is open. A script silent for longer than the liveness timeout
     /// is dropped here.
     pub fn is_connected(&self) -> bool {
         self.live().session.is_some()
     }
 
+    /// Begin a new handshake after a confirmed repair.
+    pub fn reset_refusal(&self) {
+        self.shared.state().last_refused_hello = None;
+    }
     /// Why the last `Hello` was refused, if any.
     pub fn last_refused_hello(&self) -> Option<crate::service::HelloRefusal> {
         self.shared.state().last_refused_hello.clone()

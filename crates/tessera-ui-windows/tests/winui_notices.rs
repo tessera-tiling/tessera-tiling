@@ -2,7 +2,7 @@
 //! The notices of the WinUI preferences window as a reader meets them: a change the
 //! configuration cannot write puts the core's failure band (its words and its "Try again"
 //! button) on the window, the button sends the same change again, and the saved change floats
-//! the core's toast. The session is the one the adapter runs, the window the real one, the
+//! the core's toast with its Undo. The session is the one the adapter runs, the window the real one, the
 //! reader's hand UI Automation. Needs a Windows desktop session. Off Windows this file is
 //! empty (UNRUN).
 #![cfg(windows)]
@@ -96,7 +96,7 @@ fn the_failure_band_and_the_toast_of_the_core_reach_the_winui_window() {
         button.top < text.bottom && button.bottom > text.top,
         "retry and text share a row"
     );
-    let saved = localizer.text("ui-toast-tiling-off");
+    let saved = format!("{switch}: on \u{2192} off.");
     assert!(!has_named_element(window, &saved), "nothing was saved yet");
 
     // The button sends the same change again; the answer takes the band away and floats the toast.
@@ -112,6 +112,10 @@ fn the_failure_band_and_the_toast_of_the_core_reach_the_winui_window() {
     assert!(
         wait_until(APPEAR, || has_named_element(window, &saved).then_some(())).is_some(),
         "the saved change floats the core's toast"
+    );
+    assert!(
+        has_named_element(window, &localizer.text("ui-toast-undo")),
+        "the toast offers to undo the change"
     );
     assert!(
         wait_until(APPEAR, || (!has_named_element(window, &retry))
@@ -201,7 +205,7 @@ fn the_retry_says_what_it_did_when_it_fails_again() {
         "the band reads the same"
     );
     assert!(has_named_element(window, &retry), "the retry button stands");
-    let saved = localizer.text("ui-toast-tiling-off");
+    let saved = format!("{switch}: on \u{2192} off.");
     assert!(!has_named_element(window, &saved), "nothing was saved");
     let asked = asked.borrow();
     assert_eq!(asked.len(), 2, "the button sent the change again");

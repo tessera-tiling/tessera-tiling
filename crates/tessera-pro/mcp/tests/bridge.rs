@@ -8,7 +8,7 @@ use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tessera_mcp::bridge::{BridgeError, Trust, relay, run, run_as};
+use tessera_mcp::bridge::{BridgeError, Trust, run, run_as};
 use tessera_mcp::policy::Policy;
 use tessera_mcp::server::{TesseraServer, Timeouts, serve};
 
@@ -650,4 +650,19 @@ fn bridge_refuses_a_daemon_line_above_the_frame_limit() {
     assert_eq!(sink.text(), "");
     drop(agent);
     daemon.join().unwrap();
+}
+
+fn relay(
+    first: UnixStream,
+    mut reopen: impl FnMut() -> Result<UnixStream, String>,
+    input: impl std::io::Read + Send + 'static,
+    output: impl Write,
+) -> Result<(), BridgeError> {
+    let convert = |socket: UnixStream| {
+        socket.set_nonblocking(true).unwrap();
+        tokio::net::UnixStream::from_std(socket).unwrap()
+    };
+    tessera_mcp::bridge::runtime()?.block_on(async {
+        tessera_mcp::bridge::relay(convert(first), || reopen().map(convert), input, output).await
+    })
 }

@@ -130,6 +130,7 @@ impl AreasState {
             } else {
                 None
             },
+            reason: None,
         };
         // A window whose previous monitor the session did not say (`from` is `u32::MAX`) has
         // nowhere to be put back: it is left out of the undo.

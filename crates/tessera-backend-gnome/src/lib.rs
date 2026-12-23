@@ -52,6 +52,7 @@ pub mod doubles {
     pub mod dto;
     pub mod fake_shell;
     pub mod gnome_live;
+    pub mod gnome_pointer;
     pub mod indicator_shell;
     pub mod peer;
     pub mod shell_process;

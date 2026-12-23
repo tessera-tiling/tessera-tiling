@@ -35,16 +35,6 @@ pub fn page_conditions() -> &'static [(&'static str, &'static str)] {
              (`navigation::search`), which the model the tests drive does not",
         ),
         (
-            "session.output",
-            "no page draws it: the matrix of \"Where to use\" lists every monitor instead \
-             (`navigation::search::NOT_ON_THE_PAGE`)",
-        ),
-        (
-            "session.scope",
-            "no page draws it: the matrix of \"Where to use\" lists every monitor instead \
-             (`navigation::search::NOT_ON_THE_PAGE`)",
-        ),
-        (
             "session.workspace-auto-back-and-forth",
             "`areas::on_move` draws it only inside the \"When moving\" group, which is omitted \
              when FollowThrown is not offered (`navigation::search`)",

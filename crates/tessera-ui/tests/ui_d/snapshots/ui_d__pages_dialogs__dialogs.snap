@@ -8,12 +8,12 @@ preferences/window/question:reset-layouts Question Dialog Info enabled=true ui-r
   preferences/window/question:reset-layouts/cancel Button Button Info enabled=true ui-reset-layouts-cancel
   preferences/window/question:reset-layouts/confirm Button Button Info enabled=true ui-reset-layouts-confirm
 # consent install
-preferences/window/question:consent Question Dialog Info enabled=true ui-integration-action-install anchor=Center buttons=End
+preferences/window/question:consent Question Dialog Info enabled=true ui-integration-shell-question-install anchor=Center buttons=End
   preferences/window/question:consent/body Note Label Info enabled=true ui-integration-consent-install path=<core-provided> wrap_at=DescriptionChars
   preferences/window/question:consent/cancel Button Button Info enabled=true ui-integration-cancel
   preferences/window/question:consent/confirm Button Button Info enabled=true ui-integration-confirm-install
 # consent remove
-preferences/window/question:consent Question Dialog Failure enabled=true ui-integration-action-remove anchor=Center buttons=End
+preferences/window/question:consent Question Dialog Failure enabled=true ui-integration-shell-question-remove anchor=Center buttons=End
   preferences/window/question:consent/body Note Label Info enabled=true ui-integration-consent-remove path=<core-provided> wrap_at=DescriptionChars
   preferences/window/question:consent/cancel Button Button Info enabled=true ui-integration-cancel
   preferences/window/question:consent/confirm Button Button Info enabled=true ui-integration-confirm-remove

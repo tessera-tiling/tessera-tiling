@@ -66,6 +66,22 @@ impl AssignmentBatch {
         }
     }
 
+    /// [`Self::consider`] for a window whose monitor shows the same windows on
+    /// every workspace: a rule that claims it leaves a diagnostic and no move.
+    pub fn consider_without_workspaces(
+        &mut self,
+        window: &Window,
+        rules: &WindowRuleSet,
+        title: &str,
+    ) {
+        if workspace_ref_for(window, rules, Some(title)).is_some() {
+            self.diagnostics
+                .push(WorkspaceWarning::AssignmentWithoutWorkspaces {
+                    window: window.id(),
+                });
+        }
+    }
+
     /// The pending workspace intent each decided move leaves on its window:
     /// the window counts on its target until the observation shows it there
     /// or the conciliator gives the order up.

@@ -4,7 +4,7 @@
 
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
-use tessera_ui::preferences::{DebugRuntimeFacts, DiagnosticSummary};
+use tessera_ui::preferences::{DebugRuntimeFacts, DiagnosticRow, DiagnosticSummary};
 use tessera_ui::{ArrangementChoice, PreferencesModel, ScopeChoice, debug_summary};
 
 /// Typed session snapshot with a chosen window count; the rest is fixed.
@@ -63,4 +63,25 @@ fn test_debug_summary_is_plain_markdown_and_localized() {
         "{with_snapshot}"
     );
     assert!(!with_snapshot.contains(&english.text("ui-debug-no-snapshot")));
+}
+
+/// The line of the configuration warnings has the entries of both lists, with no path in it.
+#[test]
+fn the_report_lists_the_ignored_settings_after_the_warnings() {
+    let english = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&english);
+    let mut snapshot = session_snapshot(1);
+    snapshot.config_warnings = vec![DiagnosticRow {
+        message_id: tessera_i18n::ids::UI_DEBUG_WORKSPACE_INDEX_OUT_OF_RANGE,
+        args: vec![("index", "7".to_owned())],
+    }];
+    model.debug.diagnostic_summary = Some(snapshot);
+    model.debug.file_warnings = vec!["3  a-key: unknown".into(), "/home/me/x.yml".into()];
+    let report = debug_summary(&model, &english, &DebugRuntimeFacts::default());
+    let line = report.split("config-warnings=").nth(1).unwrap();
+    assert!(
+        line.starts_with("workspace-index-out-of-range:index=7,3%20%20a-key%3A%20unknown,"),
+        "{line}"
+    );
+    assert!(!report.contains("/home/me"), "{report}");
 }

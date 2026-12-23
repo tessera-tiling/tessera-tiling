@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use std::path::Path;
+
+const PENDING: &str = "welcome-pending";
+
+impl super::super::StartupEnv {
+    /// Apply the first-start rule after the configuration loader accepts this path.
+    pub fn detect_first_start(&mut self, file: &Path, flag: Option<bool>) {
+        self.first_question = ask(file, flag);
+    }
+}
+
+fn ask(file: &Path, flag: Option<bool>) -> bool {
+    decide(file, flag, |path| {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::File::create_new(path).map(drop)
+    })
+}
+
+fn decide(file: &Path, flag: Option<bool>, create: impl Fn(&Path) -> std::io::Result<()>) -> bool {
+    let pending = file.with_file_name(PENDING);
+    if !pending.is_file() {
+        // A dangling link or an unreadable entry is still an existing installation.
+        for path in [file, &file.with_file_name("autostart-default")] {
+            if !matches!(path.symlink_metadata(), Err(e) if e.kind()==std::io::ErrorKind::NotFound)
+            {
+                return false;
+            }
+        }
+        for marker in [pending, file.with_file_name(super::super::panel::MARKER)] {
+            if let Err(error) = create(&marker) {
+                tracing::warn!(%error,path=%marker.display(),"first start marker unavailable");
+            }
+        }
+    }
+    if flag.is_some() {
+        return false;
+    }
+    tracing::info!("waiting for the first tiling decision");
+    true
+}
+
+pub(crate) fn answered(file: &Path) {
+    if let Err(error) = std::fs::remove_file(file.with_file_name(PENDING))
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(%error,"cannot clear the first start marker");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ask;
+
+    #[test]
+    fn first_start_waits_even_after_a_setting_is_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("tessera.yml");
+        assert!(ask(&file, None));
+        assert!(dir.path().join("welcome-pending").is_file());
+        assert!(dir.path().join("first-arrangement-notice").is_file());
+        assert!(!file.exists());
+        std::fs::write(&file, "tiling-enabled: true").unwrap();
+        assert!(ask(&file, None));
+    }
+
+    #[test]
+    fn first_start_keeps_existing_and_unreadable_settings_out() {
+        for name in ["tessera.yml", "autostart-default"] {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("tessera.yml");
+            std::fs::write(dir.path().join(name), b"[").unwrap();
+            assert!(!ask(&file, None));
+            assert!(!dir.path().join("welcome-pending").exists());
+        }
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!ask(dir.path(), None));
+    }
+
+    #[test]
+    fn first_start_flags_decide_one_run_only() {
+        for enabled in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let file = dir.path().join("tessera.yml");
+            assert!(!ask(&file, Some(enabled)));
+            assert!(dir.path().join("welcome-pending").is_file());
+            std::fs::write(&file, "{}").unwrap();
+            assert!(ask(&file, None));
+        }
+    }
+
+    #[test]
+    fn first_start_waits_in_memory_when_the_marker_cannot_be_created() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(super::decide(&dir.path().join("tessera.yml"), None, |_| {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        }));
+    }
+}

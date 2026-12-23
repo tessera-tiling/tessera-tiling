@@ -285,14 +285,14 @@ pub mod saves {
                 assert_eq!(band.kind, NodeKind::Banner);
                 assert_eq!(band.level, Level::Failure);
                 assert_eq!(open.text("feedback", "visible"), "true", "{locale}");
-                assert_eq!(open.text("feedback", "text"), app.feedback().text, "{locale}");
+                assert_eq!(open.text("feedback", "text"), app.feedback().bands[0].text, "{locale}");
                 assert!(
                     open.text("feedback", "text").contains(&localizer.text("ui-feedback-not-saved")),
                     "{locale}: the band says what the session said"
                 );
                 assert_eq!(
                     open.text("feedback-retry", "text"),
-                    app.feedback().action,
+                    app.feedback().bands[0].buttons[0].label,
                     "{locale}"
                 );
                 assert_eq!(
@@ -312,7 +312,7 @@ pub mod saves {
                 );
 
                 let before = open.sent.borrow().len();
-                assert!(open.root.emit("feedback-retry", "triggered"));
+                assert!(open.root.emit("feedback-retry", "clicked"));
                 support::settle();
                 assert_eq!(open.sent.borrow().len(), before + 1, "{locale}: Retry reaches the state once");
             }
@@ -343,7 +343,7 @@ pub mod saves {
             let toast = open.text("toast-message", "text");
             let sent = open.sent.borrow().len();
 
-            assert!(open.root.emit("feedback-retry", "triggered"));
+            assert!(open.root.emit("feedback-retry", "clicked"));
             support::settle();
             assert_eq!(
                 open.sent.borrow().len(),
@@ -362,7 +362,7 @@ pub mod saves {
                 "the same message floats no new toast"
             );
 
-            assert!(open.root.emit("feedback-retry", "triggered"));
+            assert!(open.root.emit("feedback-retry", "clicked"));
             support::settle();
             assert_eq!(
                 said(&open).as_deref(),

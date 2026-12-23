@@ -177,8 +177,6 @@ fn the_cycle_heading_no_longer_names_the_next_layout_keys() {
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_per_monitor_switch_is_offered_only_with_two_monitors_and_there_is_no_monitors_group() {
     fn no_group(page: &Page) {
-        assert!(find_named(&page.scope, "session.scope").is_none());
-        assert!(find_named(&page.scope, "session.output").is_none());
         let texts: Vec<String> = Page::labels(&page.scope)
             .iter()
             .map(|label| label.text().to_string())

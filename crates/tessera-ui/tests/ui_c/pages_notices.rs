@@ -294,7 +294,9 @@ fn only_the_lines_under_the_title_of_a_band_are_muted() {
     };
 
     let band = failure_band(&content(), &failure);
-    assert_eq!(band.children[0].children[0].level, Level::Failure);
+    assert_eq!(band.children[0].children[0].level, Level::Info);
+    assert_eq!(band.children[0].children[0].layout.weight, Weight::Semibold);
+    assert!(!band.children[1].prominent);
 
     // `.banner p` is muted; `.banner strong` is not.
     let inks: Vec<Option<Color>> = band.children[0]
@@ -587,6 +589,50 @@ fn the_failure_band_is_a_status_banner_with_the_banner_gap() {
         (drawn.banner.padding_block, drawn.banner.padding_inline)
     );
     assert_eq!(boxed.gap, Some(drawn.banner_icon_gap));
+}
+
+#[test]
+fn notices_distinguish_states_from_requests_without_an_accent_button_or_bar() {
+    use tessera_ui::preferences::{navigation::SectionId, pages::notices::pro_gate};
+    for (level, look) in [
+        (Level::Warning, Look::StatusBanner),
+        (Level::Failure, Look::StatusBanner),
+        (Level::Info, Look::StatusLine),
+        (Level::Success, Look::StatusLine),
+    ] {
+        let node = banner(&content(), "notice", level, two_lines(), None);
+        assert_eq!(node.look, look);
+        assert_eq!(node.layout.bar, None);
+        assert_eq!(node.symbol, Some(Symbol::Level(level)));
+        if look == Look::StatusLine {
+            assert_eq!(node.layout.pad, None);
+            assert!(DrawnValues::DEFAULT.look_box(look).is_none());
+        }
+    }
+    let [title, detail] = two_lines();
+    let gate = pro_gate(content(), title, detail, SectionId::Layouts);
+    assert_eq!(gate.look, Look::StatusLine);
+    assert_eq!(gate.layout.pad, None);
+    assert_eq!(gate.children[1].opens, Some(SectionId::Layouts));
+    assert!(!gate.children[1].prominent);
+}
+
+#[test]
+fn notice_ground_and_outline_follow_the_design() {
+    use tessera_ui::provider::Design;
+    for (design, fill, outline) in [
+        (Design::MacOs, 0, 0),
+        (Design::Gnome, 0, 0),
+        (Design::Kde, 12, 70),
+        (Design::Windows, 9, 0),
+        (Design::Xfce, 18, 0),
+    ] {
+        let drawn = DrawnValues::for_design(design);
+        assert_eq!(drawn.notice_fill_percent, fill);
+        assert_eq!(drawn.notice_outline_percent, outline);
+        assert_eq!(drawn.banner.border_width, 1);
+        assert_eq!(drawn.banner.radius, drawn.card.radius);
+    }
 }
 
 #[test]
