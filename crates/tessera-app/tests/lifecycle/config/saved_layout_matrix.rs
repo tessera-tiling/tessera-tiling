@@ -1399,6 +1399,58 @@ fn dock_scope_survives_restart() {
     assert_eq!(fx.session.state().policy.scope, TilingScope::AllOutputs);
     monitor_set(&mut fx, &clock, 1, true);
     assert_eq!(fx.session.state().policy.scope, scope(&fx));
+
+    fx.handle(Input::Command(Command::SelectScope(
+        TilingScope::AllOutputs,
+    )))
+    .unwrap();
+    clock.advance(std::time::Duration::from_secs(1));
+    fx.handle(Input::Tick).unwrap();
+    fx.session = restart(&fx);
+    assert_eq!(fx.session.state().policy.scope, TilingScope::AllOutputs);
+}
+
+#[test]
+fn dock_save_keeps_the_user_ratio_under_a_monitor_profile() {
+    let config = format!(
+        r#"{}tessera-workspace-layouts:
+  "1": {{ layout: wide, outputs: {{ port-a: {{ layout: column, main-pane-ratio: 0.64 }} }} }}
+topology-profiles:
+  A+B: {{ gap: 12, workspace: 1, main-pane-ratio: 0.7 }}
+"#,
+        base(true, true).replace("window-margin-size: 5", "output-layouts: { A: wide }")
+    );
+    let mut fx = fixture_with(&config, Some(without_b(snapshot())));
+    let alone = without_b(beside_b(&fx, 1, false));
+    *fx.shared.inventory.lock().unwrap() = Some(alone);
+    let wall = std::sync::Arc::new(FakeWallClock::default());
+    wall.set(at(12));
+    fx.session
+        .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
+    fx.session.with_feature_access(pro());
+    start(&mut fx.session);
+    wall.set(at(19));
+    fx.handle(Input::Tick).unwrap();
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    let output = output_id(&fx.session, "A");
+    let shown = fx.session.state().effective(Some(output));
+    assert!(shown.shows_profile_layout());
+    assert_eq!(shown.options.main_pane_ratio, 0.5);
+    let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+    let entries = file.workspace_output_layout_entries(1);
+    assert_eq!(entries["port-a"].layout, Column);
+    assert_eq!(entries["port-a"].main_pane_ratio, Some(0.64));
+    fx.session = restart(&fx);
+    let output = output_id(&fx.session, "A");
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio,
+        0.64
+    );
 }
 
 #[rstest]
