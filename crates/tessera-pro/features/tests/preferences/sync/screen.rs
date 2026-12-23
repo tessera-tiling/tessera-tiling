@@ -235,3 +235,19 @@ fn a_malformed_cycle_has_a_readable_fallback_and_reports_hidden_characters() {
         ],
     );
 }
+
+#[test]
+fn shortcuts_name_the_same_base_keys_on_each_system() {
+    let mut data = model(SyncPaneModel::default());
+    data.shortcuts.modifier_groups[0] = Some(vec!["option".into(), "command".into()]);
+    in_order(
+        &words(&data),
+        &[
+            "Shortcuts",
+            "Base combination 1 becomes the right key on each system:",
+            "macOS · Option ⌥ + Command ⌘",
+            "Windows · Alt + Win",
+            "Linux · Alt + Super",
+        ],
+    );
+}
