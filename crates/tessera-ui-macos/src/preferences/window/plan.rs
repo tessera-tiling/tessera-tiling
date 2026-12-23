@@ -315,15 +315,15 @@ pub(super) fn organization_line(
     }
 }
 
+#[test]
+fn welcome_window_header_uses_the_pending_status() {
+    let line = organization_line(true, false, false, false, Default::default());
+    assert_eq!(line.text, tessera_i18n::ids::UI_WELCOME_WAIT.as_str());
+}
 /// Permissions follows the offered sections in the page index.
 pub(super) fn shown_index(shown: Option<SectionId>, sections: &[(SectionId, usize)]) -> usize {
     sections
         .iter()
         .find(|(id, _)| Some(*id) == shown)
         .map_or(sections.len(), |(_, index)| *index)
-}
-#[test]
-fn welcome_window_header_uses_the_pending_status() {
-    let line = organization_line(true, false, false, false, Default::default());
-    assert_eq!(line.text, tessera_i18n::ids::UI_WELCOME_WAIT.as_str());
 }

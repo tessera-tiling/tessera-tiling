@@ -1824,7 +1824,8 @@ mod with_pages {
         assert_eq!(window.shell.shown(), super::OPENING_PAGE);
         assert!(host.contains(&WindowCommand::CloseQuestion));
         assert!(host.contains(&WindowCommand::Focus(window.shell.selected_nav_row())));
-        assert!(host.contains(&WindowCommand::Announce(TextRef::new(
+        // Rules has no required feature. Losing it cannot signal licence expiry.
+        assert!(!host.contains(&WindowCommand::Announce(TextRef::new(
             tessera_i18n::ids::UI_PRO_ENDED
         ))));
         assert!(!host.contains(&WindowCommand::Present));

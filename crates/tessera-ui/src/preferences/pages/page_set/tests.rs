@@ -69,3 +69,19 @@ fn the_custom_layouts_follow_their_gate(#[case] gate: bool, #[case] shown: bool)
         shown
     );
 }
+
+#[test]
+fn both_custom_layout_entries_have_conditional_targets() {
+    use crate::preferences::navigation::{Presence, SectionAnchors};
+    let SectionAnchors::Controls(controls) = SectionId::Layouts.descriptor().anchors else {
+        panic!("Layouts must declare its controls");
+    };
+    for key in ["layouts.custom", "layouts.custom-layouts-folder"] {
+        let entry = controls.iter().find(|entry| entry.key == key).unwrap();
+        assert_eq!(entry.presence, Presence::WhenOffered, "{key}");
+        assert_eq!(
+            entry.requires,
+            Some(crate::extension::Feature::CUSTOM_LAYOUTS)
+        );
+    }
+}

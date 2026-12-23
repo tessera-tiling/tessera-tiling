@@ -41,6 +41,11 @@ impl AgentsPaneModel {
         if platform == Some(Platform::Windows) {
             // The graphical launcher has no console. Its sibling handles stdio.
             let path = program.to_string_lossy();
+            // Give client configuration a conventional drive path when possible.
+            let path = path
+                .strip_prefix(r"\\?\")
+                .filter(|p| p.as_bytes().get(1..3) == Some(b":\\"))
+                .unwrap_or(&path);
             let directory = path.rfind(['/', '\\']).map_or("", |i| &path[..=i]);
             return Self {
                 program: format!("{directory}tessera.exe"),

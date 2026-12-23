@@ -171,7 +171,7 @@ fn automatic(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
     .with_look(Look::RowList)
 }
 
-fn profile_row(page: &NodeId, profile: &ProfileRow, key: &str, available: bool) -> TreeNode {
+fn profile_row(page: &NodeId, profile: &ProfileRow, key: &str) -> TreeNode {
     let row = row_id(page, key);
     // The prototype puts priority and changes on one line. An invalid profile shows only the error.
     let meta = profile.error.is_none().then(|| {
@@ -183,7 +183,7 @@ fn profile_row(page: &NodeId, profile: &ProfileRow, key: &str, available: bool) 
     });
     TreeNode::new(row.clone(), NodeKind::ListRow)
         .with_layout(LINE_ROW)
-        .with_reorderable(available && profile.error.is_none())
+        .with_reorderable(profile.error.is_none())
         .with_text(TextRef::verbatim(profile.name.clone()))
         .with_children(meta)
         .with_children(profile.error.as_ref().map(|reason| {
@@ -201,7 +201,7 @@ fn profile_row(page: &NodeId, profile: &ProfileRow, key: &str, available: bool) 
         }))
 }
 
-fn list(page: &NodeId, profiles: &ProfilesPaneModel, available: bool) -> TreeNode {
+fn list(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
     let id = list_id(page);
     let node = group(id.clone(), Spacing::Heading)
         .with_anchor("profiles.use")
@@ -218,8 +218,7 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel, available: bool) -> TreeNod
     let node = node.with_child(
         TreeNode::new(id.child("new"), NodeKind::Button)
             .with_text(TextRef::new(pro_ids::UI_PE_NEW))
-            .with_anchor("profiles.new")
-            .with_enabled(available),
+            .with_anchor("profiles.new"),
     );
     if profiles.rows.is_empty() {
         return node.with_child(
@@ -237,7 +236,7 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel, available: bool) -> TreeNod
                 .flat_map(|(i, profile)| {
                     let valid = profile.error.is_none();
                     let key = row_key(profiles, i);
-                    let mut parts = vec![profile_row(page, profile, &key, available)];
+                    let mut parts = vec![profile_row(page, profile, &key)];
                     if let Some(v) = profiles.verdicts.get(i) {
                         let manual =
                             profiles.manual && profiles.active.as_ref() == Some(&profile.name);
@@ -262,7 +261,7 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel, available: bool) -> TreeNod
                             TextRef::new(title),
                             TextRef::verbatim(profile.name.clone()),
                         ]))
-                        .with_enabled(available && enabled)
+                        .with_enabled(enabled)
                     };
                     let mut buttons = vec![action(
                         "edit",
@@ -302,7 +301,7 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let page = group(id.clone(), Spacing::Section).with_children([
         status(&id, profiles),
         automatic(&id, profiles),
-        list(&id, profiles, model.features.shows(DESCRIPTOR.requires)),
+        list(&id, profiles),
         TreeNode::new(id.child("file"), NodeKind::Button)
             .with_text(TextRef::new(pro_ids::UI_PE_FILE)),
         TreeNode::new(open_config_id(&id), NodeKind::Button)

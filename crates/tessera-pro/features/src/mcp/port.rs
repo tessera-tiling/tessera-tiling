@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Elastic-2.0
-//! The MCP listener of one session on a Unix socket, behind the core's listener port.
+//! The MCP listener of one session on a local endpoint, behind the core's listener port.
 
 use std::cell::RefCell;
 use std::time::Instant;

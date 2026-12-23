@@ -441,6 +441,11 @@ fn the_notice_of_what_came_back_names_it_until_it_is_closed() {
         vec![SyncEffect::Change(change(SyncChange::CloseRestored))]
     );
     assert!(with(&[]).tree().get(&close).is_none());
+    let hidden = model(SyncPaneModel {
+        restored: vec!["/home/ana/a.yml".into()],
+        ..pro_with_conflict()
+    });
+    assert!(!SECTION.offered(&hidden));
 }
 
 /// The folder is a form; this machine and the conflicts are lists of rows on a card.

@@ -155,7 +155,7 @@ mod windows;
 #[cfg(windows)]
 pub use windows::{Listener, Stream, endpoint, verify_peer};
 #[cfg(windows)]
-pub(crate) use windows::{current_user, pipe_owner};
+pub(crate) use windows::{current_user, pipe_owner, verify_server_session};
 
 #[cfg(unix)]
 pub use tessera_control::peer::verify_peer;

@@ -593,7 +593,6 @@ fn the_failure_band_is_a_status_banner_with_the_banner_gap() {
 
 #[test]
 fn notices_distinguish_states_from_requests_without_an_accent_button_or_bar() {
-    use tessera_ui::preferences::{navigation::SectionId, pages::notices::pro_gate};
     for (level, look) in [
         (Level::Warning, Look::StatusBanner),
         (Level::Failure, Look::StatusBanner),
@@ -609,12 +608,6 @@ fn notices_distinguish_states_from_requests_without_an_accent_button_or_bar() {
             assert!(DrawnValues::DEFAULT.look_box(look).is_none());
         }
     }
-    let [title, detail] = two_lines();
-    let gate = pro_gate(content(), title, detail, SectionId::Layouts);
-    assert_eq!(gate.look, Look::StatusLine);
-    assert_eq!(gate.layout.pad, None);
-    assert_eq!(gate.children[1].opens, Some(SectionId::Layouts));
-    assert!(!gate.children[1].prominent);
 }
 
 #[test]

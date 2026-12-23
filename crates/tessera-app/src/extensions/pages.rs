@@ -12,6 +12,7 @@
 //! [`PreferencesModel::pages`]: tessera_ui::preferences::PreferencesModel::pages
 //! [`PreferencesChange::Contributed`]: tessera_ui::preferences::PreferencesChange::Contributed
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::extensions::FeatureGate;

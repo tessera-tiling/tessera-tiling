@@ -15,7 +15,7 @@ use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::{PreferencesChange, PreferencesModel};
 use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Tree, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::toolkit::layout::{Compact, describes_row};
+use tessera_ui::toolkit::layout::{Axis, Compact, describes_row};
 
 use crate::registered;
 
@@ -426,34 +426,6 @@ fn profiles_editor_defaults_verdict_file_and_failed_save() {
 }
 
 #[test]
-fn profiles_order_and_edit_are_locked_with_the_license() {
-    let tree = state(free()).tree().clone();
-    assert!(!node(&tree, &page().child("list").child("new")).enabled);
-    assert!(
-        !node(
-            &tree,
-            &page()
-                .child("list")
-                .child("card")
-                .keyed("actions", "0")
-                .keyed("edit", "0")
-        )
-        .enabled
-    );
-    assert!(
-        !node(
-            &tree,
-            &page()
-                .child("list")
-                .child("card")
-                .keyed("actions", "0")
-                .keyed("up", "0")
-        )
-        .enabled
-    );
-}
-
-#[test]
 fn profiles_network_matches_the_platform() {
     use tessera_core::profiles::{Fact, NetworkFacts};
     use tessera_pro::preferences::profiles_pane::network_offer;
@@ -478,6 +450,20 @@ fn editor_model() -> PreferencesModel {
         ];
         p.indices = vec![0, 1];
     })
+}
+
+#[test]
+fn the_buttons_of_a_profile_share_one_line_that_wraps() {
+    let page_state = state(editor_model());
+    let line = node(
+        page_state.tree(),
+        &page().child("list").child("card").keyed("actions", "0"),
+    );
+    assert!(line.children.len() > 1, "{line:?}");
+    assert_eq!(
+        (line.layout.axis, line.layout.wrap),
+        (Axis::Horizontal, true)
+    );
 }
 
 #[test]

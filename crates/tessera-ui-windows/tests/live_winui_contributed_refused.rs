@@ -32,7 +32,7 @@ const REASON: &str = "The text was refused.";
 const TYPED: &str = "bogus";
 
 /// Types `text` into the edit field named `name`, through the UIA value pattern.
-fn set_field_text(window: HWND, name: &str, text: &str) -> bool {
+fn replace_saved_selection(window: HWND, name: &str, text: &str) -> bool {
     with_uia(window, |automation, root| {
         // SAFETY: with_uia initializes COM for this single-threaded UIA walk.
         unsafe {
@@ -48,10 +48,15 @@ fn set_field_text(window: HWND, name: &str, text: &str) -> bool {
                 if String::from_utf16_lossy(&current) != name {
                     continue;
                 }
-                element
+                let value = element
                     .GetCurrentPattern(UIA_ValuePatternId)?
-                    .cast::<IUIAutomationValuePattern>()?
-                    .SetValue(&windows::core::BSTR::from(text))?;
+                    .cast::<IUIAutomationValuePattern>()?;
+                if String::from_utf16_lossy(&value.CurrentValue()?)
+                    != tessera_ui_test_support::test_support::extension::CARDS[0]
+                {
+                    return Ok(false);
+                }
+                value.SetValue(&windows::core::BSTR::from(text))?;
                 return Ok(true);
             }
             Ok(false)
@@ -151,6 +156,7 @@ fn a_refused_contributed_text_returns_focus_to_its_field_and_announces_politely(
     adapter.set_sections(vec![Arc::new(FakeSection)]);
     let mut model = PreferencesModel::new(&localizer);
     model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    tessera_ui_test_support::test_support::extension::offer_fake_page(&mut model);
     let snapshot = model.clone();
     adapter.configure_preferences(
         model,
@@ -173,7 +179,31 @@ fn a_refused_contributed_text_returns_focus_to_its_field_and_announces_politely(
     })
     .expect("the text field is on the page");
 
-    assert!(set_field_text(window, FAKE_SUBMIT, TYPED), "type a text");
+    use tessera_ui_test_support::test_support::extension::{CONNECT, DONE};
+    assert!(invoke_button(window, CONNECT));
+    wait_until(timeout, || has_named_element(window, DONE).then_some(())).expect("sheet visible");
+    assert!(invoke_button(window, DONE));
+    wait_until(timeout, || {
+        if has_named_element(window, DONE) {
+            return None;
+        }
+        with_uia(window, |automation, _| {
+            // SAFETY: with_uia initializes COM for this read-only query.
+            unsafe {
+                Ok(
+                    String::from_utf16_lossy(&automation.GetFocusedElement()?.CurrentName()?)
+                        == CONNECT,
+                )
+            }
+        })
+        .unwrap_or(false)
+        .then_some(())
+    })
+    .expect("sheet closed and opener focused");
+    assert!(
+        replace_saved_selection(window, FAKE_SUBMIT, TYPED),
+        "saved selection appears before typing"
+    );
     assert!(
         invoke_button(window, FAKE_SUBMIT),
         "the Apply button invokes"

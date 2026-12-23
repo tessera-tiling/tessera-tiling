@@ -107,6 +107,12 @@ pub fn fake_panel_id(page: &NodeId) -> NodeId {
     page.child("panel")
 }
 
+/// The button that opens the sheet of the fake page.
+#[must_use]
+pub fn fake_connect_id(page: &NodeId) -> NodeId {
+    page.child("connect")
+}
+
 /// The text field of the fake page.
 #[must_use]
 pub fn fake_entry_id(page: &NodeId) -> NodeId {
@@ -183,11 +189,6 @@ pub fn fake_page(
                 ),
         )
         .with_child(
-            TreeNode::new(id.child("connect"), NodeKind::Button)
-                .with_text(TextRef::verbatim(CONNECT))
-                .with_anchor("fake.connect"),
-        )
-        .with_child(
             TreeNode::new(fake_entry_id(&id), NodeKind::TextField)
                 .with_accessible_name(TextRef::verbatim(FAKE_SUBMIT))
                 .with_state(NodeState::Text(text.to_owned())),
@@ -228,7 +229,13 @@ pub fn fake_page(
         panel
     };
     headed(
-        TreeNode::new(id, NodeKind::Group).with_child(panel),
+        TreeNode::new(id.clone(), NodeKind::Group)
+            .with_child(
+                TreeNode::new(fake_connect_id(&id), NodeKind::Button)
+                    .with_text(TextRef::verbatim(CONNECT))
+                    .with_anchor("fake.connect"),
+            )
+            .with_child(panel),
         FAKE_SECTION,
         model,
         None,
@@ -294,8 +301,21 @@ impl FakePage {
     }
 }
 
+/// Supply both the page state and the grant required by the fake descriptor.
+pub fn offer_fake_page(model: &mut PreferencesModel) {
+    use tessera_ui::extension::Feature;
+    model.features = [Feature::CUSTOM_LAYOUTS, Feature("fake-extension")]
+        .into_iter()
+        .collect();
+    model
+        .pages
+        .insert(FAKE_SECTION.id().into(), Default::default());
+}
+
 pub const CONNECT: &str = "Connect an agent…";
-pub const DONE: &str = "Close guide";
+
+pub const DONE: &str = "Save selection";
+
 pub const CARDS: [&str; 4] = ["First", "Second", "Third", "<b>x</b>"];
 
 /// Shared native exercise for each contributed page host.
@@ -322,9 +342,9 @@ impl PreferencesPage for FakePage {
         let page = fake_page_id(&self.content);
         self.back = false;
         Some(match input {
-            Edit::Press if *node == page.child("connect") => {
-                use tessera_ui::preferences::pages::dialogs::{sheet, sheet_id, window_id};
-                let id = sheet_id(&window_id(), "guide");
+            Edit::Press if *node == fake_connect_id(&page) => {
+                use tessera_ui::preferences::pages::dialogs::{sheet, sheet_id};
+                let id = sheet_id(&page, "guide");
                 let mut cards = CARDS
                     .into_iter()
                     .enumerate()
@@ -339,18 +359,19 @@ impl PreferencesPage for FakePage {
                         .with_text(TextRef::verbatim(DONE)),
                 );
                 self.sheet = Some(
-                    Tree::new(sheet(
-                        &window_id(),
-                        "guide",
-                        TextRef::verbatim(CONNECT),
-                        cards,
-                    ))
-                    .unwrap(),
+                    Tree::new(sheet(&page, "guide", TextRef::verbatim(CONNECT), cards)).unwrap(),
                 );
                 vec![PageEffect::Realize]
             }
-            // Like the guide of a real page: a press on a card leaves the sheet open.
-            Edit::Press if node.key("card").is_some() => Vec::new(),
+            Edit::Press if self.sheet.is_some() && node.name() == Some("done") => {
+                self.text = CARDS[0].into();
+                self.sheet = None;
+                self.back = true;
+                let mut effects = self.rebuild();
+                effects.push(PageEffect::CloseDialog);
+                effects
+            }
+            Edit::Press if self.sheet.is_some() && node.key("card").is_some() => Vec::new(),
             Edit::Press if self.sheet.is_some() => self.handle_escape(),
             Edit::Text(text) if *node == fake_entry_id(&page) => {
                 // The field keeps its own caret and text; the page keeps a copy to send.
@@ -399,7 +420,7 @@ impl PreferencesPage for FakePage {
     }
     fn focus_return(&self) -> Option<NodeId> {
         if self.back {
-            return Some(fake_page_id(&self.content).child("connect"));
+            return Some(fake_connect_id(&fake_page_id(&self.content)));
         }
         self.refusal
             .is_some()
@@ -427,151 +448,7 @@ impl SectionContribution for FakeSection {
     }
 }
 
-/// Navigation fixtures use the same feature declarations as any contributed group.
-/// Each test runs in its own process because the registry is process-wide.
-pub mod navigation_fixture {
-    use super::*;
-    use tessera_ui::extension::Feature;
-    use tessera_ui::preferences::WindowSession;
-    use tessera_ui::preferences::pages::{nav, notices::state::NoticesState, page_set::PageSet};
-    use tessera_ui::preferences::window_controller::{
-        WindowCommand, WindowController, WindowInput,
-    };
-    use tessera_ui::toolkit::{id::Surface, profile::Profile};
-
-    macro_rules! page {
-        ($name:ident, $slug:literal, $title:ident, $requires:expr) => {
-            static $name: SectionDescriptor = SectionDescriptor {
-                id: SectionId::Contributed(ContributedSection::of(&$name)),
-                slug: $slug,
-                title_id: tessera_i18n::ids::$title,
-                requires: $requires,
-                offered: |model| model.pages.contains_key($slug),
-                anchors: SectionAnchors::Controls(&[SearchAnchor::control(
-                    concat!($slug, ".item"),
-                    tessera_i18n::ids::UI_SECTION_ACTIONS,
-                    &[],
-                )]),
-                ..FAKE_DESCRIPTOR
-            };
-        };
-    }
-    page!(ACTIVATE, "pro", UI_HEADER_DESC_APPLICATION, None);
-    page!(SYNC, "sync", UI_HEADER_DESC_SESSION, Some(Feature("sync")));
-    page!(AGENTS, "agents", UI_HEADER_DESC_RULES, Some(Feature("mcp")));
-    page!(
-        SESSIONS,
-        "window-sessions",
-        UI_HEADER_DESC_LAYOUTS,
-        Some(Feature("window-sessions"))
-    );
-    page!(
-        PROFILES,
-        "profiles",
-        UI_HEADER_DESC_SHORTCUTS,
-        Some(Feature("profiles"))
-    );
-    static GROUP: [&SectionDescriptor; 5] = [&ACTIVATE, &SYNC, &AGENTS, &SESSIONS, &PROFILES];
-
-    struct Page(SectionId);
-    impl SectionContribution for Page {
-        fn section(&self) -> SectionId {
-            self.0
-        }
-        fn open(
-            &self,
-            content: NodeId,
-            snapshot: Rc<dyn Fn() -> PreferencesModel>,
-        ) -> Result<Box<dyn PreferencesPage>, RowsError> {
-            Ok(Box::new(FakePage::new(content, snapshot)))
-        }
-    }
-
-    /// Keep stored pages present even after the grant disappears.
-    pub fn update(model: &mut PreferencesModel, active: bool) -> Vec<(SectionId, bool)> {
-        model.features = GROUP
-            .iter()
-            .filter(|d| active && !(cfg!(windows) && d.slug == "agents"))
-            .filter_map(|d| d.requires)
-            .collect();
-        GROUP
-            .iter()
-            .map(|d| {
-                model.pages.insert(d.slug.into(), Default::default());
-                (
-                    d.id,
-                    d.slug == "pro" || (active && !(cfg!(windows) && d.slug == "agents")),
-                )
-            })
-            .collect()
-    }
-
-    struct UnitProfile;
-    impl Profile for UnitProfile {
-        fn accent_uptake(_: tessera_ui::accent::AccentPart) -> tessera_ui::accent::AccentUptake {
-            tessera_ui::accent::AccentUptake::SystemAccent
-        }
-        type Role = ();
-        fn role(_: NodeKind) {}
-        fn sidebar_role() {}
-    }
-
-    /// Run the provider-independent command contract before checking the native projection.
-    pub fn register() -> Vec<std::sync::Arc<dyn SectionContribution>> {
-        tessera_ui::register_sections(&GROUP).expect("isolated navigation registry");
-        let _ = tessera_ui::extension::register_icons(FAKE_ICONS);
-        let pages: Vec<std::sync::Arc<dyn SectionContribution>> = GROUP
-            .iter()
-            .map(|d| std::sync::Arc::new(Page(d.id)) as std::sync::Arc<dyn SectionContribution>)
-            .collect();
-        let words = Rc::new(tessera_i18n::Localizer::with_locale("en"));
-        let model = Rc::new(std::cell::RefCell::new(PreferencesModel::new(&words)));
-        let snapshot = model.clone();
-        let window = NodeId::root(Surface::Preferences).child("window");
-        let content = window.child("content");
-        let notices = || NoticesState::new(window.clone(), content.clone(), true, false);
-        let session = WindowSession::new(
-            words.clone(),
-            Rc::new(|_| Ok(())),
-            Rc::new(move || snapshot.borrow().clone()),
-            notices(),
-        )
-        .with_sections(pages.clone());
-        let mut controller = WindowController::new(notices(), Default::default(), words)
-            .with_pages(Box::new(PageSet::<UnitProfile>::new(
-                session, window, content,
-            )));
-        let mut commands = Vec::new();
-        update(&mut model.borrow_mut(), true);
-        controller.handle(
-            WindowInput::Open {
-                page: Some(SYNC.slug.into()),
-            },
-            &mut commands,
-        );
-        assert_eq!(controller.shown(), SYNC.id);
-        // A missing folder can withdraw the page while its feature remains granted.
-        commands.clear();
-        model.borrow_mut().pages.remove(SYNC.slug);
-        controller.handle(WindowInput::ModelChanged, &mut commands);
-        assert_eq!(controller.shown(), ACTIVATE.id);
-        let ended = WindowCommand::Announce(tessera_ui::toolkit::component::TextRef::new(
-            tessera_i18n::ids::UI_PRO_ENDED,
-        ));
-        assert!(!commands.contains(&ended));
-        update(&mut model.borrow_mut(), true);
-        controller.handle(WindowInput::SectionPicked(SYNC.id), &mut commands);
-        assert_eq!(controller.shown(), SYNC.id);
-        commands.clear();
-        update(&mut model.borrow_mut(), false);
-        controller.handle(WindowInput::ModelChanged, &mut commands);
-        assert_eq!(controller.shown(), ACTIVATE.id);
-        assert!(commands.contains(&ended));
-        assert!(commands.contains(&WindowCommand::Focus(nav::item_id(ACTIVATE.id))));
-        assert!(!commands.contains(&WindowCommand::Present));
-        pages
-    }
-}
+pub mod navigation_fixture;
 
 /// Exercise a contributed page through a provider's dialog selection and event lookup.
 /// The page owns the draft even when a session update replaces the tree behind it.

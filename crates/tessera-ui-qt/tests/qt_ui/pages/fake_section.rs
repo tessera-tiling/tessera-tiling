@@ -16,7 +16,7 @@ use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui_test_support::test_support::extension::{
     FAKE_CHOOSE, FAKE_SECTION, FAKE_SECTIONS, FAKE_SUBMIT, FakeSection, fake_entry_id,
     fake_folder_id, fake_listener_id, fake_page_id, fake_reason_id, fake_submit_id,
-    fake_text_change,
+    fake_text_change, offer_fake_page,
 };
 
 const CHILD: &str = "TESSERA_QT_FAKE_SECTION_CHILD";
@@ -169,7 +169,7 @@ crate::support::qt_tests! {
         let sections = sections();
         for locale in ["en", "pt-BR"] {
             let localizer = Localizer::with_locale(locale);
-            let open = shown(OpenWindow::builder().locale(locale).sections(sections.clone()).open());
+            let open = shown(OpenWindow::builder().locale(locale).sections(sections.clone()).edit(offer_fake_page).open());
             assert_eq!(
                 open.text("page-title", "text"),
                 localizer.text(ids::UI_TAB_APPLICATION),
@@ -178,8 +178,8 @@ crate::support::qt_tests! {
             assert_eq!(open.text(&node(fake_submit_id), "text"), FAKE_SUBMIT, "{locale}");
             assert_eq!(open.text(&node(fake_folder_id), "text"), FAKE_CHOOSE, "{locale}");
             use tessera_ui_test_support::test_support::extension::{check_connection_sheet, CARDS, CONNECT, DONE};
-            use tessera_ui::preferences::pages::dialogs::{window_id,sheet_id};
-            let sheet=sheet_id(&window_id(),"guide");
+            use tessera_ui::preferences::pages::dialogs::sheet_id;
+            let sheet=sheet_id(&page(),"guide");
             check_connection_sheet(|text|{
                 let id=if text==CONNECT {page().child("connect")}else{sheet.child("done")};
                 open.click(&id.to_string(),text);
@@ -188,6 +188,8 @@ crate::support::qt_tests! {
                 let id=if text==DONE{sheet.child("done")}else{sheet.keyed("card",CARDS.iter().position(|t|*t==text).unwrap().to_string())}.to_string();
                 drawn(&open,&id) && open.text(&id,"text")==text
             });
+            assert!(support::until(|| open.text(&page().child("connect").to_string(),"activeFocus") == "true"));
+            assert_eq!(open.text(&node(fake_entry_id),"text"), CARDS[0]);
             assert!(!drawn(&open, &node(fake_reason_id)), "{locale}");
         }
     }
@@ -198,10 +200,10 @@ crate::support::qt_tests! {
         if !in_the_child("a_press_on_the_chosen_level_or_card_leaves_the_mark") {
             return;
         }
-        let open = shown(OpenWindow::builder().sections(sections()).open());
+        let open = shown(OpenWindow::builder().sections(sections()).edit(offer_fake_page).open());
         let level = |key: &str| page().child("levels").keyed("level", key).to_string();
         let sheet = tessera_ui::preferences::pages::dialogs::sheet_id(
-            &tessera_ui::preferences::pages::dialogs::window_id(),
+            &page(),
             "guide",
         );
         let card = |rank: &str| sheet.keyed("card", rank).to_string();
@@ -224,7 +226,7 @@ crate::support::qt_tests! {
         if !in_the_child("a_typed_text_and_the_press_reach_the_session") {
             return;
         }
-        let open = shown(OpenWindow::builder().sections(sections()).open());
+        let open = shown(OpenWindow::builder().sections(sections()).edit(offer_fake_page).open());
         assert!(open.root.set_text(&node(fake_entry_id), "text", "draft"));
         assert!(open.root.emit(&node(fake_entry_id), "textEdited"));
         support::settle();
@@ -243,7 +245,7 @@ crate::support::qt_tests! {
         let open = shown(
             OpenWindow::builder()
                 .refuse(Some("The text was refused."))
-                .sections(sections())
+                .sections(sections()).edit(offer_fake_page)
                 .open(),
         );
         open.root.set_text(&node(fake_entry_id), "text", "bogus");
@@ -265,7 +267,7 @@ crate::support::qt_tests! {
         let open = shown(
             OpenWindow::builder()
                 .refuse(Some("The text was refused."))
-                .sections(sections())
+                .sections(sections()).edit(offer_fake_page)
                 .open(),
         );
         open.root.set_text(&node(fake_entry_id), "text", "bogus");
@@ -286,7 +288,7 @@ crate::support::qt_tests! {
         if !in_the_child("an_accepted_text_leaves_no_refusal") {
             return;
         }
-        let open = shown(OpenWindow::builder().sections(sections()).open());
+        let open = shown(OpenWindow::builder().sections(sections()).edit(offer_fake_page).open());
         open.root.set_text(&node(fake_entry_id), "text", "fine");
         open.root.emit(&node(fake_entry_id), "textEdited");
         support::settle();
@@ -310,7 +312,7 @@ crate::support::qt_tests! {
                         model.general.mcp_listener = McpListenerState::Running;
                     }
                 })
-                .sections(sections())
+                .sections(sections()).edit(offer_fake_page)
                 .open(),
         );
         assert!(!drawn(&open, &node(fake_listener_id)));

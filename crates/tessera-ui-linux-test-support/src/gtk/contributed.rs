@@ -66,6 +66,7 @@ fn open(look: Rc<dyn GtkLook>, id: &str, failure: Option<ChangeFailure>) -> Open
     let mut builder = OpenPreferences::builder(look)
         .id(&format!("contributed.{id}"))
         .size(1280, 900)
+        .model(tessera_ui_test_support::test_support::extension::offer_fake_page)
         .sections(sections());
     if let Some(failure) = failure {
         builder = builder.refusing(failure);
@@ -163,6 +164,10 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
             pump_for(Duration::from_millis(500));
         },
         |text| find(text).is_some(),
+    );
+    assert_eq!(
+        entry(&open).text().as_str(),
+        tessera_ui_test_support::test_support::extension::CARDS[0]
     );
     assert!(wait_until(|| focus_is_inside(
         &open.window,

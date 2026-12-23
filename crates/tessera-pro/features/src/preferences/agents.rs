@@ -60,7 +60,7 @@ const ANCHORS: &[SearchAnchor] = &[
     SearchAnchor::control("agents.connect", pro_ids::UI_MCP_CONNECT_TITLE, &[MCP])
         .shown_when(|m| m.general.mcp_listener == McpListenerState::Running),
 ];
-/// Only while MCP is not unsupported and the session backs its switch.
+/// The section descriptor checks the grant. The session must also support the switch.
 fn offered(model: &PreferencesModel) -> bool {
     model.general.control_offered(ControlId::McpEnabled.id())
 }
@@ -103,14 +103,13 @@ fn controls(model: &PreferencesModel, localizer: &Localizer) -> Vec<SectionContr
         (strip.title, strip.detail),
         on.to_string(),
     );
-    // Where the listener is failed the switch shows what the user allowed, not what
-    // runs, so it still turns MCP off. Only turning it on requires Pro.
+    // A failed start still allows the user to turn off the stored permission.
     let switch_value = if general.mcp_listener == McpListenerState::Failed {
         general.mcp_enabled
     } else {
         on
     };
-    let permission = vec![toggle_row(
+    let permission = toggle_row(
         localizer,
         ControlId::McpEnabled.id(),
         (
@@ -118,19 +117,9 @@ fn controls(model: &PreferencesModel, localizer: &Localizer) -> Vec<SectionContr
             pro_ids::UI_PREFERENCES_MCP_ENABLED_HELP,
         ),
         switch_value,
-    )];
-    let mut controls = if general.mcp_listener == McpListenerState::Failed {
-        vec![status]
-    } else {
-        vec![]
-    };
-    let group = group(pro_ids::UI_MCP_PERMISSION_TITLE);
-    controls.extend(
-        permission
-            .into_iter()
-            .map(|control| control.in_group(&group)),
     );
-    controls
+    let group = group(pro_ids::UI_MCP_PERMISSION_TITLE);
+    vec![status, permission.in_group(&group)]
 }
 
 /// The id of the page under `content`; every node of the page hangs from it.
@@ -163,12 +152,9 @@ pub(super) fn page(
     let id = page_id(content);
     let mut nodes = rows_within(&id, page, Measure::FEW_OPTIONS)?;
     strip_of_listener(&id, &mut nodes, &McpSectionState::of(&model.general));
-    if let Some(index) = nodes.iter().position(|node| node.kind == NodeKind::Banner)
-        && let Some(next) = nodes.get_mut(index + 1)
+    if model.general.mcp_listener == McpListenerState::Failed
+        && let Some(strip) = find_mut(&mut nodes, &id.keyed("note", "application.mcp-status"))
     {
-        next.layout.lead = Some(Spacing::Banner);
-    }
-    if let Some(strip) = find_mut(&mut nodes, &id.keyed("note", "application.mcp-status")) {
         if let Some(reason) = &model.general.mcp_listener_failure {
             strip.children = vec![
                 TreeNode::new(strip.id.child("description"), NodeKind::Note)
@@ -245,7 +231,9 @@ fn strip_of_listener(page: &NodeId, nodes: &mut [TreeNode], state: &McpSectionSt
         .with_children(std::mem::take(&mut note.children));
     strip.text = note.text.take();
     // The caption under the title stands the help gap under it (Spacing::Help).
-    if let Some(caption) = strip.children.first_mut() {
+    if !asks {
+        strip.children.clear();
+    } else if let Some(caption) = strip.children.first_mut() {
         caption.layout.lead = Some(Spacing::Help);
     }
     // A strip that is always on the page reports; only a failure interrupts.

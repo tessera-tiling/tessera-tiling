@@ -87,3 +87,152 @@ fn pro_pages_follow_grants_and_the_sessions_folder(#[case] folder: bool) {
         }
     }
 }
+
+/// Keep page data in both snapshots so only the grant can hide a result.
+#[test]
+fn every_granted_search_result_focuses_its_control_and_disappears_on_loss() {
+    use std::rc::Rc;
+    use tessera_pro::preferences::{
+        agents, profiles,
+        profiles_pane::{ProfileRow, ProfilesPaneModel},
+        set_access, sync,
+    };
+    use tessera_ui::extension::set_page_state;
+    use tessera_ui::preferences::navigation::SectionId;
+    use tessera_ui::preferences::window_controller::{WindowCommand, WindowInput};
+    use tessera_ui::toolkit::component::NodeKind;
+
+    crate::registered();
+    tessera_pro::i18n::register();
+    let words = Rc::new(tessera_i18n::Localizer::with_locale("en"));
+    let mut model = super::window_sessions::pro();
+    model.general = super::agents::model("en", tessera_settings::McpMode::Control, &[]).general;
+    set_page_state(&mut model, sync::SECTION, &super::sync::pro_with_conflict());
+    set_page_state(
+        &mut model,
+        profiles::SECTION,
+        &ProfilesPaneModel {
+            rows: vec![ProfileRow {
+                name: "desk".into(),
+                priority: 1,
+                changes: vec!["layouts".into()],
+                error: None,
+            }],
+            ..Default::default()
+        },
+    );
+    let entries = tessera_ui::build_search_index(&words);
+    let folder = "layouts.custom-layouts-folder";
+    let groups: &[(SectionId, &[&str])] = &[
+        (SectionId::Layouts, &["layouts.custom", folder]),
+        (
+            sync::SECTION,
+            &["sync.folder", "sync.now", "sync.conflicts"],
+        ),
+        (
+            agents::SECTION,
+            &["application.mcp-enabled", "agents.tools", "agents.connect"],
+        ),
+        (
+            window_sessions::SECTION,
+            &["window-sessions.save", "window-sessions.restore"],
+        ),
+        (
+            profiles::SECTION,
+            &["profiles.new", "profiles.automatic", "profiles.use"],
+        ),
+    ];
+    for active in [true, false] {
+        if !active {
+            set_access(
+                &mut model,
+                &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
+            );
+        }
+        let snapshot = model.clone();
+        let mut window =
+            super::sync_folder::controller(words.clone(), Rc::new(move || snapshot.clone()));
+        let index = entries.clone().offered(&model);
+        let mut host = Vec::new();
+        for &(section, keys) in groups {
+            let layouts = section == SectionId::Layouts;
+            assert_eq!(section.offered(&model), layouts || active, "{section:?}");
+            window.handle(
+                WindowInput::Open {
+                    page: Some(section.id().into()),
+                },
+                &mut host,
+            );
+            assert_eq!(
+                window.shown(),
+                if layouts || active {
+                    section
+                } else {
+                    pro::SECTION
+                }
+            );
+            if layouts {
+                let tree = window.page().unwrap().tree();
+                for kind in [NodeKind::ListRow, NodeKind::Button] {
+                    assert_eq!(
+                        tree.nodes()
+                            .any(|n| n.id.key("row") == Some(folder) && n.kind == kind),
+                        active
+                    );
+                }
+            }
+            for &key in keys {
+                let entry = entries
+                    .entries_for(section)
+                    .into_iter()
+                    .find(|e| e.key == key)
+                    .unwrap_or_else(|| panic!("missing {key}"));
+                assert_eq!(index.entries().contains(entry), active, "{key}");
+                // A short label such as Save can otherwise fall past the hit limit.
+                let query = format!("{} {}", section.title(&words), entry.label);
+                let hit = index
+                    .search(&query)
+                    .into_iter()
+                    .find(|hit| hit.entry.key == key);
+                assert_eq!(hit.is_some(), active, "{key}");
+                if !active {
+                    assert!(
+                        window
+                            .page()
+                            .unwrap()
+                            .tree()
+                            .node_of_anchor(&entry.anchor)
+                            .is_none(),
+                        "{key}"
+                    );
+                    continue;
+                }
+                let hit = hit.unwrap();
+                if layouts {
+                    assert_eq!(hit.entry.anchor, folder);
+                }
+                host.clear();
+                window.handle(
+                    WindowInput::SearchHit {
+                        section: hit.entry.section,
+                        anchor: hit.entry.anchor,
+                    },
+                    &mut host,
+                );
+                let node = window
+                    .page()
+                    .unwrap()
+                    .tree()
+                    .node_of_anchor(&entry.anchor)
+                    .unwrap_or_else(|| panic!("no target for {key}"));
+                if layouts {
+                    assert_eq!(node.kind, NodeKind::Button);
+                }
+                assert!(
+                    host.contains(&WindowCommand::Focus(node.id.clone())),
+                    "{key}"
+                );
+            }
+        }
+    }
+}

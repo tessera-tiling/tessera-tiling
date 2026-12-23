@@ -112,7 +112,7 @@ fn profiles_refuse_stale_and_unwritable_file_without_mutating_session() {
 }
 
 mod editor {
-    use super::{App, FeatureGate, Input, assert_eq, preferences_model, pro, session_with_access};
+    use super::{App, Input, assert_eq, preferences_model, pro, session_with_access};
     use std::cell::RefCell;
     use std::rc::Rc;
     use tessera_pro::preferences::profiles;
@@ -134,6 +134,7 @@ profiles:
       window-margin-size: 12
 ";
     struct Rig {
+        snapshot: Rc<dyn Fn() -> tessera_ui::preferences::PreferencesModel>,
         licensed: Rc<std::cell::Cell<bool>>,
         dir: tempfile::TempDir,
         app: Rc<RefCell<App>>,
@@ -150,22 +151,21 @@ profiles:
         let read = app.clone();
         let licensed = Rc::new(std::cell::Cell::new(true));
         let seen = licensed.clone();
-        let page = ProfilesPageState::new(
-            content.clone(),
-            Rc::new(move || {
-                use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
-                let mut model = preferences_model(&read.borrow());
-                let status = if seen.get() {
-                    ProStatus::Licensed { holder: None }
-                } else {
-                    ProStatus::Free(FreeReason::Absent)
-                };
-                tessera_pro::preferences::set_access(&mut model, &FeatureAccess::offered(status));
-                model
-            }),
-        );
+        let snapshot = Rc::new(move || {
+            use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
+            let mut model = preferences_model(&read.borrow());
+            let status = if seen.get() {
+                ProStatus::Licensed { holder: None }
+            } else {
+                ProStatus::Free(FreeReason::Absent)
+            };
+            tessera_pro::preferences::set_access(&mut model, &FeatureAccess::offered(status));
+            model
+        });
+        let page = ProfilesPageState::new(content.clone(), snapshot.clone());
         let root = profiles::page_id(&content);
         Rig {
+            snapshot,
             licensed,
             dir,
             app,
@@ -275,8 +275,9 @@ profiles:
         let taken = format!("{TWO}  - name: profile-1\n");
         for (name, text, file) in [
             ("Дом", TWO, "profile-1"),
-            ("自宅", TWO, "profile-1"),
             ("Дом 2", TWO, "profile-1"),
+            ("Офис 2", taken.as_str(), "profile-2"),
+            ("自宅", TWO, "profile-1"),
             ("회의실", taken.as_str(), "profile-2"),
             ("Casa", TWO, "casa"),
         ] {
@@ -284,8 +285,15 @@ profiles:
             r.open_first();
             r.page
                 .handle_event(&r.sheet.child("name"), Edit::Text(name.into()));
+            r.app
+                .borrow_mut()
+                .handle(Input::Preferences(PreferencesChange::SetHudDuration(2500)))
+                .result
+                .unwrap();
+            r.page.session_changed();
             let answer = r.save();
             assert_eq!(answer, Some(Ok(())), "{name}");
+            assert!(r.text().contains("hud-duration-ms: 2500"));
             assert!(
                 r.text().contains(&format!("name: {file}\n")),
                 "{name}: {}",
@@ -296,27 +304,97 @@ profiles:
 
     #[test]
     fn the_license_ends_during_an_edit() {
-        let mut r = rig(TWO);
-        r.open_first();
-        r.page
-            .handle_event(&r.sheet.child("name"), Edit::Text("desk".into()));
-        r.app
-            .borrow_mut()
-            .with_feature_access(tessera_app::uniform_state(FeatureGate::Locked));
-        r.licensed.set(false);
-        r.page.session_changed();
+        use tessera_ui::preferences::{
+            SessionTerms, WindowSession,
+            pages::{notices::state::NoticesState, page_set::PageSet},
+            window_controller::{WindowController, WindowInput},
+        };
+        use tessera_ui::toolkit::{component::NodeKind, profile::Profile};
+        struct UnitProfile;
+
+        impl Profile for UnitProfile {
+            fn accent_uptake(
+                _: tessera_ui::accent::AccentPart,
+            ) -> tessera_ui::accent::AccentUptake {
+                tessera_ui::accent::AccentUptake::SystemAccent
+            }
+            type Role = ();
+            fn role(_kind: NodeKind) -> Self::Role {}
+            fn sidebar_role() -> Self::Role {}
+        }
+
+        let _ = tessera_ui::register_sections(&tessera_pro::preferences::SECTIONS);
+        let _ = tessera_ui::extension::register_icons(tessera_pro::preferences::ICONS);
+        let r = rig(TWO);
         let before = r.text();
-        let answer = r.save();
-        assert!(!matches!(answer, Some(Ok(()))), "{answer:?}");
-        assert_eq!(r.text(), before);
-        assert_eq!(
-            r.name(),
-            Some(NodeState::Text("desk".into())),
-            "what was typed stays"
+        let window = NodeId::root(Surface::Preferences).child("window");
+        let content = window.child("content");
+        let localizer = Rc::new(tessera_i18n::Localizer::with_locale("en"));
+        let session = WindowSession::new(
+            localizer.clone(),
+            Rc::new(|_| panic!("unexpected save")),
+            r.snapshot.clone(),
+            NoticesState::new(window.clone(), content.clone(), true, false),
+        )
+        .with_sections(tessera_pro::preferences::pages());
+        let mut controller =
+            WindowController::sharing(session.shared_notices(), SessionTerms::default(), localizer)
+                .with_pages(Box::new(PageSet::<UnitProfile>::new(
+                    session, window, content,
+                )));
+        let mut host = Vec::new();
+        controller.handle(
+            WindowInput::Open {
+                page: Some(profiles::SECTION.id().into()),
+            },
+            &mut host,
         );
-        r.app.borrow_mut().with_feature_access(pro());
+        let opener = r
+            .root
+            .child("list")
+            .child("card")
+            .keyed("actions", "0")
+            .keyed("edit", "0");
+        controller.handle(WindowInput::Edit(opener, Edit::Press), &mut host);
+        let name = r.sheet.child("name");
+        controller.handle(
+            WindowInput::Edit(name.clone(), Edit::Text("desk".into())),
+            &mut host,
+        );
+        assert!(
+            controller
+                .page()
+                .unwrap()
+                .dialog()
+                .unwrap()
+                .nodes()
+                .any(|n| n.id == name && n.state == NodeState::Text("desk".into()))
+        );
+        r.licensed.set(false);
+        controller.handle(WindowInput::ModelChanged, &mut host);
+        assert!(!profiles::SECTION.offered(&(r.snapshot)()));
+        assert_eq!(controller.shown(), tessera_pro::preferences::pro::SECTION);
+        assert!(controller.page().unwrap().dialog().is_none());
         r.licensed.set(true);
-        r.page.session_changed();
-        assert_eq!(r.save(), Some(Ok(())));
+        controller.handle(WindowInput::ModelChanged, &mut host);
+        controller.handle(WindowInput::SectionPicked(profiles::SECTION), &mut host);
+        assert_eq!(controller.shown(), profiles::SECTION);
+        assert!(controller.page().unwrap().dialog().is_none());
+        assert_eq!(r.text(), before);
     }
+}
+
+#[test]
+fn an_edit_submitted_after_grant_loss_cannot_change_the_file() {
+    use tessera_app::PageHost;
+    let (dir, mut session) = session_with_access(PROFILES, pro());
+    let path = dir.path().join("tessera.yml");
+    let before = std::fs::read(&path).unwrap();
+    let revision = session.profile_facts().revision;
+    session.with_feature_access(tessera_app_test_support::harness::free());
+    let error = session
+        .save_profiles(&revision, &tessera_config::ProfileEdit::Delete { index: 0 })
+        .unwrap_err();
+    assert_eq!(error.message_id(), tessera_i18n::ids::ERROR_PRO_REQUIRED);
+    assert_eq!(std::fs::read(path).unwrap(), before);
 }

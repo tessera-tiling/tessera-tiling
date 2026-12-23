@@ -27,6 +27,9 @@ pub use failure::*;
 /// preserved YAML value, which may hold a float.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum PreferencesChange {
+    WelcomeShown,
+    SetWelcomeStartAtLogin(bool),
+    PressWelcome(super::WelcomePress),
     OpenPreferences,
     SelectLayout(LayoutId),
     /// A layout or main pane `change` for the monitor `output`, the one whose values the page
@@ -201,6 +204,13 @@ pub enum PreferencesChange {
     OpenCustomLayoutsFolder,
     /// Opens the folder of the configuration file, where the profiles are written.
     OpenConfigFolder,
+    OpenConfigFile,
+    RetryConfiguration,
+    OpenLogFolder,
+    SaveNow,
+    ReevaluateWindows,
+    ReloadConfiguration,
+    RegisterShortcuts,
     /// Shows one test notice through the notification channel in use.
     TestNotification,
     /// Puts the arrangement back as it was before the last change an agent made through MCP.
@@ -216,6 +226,7 @@ pub enum PreferencesChange {
     ResetLayouts,
     /// Requests the same controller relaunch as the tray.
     Relaunch,
+    ShowShortcuts,
     /// Requests the same clean exit as the tray's "Quit Tessera".
     Quit,
     SetEnablesLayoutHud(bool),
@@ -308,17 +319,6 @@ pub enum PreferencesChange {
         mode: tessera_settings::McpMode,
         tools: Vec<String>,
     },
-    WelcomeShown,
-    SetWelcomeStartAtLogin(bool),
-    PressWelcome(super::WelcomePress),
-    OpenConfigFile,
-    RetryConfiguration,
-    OpenLogFolder,
-    SaveNow,
-    ReevaluateWindows,
-    ReloadConfiguration,
-    RegisterShortcuts,
-    ShowShortcuts,
 }
 
 impl PreferencesChange {

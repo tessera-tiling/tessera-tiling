@@ -55,7 +55,7 @@ profiles:
     desk.present = |model| {
         let status = if model
             .features
-            .shows(Some(tessera_ui::extension::Feature::CUSTOM_LAYOUTS))
+            .shows(Some(tessera_app::Feature::CUSTOM_LAYOUTS))
         {
             ProStatus::Licensed { holder: None }
         } else {
@@ -356,75 +356,5 @@ fn free_build_offers_only_activation() {
                 "{command}"
             );
         }
-    });
-}
-
-#[test]
-fn profile_editor_saves_reorders_and_confirms_deletion() {
-    use preferences::{profiles, profiles_pane::ProfilesPaneModel};
-    use tessera_ui::toolkit::component::NodeState;
-    let page = profiles::page_id(&content());
-    let list = page.child("list");
-    let editor = page.keyed("sheet", "edit");
-    let delete = page.keyed("sheet", "delete");
-    let action = |index: usize, key| {
-        list.child("card")
-            .keyed("actions", index.to_string())
-            .keyed(key, index.to_string())
-    };
-    let names = |b: &Bench| {
-        tessera_ui::extension::page_state::<ProfilesPaneModel>(&b.model(), profiles::SECTION)
-            .rows
-            .into_iter()
-            .map(|r| r.name)
-            .collect::<Vec<_>>()
-    };
-    desk(true).with_restart(profiles::SECTION, |b, restart| {
-        let original = names(b);
-        let before = b.saved();
-        press(b, list.child("new"));
-        b.edit(&(editor.child("name"), Edit::Text("Walk desk".into())));
-        let gap = editor.child("gap");
-        let tree = b.tree();
-        let (edit, expected) =
-            tessera_app_test_support::control_walk::inputs(tree.get(&gap).unwrap())
-                .pop()
-                .unwrap();
-        let expected = expected.unwrap();
-        assert!(expected.parse::<u8>().is_ok_and(|value| value <= 100));
-        b.edit(&(gap, edit));
-        press(b, editor.child("preview"));
-        assert_eq!(
-            b.tree().get(&editor.child("preview")).unwrap().state,
-            NodeState::Checked(true)
-        );
-        assert_eq!(b.saved(), before);
-        press(b, editor.child("save"));
-        let added = names(b);
-        assert_eq!(added.len(), original.len() + 1);
-        assert_eq!(names(&restart()), added);
-        let index = added.iter().position(|name| name == "walk-desk").unwrap();
-        let (direction, next) = if index == 0 {
-            ("down", 1)
-        } else {
-            ("up", index - 1)
-        };
-        press(b, action(index, direction));
-        let mut moved = added;
-        moved.swap(index, next);
-        assert_eq!(names(b), moved);
-        assert_eq!(names(&restart()), moved);
-        press(b, action(next, "edit"));
-        assert_eq!(
-            b.tree().get(&editor.child("gap")).unwrap().state,
-            NodeState::Text(expected)
-        );
-        press(b, editor.child("delete"));
-        press(b, delete.child("cancel"));
-        assert_eq!(names(b), moved);
-        press(b, editor.child("delete"));
-        press(b, delete.child("confirm"));
-        assert_eq!(names(b), original);
-        assert_eq!(names(&restart()), original);
     });
 }
