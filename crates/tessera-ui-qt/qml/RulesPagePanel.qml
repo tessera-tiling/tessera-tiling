@@ -143,8 +143,6 @@ QQC2.ScrollView {
         target: Bus
         function onRefresh() { root.reload(); }
         function onRendered() { rules.render(); }
-        // A window opened or closed on its own: the windows the editor and the test offer are read again.
-        function onSession() { root.reload(); }
     }
 
     ColumnLayout {
