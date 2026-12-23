@@ -441,7 +441,6 @@ impl App {
             self.persist_topology_profiles();
             if let Some(profile) = restored {
                 let active = self.state.layout_slot(None);
-                let single_size = profile.workspace_ratios.is_empty();
                 let primary = profile
                     .main_pane_ratio
                     .map(|ratio| (profile.workspace, ratio));
@@ -456,8 +455,8 @@ impl App {
                         continue;
                     }
                     let entry = self.state.layouts().get(&slot);
-                    // Only the original single size can seed a missing active slot.
-                    if entry.is_none() && !(single_size && slot == active) {
+                    // Only the workspace on screen can start without a slot.
+                    if entry.is_none() && slot != active {
                         continue;
                     }
                     let mut options = entry.map(|entry| entry.user().options).unwrap_or_default();
