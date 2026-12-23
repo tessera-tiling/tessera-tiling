@@ -454,7 +454,6 @@ impl PreferencesModel {
             agent_undo: Default::default(),
             agent_revision: 0,
             agent_activity: Default::default(),
-            mcp_undo_count: 0,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),
             usable_area_copy: None,

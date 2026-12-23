@@ -123,9 +123,15 @@ fn an_agent_change_is_counted_for_the_agents_page_until_undone() {
         Instant::now(),
     );
     assert!(ops.last_arrangement_snapshot().is_some());
-    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
+    assert!(matches!(
+        preferences_model(&fx.session).general.agent_undo,
+        tessera_core::mcp::activity::AgentUndo::Ready(_)
+    ));
     ops.undo_last_arrangement(&mut fx.session);
-    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
+    assert!(!matches!(
+        preferences_model(&fx.session).general.agent_undo,
+        tessera_core::mcp::activity::AgentUndo::Ready(_)
+    ));
 }
 
 /// Taking the control away from agents is the first reaction to a bad change: it leaves the
@@ -164,7 +170,10 @@ fn stopping_agents_keeps_the_undo_of_their_last_change() {
         PreferencesChange::SetMcpEnabled(false),
         PreferencesChange::UndoLastAgentAction,
     ] {
-        assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
+        assert!(matches!(
+            preferences_model(&fx.session).general.agent_undo,
+            tessera_core::mcp::activity::AgentUndo::Ready(_)
+        ));
         fx.session
             .handle(Input::Preferences(change))
             .result
@@ -173,7 +182,10 @@ fn stopping_agents_keeps_the_undo_of_their_last_change() {
     assert!(fx.session.take_undo_agent_request());
     ops.undo_last_arrangement(&mut fx.session);
     assert_eq!(count(&fx.session), before);
-    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
+    assert!(!matches!(
+        preferences_model(&fx.session).general.agent_undo,
+        tessera_core::mcp::activity::AgentUndo::Ready(_)
+    ));
 }
 
 /// With tiling off a layout choice moves no window, and it is still a change.

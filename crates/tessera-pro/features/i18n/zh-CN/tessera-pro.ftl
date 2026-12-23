@@ -373,3 +373,12 @@ ui-mcp-now = 刚刚
 ui-mcp-minutes = { $count } 分钟前
 ui-mcp-wait = 正在等待连接。连接后会在此显示。
 ui-mcp-arrived = { $name } 已连接。可以关闭此窗口。
+
+ui-mcp-recent = 最近 { $count } 项操作
+ui-mcp-see-all = 查看全部…
+ui-mcp-done = 已完成
+ui-mcp-no-change = 无需更改
+ui-mcp-refused = 已拒绝
+ui-mcp-unconfirmed = 未确认
+ui-mcp-history = 代理活动
+ui-mcp-history-note = Tessera 启动后最近的 50 项操作。不会保留窗口标题。

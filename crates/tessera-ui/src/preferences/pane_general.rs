@@ -152,8 +152,7 @@ pub struct GeneralPaneModel {
     pub mcp_listener: McpListenerState,
     /// Why the listener failed to start, in the language of the session; `None` unless it failed.
     pub mcp_listener_failure: Option<String>,
-    /// Number of reversible agent action snapshots currently available for undo.
-    pub mcp_undo_count: usize,
+    /// Session-only undo target, independent of the listener.
     #[serde(skip)]
     pub agent_undo: tessera_core::mcp::activity::AgentUndo,
     #[serde(skip)]
@@ -515,7 +514,6 @@ impl Default for GeneralPaneModel {
             agent_undo: Default::default(),
             agent_revision: 0,
             agent_activity: Default::default(),
-            mcp_undo_count: 0,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),
             usable_area_copy: None,

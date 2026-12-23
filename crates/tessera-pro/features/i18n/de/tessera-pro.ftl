@@ -380,3 +380,15 @@ ui-mcp-minutes = { $count ->
     }
 ui-mcp-wait = Warte auf Verbindung. Sie erscheint hier.
 ui-mcp-arrived = { $name } ist verbunden. Sie können dieses Fenster schließen.
+
+ui-mcp-recent = { $count ->
+    [one] { $count } letzte Aktion
+   *[other] { $count } letzte Aktionen
+    }
+ui-mcp-see-all = Alle anzeigen…
+ui-mcp-done = Erledigt
+ui-mcp-no-change = War bereits so
+ui-mcp-refused = Abgelehnt
+ui-mcp-unconfirmed = Unbestätigt
+ui-mcp-history = Aktivität der Agenten
+ui-mcp-history-note = Die letzten 50 Aktionen seit dem Start von Tessera. Fenstertitel werden nie gespeichert.

@@ -373,3 +373,12 @@ ui-mcp-now = 방금
 ui-mcp-minutes = { $count }분 전
 ui-mcp-wait = 연결을 기다리는 중입니다. 연결되면 여기에 표시됩니다.
 ui-mcp-arrived = { $name } 연결됨. 창을 닫아도 됩니다.
+
+ui-mcp-recent = 최근 작업 { $count }개
+ui-mcp-see-all = 모두 보기…
+ui-mcp-done = 완료
+ui-mcp-no-change = 변경 없음
+ui-mcp-refused = 거부됨
+ui-mcp-unconfirmed = 미확인
+ui-mcp-history = 에이전트 활동
+ui-mcp-history-note = Tessera 시작 후 최근 작업 50개입니다. 창 제목은 저장하지 않습니다.

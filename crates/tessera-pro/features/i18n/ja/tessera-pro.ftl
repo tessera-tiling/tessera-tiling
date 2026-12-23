@@ -373,3 +373,12 @@ ui-mcp-now = たった今
 ui-mcp-minutes = { $count } 分前
 ui-mcp-wait = 接続を待っています。接続するとここに表示されます。
 ui-mcp-arrived = { $name } が接続しました。この画面を閉じられます。
+
+ui-mcp-recent = 最近の操作 { $count } 件
+ui-mcp-see-all = すべて表示…
+ui-mcp-done = 完了
+ui-mcp-no-change = 変更なし
+ui-mcp-refused = 拒否
+ui-mcp-unconfirmed = 未確認
+ui-mcp-history = エージェントの操作
+ui-mcp-history-note = Tessera の起動後の直近 50 件の操作です。ウィンドウのタイトルは保存しません。

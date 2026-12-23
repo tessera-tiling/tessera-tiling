@@ -384,3 +384,17 @@ ui-mcp-minutes = { $count ->
     }
 ui-mcp-wait = Ожидание подключения. Оно появится здесь.
 ui-mcp-arrived = { $name } на связи. Окно можно закрыть.
+
+ui-mcp-recent = { $count ->
+    [one] { $count } недавнее действие
+    [few] { $count } недавних действия
+    [many] { $count } недавних действий
+   *[other] { $count } недавнего действия
+    }
+ui-mcp-see-all = Показать все…
+ui-mcp-done = Готово
+ui-mcp-no-change = Уже было так
+ui-mcp-refused = Отказано
+ui-mcp-unconfirmed = Нет подтверждения
+ui-mcp-history = Действия агентов
+ui-mcp-history-note = Последние 50 действий с запуска Tessera. Заголовки окон не сохраняются.

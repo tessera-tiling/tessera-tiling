@@ -276,7 +276,10 @@ fn a_later_step_without_a_layout_change_keeps_the_undo() {
     ] {
         submit(&mut fx, &mut ops, mutate(command));
     }
-    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 1);
+    assert!(matches!(
+        preferences_model(&fx.session).general.agent_undo,
+        tessera_core::mcp::activity::AgentUndo::Ready(_)
+    ));
     // The fake leaves its windows where they are, so no observation confirms this undo.
     submit(
         &mut fx,
@@ -290,7 +293,10 @@ fn a_later_step_without_a_layout_change_keeps_the_undo() {
 fn an_undo_that_restores_nothing_says_so() {
     let (mut fx, mut ops) = pointer_on_b();
     submit(&mut fx, &mut ops, mutate(Command::ToggleFloat));
-    assert_eq!(preferences_model(&fx.session).general.mcp_undo_count, 0);
+    assert!(!matches!(
+        preferences_model(&fx.session).general.agent_undo,
+        tessera_core::mcp::activity::AgentUndo::Ready(_)
+    ));
     assert_eq!(undo(&mut fx, &mut ops), Outcome::NoChange);
 
     // The user put the layout back by hand before the undo.
