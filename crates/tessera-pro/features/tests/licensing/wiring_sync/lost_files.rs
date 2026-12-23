@@ -68,11 +68,10 @@ const BROKEN: &str = "floating: [a\n";
 /// Starts Tessera on `machine` again, with its sessions and a settings file that has an error.
 fn start_with_a_broken_file(machine: &mut Machine) {
     let (config, mut app) = licensed_session_with_config(BROKEN);
-    std::fs::create_dir_all(config.path().join("sessions")).unwrap();
-    for name in THREE.map(|stem| format!("sessions/{stem}.json")) {
-        if let Some(text) = machine.text(&name) {
-            std::fs::write(config.path().join(name), text).unwrap();
-        }
+    // Moved, not copied: sync knows a folder by its identity on the disk.
+    let sessions = machine.file("sessions");
+    if sessions.exists() {
+        std::fs::rename(sessions, config.path().join("sessions")).unwrap();
     }
     app.set_clock(Box::new(machine.clock.clone()));
     app.open_sync(Some(sync_dir(machine.state.path())));
