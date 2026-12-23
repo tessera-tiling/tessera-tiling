@@ -67,7 +67,7 @@ fn change(change: WindowSessionChange) -> PreferencesChange {
     contributed_change(SECTION, &change, true)
 }
 
-fn pro() -> PreferencesModel {
+pub(super) fn pro() -> PreferencesModel {
     model(
         FeatureAccess::offered(ProStatus::Licensed { holder: None }),
         Some(pane()),

@@ -28,7 +28,7 @@ fn model(sync: SyncPaneModel) -> PreferencesModel {
     model
 }
 
-fn pro_with_conflict() -> SyncPaneModel {
+pub(super) fn pro_with_conflict() -> SyncPaneModel {
     SyncPaneModel {
         enabled: true,
         folder: Some("/home/ana/Sync/tessera".into()),

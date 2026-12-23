@@ -45,7 +45,7 @@ fn content() -> NodeId {
 }
 
 /// A licensed model whose agent may see `allowed` of two tools in `mode`.
-fn model(locale: &str, mode: McpMode, allowed: &[&str]) -> PreferencesModel {
+pub(super) fn model(locale: &str, mode: McpMode, allowed: &[&str]) -> PreferencesModel {
     let mut model = PreferencesModel::new(&Localizer::with_locale(locale));
     tessera_pro::preferences::set_access(
         &mut model,
