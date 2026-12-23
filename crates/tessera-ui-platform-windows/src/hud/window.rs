@@ -387,8 +387,9 @@ impl Component for HudWindow {
                 if let Some(show) = &self.shown {
                     if let Some(hwnd) = card_window(&show.name) {
                         use windows::Win32::UI::WindowsAndMessaging::{
-                            GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE,
-                            WS_EX_TRANSPARENT,
+                            GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, SWP_FRAMECHANGED,
+                            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW,
+                            SetWindowPos, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
                         };
                         // SAFETY: the handle belongs to this process's overlay. Preserve no-activate on both paths.
                         unsafe {
@@ -403,6 +404,16 @@ impl Component for HudWindow {
                                 } else {
                                     style | mask
                                 },
+                            );
+                            // The change of the styles can take the window out of the topmost ones.
+                            let _ = SetWindowPos(
+                                hwnd,
+                                Some(HWND_TOPMOST),
+                                0,
+                                0,
+                                0,
+                                0,
+                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
                             );
                         }
                     }
