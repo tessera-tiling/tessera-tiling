@@ -76,7 +76,7 @@ Rectangle {
                 visible: text !== ""
                 text: message.band?.code ?? ""
                 textFormat: Text.PlainText
-                font: Kirigami.Theme.fixedWidthFont
+                font: Translation.fontFixedWidth
                 wrapMode: Text.WrapAnywhere
                 Layout.fillWidth: true
                 Accessible.name: text

@@ -301,7 +301,7 @@ Item {
                         visible: line.patternNode !== null
                         width: Math.min(implicitWidth, parent.width)
                         wrapMode: Text.WrapAnywhere
-                        font: Kirigami.Theme.fixedWidthFont
+                        font: Translation.fontFixedWidth
                         text: Ui.text(line.patternNode)
                         Accessible.ignored: true
                     }

@@ -57,6 +57,9 @@ QtObject {
     readonly property real iconRegular: Kirigami.Units.iconSizes.smallMedium
     readonly property real iconLarge: Kirigami.Units.iconSizes.medium
 
+    // Kirigami names the fixed-width font of the desktop from 6.14 on.
+    readonly property font fontFixedWidth: Kirigami.Theme.fixedWidthFont ?? Qt.font({ family: "monospace", pointSize: Kirigami.Theme.defaultFont.pointSize })
+
     // The item the text scale is measured in: the window sets its content item, so the Labels
     // below read the theme a Label of that window reads (read outside an item, the small font is
     // another one and its line is 4 px taller).
@@ -83,7 +86,7 @@ QtObject {
         textFormat: Text.PlainText
         parent: Translation.host
         visible: false
-        font: Kirigami.Theme.fixedWidthFont
+        font: fontFixedWidth
         text: "Ag"
     }
     readonly property real fontPointSizeBrand: fontPointSizeBody * 1.3 // `Text::BRAND_EM`

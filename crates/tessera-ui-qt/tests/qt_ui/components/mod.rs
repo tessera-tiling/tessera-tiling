@@ -6,6 +6,7 @@ mod about;
 mod app_glyph;
 mod common;
 mod dialogs;
+mod fixed_font;
 mod forms;
 mod gallery;
 mod gallery_bounds;
@@ -31,6 +32,7 @@ mod surface_tokens;
 /// The tests of this group; the ones whose QML holds KDE's `KeySequenceItem` need `org/kde/kquickcontrols`.
 pub fn tests() -> Vec<(&'static str, fn())> {
     let mut all = [
+        fixed_font::TESTS,
         gallery_bounds::TESTS,
         rich_controls::TESTS,
         rich_layouts::TESTS,
