@@ -14,6 +14,7 @@ The `runtime` binary: Qt tests that start Qt through `QtRuntime`, the object the
 | `language.rs` | Language switch |
 | `reload.rs` | Preferences reload |
 | `tray_open_page.rs` | Tray "open this page" |
+| `undo.rs` | Undo of a setting over the real session of KDE Plasma; runs alone, and only in the `kwin-wayland` live session |
 
 ## For AI Agents
 

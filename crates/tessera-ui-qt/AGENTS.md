@@ -50,14 +50,14 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 - Target Linux (`cfg(target_os = "linux")`): `cxx`, `cxx-qt`, `cxx-qt-lib`, `percent-encoding`, `serde_json`, `tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`, `tessera-ui-platform-freedesktop` (tray and notifications through the UI runtime adapter), `thiserror`, `zbus`.
 - Target Linux build-dependencies: `cxx-qt-build`.
-- Target Linux dev-dependencies: `tempfile`, `x11rb`, `tessera-ui` (`test-support` feature).
+- Target Linux dev-dependencies: `tempfile`, `x11rb`, `tessera-app-test-support` (the live Undo scenario), `tessera-ui` (`test-support` feature).
 
 ## Testing & Focal Command
 
 - Focal command (X11 harness): the `x11` live session runs `env QT_QPA_PLATFORM=xcb cargo test -p tessera-ui-qt --test x11` (the `x11` target has `test = false`, so a plain `cargo nextest run --locked -p tessera-ui-qt` skips it; it runs in the `qt-x11` gate stage)
 - Focal command (Qt offscreen native gate): the private `x11-bare` session runs `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui --test runtime --test provider_core_values`. These targets are opt-in. The default test command runs only the libtest suites that do not start a Qt application.
 - Conformance and component command: the `x11-bare` live session runs `env QT_QPA_PLATFORM=offscreen cargo test -p tessera-ui-qt --test qt_ui -- qt_ui::components::rows_conform qt_ui::components::rules_editor` (the filters match by substring on the module path)
-- Note: tests that start Qt set `harness = false` in `Cargo.toml` because Qt must own the main thread and runs once per process, so there is one binary per kind of environment: `qt_ui` (offscreen; components, window, pages, provider, HUD, save_toast), `x11` (xcb on the `x11` live session) and `runtime` (through `QtRuntime`). New tests go in a module of one of them, never in a new file at `tests/`.
+- Note: tests that start Qt set `harness = false` in `Cargo.toml` because Qt must own the main thread and runs once per process, so there is one binary per kind of environment: `qt_ui` (offscreen; components, window, pages, provider, HUD, save_toast), `x11` (xcb on the `x11` live session) and `runtime` (through `QtRuntime`; in the `kwin-wayland` live session it runs only `undo`, over the real session of KDE Plasma). New tests go in a module of one of them, never in a new file at `tests/`.
 - Never write tests that scan `.qml` or `.rs` files as text (`RowDiagram.qml` line checks), test the test harness (`unrun.rs`), or inspect host KDE packages.
 
 ## Main files
@@ -88,7 +88,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`qml/PreferencesWindow.qml`|The Preferences window view.|
 |`qml/Translation.qml`|The one QML place with native design values.|
 |`tests/qt_ui/`|Offscreen tests: components, window, pages, provider, HUD.|
-|`tests/runtime/`, `tests/x11/`|Tests through `QtRuntime` and on the xcb platform.|
+|`tests/runtime/`, `tests/x11/`|Tests through `QtRuntime` (`undo.rs` over the session of KDE Plasma) and on the xcb platform.|
 
 ## Subdirectories
 | Directory | Purpose |

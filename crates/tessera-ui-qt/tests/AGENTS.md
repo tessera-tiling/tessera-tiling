@@ -35,7 +35,7 @@ Default: `cargo nextest run --locked -p tessera-ui-qt` (runs `peer_factory` and 
 ## Dependencies
 
 ### Internal
-`tessera-ui` (`test-support`), `tessera-ui-test-support` conformance suites, `tessera-core`.
+`tessera-ui` (`test-support`), `tessera-ui-test-support` conformance suites, `tessera-app-test-support` (the live Undo scenario), `tessera-core`.
 
 ### External
 `tempfile`, `x11rb`.

@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The live proof of Undo, one scenario for every toolkit: the user changes the gap in the real
+//! Preferences window, the windows of the desktop move and the file holds the new gap; Undo puts
+//! the windows, the control and the file back. The session is the real one, over the real backend
+//! ([`Desk::live`]) or, where the desktop belongs to a person, over fake windows ([`Desk::fake`]).
+//!
+//! Pattern: Template Method. The scenario owns the steps and their order; a toolkit gives a
+//! [`GapPage`], which only touches the controls of its own window.
+//!
+//! The steps run as timer callbacks of the toolkit's own loop, so nothing here panics: a panic
+//! must not cross a native callback. A failed step ends the loop and is returned.
+
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use tessera_app::wiring::{App, Input, preferences_model, preferences_on_change};
+use tessera_backend::BackendRegistry;
+use tessera_core::geometry::Rect;
+use tessera_ui::preferences::OpenWindows;
+use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
+use tessera_ui::preferences::pages::notices::TOAST_ACTION_LIFETIME;
+use tessera_ui::{
+    ActionBus, AppLifecycle, NotificationStrategy, Notifier, PreferencesHost, Timers,
+};
+
+use crate::harness::{Factory, Shared, Silent, snapshot};
+
+/// The gap in the file before the change, and the one the user gives.
+const GAP: u32 = 8;
+const WIDER: u32 = 40;
+/// How often a step looks again.
+const POLL: Duration = Duration::from_millis(100);
+/// How many equal looks make the windows stand still.
+const STILL: u32 = 10;
+/// How long one step may take.
+const STEP: Duration = Duration::from_secs(40);
+/// The titles of the two windows the caller opens; the rules tile no other window.
+pub const TITLES: [&str; 2] = ["tessera-undo-a", "tessera-undo-b"];
+/// The rules that leave every window alone but the two of the test.
+const RULES: &str = "floating-is-blacklist: false\nfloating:\n  - id: \"*\"\n    \
+                                  window-titles: [\"^tessera-undo-[ab]$\"]\n";
+
+/// What the scenario does to the controls of one toolkit's window. Every call answers `false` or
+/// `None` while the control is not on screen, and the scenario then looks again.
+pub trait GapPage {
+    /// Gives the gap control `pixels`, as the input of a user does.
+    fn set_gap(&self, pixels: u32) -> bool;
+    /// The gap the control shows.
+    fn shown_gap(&self) -> Option<u32>;
+    /// Whether the window offers Undo.
+    fn offers_undo(&self) -> bool;
+    /// Puts the keyboard focus on Undo.
+    fn focus_undo(&self) -> bool;
+    /// Presses Undo.
+    fn press_undo(&self) -> bool;
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Step {
+    /// The windows are tiled with the first gap.
+    Tiled,
+    /// The user gave the gap control a new value: the window offers Undo.
+    Changed,
+    /// Undo has the focus since then: the notice stays past its lifetime, and the change reached
+    /// the control, the file and the windows.
+    Held(Instant),
+    /// Undo was pressed: everything is as before.
+    Back,
+}
+
+struct Scenario<P, F> {
+    session: Rc<RefCell<App>>,
+    config: PathBuf,
+    page: P,
+    frames: F,
+    step: Step,
+    since: Instant,
+    last: Vec<Rect>,
+    equal: u32,
+    before: Vec<Rect>,
+}
+
+/// The gap `file` holds.
+fn saved_gap(file: &Path) -> Option<u32> {
+    std::fs::read_to_string(file)
+        .ok()?
+        .lines()
+        .find_map(|line| line.strip_prefix("window-margin-size:"))?
+        .trim()
+        .parse()
+        .ok()
+}
+
+impl<P: GapPage, F: Fn() -> Option<Vec<Rect>>> Scenario<P, F> {
+    fn enter(&mut self, step: Step) {
+        self.step = step;
+        self.since = Instant::now();
+        self.equal = 0;
+    }
+
+    /// Whether the control, the file and the windows, which stand still, hold `gap`.
+    fn holds(&self, gap: u32) -> bool {
+        self.equal >= STILL
+            && self.page.shown_gap() == Some(gap)
+            && saved_gap(&self.config) == Some(gap)
+    }
+
+    /// One look; `Ok(true)` ends the scenario.
+    fn look(&mut self) -> Result<bool, String> {
+        // The borrow ends here: a control calls back into the session.
+        let ticked = self.session.borrow_mut().handle(Input::Tick).result;
+        ticked.map_err(|error| format!("{:?}: the session failed: {error}", self.step))?;
+        let now = (self.frames)().unwrap_or_default();
+        self.equal = if !now.is_empty() && now == self.last {
+            self.equal + 1
+        } else {
+            0
+        };
+        self.last = now;
+        match self.step {
+            Step::Tiled => {
+                if self.holds(GAP) && self.page.set_gap(WIDER) {
+                    self.before = self.last.clone();
+                    self.enter(Step::Changed);
+                }
+            }
+            Step::Changed => {
+                if self.page.offers_undo() && self.page.focus_undo() {
+                    self.enter(Step::Held(Instant::now()));
+                }
+            }
+            Step::Held(from) => {
+                if !self.page.offers_undo() {
+                    return Err(format!(
+                        "the notice went after {:?} with the focus on Undo",
+                        from.elapsed()
+                    ));
+                }
+                if from.elapsed() > TOAST_ACTION_LIFETIME + Duration::from_secs(2)
+                    && self.holds(WIDER)
+                    && self.last != self.before
+                {
+                    if !self.page.press_undo() {
+                        return Err("the held Undo does not answer a press".to_owned());
+                    }
+                    self.enter(Step::Back);
+                }
+            }
+            Step::Back => {
+                if self.holds(GAP) && self.last == self.before {
+                    return Ok(true);
+                }
+            }
+        }
+        if self.since.elapsed() > STEP {
+            return Err(format!(
+                "{:?} timed out: the control shows {:?}, the file holds {:?}, Undo offered: {}, \
+                 the windows are at {:?} and were at {:?}",
+                self.step,
+                self.page.shown_gap(),
+                saved_gap(&self.config),
+                self.page.offers_undo(),
+                self.last,
+                self.before
+            ));
+        }
+        Ok(false)
+    }
+}
+
+/// Looks every [`POLL`], one look after the other: a look may turn the loop itself.
+fn poll<R, P, F>(runtime: Rc<R>, mut scenario: Scenario<P, F>, outcome: Outcome)
+where
+    R: AppLifecycle + Timers + 'static,
+    P: GapPage + 'static,
+    F: Fn() -> Option<Vec<Rect>> + 'static,
+{
+    let next = Rc::clone(&runtime);
+    runtime.once_after(
+        POLL,
+        Box::new(move || {
+            let failures = next.take_failures();
+            let looked = if failures.is_empty() {
+                scenario.look()
+            } else {
+                Err(format!("the toolkit failed: {failures:?}"))
+            };
+            match looked {
+                Ok(false) => poll(next, scenario, outcome),
+                Ok(true) => end(&*next, &outcome, Ok(())),
+                Err(reason) => end(&*next, &outcome, Err(reason)),
+            }
+        }),
+    );
+}
+
+type Outcome = Rc<RefCell<Option<Result<(), String>>>>;
+
+fn end(runtime: &dyn AppLifecycle, outcome: &Outcome, result: Result<(), String>) {
+    *outcome.borrow_mut() = Some(result);
+    runtime.quit();
+}
+
+/// The windows the scenario moves: the backend that sees them, and the rules of the session.
+pub struct Desk {
+    registry: BackendRegistry,
+    rules: &'static str,
+}
+
+impl Desk {
+    /// The real session of this desktop. It tiles the two windows the caller opened with
+    /// [`TITLES`] and no other window.
+    pub fn live() -> Result<Self, String> {
+        // On a GNOME Shell session the extension serves only listed programs: list this test.
+        #[cfg(target_os = "linux")]
+        if tessera_backend_gnome::doubles::gnome_live::shell_answers() {
+            tessera_backend_gnome::doubles::gnome_live::admit_once();
+        }
+        tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default())
+            .map_err(|error| format!("the session integrations: {error}"))?;
+        let registry = tessera_app::platform::backend_registry()
+            .map_err(|error| format!("a backend for this session: {error}"))?;
+        Ok(Self {
+            registry,
+            rules: RULES,
+        })
+    }
+
+    /// Fake windows that take the places they are given, and the reader of those places: the
+    /// toolkit's window and the file are real, the windows of the desktop stay untouched.
+    pub fn fake() -> (Self, impl Fn() -> Option<Vec<Rect>> + 'static) {
+        let shared = Arc::new(Shared::default());
+        *shared.inventory.lock().unwrap() = Some(snapshot());
+        *shared.apply_frames.lock().unwrap() = true;
+        // A registry holds `'static` factories: one small fake for each run of a test.
+        let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&shared))));
+        let desk = Self {
+            registry: BackendRegistry::new().register(factory),
+            rules: "",
+        };
+        let frames = move || {
+            let inventory = shared.inventory.lock().unwrap();
+            Some(
+                inventory
+                    .as_ref()?
+                    .windows
+                    .iter()
+                    .map(|w| w.frame)
+                    .collect(),
+            )
+        };
+        (desk, frames)
+    }
+}
+
+/// Runs the scenario on `runtime` over the windows of `desk`, and returns when it ended.
+///
+/// `frames` reads the places of the windows from the window system, in a fixed order, not from
+/// the session.
+pub fn undo_moves_the_windows_back<R, P, F>(
+    runtime: Rc<R>,
+    desk: &Desk,
+    page: P,
+    frames: F,
+) -> Result<(), String>
+where
+    R: PreferencesHost + AppLifecycle + Timers + ActionBus + 'static,
+    P: GapPage + 'static,
+    F: Fn() -> Option<Vec<Rect>> + 'static,
+{
+    let dir = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let config = dir.path().join("tessera.yml");
+    let text = format!(
+        "tiling-enabled: true\nfloat-small-windows: false\nwindow-margins: true\n\
+         window-margin-size: {GAP}\nlayouts:\n  - tall\n{}",
+        desk.rules
+    );
+    std::fs::write(&config, text).map_err(|error| error.to_string())?;
+    let (session, _) = App::load_with_registry(config.clone(), "en", &desk.registry)
+        .map_err(|error| format!("the session: {error}"))?;
+    let session = Rc::new(RefCell::new(session));
+
+    let silent: Rc<dyn NotificationStrategy> = Rc::new(Silent);
+    let notifier = Notifier::with_strategies(
+        tessera_settings::NotificationStyle::Hud,
+        Rc::clone(&silent),
+        silent,
+    );
+    let on_change = preferences_on_change(
+        Rc::clone(&session),
+        Rc::default(),
+        Rc::new(RefCell::new(notifier)),
+        Rc::new(Cell::new("en")),
+        tessera_i18n::LocaleEnv::new(Some("en"), &[]),
+    );
+    let read = Rc::clone(&session);
+    let snapshot = Rc::new(move || preferences_model(&read.borrow()));
+    let model = snapshot();
+    runtime
+        .register()
+        .map_err(|error| format!("the application registers: {error}"))?;
+    if runtime.is_remote() {
+        return Err("another Tessera owns the application of this desktop".to_owned());
+    }
+    runtime.configure_preferences(
+        model,
+        snapshot,
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(on_change),
+    );
+    runtime.connect_activate(Rc::new(|| {}));
+    let _hold = runtime.hold();
+
+    let outcome: Outcome = Rc::default();
+    let opener = Rc::clone(&runtime);
+    let ended = Rc::clone(&outcome);
+    runtime.once_after(
+        POLL,
+        Box::new(move || {
+            opener.activate_action(&preferences_page_action(SectionId::Spacing));
+            let scenario = Scenario {
+                session,
+                config,
+                page,
+                frames,
+                step: Step::Tiled,
+                since: Instant::now(),
+                last: Vec::new(),
+                equal: 0,
+                before: Vec::new(),
+            };
+            poll(opener, scenario, ended);
+        }),
+    );
+    runtime.run(&[]);
+    outcome
+        .borrow_mut()
+        .take()
+        .unwrap_or_else(|| Err("the loop of the toolkit ended before the scenario".to_owned()))
+}
+
+/// Two X11 windows of the test and the reader of their places (Xfce, and KDE Plasma through
+/// XWayland).
+#[cfg(target_os = "linux")]
+pub fn x11_windows() -> Result<impl Fn() -> Option<Vec<Rect>> + 'static, String> {
+    use crate::harness::x11_session::{map_titled_window, read_visible_frame};
+    use x11rb::connection::Connection;
+
+    let display = std::env::var("DISPLAY").map_err(|_| "DISPLAY is not set".to_owned())?;
+    crate::test_env::assert_not_user_display(&display);
+    let (conn, screen) = x11rb::connect(Some(&display)).map_err(|error| error.to_string())?;
+    let root = conn.setup().roots[screen].root;
+    let mut windows = Vec::new();
+    for title in TITLES {
+        windows.push(
+            map_titled_window(&display, title).ok_or_else(|| format!("{title} was not mapped"))?,
+        );
+    }
+    Ok(move || {
+        windows
+            .iter()
+            .map(|window| read_visible_frame(&conn, root, window.id()))
+            .collect()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::saved_gap;
+
+    #[test]
+    fn the_saved_gap_is_the_one_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("tessera.yml");
+        assert_eq!(saved_gap(&file), None);
+        std::fs::write(&file, "window-margins: true\nwindow-margin-size: 40\n").unwrap();
+        assert_eq!(saved_gap(&file), Some(40));
+    }
+}
