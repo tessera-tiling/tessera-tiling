@@ -290,7 +290,7 @@ uintptr_t tessera_qt_tab_focus(void *root, int start, int *region) {
     for (auto *item = focus; item; item = item->parentItem()) {
         if (item == list) {
             *region = 1;
-        } else if (item->objectName() == QStringLiteral("page-column")) {
+        } else if (item != focus && item->objectName() == QStringLiteral("page-column")) {
             *region = 2;
         }
     }

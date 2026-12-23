@@ -546,7 +546,7 @@ fn walk(window: &gtk4::ApplicationWindow, stack: &gtk4::Stack, start: &gtk4::Wid
                 eprintln!("{slug}: {key} presses={}", seen.len() + 1);
                 break;
             }
-            entered |= focus == page || focus.is_ancestor(&page);
+            entered |= focus.is_ancestor(&page);
             assert!(!seen.contains(&focus), "{slug}: {key} repeated {focus:?}");
             seen.push(focus);
         }

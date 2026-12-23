@@ -377,7 +377,7 @@ mod native {
                         break;
                     }
                     assert!(view.isDescendantOf(&root), "{section:?} left window");
-                    entered |= view.isDescendantOf(&page);
+                    entered |= *view != *page && view.isDescendantOf(&page);
                     assert!(
                         !seen.contains(&view),
                         "{section:?} reverse={reverse} repeated {view:?}"
