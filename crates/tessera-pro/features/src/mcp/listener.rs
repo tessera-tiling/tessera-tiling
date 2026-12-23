@@ -1,27 +1,27 @@
-//! The MCP listener thread: one socket, a few connections, one shared bridge.
+//! The MCP listener thread: one local endpoint, a few connections, one shared bridge.
 //!
 //! It owns a current-thread tokio runtime on its own thread, so it never runs
 //! on (or blocks) the GLib loop. Every accepted peer is checked with
 //! `verify_peer` before a server is built for it. Dropping the host stops the
 //! thread and removes the socket.
 
-use std::os::unix::net::UnixListener as StdListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use tessera_config::AppConfig;
-use tessera_control::peer::{PeerError, verify_peer};
 use tessera_core::mcp::{Admit, IDLE_EVICTION_FLOOR, Mode, RateLimits, TokenBucket, admit};
 use tessera_i18n::Localizer;
-use tessera_mcp::ipc::{self, IpcError};
+use tessera_mcp::ipc::IpcError;
+use tessera_mcp::ipc::{Listener, PeerFailure, Stream, verify_peer};
 use tessera_mcp::policy::{Policy, SharedLimiter, SharedPolicy, tick};
 use tessera_mcp::port::{ControlPort, SessionChangeTopic};
 use tessera_mcp::server::{AUDIT_TARGET, Clock, TesseraServer, Timeouts, serve};
 use tessera_settings::McpMode;
-use tokio::net::UnixListener;
 use tokio::sync::{Semaphore, broadcast, oneshot};
 use tokio::task::JoinSet;
 
@@ -50,8 +50,7 @@ pub const STOP_GRACE: Duration = Duration::from_millis(250);
 
 /// The credential check run on every accepted connection; production uses
 /// `verify_peer`, tests substitute a counter or a refusing fake.
-pub type PeerCheck =
-    Arc<dyn Fn(&std::os::unix::net::UnixStream) -> Result<u32, PeerError> + Send + Sync>;
+pub type PeerCheck = Arc<dyn Fn(&Stream) -> Result<u32, PeerFailure> + Send + Sync>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum McpHostError {
@@ -87,7 +86,7 @@ pub fn policy_from_config(config: &AppConfig, localizer: &Localizer) -> Policy {
 }
 
 /// The policy the listener must run with, or `None` when it must not exist:
-/// `mcp-enabled` is off (the default). The module exists on Unix only.
+/// `mcp-enabled` is off (the default).
 pub fn wanted_policy(config: &AppConfig, localizer: &Localizer) -> Option<Policy> {
     config
         .mcp_enabled()
@@ -101,6 +100,7 @@ pub struct McpHost {
     thread: Option<JoinHandle<()>>,
     policy: SharedPolicy,
     requests: Receiver<ControlJob>,
+    #[cfg(unix)]
     socket: PathBuf,
     /// One permit per connected agent: the host reads the count from it.
     slots: Arc<Semaphore>,
@@ -142,14 +142,10 @@ impl Drop for Released {
 }
 
 impl McpHost {
-    /// Binds the user-only socket under `runtime_dir` and starts serving.
-    pub fn start(
-        runtime_dir: Option<&Path>,
-        policy: Policy,
-        waker: LoopWaker,
-    ) -> Result<Self, McpHostError> {
+    /// Binds the user-only endpoint and starts serving.
+    pub fn start(endpoint: &Path, policy: Policy, waker: LoopWaker) -> Result<Self, McpHostError> {
         Self::start_with(
-            runtime_dir,
+            endpoint,
             policy,
             waker,
             Arc::new(verify_peer),
@@ -159,15 +155,19 @@ impl McpHost {
 
     /// `start` with explicit peer-credential check and loop options (for tests).
     pub fn start_with(
-        runtime_dir: Option<&Path>,
+        endpoint: &Path,
         policy: Policy,
         waker: LoopWaker,
         check: PeerCheck,
         opts: LoopOptions,
     ) -> Result<Self, McpHostError> {
-        let socket = ipc::socket_path(runtime_dir)?;
-        let listener = ipc::bind(&socket)?;
-        listener.set_nonblocking(true)?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let listener = {
+            let _entered = runtime.enter();
+            Listener::bind(endpoint)?
+        };
         let (queue, requests) = sync_channel(QUEUE_CAPACITY);
         let bridge = Arc::new(McpBridge::new(queue, waker));
         let events = bridge.events_sender();
@@ -183,13 +183,18 @@ impl McpHost {
         };
         let thread = std::thread::Builder::new()
             .name("tessera-mcp".into())
-            .spawn(move || run(listener, port, shared, stopped, check, announcing, opts))?;
+            .spawn(move || {
+                runtime.block_on(accept_loop(
+                    listener, port, shared, stopped, check, announcing, opts,
+                ))
+            })?;
         Ok(Self {
             stop: Some(stop),
             thread: Some(thread),
             policy,
             requests,
-            socket,
+            #[cfg(unix)]
+            socket: endpoint.to_owned(),
             slots,
             changed,
             events,
@@ -256,6 +261,7 @@ impl McpHost {
 impl Drop for McpHost {
     fn drop(&mut self) {
         self.stop(Duration::ZERO);
+        #[cfg(unix)]
         let _ = std::fs::remove_file(&self.socket);
     }
 }
@@ -294,32 +300,8 @@ impl Default for LoopOptions {
     }
 }
 
-fn run(
-    listener: StdListener,
-    port: Arc<dyn ControlPort>,
-    policy: SharedPolicy,
-    stopped: oneshot::Receiver<Duration>,
-    check: PeerCheck,
-    agents: Agents,
-    opts: LoopOptions,
-) {
-    let runtime = match tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    {
-        Ok(runtime) => runtime,
-        Err(error) => {
-            tracing::error!(target: AUDIT_TARGET, %error, outcome = "runtime_failed");
-            return;
-        }
-    };
-    runtime.block_on(accept_loop(
-        listener, port, policy, stopped, check, agents, opts,
-    ));
-}
-
 async fn accept_loop(
-    listener: StdListener,
+    mut listener: Listener,
     port: Arc<dyn ControlPort>,
     policy: SharedPolicy,
     mut stopped: oneshot::Receiver<Duration>,
@@ -330,13 +312,6 @@ async fn accept_loop(
     let Agents { slots, changed } = agents;
     let timeouts = opts.timeouts;
     let clock = opts.clock;
-    let listener = match UnixListener::from_std(listener) {
-        Ok(listener) => listener,
-        Err(error) => {
-            tracing::error!(target: AUDIT_TARGET, %error, outcome = "listener_failed");
-            return;
-        }
-    };
     let origin = clock();
     let limiter = SharedLimiter::new(TokenBucket::global(
         RateLimits::STANDARD,
@@ -349,7 +324,7 @@ async fn accept_loop(
             grace = &mut stopped => break grace.unwrap_or_default(),
             Some(_) = connections.join_next(), if !connections.is_empty() => continue,
             accepted = listener.accept() => match accepted {
-                Ok((stream, _)) => stream,
+                Ok(stream) => stream,
                 Err(error) => {
                     // EMFILE/ENFILE would otherwise spin this thread at 100% CPU.
                     const ACCEPT_RETRY_PAUSE: Duration = Duration::from_millis(100);
@@ -358,13 +333,6 @@ async fn accept_loop(
                     continue;
                 }
             },
-        };
-        let stream = match stream.into_std() {
-            Ok(stream) => stream,
-            Err(error) => {
-                tracing::warn!(target: AUDIT_TARGET, %error, outcome = "stream_failed");
-                continue;
-            }
         };
         // Checked before a slot is taken: a foreign peer must never evict anyone.
         let pid = match check(&stream) {
@@ -395,6 +363,7 @@ async fn accept_loop(
             }
         };
         changed.notify();
+        #[cfg(unix)]
         let stream = match tokio::net::UnixStream::from_std(stream) {
             Ok(stream) => stream,
             Err(error) => {
@@ -402,7 +371,7 @@ async fn accept_loop(
                 continue;
             }
         };
-        let (read, write) = stream.into_split();
+        let (read, write) = tokio::io::split(stream);
         let server = TesseraServer::new(Arc::clone(&port), policy.get())
             .with_shared_policy(policy.clone())
             .with_shared_limiter(limiter.clone())
@@ -421,8 +390,8 @@ async fn accept_loop(
                 () = evicted.notified() => {}
                 served = serve(server, read, write, timeouts) => match served {
                     Ok(()) => tracing::info!(target: AUDIT_TARGET, pid, outcome = "disconnected"),
-                    Err(error) => {
-                        tracing::warn!(target: AUDIT_TARGET, %error, pid, outcome = "connection_failed");
+                    Err(_) => {
+                        tracing::warn!(target: AUDIT_TARGET, pid, outcome = "connection_failed");
                     }
                 },
             }

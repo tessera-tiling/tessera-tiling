@@ -12,6 +12,8 @@ mod command_parity;
 #[cfg(unix)]
 #[path = "ipc_security.rs"]
 mod ipc_security;
+#[cfg(windows)]
+mod ipc_windows;
 #[path = "list_outputs.rs"]
 mod list_outputs;
 #[path = "mutation_gates.rs"]

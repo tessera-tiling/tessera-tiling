@@ -27,10 +27,12 @@ pub fn run(
     platform: Option<tessera_ui::Platform>,
     license: &dyn LicensePort,
 ) -> Result<(), AppError> {
-    let runtime_dir = ipc::default_runtime_dir();
+    let endpoint = ipc::endpoint().map_err(|error| {
+        AppError::with_detail(message_ids::MCP_DAEMON_NOT_RUNNING, error.to_string())
+    })?;
     run_with(
         &tessera_app::platform::dirs()?.config_file()?,
-        runtime_dir.as_deref(),
+        &endpoint,
         license,
         || license.access(platform),
         || {
@@ -54,7 +56,7 @@ pub fn run(
 #[allow(clippy::too_many_arguments)] // the test seam: each input is a distinct port
 pub fn run_with(
     native_config: &Path,
-    runtime_dir: Option<&Path>,
+    socket: &Path,
     license: &dyn LicensePort,
     access: impl Fn() -> Result<tessera_app::LicenseState, AppError>,
     mut reload: impl FnMut(),
@@ -69,13 +71,10 @@ pub fn run_with(
         if !selection.config.mcp_enabled() {
             return Err(AppError::new(message_ids::MCP_DISABLED));
         }
-        let socket = ipc::socket_path(runtime_dir).map_err(|error| {
-            AppError::with_detail(message_ids::MCP_DAEMON_NOT_RUNNING, error.to_string())
-        })?;
         reload();
         let deadline = Instant::now() + CONNECT_PATIENCE;
         loop {
-            match bridge::connect(&socket, Trust::own()) {
+            match bridge::connect(socket, Trust::own()) {
                 Err(BridgeError::DaemonNotRunning(_)) if Instant::now() < deadline => {
                     std::thread::sleep(CONNECT_RETRY);
                 }
@@ -83,9 +82,13 @@ pub fn run_with(
             }
         }
     };
+    let runtime = bridge::runtime().map_err(|error| failure(error.into()))?;
+    let _entered = runtime.enter();
     let daemon = open()?;
     let reopen = || open().map_err(|error| error.render(localizer));
-    bridge::relay(daemon, reopen, input, output).map_err(failure)
+    runtime
+        .block_on(bridge::relay(daemon, reopen, input, output))
+        .map_err(failure)
 }
 
 fn failure(error: BridgeError) -> AppError {

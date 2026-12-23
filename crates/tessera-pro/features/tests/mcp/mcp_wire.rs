@@ -1,8 +1,27 @@
 //! The MCP listener and the JSON-RPC lines a client speaks to it over the real local socket,
 //! display-free: no GTK, no backend.
 
-use std::io::{BufRead, BufReader, ErrorKind, Write};
+#[cfg(windows)]
+use std::fs::File as UnixStream;
+use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
 use std::os::unix::net::UnixStream;
+
+pub fn endpoint(dir: &Path) -> std::path::PathBuf {
+    #[cfg(unix)]
+    {
+        ipc::socket_path(Some(dir)).unwrap()
+    }
+    #[cfg(windows)]
+    {
+        format!(
+            r"\\.\pipe\tessera-test-{}-{}",
+            std::process::id(),
+            dir.file_name().unwrap().to_string_lossy()
+        )
+        .into()
+    }
+}
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,10 +42,10 @@ pub fn start(dir: &Path, policy: Policy) -> McpHost {
 pub fn start_with_options(dir: &Path, policy: Policy, options: LoopOptions) -> McpHost {
     let (waker, _wakes) = wake_channel().unwrap();
     McpHost::start_with(
-        Some(dir),
+        &endpoint(dir),
         policy,
         waker,
-        Arc::new(tessera_control::peer::verify_peer),
+        Arc::new(ipc::verify_peer),
         options,
     )
     .unwrap()
@@ -53,10 +72,35 @@ impl Wire {
     }
 
     pub fn connect_with_timeout(dir: &Path, timeout: Duration) -> Self {
-        Self::over(
+        #[cfg(unix)]
+        return Self::over(
             UnixStream::connect(ipc::socket_path(Some(dir)).unwrap()).unwrap(),
             timeout,
-        )
+        );
+        #[cfg(windows)]
+        {
+            let until = std::time::Instant::now() + timeout;
+            loop {
+                match std::fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(endpoint(dir))
+                {
+                    Ok(stream) => {
+                        return Self {
+                            reader: BufReader::new(stream.try_clone().unwrap()),
+                            writer: stream,
+                        };
+                    }
+                    Err(e)
+                        if e.raw_os_error() == Some(231) && std::time::Instant::now() < until =>
+                    {
+                        std::thread::yield_now()
+                    }
+                    Err(e) => panic!("pipe open failed: {e}"),
+                }
+            }
+        }
     }
 
     /// A connection over an already connected `stream`.
@@ -64,13 +108,14 @@ impl Wire {
     /// macOS answers EINVAL to the timeout `setsockopt` once the peer has closed the socket, as
     /// the listener does to a refused newcomer. A closed socket never blocks, so that one error
     /// needs no timeout and the caller reads the closure; every other error is real.
+    #[cfg(unix)]
     pub fn over(stream: UnixStream, timeout: Duration) -> Self {
         for set in [
             stream.set_read_timeout(Some(timeout)),
             stream.set_write_timeout(Some(timeout)),
         ] {
             match set {
-                Err(error) if error.kind() == ErrorKind::InvalidInput => {}
+                Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => {}
                 other => other.unwrap(),
             }
         }

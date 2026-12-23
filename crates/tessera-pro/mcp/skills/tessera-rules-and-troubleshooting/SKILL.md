@@ -13,7 +13,7 @@ Use this when a window is not tiled as expected, an application should always fl
 Tool: `list_windows`, `get_active_window`, `get_capabilities`, `get_reconciliation`
 
 1. `list_windows`: look at the suspect window's `class`, `instance`, `floating`, `sticky`, `minimized`, `off_space` (on another macOS Space, not on screen; `frame` is stale), `fullscreen`, `workspace`, `output` and `frame`. Fullscreen, minimized and sticky windows are not tiled like ordinary ones. A window missing from the list is not managed (docks, desktops, splash screens, modal and fixed-size windows are left alone). Titles are not exposed here.
-2. `get_capabilities`: a facet the backend cannot observe or apply explains `unsupported` outcomes. Do not retry those.
+2. `get_capabilities`: a facet the backend cannot observe or apply explains `unsupported` outcomes. Read the sentence in `detail` and do not retry those.
 3. `get_reconciliation`: shows where an observed window frame differs from what Tessera asked for. A window manager that does not honour the requested frame shows up here as a divergence, not as a failed tool call.
 4. Read the resources `tessera://session/rules` and `tessera://config/current` for the rules and preferences in effect. Window title patterns in the rules are redacted (`<redacted>`); only their count is shown. If the user's allow-list does not name a resource by its exact URI it is not listed and reading it fails with `policy_denied`; a full daemon queue answers `busy` and a daemon that does not answer is refused with `unavailable`. Say so instead of retrying in a loop, and ask the user to allow the resource or to paste the configuration.
 

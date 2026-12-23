@@ -61,7 +61,7 @@ async fn unknown_tool_probes_spend_the_read_budget() {
 
     let unknown = replies
         .iter()
-        .filter(|reply| reply["error"]["message"] == "unknown tool `no_such_tool`")
+        .filter(|reply| reply["error"]["message"] == "unknown tool")
         .count();
     assert!(
         unknown >= READ_BURST,

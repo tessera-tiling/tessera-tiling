@@ -62,11 +62,7 @@ pub fn resolve(
     if !offered(platform) {
         return FeatureAccess::unknown_platform();
     }
-    let access = if tessera_ui::desktop_limits(platform).no_mcp {
-        FeatureAccess::offered_without_mcp
-    } else {
-        FeatureAccess::offered
-    };
+    let access = FeatureAccess::offered;
     match status(file, trusted, seats) {
         (status, Some(end)) => access(status).with_valid_until(end),
         (status, None) => access(status),

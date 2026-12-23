@@ -1,7 +1,7 @@
 //! `tessera mcp`, as the official build contributes it: the stdio bridge between an
 //! agent and the daemon's MCP socket.
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 pub mod bridge;
 
 use std::io::Write;
@@ -29,7 +29,7 @@ impl CliContribution for McpSubcommand {
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 fn serve() -> Result<(), AppError> {
     tessera_app::platform::migrate_legacy_config()?;
     bridge::run(
@@ -38,8 +38,8 @@ fn serve() -> Result<(), AppError> {
     )
 }
 
-/// The daemon's MCP socket is a Unix socket; without one there is nothing to bridge to.
-#[cfg(not(unix))]
+/// No local transport is available on this platform.
+#[cfg(not(any(unix, windows)))]
 fn serve() -> Result<(), AppError> {
     Err(AppError::new(message_ids::MCP_UNSUPPORTED_PLATFORM))
 }

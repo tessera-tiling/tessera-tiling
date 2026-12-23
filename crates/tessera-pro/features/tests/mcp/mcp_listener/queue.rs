@@ -3,6 +3,7 @@ use std::time::Duration;
 use serde_json::json;
 use tessera_app::control::ControlJob;
 use tessera_control::{CONFIRM_DEADLINE, Request};
+#[cfg(unix)]
 use tessera_mcp::ipc;
 use tessera_mcp::policy::Policy;
 use tessera_pro::mcp::listener::{QUEUE_CAPACITY, tick_jobs};
@@ -11,6 +12,7 @@ use super::mcp_wire::{Wire, start};
 use super::{config, en};
 
 #[test]
+#[cfg(unix)]
 fn start_binds_the_socket_and_drop_removes_it() {
     let dir = tempfile::tempdir().unwrap();
     let socket = ipc::socket_path(Some(dir.path())).unwrap();

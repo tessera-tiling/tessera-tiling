@@ -1,4 +1,6 @@
-use std::io::{BufRead, Read, Write};
+#[cfg(unix)]
+use std::io::Read;
+use std::io::{BufRead, Write};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
@@ -113,6 +115,7 @@ fn eviction_idleness_follows_the_injected_clock() {
 /// listener refuses the newcomer and every admitted agent keeps its slot.
 #[test]
 fn a_newcomer_is_refused_when_no_connection_exceeds_the_idle_floor() {
+    assert_eq!(MAX_CONNECTIONS, 4);
     let dir = tempfile::tempdir().unwrap();
     let host = start_with_options(
         dir.path(),
@@ -236,6 +239,7 @@ fn trickling_peers_do_not_hold_every_slot() {
 /// EINVAL to the timeout `setsockopt` there, which must not abort the client
 /// before it reads the closure.
 #[test]
+#[cfg(unix)]
 fn a_client_over_a_socket_the_peer_already_closed_reads_the_closure() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("closed.sock");
