@@ -3,6 +3,7 @@
 //! `app.tesseratiling.Tessera.KWin` and a fake script drives it the way KWin's `callDBus` would.
 //! The tests gate it on their bus profile and pair it with their own peer gate.
 
+use std::io::Write;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -53,12 +54,14 @@ impl Drop for OnBus {
     }
 }
 
+/// Ends the process the way the live-session guards end a test that did not run. The guards live in
+/// a test-support crate, which `src/` must not depend on, so the contract test compares the two.
 fn occupied(name: &str) -> ! {
-    tessera_backend_test_support::live_session::exit_unrun(
-        "KWin",
-        "private D-Bus",
-        &format!("{name} already taken"),
-    )
+    let _ = writeln!(
+        std::io::stderr(),
+        "UNRUN: KWin: {name} already taken (needs private D-Bus)"
+    );
+    std::process::exit(3);
 }
 
 /// Serves the daemon on this test's private bus.
