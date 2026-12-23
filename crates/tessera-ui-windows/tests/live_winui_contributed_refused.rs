@@ -227,6 +227,42 @@ fn tab(window: HWND, reverse: bool) {
     );
 }
 
+// The page has its own ScrollViewer. Identify it by the requested section's
+// level-one heading so the navigation list's scroll area cannot qualify.
+fn page_controls(
+    automation: &windows::Win32::UI::Accessibility::IUIAutomation,
+    root: &windows::Win32::UI::Accessibility::IUIAutomationElement,
+    title: &str,
+) -> windows::core::Result<windows::Win32::UI::Accessibility::IUIAutomationElementArray> {
+    use windows::Win32::UI::Accessibility::{HeadingLevel1, UIA_HeadingLevelPropertyId};
+
+    // SAFETY: called inside with_uia on the apartment that owns the live elements.
+    unsafe {
+        let condition = automation.CreateTrueCondition()?;
+        let items = root.FindAll(TreeScope_Descendants, &condition)?;
+        let walker = automation.RawViewWalker()?;
+        for index in 0..items.Length()? {
+            let mut item = items.GetElement(index)?;
+            let level = item.GetCurrentPropertyValue(UIA_HeadingLevelPropertyId)?;
+            if i32::try_from(&level).ok() != Some(HeadingLevel1.0)
+                || item.CurrentName()?.display().to_string() != title
+            {
+                continue;
+            }
+            loop {
+                item = walker.GetParentElement(&item)?;
+                if automation.CompareElements(root, &item)?.as_bool() {
+                    panic!("{title}: heading outside the page scroll viewer");
+                }
+                if item.CurrentClassName()?.display().to_string() == "ScrollViewer" {
+                    return item.FindAll(TreeScope_Descendants, &condition);
+                }
+            }
+        }
+    }
+    panic!("{title}: missing open page heading");
+}
+
 #[test]
 #[ignore = "requires the logged-on Windows test desktop"]
 fn tab_walk() {
@@ -269,8 +305,12 @@ fn tab_walk() {
                     }
                 }
                 let row = row.expect("section navigation item");
+                let title = row.CurrentName()?.display().to_string();
+                let controls = page_controls(automation, root, &title)?;
                 row.SetFocus()?;
                 for reverse in [false, true] {
+                    let mut visit =
+                        tessera_ui_test_support::test_support::tab_walk::PageVisit::default();
                     let mut seen: Vec<IUIAutomationElement> = Vec::new();
                     loop {
                         tab(window, reverse);
@@ -278,7 +318,10 @@ fn tab_walk() {
                         let focus = automation.GetFocusedElement()?;
                         assert_eq!(focus.CurrentProcessId()?, root.CurrentProcessId()?);
                         if automation.CompareElements(&row, &focus)?.as_bool() {
-                            assert!(!seen.is_empty(), "{section:?} never left navigation");
+                            assert!(
+                                visit.entered(),
+                                "{section:?} reverse={reverse} skipped page"
+                            );
                             eprintln!("{section:?} reverse={reverse} presses={}", seen.len() + 1);
                             break;
                         }
@@ -288,6 +331,17 @@ fn tab_walk() {
                                 "{section:?} reverse={reverse} repeated {:?}",
                                 focus.CurrentName()?
                             );
+                        }
+                        if !visit.entered() {
+                            for index in 0..controls.Length()? {
+                                if automation
+                                    .CompareElements(&controls.GetElement(index)?, &focus)?
+                                    .as_bool()
+                                {
+                                    visit.observe(true);
+                                    break;
+                                }
+                            }
                         }
                         seen.push(focus);
                     }

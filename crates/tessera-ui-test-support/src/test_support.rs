@@ -7,6 +7,7 @@ pub mod mac_preferences;
 pub mod platform_session;
 pub mod rules_session;
 pub mod session;
+pub mod tab_walk;
 
 /// Test-only environment guards shared by UI provider crates.
 pub mod test_env {
