@@ -1137,6 +1137,7 @@ fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
         announced: String::new(),
     };
     assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+    common::assert_notice_press(mtm, &hud.surface);
     common::close_all(mtm);
 }
 

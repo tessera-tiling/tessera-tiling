@@ -460,13 +460,17 @@ impl TrayHost for AppKitRuntimeAdapter {
     fn create_notifier(
         &self,
         _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn tessera_ui::NotificationStrategy> {
         // Delivery never opens System Settings, so the backend needs no opener.
-        Rc::new(tessera_ui::NativeNotificationProvider::with_backend(
-            std::sync::Arc::new(UserNotificationCenterBackend::new(std::sync::Arc::new(
-                tessera_ui::UnsupportedOpener,
-            ))),
-        ))
+        Rc::new(
+            tessera_ui::NativeNotificationProvider::with_backend(std::sync::Arc::new(
+                UserNotificationCenterBackend::new(std::sync::Arc::new(
+                    tessera_ui::UnsupportedOpener,
+                )),
+            ))
+            .with_callback(callback),
+        )
     }
 }
 

@@ -139,9 +139,7 @@ pub(super) fn option_effects<F>(
 where
     F: FnOnce(&mut LayoutOptions) -> Result<(), CoreError>,
 {
-    let crowded = crowded_output(state, on);
-    let target = mutate_options(state, on, mutate)?;
-    size_effects(state, target, on, crowded)
+    rearrange(state, on, |state| mutate_options(state, on, mutate))
 }
 
 pub(super) fn resize_main(
@@ -263,26 +261,24 @@ pub(super) fn equalize_splits(
     state: &mut Session,
     target: CommandTarget,
 ) -> Result<Vec<Effect>, CoreError> {
-    let on = target.output;
-    let crowded = crowded_output(state, on);
     let default_ratio = LayoutOptions::default().main_pane_ratio;
-    let target = mutate_options(state, on, |options| {
-        options.main_pane_ratio = default_ratio;
-        Ok(())
-    })?;
-    let outputs = match &target {
-        Target::Unchanged => Vec::new(),
-        Target::InScope(outputs) => outputs.clone(),
-    };
-    for output in &outputs {
-        if let Some(area) = state.areas.get_mut(&(state.workspace, *output)) {
-            area.weights.clear();
-            if let Some(tree) = area.bsp.as_mut() {
-                tree.equalize();
+    rearrange(state, target.output, |state| {
+        let target = mutate_options(state, target.output, |options| {
+            options.main_pane_ratio = default_ratio;
+            Ok(())
+        })?;
+        if let Target::InScope(outputs) = &target {
+            for output in outputs {
+                if let Some(area) = state.areas.get_mut(&(state.workspace, *output)) {
+                    area.weights.clear();
+                    if let Some(tree) = area.bsp.as_mut() {
+                        tree.equalize();
+                    }
+                }
             }
         }
-    }
-    size_effects(state, Target::InScope(outputs), on, crowded)
+        Ok(target)
+    })
 }
 
 /// Flips the orientation of the BSP split above the focused window.
@@ -298,20 +294,21 @@ pub(super) fn flip_bsp_split(
     if target.output != Some(output) {
         return Err(CoreError::NoActiveWindow);
     }
-    let Some(tree) = state
-        .areas
-        .get_mut(&(state.workspace, output))
-        .and_then(|area| area.bsp.as_mut())
-    else {
-        return Ok(Vec::new());
-    };
-    let Some(&split_index) = tree.splits_above(window).first() else {
-        return Ok(Vec::new());
-    };
-    if !tree.flip_split(split_index) {
-        return Ok(Vec::new());
-    }
-    frame_effects(state, &[output])
+    rearrange(state, Some(output), |state| {
+        let tree = state
+            .areas
+            .get_mut(&(state.workspace, output))
+            .and_then(|area| area.bsp.as_mut());
+        let flipped = tree.is_some_and(|tree| {
+            let split = tree.splits_above(window).first().copied();
+            split.is_some_and(|split| tree.flip_split(split))
+        });
+        Ok(if flipped {
+            Target::InScope(vec![output])
+        } else {
+            Target::Unchanged
+        })
+    })
 }
 
 /// Sets the main pane count idempotently (must be >= 1).

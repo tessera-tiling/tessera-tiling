@@ -82,7 +82,8 @@ impl SessionFacts for App {
     }
 
     fn custom_layout_key(&self) -> Option<&str> {
-        self.custom_layout().map(|active| active.key.as_str())
+        self.custom_layout_of(App::state(self).command_output())
+            .map(|active| active.key.as_str())
     }
 
     fn output_names(&self) -> Vec<(OutputId, String)> {

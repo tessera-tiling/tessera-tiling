@@ -2,7 +2,7 @@
 //! The HUD survives xfwm4 mapping it again: announcements in quick succession,
 //! and one after the auto-hide timeout, all end with the card mapped at the
 //! position the placer gave it, above the window that covered it and without
-//! the keyboard focus.
+//! the keyboard focus, which a press on the card does not take either.
 //!
 //! Needs a display with xfwm4: the `x11` live session runs `cargo test -p tessera-app
 //! --test preferences hud_remap_live -- --test-threads=1`.
@@ -22,9 +22,12 @@ use tessera_backend::WindowId;
 use tessera_backend_test_support::FakeClock;
 use tessera_core::geometry::Rect;
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{Hud, HudNotice};
+use tessera_ui::hud::{Hud, HudNotice, HudSurface, NoticeAction};
 use tessera_ui::notification::{HudNotificationStrategy, NotificationStrategy};
+use tessera_ui::stacking::{StackingOutcome, WindowStacking};
+use tessera_ui::toolkit::component::TextRef;
 use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::tray::TrayAction;
 use tessera_ui_gtk_toolkit::GtkHud;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt, MapState};
@@ -49,6 +52,23 @@ fn take_keyboard(window: &gtk4::Window) {
         .expect("xdotool is required to move the keyboard focus");
     assert!(status.success(), "xdotool windowfocus failed");
     assert!(support::wait_until(|| window.is_active()));
+}
+
+/// The stacking port over the session's own backend, as the composition root wires it.
+struct Backend(tessera_backend_x11::TracedSession);
+
+impl WindowStacking for Backend {
+    fn supports_above(&self) -> bool {
+        true
+    }
+
+    fn keep_above(&self, window: Option<WindowId>) -> StackingOutcome {
+        let facet = self.0.driver().window_above().expect("the above facet");
+        match facet.keep_window_above(window.expect("an X11 window")) {
+            Ok(tessera_backend::OperationResult::Applied { .. }) => StackingOutcome::Applied,
+            _ => StackingOutcome::Unconfirmed,
+        }
+    }
 }
 
 struct Server(RustConnection, u32);
@@ -127,6 +147,25 @@ impl Server {
                     .is_some_and(|mut types| types.any(|t| t == dock))
             })
             .collect()
+    }
+
+    /// The window with the input focus and the active window the manager names.
+    fn focus(&self) -> (u32, Option<u32>) {
+        let input = self.0.get_input_focus().unwrap().reply().unwrap().focus;
+        let atom = self
+            .0
+            .intern_atom(false, b"_NET_ACTIVE_WINDOW")
+            .unwrap()
+            .reply()
+            .unwrap()
+            .atom;
+        let active = self
+            .0
+            .get_property(false, self.1, atom, AtomEnum::WINDOW, 0, 1)
+            .unwrap()
+            .reply()
+            .unwrap();
+        (input, active.value32().and_then(|mut ids| ids.next()))
     }
 
     fn position(&self, window: u32) -> usize {
@@ -254,4 +293,87 @@ fn remap_scenario() {
     check("announcement after the timeout", Some(placed));
 
     hud.borrow().as_ref().unwrap().destroy();
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_press_on_the_card_does_not_take_the_focus() {
+    if !test_env::require_profile("hud_press_live", &["x11", "all"]) {
+        return;
+    }
+    gtk4::test_synced(press_scenario);
+}
+
+fn press_scenario() {
+    gtk4::init().expect("GTK display is available");
+    let app = gtk4::Application::builder()
+        .application_id("app.tesseratiling.test.hud_press_live")
+        .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.register(None::<&gtk4::gio::Cancellable>).unwrap();
+    let session = tessera_backend_x11::open_traced_session(Arc::new(FakeClock::new()))
+        .expect("a live session under the x11 profile");
+    let hud = GtkHud::with_options(
+        &app,
+        DrawnValues::DEFAULT,
+        Duration::from_secs(60),
+        &Localizer::with_locale("en"),
+    );
+    let backend: Rc<dyn WindowStacking> = Rc::new(Backend(session));
+    hud.set_stacking_slot(Rc::new(RefCell::new(Some(backend))));
+    let (pressed, actions) = std::sync::mpsc::channel();
+    hud.input()
+        .expect("the card hears a press")
+        .bind(Arc::new(move |action| {
+            let _ = pressed.send(action);
+        }));
+    hud.place_within(Rect::new(0, 0, 1024, 768).expect("a work area"));
+    let server = Server::open();
+    let victim = gtk4::Window::builder().title("victim").build();
+    victim.set_default_size(200, 100);
+    victim.present();
+    support::settle_for(10, Duration::from_millis(10));
+
+    // A held press on two cards in a row: the window in use keeps the keyboard.
+    let problem = HudNotice::from("Problem".to_owned()).with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("Open"),
+            action: TrayAction::OpenPreferences,
+        },
+        None,
+        &Localizer::with_locale("en"),
+    );
+    let display = std::env::var("DISPLAY").expect("the test display");
+    for card in ["first card", "second card"] {
+        take_keyboard(&victim);
+        let before = server.focus();
+        hud.show(&Hud::tree(&problem));
+        support::settle_for(60, Duration::from_millis(10));
+        let id = hud.placement().window().expect("an X11 window").id as u32;
+        assert_eq!(server.focus(), before, "{card}: showing it moved the focus");
+        let size = server.0.get_geometry(id).unwrap().reply().unwrap();
+        let origin = server.origin(id);
+        let status = Command::new("xdotool")
+            .arg("mousemove")
+            .arg((origin.0 + i32::from(size.width) / 2).to_string())
+            .arg((origin.1 + i32::from(size.height) / 2).to_string())
+            .status()
+            .expect("xdotool moves the pointer");
+        assert!(status.success(), "xdotool mousemove failed");
+        support::settle_for(20, Duration::from_millis(10));
+        let mut button = common::x11_session::PointerButton::press(&display);
+        support::settle_for(40, Duration::from_millis(10));
+        let held = server.focus();
+        button.release();
+        support::settle_for(40, Duration::from_millis(10));
+        assert_eq!(held, before, "{card}: the held press took the focus");
+        assert_eq!(server.focus(), before, "{card}: the press took the focus");
+        assert_eq!(
+            actions.try_recv(),
+            Ok(TrayAction::OpenPreferences),
+            "{card}"
+        );
+        assert!(!server.mapped(id), "{card}: the pressed card goes away");
+    }
+    hud.destroy();
 }

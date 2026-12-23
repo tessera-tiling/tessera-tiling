@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! A notice with buttons, and the wait for its answer.
+//!
+//! `notify-rust` runs an answer of any program on the bus. Here one connection sends the notice and
+//! hears the answer, and only the server that took the notice is believed: the bus stamps the
+//! unique name of the sender on each message, and it never gives that name twice. The bus also says
+//! who the server is, because another program can answer in its place.
+
+use std::time::Duration;
+
+use dbus::arg::PropMap;
+use dbus::channel::{BusType, Channel};
+use dbus::message::MessageType;
+use dbus::{Error, Message};
+
+const NAME: &str = "org.freedesktop.Notifications";
+const PATH: &str = "/org/freedesktop/Notifications";
+const BUS: &str = "org.freedesktop.DBus";
+/// How long a silent server blocks the notice, as in `notify-rust`.
+const REPLY: Duration = Duration::from_secs(2);
+
+/// A notice on the screen of `server`.
+pub(super) struct Shown {
+    bus: Channel,
+    /// The unique name that answered `Notify`.
+    server: String,
+    id: u32,
+}
+
+impl Shown {
+    /// Sends `card` to the notification server. It listens first, so no answer is lost.
+    pub(super) fn send(card: &notify_rust::Notification) -> Result<Self, Error> {
+        let bus = Channel::get_private(BusType::Session)?;
+        let call = |name, path, method, append: &dyn Fn(&mut Message)| {
+            let mut message = Message::new_method_call(name, path, name, method)
+                .map_err(|detail| Error::new_failed(&detail))?;
+            append(&mut message);
+            bus.send_with_reply_and_block(message, REPLY)
+        };
+        for rule in [
+            format!("type='signal',sender='{NAME}',interface='{NAME}'"),
+            format!("type='signal',sender='{BUS}',member='NameOwnerChanged',arg0='{NAME}'"),
+        ] {
+            call(BUS, "/org/freedesktop/DBus", "AddMatch", &|message| {
+                message.append_all((&*rule,));
+            })?;
+        }
+        let reply = call(NAME, PATH, "Notify", &|message| {
+            message.append_all((
+                &*card.appname,
+                0u32,
+                &*card.icon,
+                &*card.summary,
+                &*card.body,
+                &card.actions,
+                PropMap::new(),
+                i32::from(card.timeout),
+            ));
+        })?;
+        let id = reply.read1()?;
+        let server = reply
+            .sender()
+            .ok_or_else(|| Error::new_failed("the reply names no sender"))?
+            .to_string();
+        // libdbus takes a reply from any program that guesses its serial. Only the bus sends as `BUS`.
+        let owner = call(BUS, "/org/freedesktop/DBus", "GetNameOwner", &|message| {
+            message.append_all((NAME,));
+        })?;
+        if owner.sender().as_deref() != Some(BUS) || owner.read1::<&str>()? != server {
+            return Err(Error::new_failed(
+                "a program that is not the server answered",
+            ));
+        }
+        Ok(Self { bus, server, id })
+    }
+
+    /// Blocks until the server says which button was pressed. `None` once the notice closed or its
+    /// server went away: nothing can press it any more.
+    pub(super) fn answer(self) -> Option<String> {
+        loop {
+            while let Some(message) = self.bus.pop_message() {
+                if let Some(end) = self.end(&message) {
+                    return end;
+                }
+            }
+            self.bus.read_write(None).ok()?;
+        }
+    }
+
+    /// How `message` ends the wait, `None` when it does not.
+    fn end(&self, message: &Message) -> Option<Option<String>> {
+        if message.msg_type() != MessageType::Signal {
+            return None;
+        }
+        let (sender, member) = (message.sender()?, message.member()?);
+        if &*sender == BUS && &*member == "NameOwnerChanged" {
+            let (name, old, _new) = message.read3::<&str, &str, &str>().ok()?;
+            return (name == NAME && old == self.server).then_some(None);
+        }
+        if *sender != *self.server || *message.interface()? != *NAME {
+            return None;
+        }
+        match &*member {
+            "ActionInvoked" => {
+                let (id, key) = message.read2::<u32, &str>().ok()?;
+                (id == self.id).then(|| Some(key.to_owned()))
+            }
+            "NotificationClosed" => {
+                let (id, _reason) = message.read2::<u32, u32>().ok()?;
+                (id == self.id).then_some(None)
+            }
+            _ => None,
+        }
+    }
+}

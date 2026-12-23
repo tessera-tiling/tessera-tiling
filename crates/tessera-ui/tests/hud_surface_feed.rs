@@ -107,3 +107,77 @@ fn a_plain_notice_reaches_the_surface_as_a_card_without_thumbnail() {
         ("hud/hud".to_owned(), "Saved".to_owned())
     );
 }
+
+/// The driver shows its card on every frame, so the press has to go through it: a layer that hides
+/// by itself is on the screen again one frame later.
+#[test]
+fn a_press_takes_the_card_away_for_good() {
+    use std::cell::Cell;
+    use std::sync::Arc;
+    use tessera_core::geometry::Rect;
+    use tessera_ui::hud::{
+        HUD_CARD, HUD_TIMEOUT, HudDriver, HudInput, HudWindowLayer, NoticeAction,
+    };
+    use tessera_ui::toolkit::appearance::EnvironmentAppearance;
+    use tessera_ui::toolkit::component::TextRef;
+    use tessera_ui::toolkit::names::ColorScheme;
+    use tessera_ui::tray::TrayAction;
+    use tessera_ui_test_support::conformance::ManualTimers;
+
+    struct Panel(Rc<Cell<bool>>);
+    impl HudWindowLayer for Panel {
+        fn show_at(&mut self, _: Rect) {
+            self.0.set(true);
+        }
+        fn set_presentation(&mut self, _: f64, _: f64) {}
+        fn hide(&mut self) {
+            self.0.set(false);
+        }
+        fn destroy(&mut self) {
+            self.0.set(false);
+        }
+    }
+    struct Dark;
+    impl EnvironmentAppearance for Dark {
+        fn color_scheme(&self) -> ColorScheme {
+            ColorScheme::Dark
+        }
+    }
+
+    let notice = HudNotice::from("Problem".to_owned()).with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("Open"),
+            action: TrayAction::OpenPreferences,
+        },
+        None,
+        &Localizer::with_locale("en"),
+    );
+    let (tx, rx) = std::sync::mpsc::channel();
+    let input = HudInput::default();
+    input.bind(Arc::new(move |action| {
+        let _ = tx.send(action);
+    }));
+    let visible = Rc::new(Cell::new(false));
+    let driver = HudDriver::new(Panel(Rc::clone(&visible)), HUD_CARD, HUD_TIMEOUT);
+    let press = driver.on_press(input.arm(&Hud::tree(&notice)));
+    let timers = ManualTimers::default();
+    driver.trigger(Rect::new(0, 0, 200, 80).unwrap(), &timers, &Dark);
+    timers.tick();
+    assert!(visible.get(), "the card is on the screen");
+
+    press();
+    assert!(!timers.tick(), "no frame is left");
+    assert!(!visible.get(), "the pressed card stays away");
+    press();
+    assert_eq!(
+        rx.try_iter().collect::<Vec<_>>(),
+        [TrayAction::OpenPreferences]
+    );
+
+    drop(driver);
+    assert_eq!(
+        Rc::strong_count(&visible),
+        1,
+        "the press keeps no layer alive"
+    );
+}

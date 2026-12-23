@@ -64,9 +64,24 @@ Window {
         visible = false;
     }
 
+    // The card was pressed: it goes away and its action runs.
+    function press() {
+        dismiss();
+        ShellActions.activateNotice();
+    }
+
     objectName: "hud"
     title: TextCatalog.tr("hud-window-title")
-    flags: Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | Qt.WindowDoesNotAcceptFocus
+    property string pointerMode: ""
+    MouseArea {
+        anchors.centerIn: parent
+        width: card.width
+        height: card.height
+        z: 1
+        enabled: hud.pointerMode === "button"
+        onClicked: hud.press()
+    }
+    flags: (pointerMode === "button" ? 0 : Qt.WindowTransparentForInput) | Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | Qt.WindowDoesNotAcceptFocus
     color: "transparent"
     width: Math.ceil(card.width + 2 * shadowRoom)
     height: Math.ceil(card.height + 2 * shadowRoom)

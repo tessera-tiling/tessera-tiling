@@ -11,6 +11,7 @@ App lifecycle split by concern: reading the session and its cached autostart sta
 |---|---|
 | `accessors.rs` | Reading the session, and the autostart state it caches. |
 | `commands.rs` | Commands, saves and reloads. |
+| `project.rs` | The projection of the configuration onto the session. |
 | `commands/tests/` | Unit tests of the save and projection paths (see `commands/tests/AGENTS.md`). |
 | `backend.rs` | Choosing the backend at load and reopening it after a failure. |
 | `tests.rs` | Unit tests. |

@@ -387,6 +387,10 @@ pub struct Snapshot {
     /// user chose, so the application words the fallback. Names are
     /// presentation-only; the workspace identity remains the opaque index.
     pub workspace_names: Vec<String>,
+    /// What tells a workspace from every other one while the session runs, in the order of
+    /// `workspaces`: a number can pass to another workspace when one is removed. Empty where the
+    /// system gives a workspace no identity, or never gives a number twice.
+    pub workspace_keys: Vec<String>,
     pub outputs: Vec<OutputInfo>,
 }
 

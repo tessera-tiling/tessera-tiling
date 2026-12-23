@@ -142,7 +142,12 @@ pub trait NativeNotificationBackend {
     /// with `localizer` and keeps no text of its own.
     ///
     /// [`notification_text`]: crate::toolkit::tray::notification_text
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError>;
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        _callback: crate::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError>;
 
     /// What the user allowed, read from the system now.
     fn access(&self) -> NotificationAccess {
@@ -171,7 +176,12 @@ impl NativeNotificationBackend for UnsupportedNotificationBackend {
         }
     }
 
-    fn post(&self, _: &Tree, _: &Localizer) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        _: &Tree,
+        _: &Localizer,
+        _callback: crate::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         Err(NotificationError::UnsupportedPlatform)
     }
 }
@@ -228,7 +238,12 @@ impl NativeNotificationBackend for InMemoryNotificationBackend {
             .clone()
     }
 
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        _callback: crate::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         if let NotificationAvailability::Unavailable { reason } =
             NativeNotificationBackend::availability(self)
         {
@@ -248,6 +263,7 @@ impl NativeNotificationBackend for InMemoryNotificationBackend {
 /// [`NativeNotificationBackend`].
 #[derive(Clone)]
 pub struct NativeNotificationProvider {
+    callback: crate::tray::TrayActionCallback,
     backend: std::sync::Arc<dyn NativeNotificationBackend + Send + Sync>,
 }
 
@@ -255,7 +271,16 @@ impl NativeNotificationProvider {
     pub fn with_backend(
         backend: std::sync::Arc<dyn NativeNotificationBackend + Send + Sync>,
     ) -> Self {
-        Self { backend }
+        Self {
+            backend,
+            callback: std::sync::Arc::new(|_| {}),
+        }
+    }
+
+    /// Dispatch native activations through the same queue as the tray.
+    pub fn with_callback(mut self, callback: crate::tray::TrayActionCallback) -> Self {
+        self.callback = callback;
+        self
     }
 
     #[cfg(test)]
@@ -288,8 +313,9 @@ impl NotificationStrategy for NativeNotificationProvider {
     /// reader's language, so the tree carries them verbatim and the locale given is never read.
     fn try_deliver(&self, title: &str, notice: &HudNotice) -> Result<(), NotificationError> {
         self.backend.post(
-            &notification_of(title, &notice.text),
+            &notification_of(title, notice),
             &Localizer::with_locale("en"),
+            self.callback.clone(),
         )
     }
 }

@@ -32,6 +32,7 @@ pub trait NotificationStrategy {
 #[derive(Clone)]
 pub struct HudNotificationStrategy {
     hud: Rc<RefCell<Option<Hud>>>,
+    callback: Option<crate::tray::TrayActionCallback>,
     placer: Option<Rc<dyn Fn(NativeWindow)>>,
     area: Rc<dyn Fn() -> Option<Rect>>,
     unplaced: Option<Rc<dyn Fn()>>,
@@ -47,10 +48,16 @@ impl HudNotificationStrategy {
     pub fn new(hud: Rc<RefCell<Option<Hud>>>, area: impl Fn() -> Option<Rect> + 'static) -> Self {
         Self {
             hud,
+            callback: None,
             placer: None,
             area: Rc::new(area),
             unplaced: None,
         }
+    }
+
+    pub fn with_callback(mut self, callback: crate::tray::TrayActionCallback) -> Self {
+        self.callback = Some(callback);
+        self
     }
 
     /// Calls `placer` with the HUD's platform window after each announcement,
@@ -109,7 +116,18 @@ impl NotificationStrategy for HudNotificationStrategy {
     /// window yet or the core finds no screen to show it on, so the notifier
     /// knows that the message was not delivered.
     fn try_deliver(&self, _title: &str, notice: &HudNotice) -> Result<(), NotificationError> {
-        if self.show_with(|hud| hud.show(&Hud::tree(notice))) {
+        if self.show_with(|hud| {
+            if let (Some(input), Some(callback)) = (hud.input(), &self.callback) {
+                input.bind(callback.clone());
+                hud.show(&Hud::tree(notice));
+            } else if notice.actions.is_some() {
+                let mut plain = notice.clone();
+                plain.actions = None;
+                hud.show(&Hud::tree(&plain));
+            } else {
+                hud.show(&Hud::tree(notice));
+            }
+        }) {
             Ok(())
         } else {
             Err(NotificationError::HudUnavailable)

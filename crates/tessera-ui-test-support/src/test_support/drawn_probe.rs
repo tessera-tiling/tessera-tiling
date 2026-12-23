@@ -376,7 +376,10 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
     },
     dark: probe_scheme(20),
     light: probe_scheme(65),
-    notice: NoticeValues { timeout_ms: 202 },
+    notice: NoticeValues {
+        timeout_ms: 202,
+        action_timeout_ms: 204,
+    },
     dimmed_opacity: 0.87,
     disabled_opacity: 0.88,
     drop_down_rows: 224,

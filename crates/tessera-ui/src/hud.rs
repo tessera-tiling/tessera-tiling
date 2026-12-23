@@ -6,12 +6,14 @@
 //! that hides itself after a short timeout. The HUD reports what the backend
 //! reconciled; it never issues geometry itself.
 
+use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use tessera_core::geometry::Rect;
 use tessera_i18n::Localizer;
 
 use crate::toolkit::component::{TextRef, Tree, TreeNode};
+use crate::toolkit::drawn::DrawnValues;
 
 mod card;
 mod message;
@@ -23,7 +25,7 @@ mod timeline;
 
 pub use card::{HUD_CARD, HUD_CARD_MATERIAL_FILL, HudCard, HudColor};
 pub use message::{HudMessage, hud_text};
-pub use notice::{HudNotice, HudPlacement, NativeWindow, Reorganized};
+pub use notice::{HudNotice, HudPlacement, NativeWindow, NoticeAction, Reorganized};
 pub use place::{HudFit, HudScreen, centered_origin, fit_card, hud_screen};
 pub use timeline::{
     HudDriver, HudPhase, HudStep, HudTimeline, HudWindowLayer, paint_hud_layer_card,
@@ -109,6 +111,11 @@ pub fn spoken_text(tree: &Tree, localizer: &Localizer) -> String {
 
 /// Toolkit-independent surface required by the application HUD facade.
 pub trait HudSurface {
+    /// Pointer target of a card that can take a press without taking focus.
+    fn input(&self) -> Option<&HudInput> {
+        None
+    }
+
     /// Shows the announcement `tree` describes ([`Hud::tree`]). Its text is
     /// still `TextRef`s: the surface resolves them with its own `Localizer`
     /// (see [`texts`]), so a language switch hands over no new tree.
@@ -129,7 +136,17 @@ pub trait HudSurface {
 }
 
 /// Toolkit-neutral HUD facade used by the composition root.
-pub struct Hud(Box<dyn HudSurface>);
+pub struct Hud {
+    surface: Box<dyn HudSurface>,
+    /// The display time the user chose.
+    timeout: Cell<Duration>,
+    /// The time the surface holds now.
+    held: Cell<Duration>,
+    /// Whether the last card has an action.
+    pressable: Cell<bool>,
+    /// The least time a card with an action stays.
+    action_timeout: Duration,
+}
 
 impl Hud {
     /// The tree of the HUD `notice` announces, a layout card or a plain text:
@@ -146,33 +163,128 @@ impl Hud {
         app: &crate::ApplicationHandle,
         timeout: Duration,
         localizer: std::sync::Arc<tessera_i18n::Localizer>,
-        drawn: crate::toolkit::drawn::DrawnValues,
+        drawn: DrawnValues,
     ) -> Self {
-        Self::from_surface(app.hud().create_hud(timeout, localizer, drawn))
+        Self {
+            surface: app.hud().create_hud(timeout, localizer, drawn),
+            timeout: Cell::new(timeout),
+            held: Cell::new(timeout),
+            pressable: Cell::new(false),
+            action_timeout: action_timeout(&drawn),
+        }
     }
 
-    /// Wraps a surface a provider (or a test double) already built.
+    /// Wraps a surface a provider (or a test double) already built, for the default time.
     pub fn from_surface(surface: Box<dyn HudSurface>) -> Self {
-        Self(surface)
+        Self {
+            surface,
+            timeout: Cell::new(HUD_TIMEOUT),
+            held: Cell::new(HUD_TIMEOUT),
+            pressable: Cell::new(false),
+            action_timeout: action_timeout(&DrawnValues::DEFAULT),
+        }
     }
 
     /// Destroys the HUD surface.
     pub fn destroy(&self) {
-        self.0.destroy();
+        self.surface.destroy();
     }
-    /// Shows `tree`, the tree of a notice ([`Hud::tree`]); see [`HudSurface::show`].
+    /// The input of the current surface, when available.
+    pub fn input(&self) -> Option<&HudInput> {
+        self.surface.input()
+    }
+    /// Shows the announcement on this surface. A card with an action stays long enough to press.
     pub fn show(&self, tree: &Tree) {
-        self.0.show(tree);
+        self.pressable.set(tree.root().action.is_some());
+        self.hold();
+        self.surface.show(tree);
     }
+    /// The display time the user chose. It does not shorten a card with an action.
     pub fn set_timeout(&self, timeout: Duration) {
-        self.0.set_timeout(timeout);
+        self.timeout.set(timeout);
+        self.hold();
+    }
+    /// Gives the surface the time of the last card, when it holds another one.
+    fn hold(&self) {
+        let chosen = self.timeout.get();
+        let time = if self.pressable.get() {
+            chosen.max(self.action_timeout)
+        } else {
+            chosen
+        };
+        if self.held.replace(time) != time {
+            self.surface.set_timeout(time);
+        }
     }
     /// How the HUD is placed; see [`HudSurface::placement`].
     pub fn placement(&self) -> HudPlacement {
-        self.0.placement()
+        self.surface.placement()
     }
     /// Tells the HUD which work area to appear on; see [`HudSurface::place_within`].
     pub fn place_within(&self, area: Rect) {
-        self.0.place_within(area);
+        self.surface.place_within(area);
+    }
+}
+
+fn action_timeout(drawn: &DrawnValues) -> Duration {
+    Duration::from_millis(drawn.notice.action_timeout_ms.into())
+}
+
+/// A surface binds the session queue once and arms a fresh target on each show.
+#[derive(Default)]
+pub struct HudInput {
+    callback: RefCell<Option<crate::tray::TrayActionCallback>>,
+    current: RefCell<HudPress>,
+}
+
+impl HudInput {
+    pub fn bind(&self, callback: crate::tray::TrayActionCallback) {
+        self.callback.replace(Some(callback));
+    }
+    pub fn current(&self) -> HudPress {
+        self.current.borrow().clone()
+    }
+    pub fn arm(&self, tree: &Tree) -> HudPress {
+        self.current.borrow().cancel();
+        let press = HudPress(std::sync::Arc::new(std::sync::Mutex::new(
+            tree.root()
+                .action
+                .clone()
+                .zip(self.callback.borrow().clone()),
+        )));
+        self.current.replace(press.clone());
+        press
+    }
+}
+
+type Activation = (crate::tray::TrayAction, crate::tray::TrayActionCallback);
+
+/// Native events can outlive the card or cross threads. Only the first press wins.
+#[derive(Default, Clone)]
+pub struct HudPress(std::sync::Arc<std::sync::Mutex<Option<Activation>>>);
+
+impl std::fmt::Debug for HudPress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HudPress")
+            .field("enabled", &self.enabled())
+            .finish()
+    }
+}
+
+impl HudPress {
+    pub fn enabled(&self) -> bool {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+    pub fn cancel(&self) {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
+    pub fn activate(&self) -> bool {
+        let activation = self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some((action, callback)) = activation {
+            callback(action);
+            true
+        } else {
+            false
+        }
     }
 }
