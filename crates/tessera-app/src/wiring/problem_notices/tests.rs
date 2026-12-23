@@ -507,3 +507,40 @@ fn trying_a_broken_file_again_names_the_line() {
         "The file was read again. The error on line 3 is still there."
     );
 }
+#[test]
+fn a_paused_session_has_no_deadline_in_the_past() {
+    let (_home, mut app) = session_with_config("window-max-count: ]\n");
+    let clock = FakeClock::new();
+    app.set_clock(Box::new(clock.clone()));
+    app.handle(Input::Start).result.unwrap();
+    for _ in 0..5 {
+        clock.advance(Duration::from_secs(1));
+        app.handle(Input::Tick).result.unwrap();
+    }
+    let now = app.clock.now();
+    let next = app.next_deadline();
+    assert!(
+        next.is_none_or(|due| due > now),
+        "{:?} behind now",
+        next.map(|due| now - due)
+    );
+}
+
+#[test]
+fn an_unresolved_chord_does_not_schedule_a_notice_but_a_later_conflict_does() {
+    let (_home, mut app) = session_with_config("window-max-count: 3\n");
+    let binding = app.configured_shortcuts().unwrap().remove(0);
+    app.shortcuts.registration = Some(vec![tessera_backend::BindingCollision {
+        binding,
+        owner: tessera_backend::BindingOwner::Unresolved {
+            reason: tessera_backend::UnresolvedReason::KeysymUnmapped,
+        },
+    }]);
+    // Presentation holds any scheduled notice so we can inspect the deadline.
+    app.state.presentation_mode = true;
+    app.tell_problems();
+    assert!(app.problems.due.is_none());
+    refuse_one_shortcut(&mut app);
+    app.tell_problems();
+    assert!(app.problems.due.is_some());
+}

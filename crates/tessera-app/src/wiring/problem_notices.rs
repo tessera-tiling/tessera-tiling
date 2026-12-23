@@ -63,6 +63,7 @@ impl App {
     pub(super) fn tell_problems(&mut self) {
         // The notice that says why tiling is paused stays alone: another one would cover it.
         if self.allow_arrangement().is_err() || self.problems.recovered {
+            self.problems.due = None;
             return;
         }
         let now = self.clock.now();
@@ -70,7 +71,15 @@ impl App {
             .shortcuts
             .registration
             .as_ref()
-            .is_some_and(|c| !c.is_empty())
+            .is_some_and(|collisions| {
+                collisions.iter().any(|collision| {
+                    use tessera_backend::BindingOwner;
+                    !matches!(
+                        collision.owner,
+                        BindingOwner::System | BindingOwner::Unresolved { .. }
+                    )
+                })
+            })
             && !self.problems.told.contains(&Problem::Shortcuts)
             || self.problems.start_end.is_some()
                 && !self.store.file_warnings.is_empty()
