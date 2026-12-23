@@ -139,7 +139,7 @@ pub(super) fn toast(drawn: &DrawnValues) -> String {
         ".{TOAST_CLASS} {{ color: {text}; background-color: {fill}; border-radius: {}px; \
          padding: {}px {}px {}px {}px; \
          box-shadow: 0 {}px {}px rgba({}, {}, {}, {}); }}\n\
-         .{TOAST_CLASS} label {{ font-size: {}%; min-height: {}em; }}\n\
+         .{TOAST_CLASS} label {{ color: inherit; font-size: {}%; min-height: {}em; }}\n\
          .{TOAST_CLASS}.error {{ background-color: {error}; }}\n\
          .{DARK_CLASS} .{TOAST_CLASS} {{ color: {dark_text}; background-color: {dark_fill}; }}\n\
          .{DARK_CLASS} .{TOAST_CLASS}.error {{ background-color: {dark_error}; }}\n",
