@@ -497,3 +497,32 @@ fn a_window_choice_belongs_to_the_form_that_sent_it() {
         }
     });
 }
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn hiding_before_the_first_frame_allows_the_same_window_to_reopen_the_editor() {
+    crate::support::synced(|| {
+        let (style, look) = looks()
+            .into_iter()
+            .find(|(style, _)| *style == "adwaita")
+            .expect("requires libadwaita");
+        let (open, _page) = open(style, look, false, None);
+        let new: gtk4::Button =
+            support::named(open.window.upcast_ref(), &support::rules_node(&["new"]));
+        assert!(new.grab_focus());
+        new.emit_clicked();
+        assert!(support::find_named(open.window.upcast_ref(), "rules.editor.cancel").is_some());
+        open.window.hide();
+        open.window.present();
+        assert!(
+            support::wait_until(|| new.is_mapped() && pointer_reaches(&open.window, &new)),
+            "the page accepts clicks after the window returns"
+        );
+        new.emit_clicked();
+        assert!(
+            support::wait_until(|| editor_anywhere(&open.window).is_some()),
+            "New rule reopens a mapped editor in the same window"
+        );
+        assert_new_form(&open.window, style);
+        open.window.destroy();
+    });
+}
