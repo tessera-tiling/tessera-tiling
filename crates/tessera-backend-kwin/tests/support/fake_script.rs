@@ -25,16 +25,7 @@ pub fn on_bus() -> bool {
 pub fn serve_on_bus(
     serve: impl Fn(zbus::connection::Builder<'static>) -> Result<zbus::Connection, KWinIpcError>,
 ) -> Option<OnBus> {
-    on_bus().then(|| {
-        claim_bus(|builder| match serve(builder) {
-            Err(KWinIpcError::NameTaken) => crate::test_env::exit_unrun(
-                env!("CARGO_CRATE_NAME"),
-                "private D-Bus",
-                "KWin service name already taken",
-            ),
-            result => result,
-        })
-    })
+    on_bus().then(|| claim_bus(serve))
 }
 
 /// The daemon side: a client whose script endpoint is served on the bus.
