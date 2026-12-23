@@ -106,7 +106,20 @@ impl Bench {
         let session = WindowSession::new(
             Rc::clone(&localizer),
             Rc::clone(&on_change),
-            Rc::new(move || preferences_model(&read.borrow())),
+            Rc::new(move || {
+                use tessera_ui::UiProviderId;
+                use tessera_ui::preferences::{DecorationsSupport, edit::ControlId};
+                let mut model = preferences_model(&read.borrow());
+                let general = &mut model.general;
+                general.decorations_support = DecorationsSupport::Supported { refusals: vec![] };
+                general.unavailable.remove(ControlId::IgnoreMenuBar.id());
+                general.unavailable.remove(ControlId::DisablePadding.id());
+                general.ui_styles = tessera_ui::view_model::ui_style_choices_for(&[
+                    UiProviderId::GTK,
+                    UiProviderId::QT,
+                ]);
+                model
+            }),
             NoticesState::new(root.clone(), content.clone(), false, false),
         )
         .with_open_windows(Rc::new(|| {

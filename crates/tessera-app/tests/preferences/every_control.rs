@@ -16,8 +16,6 @@ const DESK: &str = include_str!("every_control/desk.yml");
 /// The settings the walk finds no row for. The rules page draws its settings outside of rows, and
 /// the walk drives them there; the desk of the walk does not offer the others.
 const WITHOUT_A_ROW: &[ControlId] = &[
-    ControlId::IgnoreMenuBar,
-    ControlId::Look,
     ControlId::McpEnabled,
     ControlId::McpMode,
     ControlId::McpToolsScope,
@@ -29,12 +27,10 @@ const WITHOUT_A_ROW: &[ControlId] = &[
     ControlId::RuleSmallWindows,
     ControlId::SessionOutput,
     ControlId::SessionScope,
-    ControlId::UiStyle,
-    ControlId::UiStyleRelaunch,
 ];
 
 #[rstest::rstest]
-#[case::macos(Platform::MacOs, &[ControlId::DisablePadding])]
+#[case::macos(Platform::MacOs, &[])]
 #[case::linux(Platform::Linux, &[])]
 #[case::windows(Platform::Windows, &[])]
 fn every_control_has_the_effect_it_shows(
