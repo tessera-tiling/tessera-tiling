@@ -119,10 +119,6 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {window} .tessera-banner-info .tessera-notice-icon {{ color: {accent}; }}
 {window} .tessera-banner-warning .tessera-notice-icon {{ color: @warning_color; }}
 {window} .tessera-banner-success .tessera-notice-icon {{ color: @success_color; }}
-{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-banner.tessera-banner-warning {{ background-color: mix(@card_bg_color, {warning}, {tint}); }}
-{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-banner-warning .tessera-notice-icon {{ color: {warning}; }}
-{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-health-card.tessera-level-warning image, \
-{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-health-card.tessera-level-warning drawingarea {{ color: {warning}; }}
 {window} .tessera-banner label {{ color: {ink}; font-weight: {WEIGHT_REGULAR}; }}
 {window} .tessera-banner > box > label:first-child {{ font-weight: {WEIGHT_SEMIBOLD}; }}
 {window} .tessera-banner > box > box label {{ color: {muted}; font-size: {TEXT_BANNER_NOTE}; }}
@@ -251,15 +247,46 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
         verdict_danger = p.verdict_danger,
         verdict_ink = p.verdict_ink,
         danger = p.danger,
-        // GTK's own theme names an orange that reads 2.8:1 on a light card, so a plain window
-        // marks a warning in the core's colour. The colour of libadwaita is legible.
-        warning = to_hex(Color::Warning.srgb(is_dark)),
         notice_radius = drawn.banner.radius,
         tint = f64::from(drawn.notice_fill_percent) / 100.0,
         toast = p.toast,
         toast_ink = p.toast_ink,
         toast_error = p.toast_error,
-    )
+    ) + &plain_level_marks(window, is_dark, drawn.notice_fill_percent)
+}
+
+/// The marks of a warning and of a failure in a window without libadwaita, in the colours of the
+/// core. GTK's own theme names an orange for a warning that reads 2.8:1 on a light card, and the
+/// same red for a failure in both schemes, which reads 2.2:1 on a dark one.
+fn plain_level_marks(window: &str, dark: bool, band_percent: u8) -> String {
+    let w = format!("{window}:not(.{SYSTEM_ACCENT_CLASS})");
+    let tint = f64::from(band_percent) / 100.0;
+    let marks = |banner: &str, card: &str, role: Color| {
+        let color = to_hex(role.srgb(dark));
+        format!(
+            "\
+{w} .tessera-banner.{banner}:not(.tessera-status-line) \
+ {{ background-color: mix(@card_bg_color, {color}, {tint}); }}
+{w} .{banner} .tessera-notice-icon, {w} .tessera-health-card.{card} image, \
+{w} .tessera-health-card.{card} drawingarea {{ color: {color}; }}
+"
+        )
+    };
+    let warning = marks(
+        "tessera-banner-warning",
+        "tessera-level-warning",
+        Color::Warning,
+    );
+    if !dark {
+        // In the light scheme the failure keeps the red of the theme, which is legible there.
+        return warning;
+    }
+    warning
+        + &marks(
+            "tessera-drawn-failure",
+            "tessera-level-failure",
+            Color::Danger,
+        )
 }
 
 /// Drop shadow from a drawn offset, blur, colour and opacity.
