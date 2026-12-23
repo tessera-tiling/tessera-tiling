@@ -191,9 +191,7 @@ crate::support::qt_tests! {
             "the page never followed the running listener"
         );
     }
-}
 
-crate::support::qt_tests! {
     fn tab_walk() {
         use crate::support::fixtures::{KEY_BACKTAB, KEY_TAB, SHIFT};
         if !in_the_child("tab_walk") {
