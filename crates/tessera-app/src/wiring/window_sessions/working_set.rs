@@ -119,3 +119,87 @@ fn working_set_uses_the_current_desktop_for_imported_sessions() {
         );
     }
 }
+
+#[test]
+fn working_set_empty_selection_requests_a_window() {
+    let (dir, mut app) = session_with_config("");
+    app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
+    let name = SessionName::new("desk").unwrap();
+    let error = app
+        .save_selection(dir.path(), name.clone(), false, 0, Some(&[]))
+        .unwrap_err();
+    assert_eq!(error.message_id().as_str(), "error-session-selection");
+    assert!(!session_files::session_path(dir.path(), &name).exists());
+}
+
+#[test]
+fn working_set_binding_save_failure_preserves_the_session() {
+    for rename in [true, false] {
+        let (dir, mut app) = session_with_config("session-shortcuts: {desk: '<Control><Alt>F9'}\n");
+        app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
+        let name = SessionName::new("desk").unwrap();
+        let other = SessionName::new("office").unwrap();
+        app.save_window_session(dir.path(), name.clone(), false, 1)
+            .unwrap();
+        let path = dir.path().join("tessera.yml");
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let result = if rename {
+            app.rename_window_session(dir.path(), &name, &other)
+        } else {
+            app.delete_window_session(dir.path(), &name, false)
+        };
+        assert!(result.is_err());
+        assert!(session_files::read_session(dir.path(), &name).is_ok());
+        assert!(!session_files::session_path(dir.path(), &other).exists());
+        assert!(app.config().session_shortcuts().contains_key("desk"));
+    }
+}
+
+#[test]
+fn working_set_reads_each_windows_identity_once_per_restore() {
+    #[derive(Default)]
+    struct Counter(std::cell::Cell<usize>);
+    impl Launcher for Counter {
+        fn application_id(&self, _: Option<u32>, _: &str) -> Option<String> {
+            self.0.set(self.0.get() + 1);
+            None
+        }
+        fn resolve(&self, _: &AppKey) -> Resolution {
+            Resolution::Launchable(LaunchHandle::Activate("absent".into()))
+        }
+        fn launch(&self, _: &LaunchHandle) -> Result<(), LaunchError> {
+            Ok(())
+        }
+    }
+    let (dir, mut app) = session_with_config("");
+    let counter = Rc::new(Counter::default());
+    app.platform = Some(tessera_ui::Platform::Windows);
+    app.window_sessions = WindowSessions::new(Some(dir.path().into()), counter.clone());
+    let saved = SavedSession {
+        name: SessionName::new("desk").unwrap(),
+        version: SESSION_FORMAT_VERSION,
+        saved_at_unix: 0,
+        entries: vec![SessionEntry {
+            app: AppKey {
+                field: IdentityField::AppUserModelId,
+                value: "absent".into(),
+            },
+            title_pattern: None,
+            output: OutputKey::new("primary"),
+            workspace: None,
+            slot: SlotPlacement::Tiled { order: 0 },
+            state: WindowStateFlags::default(),
+        }],
+    };
+    let count = app.state.windows.values().filter(|w| capturable(w)).count();
+    assert!(count > 0);
+    for pass in 1..=2 {
+        app.start_restore(saved.clone(), counter.clone(), true)
+            .unwrap();
+        assert!(app.restore_in_progress());
+        app.advance_restore();
+        app.cancel_opening();
+        assert_eq!(counter.0.get(), pass * count);
+    }
+}

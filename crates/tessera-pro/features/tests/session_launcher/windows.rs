@@ -62,3 +62,29 @@ fn a_session_cannot_supply_a_command_line() {
         Resolution::NotFound
     ));
 }
+
+#[test]
+fn working_set_enumerates_once_per_launch_batch() {
+    #[derive(Default)]
+    struct Counting(std::cell::Cell<usize>);
+    impl Applications for Counting {
+        fn entries(&self) -> Vec<Installed> {
+            self.0.set(self.0.get() + 1);
+            Fake.entries()
+        }
+        fn activate(&self, _: &str) -> Result<(), LaunchError> {
+            Ok(())
+        }
+    }
+    let launcher = WindowsLauncher(Counting::default());
+    for pass in 1..=2 {
+        let batch = launcher.batch().unwrap();
+        for app in ["mail.exe", "pack!two"] {
+            let Resolution::Launchable(handle) = batch.resolve(&key(app)) else {
+                panic!("installed")
+            };
+            batch.launch(&handle).unwrap();
+        }
+        assert_eq!(launcher.0.0.get(), pass);
+    }
+}

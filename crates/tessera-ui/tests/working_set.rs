@@ -46,3 +46,26 @@ fn working_set_fallback_is_partial_and_success_only_offers_close() {
         assert_eq!(card.lines.last().unwrap().contains("Mail"), !ok);
     }
 }
+
+#[test]
+fn working_set_partial_card_dispatches_retry_or_close_once() {
+    use tessera_ui::{hud::HudInput, tray::TrayAction, working_set::CardEvent};
+    let card = Card {
+        title: "desk".into(),
+        placed: 0,
+        total: 1,
+        lines: vec![],
+        action: Some("Retry".into()),
+        close: Some("Close".into()),
+        speak: true,
+    };
+    let input = HudInput::default();
+    let (tx, rx) = std::sync::mpsc::channel();
+    input.bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
+    for (right, event) in [(false, CardEvent::Retry), (true, CardEvent::Close)] {
+        let press = input.arm(&card.tree());
+        assert!(press.activate_side(right));
+        assert!(!press.activate());
+        assert_eq!(rx.try_recv(), Ok(TrayAction::SessionCard(event)));
+    }
+}
