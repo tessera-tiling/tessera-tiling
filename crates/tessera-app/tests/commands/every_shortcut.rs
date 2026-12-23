@@ -487,12 +487,46 @@ fn every_action_from_menu_and_command(
     faults.check(&["do", "tray"], platform, enabled);
 }
 
+#[derive(Clone, Copy, Debug)]
+enum FocusState {
+    TilingOff,
+    AfterPausedSwap,
+    FirstQuestion,
+    BrokenSettings,
+}
+
 fn paused_pair(x: i32, y: i32) -> Fixture {
+    focus_pair(x, y, FocusState::TilingOff)
+}
+
+fn focus_pair(x: i32, y: i32, state: FocusState) -> Fixture {
+    use tessera_app::wiring::{App, StartupEnv, SystemClock};
+    use tessera_backend::BackendRegistry;
+
     let inventory = mouse::inventory_of(&[rect(400, 300, 200, 200), rect(x, y, 200, 200)], 1);
-    let mut fx = fixture_with(
-        "tiling-enabled: false\nfloat-small-windows: false\nmouse-follows-focus: false\n",
-        Some(inventory),
-    );
+    let settings = match state {
+        FocusState::FirstQuestion => "tiling-enabled: true\n",
+        FocusState::BrokenSettings => "window-max-count: ]\n",
+        FocusState::TilingOff | FocusState::AfterPausedSwap => {
+            "tiling-enabled: false\nfloat-small-windows: false\nmouse-follows-focus: false\n"
+        }
+    };
+    let mut fx = fixture_with(settings, Some(inventory));
+    if matches!(state, FocusState::FirstQuestion) {
+        std::fs::write(fx.config.with_file_name("welcome-pending"), []).unwrap();
+        let mut env = StartupEnv::hermetic();
+        env.detect_first_start(&fx.config, None);
+        let factory = Box::leak(Box::new(Factory(fx.shared.clone())));
+        fx.session = App::load_with_registry_and_env(
+            fx.config.clone(),
+            "en",
+            &BackendRegistry::new().register(factory),
+            Box::new(SystemClock),
+            env,
+        )
+        .unwrap()
+        .0;
+    }
     fx.session.handle(Input::Start).result.unwrap();
     assert!(!fx.session.state().policy.tiling_enabled);
     fx.shared.take();
@@ -521,14 +555,6 @@ fn paused_swap_to_another_monitor_moves_without_a_card() {
     assert!(moves.iter().all(|entry| entry.0 == 1));
 }
 
-#[derive(Clone, Copy, Debug)]
-enum FocusState {
-    TilingOff,
-    AfterPausedSwap,
-    FirstQuestion,
-    BrokenSettings,
-}
-
 #[rstest]
 #[case("focus-left", 100, 300)]
 #[case("focus-right", 700, 300)]
@@ -546,44 +572,11 @@ fn paused_focus_only_requests_the_neighbour(
     )]
     state: FocusState,
 ) {
-    use tessera_app::wiring::{App, StartupEnv, SystemClock};
-    use tessera_backend::BackendRegistry;
-
-    let mut fx = match state {
-        FocusState::TilingOff => paused_pair(x, y),
-        FocusState::AfterPausedSwap => {
-            let mut fx = paused_pair(x, y);
-            assert_eq!(cards(&mut fx, "swap-cw"), "Tiling paused");
-            assert!(requested_frames(&fx.shared.take()).is_empty());
-            fx
-        }
-        FocusState::FirstQuestion | FocusState::BrokenSettings => {
-            let inventory =
-                mouse::inventory_of(&[rect(400, 300, 200, 200), rect(x, y, 200, 200)], 1);
-            let mut fx = if matches!(state, FocusState::FirstQuestion) {
-                let mut fx = fixture_with("tiling-enabled: true\n", Some(inventory));
-                std::fs::write(fx.config.with_file_name("welcome-pending"), []).unwrap();
-                let mut env = StartupEnv::hermetic();
-                env.detect_first_start(&fx.config, None);
-                let factory = Box::leak(Box::new(Factory(fx.shared.clone())));
-                fx.session = App::load_with_registry_and_env(
-                    fx.config.clone(),
-                    "en",
-                    &BackendRegistry::new().register(factory),
-                    Box::new(SystemClock),
-                    env,
-                )
-                .unwrap()
-                .0;
-                fx
-            } else {
-                fixture_with("window-max-count: ]\n", Some(inventory))
-            };
-            fx.session.handle(Input::Start).result.unwrap();
-            fx.shared.take();
-            fx
-        }
-    };
+    let mut fx = focus_pair(x, y, state);
+    if matches!(state, FocusState::AfterPausedSwap) {
+        assert_eq!(cards(&mut fx, "swap-cw"), "Tiling paused");
+        assert!(requested_frames(&fx.shared.take()).is_empty());
+    }
     let before = std::fs::read(&fx.config).unwrap();
     assert!(!fx.session.state().policy.tiling_enabled);
     assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));

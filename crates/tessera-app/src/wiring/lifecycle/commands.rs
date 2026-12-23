@@ -290,6 +290,7 @@ impl App {
         let command = self.action_command(id).map_err(EffectFailure::Fatal)?;
         let switched = command.clone();
         let queued = self.effects.len();
+        let previous_focus = self.state.active_window();
         let rearranged = self.apply_classified(command).inspect_err(|error| {
             if let EffectFailure::Transient(reason) = error {
                 let notice = match reason.message_id() {
@@ -314,7 +315,9 @@ impl App {
             }
         })?;
         let effects = &self.effects[queued..];
-        let deferred = rearranged && self.only_rearranged_while_paused(effects);
+        let deferred = rearranged
+            && self.state.active_window() == previous_focus
+            && self.only_rearranged_while_paused(effects);
         if only_left_alone(effects) {
             self.push_feedback(HudNotice::new(
                 HudMessage::MonitorOutsideScope,
