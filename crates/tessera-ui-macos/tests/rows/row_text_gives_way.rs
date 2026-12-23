@@ -20,7 +20,6 @@ mod native {
     use objc2_foundation::{NSPoint, NSRect, NSSize};
     use tessera_i18n::Localizer;
     use tessera_ui::UnsupportedOpener;
-    use tessera_ui::preferences::pages::driver::PreferencesPage;
     use tessera_ui::preferences::pages::layouts_state::LayoutsPageState;
     use tessera_ui::preferences::pages::rows::{form_row, group_card, row_help};
     use tessera_ui::preferences::pages::rules::RulesPageState;
