@@ -33,6 +33,8 @@ mod monitor_names;
 mod mouse_resize;
 #[path = "tiling_geometry/mouse_resize_columns.rs"]
 mod mouse_resize_columns;
+#[path = "tiling_geometry/profile_layouts.rs"]
+mod profile_layouts;
 #[path = "tiling_geometry/size_limit_convergence.rs"]
 mod size_limit_convergence;
 #[path = "tiling_geometry/topology_changes.rs"]

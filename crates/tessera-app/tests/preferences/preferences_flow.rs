@@ -14,6 +14,7 @@ use std::path::PathBuf;
 mod changes;
 use tessera_app_test_support::harness as common;
 mod fresh_load;
+mod unsaved;
 
 use common::{Recorder, apply_change};
 use tessera_app::wiring::{Announcement, App, preferences_model};
