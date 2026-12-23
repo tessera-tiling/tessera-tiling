@@ -9,7 +9,7 @@ files=$(git diff --cached --name-only --diff-filter=ACM)
 if echo "$files" | grep -E '^(Cargo\.toml|Cargo\.lock)$' >/dev/null; then
     exec cargo clippy --workspace --all-targets --locked -- -D warnings
 fi
-pkgs=$(echo "$files" | grep -oE '^crates/[a-z0-9-]+' | sort -u | while read -r c; do printf -- '-p %s ' "$(basename "$c")"; done || true)
+pkgs=$(echo "$files" | grep -oE '^crates/(tessera-pro/tessera-)?[a-z0-9-]+' | sort -u | while read -r c; do printf -- '-p %s ' "$(basename "$c")"; done || true)
 if [ -z "$pkgs" ]; then
     # No crates touched (docs, config, scripts): nothing lintable changed.
     exit 0

@@ -76,20 +76,22 @@ fi
 
 # The official build's package names: TESSERA_OFFICIAL_PACKAGE, TESSERA_WORKER_PACKAGE.
 # shellcheck source=/dev/null
-. "$root/pro/packaging.env"
+. "$root/crates/tessera-pro/packaging.env"
 cd "$root"
 for triple in aarch64-apple-darwin x86_64-apple-darwin; do
-    cargo build ${profile_flag[@]+"${profile_flag[@]}"} --locked --manifest-path pro/Cargo.toml -p "$TESSERA_OFFICIAL_PACKAGE" \
+    cargo build ${profile_flag[@]+"${profile_flag[@]}"} --locked -p "$TESSERA_OFFICIAL_PACKAGE" \
         --target-dir "$target_dir" --target "$triple"
-    cargo build ${profile_flag[@]+"${profile_flag[@]}"} --locked --manifest-path pro/Cargo.toml -p "$TESSERA_WORKER_PACKAGE" \
+    cargo build ${profile_flag[@]+"${profile_flag[@]}"} --locked -p "$TESSERA_WORKER_PACKAGE" \
         --features sidecar --target-dir "$target_dir" --target "$triple"
 done
 rm -rf "$universal"
 mkdir -p "$universal"
 for exe in tessera tessera-layout-worker; do
+    input=$exe
+    if [ "$exe" = tessera ]; then input=${TESSERA_OFFICIAL_BIN:-tessera}; fi
     lipo -create -output "$universal/$exe" \
-        "$target_dir/aarch64-apple-darwin/$profile/$exe" \
-        "$target_dir/x86_64-apple-darwin/$profile/$exe"
+        "$target_dir/aarch64-apple-darwin/$profile/$input" \
+        "$target_dir/x86_64-apple-darwin/$profile/$input"
     if [ "$profile" = release ]; then strip -x "$universal/$exe"; fi
 done
 reported=$("$universal/tessera" --version | awk '{print $NF}')

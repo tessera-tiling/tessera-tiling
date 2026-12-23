@@ -1,0 +1,310 @@
+error-custom-layout-invalid-request = la solicitud de la disposición personalizada no es válida
+error-custom-layout-protocol-version = el worker de la disposición personalizada usa una versión de protocolo incompatible
+error-custom-layout-js-exception = el script de la disposición personalizada ha fallado
+error-custom-layout-invalid-geometry = la disposición personalizada devolvió una geometría de ventana no válida
+error-custom-layout-timeout = la disposición personalizada superó su límite de tiempo de ejecución
+error-custom-layout-unsupported-operation = la operación de la disposición personalizada no es compatible
+error-custom-layout-internal = el worker de la disposición personalizada ha fallado
+error-custom-layout-sandbox-unavailable = el entorno aislado del sistema operativo para la disposición personalizada no está disponible
+ui-nav-label-pro = Pro
+ui-search-entry-agent-tools = Herramientas permitidas para agentes
+log-warning-custom-layout-load-failed = no se pudo cargar el script de una disposición personalizada
+log-warning-custom-layout-too-large = el script de la disposición personalizada supera el límite de tamaño
+log-warning-mcp-allowed-tool-unknown = la herramienta MCP permitida configurada es desconocida para esta compilación
+# A window's frame cannot be evaluated by a custom layout.
+error-layout-window-frame-empty = el marco de la ventana está vacío
+# A script extends a native layout this build does not know.
+error-layout-unknown-extension = extensión de disposición nativa desconocida { $extension }
+# A script names a window this request does not carry.
+error-layout-invalid-window-id = ID de ventana no válido { $id }
+# A script calls a command its layout does not expose.
+error-layout-missing-command = la disposición { $layout } no expone { $command }
+# The layout evaluation worker thread panicked.
+error-layout-worker-panicked = el hilo de evaluación de disposiciones falló
+ui-tab-agents = Agentes de IA
+ui-header-desc-agents = Permite que un agente de IA que configuraste vea tus ventanas y, si lo autorizas, las organice.
+ui-search-entry-agents = Agentes de IA (MCP)
+ui-preferences-mcp-enabled-help = Desactivado por defecto. Solo se conectan los agentes que configures tú mismo.
+ui-mcp-tools-scope = Qué herramientas ve el agente
+ui-search-synonym-mcp = agentes IA MCP asistente
+ui-mcp-permission-title = Permiso
+ui-mcp-mode-read-only-help = Ve la lista de ventanas, áreas y disposiciones. No cambia nada.
+ui-mcp-mode-control-help = También mueve, enfoca, deja flotando y fija ventanas. Úsalo solo con agentes de tu confianza.
+ui-mcp-tools-all-help = { $count } herramientas en el modo { $mode }.
+ui-mcp-tools-chosen-help = El agente no ve las demás.
+ui-mcp-connect-title = Cómo conectar
+ui-label-mcp-command = Comando del agente
+ui-tooltip-mcp-command = Indica este comando en la configuración de tu agente.
+ui-mcp-command-copied = Comando copiado.
+ui-button-mcp-copy = Copiar
+ui-mcp-activity-title = Actividad y deshacer
+ui-mcp-activity-undo-title = Revertir el último cambio del agente
+ui-mcp-undo-snapshots = { $count ->
+    [one] { $count } estado reversible
+   *[other] { $count } estados reversibles
+}
+ui-mcp-badge-read = Lectura
+ui-mcp-badge-mutation = Mutación
+ui-mcp-tools-allow-read-only = Permitir solo lectura
+ui-mcp-tools-select-all = Seleccionar todo
+ui-mcp-tools-unknown = Nombres desconocidos
+ui-mcp-badge-unknown = No está en esta versión
+ui-mcp-connect-format-cli = Comando CLI
+ui-mcp-connect-format-json = JSON mcpServers
+ui-mcp-connect-format-label = Formato de conexión
+# Pro page
+ui-tab-activate = Activar
+ui-header-desc-pro = Tu clave de licencia y las funciones que desbloquea.
+error-license-malformed = Esta clave de licencia no tiene un formato válido.
+error-license-unknown-key-id = Esta clave de licencia fue firmada con una clave que esta versión no conoce. Actualiza Tessera e inténtalo de nuevo.
+error-license-bad-signature = Esta clave de licencia tiene una firma no válida.
+error-license-unsupported-version = Esta clave de licencia usa un formato que esta versión no admite. Actualiza Tessera e inténtalo de nuevo.
+error-license-id-not-allowed = Esta clave de licencia ya no se acepta.
+error-license-no-pro-entitlement = Esta clave de licencia no incluye Tessera Pro.
+error-license-too-large = Esta clave de licencia es demasiado larga.
+error-license-file-unreadable = El archivo de licencia { $path } no se puede leer o no contiene una clave válida. No se ha modificado.
+error-license-file-write = No se pudo escribir el archivo de licencia { $path }.
+error-license-removed-meanwhile = La licencia se quitó de este equipo durante la activación, por eso la clave no se guardó. Para usar Pro, activa la clave de nuevo.
+error-license-backup-exists = No se pudo apartar el archivo de licencia { $path } porque su copia de seguridad ya existe. Inténtalo de nuevo en un momento.
+cli-license-status = Tessera Pro: { $status ->
+        [licensed] activo
+       *[free] no activo
+    } (archivo de licencia { $path })
+cli-license-mismatch = Aviso: este comando lee { $path } y encuentra Tessera Pro { $status ->
+        [licensed] activo
+       *[free] no activo
+    }, a diferencia del Tessera en ejecución. Puede que usen carpetas de estado distintas.
+# Pro page.
+ui-pro-heading = Tessera Pro
+ui-pro-description = Licencia individual. Pague una vez, sin suscripción.
+ui-pro-features-heading = Lo que Pro desbloquea
+ui-pro-feature-custom-layouts = Diseños personalizados en JavaScript
+ui-pro-feature-mcp = Servidor MCP para agentes de IA
+ui-pro-feature-presets = Preajustes de diseño con nombre
+ui-pro-feature-custom-layouts-detail = Escriba sus propias reglas para colocar ventanas.
+ui-pro-feature-mcp-detail = Controle Tessera con agentes y herramientas compatibles.
+ui-pro-feature-presets-detail = Guarde combinaciones de diseños para volver a usarlas.
+ui-pro-feature-context-profiles-detail = Cambie los ajustes según el contexto de trabajo.
+ui-pro-license-heading = Su licencia
+ui-pro-status-free = Gratis: las funciones Pro están bloqueadas.
+ui-pro-status-licensed = Con licencia para { $name }
+ui-pro-status-licensed-generic = Con licencia
+ui-pro-key-activate = Activar
+ui-pro-remove-confirm = Quitar la licencia de este equipo
+ui-pro-buy = Comprar Pro
+ui-pro-recover = Recuperar una clave
+cli-profile-list-empty = No hay perfiles definidos en la configuración.
+cli-profile-status-active = Perfil activo: { $name }
+cli-profile-status-none = Ningún perfil está activo: se aplica la configuración base.
+cli-profile-status-manual = Elegido a mano. Ejecute "tessera profile auto" para que las condiciones vuelvan a elegir.
+cli-profile-status-automatic = Elegido automáticamente por las condiciones de los perfiles.
+cli-profile-used = El perfil { $name } está en uso hasta que ejecute "tessera profile auto".
+cli-profile-auto = Las condiciones de los perfiles vuelven a elegir el perfil activo.
+# Context profiles: the Preferences page and the tray submenu.
+ui-tab-profiles = Perfiles
+ui-header-desc-profiles = Cambia algunos ajustes por sí solo cuando cambian los monitores, la hora, la red o la aplicación enfocada.
+ui-profiles-heading = Perfiles de contexto
+ui-profiles-description = Un perfil cambia algunos ajustes mientras se cumplen sus condiciones. Los perfiles se escriben en el archivo de configuración.
+ui-profiles-use-now = Usar ahora
+ui-profiles-active = Perfil activo: { $name }
+ui-profiles-default = Ningún perfil está activo: se aplica la configuración base.
+ui-profiles-invalid = No válido: { $reason }
+ui-profiles-row-meta = prioridad { $priority } · Cambia { $keys }
+ui-profiles-reason = { $reason ->
+        [manual] Elegido a mano.
+        [matched] Se cumplen sus condiciones.
+        [settling] Otro perfil se aplicará cuando las condiciones se estabilicen.
+        [held] Otro perfil espera a que la aplicación enfocada se estabilice.
+       *[none] Ningún perfil cumple todas sus condiciones.
+    }
+ui-profiles-fact-unknown = { $fact ->
+        [outputs] Los monitores conectados
+        [time] La hora local
+        [focused-app] La aplicación enfocada
+       *[network] La red
+    } no se puede leer aquí, así que las condiciones sobre ello no se cumplen.
+ui-profiles-requires-pro-note = Los perfiles de contexto requieren Tessera Pro.
+ui-pro-feature-context-profiles = Perfiles de contexto
+# Configuration sync through a folder: `tessera sync` and its refusals.
+cli-sync-off = Sincronización: desactivada
+cli-sync-folder = Sincronización: activada, mediante { $folder }
+cli-sync-machine = Este equipo: { $label } ({ $machine })
+cli-sync-last-export = Última exportación: { $when }
+cli-sync-last-import = Última importación: { $when }
+cli-sync-never = nunca
+cli-sync-ago = hace { $seconds } s
+cli-sync-machines = Equipos vistos: { $machines }
+cli-sync-waiting = Esperando al cliente de sincronización: { $machines }
+cli-sync-conflict = Conflicto en { $key }: este equipo tiene { $local }, { $label } tiene { $remote }
+cli-sync-absent = (ausente)
+cli-sync-last-error = Último error: { $error }
+ui-tab-sync = Sincronización
+ui-header-desc-sync = Mantén tus ajustes iguales en todos los equipos mediante una carpeta compartida.
+ui-sync-heading = Sincronizar entre equipos
+ui-sync-description = Usa los mismos ajustes en macOS, Windows y Linux mediante una carpeta propia.
+ui-sync-folder-unset = Ninguna carpeta seleccionada
+ui-sync-disable = Desactivar la sincronización
+ui-sync-machine-label = Este equipo: { $label }
+ui-sync-status-idle = Al día
+ui-sync-status-waiting-client = Esperando a que el cliente de sincronización entregue: { $machines }
+ui-sync-last-export = Última exportación: hace { $minutes } min
+ui-sync-last-import = Última importación: hace { $minutes } min
+ui-sync-last-exchange = { $export } · { $import }
+ui-sync-machines = Equipos vistos: { $machines }
+ui-sync-take-local = Conservar este valor
+ui-sync-take-remote = Usar el de { $label }
+ui-sync-conflict-notice = Cada equipo conserva su valor hasta que elijas. Los demás cambios ya se aplicaron.
+ui-sync-privacy-note = La carpeta guarda tus ajustes en archivos de texto sin cifrar. Las sesiones guardadas nombran las aplicaciones que usas.
+ui-pro-feature-config-sync = Sincronizar entre equipos requiere Tessera Pro.
+# Window sessions: the Preferences page, tray submenu, restore report and session file errors.
+ui-tab-window-sessions = Sesiones de ventanas
+ui-header-desc-window-sessions = Guarda las aplicaciones abiertas y dónde está cada ventana, y restáuralas después.
+ui-window-sessions-heading = Guardar sesión actual
+ui-window-sessions-description = Guarda cada ventana abierta: su aplicación, monitor, espacio de trabajo, posición y tamaño.
+ui-window-sessions-requires-pro = Guardar y restaurar sesiones forma parte de Tessera Pro. Tus sesiones guardadas se conservan aquí.
+ui-window-sessions-see-pro = Ver Tessera Pro
+ui-window-sessions-name = Nombre
+ui-window-sessions-name-help = Letras minúsculas, números y guiones.
+ui-window-sessions-launch-missing-help = Al restaurar, abre las aplicaciones instaladas que no están abiertas.
+ui-window-sessions-saved-heading = Sesiones guardadas
+ui-window-sessions-empty = No hay sesiones guardadas
+ui-window-sessions-delete-confirm = Se eliminará la sesión «{ $name }». Las aplicaciones y las ventanas no cambian.
+ui-window-sessions-entries = { $count ->
+    [one] { $count } ventana
+   *[other] { $count } ventanas
+}
+ui-window-sessions-saved-at = { $entries } · guardada el { $date }
+ui-window-sessions-report = Última restauración: { $name }
+ui-window-sessions-outcome-placed = Colocada
+ui-window-sessions-outcome-already-placed = Ya estaba en su sitio
+ui-window-sessions-outcome-launched = Abierta y colocada
+ui-window-sessions-outcome-not-launchable = No se encontró para abrir
+ui-window-sessions-outcome-not-running = No está abierta
+ui-window-sessions-outcome-timed-out = No apareció a tiempo
+ui-window-sessions-outcome-output-missing = Falta el monitor; colocada en el monitor principal
+ui-window-sessions-outcome-workspace-unsupported = Espacio de trabajo no admitido en este sistema
+ui-window-sessions-outcome-failed = No se pudo colocar
+ui-tray-restore-session = Restaurar sesión
+cli-session-list-empty = No hay sesiones de ventanas guardadas.
+error-lease-pending = Esta clave de licencia necesita activación en línea en este equipo.
+error-lease-too-large = La concesión del puesto es demasiado larga.
+error-lease-malformed = La concesión del puesto no tiene un formato válido. Activa la clave de nuevo.
+error-lease-unknown-key-id = La concesión del puesto se firmó con una clave que esta versión no conoce. Actualiza Tessera.
+error-lease-bad-signature = La concesión del puesto tiene una firma no válida. Activa la clave de nuevo.
+error-lease-unsupported-version = La concesión del puesto usa un formato que esta versión no admite. Actualiza Tessera.
+error-lease-seat-mismatch = La concesión del puesto pertenece a otro equipo o puesto. Activa la clave de nuevo.
+error-lease-lifetime-too-long = La concesión del puesto dura más de lo permitido. Activa la clave de nuevo.
+error-lease-future-issued = La concesión del puesto se emitió en el futuro. Comprueba el reloj del sistema.
+error-lease-expired = La concesión del puesto ha caducado. Conéctate a internet para que Tessera pueda renovarla.
+error-lease-clock-rollback = El reloj del sistema va por detrás de la última hora de confianza. Corrige el reloj. Si ya es correcto, conéctate a internet para usar Tessera Pro.
+error-seat-store-locked = El almacén de credenciales del sistema está bloqueado. Desbloquéalo e inténtalo de nuevo.
+error-seat-issuer-unreachable = No se puede contactar con el servicio de activación. Comprueba la conexión a internet e inténtalo de nuevo.
+error-seat-issuer-uncertain = El servicio de activación no respondió a tiempo. Inténtalo de nuevo: se reanudará la misma solicitud.
+error-seat-issuer-unavailable = El servicio de activación no está disponible. Inténtalo más tarde.
+error-seat-invalid-key = El servicio de activación no reconoce esta clave de licencia.
+error-seat-update-required = Esta versión de Tessera ya no puede renovar su puesto. Actualiza Tessera.
+error-seat-rate-limited = Demasiadas solicitudes de activación. Inténtalo de nuevo en unos minutos.
+error-seat-license-inactive = Esta licencia ya no está activa.
+error-seat-exists = Este equipo ya ocupa un puesto para esta clave, pero falta su credencial local. El puesto se libera cuando termina su concesión; inténtalo entonces o usa la página de recuperación.
+error-seat-limit-reached = Los 3 puestos de esta licencia están en uso. Desactiva Tessera en otro equipo o inténtalo de nuevo después de { $time }.
+error-seat-cloned = Este puesto se copió a otro equipo, así que se ha suspendido. Activa la clave de nuevo en este equipo.
+error-seat-inactive = El puesto de este equipo se ha liberado. Activa la clave de nuevo para usar Tessera Pro aquí.
+ui-pro-activation-note = La activación se hace en línea y usa uno de los 3 puestos de la licencia. Tessera renueva el puesto cada 7 días y funciona sin conexión hasta que termina la concesión de 30 días.
+ui-pro-license-waiting = Esperando al servicio de activación. Tessera sigue organizando tus ventanas.
+ui-pro-lease-until = Concesión del puesto válida hasta { $time }
+ui-pro-deactivate-confirm = Liberar el puesto de este equipo
+ui-pro-remove-note = Quitar la clave funciona sin conexión y no libera el puesto; desactiva primero para dejarlo libre para otro equipo.
+cli-license-lease = Concesión del puesto válida hasta { $time }
+
+ui-mcp-copy-confirmed = Comando copiado al portapapeles.
+ui-mcp-tool-description-get-tiling-state = Diseño actual, proporción y cantidad de ventanas principales y estado de mosaico.
+ui-mcp-tool-description-list-windows = Ventanas administradas y ubicación; no se exponen sus títulos.
+ui-mcp-tool-description-list-workspaces = Áreas de trabajo conocidas por el backend.
+ui-mcp-tool-description-list-outputs = Pantallas conectadas con identificadores y geometría.
+ui-mcp-tool-description-get-active-window = Ventana enfocada, si existe.
+ui-mcp-tool-description-get-capabilities = Qué puede observar y cambiar el backend en ejecución.
+ui-mcp-tool-description-get-reconciliation = Si los marcos observados coinciden con las posiciones solicitadas.
+ui-mcp-tool-description-select-layout = Selecciona un diseño por clave.
+ui-mcp-tool-description-select-custom-layout = Selecciona un diseño personalizado por clave.
+ui-mcp-tool-description-cycle-layout = Cambia al siguiente o anterior diseño configurado.
+ui-mcp-tool-description-set-main-ratio = Define la proporción del panel principal.
+ui-mcp-tool-description-adjust-main-pane = Amplía o reduce el panel principal según el paso configurado.
+ui-mcp-tool-description-focus-direction = Enfoca la ventana vecina en una dirección.
+ui-mcp-tool-description-swap-direction = Intercambia la ventana enfocada con su vecina en una dirección.
+ui-mcp-tool-description-focus-main = Enfoca el panel principal.
+ui-mcp-tool-description-swap-main = Intercambia la ventana enfocada con el panel principal, o viceversa.
+ui-mcp-tool-description-swap-windows = Intercambia dos ventanas por identificador.
+ui-mcp-tool-description-move-window-to-output = Mueve una ventana a otra pantalla.
+ui-mcp-tool-description-throw-focused-to-workspace = Mueve la ventana enfocada a un área de trabajo.
+ui-mcp-tool-description-set-tiling = Activa o desactiva el mosaico.
+ui-mcp-tool-description-focus-window = Enfoca una ventana por identificador.
+ui-mcp-tool-description-set-window-floating = Define el estado flotante de una ventana.
+ui-mcp-tool-description-set-window-sticky = Muestra una ventana en todas las áreas de trabajo.
+ui-mcp-tool-description-move-window-to-workspace = Mueve una ventana a un área de trabajo.
+ui-mcp-tool-description-restore-last-arrangement = Restaura la disposición anterior al cambio previo del agente.
+ui-mcp-tool-description-assign-scratchpad = Asigna la ventana enfocada al cajón flotante.
+ui-mcp-tool-description-toggle-scratchpad = Muestra u oculta el cajón asignado.
+ui-mcp-tool-description-toggle-zoom-focused = Amplía o restaura la ventana enfocada en mosaico.
+ui-mcp-tool-description-focus-previous-window = Enfoca la ventana enfocada anteriormente.
+ui-mcp-tool-description-select-previous-workspace = Vuelve al área de trabajo activa anterior.
+ui-mcp-tool-description-toggle-presentation-mode = Alterna modo presentación: silencia HUD, oculta cajón y aplica espacios inteligentes.
+ui-mcp-tool-description-list-presets = Enumera los ajustes preestablecidos de diseño guardados.
+ui-mcp-tool-description-save-preset = Guarda la disposición actual como ajuste con nombre.
+ui-mcp-tool-description-apply-preset = Aplica un ajuste guardado al área de trabajo activa.
+ui-mcp-tool-description-equalize-splits = Restablece las proporciones de paneles y divisiones por igual.
+ui-mcp-tool-description-flip-bsp-split = Invierte la orientación de la división BSP enfocada.
+ui-mcp-tool-description-set-main-pane-count = Define la cantidad de ventanas del panel principal.
+ui-mcp-tool-description-focus-same-app = Enfoca la ventana siguiente o anterior de la misma aplicación.
+ui-mcp-tool-description-save-focused-window-rule = Guarda una regla flotante o en mosaico para la ventana enfocada.
+ui-mcp-tool-description-apply-batch = Aplica atómicamente hasta 8 comandos que modifican el estado.
+ui-mcp-tool-description-session-rules = Reglas de ventanas flotantes y de espacios de trabajo; los patrones de título de ventana se ocultan.
+ui-mcp-tool-description-config-current = Las preferencias en vigor.
+ui-profiles-automatic = Elegir el perfil automáticamente
+ui-sync-folder = Carpeta de sincronización
+ui-sync-now = Sincronizar ahora
+ui-sync-conflicts = Cambió en ambos equipos
+ui-pro-feature-window-sessions = Sesiones de ventanas
+# The usage lines `tessera --help` lists for each subcommand of the official build. They are command syntax, the same in every language.
+cli-help-license =
+    license activate <file>|-
+    license status|deactivate|remove
+cli-help-layout =
+    layout new <slug>
+    layout check|watch <file>
+cli-help-mcp = mcp
+cli-help-profile = profile list|status|use <name>|auto
+cli-help-session =
+    session list|show <name>
+    session save|restore|delete <name>
+    session rename <old> <new>
+cli-help-sync =
+    sync status|disable|now
+    sync set-folder <path>
+    sync resolve <key> --take local|remote
+ui-sync-change = Cambiar carpeta…
+ui-sync-start = Elige una carpeta que ya copie tu servicio en la nube para empezar a sincronizar.
+ui-sync-saved = Último guardado el { $date }
+ui-sync-update-other = Actualiza Tessera en ese equipo. Hasta entonces no se intercambia ni se pierde nada.
+ui-sync-retire = ¿Ya no usas ese equipo? Elimina la carpeta que empieza por { $id } en { $path }.
+ui-sync-newer = Usa una versión más reciente de Tessera
+ui-sync-received = Último cambio recibido hace { $minutes } min
+ui-sync-unreachable = Tessera no encuentra la carpeta. Tus ajustes siguen vigentes y se sincronizarán cuando vuelva.
+ui-sync-update-here = Actualiza Tessera en este equipo. Hasta entonces no se intercambia ni se pierde nada.
+ui-sync-wait-update = Esperando la actualización de los otros equipos
+ui-sync-computers = Equipos
+ui-sync-alone = Aún no hay otro equipo. Elige la misma carpeta en el otro equipo con Tessera Pro.
+ui-sync-gap = Espacio entre ventanas
+ui-sync-layouts = Diseños y ciclo
+ui-sync-here = Aquí: { $value }
+ui-sync-there = { $label }: { $value }
+ui-sync-shared = Se envía a todos los equipos
+ui-sync-rules = Reglas de ventanas
+ui-sync-shortcuts = Atajos
+ui-sync-sessions = Sesiones de ventanas y perfiles de contexto
+ui-sync-local = Se queda en este equipo
+ui-sync-monitors = Monitores y sus diseños
+ui-sync-edges = Distancia a los bordes de la pantalla
+ui-sync-style = Estilo de Preferencias
+ui-sync-tiling = Organizar ventanas
+ui-sync-paths = Rutas de carpetas y archivos
+ui-sync-permissions = Clave de licencia y permisos de agentes

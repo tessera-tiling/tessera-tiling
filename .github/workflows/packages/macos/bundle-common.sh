@@ -6,19 +6,15 @@
 # (where the binaries come from, how they are signed) stay in the callers.
 
 # bundle_license: the licence file the official app ships: TESSERA_LICENSE_FILE, or the
-# one pro/packaging.env names.
+# one crates/tessera-pro/packaging.env names.
 bundle_license() {
     local root="$script_dir/../../../.."
     # shellcheck source=/dev/null
-    (. "$root/pro/packaging.env" && echo "${TESSERA_LICENSE_FILE:-$root/$TESSERA_OFFICIAL_LICENSE}")
+    (. "$root/crates/tessera-pro/packaging.env" && echo "${TESSERA_LICENSE_FILE:-$root/$TESSERA_OFFICIAL_LICENSE}")
 }
 
-# bundle_notices: the third-party notices the official app ships: the ones pro/packaging.env
-# names, else the core's.
 bundle_notices() {
-    local root="$script_dir/../../../.."
-    # shellcheck source=/dev/null
-    (. "$root/pro/packaging.env" && echo "$root/${TESSERA_OFFICIAL_THIRD_PARTY:-THIRD_PARTY_LICENSES.txt}")
+    echo "$script_dir/../../../../THIRD_PARTY_LICENSES.txt"
 }
 
 # The executable name the shipped Info.plist declares.
