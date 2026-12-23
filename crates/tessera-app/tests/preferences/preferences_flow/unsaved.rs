@@ -132,6 +132,7 @@ fn settings() -> Vec<C> {
         C::SetMcpEnabled(true),
         C::SetMcpMode(McpMode::Control),
         C::SetMcpAllowedTools(Vec::new()),
+        C::SetNotifyNewVersion(true),
         C::SetTilingEnabled(false),
     ]
 }
@@ -189,7 +190,8 @@ fn list_edits(fx: &Fixture) -> Vec<C> {
 /// The changes that write no setting: commands, windows, folders and the licence. Three more
 /// have their own answer: the system keeps the start at login, a contributed page its own state, and
 /// the first question tells a failed save in its own notice.
-const NO_SETTING: [&str; 32] = [
+const NO_SETTING: [&str; 33] = [
+    "CheckNewVersion",
     "WelcomeShown",
     "SetWelcomeStartAtLogin",
     "PressWelcome",
