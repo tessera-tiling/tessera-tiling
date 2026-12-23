@@ -23,7 +23,6 @@ ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = Organizzazione in pausa: manca l’autorizzazione Accessibilità
 ui-feedback-open-permissions = Apri autorizzazione Accessibilità…
 ui-tray-preferences = Preferenze…
-ui-tray-pro-required = Richiede Pro
 ui-tray-quit = Esci da Tessera
 ui-verbatim = { $value }
 ui-tray-help = Aiuto
@@ -1224,7 +1223,6 @@ ui-preferences-mcp-status-running = Il server MCP è in esecuzione
 ui-preferences-mcp-status-failed = Il server MCP non è riuscito ad avviarsi
 ui-preferences-mcp-status-unsupported = Il server MCP è disponibile solo su Linux e macOS
 ui-preferences-mcp-status-not-in-build = Il server MCP non è incluso in questa build; è fornito con Tessera Pro
-ui-preferences-mcp-status-locked = Il server MCP richiede Tessera Pro
 error-config-invalid-output-layout = i layout per schermo sono malformati e non sono stati applicati
 error-app-layout-malformed = il layout non è stato salvato perché la configurazione contiene un valore malformato
 error-config-rule-selector-unsupported = il selettore di regola { $field } non viene mai valorizzato dal backend { $backend }, quindi la regola non corrisponde a nessuna finestra
@@ -1622,7 +1620,8 @@ ui-layouts-main-pane-not-in-use = Usa questo layout per modificarne il riquadro 
 ui-layouts-position-changed = { $layout } è ora in posizione { $position } di { $count }.
 ui-layouts-change-refused = La modifica non è stata applicata. { $reason }
 ui-layouts-add-title = Aggiungi al ciclo
-ui-layouts-gallery-count = { $available } layout su { $total } disponibili da aggiungere, oltre a quelli personalizzati.
+ui-layouts-gallery-count = { $available } layout su { $total } disponibili da aggiungere.
+ui-layouts-gallery-count-custom = { $available } layout su { $total } disponibili da aggiungere, oltre a quelli personalizzati.
 ui-layouts-add-layout = Aggiungi layout…
 # The reorder hint runs around three keycaps. Preserve the spaces that touch the keys.
 ui-layouts-reorder-hint = Trascina un layout per cambiarne la posizione, oppure premi { $alt } + ↑ o ↓ quando ha il focus.
@@ -1778,7 +1777,7 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 # Licence: refusals of a Pro feature and of a licence key or file, and the HUD message on losing Pro.
 error-pro-required = Questa funzione richiede Tessera Pro. Attiva una chiave di licenza per usarla.
 error-access-platform-unavailable = Tessera Pro non è disponibile su questa piattaforma.
-ui-feature-gate-custom-layout-suspended = Layout personalizzato sospeso: richiede Tessera Pro
+ui-pro-ended = Tessera Pro non è più attivo.
 ui-custom-layout-not-restored = Layout personalizzato non ripristinato, lo script manca o non è leggibile: { $names }
 ui-custom-layout-not-restored-without-pro = Layout personalizzato non ripristinato, richiede Tessera Pro: { $names }
 
@@ -1806,14 +1805,11 @@ error-layout-suggestion-none = Nessun suggerimento di layout in attesa per quest
 
 ui-preferences-license-key-label = Chiave di licenza
 ui-preferences-license-remove = Rimuovi licenza
-ui-feature-gate-requires-pro = Richiede Pro
-ui-feature-gate-open-pro = Apri Tessera Pro
 error-profile-not-found = nella configurazione non è definito alcun profilo chiamato { $name }
 error-profile-invalid = un profilo non è valido e non è stato usato
 error-profile-overlay-key = Il profilo { $name } imposta { $key }, che un profilo non può cambiare, quindi il profilo non è stato usato.
 
 ui-preferences-open-config-folder = Modifica nel file di configurazione
-ui-feature-gate-profiles-requires-pro = Richiede Tessera Pro
 
 
 error-sync-off = la sincronizzazione è disattivata: scegli prima una cartella di sincronizzazione

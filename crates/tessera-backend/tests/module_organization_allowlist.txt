@@ -1,5 +1,7 @@
 # Baseline ratchet: rule:path count. Remove entries or lower counts as violations are fixed.
 # oversized:<path> carries the production line ceiling of the file; the file may shrink below it, never grow past it.
+# 2026-12-23: the client of the Windows backend is one trait in client.rs, with no child modules.
+missing_role:tessera-backend-windows:client/ 1
 # 2026-12-12: the iced provider keeps its flat module layout until the role conformance the
 # other providers follow (peers.rs + peers/, platform/, preferences/) lands in the iced work;
 missing_role:tessera-ui-iced:peers.rs 1

@@ -1,7 +1,7 @@
 # .github/workflows/packages
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Packaging recipes and scripts for every distribution channel: Debian, RPM, Arch, Flatpak, AppImage and tarball, macOS, Windows, Homebrew and winget. The repository-root `packages` is a symlink to this directory, so paths `packages/...` and `.github/workflows/packages/...` are the same files. Scripts and recipes refer to each other by the `.github/workflows/packages/...` path.
@@ -17,6 +17,8 @@ Packaging recipes and scripts for every distribution channel: Debian, RPM, Arch,
 | `check-provider-debs.sh` | Checks each UI-provider `.deb` exists and pins `tessera (= <version>)` in `Depends` |
 | `find-native-package.sh` | Prints the single base native package (`deb`, `rpm` or `pacman`) in a directory; zero or several matches fail |
 | `assert-native-install.sh` | Asserts the installed base binary links no UI toolkit and can load a UI plugin; shared by the deb, rpm and arch install legs |
+| `check-edition.sh` | Checks an installed `core` or `official` program: the `tessera-layout-worker` companion and the license commands in `--help` must match the edition |
+| `test-edition.sh` | Self-test of `check-edition.sh` with fake programs |
 
 ## Subdirectories
 | Directory | Purpose |
@@ -31,6 +33,7 @@ Packaging recipes and scripts for every distribution channel: Debian, RPM, Arch,
 | `rpm/` | Source and prebuilt RPM spec files (see `rpm/AGENTS.md`) |
 | `windows/` | Windows `.zip`/`.msi` packaging, pinned runtime, WiX source (see `windows/AGENTS.md`) |
 | `winget/` | winget manifest templates (see `winget/AGENTS.md`) |
+| `release/` | Scripts of the release workflow steps (see `release/AGENTS.md`) |
 
 ## For AI Agents
 

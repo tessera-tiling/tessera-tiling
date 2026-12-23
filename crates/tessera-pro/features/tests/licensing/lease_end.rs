@@ -45,7 +45,7 @@ profiles:
       window-margin-size: 12
 ";
 
-/// A custom layout that puts each window in a square no built-in layout gives.
+/// A custom layout that puts each window in a square of its monitor no built-in layout gives.
 struct Squares;
 
 impl LayoutEvaluator for Squares {
@@ -56,8 +56,8 @@ impl LayoutEvaluator for Squares {
     ) -> Result<LayoutResponse, CustomLayoutError> {
         let square = |id: &String| {
             let frame = JsFrame {
-                x: 0.0,
-                y: 0.0,
+                x: request.screen_frame.x,
+                y: request.screen_frame.y,
                 width: 100.0,
                 height: 100.0,
                 is_main: None,
@@ -194,9 +194,7 @@ fn the_end_of_a_refused_lease_suspends_the_custom_layout_and_says_so() {
             .all(|frame| asked.iter().any(|did| did == frame)),
         "the windows stay where the custom layout put them: {asked:?}"
     );
-    let suspended = app
-        .localizer()
-        .text(ids::UI_FEATURE_GATE_CUSTOM_LAYOUT_SUSPENDED);
+    let suspended = app.localizer().text(ids::UI_PRO_ENDED);
     assert_eq!(
         notices.iter().filter(|text| **text == suspended).count(),
         1,

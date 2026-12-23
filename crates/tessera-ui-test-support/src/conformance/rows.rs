@@ -132,7 +132,9 @@ mod tests {
     fn layouts_behavior_groups_are_direct_groups_without_fold() {
         let localizer = tessera_i18n::Localizer::with_locale("en-US");
         let mut model = PreferencesModel::new(&localizer);
-        model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         let cycle = CycleState::new(&model, &localizer);
         let page = layouts::page(
             &NodeId::root(Surface::Preferences),

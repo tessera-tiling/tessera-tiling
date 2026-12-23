@@ -236,6 +236,8 @@ mod tests {
                 "floating" => continue,
                 // File-only policy. No PreferencesChange edits monitor focus.
                 "follow-monitor-thrown-windows" => continue,
+                // File-only until the preferences offer the switch.
+                "return-windows-with-monitor" => continue,
                 _ if entry.kind == KeyKind::Binding => match entry.value {
                     tessera_config::ValueType::List => "[control]".into(),
                     tessera_config::ValueType::Map

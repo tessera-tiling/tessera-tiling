@@ -1,16 +1,25 @@
-# crates/tessera-ui/tests/pages_shortcuts
+# crates/tessera-ui/tests/ui_d/pages_shortcuts
 
-**Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The Shortcuts page declared once: filter chips, search entry, one row per command with a recorder leaf, conflict banner and the hint above the base combinations. The directory is one integration-test target named `pages_shortcuts` (`main.rs` is the root).
+The Shortcuts page declared once: filter chips, search entry, one row per command with a recorder leaf, conflict banner and the hint above the base combinations. The directory is the module `pages_shortcuts` of the test target `ui_d`.
 
 ## Key Files
 | File | Description |
 |---|---|
-| `golden_and_default_state.rs`, `chips_and_compact_rows.rs`, `row_titles_and_anchors.rs`, `filter_segments.rs`, `compact_rows_and_collisions.rs`, `support.rs` | Domain-named test modules, `mod`-declared from `main.rs` |
+| `golden_and_default_state.rs` | Page golden, default filter, groups and search |
+| `chips_and_compact_rows.rs` | Filter chips, search field, the More menu of a row and base combinations |
+| `row_titles_and_anchors.rs` | Localized row titles, search anchors and conflict texts |
+| `filter_segments.rs` | The filters as one segmented control, also in compact windows |
+| `compact_rows_and_collisions.rs` | Compact row geometry, and the swap button of a colliding row |
 | `support.rs` | Fixtures and helpers shared by the parts |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `snapshots/` | `insta` snapshots of this target (data, no AGENTS.md) |
 
 ## For AI Agents
 
@@ -23,7 +32,7 @@ Tests check Tessera's own behaviour through the public `tessera_ui` API; never r
 ## Dependencies
 
 ### Internal
-`tessera-ui::preferences::{ModifierNames, combination_label, edit}`, shared `../common/`.
+`tessera-ui::preferences::{ModifierNames, combination_label, edit}`, shared `../../common/`.
 
 ## Manual Notes
 

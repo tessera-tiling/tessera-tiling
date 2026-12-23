@@ -41,8 +41,8 @@ pub struct SplitCell {
 }
 
 /// How the Layouts split (the cycle and the card of the layout shown, `Compact::Stack`) is laid
-/// out: `stacked` puts the header, cycle list and detail card in one column. In the wide form
-/// the header and list share the first column and the detail card stands beside the list. `max_width`
+/// out: `stacked` puts the header, cycle list, hint and detail card in one column. In the wide form
+/// the header and list share the first column, the hint and detail card the second. `max_width`
 /// caps each column when they stand side by side; stacked, a column has no cap. A library
 /// realizes the cells and decides none of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +51,7 @@ pub struct SplitCells {
     pub max_width: Option<u32>,
     pub title: SplitCell,
     pub gallery: SplitCell,
+    pub hint: SplitCell,
     pub detail: SplitCell,
 }
 
@@ -66,7 +67,8 @@ pub const fn split_cells(stacked: bool) -> SplitCells {
             max_width: None,
             title: cell(0, 0),
             gallery: cell(1, 0),
-            detail: cell(2, 0),
+            hint: cell(2, 0),
+            detail: cell(3, 0),
         }
     } else {
         SplitCells {
@@ -74,6 +76,7 @@ pub const fn split_cells(stacked: bool) -> SplitCells {
             max_width: Some(SPLIT_COLUMN_WIDTH),
             title: cell(0, 0),
             gallery: cell(1, 0),
+            hint: cell(0, 1),
             detail: cell(1, 1),
         }
     }

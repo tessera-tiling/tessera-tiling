@@ -77,7 +77,6 @@ fn show_popup(
     prefs: &Prefs,
     mtm: MainThreadMarker,
     popup: &TreeNode,
-    positions: &[(SectionId, usize)],
     hit_ctx: &controls::Context,
     texts: &Localizer,
 ) {
@@ -87,10 +86,7 @@ fn show_popup(
         .iter()
         .filter(|node| node.kind == NodeKind::ListRow)
         .filter_map(|hit| {
-            let (section, _) = positions
-                .iter()
-                .find(|(section, _)| Some(*section) == hit.opens)?;
-            let section = *section;
+            let section = hit.opens?;
             let said = hit.children.first().and_then(say)?;
             let (ctx, anchor) = (hit_ctx.clone(), hit.anchor.clone()?);
             Some(Item {
@@ -121,7 +117,6 @@ pub(super) fn search_bar(
     ctx: &controls::Context,
     localizer: &Localizer,
     model: &PreferencesModel,
-    positions: Vec<(SectionId, usize)>,
     mtm: MainThreadMarker,
     root: &Retained<NSView>,
 ) -> (
@@ -155,45 +150,7 @@ pub(super) fn search_bar(
             super::post(WindowInput::Search(query.to_owned()));
             PREFS.with_borrow(|prefs| {
                 let Some(prefs) = prefs else { return };
-                let (hint, popup) = {
-                    let query = typed.borrow();
-                    let tree = super::with_shell(|shell| {
-                        // Only the hint and the popup of this tree are read, not the sidebar.
-                        shell_tree(
-                            shell,
-                            |_| true,
-                            None,
-                            Some(ShellSearch {
-                                query: &query,
-                                index: &searched.borrow(),
-                                shortcut: focus_shortcut(),
-                            }),
-                        )
-                    });
-                    let Some(tree) = tree else { return };
-                    let search = search_node();
-                    (
-                        tree.get(&search.child("hint")).is_some(),
-                        tree.get(&search.child("popup")).cloned(),
-                    )
-                };
-                prefs.search.set_hint_visible(hint);
-                let Some(popup) = popup.filter(|popup| !popup.children.is_empty()) else {
-                    prefs.results.hide();
-                    return;
-                };
-                show_popup(prefs, mtm, &popup, &positions, &hit_ctx, &hit_ctx.spoken());
-                // What the core declares live in the popup (the count, the message) is told by
-                // the realizer, once for each change.
-                prefs.results.tell(
-                    popup
-                        .children
-                        .iter()
-                        .filter(|node| node.live.is_some())
-                        .cloned()
-                        .collect(),
-                    &hit_ctx.spoken(),
-                );
+                refresh_results(prefs, mtm, &hit_ctx);
             });
         },
         model.drawn,
@@ -235,4 +192,46 @@ fn open_hit(ctx: &controls::Context, section: SectionId, anchor: &str, said: &st
         }
     });
     super::search_hit(ctx, section, anchor, said);
+}
+
+pub(super) fn refresh_results(prefs: &Prefs, mtm: MainThreadMarker, hit_ctx: &controls::Context) {
+    let (hint, popup) = {
+        let query = prefs.search_state.borrow();
+        let tree = super::with_shell(|shell| {
+            // Only the hint and the popup of this tree are read, not the sidebar.
+            shell_tree(
+                shell,
+                |_| true,
+                None,
+                Some(ShellSearch {
+                    query: &query,
+                    index: &prefs.search_index.borrow(),
+                    shortcut: focus_shortcut(),
+                }),
+            )
+        });
+        let Some(tree) = tree else { return };
+        let search = search_node();
+        (
+            tree.get(&search.child("hint")).is_some(),
+            tree.get(&search.child("popup")).cloned(),
+        )
+    };
+    prefs.search.set_hint_visible(hint);
+    let Some(popup) = popup.filter(|popup| !popup.children.is_empty()) else {
+        prefs.results.hide();
+        return;
+    };
+    show_popup(prefs, mtm, &popup, hit_ctx, &hit_ctx.spoken());
+    // What the core declares live in the popup (the count, the message) is told by
+    // the realizer, once for each change.
+    prefs.results.tell(
+        popup
+            .children
+            .iter()
+            .filter(|node| node.live.is_some())
+            .cloned()
+            .collect(),
+        &hit_ctx.spoken(),
+    );
 }

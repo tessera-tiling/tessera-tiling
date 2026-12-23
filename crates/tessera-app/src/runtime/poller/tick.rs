@@ -331,7 +331,7 @@ impl TickState {
         }
         let current = tray_model(&self.session.borrow());
         if touched || current != self.last_tray_model {
-            let (icon, tree) = tray_tree(&current, self.session.borrow().extensions().tray());
+            let (icon, tree) = tray_tree(&current);
             (self.tray_mirror)(icon, tree);
             self.last_tray_model = current;
         }

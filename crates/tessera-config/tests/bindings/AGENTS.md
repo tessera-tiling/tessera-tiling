@@ -1,7 +1,7 @@
 # crates/tessera-config/tests/bindings
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Test target `bindings`: shortcut bindings read from and written to the configuration.
@@ -20,7 +20,7 @@ Test target `bindings`: shortcut bindings read from and written to the configura
 ## For AI Agents
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-config --test bindings`. Add new tests as a module declared in `main.rs`.
+`cargo nextest run --locked -p tessera-config --test config_behavior bindings::`. Add new tests as a module declared in `main.rs`.
 
 ### Common Patterns
 Shared fixtures through `tests/support/mod.rs`; data from `tests/fixtures/default-bindings.txt` and `tests/fixtures/wm-defaults/`.

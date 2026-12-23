@@ -123,7 +123,7 @@ crate::support::qt_tests! {
         let open = OpenWindow::builder()
             .edit(|model| {
                 model.outputs = vec!["DP-1".to_owned(), "HDMI-1".to_owned()];
-                model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+                model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS].into_iter().collect();
                 tessera_ui::preferences::capture::reference(model);
             })
             .open();
@@ -178,15 +178,13 @@ crate::support::qt_tests! {
             .map(|entry| entry.id.key())
             .collect();
         assert!(cycle.len() > 1, "the cycle has layouts to put side by side");
-        let at = |object: &str, property: &str| open.number(object, property);
-        let gallery_end = at("layouts-gallery", "x") + at("layouts-gallery", "width");
-        let gallery_bottom = at("layouts-gallery", "y") + at("layouts-gallery", "height");
+        let [list_x, list_y] = open.corner("layouts-gallery");
+        let gallery_end = list_x + open.number("layouts-gallery", "width");
+        let gallery_bottom = list_y + open.number("layouts-gallery", "height");
+        let [card_x, card_y] = open.corner("layouts-detail");
         assert!(
-            at("layouts-detail", "x") >= gallery_end - 0.5
-                && at("layouts-detail", "y") < gallery_bottom - 0.5,
-            "the detail card starts at ({}, {}), the gallery ends at ({gallery_end}, {gallery_bottom})",
-            at("layouts-detail", "x"),
-            at("layouts-detail", "y"),
+            card_x >= gallery_end - 0.5 && card_y < gallery_bottom - 0.5,
+            "the detail card starts at ({card_x}, {card_y}), the gallery ends at ({gallery_end}, {gallery_bottom})",
         );
     }
 

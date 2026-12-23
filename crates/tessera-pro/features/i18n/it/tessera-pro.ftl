@@ -124,7 +124,6 @@ ui-profiles-fact-unknown = { $fact ->
         [focused-app] L’applicazione in primo piano
        *[network] La rete
     } non si può leggere qui, quindi le condizioni che lo usano non valgono.
-ui-profiles-requires-pro-note = I profili di contesto richiedono Tessera Pro.
 ui-pro-feature-context-profiles = Profili di contesto
 # Configuration sync through a folder: `tessera sync` and its refusals.
 cli-sync-off = Sincronizzazione: disattivata
@@ -156,14 +155,11 @@ ui-sync-take-local = Mantieni questo valore
 ui-sync-take-remote = Usa quello di { $label }
 ui-sync-conflict-notice = Ogni computer mantiene il proprio valore finché non scegli. Le altre modifiche sono già attive.
 ui-sync-privacy-note = La cartella contiene le impostazioni in file di testo non cifrati. Le sessioni salvate nominano le applicazioni che usi.
-ui-pro-feature-config-sync = La sincronizzazione tra computer richiede Tessera Pro.
 # Window sessions: the Preferences page, tray submenu, restore report and session file errors.
 ui-tab-window-sessions = Sessioni di finestre
 ui-header-desc-window-sessions = Salva le applicazioni aperte e la posizione di ogni finestra, e ripristinale più tardi.
 ui-window-sessions-heading = Salva la sessione attuale
 ui-window-sessions-description = Salva ogni finestra aperta: applicazione, monitor, spazio di lavoro, posizione e dimensione.
-ui-window-sessions-requires-pro = Salvare e ripristinare le sessioni fa parte di Tessera Pro. Le sessioni salvate restano qui.
-ui-window-sessions-see-pro = Vedi Tessera Pro
 ui-window-sessions-name = Nome
 ui-window-sessions-name-help = Lettere minuscole, cifre e trattini.
 ui-window-sessions-launch-missing-help = Durante il ripristino, avvia le applicazioni installate che non sono aperte.
@@ -215,6 +211,7 @@ ui-pro-activation-note = L’attivazione avviene online e usa uno dei 3 posti de
 ui-pro-license-waiting = In attesa del servizio di attivazione. Tessera continua a organizzare le finestre.
 ui-pro-lease-until = Concessione del posto valida fino al { $time }
 ui-pro-deactivate-confirm = Libera il posto di questo computer
+ui-pro-data-retained = I dati restano salvati e tornano disponibili quando riattivi Pro.
 ui-pro-remove-note = La rimozione della chiave funziona offline e non libera il posto; disattiva prima per lasciarlo a un altro computer.
 cli-license-lease = Concessione del posto valida fino al { $time }
 

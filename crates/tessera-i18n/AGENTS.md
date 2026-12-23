@@ -1,7 +1,7 @@
 # tessera-i18n
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -22,6 +22,7 @@ Paths are relative to `crates/tessera-i18n/`.
 | `i18n/<lang>/tessera.ftl` | The Fluent catalog of each shipped locale. `i18n/en` is the reference. |
 | `i18n/GLOSSARY.md` | Agreed translation terms. |
 | `build.rs` | Rebuild trigger when a catalog directory changes. |
+| `Cargo.toml` | Test targets (`autotests = false`) and dependencies. |
 | `tests/locale_parity/` | Key, placeholder, plural, glossary and script parity across all locales. |
 | `tests/locale_negotiation_contract.rs`, `tests/system_languages.rs` | Locale negotiation rules. |
 | `tests/error_mapping.rs` | Error code to catalog id mapping. |

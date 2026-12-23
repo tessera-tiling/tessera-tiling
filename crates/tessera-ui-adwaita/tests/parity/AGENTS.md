@@ -1,7 +1,7 @@
 # crates/tessera-ui-adwaita/tests/parity
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The libadwaita look beside the plain GTK look: shared widget inventory, paintable snapshots, HUD and debug parity per locale.
@@ -12,6 +12,7 @@ The libadwaita look beside the plain GTK look: shared widget inventory, paintabl
 | `main.rs` | Target root; includes `../support/parity.rs`. |
 | `obey_core.rs, ui_inventory.rs, rows_conform.rs, widget_looks.rs, peer_factory.rs` | Inventory and conformance with the core tree. |
 | `paintable_snapshots.rs, gtk_looks_paintable_snapshots.rs, app_glyph.rs` | Rendered snapshot comparison. |
+| `probe/shortcuts.rs` | Submodule of `probe.rs`: shortcut titles fit the wide core column. |
 | `hud_locale_and_debug.rs, hud_probe.rs, probe.rs, search_and_shortcuts.rs` | HUD, probe, search and shortcuts parity. |
 
 ## For AI Agents

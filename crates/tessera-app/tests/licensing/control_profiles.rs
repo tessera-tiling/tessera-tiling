@@ -36,7 +36,7 @@ profiles:
 fn noon_session() -> (tempfile::TempDir, App) {
     let (dir, mut session) = session_with_config(PROFILES);
     session.with_feature_access(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Available,
+        tessera_app::FeatureGate::Available,
     ));
     let clock = Arc::new(FakeWallClock::default());
     clock.set(Fact::Known(LocalTime {

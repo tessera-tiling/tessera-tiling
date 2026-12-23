@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The protocol-neutral status menu: actions, entries and their labels.
 
-use crate::extension::FeatureGate;
 use tessera_core::layout::LayoutId;
 
 use super::TrayShortcut;
@@ -271,17 +270,11 @@ pub struct TrayMenuModel {
     /// The place the active layout applies to; the layout submenu then reads
     /// `"Layout in <place>"`. `None` keeps `"Layout: <name>"`.
     pub layout_place: Option<TrayLayoutPlace>,
-    /// Whether the session may use custom layouts: `Locked` lists them inert beside one entry
-    /// that opens the Pro page, `Unsupported` lists none.
-    pub custom_layout_access: FeatureGate,
     /// The context profiles the Profile submenu offers; `None` where profiles
     /// are not offered, which leaves the submenu out.
     pub profiles: Option<TrayProfiles>,
-    /// Whether window sessions are offered here and licensed: `Unsupported` shows no
-    /// "Restore session" submenu, `Locked` lists the sessions inert.
-    pub window_sessions_access: FeatureGate,
-    /// The names of the saved window sessions, in the order the submenu lists them.
-    pub window_sessions: Vec<String>,
+    /// Ready-to-render entries from extensions.
+    pub entries: Vec<crate::toolkit::component::TreeNode>,
 }
 
 /// The context profiles as the tray offers them.
@@ -291,9 +284,6 @@ pub struct TrayProfiles {
     pub names: Vec<String>,
     /// The profile chosen by hand; `None` is Automatic.
     pub manual: Option<String>,
-    /// Whether choosing needs Pro: the entries show but nobody can choose
-    /// them, and the submenu leads to the Pro page.
-    pub locked: bool,
 }
 
 /// The place a layout applies to: a workspace or a monitor.
@@ -330,10 +320,9 @@ impl TrayMenuModel {
             custom_layouts: Vec::new(),
             active_custom_layout: None,
             layout_place: None,
-            custom_layout_access: FeatureGate::Unsupported,
+
             profiles: None,
-            window_sessions_access: FeatureGate::Unsupported,
-            window_sessions: Vec::new(),
+            entries: Vec::new(),
         }
     }
 
@@ -378,18 +367,12 @@ impl TrayMenuModel {
         self
     }
 
-    /// The same model with the discovered custom layouts, the active one, and whether the
-    /// session may use them.
+    /// The same model with the discovered custom layouts, the active one last in the arguments.
     #[must_use]
-    pub fn with_custom_layouts(
-        mut self,
-        keys: Vec<String>,
-        active: Option<String>,
-        access: FeatureGate,
-    ) -> Self {
+    pub fn with_custom_layouts(mut self, keys: Vec<String>, active: Option<String>) -> Self {
         self.custom_layouts = keys;
         self.active_custom_layout = active;
-        self.custom_layout_access = access;
+
         self
     }
 
@@ -397,14 +380,6 @@ impl TrayMenuModel {
     #[must_use]
     pub fn with_layout_place(mut self, place: Option<TrayLayoutPlace>) -> Self {
         self.layout_place = place;
-        self
-    }
-
-    /// The same model with the saved window sessions and the access to them.
-    #[must_use]
-    pub fn with_window_sessions(mut self, access: FeatureGate, names: Vec<String>) -> Self {
-        self.window_sessions_access = access;
-        self.window_sessions = names;
         self
     }
 

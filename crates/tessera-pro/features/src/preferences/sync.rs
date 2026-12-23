@@ -2,10 +2,6 @@
 //! The Sync page of the Preferences window: the folder the shared settings go through, this
 //! machine's label, the status of the last export and import, the machines seen and the keys
 //! that changed on two machines at once.
-//!
-//! Where folder sync is locked the rows stay on the page but are inert and say it needs Pro;
-//! turning sync off stays possible, and a link leads to the Pro page. Where it is unsupported
-//! the section is absent (see [`offered`]).
 
 use crate::i18n::ids as pro_ids;
 use tessera_i18n::ids;
@@ -15,11 +11,11 @@ use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::navigation::{
     ContributedSection, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
 };
-use tessera_ui::preferences::pages::notices::pro_gate;
+
 use tessera_ui::preferences::pages::rows::{form_row, group_card};
 use tessera_ui::preferences::pages::shell;
 
-use super::sync_pane::{SyncAccess, SyncComputer, SyncPaneModel};
+use super::sync_pane::{SyncComputer, SyncPaneModel};
 use tessera_core::sync::snapshot::FORMAT;
 use tessera_ui::toolkit::component::{
     HeadingLevel, Level, Live, Look, NodeKind, Symbol, TextArg, TextRef, TreeNode,
@@ -38,6 +34,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     glyph: Some("⇅"),
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
+    requires: Some(crate::access::ProFeature::ConfigSync.feature()),
     offered,
 };
 
@@ -54,9 +51,8 @@ const ANCHORS: &[SearchAnchor] = &[
         .shown_when(|model| !state(model).conflicts.is_empty()),
 ];
 
-/// Locked sync keeps the page to say that it needs Pro.
 fn offered(model: &PreferencesModel) -> bool {
-    state(model).access != SyncAccess::Unsupported
+    model.pages.contains_key(SECTION.id())
 }
 
 /// The state of the page the session filled in `model`.
@@ -154,13 +150,6 @@ fn minutes(value: u64) -> TextArg {
     TextArg::Count(i64::try_from(value).unwrap_or(i64::MAX))
 }
 
-/// An inert control says why: sync needs Pro.
-fn gated(node: TreeNode, available: bool) -> TreeNode {
-    node.with_enabled(available).with_disabled_reason(
-        (!available).then(|| TextRef::new(pro_ids::UI_PRO_FEATURE_CONFIG_SYNC)),
-    )
-}
-
 fn hero(page: &NodeId) -> TreeNode {
     let id = page.child("hero");
     group(id.clone(), Spacing::Heading)
@@ -182,7 +171,7 @@ fn hero(page: &NodeId) -> TreeNode {
         )
 }
 
-fn folder(page: &NodeId, sync: &SyncPaneModel, available: bool) -> TreeNode {
+fn folder(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
     let text = sync.folder.as_ref().map_or_else(
         || TextRef::new(pro_ids::UI_SYNC_FOLDER_UNSET),
         |folder| TextRef::verbatim(folder.clone()),
@@ -190,17 +179,14 @@ fn folder(page: &NodeId, sync: &SyncPaneModel, available: bool) -> TreeNode {
     let path = TreeNode::new(folder_path_id(page), NodeKind::Info)
         .with_text(text)
         .with_selectable(true);
-    let choose = gated(
-        TreeNode::new(choose_id(page), NodeKind::Button)
-            .with_text(TextRef::new(if sync.folder.is_some() {
-                pro_ids::UI_SYNC_CHANGE
-            } else {
-                ids::UI_FOLDER_CHOOSER_TITLE
-            }))
-            .with_anchor("sync.folder")
-            .with_prominent(),
-        available,
-    );
+    let choose = TreeNode::new(choose_id(page), NodeKind::Button)
+        .with_text(TextRef::new(if sync.folder.is_some() {
+            pro_ids::UI_SYNC_CHANGE
+        } else {
+            ids::UI_FOLDER_CHOOSER_TITLE
+        }))
+        .with_anchor("sync.folder")
+        .with_prominent();
     let disable = sync.enabled.then(|| {
         TreeNode::new(disable_id(page), NodeKind::Button)
             .with_text(TextRef::new(pro_ids::UI_SYNC_DISABLE))
@@ -282,7 +268,7 @@ pub(crate) fn computer_lines(
     (name, lines)
 }
 
-fn status(page: &NodeId, sync: &SyncPaneModel, available: bool) -> TreeNode {
+fn status(page: &NodeId, sync: &SyncPaneModel) -> TreeNode {
     let row = status_row(page);
     let copy = row.child("copy");
     let state = if sync.unreachable {
@@ -315,12 +301,9 @@ fn status(page: &NodeId, sync: &SyncPaneModel, available: bool) -> TreeNode {
                 .with_level(Level::Failure)
                 .with_live(Live::Polite)
         }));
-    let now = gated(
-        TreeNode::new(now_id(page), NodeKind::Button)
-            .with_text(TextRef::new(crate::i18n::ids::UI_SYNC_NOW))
-            .with_anchor("sync.now"),
-        available,
-    );
+    let now = TreeNode::new(now_id(page), NodeKind::Button)
+        .with_text(TextRef::new(crate::i18n::ids::UI_SYNC_NOW))
+        .with_anchor("sync.now");
     let mut rows = vec![form_row(row, lines, [now])];
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -378,7 +361,7 @@ fn exchange(copy: &NodeId, sync: &SyncPaneModel) -> Option<TreeNode> {
     Some(note(copy.child("exchange"), text))
 }
 
-fn conflicts(page: &NodeId, sync: &SyncPaneModel, available: bool) -> Option<TreeNode> {
+fn conflicts(page: &NodeId, sync: &SyncPaneModel) -> Option<TreeNode> {
     if sync.conflicts.is_empty() {
         return None;
     }
@@ -412,16 +395,11 @@ fn conflicts(page: &NodeId, sync: &SyncPaneModel, available: bool) -> Option<Tre
                     .arg("value", value(&conflict.remote)),
             );
             let take = |remote: bool, text| {
-                gated(
-                    TreeNode::new(take_id(page, key, remote), NodeKind::Button).with_text(
-                        if remote {
-                            TextRef::new(text).arg("label", TextArg::Data(conflict.label.clone()))
-                        } else {
-                            TextRef::new(text)
-                        },
-                    ),
-                    available,
-                )
+                TreeNode::new(take_id(page, key, remote), NodeKind::Button).with_text(if remote {
+                    TextRef::new(text).arg("label", TextArg::Data(conflict.label.clone()))
+                } else {
+                    TextRef::new(text)
+                })
             };
             let mut line = form_row(
                 row.clone(),
@@ -519,19 +497,7 @@ fn lists(page: &NodeId, model: &PreferencesModel) -> [TreeNode; 2] {
 #[must_use]
 pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
     let id = page_id(content);
-    let mut facts = state(model);
-    if facts.access != SyncAccess::Available {
-        facts.machine = None;
-        facts.machines.clear();
-        facts.waiting.clear();
-        facts.conflicts.clear();
-        facts.last_error = None;
-        facts.last_import_minutes = None;
-        facts.last_export_minutes = None;
-        facts.unreachable = false;
-    }
-    let sync = &facts;
-    let available = sync.access == SyncAccess::Available;
+    let sync = &state(model);
     let band = (!sync.conflicts.is_empty()).then(|| {
         note(
             id.child("conflict-notice"),
@@ -548,30 +514,12 @@ pub fn page(content: &NodeId, model: &PreferencesModel) -> TreeNode {
         max_width: Some(Measure::ParagraphMaxWidth),
         ..LayoutSpec::of(NodeKind::Note)
     });
-    let locked = (sync.access == SyncAccess::Locked).then(|| {
-        let mut gate = pro_gate(
-            id.child("locked"),
-            TextRef::new(ids::UI_FEATURE_GATE_REQUIRES_PRO),
-            TextRef::new(pro_ids::UI_PRO_FEATURE_CONFIG_SYNC),
-            super::pro::SECTION,
-        );
-        // The prototype names this button "Tessera Pro", not the shared "Open Tessera Pro".
-        if let Some(button) = gate
-            .children
-            .iter_mut()
-            .find(|child| child.kind == NodeKind::Button)
-        {
-            button.text = Some(TextRef::new(pro_ids::UI_PRO_HEADING));
-        }
-        gate
-    });
     let page = group(id.clone(), Spacing::Section)
         .with_child(hero(&id))
-        .with_children(locked)
         .with_children(band)
-        .with_children(conflicts(&id, sync, available))
-        .with_child(folder(&id, sync, available))
-        .with_child(status(&id, sync, available))
+        .with_children(conflicts(&id, sync))
+        .with_child(folder(&id, sync))
+        .with_child(status(&id, sync))
         .with_children(lists(&id, model))
         .with_child(privacy);
     shell::headed(page, SECTION, model, None)

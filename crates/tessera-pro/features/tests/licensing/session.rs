@@ -41,6 +41,10 @@ pub fn session_with_access(
             extensions: Extensions::none()
                 .with_sync_folder(tessera_pro::sync_folder::open)
                 .with_handler(tessera_pro::presets::PresetHandler)
+                .with_sections(
+                    &tessera_pro::preferences::SECTIONS,
+                    tessera_pro::preferences::pages(),
+                )
                 .with_pages(tessera_pro::preferences::pages::ProPages)
                 .with_license(FakeLicense(access)),
             ..StartupEnv::hermetic()

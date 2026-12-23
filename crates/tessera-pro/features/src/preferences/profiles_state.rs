@@ -226,9 +226,6 @@ impl PreferencesPage for ProfilesPageState {
                 return Some(self.rebuild());
             }
         }
-        if matches!(input, Edit::Press) && *node == profiles::requires_pro_id(&page) {
-            return Some(vec![PageEffect::Navigate(super::pro::SECTION)]);
-        }
         Some(match self.change_of(node, &input) {
             Some(change) => vec![PageEffect::Submit(change)],
             // A switch the session did not follow goes back to the value it shows.

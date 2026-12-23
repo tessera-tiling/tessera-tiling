@@ -39,7 +39,9 @@ fn english_model() -> PreferencesModel {
     };
     let mut model = PreferencesModel::from_config(config, &localizer);
     model.selected_layout = LayoutId::Tall;
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model
 }
 

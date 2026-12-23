@@ -124,7 +124,6 @@ ui-profiles-fact-unknown = { $fact ->
         [focused-app] L’application active
        *[network] Le réseau
     } ne peut pas être lu ici, donc les conditions qui en dépendent ne sont pas remplies.
-ui-profiles-requires-pro-note = Les profils de contexte nécessitent Tessera Pro.
 ui-pro-feature-context-profiles = Profils de contexte
 # Configuration sync through a folder: `tessera sync` and its refusals.
 cli-sync-off = Synchronisation : désactivée
@@ -156,14 +155,11 @@ ui-sync-take-local = Garder cette valeur
 ui-sync-take-remote = Utiliser celle de { $label }
 ui-sync-conflict-notice = Chaque ordinateur conserve sa valeur en attendant votre choix. Les autres modifications sont appliquées.
 ui-sync-privacy-note = Le dossier contient vos réglages en fichiers texte non chiffrés. Les sessions enregistrées nomment les applications que vous utilisez.
-ui-pro-feature-config-sync = La synchronisation entre machines nécessite Tessera Pro.
 # Window sessions: the Preferences page, tray submenu, restore report and session file errors.
 ui-tab-window-sessions = Sessions de fenêtres
 ui-header-desc-window-sessions = Enregistrez vos applications ouvertes et l’emplacement de chaque fenêtre, puis restaurez-les plus tard.
 ui-window-sessions-heading = Enregistrer la session actuelle
 ui-window-sessions-description = Enregistre chaque fenêtre ouverte : son application, son écran, son espace de travail, sa position et sa taille.
-ui-window-sessions-requires-pro = Enregistrer et restaurer des sessions fait partie de Tessera Pro. Vos sessions enregistrées restent ici.
-ui-window-sessions-see-pro = Voir Tessera Pro
 ui-window-sessions-name = Nom
 ui-window-sessions-name-help = Lettres minuscules, chiffres et tirets.
 ui-window-sessions-launch-missing-help = Lors de la restauration, lance les applications installées qui ne sont pas ouvertes.
@@ -215,6 +211,7 @@ ui-pro-activation-note = L’activation se fait en ligne et utilise l’un des 3
 ui-pro-license-waiting = En attente du service d’activation. Tessera continue d’organiser vos fenêtres.
 ui-pro-lease-until = Bail du poste valable jusqu’au { $time }
 ui-pro-deactivate-confirm = Libérer le poste de cet ordinateur
+ui-pro-data-retained = Vos données sont conservées et redeviennent accessibles à la réactivation de Pro.
 ui-pro-remove-note = Retirer la clé fonctionne hors ligne et ne libère pas le poste ; désactivez d’abord pour le laisser à un autre ordinateur.
 cli-license-lease = Bail du poste valable jusqu’au { $time }
 

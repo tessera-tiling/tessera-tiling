@@ -1,10 +1,10 @@
-# crates/tessera-ui/tests/preview
+# crates/tessera-ui/tests/ui_d/preview
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-The neutral preview model: the palette the toolkits paint with, the scene they draw and the pose of every window in it. The directory is one integration-test target named `preview` (`main.rs` is the root).
+The neutral preview model: the palette the toolkits paint with, the scene they draw and the pose of every window in it. The directory is the module `preview` of the test target `ui_d`.
 
 ## Key Files
 | File | Description |

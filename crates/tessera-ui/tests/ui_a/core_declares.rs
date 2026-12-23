@@ -304,6 +304,7 @@ fn the_declared_escape_closes_the_surface() {
     for request in [
         DialogRequest::ResetLayouts,
         DialogRequest::AddToCycle {
+            custom: false,
             outside: vec![LayoutId::Grid],
             drawn: Box::new(DrawnValues::DEFAULT),
         },

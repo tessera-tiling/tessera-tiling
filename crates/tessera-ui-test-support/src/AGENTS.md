@@ -1,10 +1,10 @@
 # crates/tessera-ui-test-support/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-Sources of the dev-only shared test support. `lib.rs` re-exports `pretty_assertions::{assert_eq, assert_ne}` and declares three modules.
+Sources of the dev-only shared test support. `lib.rs` re-exports `pretty_assertions::{assert_eq, assert_ne}` and declares three modules, plus `macos` on macOS.
 
 ## Key Files
 | File | Description |
@@ -35,7 +35,7 @@ Each check panics with a message naming the broken rule. An unsupported capabili
 `tessera-ui`, `tessera-core`, `tessera-settings`, `tessera-i18n`, `tessera-backend-test-support`.
 
 ### External
-`pretty_assertions`.
+`pretty_assertions`, `serde_json`, `strum`; on macOS the `objc2` family.
 
 ## Manual Notes
 

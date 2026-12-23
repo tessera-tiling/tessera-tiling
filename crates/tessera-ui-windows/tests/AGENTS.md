@@ -1,7 +1,7 @@
 # crates/tessera-ui-windows/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure peers, page layout, contracts) that run on any host, and live-window tests that open the real WinUI window, tray popup or HUD and need a Windows desktop session. Live files start with `#![cfg(windows)]`, so they are empty (UNRUN) elsewhere.
@@ -12,16 +12,25 @@ Integration tests of the WinUI provider. Two kinds: host-neutral tests (pure pee
 | `peer_factory.rs` | Control class per node kind, peer conformance, and (Windows only) every swept page against the layout invariants. |
 | `winui_provider_contract.rs`, `winui_dialogs.rs`, `winui_pages.rs`, `winui_rows_conform.rs`, `winui_rules_switch.rs`, `winui_autostart_switch.rs` | Host-neutral: control class per node kind, provider contract, dialogs as `ContentDialog`, page trees. |
 | `page_paint.rs`, `headings_uia.rs`, `missing_capabilities.rs`, `windows_saved_toast.rs`, `no_preferences_window.rs` | Host-neutral: page layouts, heading levels, About-only capability reasons, the "Saved." toast, no legacy Preferences window. |
-| `prefs_metrics.rs` | The row title weight of `PrefsMetrics`. |
-| `winui_smoke.rs`, `winui_chrome.rs`, `winui_about.rs`, `winui_banner.rs`, `winui_notices.rs`, `winui_content_dialog.rs`, `winui_rule_dialog_focus.rs`, `winui_mouse_link.rs`, `winui_nav_badge.rs`, `winui_headings.rs`, `winui_row_spacing.rs`, `winui_reload_live.rs`, `winui_reorder_live.rs` | Live window tests (`cfg(windows)`), driven through UI Automation. |
-| `winui_areas_compact.rs`, `winui_areas_window_row.rs`, `winui_layouts_main_size.rs`, `winui_layouts_matrix.rs`, `winui_min_width_longest_locale.rs`, `narrow_winui.rs` | Live layout and size tests (`cfg(windows)`). |
-| `tray_popup_menu.rs`, `tray_accent_capture.rs`, `surface_hud_stacking.rs`, `hud_card_core.rs`, `wake_registration.rs`, `winui_toast_native.rs` | Live tray, HUD, wake trigger and toast tests (`cfg(windows)`). |
+| `prefs_metrics.rs` | `PrefsMetrics`: the row title weight, the radio glyph and the indents of the radio column and row title. |
+| `winui_chrome.rs`, `winui_banner.rs`, `winui_notices.rs`, `winui_content_dialog.rs`, `winui_rule_dialog_focus.rs`, `winui_nav_badge.rs`, `winui_row_spacing.rs` | Live window tests (`cfg(windows)`), driven through UI Automation. |
+| `winui_areas_compact.rs`, `winui_min_width_longest_locale.rs` | Live layout and size tests (`cfg(windows)`). |
+| `tray_popup_menu.rs`, `wake_registration.rs`, `winui_toast_native.rs` | Live tray, wake trigger and toast tests (`cfg(windows)`). |
+| `surface_hud_stacking.rs` | Host-neutral: the core stacks the HUD above other windows and Preferences normally. |
 | `provider_core_values.rs` | Provider conformance against the core's decisions, cycle rows included; `cfg(windows)`. |
+| `smoke_winui.rs` | Tier 4 binary that declares the live modules in `smoke_winui/` (`cfg(windows)`) |
+| `live_winui_contributed_refused.rs` | Live: a refused text on a contributed page keeps the text and focus and is announced (`cfg(windows)`) |
+| `winui_autostart_live.rs` | Live "Start at login" switch through UI Automation (`cfg(windows)`) |
+| `preview_accent.rs` | The layout picture takes the user accent |
+| `window_contract.rs` | The WinUI window host obeys the core `WindowController` |
+| `winui_window_controller.rs` | Host-neutral behavior of the `WindowController` integration |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
 | `common/` | Shared fixtures, included with `mod common;` (see `common/AGENTS.md`) |
+| `smoke_winui/` | Modules of `smoke_winui.rs` (see `smoke_winui/AGENTS.md`) |
+| `src_units/` | Public API tests split out of `src/` (see `src_units/AGENTS.md`) |
 
 ## For AI Agents
 

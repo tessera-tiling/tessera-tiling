@@ -161,7 +161,11 @@ impl<P: Profile> RowsState<P> {
         ) else {
             return Ok(Vec::new());
         };
-        // A refused text stays to be corrected; any other refused input goes back.
+        // A refused text stays to be corrected, in place of a value that waits for its retry; any
+        // other refused input goes back.
+        if answer.is_err() && matches!(input, Edit::Text(_)) {
+            self.unsaved.take_back(node, &self.draft.model.preferences);
+        }
         if answer.is_ok() || matches!(input, Edit::Text(_)) {
             self.unsaved.keep(target, input);
         }
@@ -170,7 +174,9 @@ impl<P: Profile> RowsState<P> {
             Err(error) => {
                 self.refusals.insert(id, error.message);
                 self.settled(node)?;
-                return Ok(vec![PageEffect::Realize]);
+                let mut effects = vec![PageEffect::Realize];
+                effects.extend(self.taken_back());
+                return Ok(effects);
             }
         };
         self.refusals.remove(&id);

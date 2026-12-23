@@ -56,14 +56,18 @@ fn localizer() -> Rc<Localizer> {
 
 fn model() -> PreferencesModel {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model
 }
 
 /// The tree of the page `section` of a session in `model`.
 fn tree_of(model: &PreferencesModel, section: SectionId) -> Tree {
     let mut ui = UiModel::for_locale("en");
-    ui.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     ui.preferences = model.clone();
     let snapshot = PreferencesDraft::from_model(ui);
     SettingsState::<Few<{ usize::MAX }>>::new(

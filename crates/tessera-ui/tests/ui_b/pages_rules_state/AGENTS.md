@@ -1,15 +1,20 @@
-# crates/tessera-ui/tests/pages_rules_state
+# crates/tessera-ui/tests/ui_b/pages_rules_state
 
-**Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-State of the Rules page and its editor: every neutral event the page and dialog take, the trees they answer with and what they ask the session for. The directory is one integration-test target named `pages_rules_state` (`main.rs` is the root).
+State of the Rules page and its editor: every neutral event the page and dialog take, the trees they answer with and what they ask the session for. The directory is the module `pages_rules_state` of the test target `ui_b`.
 
 ## Key Files
 | File | Description |
 |---|---|
-| `tester_and_editor.rs`, `save_and_apply.rs`, `language_and_small_window.rs`, `drops.rs`, `pick_on_leave.rs` | Domain-named test modules, `mod`-declared from `main.rs` |
+| `mod.rs` | Declares the modules |
+| `tester_and_editor.rs` | The tester, opening and closing the editor, its fields, and where the focus goes |
+| `save_and_apply.rs` | Saving, removing, undoing and moving rules, refusals of the session, and refreshes while the editor is open |
+| `language_and_small_window.rs` | A language change with the editor open, the small-window limit, picks by click and hand-written rules |
+| `drops.rs` | Dropping an area rule in a new place, and refused drops |
+| `pick_on_leave.rs` | Leaving the page ends a running pick |
 | `support.rs` | Fixtures and helpers shared by the parts |
 
 ## For AI Agents

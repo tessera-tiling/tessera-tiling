@@ -66,7 +66,9 @@ fn the_tools_scope_radio_sends_an_empty_list_for_every_tool_and_never_an_empty_c
     let localizer = Localizer::with_locale("en");
     let id = "application.mcp-tools-scope";
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.general.mcp_enabled = true;
     model.general.mcp_mode = tessera_settings::McpMode::Control;
     model.general.mcp_tools = vec![

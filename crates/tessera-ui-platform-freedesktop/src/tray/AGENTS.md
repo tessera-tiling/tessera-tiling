@@ -1,7 +1,7 @@
 # crates/tessera-ui-platform-freedesktop/src/tray
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The StatusNotifierItem tray and the GNOME panel indicator provider. `../tray.rs` holds `FreedesktopTrayHost`.
@@ -28,7 +28,7 @@ The StatusNotifierItem tray and the GNOME panel indicator provider. `../tray.rs`
 - GNOME indicator limits must equal the ones the shipped extension enforces on receipt (`tessera-backend-gnome/extension/policy.js`); the composition root tests assert it.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui-platform-freedesktop --lib` and `--test tray_service --test tray_peer --test peer_factory --test gnome_indicator_provider` (no session bus). Live: `cargo nextest run --locked -p tessera-ui-platform-freedesktop --test tray_sni_live --test tray_resilience --run-ignored only` in the isolated D-Bus harness.
+`cargo nextest run --locked -p tessera-ui-platform-freedesktop --lib` and `--test tray_peer --test peer_factory --test gnome_indicator_provider` (no session bus). Live: `cargo nextest run --locked -p tessera-ui-platform-freedesktop --test smoke_tray --run-ignored only` in the isolated D-Bus harness.
 
 ## Manual Notes
 

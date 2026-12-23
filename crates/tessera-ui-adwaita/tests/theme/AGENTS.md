@@ -1,7 +1,7 @@
 # crates/tessera-ui-adwaita/tests/theme
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Colour scheme of the libadwaita window: light and dark XFCE themes, live scheme switch, contrast of the selected row, portal `color-scheme`.
@@ -12,6 +12,7 @@ Colour scheme of the libadwaita window: light and dark XFCE themes, live scheme 
 | `main.rs` | Target root; includes `../support/theme.rs`. |
 | `color_scheme.rs` | Local theme classification and the live theme reads before libadwaita starts. |
 | `light_dark.rs, conflict_badge_contrast.rs, dark_theme_foreground.rs, scheme_switch_live.rs, search_bar_light.rs, secondary_text_follows_window_fg.rs, selected_row_contrast.rs` | Scheme and contrast checks. |
+| `painted_controls.rs` | Chips, the search key and tags, read from the pixels they paint. |
 | `portal_color_scheme.rs` | Portal source; run with `-- portal_color_scheme:: --ignored` in the `x11-portal` live session. |
 
 ## For AI Agents

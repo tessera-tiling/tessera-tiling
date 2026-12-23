@@ -1,15 +1,15 @@
-# crates/tessera-ui/tests/rich_page_state
+# crates/tessera-ui/tests/ui_b/rich_page_state
 
-**Parent context:** `../AGENTS.md`
+**Parent context:** `../../AGENTS.md`
 **Generated:** 2026-12-11 · **Updated:** 2026-12-11
 
 ## Purpose
-Toolkit-independent state of the rich preference pages (layout gallery, rules editor, diagnostics), so it runs on every CI leg. The directory is one integration-test target named `rich_page_state` (`main.rs` is the root).
+Toolkit-independent state of the rich preference pages (layout gallery, rules editor, diagnostics), so it runs on every CI leg. The directory is the module `rich_page_state` of the test target `ui_b`.
 
 ## Key Files
 | File | Description |
 |---|---|
-| `layout_table.rs`, `layout_texts.rs`, `layout_gallery.rs`, `diagnostics_and_rules_state.rs`, `add_rule.rs` | Domain-named test modules, `mod`-declared from `main.rs` |
+| `layout_table.rs`, `layout_texts.rs`, `layout_gallery.rs`, `diagnostics_and_rules_state.rs`, `add_rule.rs` | Domain-named test modules, `mod`-declared from `mod.rs` |
 | `support.rs` | Fixtures and helpers shared by the parts |
 | `layout_table.rs`, `layout_texts.rs` | Layout table and texts of the gallery |
 
@@ -24,7 +24,7 @@ Tests check Tessera's own behaviour through the public `tessera_ui` API; never r
 ## Dependencies
 
 ### Internal
-`tessera-core`, `tessera-settings`, `tessera_ui::view_model` (rich page state, re-exported by `tessera_ui::preferences`), shared `../common/`.
+`tessera-core`, `tessera-settings`, `tessera_ui::view_model` (rich page state, re-exported by `tessera_ui::preferences`), shared `../../common/`.
 
 ## Manual Notes
 

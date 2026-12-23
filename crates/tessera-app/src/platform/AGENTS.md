@@ -1,7 +1,7 @@
 # crates/tessera-app/src/platform
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The one place for platform `cfg`, process-environment reads and OS seams of the composition root: backend registry and selection, UI provider choice and plugin loading, desktop services, signals, wake channel, single-instance claim and one file per OS.
@@ -10,7 +10,7 @@ The one place for platform `cfg`, process-environment reads and OS seams of the 
 | File | Description |
 |---|---|
 | `entry.rs` | Entry points called by the app: `backend_registry`, `backend_registry_for`, `serve_integrations`, `connect_integrations_for`, `integration_for`. |
-| `env.rs` | Process-environment readers (`locale_env`, `worker_environment`, `relaunched`, `operation_trace_request`, `runtime_dir`, ...). |
+| `env.rs` | Process-environment readers (`locale_env`, `relaunched`, `operation_trace_request`, `runtime_dir`, ...). |
 | `ui.rs` | `SessionEnvironment`, `UiEnvironment`, `ui_registry`, `ui_override_from`, `configured_ui_style`, `configured_scheme`. |
 | `ui/headless.rs` | `HeadlessRuntime`: the windowless controller runtime. |
 | `ui_plugin.rs` | Run-time loading of UI plugin libraries (`PLUGIN_DIR_VARIABLE`, `PLUGINS`, `plugin_dir`, `plugin_path`); the one place that opens a library. |
@@ -20,12 +20,14 @@ The one place for platform `cfg`, process-environment reads and OS seams of the 
 | `control/transport.rs` | The control port socket: Unix domain socket (both ends check that the other runs as this user), or loopback TCP elsewhere, where a request carries a random secret from a file in the user's profile and its answer a second one. `Port` serves each connection on its own thread and bounds time, size and number. |
 | `control/tests.rs` | Unit tests of the control port: wire commands, round trips and the listener lifecycle. |
 | `desktop.rs` | `autostart_provider`, `tray_backend`. |
+| `dirs.rs` | The per-user directories (`BaseDirs`, `PlatformDirs`, `PlatformDirError`); a directory that the platform does not have is `Unsupported`, never a guess. |
+| `preferences_session.rs` | The preferences session on the control port: a window in its own process reads the model, sends changes and hears updates (`PreferencesHub`). |
 | `opener.rs` | `SystemOpener`: mechanism behind the `tessera_ui::Opener` port. |
 | `signals.rs` | `SignalSource`, `signal_intent`: `signal-hook` on Unix, `ctrlc` on Windows. |
 | `wake.rs` | Wake channel substrate: pipe on Unix, event on Windows, none elsewhere (`WakeFd`, `watch_readable`). |
 | `service_manager.rs` | `sd-notify` readiness and watchdog on Linux; no-op elsewhere. |
 | `single_instance.rs` | Advisory file lock behind the macOS single-instance guard, platform-neutral. |
-| `relaunch.rs` | `relaunch`, `relaunch_target`: exec on Linux, LaunchServices on macOS, detached child on Windows. |
+| `relaunch.rs` | `relaunch`, `relaunch_target`: exec on Linux, LaunchServices on macOS, detached child on Windows. Unit tests in `relaunch/tests.rs`. |
 | `legacy_config.rs` | Legacy configuration move and launch notices (`migrate_legacy_config`, `present_fatal`, `notice_transient_location`). |
 | `files.rs` | File access that differs by OS (`open_regular_file`, `flush_directory`). |
 | `sync_folder.rs` | `validate_sync_folder` (the folder the user chose: absolute, an existing writable directory, outside Tessera's own folders) and `machine_id_bits` (128 random bits for the machine id). The folder mechanism on disk is in the Pro extension. |
@@ -35,6 +37,7 @@ The one place for platform `cfg`, process-environment reads and OS seams of the 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
+| `control/` | Wire format, socket transport and tests of the control port (see `control/AGENTS.md`) |
 | `dirs/` | Per-user base directories (`platform::dirs()`) and config migration (see `dirs/AGENTS.md`) |
 
 ## For AI Agents

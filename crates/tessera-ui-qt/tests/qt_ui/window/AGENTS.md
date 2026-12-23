@@ -1,7 +1,7 @@
 # crates/tessera-ui-qt/tests/qt_ui/window
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The Preferences window as a whole: sidebar, header, pages, shortcut rows and frame.
@@ -13,6 +13,7 @@ The Preferences window as a whole: sidebar, header, pages, shortcut rows and fra
 | `peer_frames.rs` | Places of live QML items against `solve`; every swept page keeps the layout invariants |
 | `sidebar.rs, header_pages.rs, navigation_common.rs, new_pages.rs, about_panel.rs, rules_window.rs, shortcuts.rs` | Navigation and pages |
 | `frame.rs, chrome_parity.rs, spacing.rs, subtitle_gap.rs, window_icon.rs, text_catalog.rs` | Frame, chrome, spacing, icon and catalog text |
+| `page_switch_scroll.rs` | A page switch shows the new page from its top |
 
 ## For AI Agents
 

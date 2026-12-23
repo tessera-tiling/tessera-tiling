@@ -1,16 +1,22 @@
-# crates/tessera-ui/tests/pages_areas
+# crates/tessera-ui/tests/ui_b/pages_areas
 
-**Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-The Areas and windows page declared once from `AreasState`: board, filter, windows of the card shown, selection bar and last-move notice. The directory is one integration-test target named `pages_areas` (`main.rs` is the root).
+The Areas and windows page declared once from `AreasState`: board, filter, windows of the card shown, selection bar and last-move notice. The directory is the module `pages_areas` of the test target `ui_b`.
 
 ## Key Files
 | File | Description |
 |---|---|
-| `golden_and_filters.rs`, `miniatures_and_cards.rs` | Domain-named test modules, `mod`-declared from `main.rs` |
+| `golden_and_filters.rs` | Page golden, windows listed, selection bar and the move notice with its undo |
+| `miniatures_and_cards.rs` | Card miniatures, cards on a line, monitor scope and the follow switch |
 | `support.rs` | Fixtures and helpers shared by the parts |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `snapshots/` | `insta` snapshots of this target (data, no AGENTS.md) |
 
 ## For AI Agents
 

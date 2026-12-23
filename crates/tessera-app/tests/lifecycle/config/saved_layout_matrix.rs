@@ -1096,6 +1096,9 @@ fn a_named_desktop_has_its_layout_after_a_restart_on_another_one() {
     fx.handle(Input::Command(Command::SelectLayout(Wide)))
         .unwrap();
     fx.write_scheduled_save();
+    let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
+    let stored: Vec<_> = saved.workspace_layouts().into_keys().collect();
+    assert_eq!(stored, [1, 2], "only desktops that exist");
     let again = restart(&fx);
     assert_eq!(restored(&fx), (vec![("a".into(), 1), ("b".into(), 2)], 3));
     assert_eq!(shown(&again).0, Wide);
@@ -1150,4 +1153,27 @@ fn an_old_entry_of_an_unknown_desktop_stays_in_the_file(
     fx.write_scheduled_save();
     let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
     assert_eq!(saved.workspace_layouts().get(&1), Some(&Wide));
+}
+
+#[test]
+fn public_tray_hides_the_stored_script_and_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.yml");
+    std::fs::write(&path, "profiles:\n  - name: docked\n    priority: 10\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      window-margins: false\n").unwrap();
+    let (app, _) = App::load_with_registry_and_env(
+        path,
+        "en",
+        &BackendRegistry::new().register(&tessera_app_test_support::ISOLATED_FACTORY),
+        Box::new(SystemClock),
+        StartupEnv {
+            extensions: tessera_app::Extensions::none()
+                .with_custom_layouts(|| Box::new(FakeCustomLayouts::with_scripts(SPIRAL))),
+            ..StartupEnv::hermetic()
+        },
+    )
+    .unwrap();
+    let tray = tessera_app::wiring::tray_model(&app);
+    assert!(tray.custom_layouts.is_empty());
+    assert!(tray.profiles.is_none());
+    assert!(tray.entries.is_empty());
 }

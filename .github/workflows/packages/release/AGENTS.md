@@ -1,0 +1,39 @@
+# .github/workflows/packages/release
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+
+## Purpose
+Scripts that the release workflow runs as steps, and their tests.
+
+## Key Files
+| File | Description |
+|---|---|
+| `assert-binary-versions.sh` | Fails when a binary from the built `.deb` or `.rpm` reports another version or is not the official edition |
+| `base-images.sh` | Reads the `FROM` line of each `containers/base-*` file into the step output |
+| `core-source.sh` | Builds the GPL core source archive from the committed tree and checks it |
+| `fill-manifests.sh` | Fills the Homebrew cask, winget and Flathub templates with checksums |
+| `generate-aur.sh` | Writes the `tessera-tiling-bin` PKGBUILD and `.SRCINFO` |
+| `install-runtime-libs.sh` | Installs the libraries the packaged binary links against |
+| `notify-downstream.sh` | Sends a `tessera-release` dispatch to the downstream repositories; skips without a token |
+| `prepare-official-tree.sh` | Applies the official license to the tree and puts `cargo-short/` on the CI `PATH` |
+| `remap-paths.sh` | Sets `RUSTFLAGS` that remove the workspace and Cargo home paths from binaries |
+| `schema-asset.sh` | Copies the JSON schema of the configuration as a release asset |
+| `sign-checksums.sh` | Signs `SHA256SUMS` with the release key; skips without a key |
+| `verify-artifacts.sh` | Checks that each `BUILD-INFO.txt` has the release version and that every expected package file is present |
+| `write-checksums.sh` | Writes the checksum manifest; renames `~` to `.` in asset names first |
+| `test-one-tree.py` | Offline release contract tests; can also inspect a source archive |
+| `test_write_checksums.py` | Tests the asset names that `write-checksums.sh` writes |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `cargo-short/` | The `cargo` wrapper of the official build (no AGENTS.md) |
+
+## For AI Agents
+- The `cargo-short/cargo` wrapper adds `--message-format=short` so that public logs print no source lines.
+- Run the tests with `python3 .github/workflows/packages/release/test-one-tree.py` and `python3 .github/workflows/packages/release/test_write_checksums.py`.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

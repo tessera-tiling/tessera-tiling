@@ -11,9 +11,7 @@
 //! change an integration runs is the window's work; the page that offers the integration
 //! keeps whether one runs.
 
-use super::{
-    add_to_cycle, consent, default_button, reset_layouts, shortcuts_cheat_sheet, window_id,
-};
+use super::{consent, default_button, gallery, reset_layouts, shortcuts_cheat_sheet, window_id};
 use crate::integration::{
     Confirmed, FlowRefusal, IntegrationAction, IntegrationFlow, IntegrationStatus,
 };
@@ -49,6 +47,7 @@ pub enum DialogRequest {
     },
     /// The sheet that adds one of the layouts `outside` the cycle to it.
     AddToCycle {
+        custom: bool,
         outside: Vec<LayoutId>,
         /// The drawn values the layout pictures of the sheet are drawn with.
         drawn: Box<DrawnValues>,
@@ -172,9 +171,11 @@ impl DialogsState {
                     .map_err(DialogRefusal::Flow)?;
                 consent(&self.window, *action, status)
             }
-            DialogRequest::AddToCycle { outside, drawn } => {
-                add_to_cycle(&self.window, outside, drawn)
-            }
+            DialogRequest::AddToCycle {
+                outside,
+                drawn,
+                custom,
+            } => gallery(&self.window, outside, drawn, *custom),
             DialogRequest::ShortcutsCheatSheet { entries, .. } => {
                 shortcuts_cheat_sheet(&self.window, entries)
             }

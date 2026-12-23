@@ -124,7 +124,6 @@ ui-profiles-fact-unknown = { $fact ->
         [focused-app] The focused application
        *[network] The network
     } cannot be read here, so conditions on it do not hold.
-ui-profiles-requires-pro-note = Context profiles need Tessera Pro.
 ui-pro-feature-context-profiles = Context profiles
 # Configuration sync through a folder: `tessera sync` and its refusals.
 cli-sync-off = Sync: off
@@ -156,14 +155,11 @@ ui-sync-take-local = Keep this one
 ui-sync-take-remote = Use the one from { $label }
 ui-sync-conflict-notice = Until you choose, each computer keeps its own value. Other changes have already been applied.
 ui-sync-privacy-note = The folder holds your settings as plain, unencrypted files. Saved sessions name the applications you use.
-ui-pro-feature-config-sync = Sync between machines needs Tessera Pro.
 # Window sessions: the Preferences page, tray submenu, restore report and session file errors.
 ui-tab-window-sessions = Window sessions
 ui-header-desc-window-sessions = Save your open applications and where each window is, and restore them later.
 ui-window-sessions-heading = Save current session
 ui-window-sessions-description = Saves each open window: its application, monitor, workspace, position and size.
-ui-window-sessions-requires-pro = Saving and restoring sessions are part of Tessera Pro. Your saved sessions stay here.
-ui-window-sessions-see-pro = See Tessera Pro
 ui-window-sessions-name = Name
 ui-window-sessions-name-help = Lowercase letters, digits and hyphens.
 ui-window-sessions-launch-missing-help = When restoring, opens installed applications that are not running.
@@ -215,6 +211,7 @@ ui-pro-activation-note = Activation goes online and uses one of the license's 3 
 ui-pro-license-waiting = Waiting for the activation service. Tessera continues to arrange your windows.
 ui-pro-lease-until = Seat lease valid until { $time }
 ui-pro-deactivate-confirm = Release this computer's seat
+ui-pro-data-retained = Your data stays saved and becomes available again when Pro is active.
 ui-pro-remove-note = Removing the key works offline and does not release the seat; deactivate first to free it for another computer.
 cli-license-lease = Seat lease valid until { $time }
 

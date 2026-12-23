@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/tests/hud
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The GTK HUD: its text, window size and placement, focus, and the first frame it paints.
@@ -11,14 +11,15 @@ The GTK HUD: its text, window size and placement, focus, and the first frame it 
 |---|---|
 | ``main.rs`` | Test target root; declares the modules. |
 | ``a11y_hud_label_truncation.rs`` | Label truncation. |
-| ``actions.rs`, `child.rs`` | HUD action and child helpers/tests. |
+| ``actions.rs`` | HUD actions. |
 | ``hud_above.rs`` | Stacking above windows. |
-| ``hud_card_capture.rs`, `hud_card_gnome.rs`, `hud_card_wm_shadow.rs`` | Card rendering under different window managers. |
+| ``hud_card_gnome.rs`, `hud_card_wm_shadow.rs`` | Card rendering under different window managers. |
 | ``hud_device_pixels.rs`` | Device pixel handling. |
-| ``hud_first_frame.rs`` | First painted frame. |
 | ``hud_focus.rs`` | Focus avoidance. |
 | ``hud_native_window_size.rs`, `hud_text_room.rs`, `hud_workarea.rs`` | Size, text room and work area. |
 | ``hud_smoke.rs`` | Smoke test. |
+
+`main.rs` also takes the `child` module and, through `hud_capture_tests!`, the card capture and first frame tests from `tessera-ui-linux-test-support` (`src/hud/`).
 
 ## For AI Agents
 

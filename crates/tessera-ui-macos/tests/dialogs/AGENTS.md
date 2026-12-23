@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/tests/dialogs
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Secondary surfaces of the Preferences window.
@@ -10,6 +10,7 @@ Secondary surfaces of the Preferences window.
 | File | Description |
 |---|---|
 | `preferences_dialogs.rs` | Dialogs, questions and sheets realize what the core declares. |
+| `sync_folder_panel.rs` | The unshown Sync folder chooser: directory-only panel, response mapping and URL parsing. |
 
 ## For AI Agents
 

@@ -6,23 +6,9 @@ use std::path::Path;
 pub use tessera_app::{SyncComputer, SyncConflict};
 
 use tessera_app::{AppError, Feature, PageHost};
-use tessera_ui::extension::FeatureGate;
-
-/// Whether the session may use folder sync.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum SyncAccess {
-    Available,
-    /// Sold here but not licensed: the page says it needs Pro.
-    Locked,
-    /// Not offered on this platform: the section is absent.
-    #[default]
-    Unsupported,
-}
-
 /// What the Sync page reads.
 #[derive(Clone, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SyncPaneModel {
-    pub access: SyncAccess,
     /// Whether the session exports and polls.
     pub enabled: bool,
     /// The folder the session syncs through, absent before one is chosen.
@@ -60,14 +46,8 @@ pub enum SyncChange {
 /// The state of the Sync page, read from `host`.
 #[must_use]
 pub fn pane(host: &dyn PageHost) -> SyncPaneModel {
-    let access = match host.gate(Feature::CONFIG_SYNC) {
-        FeatureGate::Available => SyncAccess::Available,
-        FeatureGate::Locked => SyncAccess::Locked,
-        FeatureGate::Unsupported => SyncAccess::Unsupported,
-    };
     let facts = host.sync_facts();
     SyncPaneModel {
-        access,
         enabled: facts.enabled,
         folder: facts.folder,
         machine: facts.machine,

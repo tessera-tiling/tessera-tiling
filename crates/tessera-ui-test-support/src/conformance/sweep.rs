@@ -158,7 +158,9 @@ pub(super) fn session(platform: Platform) -> PreferencesModel {
     );
     // The channel `capture::reference` and the prototype show, so the overlay rows are swept.
     model.general.notification_style = tessera_settings::NotificationStyle::Hud;
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let providers: Vec<_> = crate::provider::UI_LOOKS
         .iter()
         .map(|look| look.provider)

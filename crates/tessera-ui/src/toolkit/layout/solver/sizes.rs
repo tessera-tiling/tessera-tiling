@@ -21,6 +21,13 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
             .fold(self.table.metric(minimum).saturating_add(margin), u32::max)
     }
 
+    /// Whether `node` holds a part that shares its extent with a part of a sibling.
+    fn shares_a_part(&self, node: &TreeNode) -> bool {
+        node.children
+            .iter()
+            .any(|part| self.shared.contains_key(&part.id))
+    }
+
     /// The size of each child of a flow, in order.
     pub(in crate::toolkit::layout) fn flow_sizes(
         &self,
@@ -151,10 +158,14 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                     take
                 });
                 // A part wraps its own children at the room it takes, not at the whole width:
-                // its height is the one it has once placed.
+                // its height is the one it has once placed. The part another child shares its
+                // height with can wrap at that room even when this one does not.
                 let wrapped;
                 let natural = match part {
-                    Some(room) if axis == Axis::Horizontal && natural.width > room => {
+                    Some(room)
+                        if axis == Axis::Horizontal
+                            && (natural.width > room || self.shares_a_part(child)) =>
+                    {
                         wrapped = self.natural(child, room);
                         &wrapped
                     }
