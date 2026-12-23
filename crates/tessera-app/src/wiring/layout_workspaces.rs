@@ -39,13 +39,15 @@ impl App {
     }
 
     /// Gives each workspace of `moved` its layouts under its new number, in the session and in
-    /// the file. A desktop that removes a workspace gives its number to the next one.
+    /// the file. A desktop that removes a workspace gives its number to the next one. Returns
+    /// whether the entries of the file changed: the layouts of the session are then written, but
+    /// only after every new monitor has read its own.
     pub(super) fn follow_renumbered_workspaces(
         &mut self,
         moved: &BTreeMap<CoreWorkspaceId, CoreWorkspaceId>,
-    ) {
+    ) -> bool {
         if moved.is_empty() {
-            return;
+            return false;
         }
         let first = self.known_workspaces().first().map_or(0, |it| it.raw());
         let numbers = moved.iter().map(|(old, new)| (old.raw(), new.raw()));
@@ -56,11 +58,7 @@ impl App {
         if self.topology_profiles.renumber_workspaces(moved) {
             self.persist_topology_profiles();
         }
-        if stored {
-            // A monitor that showed the shared layout of the removed workspace has its own now.
-            self.persist_workspace_layouts();
-            self.schedule_save();
-        }
+        stored
     }
 
     /// Writes which connected monitors show the same windows on every workspace, for the time when

@@ -82,6 +82,7 @@ pub(super) struct ConfigStore {
 }
 
 pub(super) mod fault;
+mod monitors;
 impl ConfigStore {
     /// The line of the top-level setting `key`: it starts at the first column, unlike a namesake
     /// in a profile. `None` when no line, or more than one, can be it.
@@ -199,13 +200,6 @@ impl ConfigStore {
             .map(|profile| overlay_for_monitors(profile.set, &self.monitors))
     }
 
-    /// The configuration of the file with the entry of each connected monitor under its key.
-    fn base(&self) -> AppConfig {
-        let mut base = self.file_config.clone();
-        base.adopt_monitor_names(&self.monitors);
-        base
-    }
-
     /// The file with the active profile and then the overrides applied.
     fn layered(&self) -> AppConfig {
         let mut config = self.base();
@@ -244,30 +238,6 @@ impl ConfigStore {
     pub(super) fn set_profile(&mut self, profile: Option<ProfileName>) {
         self.profile = profile;
         self.config = self.layered();
-    }
-
-    /// Takes the names of the connected monitors and reads the entry of each one under its key.
-    /// With an active profile, a waiting save is written first, because its values are under the
-    /// earlier names. Returns whether the names changed.
-    pub(super) fn set_monitors(
-        &mut self,
-        monitors: Vec<MonitorNames>,
-        now: Instant,
-    ) -> Result<bool, AppError> {
-        if self.monitors == monitors {
-            return Ok(false);
-        }
-        let saved = match self.profile {
-            Some(_) => self.flush_scheduled_save(now, true),
-            None => Ok(()),
-        };
-        self.monitors = monitors;
-        if self.profile.is_some() {
-            self.config = self.layered();
-        } else {
-            self.config.adopt_monitor_names(&self.monitors);
-        }
-        saved.map(|()| true)
     }
 
     /// The settings the user saved: the file's, without the active profile and the overrides.
