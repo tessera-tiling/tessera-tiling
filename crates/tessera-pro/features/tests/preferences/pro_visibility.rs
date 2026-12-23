@@ -192,13 +192,27 @@ fn every_granted_search_result_focuses_its_control_and_disappears_on_loss() {
                     .into_iter()
                     .find(|e| e.key == key)
                     .unwrap_or_else(|| panic!("missing {key}"));
-                assert_eq!(index.entries().contains(&entry), active, "{key}");
+                assert_eq!(index.entries().contains(entry), active, "{key}");
+                // A short label such as Save can otherwise fall past the hit limit.
+                let query = format!("{} {}", section.title(&words), entry.label);
                 let hit = index
-                    .search(&entry.label)
+                    .search(&query)
                     .into_iter()
                     .find(|hit| hit.entry.key == key);
                 assert_eq!(hit.is_some(), active, "{key}");
-                let Some(hit) = hit else { continue };
+                if !active {
+                    assert!(
+                        window
+                            .page()
+                            .unwrap()
+                            .tree()
+                            .node_of_anchor(&entry.anchor)
+                            .is_none(),
+                        "{key}"
+                    );
+                    continue;
+                }
+                let hit = hit.unwrap();
                 if layouts {
                     assert_eq!(hit.entry.anchor, folder);
                 }
