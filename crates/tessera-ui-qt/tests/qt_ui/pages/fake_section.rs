@@ -72,6 +72,53 @@ fn shown(open: OpenWindow) -> OpenWindow {
 }
 
 crate::support::qt_tests! {
+    fn pro_pages_follow_the_license_in_an_open_window() {
+        use tessera_ui::preferences::window_controller::WindowInput;
+        use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+        if !in_the_child("pro_pages_follow_the_license_in_an_open_window") {
+            return;
+        }
+        let words = Localizer::with_locale("en");
+        let open = OpenWindow::builder().sections(register()).edit(|model| {
+            update(model, false);
+        }).open();
+        let pages = update(&mut open.held.borrow_mut(), false);
+        let activate = pages[0].0;
+        let sync = pages[1].0;
+        let query = sync.title(&words);
+        let app = open.app();
+        app.post(WindowInput::SectionPicked(activate));
+        support::settle();
+        let base = open.text("sections", "count").parse::<usize>().unwrap();
+        for active in [true, false] {
+            assert!(open.root.set_text("search", "text", &query));
+            support::settle();
+            let expected = update(&mut open.held.borrow_mut(), active);
+            app.post(WindowInput::ModelChanged);
+            support::settle();
+            let count = base + expected.iter().skip(1).filter(|(_, visible)| *visible).count();
+            assert_eq!(open.text("sections", "count"), count.to_string());
+            assert_eq!(open.text("section-choice", "count"), count.to_string());
+            assert_eq!(open.text("page-title", "text"), activate.title(&words));
+            let hits = open.text("search-results", "count").parse::<usize>().unwrap();
+            assert_eq!((0..hits).any(|i| open.root.text_of(
+                &format!("search-result-{i}-section"), "text"
+            ).as_ref() == Some(&query)), active);
+            assert!(open.root.set_text("search", "text", ""));
+            let shown = if active { sync } else { activate };
+            let index = app.sections().iter().position(|id| *id == shown).unwrap();
+            assert_eq!(open.text(&format!("section-{index}-title"), "text"), shown.title(&words));
+            assert!(open.root.set_text("preferences", "compactWidth", "2000"));
+            support::settle();
+            assert!(open.root.activate("section-choice", i32::try_from(index).unwrap()));
+            support::settle();
+            assert_eq!(open.text("section-choice", "currentText"), shown.title(&words));
+            assert_eq!(open.text("page-title", "text"), shown.title(&words));
+            assert!(open.root.set_text("preferences", "compactWidth", "1"));
+            support::settle();
+        }
+    }
+
     fn a_contributed_page_draws_its_entry_and_buttons_under_a_head_in_its_words() {
         if !in_the_child("a_contributed_page_draws_its_entry_and_buttons_under_a_head_in_its_words") {
             return;

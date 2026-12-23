@@ -34,6 +34,16 @@ Rectangle {
     // Whether the field holds something to look for.
     readonly property bool searching: results.searchHasQuery
 
+    Connections {
+        target: Bus
+        function onRendered() {
+            sections.refreshNav();
+            if (root.searching) {
+                results.search(field.text);
+            }
+        }
+    }
+
     // Lists the sections again (the window was rebuilt).
     function reload() {
         const current = list.currentIndex;
