@@ -58,6 +58,7 @@ cli-license-mismatch = 경고: 이 명령은 { $path }을(를) 읽었고 Tessera
        *[free] 비활성
     } 상태입니다. 실행 중인 Tessera와 다릅니다. 두 프로세스가 서로 다른 상태 폴더를 사용할 수 있습니다.
 # Pro page.
+ui-pro-about-license-summary = 이 프로그램에는 Tessera 최종 사용자 사용권 계약이 적용됩니다. 핵심 부분은 GNU 일반 공중 사용 허가서 버전 3 이상을 따르는 자유 소프트웨어입니다. 타사 구성 요소에는 각각의 라이선스가 유지됩니다. 이 소프트웨어는 어떠한 보증도 없이 “있는 그대로” 제공됩니다.
 ui-pro-heading = Tessera Pro
 ui-pro-description = 개인 라이선스. 한 번 결제하면 구독은 없습니다.
 ui-pro-features-heading = Pro가 여는 기능

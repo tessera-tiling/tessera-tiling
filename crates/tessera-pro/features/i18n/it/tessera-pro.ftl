@@ -58,6 +58,7 @@ cli-license-mismatch = Avviso: questo comando legge { $path } e trova Tessera Pr
        *[free] non attivo
     }, a differenza del Tessera in esecuzione. I due potrebbero usare cartelle di stato diverse.
 # Pro page.
+ui-pro-about-license-summary = Questo programma è soggetto al Contratto di licenza con l’utente finale di Tessera. Il suo nucleo è software libero ai sensi della GNU General Public License, versione 3 o successiva. I componenti di terze parti mantengono le proprie licenze. Il software è fornito «così com’è», senza garanzie di alcun tipo.
 ui-pro-heading = Tessera Pro
 ui-pro-description = Licenza individuale. Paghi una volta, senza abbonamento.
 ui-pro-features-heading = Cosa sblocca Pro
