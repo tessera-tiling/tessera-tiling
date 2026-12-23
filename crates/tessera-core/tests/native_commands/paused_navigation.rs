@@ -106,10 +106,11 @@ fn only_visible_managed_windows_with_frames_can_receive_focus() {
 
 #[test]
 fn other_monitor_does_not_fall_back_to_a_frameless_window() {
-    let mut state = paused([window_on(2, B, WorkspaceId::new(0))]);
-    let effects = apply_and_confirm(&mut state, Command::FocusCardinal(Key::Right)).unwrap();
-    assert_eq!(state.active_window(), None);
-    assert_eq!(effects, [Effect::FocusOutput { output: B }]);
+    focus(
+        paused([window_on(2, B, WorkspaceId::new(0))]),
+        Key::Right,
+        1,
+    );
 }
 
 #[test]
@@ -140,7 +141,6 @@ fn swap_crosses_to_the_next_monitor_without_exchanging_frames() {
     assert_eq!(state.active_window(), Some(window));
     assert_eq!(state.window(window).unwrap().output(), B);
     assert_eq!(state.window(WindowId::new(2)).unwrap().output(), A);
-    assert!(
-        matches!(effects.as_slice(), [Effect::MoveWindowToOutput{window:moved,output:B}] | [Effect::MoveWindowToOutput{window:moved,output:B},Effect::FocusWindow{..}] if *moved==window)
-    );
+    let transfer = Effect::MoveWindowToOutput { window, output: B };
+    assert!(effects == [transfer.clone()] || effects == [transfer, Effect::FocusWindow { window }]);
 }

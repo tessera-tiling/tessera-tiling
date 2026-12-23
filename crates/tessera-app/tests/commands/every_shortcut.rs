@@ -453,7 +453,7 @@ fn every_action_from_menu_and_command(
 fn paused_pair(x: i32, y: i32) -> Fixture {
     let inventory = mouse::inventory_of(&[rect(400, 300, 200, 200), rect(x, y, 200, 200)], 1);
     let mut fx = fixture_with(
-        "tiling-enabled: false\nfloat-small-windows: false\n",
+        "tiling-enabled: false\nfloat-small-windows: false\nmouse-follows-focus: false\n",
         Some(inventory),
     );
     fx.session.handle(Input::Start).result.unwrap();
@@ -485,7 +485,12 @@ fn paused_swap_to_another_monitor_moves_without_a_card() {
     assert_ne!(fx.session.state().window(window).unwrap().output(), output);
     assert_eq!(cards(&mut fx, "swap-right"), "");
     assert_eq!(fx.session.state().window(window).unwrap().output(), output);
-    assert!(requested_frames(&fx.shared.take()).is_empty());
+    let moves = requested_frames(&fx.shared.take());
+    assert!(
+        moves.iter().any(|&(id, x, _, _, _)| id == 1 && x >= 1000),
+        "{moves:?}"
+    );
+    assert!(moves.iter().all(|entry| entry.0 == 1));
 }
 
 #[rstest]
