@@ -309,8 +309,7 @@ fn tab_walk() {
                 let controls = page_controls(automation, root, &title)?;
                 row.SetFocus()?;
                 for reverse in [false, true] {
-                    let mut visit =
-                        tessera_ui_test_support::test_support::tab_walk::PageVisit::default();
+                    let mut visit = tessera_ui_test_support::test_support::PageVisit::default();
                     let mut seen: Vec<IUIAutomationElement> = Vec::new();
                     loop {
                         let before = automation.GetFocusedElement()?;
