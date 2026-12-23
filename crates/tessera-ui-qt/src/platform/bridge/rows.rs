@@ -388,6 +388,8 @@ impl qobject::RowsModel {
             .set_feedback(QString::from(feedback.text.as_str()));
         self.as_mut()
             .set_feedback_action(QString::from(feedback.action.as_str()));
+        self.as_mut()
+            .set_feedback_lines(QString::from(serde_json::json!(feedback.lines).to_string()));
         self.as_mut().set_restart_pending(feedback.restart_pending);
     }
 }

@@ -770,6 +770,11 @@ fn qt_colors_come_from_kirigami_theme_not_hex() {
 
 #[cfg(all(target_os = "linux", tessera_qt_available))]
 fn main() -> std::process::ExitCode {
+    tessera_ui_test_support::conformance::assert_page_notices(
+        &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Kde),
+        12,
+        70,
+    );
     support::run_binary("provider_core_values", values::TESTS)
 }
 

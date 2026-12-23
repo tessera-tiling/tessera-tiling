@@ -650,3 +650,91 @@ fn every_state_text_is_in_every_shipped_catalog() {
         }
     }
 }
+
+#[test]
+fn notices_show_the_pending_layout_and_explain_the_monitor() {
+    use tessera_core::layout::{LayoutId, OutputClass};
+    use tessera_ui::preferences::LayoutSuggestionRow;
+    use tessera_ui::toolkit::component::{Look, NodeKind};
+    let en = Localizer::with_locale("en");
+    for (class, measured, reason, width) in [
+        (
+            OutputClass::Portrait,
+            true,
+            "The monitor is in portrait.",
+            40.0,
+        ),
+        (
+            OutputClass::Large,
+            false,
+            "The monitor is large (about 800 mm).",
+            72.0,
+        ),
+        (
+            OutputClass::Large,
+            true,
+            "The monitor is large (800 mm).",
+            72.0,
+        ),
+    ] {
+        let mut notices = state();
+        let row = LayoutSuggestionRow {
+            output: "DP-2".into(),
+            name: "Vertical".into(),
+            class,
+            width_mm: 800,
+            measured,
+            layout: Some(LayoutId::Row),
+        };
+        for (button, change) in [
+            (
+                "action",
+                PreferencesChange::ApplyLayoutSuggestion {
+                    output: row.output.clone(),
+                },
+            ),
+            (
+                "dismiss",
+                PreferencesChange::DismissLayoutSuggestion {
+                    output: row.output.clone(),
+                },
+            ),
+        ] {
+            notices.offer_layout_suggestion(std::slice::from_ref(&row));
+            let band = notices.layout_suggestion_band_under(&content()).unwrap();
+            assert_eq!(band.look, Look::StatusBanner);
+            assert_eq!(band.layout.bar, None);
+            assert!(band.symbol.is_none());
+            let [picture, lines, apply, close] = band.children.as_slice() else {
+                panic!("expected picture, copy and two buttons")
+            };
+            assert_eq!(picture.kind, NodeKind::Preview);
+            assert!(picture.decorative);
+            assert_eq!(picture.preview.as_ref().unwrap().cap_width, Some(width));
+            assert_eq!(
+                picture.preview.as_ref().unwrap().aspect > 1.0,
+                class == OutputClass::Portrait
+            );
+            let title = lines.children[0].text.as_ref().unwrap().resolve(&en);
+            assert!(
+                title.starts_with("Try ") && title.ends_with(" on Vertical"),
+                "{title}"
+            );
+            assert_eq!(
+                lines.children[1].text.as_ref().unwrap().resolve(&en),
+                reason
+            );
+            assert_eq!(apply.text.as_ref().unwrap().resolve(&en), "Use");
+            assert!(!apply.prominent && !close.prominent);
+            assert_eq!(
+                close.accessible_name.as_ref().unwrap().resolve(&en),
+                "Dismiss"
+            );
+            assert_eq!(
+                notices.on_event(&band.id.child(button), Edit::Press),
+                Some(NoticesRequest::Resend(change))
+            );
+            assert!(notices.layout_suggestion_band_under(&content()).is_none());
+        }
+    }
+}

@@ -1746,8 +1746,13 @@ ui-custom-layout-not-restored-without-pro = 사용자 지정 레이아웃을 복
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = { $output }에 제안하는 레이아웃: { $layout }
-ui-layouts-suggestion-apply = 적용
+ui-layouts-suggestion = { $output }에서 { $layout } 사용해 보기
+ui-layouts-suggestion-apply = 사용
+ui-layouts-reason-portrait = 모니터가 세로 방향입니다.
+ui-layouts-reason-ultrawide = 울트라와이드 모니터입니다.
+ui-layouts-reason-super-ultrawide = 슈퍼 울트라와이드 모니터입니다.
+ui-layouts-reason-large = 대형 모니터입니다({ $width } mm).
+ui-layouts-reason-estimated = 대형 모니터입니다(약 { $width } mm).
 ui-layouts-suggestion-dismiss = 닫기
 ui-layouts-suggestions-switch = 모니터마다 레이아웃 제안
 ui-layouts-suggestions-switch-help = 모니터가 연결되거나 모양이 바뀌면 알맞은 레이아웃을 제안합니다. 적용하기 전에는 아무것도 바뀌지 않습니다.

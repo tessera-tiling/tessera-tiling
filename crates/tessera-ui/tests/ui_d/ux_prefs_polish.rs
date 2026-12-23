@@ -419,10 +419,9 @@ fn application_notice_channel_keeps_test_button_and_help_without_preview() {
 }
 
 #[test]
-fn the_notification_access_banner_has_a_title_a_bar_and_the_system_settings_button() {
+fn the_notification_access_banner_has_a_title_and_the_system_settings_button() {
     use tessera_ui::notification::NotificationAccess;
     use tessera_ui::preferences::pages::application;
-    use tessera_ui::toolkit::names::Measure;
     use tessera_ui::view_model::UiModel;
 
     let localizer = Localizer::with_locale("en");
@@ -439,7 +438,7 @@ fn the_notification_access_banner_has_a_title_a_bar_and_the_system_settings_butt
 
     let banner =
         find_node(&tree, &|n| n.id.key("banner") == Some("access")).expect("access banner");
-    assert_eq!(banner.layout.bar, Some(Measure::BannerBar));
+    assert_eq!(banner.layout.bar, None);
     let lines = &banner.children[0].children;
     assert_eq!(
         lines[0].text.as_ref().map(|t| t.id.as_str()),

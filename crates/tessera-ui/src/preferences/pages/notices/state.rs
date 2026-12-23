@@ -65,7 +65,7 @@ pub struct NoticesState {
     restart_pending: bool,
     /// The pending layout suggestion shown in the band: the output's storage key, its display
     /// name and the layout it suits.
-    layout_suggestion: Option<(String, String, tessera_core::layout::LayoutId)>,
+    layout_suggestion: Option<crate::preferences::LayoutSuggestionRow>,
 }
 
 impl NoticesState {
@@ -318,13 +318,16 @@ impl NoticesState {
     pub fn offer_layout_suggestion(&mut self, rows: &[crate::preferences::LayoutSuggestionRow]) {
         self.layout_suggestion = rows
             .iter()
-            .find_map(|row| Some((row.output.clone(), row.name.clone(), row.layout?)));
+            .find(|row| {
+                row.layout.is_some() && row.class != tessera_core::layout::OutputClass::Standard
+            })
+            .cloned();
     }
 
     /// The layout suggestion band, a child of `parent`; `None` while no suggestion is pending.
     pub fn layout_suggestion_band_under(&self, parent: &NodeId) -> Option<TreeNode> {
-        let (_, name, layout) = self.layout_suggestion.as_ref()?;
-        Some(layout_suggestion_band(parent, name, *layout))
+        let row = self.layout_suggestion.as_ref()?;
+        Some(layout_suggestion_band(parent, row, row.layout?))
     }
 
     /// The toast goes: the library calls this when [`lifetime`](super::lifetime) ends.
@@ -340,7 +343,7 @@ impl NoticesState {
         }
         if node.key("banner") == Some("layout-suggestion") {
             let output = match node.name() {
-                Some("action" | "dismiss") => self.layout_suggestion.take()?.0,
+                Some("action" | "dismiss") => self.layout_suggestion.take()?.output,
                 _ => return None,
             };
             return Some(NoticesRequest::Resend(vec![

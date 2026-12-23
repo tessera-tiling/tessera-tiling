@@ -240,7 +240,7 @@ pub mod saves {
                 );
 
                 let before = open.sent.borrow().len();
-                assert!(open.root.emit("feedback-retry", "triggered"));
+                assert!(open.root.emit("feedback-retry", "clicked"));
                 support::settle();
                 assert_eq!(open.sent.borrow().len(), before + 1, "{locale}: Retry reaches the state once");
             }
@@ -271,7 +271,7 @@ pub mod saves {
             let toast = open.text("toast-message", "text");
             let sent = open.sent.borrow().len();
 
-            assert!(open.root.emit("feedback-retry", "triggered"));
+            assert!(open.root.emit("feedback-retry", "clicked"));
             support::settle();
             assert_eq!(
                 open.sent.borrow().len(),
@@ -290,7 +290,7 @@ pub mod saves {
                 "the same message floats no new toast"
             );
 
-            assert!(open.root.emit("feedback-retry", "triggered"));
+            assert!(open.root.emit("feedback-retry", "clicked"));
             support::settle();
             assert_eq!(
                 said(&open).as_deref(),

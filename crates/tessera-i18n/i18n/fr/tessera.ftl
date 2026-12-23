@@ -1790,8 +1790,13 @@ ui-custom-layout-not-restored-without-pro = Disposition personnalisée non resta
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = Disposition suggérée pour { $output } : { $layout }
-ui-layouts-suggestion-apply = Appliquer
+ui-layouts-suggestion = Essayez { $layout } sur { $output }
+ui-layouts-suggestion-apply = Utiliser
+ui-layouts-reason-portrait = L’écran est en mode portrait.
+ui-layouts-reason-ultrawide = L’écran est ultra-large.
+ui-layouts-reason-super-ultrawide = L’écran est super ultra-large.
+ui-layouts-reason-large = L’écran est grand ({ $width } mm).
+ui-layouts-reason-estimated = L’écran est grand (environ { $width } mm).
 ui-layouts-suggestion-dismiss = Ignorer
 ui-layouts-suggestions-switch = Suggérer une disposition pour chaque écran
 ui-layouts-suggestions-switch-help = Quand un écran est branché ou change de forme, propose une disposition adaptée. Rien ne change tant que vous ne l’appliquez pas.

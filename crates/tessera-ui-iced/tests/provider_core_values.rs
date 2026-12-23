@@ -311,3 +311,12 @@ fn integration_band_asks_before_delivering_exactly_one_change() {
 fn undo_notice_keyboard_and_long_question() {
     tessera_ui_test_support::conformance::assert_undo_conforms::<IcedProfile>();
 }
+
+#[test]
+fn page_notice_looks_and_values() {
+    tessera_ui_test_support::conformance::assert_page_notices(
+        &tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
+        0,
+        0,
+    );
+}

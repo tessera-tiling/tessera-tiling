@@ -266,10 +266,8 @@ crate::support::qt_tests! {
         );
     }
 
-    /// A write that fails shows a native `Kirigami.InlineMessage` of type Error under the page
-    /// description: its text carries the title and the detail, "Try again" is its action, and a
-    /// reader announces it as an alert named by that text.
-    fn the_save_failure_banner_is_a_native_inline_message_with_retry() {
+    /// The core row keeps distinct lines under one alert and retry below the detail.
+    fn the_save_failure_alert_has_retry_below_the_detail() {
         let localizer = tessera_i18n::Localizer::with_locale("en");
         let title = localizer.text("ui-feedback-not-saved");
         let failure = title.clone();
@@ -293,20 +291,12 @@ crate::support::qt_tests! {
         assert_eq!(open.text("feedback", "visible"), "true");
         let hint = localizer.text("ui-feedback-not-saved-detail-hint");
         let text = format!("{title}\n{hint}");
-        assert!(
-            open.root
-                .type_of("feedback")
-                .is_some_and(|kind| kind.contains("InlineMessage")),
-            "the band is not a Kirigami.InlineMessage: {:?}",
-            open.root.type_of("feedback")
-        );
-        assert_eq!(
-            open.root.type_of("feedback-body"),
-            None,
-            "the drawn band's body is still there"
-        );
-        // `Kirigami.MessageType.Error`.
-        assert_eq!(open.text("feedback", "type"), "3");
+        assert_eq!(open.text("feedback-line-0", "text"), title);
+        assert_eq!(open.text("feedback-line-1", "text"), hint);
+        assert_ne!(open.text("feedback-line-0", "color"), open.text("feedback-line-1", "color"));
+        let [_, top, _, height] = open.root.item_rect("feedback-line-1").unwrap();
+        let [_, retry, _, _] = open.root.item_rect("feedback-retry").unwrap();
+        assert!(retry >= top + height - 1.0);
         assert_eq!(open.text("feedback", "text"), text);
         assert_eq!(
             open.root.accessible_name("feedback").as_deref(),
@@ -330,8 +320,8 @@ crate::support::qt_tests! {
         assert!(
             open.root
                 .type_of("feedback-retry")
-                .is_some_and(|kind| kind.contains("Action")),
-            "the retry is not a Kirigami.Action: {:?}",
+                .is_some_and(|kind| kind.contains("Button")),
+            "the retry is not a button: {:?}",
             open.root.type_of("feedback-retry")
         );
         assert_eq!(
@@ -340,7 +330,7 @@ crate::support::qt_tests! {
         );
 
         let before = open.sent.borrow().len();
-        assert!(open.root.emit("feedback-retry", "triggered"));
+        assert!(open.root.emit("feedback-retry", "clicked"));
         support::settle();
         assert_eq!(open.sent.borrow().len(), before + 1, "retry sent no edit");
     }

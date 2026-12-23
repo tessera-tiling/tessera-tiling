@@ -1787,8 +1787,13 @@ ui-custom-layout-not-restored-without-pro = Disposición personalizada no restau
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = Diseño sugerido para { $output }: { $layout }
-ui-layouts-suggestion-apply = Aplicar
+ui-layouts-suggestion = Prueba { $layout } en { $output }
+ui-layouts-suggestion-apply = Usar
+ui-layouts-reason-portrait = El monitor está en vertical.
+ui-layouts-reason-ultrawide = El monitor es ultrapanorámico.
+ui-layouts-reason-super-ultrawide = El monitor es superultrapanorámico.
+ui-layouts-reason-large = El monitor es grande ({ $width } mm).
+ui-layouts-reason-estimated = El monitor es grande (unos { $width } mm).
 ui-layouts-suggestion-dismiss = Descartar
 ui-layouts-suggestions-switch = Sugerir un diseño para cada monitor
 ui-layouts-suggestions-switch-help = Cuando un monitor se conecta o cambia de forma, ofrece un diseño adecuado. Nada cambia hasta que lo apliques.

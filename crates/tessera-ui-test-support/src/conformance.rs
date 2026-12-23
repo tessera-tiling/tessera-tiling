@@ -451,3 +451,24 @@ pub fn assert_notice_press(
     assert!(!input.current().activate());
     assert!(rx.try_recv().is_err());
 }
+
+/// Check the two page notice looks against the provider's expected design values.
+pub fn assert_page_notices(drawn: &tessera_ui::toolkit::drawn::DrawnValues, tint: u8, outline: u8) {
+    use tessera_ui::preferences::pages::notices::banner;
+    use tessera_ui::toolkit::component::{Level, Look, TextRef};
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    let root = NodeId::root(Surface::Preferences);
+    for (level, look) in [
+        (Level::Failure, Look::StatusBanner),
+        (Level::Success, Look::StatusLine),
+    ] {
+        let band = banner(&root, "notice", level, [TextRef::verbatim("message")], None);
+        assert_eq!(band.look, look);
+        assert!(band.layout.bar.is_none());
+        assert_eq!(drawn.look_box(look).is_some(), look == Look::StatusBanner);
+    }
+    assert_eq!(drawn.notice_fill_percent, tint);
+    assert_eq!(drawn.notice_outline_percent, outline);
+    assert_eq!(drawn.banner.radius, drawn.card.radius);
+    assert_eq!(drawn.banner.border_width, 1);
+}

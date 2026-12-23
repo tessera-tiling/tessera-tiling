@@ -1409,3 +1409,12 @@ fn a_control_that_is_off_says_why() {
         },
     );
 }
+
+#[test]
+fn page_notice_looks_and_values() {
+    tessera_ui_test_support::conformance::assert_page_notices(
+        &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows),
+        9,
+        0,
+    );
+}

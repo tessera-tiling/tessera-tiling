@@ -1856,8 +1856,13 @@ ui-custom-layout-not-restored-without-pro = Пользовательская р�
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = Предлагаемая раскладка для { $output }: { $layout }
-ui-layouts-suggestion-apply = Применить
+ui-layouts-suggestion = Попробуйте «{ $layout }» на мониторе { $output }
+ui-layouts-suggestion-apply = Использовать
+ui-layouts-reason-portrait = Монитор расположен вертикально.
+ui-layouts-reason-ultrawide = Монитор сверхширокий.
+ui-layouts-reason-super-ultrawide = Монитор сверхширокого формата 32∶9 или шире.
+ui-layouts-reason-large = Монитор большой ({ $width } мм).
+ui-layouts-reason-estimated = Монитор большой (около { $width } мм).
 ui-layouts-suggestion-dismiss = Отклонить
 ui-layouts-suggestions-switch = Предлагать раскладку для каждого монитора
 ui-layouts-suggestions-switch-help = Когда монитор подключается или меняет форму, предлагается подходящая раскладка. Ничего не меняется, пока вы её не примените.
