@@ -345,29 +345,43 @@ impl Draft {
         }
     }
 
-    fn fields(&self) -> Result<Value, Message> {
-        let name = if self
+    /// Whether another profile of the file has the name `name`.
+    fn taken(&self, name: &str) -> bool {
+        self.base
+            .entries
+            .iter()
+            .enumerate()
+            .any(|(i, entry)| Some(i) != self.index && entry["name"] == name)
+    }
+
+    /// The name the file gets for the typed one. Letters the file cannot hold, as in "Дом",
+    /// give a free name with a number; no letter at all gives none.
+    fn file_name(&self) -> String {
+        let kept = self
             .index
-            .is_some_and(|i| self.base.entries[i]["name"] == self.name)
-            && ProfileName::parse(&self.name).is_ok()
-        {
-            self.name.clone()
-        } else {
-            slug(&self.name)
-        };
+            .is_some_and(|i| self.base.entries[i]["name"] == self.name);
+        if kept && ProfileName::parse(&self.name).is_ok() {
+            return self.name.clone();
+        }
+        let name = slug(&self.name);
+        if !name.is_empty() || !self.name.chars().any(char::is_alphanumeric) {
+            return name;
+        }
+        (1..=self.base.entries.len() + 1)
+            .map(|number| format!("profile-{number}"))
+            .find(|name| !self.taken(name))
+            .unwrap_or_default()
+    }
+
+    fn fields(&self) -> Result<Value, Message> {
+        let name = self.file_name();
         if name.is_empty() {
             return Err(UI_PE_NEED_NAME);
         }
         if name.len() > 64 {
             return Err(UI_PE_LONG);
         }
-        if self
-            .base
-            .entries
-            .iter()
-            .enumerate()
-            .any(|(i, v)| Some(i) != self.index && v["name"] == name)
-        {
+        if self.taken(&name) {
             return Err(UI_PE_DUPLICATE);
         }
         let mut fields = json!({"name":name,"when":{},"set":{}});
@@ -713,7 +727,7 @@ impl Draft {
         }
         let mut nodes = vec![
             field(id.child("name"), UI_PE_NAME, &self.name, true),
-            note(id.child("slug"), label(UI_PE_SLUG, &slug(&self.name))),
+            note(id.child("slug"), label(UI_PE_SLUG, &self.file_name())),
         ];
         if let Some(i) = self.index
             && let Some(rank) = self.base.indices.iter().position(|j| *j == i)
@@ -744,7 +758,7 @@ impl Draft {
                 let results = verdicts(&rules, &facts.context, active.as_ref());
                 if let Some(i) = profiles
                     .iter()
-                    .position(|p| p.name.as_str() == slug(&self.name))
+                    .position(|p| p.name.as_str() == self.file_name())
                 {
                     nodes.push(
                         note(
