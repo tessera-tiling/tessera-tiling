@@ -389,6 +389,39 @@ fn hotplug_topology_capture_schedules_config_save() {
     assert!(session.store.save_due().is_some());
 }
 
+/// The file as an earlier start left it, after a monitor was unplugged and came back.
+#[test]
+fn the_saved_monitor_profiles_survive_a_start_and_a_save_without_a_diagnostic() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    let written = r"topology-profiles:
+  DP-0:
+    gap: 4
+    layout-memory: global
+    main-pane-ratio: 0.62
+    scope: all-outputs
+  DP-0+DP-2:
+    gap: 12
+    layout-memory: per-workspace
+    main-pane-ratio: 0.55
+    scope: all-outputs
+";
+    std::fs::write(&path, written).unwrap();
+    let (before, diagnostics) = tessera_config::load_config(&path).unwrap();
+    assert_eq!(diagnostics, [], "at the start");
+
+    let mut session = crate::wiring::session_helpers::isolated_session(path.clone());
+    assert_eq!(session.topology_profiles.len(), 2);
+    session.persist_topology_profiles();
+    session
+        .store
+        .flush_scheduled_save(std::time::Instant::now(), true)
+        .unwrap();
+    let (after, diagnostics) = tessera_config::load_config(&path).unwrap();
+    assert_eq!(diagnostics, [], "after the save");
+    assert_eq!(after.extra, before.extra);
+}
+
 fn listed_output(raw: u32, primary: bool) -> tessera_core::observed::Output {
     let frame = Rect::new(i32::try_from(raw).expect("small id") * 800, 0, 800, 600).expect("frame");
     tessera_core::observed::Output {
