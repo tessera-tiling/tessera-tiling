@@ -320,13 +320,22 @@ impl WindowController {
             && edits.any(|d| d.key.is_of_the_area_in_use())
     }
 
-    fn defer_undo(&mut self, step: Step, model: &Model) {
+    fn defer_undo(&mut self, step: Step, model: &Model) -> bool {
+        // Inactive workspaces still have rows. A removed one's number may be reused.
+        if !model
+            .workspace_layout_rows
+            .iter()
+            .any(|row| row.workspace == step.area)
+        {
+            return false;
+        }
         let area = model.workspace_name(&self.localizer, step.area);
         self.history.steps.push(step);
         self.notices.borrow_mut().say(
             Level::Info,
             TextRef::new(UI_SETTING_UNDO_IN_AREA).arg("area", TextArg::Data(area)),
         );
+        true
     }
 
     fn undo_step(&mut self, host: &mut dyn WindowHost) {
@@ -340,8 +349,10 @@ impl WindowController {
         while let Some(step) = self.history.steps.pop() {
             // Keep a mixed step intact until its area is visible.
             if Self::needs_other_area(&model, step.area, step.edits.iter()) {
-                self.defer_undo(step, &model);
-                return;
+                if self.defer_undo(step, &model) {
+                    return;
+                }
+                continue;
             }
             let mut queue: VecDeque<_> = step
                 .edits
@@ -431,7 +442,12 @@ impl WindowController {
         if batch.undo && Self::needs_other_area(&model, batch.step.area, batch.queue.iter()) {
             batch.step.edits = batch.failed;
             batch.step.edits.extend(batch.queue);
-            self.defer_undo(batch.step, &model);
+            if !self.defer_undo(batch.step, &model) {
+                // This press already sent a write. Leave older steps for the next Undo.
+                self.notices
+                    .borrow_mut()
+                    .say(Level::Info, TextRef::new(UI_SETTING_STALE));
+            }
             return;
         }
         while let Some(delta) = batch.queue.pop_front() {
