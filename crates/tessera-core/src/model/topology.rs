@@ -86,8 +86,24 @@ pub struct TopologyProfileStore {
 }
 
 impl TopologyProfileStore {
-    /// Saves or overwrites the profile for `key`.
-    pub fn save(&mut self, key: TopologyKey, profile: TopologyProfile) {
+    /// Saves the latest capture, retaining sizes for workspaces yet to appear.
+    pub fn save(&mut self, key: TopologyKey, mut profile: TopologyProfile) {
+        if profile.layout_memory == LayoutMemory::PerWorkspace
+            && let Some(old) = self.profiles.get(&key)
+            && old.layout_memory == LayoutMemory::PerWorkspace
+        {
+            // Renumbering already discarded removed workspaces. The former active
+            // workspace may now belong among the other sizes.
+            let primary = old.workspace.zip(old.main_pane_ratio);
+            for (workspace, ratio) in primary
+                .into_iter()
+                .chain(old.workspace_ratios.iter().map(|(&id, &ratio)| (id, ratio)))
+            {
+                if Some(workspace) != profile.workspace {
+                    profile.workspace_ratios.entry(workspace).or_insert(ratio);
+                }
+            }
+        }
         self.profiles.insert(key, profile);
     }
 
@@ -169,7 +185,7 @@ impl TopologyProfileStore {
         active_profile: TopologyProfile,
     ) -> Option<TopologyProfile> {
         if !previous.0.is_empty() {
-            self.profiles.insert(previous.clone(), active_profile);
+            self.save(previous.clone(), active_profile);
         }
         self.profiles.get(current).cloned()
     }
