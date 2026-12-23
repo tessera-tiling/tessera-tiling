@@ -537,9 +537,10 @@ mod native {
         ] {
             let root = NodeId::root(Surface::Preferences);
             let id = root.keyed("banner", key);
+            let text = id.child("text");
             let line =
-                TreeNode::new(id.child("line"), NodeKind::Note).with_text(TextRef::verbatim(key));
-            let group = TreeNode::new(id.child("text"), NodeKind::Group).with_child(line);
+                TreeNode::new(text.child("line"), NodeKind::Note).with_text(TextRef::verbatim(key));
+            let group = TreeNode::new(text, NodeKind::Group).with_child(line);
             let band = TreeNode::new(id.clone(), NodeKind::Banner)
                 .with_level(level)
                 .with_symbol(Symbol::Level(level))
