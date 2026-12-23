@@ -98,8 +98,7 @@ impl FolderSync {
         if final_path.exists() && !is_listed(&final_path).map_err(io_error(&final_path))? {
             std::fs::remove_file(&final_path).map_err(io_error(&final_path))?;
         }
-        file.persist(&final_path)
-            .map_err(|error| io_error(&final_path)(error.error))?;
+        tessera_config::replace_file(file, &final_path).map_err(io_error(&final_path))?;
         flush_directory(&dir).map_err(io_error(&dir))
     }
 }
