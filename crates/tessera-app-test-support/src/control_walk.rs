@@ -174,12 +174,8 @@ fn walk_arranged(desk: Desk, section: SectionId) -> Walk {
                 .nodes()
                 .filter(|n| n.enabled && n.kind == NodeKind::TextField)
             {
-                let text = if shown(node).as_deref() == Some("org.example.New") {
-                    "renamed"
-                } else {
-                    "org.example.New"
-                };
-                let step = (node.id.clone(), Edit::Text(text.into()));
+                let (edit, _) = inputs(node).pop().expect("editable draft field");
+                let step = (node.id.clone(), edit);
                 at_place.edit(&step);
                 if walked.insert(node.id.clone()) {
                     found.driven += 1;

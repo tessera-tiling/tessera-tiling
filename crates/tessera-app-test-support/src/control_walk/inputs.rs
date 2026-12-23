@@ -60,7 +60,25 @@ pub fn inputs(node: &TreeNode) -> Vec<(Edit, Option<String>)> {
         .map(|value| (Edit::Number(value), Some(value.to_string())))
         .collect(),
         (NodeKind::Entry | NodeKind::TextField, _) => {
-            let text = "org.example.New".to_owned();
+            // Keep a valid draft so its preview and save controls can become enabled.
+            let current = shown(node);
+            let (first, other) = match current.as_deref() {
+                Some(value) if value.parse::<u8>().is_ok() => ("17", "23"),
+                Some(value) if value.len() == 5 && value.as_bytes()[2] == b':' => {
+                    if node.id.name() == Some("to") {
+                        ("21:30", "22:30")
+                    } else {
+                        ("08:30", "09:30")
+                    }
+                }
+                _ => ("org.example.New", "renamed"),
+            };
+            let text = if current.as_deref() == Some(first) {
+                other
+            } else {
+                first
+            }
+            .to_owned();
             vec![(Edit::Text(text.clone()), Some(text))]
         }
         (NodeKind::Color, _) => {
