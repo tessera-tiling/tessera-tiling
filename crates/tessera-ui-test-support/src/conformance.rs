@@ -479,3 +479,5 @@ mod guide_tests {
 mod notice_events;
 #[cfg(any(target_os = "linux", windows))]
 pub use notice_events::NoticeEvents;
+mod reader;
+pub use reader::{ReaderControl, ReaderState, assert_reader_conforms, assert_shortcut_states};

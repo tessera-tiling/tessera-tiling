@@ -16,10 +16,10 @@ impl App {
 
         let stack = gtk4::Stack::builder()
             .transition_type(gtk4::StackTransitionType::Crossfade)
-            .transition_duration(GnomeHig.metric(Measure::PageFadeMillis))
             .hexpand(true)
             .vexpand(true)
             .build();
+        follow_motion(&stack);
         let app = page_application();
         let views: Vec<(SectionId, Rc<PageView>)> = SectionId::all()
             .iter()
@@ -356,4 +356,36 @@ impl App {
             window.destroy();
         }
     }
+}
+
+fn follow_motion(stack: &gtk4::Stack) {
+    fn update(stack: &gtk4::Stack) {
+        use crate::preferences::pictures::picture::are_animations_enabled;
+        stack.set_transition_duration(if are_animations_enabled() {
+            GnomeHig.metric(Measure::PageFadeMillis)
+        } else {
+            0
+        });
+    }
+    update(stack);
+    let Some(settings) = gtk4::Settings::default() else {
+        return;
+    };
+    let mut listeners = Vec::new();
+    for property in ["gtk-enable-animations", "gtk-interface-reduced-motion"] {
+        if settings.find_property(property).is_some() {
+            let weak = stack.downgrade();
+            listeners.push(settings.connect_notify_local(Some(property), move |_, _| {
+                if let Some(stack) = weak.upgrade() {
+                    update(&stack);
+                }
+            }));
+        }
+    }
+    let listeners = std::cell::RefCell::new(listeners);
+    stack.connect_destroy(move |_| {
+        for listener in listeners.take() {
+            settings.disconnect(listener);
+        }
+    });
 }

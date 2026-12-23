@@ -326,7 +326,10 @@ fn populated_session(
 }
 
 /// The session of `state` on `platform` and its open windows.
-fn session_in(state: SessionState, platform: Platform) -> (PreferencesModel, Vec<OpenWindowRow>) {
+pub(super) fn session_in(
+    state: SessionState,
+    platform: Platform,
+) -> (PreferencesModel, Vec<OpenWindowRow>) {
     match state {
         SessionState::BrokenConfiguration => {
             let mut model = session(platform);

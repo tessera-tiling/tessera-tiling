@@ -49,8 +49,8 @@ pub struct NoticesState {
     /// The toast on the window, with the number that keys it: each toast is a new node.
     floating: Option<(u64, Level, TextRef, bool)>,
     toasts: u64,
-    // This toast accompanies an assertive band that already speaks the reason.
-    band_toast: Option<u64>,
+    /// The failure band already speaks this toast, including the reason.
+    silent_toast: Option<u64>,
     /// Why the edit of each refused control is not applied, by the control id.
     pending: BTreeMap<tessera_i18n::Message, ChangeFailure>,
     /// The last refused change, sent again by the band's button.
@@ -94,7 +94,7 @@ impl NoticesState {
             permissions_page,
             floating: None,
             toasts: 0,
-            band_toast: None,
+            silent_toast: None,
             pending: BTreeMap::new(),
             retry: None,
             write_failures: Vec::new(),
@@ -191,12 +191,12 @@ impl NoticesState {
     /// the failure is new to the reader.
     fn not_saved(&mut self, kept: Kept, message: &str) {
         let toast_id = kept.change.not_saved_toast_id();
-        let news = self.write_failures.last().is_none_or(|(old, old_message)| {
-            old_message != message || old.not_saved_toast_id() != toast_id
-        });
-        if news {
+        let last = self.write_failures.last();
+        let band_is_new = last.is_none_or(|(_, old_message)| old_message != message);
+        if band_is_new || last.is_some_and(|(old, _)| old.not_saved_toast_id() != toast_id) {
             self.float(Level::Failure, toast_id);
-            self.band_toast = Some(self.toasts);
+            // A band that keeps its words is not told again, so the toast speaks for it.
+            self.silent_toast = band_is_new.then_some(self.toasts);
         } else if self.announcement.is_none() {
             self.announce(TextRef::new(toast_id));
         }
@@ -293,7 +293,7 @@ impl NoticesState {
             text.clone(),
             undo.then(|| TextRef::new(tessera_i18n::ids::UI_TOAST_UNDO)),
         );
-        if self.band_toast == Some(*key) {
+        if self.silent_toast == Some(*key) {
             notice.live = None;
         }
         Some(notice)

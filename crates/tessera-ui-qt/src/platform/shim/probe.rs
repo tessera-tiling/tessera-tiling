@@ -44,6 +44,7 @@ unsafe extern "C" {
     fn tessera_qt_top_window(name: *const c_char) -> *mut c_void;
     fn tessera_qt_items_painting(root: *mut c_void, prefix: *const c_char, rgb: c_int) -> c_int;
     fn tessera_qt_accessible_expanded(root: *mut c_void, name: *const c_char) -> c_int;
+    fn tessera_qt_accessible_selected(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_item_rect(root: *mut c_void, name: *const c_char, out: *mut f64) -> c_int;
     fn tessera_qt_accessible_role(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_set_bool(object: *mut c_void, name: *const c_char, value: c_int) -> c_int;
@@ -235,6 +236,17 @@ impl Root {
             // SAFETY: `out` has `capacity` bytes.
             unsafe { tessera_qt_accessible_description(self.0, name.as_ptr(), out, capacity) }
         })
+    }
+
+    /// Selection reported by the accessible interface of a segment.
+    pub fn accessible_selected(self, object_name: &str) -> Option<bool> {
+        let name = c_string(object_name);
+        // SAFETY: the root and the string remain live throughout this query.
+        match unsafe { tessera_qt_accessible_selected(self.0, name.as_ptr()) } {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     /// Whether a reader hears the child `object_name` as open (`Some(true)`) or closed
