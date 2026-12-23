@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The panel follows the session: its monitors, its workspaces and the keys held now.
-use crate::panel;
+use super::panel;
 use tessera_core::geometry::Rect;
 use tessera_i18n::Localizer;
 use tessera_ui::PreferencesModel;

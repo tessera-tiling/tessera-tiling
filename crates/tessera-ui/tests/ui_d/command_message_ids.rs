@@ -11,7 +11,7 @@ use tessera_core::actions::ids;
 use tessera_ui::command_message_id;
 
 /// The id-to-message pairs of the pre-move action table.
-const GOLDEN: [(&str, &str); 31] = [
+const GOLDEN: [(&str, &str); 32] = [
     (ids::CYCLE_LAYOUT, "ui-command-cycle-layout"),
     (
         ids::CYCLE_LAYOUT_BACKWARD,

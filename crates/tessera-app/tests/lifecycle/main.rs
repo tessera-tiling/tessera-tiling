@@ -14,3 +14,4 @@ mod platform_dirs;
 mod platform_macos;
 #[cfg(unix)]
 mod platform_trust;
+mod shortcuts_panel_live;

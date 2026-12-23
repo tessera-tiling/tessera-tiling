@@ -130,6 +130,7 @@ macro_rules! controls {
                 | C::OpenConfigFolder
                 | C::TestNotification
                 | C::UndoLastAgentAction
+                | C::ShowShortcuts
                 | C::OpenNotificationSettings
                 | C::OpenAutostartSettings
                 | C::ResetLayouts

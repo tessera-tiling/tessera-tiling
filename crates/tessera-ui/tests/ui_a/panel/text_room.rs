@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Every text of the panel fits the cell the core gives it.
-use crate::{LOCALES, panel};
+use super::{LOCALES, panel};
 
 /// A width that the text cannot go under in a system font: 0.44 em for each letter and
 /// 0.9 em for each CJK character.

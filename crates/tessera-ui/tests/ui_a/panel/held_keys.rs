@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The keys to hold stand apart from everything else of their band.
-use crate::{LOCALES, panel};
+use super::{LOCALES, panel};
 use tessera_ui::panel::Cell;
 
 fn meet(a: &Cell, b: &Cell) -> bool {

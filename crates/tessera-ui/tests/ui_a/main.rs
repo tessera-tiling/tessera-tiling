@@ -36,6 +36,7 @@ mod pages_permission;
 mod pages_rules_focus;
 mod pages_settings;
 mod pages_shortcuts_state;
+mod panel;
 mod peer_inventory;
 mod platform_policy;
 mod preferences_model_tabs;
