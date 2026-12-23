@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! What each kind of access to Pro leaves on the core pages, the navigation and the search
 //! once Pro contributes its page.
 

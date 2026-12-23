@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Custom-layout failures as the user reads them, and the worker's problems
 //! carried as a command detail.
 

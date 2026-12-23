@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The desktop-entry launcher over temporary XDG data folders.
 
 use std::os::unix::fs::PermissionsExt;

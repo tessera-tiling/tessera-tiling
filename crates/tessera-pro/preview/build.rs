@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The Qt preview builds only when `tessera-ui-qt` built Qt: without Qt 6 that crate is an empty
 //! stub. `tessera-ui-qt` says which through the `qt_available` metadata of its `links` key.
 

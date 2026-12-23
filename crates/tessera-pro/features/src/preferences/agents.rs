@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The "AI agents" page of the Preferences window: what the listener does now, the
 //! permission and the mode it unlocks, what the agent sees and the command that connects one,
 //! and the opt-in integration of the session that needs one.

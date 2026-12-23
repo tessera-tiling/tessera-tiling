@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The worker owns its stderr: the client reports every line in the parent's
 //! log instead of dropping it, and never hands the parent's own stream to it.
 #![cfg(unix)]

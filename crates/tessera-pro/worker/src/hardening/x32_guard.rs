@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The x86_64 x32 ABI guard prepended to the seccomp deny-list.
 //!
 //! The kernel passes x32 syscalls to BPF with `AUDIT_ARCH_X86_64` and the

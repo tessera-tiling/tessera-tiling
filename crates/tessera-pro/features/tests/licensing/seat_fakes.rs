@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Hand-written seat fakes: a store, a clock and a scripted issuer that
 //! grants leases signed with the published test lease key.
 

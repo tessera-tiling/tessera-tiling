@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The AI agents page: the section in the Pro group, the permission and its mode, what the
 //! agent sees of the tools, the row that names the scope in force, and the state machine
 //! behind its inputs.
