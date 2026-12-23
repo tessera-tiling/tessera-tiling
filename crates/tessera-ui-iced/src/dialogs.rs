@@ -11,8 +11,8 @@ use tessera_ui::toolkit::component::{HeadingLevel, Level, NodeKind, Tree, TreeNo
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::Surface;
 use tessera_ui::toolkit::layout::{
-    self, Align, Axis, Direction, LayoutSpec, Size, SizeRule, TranslationTable as _, Viewport,
-    child_form, container_hints,
+    self, ANSWERS_KEY, Align, Axis, Direction, LayoutSpec, Size, SizeRule, TranslationTable as _,
+    Viewport, child_form, container_hints,
 };
 use tessera_ui::toolkit::names::{Color, Spacing};
 use tessera_ui::toolkit::realize::Realizer;
@@ -37,8 +37,6 @@ pub(crate) type Painted = (Vec<Item>, (u32, u32));
 
 /// The key of the line that leads a dialog: its title, then its close button.
 const HEAD_KEY: &str = "head";
-/// The key of the line of the buttons that answer a question.
-const ANSWERS_KEY: &str = "answers";
 
 /// `tree` with its title, the text of its root, on a line above its parts. The close button ends
 /// that line. The line and the parts keep the title gap the root declares. The other buttons of
@@ -84,45 +82,9 @@ fn with_lines(tree: &Tree, width: u32, localizer: &Localizer, drawn: &DrawnValue
         .with_child(title)
         .with_children(close);
     root.children.insert(0, head);
-    if hints.buttons.is_some() {
-        let (answers, parts): (Vec<_>, Vec<_>) = root
-            .children
-            .into_iter()
-            .partition(|child| child.kind == NodeKind::Button);
-        root.children = parts;
-        let spacing = |gap: Option<Spacing>| gap.map_or(0, |name| IcedTable.spacing(name));
-        let room = width.saturating_sub(2 * spacing(root.layout.pad));
-        let widths: Vec<_> = answers
-            .iter()
-            .map(|node| crate::preferences::measure(node, room, localizer).width)
-            .collect();
-        // Each run gets the core's button alignment, including a short final line.
-        let lines = layout::flow_lines(
-            &widths,
-            room,
-            |i| spacing(child_form(&answers[i].layout, false).lead.or(hints.gap)),
-            |i| answers[i].layout.keeps_with_previous,
-        );
-        let mut answers = answers.into_iter();
-        for line in lines {
-            let id = root.id.keyed(ANSWERS_KEY, line.start.to_string());
-            let mut row: Vec<_> = answers.by_ref().take(line.len()).collect();
-            for answer in &mut row {
-                answer.id = answer.id.moved(&root.id, &id).expect("a child of the root");
-            }
-            root.children.push(
-                TreeNode::new(id, NodeKind::Group)
-                    .with_layout(LayoutSpec {
-                        axis: Axis::Horizontal,
-                        align: Align::Center,
-                        gap: hints.gap,
-                        buttons: hints.buttons,
-                        ..LayoutSpec::of(NodeKind::Group)
-                    })
-                    .with_children(row),
-            );
-        }
-    }
+    layout::answer_lines(&mut root, width, &IcedTable, drawn, |node, room| {
+        crate::preferences::measure(node, room, localizer).width
+    });
     Tree::new(root).unwrap_or_else(|_| tree.clone())
 }
 
@@ -173,9 +135,7 @@ pub(crate) fn paint_tree(
         .map(|frame| frame.rect.y + frame.rect.height)
         .max()
         .unwrap_or(0);
-    let gap = tree
-        .root()
-        .layout
+    let gap = container_hints(tree.root(), false, drawn)
         .gap
         .map_or(0, |gap| IcedTable.spacing(gap));
     let height = frames
