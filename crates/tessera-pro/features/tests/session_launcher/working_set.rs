@@ -133,7 +133,7 @@ pub fn run() {
     )
     .unwrap();
     app.with_feature_access(tessera_app::uniform_state(
-        tessera_ui::extension::FeatureGate::Available,
+        tessera_app::FeatureGate::Available,
     ));
     app.handle(Input::Start).result.unwrap();
     let Resolution::Launchable(handle) = launcher.resolve(&existing.app) else {

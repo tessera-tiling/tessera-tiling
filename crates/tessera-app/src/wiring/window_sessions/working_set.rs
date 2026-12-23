@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
+use crate::extensions::FeatureGate;
 use crate::extensions::PageHost;
 use crate::wiring::session_helpers::session_with_config;
 use tessera_app_test_support::launcher::FakeLauncher;
@@ -10,7 +11,6 @@ use tessera_core::{
         AppKey, LaunchHandle, SESSION_FORMAT_VERSION, SessionEntry, SlotPlacement, WindowStateFlags,
     },
 };
-use tessera_ui::extension::FeatureGate;
 
 #[test]
 fn working_set_shortcut_obeys_license_and_cancels_once_per_run() {
