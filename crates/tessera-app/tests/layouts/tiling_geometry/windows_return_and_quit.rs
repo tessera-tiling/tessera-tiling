@@ -591,3 +591,6 @@ fn frames_from_before_the_dock_are_not_sent_again_while_the_script_computes() {
     assert_eq!(frame(&f, 3), own);
     assert_eq!(frame(&f, 1), moved);
 }
+
+#[path = "windows_return_and_quit/undo_renumber.rs"]
+mod undo_renumber;
