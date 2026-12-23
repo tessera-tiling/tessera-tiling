@@ -103,14 +103,14 @@ fn steps(localizer: &Localizer) -> Vec<Step> {
     ]
 }
 
-/// Runs the steps in order on the calling thread and ends the process with the verdict.
+/// Runs the steps in order on the calling thread and returns the verdict.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
-fn drive<C: Client>(client: &C, steps: &[Step]) -> ! {
+fn drive<C: Client>(client: &C, steps: &[Step]) -> i32 {
     for step in steps {
         let deadline = Instant::now() + STEP;
         while !step.attempt(client) {
             if Instant::now() > deadline {
-                fail(client, step);
+                return fail(client, step);
             }
             std::thread::sleep(POLL);
         }
@@ -119,13 +119,13 @@ fn drive<C: Client>(client: &C, steps: &[Step]) -> ! {
     pass(client)
 }
 
-fn pass<C: Client>(client: &C) -> ! {
+fn pass<C: Client>(client: &C) -> i32 {
     client.finish();
     println!("PASS a11y_live: dialog and toast reached through the accessibility API");
-    std::process::exit(0)
+    0
 }
 
-fn fail<C: Client>(client: &C, step: &Step) -> ! {
+fn fail<C: Client>(client: &C, step: &Step) -> i32 {
     let seen: Vec<_> = client
         .nodes()
         .into_iter()
@@ -136,7 +136,7 @@ fn fail<C: Client>(client: &C, step: &Step) -> ! {
         "FAIL a11y_live: {} not reached in {STEP:?}; tree: {seen:?}",
         step.describe()
     );
-    std::process::exit(1)
+    1
 }
 
 fn main() -> ExitCode {
@@ -202,16 +202,20 @@ fn main() -> ExitCode {
         );
     }
     #[cfg(target_os = "linux")]
-    if let Some(pages) = walk {
-        platform::start_walk(client, pages);
-    } else {
-        platform::start(&runtime, client, steps);
+    {
+        let worker = std::thread::spawn(move || match walk {
+            Some(pages) => client.drive_walk(&pages),
+            None => drive(&client, &steps),
+        });
+        platform::run(&runtime, worker)
     }
     #[cfg(not(target_os = "linux"))]
-    platform::start(&runtime, client, steps);
-    let code = runtime.run(&[]);
-    println!("FAIL a11y_live: the daemon exited ({code})");
-    ExitCode::FAILURE
+    {
+        platform::start(&runtime, client, steps);
+        let code = runtime.run(&[]);
+        println!("FAIL a11y_live: the daemon exited ({code})");
+        ExitCode::FAILURE
+    }
 }
 
 /// AT-SPI over the accessibility bus. The client turns `org.a11y.Status.IsEnabled` on, as a
@@ -223,7 +227,7 @@ mod platform {
     use tessera_ui_iced::IcedRuntime;
     use zbus::{Connection, OwnedObjectPath, OwnedVariant, Variant, block_on};
 
-    use super::{Client, Found, Role, Step, drive};
+    use super::{AppLifecycle, Client, ExitCode, Found, POLL, Role, Timers};
 
     const REGISTRY: &str = "org.a11y.atspi.Registry";
     const ROOT: &str = "/org/a11y/atspi/accessible/root";
@@ -552,16 +556,16 @@ mod platform {
         }
     }
 
-    pub fn start_walk(client: Atspi, pages: Vec<Page>) {
-        std::thread::spawn(move || {
-            let result = client.walk_tabs(&pages);
-            client.finish();
+    impl Atspi {
+        pub fn drive_walk(&self, pages: &[Page]) -> i32 {
+            let result = self.walk_tabs(pages);
+            self.finish();
             if let Err(error) = result {
                 eprintln!("FAIL tab walk: {error}");
-                std::process::exit(1);
+                return 1;
             }
-            std::process::exit(0);
-        });
+            0
+        }
     }
 
     impl Client for Atspi {
@@ -589,9 +593,40 @@ mod platform {
         }
     }
 
-    /// The client reads the bus from its own thread; the daemon keeps the main thread.
-    pub fn start(_: &Rc<IcedRuntime>, client: Atspi, steps: Vec<Step>) {
-        std::thread::spawn(move || drive(&client, &steps));
+    /// Keep dispatching AT-SPI requests until the client has restored the bus setting.
+    pub fn run(runtime: &Rc<IcedRuntime>, worker: std::thread::JoinHandle<i32>) -> ExitCode {
+        let worker = Rc::new(worker);
+        let pending = Rc::downgrade(&worker);
+        let daemon = Rc::downgrade(runtime);
+        runtime.every(
+            POLL,
+            Box::new(move || {
+                if pending
+                    .upgrade()
+                    .is_some_and(|worker| !worker.is_finished())
+                {
+                    return true;
+                }
+                if let Some(runtime) = daemon.upgrade() {
+                    runtime.quit();
+                }
+                false
+            }),
+        );
+        let code = runtime.run(&[]);
+        if code != 0 || !worker.is_finished() {
+            eprintln!("FAIL a11y_live: unexpected daemon exit ({code})");
+            return ExitCode::FAILURE;
+        }
+        if matches!(
+            Rc::into_inner(worker).map(|worker| worker.join()),
+            Some(Ok(0))
+        ) {
+            println!("PASS a11y_live: daemon returned after client finished");
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        }
     }
 }
 
@@ -710,7 +745,7 @@ mod platform {
 
     pub fn start(_: &Rc<IcedRuntime>, _: Pending, steps: Vec<Step>) {
         std::thread::spawn(move || match uia() {
-            Ok(client) => drive(&client, &steps),
+            Ok(client) => std::process::exit(drive(&client, &steps)),
             Err(reason) => {
                 println!("UNRUN a11y_live: {reason}");
                 std::process::exit(3);
@@ -805,13 +840,13 @@ mod platform {
         since: Instant,
     ) {
         let Some(step) = steps.get(at) else {
-            pass(&*client)
+            std::process::exit(pass(&*client))
         };
         let next = if step.attempt(&*client) {
             println!("PASS a11y_live: {}", step.describe());
             (at + 1, Instant::now())
         } else if since.elapsed() > STEP {
-            fail(&*client, step)
+            std::process::exit(fail(&*client, step))
         } else {
             (at, since)
         };
