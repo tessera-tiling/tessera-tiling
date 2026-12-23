@@ -18,7 +18,7 @@ use tessera_core::profiles::{ConnectedOutput, Explanation, ProfileName, ProfileR
 /// What the session observes for the profile conditions.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ObservedContext {
-    /// The connected outputs, each with its stored key and connector.
+    /// The connected outputs, each with its names.
     pub outputs: Vec<ConnectedOutput>,
     /// The application of the focused window, `None` without one.
     pub focused_app: Option<ApplicationIdentity>,

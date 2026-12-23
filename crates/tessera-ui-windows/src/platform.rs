@@ -9,6 +9,8 @@
 pub(crate) mod accent;
 pub(crate) mod folder;
 pub(crate) mod theme;
+#[doc(hidden)]
+pub use theme::notice_test_scheme;
 pub(crate) mod window;
 
 use std::sync::mpsc::Sender;

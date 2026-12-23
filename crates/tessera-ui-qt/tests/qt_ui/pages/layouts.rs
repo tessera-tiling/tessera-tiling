@@ -202,7 +202,7 @@ crate::support::qt_tests! {
     fn a_custom_layout_that_fails_is_said_over_the_cycle() {
         let window = OpenWindow::builder()
             .edit(|model| {
-                model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+                model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS].into_iter().collect();
                 model.layouts.custom_layouts = vec![CustomLayoutRow {
                     id: "broken".to_owned(),
                     name: "broken.js".to_owned(),
@@ -371,7 +371,7 @@ crate::support::qt_tests! {
     /// the tab chosen and the button that copies it; pressing a tab shows its command.
     fn the_custom_layouts_card_draws_the_js_studio_row() {
         let mut model = gallery_model();
-        model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS].into_iter().collect();
         let window = open_gallery(model, 1400, 900, false);
         assert_eq!(window.text("layouts-cli", "visible"), "true");
         assert_eq!(window.text("layouts-cli-tab-new", "checked"), "true");

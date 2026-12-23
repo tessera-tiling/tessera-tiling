@@ -69,8 +69,14 @@ fn assert_only_b_changed(fx: &Fixture) {
         LayoutId::Column
     );
     let (saved, _) = load_config(&fx.config).unwrap();
-    assert_eq!(saved.output_layouts().get("B"), Some(&LayoutId::Column));
-    assert_ne!(saved.output_layouts().get("A"), Some(&LayoutId::Column));
+    assert_eq!(
+        saved.output_layouts().get("port-b"),
+        Some(&LayoutId::Column)
+    );
+    assert_ne!(
+        saved.output_layouts().get("port-a"),
+        Some(&LayoutId::Column)
+    );
     assert_ne!(
         saved.active_layout(),
         Some(LayoutId::Column),
@@ -81,6 +87,22 @@ fn assert_only_b_changed(fx: &Fixture) {
 #[test]
 fn a_monitor_pick_in_shared_arrangement_changes_only_that_monitor() {
     assert_only_b_changed(&pick_for_b(SHARED, false));
+}
+
+/// The monitor follows the pick, and the next save writes it.
+#[test]
+fn a_monitor_pick_whose_save_failed_stays() {
+    let mut fx = fixture(SHARED);
+    block_saves(&fx.config);
+    let pick = PreferencesChange::SetWorkspaceOutputLayout {
+        workspace: 0,
+        output: "B".to_owned(),
+        layout: LayoutId::Column,
+    };
+    assert!(apply_change(&mut fx.session, pick).is_err());
+    std::fs::remove_dir(&fx.config).unwrap();
+    apply_change(&mut fx.session, PreferencesChange::SetPadding(5)).unwrap();
+    assert_only_b_changed(&fx);
 }
 
 #[test]
@@ -103,13 +125,13 @@ fn a_monitor_pick_with_per_workspace_memory_changes_only_that_monitor() {
     );
     let (saved, _) = load_config(&fx.config).unwrap();
     assert_eq!(
-        saved.workspace_output_layout_entries(0)["B"].layout,
+        saved.workspace_output_layout_entries(0)["port-b"].layout,
         LayoutId::Column
     );
     assert!(
         !saved
             .workspace_output_layout_entries(0)
-            .get("A")
+            .get("port-a")
             .is_some_and(|e| e.layout == LayoutId::Column)
     );
 }

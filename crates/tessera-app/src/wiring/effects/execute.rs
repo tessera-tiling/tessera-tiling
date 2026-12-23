@@ -119,6 +119,13 @@ impl App {
             self.frames.owe(RelayoutCause::OutputGeometry);
             return Ok(());
         }
+        // Queued while the output was connected. A backend that lists no outputs still has an area.
+        if let Effect::Retile { output } | Effect::ApplyFrames { output, .. } = &effect
+            && self.state.output(*output).is_none()
+            && self.state.output_work_area(*output).is_none()
+        {
+            return Ok(());
+        }
         match effect {
             Effect::ApplyFrames { output, placements } => {
                 let scratchpad = placements.len() == 1
@@ -228,11 +235,16 @@ impl App {
                 let outcome = self
                     .restore_initial_geometry(false)
                     .map_err(EffectFailure::Fatal)?;
-                let mut notice = self.restore_notice(outcome);
+                let confirmed = self.confirm_restored();
+                let mut notice = match &confirmed {
+                    Ok(()) => self.restore_notice(outcome),
+                    Err(error) => error.render(&self.localizer).into(),
+                };
                 for refusal in self.feedback.drain(before..) {
                     notice = notice.with_line(&refusal.text);
                 }
                 self.push_feedback(notice);
+                confirmed.map_err(EffectFailure::Fatal)?;
             }
             Effect::ShowShortcuts => {
                 if let Some(wake) = &self.shortcuts.panel_waker {
@@ -374,78 +386,6 @@ impl App {
         self.conciliate(now)
     }
 
-    /// Learns and persists a floating/workspace rule from `window`'s current state.
-    fn save_rule_for_window(&mut self, window: WindowId) {
-        let Some(snapshot) = self.state.window(window).cloned() else {
-            return;
-        };
-        let class = snapshot.observed.identity.class.trim().to_owned();
-        if class.is_empty() {
-            self.push_feedback(HudNotice::new(HudMessage::RuleNotSaved, &self.localizer));
-            return;
-        }
-        let is_floating = snapshot.is_floating();
-        let is_sticky =
-            self.state.effective_membership(&snapshot) == tessera_core::WindowMembership::All;
-        let float_placement = if is_floating {
-            snapshot.observed.frame.and_then(|frame| {
-                self.state
-                    .output_work_area(snapshot.output())
-                    .and_then(|work_area| {
-                        tessera_core::rules::FloatPlacement::from_frame(frame, work_area)
-                    })
-            })
-        } else {
-            None
-        };
-        if is_floating || is_sticky {
-            let mut bundle = tessera_settings::FloatingBundle::new(class.clone());
-            bundle.sticky = is_sticky;
-            bundle.float_placement = float_placement;
-            if let Some(existing) = self
-                .store
-                .config
-                .floating
-                .iter_mut()
-                .find(|entry| entry.bundle_id.eq_ignore_ascii_case(&class))
-            {
-                existing.sticky = is_sticky;
-                existing.float_placement = float_placement;
-                existing.enabled = true;
-            } else {
-                self.store.config.floating.push(bundle);
-            }
-        }
-        if !is_sticky {
-            let workspace = snapshot
-                .observed
-                .membership
-                .workspace_or(self.state.workspace)
-                .raw();
-            let mut assignments = self.store.config.window_workspaces();
-            if let Some(existing) = assignments
-                .iter_mut()
-                .find(|entry| entry.id.eq_ignore_ascii_case(&class))
-            {
-                existing.workspace = workspace;
-                existing.enabled = true;
-            } else {
-                assignments.push(tessera_core::rules::WorkspaceRule::new(class, workspace));
-            }
-            self.store.config.set_window_workspaces(&assignments);
-        }
-        let saved = self.save();
-        if saved.is_ok()
-            && let Some(app) = self.window_app_label(window)
-        {
-            self.push_feedback(HudNotice::new(
-                HudMessage::RuleSaved { app: &app },
-                &self.localizer,
-            ));
-        }
-        self.report_failed_save(saved);
-    }
-
     /// Reports a save a toggle could not make (`error-app-config-save`, as the
     /// Preferences window does) on the HUD and in the log. The toggle stays
     /// applied: the rest of its effects, the retile among them, still run.
@@ -456,6 +396,7 @@ impl App {
     }
 
     /// Keep the system reason in diagnostics, and notify once until a save succeeds.
+    /// The notice says whether the change is in force ([`ConfigStore::failed_change_is_open`]).
     pub(in crate::wiring) fn report_write_failure(&mut self, error: &AppError) -> String {
         report(&self.localizer, error);
         let detail = if error.message_id() == message_ids::CONFIG_SAVE {
@@ -591,5 +532,6 @@ impl App {
     }
 }
 
+mod save_rule;
 #[cfg(test)]
 mod tests;

@@ -462,16 +462,9 @@ mod with_pages {
         let input = inbox.borrow_mut().pop().expect("the refusal was posted");
         host.clear();
         window.handle(input, &mut host);
-        assert!(window.notices().band().is_some(), "the refusal is surfaced");
-        assert!(
-            window.notices().toast().is_none(),
-            "no restore success notice"
-        );
-        assert!(
-            !host
-                .iter()
-                .any(|command| matches!(command, WindowCommand::ShowToast(_)))
-        );
+        assert!(window.notices().band().is_none(), "no setting is unsaved");
+        let said = window.notices().toast().and_then(|toast| toast.text);
+        assert_eq!(said, Some(TextRef::verbatim("restore refused")));
     }
     use crate::preferences::pages::page_set::PageSet;
     use crate::preferences::{PreferencesModel, WindowSession};
@@ -1797,6 +1790,48 @@ mod with_pages {
         fn leave(&mut self) {
             self.0.set(self.0.get() + 1);
         }
+    }
+
+    #[test]
+    fn a_lost_page_leaves_before_its_next_refresh() {
+        struct Lost;
+        impl PageOpener for Lost {
+            fn resolve(&self, _: SectionId) -> SectionId {
+                super::OPENING_PAGE
+            }
+            fn open(&self, section: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
+                SpyPages(Default::default()).open(section)
+            }
+            fn set_localizer(&self, _: Rc<Localizer>) {}
+        }
+        let (mut window, mut host, left) = spied();
+        window.shell.select(SectionId::Rules);
+        window.pages = Some(Box::new(Lost));
+        window.handle(
+            WindowInput::Ask {
+                request: DialogRequest::ResetLayouts,
+                focus_return: None,
+            },
+            &mut host,
+        );
+        host.clear();
+        window.handle(WindowInput::ModelChanged, &mut host);
+        assert_eq!(left.get(), 1);
+        assert_eq!(window.shell.shown(), super::OPENING_PAGE);
+        assert!(host.contains(&WindowCommand::CloseQuestion));
+        assert!(host.contains(&WindowCommand::Focus(window.shell.selected_nav_row())));
+        // Rules has no required feature. Losing it cannot signal licence expiry.
+        assert!(!host.contains(&WindowCommand::Announce(TextRef::new(
+            tessera_i18n::ids::UI_PRO_ENDED
+        ))));
+        assert!(!host.contains(&WindowCommand::Present));
+        window.handle(
+            WindowInput::Open {
+                page: Some("rules".into()),
+            },
+            &mut host,
+        );
+        assert_eq!(window.shell.shown(), super::OPENING_PAGE);
     }
 
     struct SpyPages(Rc<std::cell::Cell<u32>>);

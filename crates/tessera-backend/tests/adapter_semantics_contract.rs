@@ -7,9 +7,10 @@ use tessera_backend::facets::{
     FrameExtents, OutputGeometry, OutputId, OutputInfo, WindowInfo, WindowState, WorkAreaSource,
 };
 use tessera_backend::{
-    BackendError, BackendEvent, BackendOperation, ScreenSpace, SessionDriver, Snapshot,
-    UnsupportedReason, WindowId, unsupported_operation,
+    BackendError, BackendEvent, BackendOperation, EdidIdentity, OutputHandle, ScreenSpace,
+    SessionDriver, Snapshot, UnsupportedReason, WindowId, unsupported_operation,
 };
+use tessera_backend_test_support::contract::monitors::{NativeMonitor, monitor_key_violations};
 use tessera_backend_test_support::contract::{
     no_display_violations, output_identity_violations, unreadable_frame_violations,
     unreported_rotation_violations, window_state_violations,
@@ -226,4 +227,43 @@ fn an_output_id_that_follows_the_listing_order_is_a_violation() {
         listed("DP-1", stable("DP-1")),
     ];
     assert!(output_identity_violations(&before, &after).is_empty());
+}
+
+/// An adapter that reads no EDID, one that reports a serial number of its own and one that lists
+/// one monitor less are each named with their case.
+#[test]
+fn an_adapter_that_names_a_monitor_in_its_own_way_is_a_violation() {
+    let listed = |connected: &[NativeMonitor], serial: Option<u32>| {
+        connected
+            .iter()
+            .map(|monitor| {
+                let mut output = listed(monitor.port, OutputId::from_stable_key(monitor.port));
+                let [maker, product, _] = monitor.numbers;
+                output.identity =
+                    serial.and_then(|own| EdidIdentity::from_numbers(maker, product, own));
+                let handle = OutputHandle::of(&output);
+                (output, handle)
+            })
+            .collect::<Vec<_>>()
+    };
+    let honest = |connected: &[NativeMonitor]| {
+        connected
+            .iter()
+            .flat_map(|monitor| listed(std::slice::from_ref(monitor), Some(monitor.numbers[2])))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(monitor_key_violations(honest), Vec::<String>::new());
+
+    let blind = monitor_key_violations(|connected| listed(connected, None));
+    assert_eq!(
+        blind[0],
+        "outputs.monitor-key: serial number: del-a0b1-0012ab34 expected, port-dp-1 given"
+    );
+    let own = monitor_key_violations(|connected| listed(connected, Some(5)));
+    assert!(own[0].ends_with("del-a0b1-00000005 given"), "{own:?}");
+    let lost = monitor_key_violations(|connected| listed(&connected[1..], None));
+    assert_eq!(
+        lost[0],
+        "outputs.monitor-lost: serial number: 1 connected, 0 listed"
+    );
 }

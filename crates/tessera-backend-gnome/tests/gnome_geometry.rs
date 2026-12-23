@@ -36,7 +36,6 @@ use tessera_core::{PhysicalSize, PhysicalUnknown};
 fn two_monitors() -> Vec<GnomeOutputDto> {
     vec![
         GnomeOutputDto {
-            identity: None,
             connector: "DP-1".into(),
             geometry: WireRect::new(0, 0, 1920, 1080),
             work_area: WireRect::new(0, 32, 1920, 1048),
@@ -46,7 +45,6 @@ fn two_monitors() -> Vec<GnomeOutputDto> {
             size_mm: Some([597, 336]),
         },
         GnomeOutputDto {
-            identity: None,
             connector: "HDMI-1".into(),
             geometry: WireRect::new(1920, 0, 1280, 720),
             work_area: WireRect::new(1920, 0, 1280, 720),
@@ -126,7 +124,14 @@ fn outputs_carry_connector_primary_and_each_window_its_own_monitor() {
     let names: Vec<_> = snapshot
         .outputs
         .iter()
-        .map(|o| (o.output, o.name.as_str(), o.primary, o.frame))
+        .map(|o| {
+            (
+                o.output,
+                o.connector.as_deref().unwrap(),
+                o.primary,
+                o.frame,
+            )
+        })
         .collect();
     assert_eq!(
         names,
@@ -165,7 +170,7 @@ fn physical_size_is_mutters_millimetres_checked_against_the_frame() {
     let sizes: Vec<_> = snapshot
         .outputs
         .iter()
-        .map(|o| (o.name.as_str(), o.physical_size))
+        .map(|o| (o.connector.as_deref().unwrap(), o.physical_size))
         .collect();
     assert_eq!(
         sizes,
@@ -260,7 +265,11 @@ fn a_monitor_with_an_invalid_scale_is_left_out() {
     outputs[1].scale = WireScale(1.234_567);
     let (adapter, server) = peer(vec![], outputs, 1);
     let snapshot = open(&adapter).snapshot().expect("snapshot");
-    let names: Vec<_> = snapshot.outputs.iter().map(|o| o.name.as_str()).collect();
+    let names: Vec<_> = snapshot
+        .outputs
+        .iter()
+        .map(|o| o.connector.as_deref().unwrap())
+        .collect();
     assert_eq!(names, vec!["DP-1"]);
     server.join().unwrap();
 }
@@ -275,7 +284,10 @@ fn output_enumeration_lists_the_monitors() {
         .expect("the OutputEnumeration facet")
         .outputs()
         .expect("outputs");
-    let names: Vec<_> = outputs.iter().map(|o| o.name.as_str()).collect();
+    let names: Vec<_> = outputs
+        .iter()
+        .map(|o| o.connector.as_deref().unwrap())
+        .collect();
     assert_eq!(names, vec!["DP-1", "HDMI-1"]);
     server.join().unwrap();
 }
@@ -299,7 +311,6 @@ fn snapshot_without_valid_monitors_is_refused_as_malformed() {
 #[test]
 fn snapshot_with_only_invalid_monitor_frames_is_refused() {
     let invalid = vec![GnomeOutputDto {
-        identity: None,
         connector: "DP-1".into(),
         geometry: WireRect::new(0, 0, 0, 0),
         work_area: WireRect::new(0, 0, 0, 0),

@@ -14,10 +14,11 @@ pub(super) fn apply_pane(
             items,
         } => {
             let size = iced::Size::new(size.0 as f32, size.1 as f32);
-            let tree = a11y::tree(&items, PANE_TITLE, parent.is_some());
+            let existing = panes.show(key, parent, size, dark, items);
+            let tree = panes.scenes[&key].tree();
             // A repaint never resizes the window: the reader owns its size, and a stale size
             // here fights the reader's drag.
-            if let Some(window) = panes.show(key, parent, size, dark, items) {
+            if let Some(window) = existing {
                 a11y::adapter::update(window, tree);
                 return Task::none();
             }

@@ -43,7 +43,7 @@ fn without_b() -> tessera_backend::Snapshot {
     inventory
 }
 
-fn connect_b(fx: &mut Fixture, connected: bool) {
+pub(super) fn connect_b(fx: &mut Fixture, connected: bool) {
     let inventory = if connected { snapshot() } else { without_b() };
     *fx.shared.inventory.lock().unwrap() = Some(inventory);
     fx.push_event(tessera_backend::BackendEvent::OutputsChanged);

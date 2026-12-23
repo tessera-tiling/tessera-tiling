@@ -16,14 +16,24 @@ use crate::platform::preferences_session::{PreferencesFeed, read_request, serve_
 use crate::{AppError, message_ids};
 
 use super::{
-    CONTROL_TIMEOUT, ControlReply, Listening, WireCommand, admitted, handle_client_line,
-    opens_session,
+    CONTROL_TIMEOUT, ControlReply, Listening, START_WAIT, WireCommand, admitted,
+    handle_client_line, opens_session,
 };
 
 #[cfg(unix)]
 const CONTROL_SOCKET_NAME: &str = "tessera-control.sock";
-#[cfg(not(unix))]
-const CONTROL_TCP_FILE: &str = "tessera-control.port";
+#[cfg_attr(unix, allow(dead_code, reason = "a Unix system has a socket"))]
+pub(super) fn port_path(dir: &Path, session: u32) -> std::path::PathBuf {
+    dir.join(format!("tessera-control-{session}.port"))
+}
+
+#[cfg(windows)]
+pub(super) use crate::platform::native::session_scope;
+
+#[cfg(not(any(windows, unix)))]
+pub(super) fn session_scope() -> std::io::Result<u32> {
+    Ok(0)
+}
 
 /// The connections that may wait at once without having said what they want.
 pub(super) const WAITING: usize = 64;
@@ -33,6 +43,8 @@ pub(super) const COMMANDS: usize = super::QUEUE_CAPACITY;
 const SESSIONS: usize = 16;
 /// The pause after the system refused to hand over a connection (no file handle left).
 const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
+/// The pause before a command asks a controller that is starting again.
+const START_RETRY: Duration = Duration::from_millis(100);
 
 /// The most bytes of an answer that a client reads. The one about sync holds both texts of every
 /// conflict, so it is far larger than a request.
@@ -64,11 +76,22 @@ fn failed(error: impl std::fmt::Display) -> AppError {
     AppError::with_detail(message_ids::COMMAND, error.to_string())
 }
 
+/// Why the port cannot be reached. A controller that was killed leaves its socket or port file, so
+/// a refused connection says the same as a missing file: none runs.
+fn not_reached(error: std::io::Error) -> AppError {
+    use std::io::ErrorKind::{ConnectionRefused, NotFound};
+    match error.kind() {
+        ConnectionRefused | NotFound => AppError::new(message_ids::NOT_RUNNING),
+        _ => failed(error),
+    }
+}
+
 /// The socket in `runtime_dir`, only when the program behind it runs as this user: a folder that
 /// other users can write to could hold a socket of theirs. It needs no secret.
 #[cfg(unix)]
 pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Secrets), AppError> {
-    let stream = ControlStream::connect(runtime_dir.join(CONTROL_SOCKET_NAME)).map_err(failed)?;
+    let stream =
+        ControlStream::connect(runtime_dir.join(CONTROL_SOCKET_NAME)).map_err(not_reached)?;
     tessera_control::peer::verify_peer(&stream).map_err(failed)?;
     Ok((stream, Secrets::default()))
 }
@@ -77,7 +100,15 @@ pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Secrets), Ap
 /// before the proof has none: that one still answers after an update, until it restarts.
 #[cfg(not(unix))]
 pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Secrets), AppError> {
-    let content = std::fs::read_to_string(runtime_dir.join(CONTROL_TCP_FILE)).map_err(failed)?;
+    connect_tcp(runtime_dir, session_scope().map_err(failed)?)
+}
+
+#[cfg_attr(unix, allow(dead_code, reason = "a Unix system has a socket"))]
+pub(super) fn connect_tcp(
+    dir: &Path,
+    session: u32,
+) -> Result<(std::net::TcpStream, Secrets), AppError> {
+    let content = std::fs::read_to_string(port_path(dir, session)).map_err(not_reached)?;
     let mut lines = content.lines().map(str::trim);
     let port = lines.next().and_then(|port| port.parse::<u16>().ok());
     let mut secret = || lines.next().filter(|line| !line.is_empty());
@@ -88,7 +119,7 @@ pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Secrets), Ap
     let (Some(port), Some(_)) = (port, &secrets.token) else {
         return Err(failed("malformed control port file"));
     };
-    let stream = ControlStream::connect(("127.0.0.1", port)).map_err(failed)?;
+    let stream = std::net::TcpStream::connect(("127.0.0.1", port)).map_err(not_reached)?;
     Ok((stream, secrets))
 }
 
@@ -98,6 +129,7 @@ pub(super) fn bind_and_spawn(
     sender: SyncSender<ControlJob>,
     waker: LoopWaker,
     stop: Arc<AtomicBool>,
+    starting: Arc<AtomicBool>,
     preferences: Arc<AtomicBool>,
     feed: PreferencesFeed,
 ) -> Result<Listening, std::io::Error> {
@@ -112,7 +144,14 @@ pub(super) fn bind_and_spawn(
     }
     let listener = UnixListener::bind(&socket_path)?;
     let _ = std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600));
-    let port = Port::new(Secrets::default(), sender, waker, preferences, feed);
+    let port = Port::new(
+        Secrets::default(),
+        sender,
+        waker,
+        starting,
+        preferences,
+        feed,
+    );
     let thread = listen(port, stop, move || {
         let (stream, _) = listener.accept()?;
         Ok(tessera_control::peer::verify_peer(&stream)
@@ -132,6 +171,7 @@ pub(super) fn bind_and_spawn(
     sender: SyncSender<ControlJob>,
     waker: LoopWaker,
     stop: Arc<AtomicBool>,
+    starting: Arc<AtomicBool>,
     preferences: Arc<AtomicBool>,
     feed: PreferencesFeed,
 ) -> Result<Listening, std::io::Error> {
@@ -142,13 +182,13 @@ pub(super) fn bind_and_spawn(
     let address = listener.local_addr()?;
     let port = address.port();
     let (token, proof) = (secret()?, secret()?);
-    let port_file = runtime_dir.join(CONTROL_TCP_FILE);
+    let port_file = port_path(runtime_dir, session_scope()?);
     std::fs::write(&port_file, format!("{port}\n{token}\n{proof}\n"))?;
     let secrets = Secrets {
         token: Some(token),
         proof: Some(proof),
     };
-    let port = Port::new(secrets, sender, waker, preferences, feed);
+    let port = Port::new(secrets, sender, waker, starting, preferences, feed);
     let thread = listen(port, stop, move || {
         listener.accept().map(|(stream, _)| Some(stream))
     })?;
@@ -192,6 +232,8 @@ struct Port {
     secrets: Secrets,
     sender: SyncSender<ControlJob>,
     waker: LoopWaker,
+    /// Whether the main loop has not taken its first turn yet.
+    starting: Arc<AtomicBool>,
     preferences: Arc<AtomicBool>,
     feed: PreferencesFeed,
     /// The connections that have not said what they want, the oldest first.
@@ -211,6 +253,7 @@ impl Port {
         secrets: Secrets,
         sender: SyncSender<ControlJob>,
         waker: LoopWaker,
+        starting: Arc<AtomicBool>,
         preferences: Arc<AtomicBool>,
         feed: PreferencesFeed,
     ) -> Self {
@@ -218,6 +261,7 @@ impl Port {
             secrets,
             sender,
             waker,
+            starting,
             preferences,
             feed,
             waiting: Mutex::default(),
@@ -271,7 +315,14 @@ impl Port {
         // Held until the answer is out: a client that never reads it still takes a place.
         let place = place(&self.commands, COMMANDS);
         let reply = if place.is_some() {
-            handle_client_line(&line, token, &self.sender, &self.waker, &self.preferences)
+            handle_client_line(
+                &line,
+                token,
+                &self.sender,
+                &self.waker,
+                &self.starting,
+                &self.preferences,
+            )
         } else {
             ControlReply::busy()
         };
@@ -283,6 +334,9 @@ impl Port {
     /// belong to the session: the window waits for the acknowledgement before it sends more.
     fn serve_preferences(&self, stream: &ControlStream) {
         let proof = self.secrets.proof.as_deref();
+        if self.starting.load(Ordering::Relaxed) {
+            return answer(stream, &ControlReply::starting(), proof);
+        }
         let Some(_place) = place(&self.sessions, SESSIONS) else {
             return answer(stream, &ControlReply::busy(), proof);
         };
@@ -412,15 +466,41 @@ pub(super) fn open_preferences_stream(
     let opened = read_answer(&stream, secrets.proof.as_deref())?;
     let _ = stream.set_read_timeout(None);
     if !opened.ok {
-        return Err(failed("the controller refused the preferences session"));
+        return Err(opened.into_error("the controller refused the preferences session"));
     }
     Ok((stream, writer))
 }
 
+/// Sends `command`, and waits for a controller that is still starting. The read of the diagnostic
+/// report does not wait: a slow start is what it is read for.
 pub(super) fn send_wire_command(
     runtime_dir: &Path,
     command: WireCommand,
 ) -> Result<ControlReply, AppError> {
+    let wait = match command {
+        WireCommand::ReadReconciliation => Duration::ZERO,
+        _ => START_WAIT,
+    };
+    send_within(runtime_dir, &command, wait)
+}
+
+/// Sends `command` until the controller has started, for at most `wait`.
+pub(super) fn send_within(
+    runtime_dir: &Path,
+    command: &WireCommand,
+    wait: Duration,
+) -> Result<ControlReply, AppError> {
+    let until = Instant::now() + wait;
+    loop {
+        let reply = send_once(runtime_dir, command)?;
+        if !reply.is_starting() || Instant::now() >= until {
+            return Ok(reply);
+        }
+        std::thread::sleep(START_RETRY);
+    }
+}
+
+fn send_once(runtime_dir: &Path, command: &WireCommand) -> Result<ControlReply, AppError> {
     let (mut stream, secrets) = connect(runtime_dir)?;
     stream
         .set_write_timeout(Some(CONTROL_TIMEOUT))

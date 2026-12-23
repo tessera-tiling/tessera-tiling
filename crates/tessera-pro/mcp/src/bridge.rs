@@ -171,6 +171,7 @@ pub fn connect(socket: &Path, trust: Trust) -> Result<Client, BridgeError> {
             BridgeError::Io(error)
         }
     })?;
+    ipc::verify_server_session(&pipe).map_err(untrusted)?;
     let owner = ipc::pipe_owner(&pipe).map_err(untrusted)?;
     ipc::pipe_policy::check_owner(&user, &owner).map_err(untrusted)?;
     Ok(pipe)

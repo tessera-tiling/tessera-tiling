@@ -94,4 +94,44 @@ crate::support::qt_tests! {
         guide.close();
         assert!(shim::top_window("guide").is_none(), "a closed guide keeps its window");
     }
+    fn shortcuts_panel_reads_qml_items() {
+        use tessera_ui_test_support::conformance::guide::{fixture,strong,verify};
+        for (mode, scheme) in [("light", SchemeChoice::Light), ("dark", SchemeChoice::Dark), ("contrast", SchemeChoice::Dark)] {
+            let runtime = QtRuntime::new("en", scheme).expect("Qt session");
+            let mut guide = runtime.create_panel().unwrap();
+            let root = shim::top_window("guide").unwrap();
+            let high = mode == "contrast";
+            assert!(root.set_text("guide", "moreContrast", &high.to_string()));
+            let mut panel = fixture();
+            let paint = |guide: &mut dyn tessera_ui::panel::PanelSurface, panel: &Panel| {
+                guide.show(panel);
+                support::settle();
+                assert!(root.invoke("observeItems"));
+                serde_json::from_str(&root.text_of("guide","observation").unwrap()).unwrap()
+            };
+            let idle = paint(&mut *guide,&panel);
+            let k = panel.bands[0].chord;
+            let flags = (i32::from(k.shift)<<25) | (i32::from(k.ctrl)<<26) | (i32::from(k.alt)<<27) | (i32::from(k.meta)<<28);
+            root.press_key("",KEY_DOWN,flags,"");
+            let held = guide.event().unwrap();
+            panel.held = k;
+            let lit = paint(&mut *guide,&panel);
+            root.press_key("",KEY_DOWN,0,"");
+            let released = guide.event().unwrap();
+            panel.held = Default::default();
+            let plain = paint(&mut *guide,&panel);
+            root.press_key("",KEY_TAB,0,"");
+            support::settle();
+            root.press_key("",KEY_RETURN,0,"\r");
+            let change = guide.event().unwrap();
+            guide.close();
+            let mut second = runtime.create_panel().unwrap();
+            second.show(&panel);
+            support::settle();
+            shim::top_window("guide").unwrap().press_key("",support::fixtures::KEY_ESCAPE,0,"");
+            let closed = second.event().unwrap();
+            second.close();
+            verify("qt",mode,high.then(strong),[idle,lit,plain],[held,released,change,closed]);
+        }
+    }
 }

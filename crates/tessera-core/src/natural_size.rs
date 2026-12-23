@@ -3,6 +3,7 @@
 //! has before Tessera orders it geometry, and the decoration verdict of one
 //! window. Neither rule reads a clock.
 
+use crate::observed::WindowOwner;
 use std::collections::{BTreeMap, HashSet, VecDeque};
 
 use crate::layout::WindowId;
@@ -12,9 +13,8 @@ use crate::{OutputId, Session, Window};
 /// holds far fewer windows than this at once, so a window that comes back
 /// finds its size, while the sizes of windows that were closed for good do not
 /// pile up: the oldest is forgotten first. The inventory cannot tell a close
-/// from a vanish, and a backend may reuse an id, so a new window that takes an
-/// id still in the queue is judged by that size: one wrong verdict, bounded by
-/// this limit.
+/// from a vanish, so a returning number keeps its
+/// size unless the application has changed.
 pub const DEPARTED_LIMIT: usize = 256;
 
 /// One window's size and whether Tessera has taken its geometry over.
@@ -47,6 +47,8 @@ struct Entry {
 /// [`freeze`]: Self::freeze
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct NaturalSizes {
+    /// Last known application of each live or frozen window, through metadata gaps.
+    owners: BTreeMap<WindowId, WindowOwner>,
     /// The windows the inventory shows.
     entries: BTreeMap<WindowId, Entry>,
     /// The frozen sizes of the windows that left the inventory, oldest first.
@@ -54,6 +56,29 @@ pub struct NaturalSizes {
 }
 
 impl NaturalSizes {
+    /// A missing name alone never breaks continuity.
+    pub fn replaced(&self, window: &Window) -> bool {
+        let identity = &window.observed.identity;
+        self.owners
+            .get(&window.id())
+            .is_some_and(|old| old.replaced(&identity.class, &identity.executable))
+    }
+
+    pub(crate) fn bind(&mut self, window: &Window) -> bool {
+        let id = window.id();
+        let identity = &window.observed.identity;
+        let replaced = self
+            .owners
+            .entry(id)
+            .or_default()
+            .observe(&identity.class, &identity.executable);
+        if replaced {
+            self.entries.remove(&id);
+            let _ = self.take_departed(id);
+        }
+        replaced
+    }
+
     /// Records what the inventory shows of `window` and answers the size
     /// `float-small-windows` judges for it.
     pub fn observe(&mut self, window: WindowId, observed: (u32, u32)) -> (u32, u32) {
@@ -91,7 +116,11 @@ impl NaturalSizes {
     /// Forgets the windows the inventory no longer shows, keeping the frozen
     /// size of the ones that left, in case they come back.
     pub fn retain_alive(&mut self, alive: &HashSet<WindowId>) {
-        let Self { entries, departed } = self;
+        let Self {
+            entries,
+            departed,
+            owners,
+        } = self;
         entries.retain(|window, entry| {
             let shown = alive.contains(window);
             if !shown && entry.frozen {
@@ -102,6 +131,7 @@ impl NaturalSizes {
         while departed.len() > DEPARTED_LIMIT {
             departed.pop_front();
         }
+        owners.retain(|id, _| alive.contains(id) || departed.iter().any(|(old, _)| old == id));
     }
 
     /// The frozen size of `window` if it left the inventory and is back.

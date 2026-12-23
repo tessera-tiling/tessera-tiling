@@ -40,3 +40,29 @@ fn every_section_heading_reads_in_one_bold_weight() {
         window.destroy();
     });
 }
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn page_changes_follow_motion_while_the_window_is_open() {
+    gtk4::test_synced(|| {
+        use tessera_ui_gtk_toolkit::preferences::pictures::picture::are_animations_enabled;
+        let app = support::application("page-motion");
+        let model = PreferencesModel::new(&Localizer::with_locale("en"));
+        let services =
+            PreferencesServices::new(Rc::new(move || model.clone()), Rc::new(|_| Ok(())));
+        let window = present_preferences_with_services(&app, &PlainLook, &services);
+        window.present();
+        let stack = support::section_stack(window.upcast_ref());
+        let settings = gtk4::Settings::default().expect("display settings");
+        let original = settings.is_gtk_enable_animations();
+        let observations = [false, true, false].map(|enabled| {
+            settings.set_gtk_enable_animations(enabled);
+            (stack.transition_duration() > 0, are_animations_enabled())
+        });
+        settings.set_gtk_enable_animations(original);
+        window.close();
+        for (animated, allowed) in observations {
+            assert_eq!(animated, allowed);
+        }
+    });
+}

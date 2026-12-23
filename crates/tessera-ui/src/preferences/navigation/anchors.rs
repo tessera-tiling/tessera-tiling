@@ -32,6 +32,8 @@ pub enum Caption {
 /// localized [`SearchEntry`] is built from it for the active language.
 #[derive(Clone, Copy, Debug)]
 pub struct SearchAnchor {
+    /// An additional grant required by this row.
+    pub requires: Option<crate::extension::Feature>,
     /// Stable key of the entry, unique inside one index.
     pub key: &'static str,
     /// Id of the widget the focus moves to when the result is chosen.
@@ -66,6 +68,7 @@ impl SearchAnchor {
     ) -> Self {
         Self {
             key,
+            requires: None,
             anchor: key,
             label_id,
             synonym_ids,
@@ -74,6 +77,15 @@ impl SearchAnchor {
             row: None,
             presence: Presence::Always,
             shown: |_| true,
+        }
+    }
+
+    /// Restrict this row to a granted feature.
+    #[must_use]
+    pub const fn requiring(self, feature: crate::extension::Feature) -> Self {
+        Self {
+            requires: Some(feature),
+            ..self
         }
     }
 
@@ -170,7 +182,7 @@ pub(super) fn shown(section: SectionId, key: &str, model: &PreferencesModel) -> 
     anchors
         .iter()
         .find(|anchor| anchor.key == key)
-        .is_none_or(|anchor| (anchor.shown)(model))
+        .is_none_or(|anchor| model.features.shows(anchor.requires) && (anchor.shown)(model))
 }
 
 /// The localized texts of a list of catalog ids.

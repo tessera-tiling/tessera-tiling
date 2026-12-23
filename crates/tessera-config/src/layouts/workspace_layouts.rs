@@ -19,6 +19,7 @@ mod decode;
 mod desktops;
 mod encode;
 mod entries;
+mod monitors;
 mod output;
 mod renumber;
 mod validate;
@@ -29,6 +30,7 @@ use crate::{ConfigDiagnostic, OUTPUT_LAYOUTS_KEY, RawValue, WORKSPACE_LAYOUTS_KE
 pub(crate) use bsp::drop_strip_weights;
 pub use desktops::MAX_DESKTOPS;
 pub use entries::WorkspaceLayoutEntry;
+pub use monitors::{MonitorNames, overlay_for_monitors};
 pub(crate) use validate::{unsupported_fields, validate};
 
 /// A layout extension whose stored value cannot be read or updated safely.

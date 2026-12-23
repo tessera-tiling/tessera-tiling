@@ -81,6 +81,7 @@ ColumnLayout {
                         spacing: Translation.spacingHairline
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "about-integration-" + modelData.name
                             Layout.fillWidth: true
                             text: Ui.text(modelData)
@@ -90,6 +91,7 @@ ColumnLayout {
                         }
 
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "about-integration-description"
                             readonly property var node: Ui.part(modelData, "description")
                             Layout.fillWidth: true
@@ -126,6 +128,7 @@ ColumnLayout {
     }
 
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: "about-integration-result"
         Layout.fillWidth: true
         visible: group.result !== undefined && group.result !== ""

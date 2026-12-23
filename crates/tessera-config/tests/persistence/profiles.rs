@@ -365,7 +365,7 @@ fn profiles_order_after_create_move_delete_and_reload() {
             .collect();
         let facts = ContextFacts {
             outputs: Fact::Known(vec![ConnectedOutput {
-                key: "A".into(),
+                names: vec!["A".into()],
                 connector: None,
             }]),
             local_time: Fact::Unknown(UnknownReason::Unsupported),

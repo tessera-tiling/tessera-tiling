@@ -33,7 +33,7 @@ fn session_with_window() -> (Arc<FakeWin32Client>, WindowsUser32Session<FakeWin3
         monitor_id: 1,
     });
     client.insert_monitor(MonitorInfoRecord {
-        identity: None,
+        edid: None,
         monitor_id: 1,
         name: "M".into(),
         friendly_name: None,

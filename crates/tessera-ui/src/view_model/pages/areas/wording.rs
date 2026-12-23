@@ -1,25 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use crate::preferences::{AreaCard, AreaMoveOutcome, AreaWindow, monitor_alternative, text};
-use crate::preferences::{OpenWindowRow, OpenWindows, PlacementState, PreferencesModel};
-
-/// The windows a provider lists, or the sentence that says why there are none.
-pub fn listed_windows(
-    windows: OpenWindows,
-    localizer: &tessera_i18n::Localizer,
-) -> (Vec<OpenWindowRow>, Option<String>) {
-    match windows {
-        OpenWindows::Listed(rows) => (rows, None),
-        OpenWindows::Unsupported => (Vec::new(), Some(localizer.text("ui-areas-unsupported"))),
-        OpenWindows::Failed(detail) => {
-            let mut args = tessera_i18n::FluentArgs::new();
-            args.set("detail", detail);
-            (
-                Vec::new(),
-                Some(localizer.text_with("ui-window-picker-failed", &args)),
-            )
-        }
-    }
-}
+use crate::preferences::{PlacementState, PreferencesModel};
 
 /// The title over the list of `count` windows of the area (or monitor) `name`.
 pub fn group_title(name: &str, count: usize, localizer: &tessera_i18n::Localizer) -> String {
@@ -44,26 +25,6 @@ pub fn session_description_id(model: &PreferencesModel) -> tessera_i18n::Message
     } else {
         tessera_i18n::ids::UI_HEADER_DESC_SESSION
     }
-}
-
-/// The sentence of a non-empty selection of `selected` windows, `hidden` of them
-/// outside the list now shown.
-pub fn selection_text(
-    selected: usize,
-    hidden: usize,
-    localizer: &tessera_i18n::Localizer,
-) -> String {
-    let mut args = tessera_i18n::FluentArgs::new();
-    args.set("count", selected);
-    args.set("hidden", hidden);
-    localizer.text_with(
-        if hidden == 0 {
-            "ui-areas-selected"
-        } else {
-            "ui-areas-selected-hidden"
-        },
-        &args,
-    )
 }
 
 impl AreaWindow {

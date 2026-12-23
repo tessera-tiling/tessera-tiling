@@ -124,6 +124,8 @@ pub fn preference_control_id(
         PreferencesChange::OpenCustomLayoutsFolder => {
             tessera_i18n::ids::UI_LABEL_OPEN_CUSTOM_LAYOUTS_FOLDER
         }
+        PreferencesChange::CheckNewVersion => tessera_i18n::ids::UI_BUTTON_CHECK_NEW_VERSION,
+        PreferencesChange::SetNotifyNewVersion(_) => tessera_i18n::ids::UI_LABEL_NOTIFY_NEW_VERSION,
         PreferencesChange::TestNotification => tessera_i18n::ids::UI_LABEL_TEST_NOTIFICATION,
         PreferencesChange::UndoLastAgentAction => {
             tessera_i18n::ids::UI_PREFERENCES_MCP_UNDO_LAST_ACTION
@@ -179,8 +181,7 @@ pub fn preference_control_id(
         PreferencesChange::SetAccentFollow(_) => tessera_i18n::ids::UI_LABEL_ACCENT_FOLLOW,
         PreferencesChange::SetAccentColor(_) => tessera_i18n::ids::UI_LABEL_ACCENT_COLOR,
         PreferencesChange::SetMcpEnabled(_) => tessera_i18n::ids::UI_PREFERENCES_MCP_ENABLED,
-        PreferencesChange::SetMcpMode(_) => tessera_i18n::ids::UI_PREFERENCES_MCP_MODE,
-        PreferencesChange::SetMcpAllowedTools(_) => {
+        PreferencesChange::SetMcpPermissions { .. } => {
             tessera_i18n::ids::UI_PREFERENCES_MCP_TOOLS_TITLE
         }
         PreferencesChange::SetWelcomeStartAtLogin(_) | PreferencesChange::SetAutostart(_) => {

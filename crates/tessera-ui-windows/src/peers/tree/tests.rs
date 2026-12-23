@@ -539,3 +539,31 @@ fn a_key_cap_takes_the_drawn_key_cap_padding_radius_and_bottom_border() {
         )
     );
 }
+
+#[test]
+fn sheet_focus_is_scoped_to_the_open_tree() {
+    let root = NodeId::root(Surface::Preferences);
+    let card = root.child("clients").keyed("client", "selected");
+    let close = root.child("close");
+    let sheet = TreeNode::new(root.clone(), NodeKind::Group)
+        .with_child(TreeNode::new(card.clone(), NodeKind::Radio))
+        .with_child(TreeNode::new(close.clone(), NodeKind::Button));
+    for target in [card, close] {
+        assert_eq!(focus_in_tree(&sheet, Some(&target)), Some(target.clone()));
+    }
+    assert_eq!(focus_in_tree(&sheet, Some(&root.child("undo"))), None);
+}
+
+#[test]
+fn checked_levels_and_cards_remain_exclusive_choices() {
+    let root = NodeId::root(Surface::Preferences);
+    for kind in [NodeKind::Chip, NodeKind::Radio] {
+        let choice = TreeNode::new(root.child("choice"), kind).with_state(NodeState::Checked(true));
+        for _ in 0..2 {
+            assert_eq!(exclusive_choice(&choice, true), Some(true));
+        }
+    }
+    let ordinary =
+        TreeNode::new(root.child("filter"), NodeKind::Chip).with_state(NodeState::Checked(true));
+    assert_eq!(exclusive_choice(&ordinary, false), None);
+}

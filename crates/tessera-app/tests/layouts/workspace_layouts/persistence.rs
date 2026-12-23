@@ -208,11 +208,11 @@ fn per_output_layouts_of_a_workspace_survive_a_restart() {
     let (saved, diagnostics) = load_config(&fx.config).unwrap();
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     let stored = saved.workspace_output_layout_entries(1);
-    assert_eq!(stored["A"].layout, LayoutId::Column);
-    assert_eq!(stored["A"].main_pane_ratio, Some(0.7));
-    assert_eq!(stored["A"].main_pane_count, Some(2));
-    assert_eq!(stored["B"].layout, LayoutId::Wide);
-    assert_eq!(stored["B"].main_pane_ratio, Some(0.3));
+    assert_eq!(stored["port-a"].layout, LayoutId::Column);
+    assert_eq!(stored["port-a"].main_pane_ratio, Some(0.7));
+    assert_eq!(stored["port-a"].main_pane_count, Some(2));
+    assert_eq!(stored["port-b"].layout, LayoutId::Wide);
+    assert_eq!(stored["port-b"].main_pane_ratio, Some(0.3));
 
     let mut restarted = reopen(&fx.config, &fx.shared);
     let a = output_id(&restarted, "A");
@@ -516,6 +516,40 @@ fn a_reload_writes_a_pending_change_first() {
     );
 }
 
+/// A mistake in the file refuses the save of a new size. The user corrects the file, and
+/// "Refresh diagnostics" takes the correction without the loss of the size.
+#[test]
+fn a_reload_of_a_corrected_file_keeps_a_size_whose_save_failed() {
+    let mut fx = fixture(PER_WORKSPACE);
+    let clock = fx.manual_clock();
+    let text = std::fs::read_to_string(&fx.config).unwrap();
+    std::fs::write(&fx.config, "layouts: [tall\n").unwrap();
+    fx.handle(Input::Command(Command::ExpandMain))
+        .map(drop)
+        .unwrap();
+    let ratio = fx.session.state().effective(None).options.main_pane_ratio;
+    clock.advance(std::time::Duration::from_millis(500));
+    fx.tick();
+    let failure = |fx: &Fixture| {
+        tessera_app::wiring::preferences_model(&fx.session)
+            .debug
+            .last_write_failure
+    };
+    assert!(failure(&fx).is_some(), "the save is refused");
+
+    std::fs::write(&fx.config, format!("{text}window-margin-size: 17\n")).unwrap();
+    apply_change(&mut fx.session, PreferencesChange::ReloadConfiguration).unwrap();
+
+    assert_eq!(
+        fx.session.state().effective(None).options.main_pane_ratio,
+        ratio,
+        "the size on the screen"
+    );
+    assert_eq!(saved_ratio(&fx.config), Some(ratio), "the size in the file");
+    assert_eq!(fx.session.config().window_margin_size, 17);
+    assert_eq!(failure(&fx), None);
+}
+
 /// The relaunch leaves the loop without the shutdown, so it writes a change
 /// still waiting for the save delay itself.
 #[cfg(not(target_os = "macos"))]
@@ -647,7 +681,7 @@ fn a_layout_set_for_another_area_and_monitor_survives_a_save() {
     let (reloaded, diagnostics) = load_config(&fx.config).unwrap();
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     assert_eq!(
-        reloaded.workspace_output_layout_entries(1)["B"].layout,
+        reloaded.workspace_output_layout_entries(1)["port-b"].layout,
         LayoutId::Column
     );
 }
@@ -669,6 +703,6 @@ fn a_monitor_pick_equal_to_the_layout_in_use_is_saved_over_the_old_one() {
     fx.write_scheduled_save();
     let (reloaded, _) = load_config(&fx.config).unwrap();
     let saved = reloaded.workspace_output_layout_entries(0);
-    assert_eq!(saved["B"].layout, LayoutId::Wide, "{saved:?}");
-    assert_eq!(saved["A"].layout, LayoutId::Grid, "{saved:?}");
+    assert_eq!(saved["port-b"].layout, LayoutId::Wide, "{saved:?}");
+    assert_eq!(saved["port-a"].layout, LayoutId::Grid, "{saved:?}");
 }

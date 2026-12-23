@@ -180,6 +180,13 @@ fn hear_the_toast(failure: bool) {
     };
     assert_eq!(
         heard,
-        vec![(politeness, open.text("toast-message", "text"))]
+        vec![(
+            politeness,
+            if failure {
+                open.text("feedback", "text").replace('\n', " ")
+            } else {
+                open.text("toast-message", "text")
+            }
+        )]
     );
 }

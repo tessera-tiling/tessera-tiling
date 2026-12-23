@@ -35,6 +35,8 @@ pub struct KwinBridgeClient {
     pub(crate) ipc: Arc<KWinIpcClient>,
     pub(crate) desktops: Arc<Mutex<Option<DesktopsSeen>>>,
     pub(crate) held: Arc<Mutex<HeldDrags>>,
+    /// The session whose drags `held` names; the script counts its window ids anew in each.
+    pub(crate) held_epoch: u64,
     pub(crate) hotkeys: Arc<BridgeEventRouter>,
     pub(crate) inspect_pages: Option<Vec<KWinSnapshotPage>>,
     pub(crate) snapshot_walk_started: Option<(u64, Instant)>,
@@ -49,9 +51,14 @@ impl CompositorBridgeClient for KwinBridgeClient {
     }
 
     fn drain_events(&mut self) -> Result<Vec<BackendEvent>, BackendError> {
+        // Read before the drain: every event drained now is of this session or a later one.
+        let current = self.ipc.epoch();
         let slots = self.ipc.drain_slots();
         let mut out = Vec::with_capacity(slots.len());
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if std::mem::replace(&mut self.held_epoch, current) != current {
+            held.clear();
+        }
         let epoch = session_epoch(self.ipc.epoch());
 
         for slot in slots {
@@ -79,10 +86,7 @@ impl CompositorBridgeClient for KwinBridgeClient {
                     window_id, frame, ..
                 } => {
                     if let Some(r) = frame.and_then(|frame| frame.to_rect()) {
-                        out.push(BackendEvent::WindowFrameChanged {
-                            window: WindowId::new(window_id),
-                            frame: r,
-                        });
+                        out.push(held.moved(WindowId::new(window_id), r));
                     }
                 }
                 KWinEvent::WindowStateChanged {
@@ -133,6 +137,8 @@ impl CompositorBridgeClient for KwinBridgeClient {
                 KWinEvent::WindowDragFinished { window_id, at, .. } => {
                     out.extend(held.ended(WindowId::new(window_id), at.map(|p| (p.x, p.y))))
                 }
+                KWinEvent::HotkeyTriggered { hotkey_id, .. }
+                    if self.ipc.shared.state().woken.is_late(hotkey_id) => {}
                 KWinEvent::HotkeyTriggered { hotkey_id, .. } => {
                     out.extend(self.hotkeys.route_hotkey(hotkey_id));
                 }

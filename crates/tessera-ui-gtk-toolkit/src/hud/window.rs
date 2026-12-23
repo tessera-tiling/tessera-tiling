@@ -224,10 +224,18 @@ impl HudWindow {
         self.stacking.replace(slot);
     }
 
-    pub(super) fn announce_spoken(&self, spoken: &str) {
+    fn speak_card(&self, spoken: &str) {
         self.card
             .update_property(&[gtk4::accessible::Property::Label(spoken)]);
-        crate::platform::announce(&self.card, spoken);
+        let text = spoken.to_owned();
+        crate::platform::when_mapped(&self.card, move |card| {
+            crate::platform::hear_anew();
+            crate::platform::announce(card, &text);
+        });
+    }
+
+    pub(super) fn announce_spoken(&self, spoken: &str) {
+        self.speak_card(spoken);
         let expected = self.generation.get().wrapping_add(1);
         self.generation.set(expected);
         let parity = (expected % 2) as usize;
@@ -305,6 +313,7 @@ impl HudWindow {
             .and_then(|surface| surface.downcast_ref::<gdk4_x11::X11Surface>())
         {
             x11.set_user_time(0);
+            let mut first_paint = None;
             // GDK creates the X window without a background, so a manager that frames it
             // shows black until the first paint. Without a compositor the card is opaque:
             // its colour fills the window from the map on. The backend does it, as this
@@ -320,6 +329,7 @@ impl HudWindow {
                         [card.red, card.green, card.blue],
                     );
                     tracing::debug!(?outcome, "{}", self.background_log);
+                    first_paint = Some(self.prepare_first_paint(x11, background));
                 }
             }
             // The port also marks the window as one that takes no focus, not even on a press. The
@@ -342,11 +352,10 @@ impl HudWindow {
             // where it is, hence the withdraw above, which is the path every
             // announcement already takes after the HUD hides itself.
             window.set_visible(true);
-            // Wait until the server has the map: the placer moves the HUD on
-            // its own connection right after this returns, and a move that
-            // reaches the manager before the map is lost when the manager
-            // places the window again on mapping it.
-            WidgetExt::display(window).sync();
+            if let Some(id) = first_paint {
+                x11.disconnect(id);
+            }
+            // Sync orders requests on the server, but xfwm4 can still be placing the window.
             // The window is on the server: realize the stacking the surface declares. The port
             // answers `Unconfirmed` for a window the manager does not list yet, and the next
             // announcement, which withdraws and maps the window again, asks once more.
@@ -362,15 +371,7 @@ impl HudWindow {
     /// Each call bumps a generation counter, so a later announcement cannot be
     /// hidden early by the timer of an earlier one.
     pub(super) fn present(&self, spoken: &str, work: Rect) {
-        // The HUD is the only place the feedback appears, so the text is also
-        // its accessible name: the accessibility tree carries what the reader
-        // sees, even without a live region (WCAG 4.1.3).
-        self.card
-            .update_property(&[gtk4::accessible::Property::Label(spoken)]);
-        // The status role alone does not make every reader speak a text that
-        // changes in place; GTK 4.14 announces it explicitly. Medium queues it
-        // after the speech in progress instead of cutting it off.
-        crate::platform::announce(&self.card, spoken);
+        self.speak_card(spoken);
 
         let generation = Rc::clone(&self.generation);
         let expected = generation.get().wrapping_add(1);
@@ -393,6 +394,29 @@ impl HudWindow {
                 window.set_visible(false);
             }
         });
+    }
+
+    /// X11 freezes the surface clock until MapNotify. A server round trip alone
+    /// only confirms delivery of MapRequest, before xfwm4 chooses its origin.
+    pub(crate) fn after_map(&self, place: Box<dyn FnOnce()>) {
+        let Some(clock) = self.window.frame_clock() else {
+            return;
+        };
+        let window = self.window.downgrade();
+        let pending =
+            Rc::new(RefCell::<Option<(glib::SignalHandlerId, Box<dyn FnOnce()>)>>::new(None));
+        let ready = Rc::clone(&pending);
+        let id = clock.connect_after_paint(move |clock| {
+            let Some((id, place)) = ready.take() else {
+                return;
+            };
+            clock.disconnect(id);
+            if window.upgrade().is_some_and(|window| window.is_mapped()) {
+                place();
+            }
+        });
+        pending.replace(Some((id, place)));
+        self.window.queue_draw();
     }
 
     /// The X11 window the backend moves; off X11 nothing can place a GTK toplevel.

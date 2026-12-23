@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use tessera_ui::Platform;
+pub(crate) mod guide;
 
 /// The name packages install the program under.
 const PROGRAM: &str = "tessera";
@@ -40,6 +41,11 @@ impl AgentsPaneModel {
         if platform == Some(Platform::Windows) {
             // The graphical launcher has no console. Its sibling handles stdio.
             let path = program.to_string_lossy();
+            // Give client configuration a conventional drive path when possible.
+            let path = path
+                .strip_prefix(r"\\?\")
+                .filter(|p| p.as_bytes().get(1..3) == Some(b":\\"))
+                .unwrap_or(&path);
             let directory = path.rfind(['/', '\\']).map_or("", |i| &path[..=i]);
             return Self {
                 program: format!("{directory}tessera.exe"),
@@ -51,7 +57,7 @@ impl AgentsPaneModel {
             && path.is_some_and(|path| {
                 std::env::split_paths(path).any(|dir| real(&dir.join(PROGRAM)) == running)
             });
-        if on_path && platform != Some(Platform::MacOs) {
+        if on_path && !matches!(platform, Some(Platform::MacOs | Platform::Windows)) {
             return Self::default();
         }
         Self {

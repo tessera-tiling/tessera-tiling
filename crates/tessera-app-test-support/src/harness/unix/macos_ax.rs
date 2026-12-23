@@ -66,6 +66,7 @@ pub fn builtin_display() -> AxDisplaySnapshot {
         scale: Ok(RationalScale::new(2, 1).expect("2x")),
         builtin: true,
         rotation: Ok(Rotation::Normal),
+        edid_numbers: tessera_backend::Redacted::default(),
         uuid: Some("builtin".to_owned()),
     }
 }

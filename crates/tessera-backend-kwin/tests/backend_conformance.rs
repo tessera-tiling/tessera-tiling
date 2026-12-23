@@ -19,8 +19,8 @@ use tessera_backend::BackendFactory;
 use tessera_backend::facets::WorkAreaSource;
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendError, BackendEvent, BackendSlug, CapabilityReport, OperationSet, OutputId, OutputInfo,
-    SessionDriver, SettlePolicy, SupportProfile, TILING_REQUIRED, WindowId,
+    BackendError, BackendEvent, BackendSlug, CapabilityReport, OperationSet, OutputHandle,
+    OutputId, OutputInfo, SessionDriver, SettlePolicy, SupportProfile, TILING_REQUIRED, WindowId,
 };
 use tessera_backend_bridge::{
     OperationReply, WindowStateDto, WireParent, WireParentId, WireRect, WireScale,
@@ -37,6 +37,9 @@ use tessera_backend_test_support::contract::conformance::{
     Check, ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
+};
+use tessera_backend_test_support::contract::monitors::{
+    NativeMonitor, listed_monitors, write_kernel_ports,
 };
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
@@ -227,7 +230,6 @@ fn two_outputs() -> Vec<KWinOutputDto> {
 
 fn output(id: u64, name: &str, x: i32) -> KWinOutputDto {
     KWinOutputDto {
-        identity: None,
         id,
         name: name.to_owned(),
         geometry: Some(WireRect::new(x, 0, 1920, 1080)),
@@ -244,16 +246,25 @@ struct KwinHarness {
     client: OnceLock<Arc<KWinIpcClient>>,
     /// The client's clock, which judges the script's silence.
     script_clock: FakeClock,
+    /// What the kernel lists on the computer of the script.
+    kernel_ports: OnceLock<tempfile::TempDir>,
 }
 
 impl KwinHarness {
+    fn kernel_ports(&self) -> &std::path::Path {
+        self.kernel_ports
+            .get_or_init(|| tempfile::tempdir().expect("a folder"))
+            .path()
+    }
+
     fn session(&self) -> (&'static dyn SessionDriver, &'static ScriptState) {
         *self.session.get_or_init(|| {
-            let client = Arc::new(KWinIpcClient::with_origin_and_clock(
+            let client = KWinIpcClient::with_origin_and_clock(
                 Timeouts::default(),
                 Arc::new(AdmitOwnerOrigin),
                 Arc::new(self.script_clock.clone()),
-            ));
+            );
+            let client = Arc::new(client.with_kernel_ports(self.kernel_ports().into()));
             let _ = self.client.set(Arc::clone(&client));
             let adapter: &'static KWinWaylandAdapter =
                 Box::leak(Box::new(KWinWaylandAdapter::with_client(client)));
@@ -298,7 +309,7 @@ impl ConformanceHarness for KwinHarness {
             check: Check::DerivedCapabilities,
             since: "2026-12-12",
             reason: "the fake script declares the tiling set while the session offers inspect, \
-                     pointer, size limits and workspace facets",
+                         pointer, size limits and workspace facets",
         }]
     }
 
@@ -330,11 +341,21 @@ impl ConformanceHarness for KwinHarness {
         }
     }
 
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let outputs = (1..)
+            .zip((0..).step_by(1920))
+            .zip(connected)
+            .map(|((id, x), monitor)| output(id, monitor.port, x))
+            .collect();
+        write_kernel_ports(self.kernel_ports(), connected);
+        self.outputs_after(outputs);
+        listed_monitors(self.session().0)
+    }
+
     // The script reports the work area under a 44-pixel bottom panel; KWin lets a frame cover it.
     fn reserved_edge(&self) -> ReservedEdge<'_> {
         let outputs = self.outputs_after(vec![
             KWinOutputDto {
-                identity: None,
                 work_area: Some(WireRect::new(0, 0, 1920, 1036)),
                 ..output(1, "DP-1", 0)
             },

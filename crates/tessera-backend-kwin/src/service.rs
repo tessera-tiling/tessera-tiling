@@ -380,7 +380,14 @@ impl KWinService {
         let (push, session, mut state) =
             match self.admit::<KWinPush>(peer.as_deref(), answer, frame) {
                 Ok(admitted) => admitted,
-                Err(reply) => return reply,
+                Err(reply) => {
+                    if let Ok(KWinPush::Event(KWinEvent::HotkeyTriggered { .. })) =
+                        serde_json::from_str(frame)
+                    {
+                        self.shared.state().woken.refused();
+                    }
+                    return reply;
+                }
             };
 
         match push {

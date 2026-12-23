@@ -50,6 +50,7 @@ pub fn dump_swept_page(
             SessionState::PopulatedMonitors => "-populated-monitors",
             SessionState::MissingIntegration => "-integration",
             SessionState::ShortcutsBasesOpen => "-bases-open",
+            SessionState::SaveFailed => "-save-failed",
             SessionState::LayoutSuggestion => "-suggestion",
             SessionState::RuleEditor => "-rule-editor",
             SessionState::ShortcutCollision => "-collision",

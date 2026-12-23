@@ -5758,9 +5758,12 @@ dependencies = [
  "libloading 0.9.1",
  "open",
  "predicates",
+ "proptest",
  "rstest",
  "rustix 1.1.6",
+ "rustls",
  "sd-notify",
+ "semver",
  "serde",
  "serde_json",
  "signal-hook",
@@ -5799,6 +5802,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "ureq",
  "windows 0.101.0",
  "x11rb 0.14.0",
  "zbus 6.8.0",
@@ -5824,7 +5828,6 @@ dependencies = [
  "tessera-backend-gnome",
  "tessera-backend-macos",
  "tessera-backend-test-support",
- "tessera-control",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",
@@ -5855,9 +5858,11 @@ dependencies = [
 name = "tessera-backend-bridge"
 version = "0.1.0-alpha.4"
 dependencies = [
+ "getrandom 0.3.4",
  "serde",
  "serde_json",
  "strum",
+ "tempfile",
  "tessera-backend",
  "tessera-backend-test-support",
  "tessera-core",
@@ -6027,7 +6032,6 @@ dependencies = [
  "rstest",
  "rust-embed",
  "serde",
- "tempfile",
  "tessera-core",
  "unicode-normalization",
 ]
@@ -6101,6 +6105,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "strum",
  "tempfile",
  "tessera-app",
  "tessera-app-test-support",
@@ -6229,18 +6234,14 @@ dependencies = [
 name = "tessera-ui-gtk"
 version = "0.1.0-alpha.4"
 dependencies = [
- "gdk4-x11",
  "gtk4",
- "tessera-core",
  "tessera-i18n",
- "tessera-settings",
  "tessera-ui",
  "tessera-ui-gtk-toolkit",
  "tessera-ui-linux-test-support",
  "tessera-ui-platform-freedesktop",
  "tessera-ui-tables",
  "tessera-ui-test-support",
- "zbus 6.8.0",
 ]
 
 [[package]]
@@ -6303,7 +6304,6 @@ dependencies = [
  "glib",
  "gtk4",
  "serde_json",
- "tempfile",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",
@@ -6322,10 +6322,8 @@ name = "tessera-ui-macos"
 version = "0.1.0-alpha.4"
 dependencies = [
  "block2 0.6.2",
- "insta",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
- "objc2-application-services",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
@@ -6494,7 +6492,6 @@ dependencies = [
  "tessera-ui-platform-windows",
  "tessera-ui-tables",
  "tessera-ui-test-support",
- "thiserror 2.0.21",
  "tracing",
  "windows 0.101.0",
  "windows-reactor-pre",

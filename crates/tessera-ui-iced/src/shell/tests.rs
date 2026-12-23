@@ -1,6 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::events::theme_change;
 use super::*;
+#[test]
+fn card_motion_tracks_each_show() {
+    let mut state = State::default();
+    crate::runtime::check_card_motion(
+        tessera_ui::hud::HudPlacement::WindowManager(crate::hud::UNPLACED),
+        |shared| {
+            for queued in shared.take_queue() {
+                if let Queued::Cmd(command) = queued {
+                    let _ = apply(&mut state, command);
+                }
+            }
+            let slot = state.slots.values().next().expect("one card");
+            (slot.view.clone(), slot.deadline.expect("the card expires"))
+        },
+    );
+}
 
 fn pane_window() -> window::Id {
     window::Id::unique()
@@ -122,6 +138,9 @@ fn an_action_on_a_parent_under_a_dialog_focuses_the_dialog() {
         enabled: true,
         style: Style::default(),
         semantics: Semantics {
+            order: None,
+            expanded: None,
+            selected: None,
             role: Some(Role::Button),
             name: "Reset".into(),
             description: None,
@@ -258,4 +277,81 @@ fn the_first_card_opens_in_the_place_and_for_the_time_given_before_it() {
         "the card stays for its own time"
     );
     assert!(slot.window.is_some(), "the card opens a window");
+}
+
+#[test]
+fn reader_and_tab_publish_the_same_pane_focus_without_repainting() {
+    use crate::surface_draw::{Semantics, Style, Widget};
+    use tessera_ui::toolkit::{component::Role, id::Surface};
+    let root = NodeId::root(Surface::Preferences);
+    let first = root.child("first");
+    let second = root.child("second");
+    let button = |id: &NodeId, enabled| Item {
+        id: id.clone(),
+        frame: (0, 0, 80, 32),
+        widget: Widget::Button(id.to_string()),
+        enabled,
+        style: Style::default(),
+        semantics: Semantics {
+            role: Some(Role::Button),
+            ..Semantics::default()
+        },
+    };
+    let shared = Shared::new();
+    let mut state = State::default();
+    let window = pane_window();
+    let items = vec![
+        button(&first, true),
+        button(&root.child("off"), false),
+        button(&second, true),
+    ];
+    state
+        .panes
+        .show(1, None, size(800., 600.), false, items.clone());
+    state.panes.opened(1, window);
+    a11y::adapter::expect(window, state.panes.scenes[&1].tree());
+    let read = || a11y::adapter::initial_tree(window).unwrap().focus;
+    assert_eq!(read(), a11y::ROOT);
+    let request = |state: &mut State, target: &NodeId| {
+        shared.send_action(
+            window,
+            accesskit::ActionRequest {
+                action: accesskit::Action::Focus,
+                target_tree: accesskit::TreeId::ROOT,
+                target_node: a11y::node_id(target),
+                data: None,
+            },
+        );
+        let _ = update(state, Message::Sink, &shared);
+    };
+    request(&mut state, &first);
+    assert_eq!(read(), a11y::node_id(&first));
+    for id in [root.child("off"), root.child("missing")] {
+        request(&mut state, &id);
+        assert_eq!(read(), a11y::node_id(&first));
+    }
+    let _ = update(
+        &mut state,
+        Message::PaneKey(window, iced::keyboard::key::Named::Tab, false),
+        &shared,
+    );
+    assert_eq!(read(), a11y::node_id(&second));
+    assert!(shared.take_events().is_empty());
+    state.panes.show(1, None, size(800., 600.), false, items);
+    assert_eq!(state.panes.scenes[&1].tree().focus, read());
+    state
+        .panes
+        .show(2, Some(1), size(400., 300.), false, vec![]);
+    state.panes.opened(2, pane_window());
+    request(&mut state, &first);
+    assert_eq!(read(), a11y::node_id(&second));
+    state.panes.show(
+        1,
+        None,
+        size(800., 600.),
+        false,
+        vec![button(&second, false)],
+    );
+    assert_eq!(state.panes.scenes[&1].tree().focus, a11y::ROOT);
+    a11y::adapter::detach(window);
 }

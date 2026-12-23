@@ -337,6 +337,15 @@ fn problem_notice_of_a_refused_write_names_the_disk_until_a_save_works() {
     folder(0o700);
     try_again().result.unwrap();
     assert!(!app.store.window_sizes_unsaved && app.store.last_write_failure.is_none());
+
+    folder(0o500);
+    let toggle = tessera_core::commands::Command::ToggleTiling;
+    let _ = app.handle(Input::Command(toggle));
+    clock.advance(Duration::from_secs(60));
+    let _ = app.handle(Input::Tick);
+    assert!(app.store.last_write_failure.is_some());
+    assert!(!app.store.window_sizes_unsaved, "the retry is about tiling");
+    folder(0o700);
 }
 
 /// The first arrangement fails by itself: the page learns of it at once, and a complete
@@ -606,4 +615,34 @@ fn a_broken_file_is_the_reason_of_a_refusal(#[case] input: Input) {
     let refused = app.handle(input).result.unwrap_err();
     assert_eq!(refused.message_id(), tessera_i18n::ids::ERROR_CONFIG_PAUSED);
     assert_eq!(app.store.last_write_failure, None, "no disk failed");
+}
+
+#[test]
+fn scheduled_writes_refresh_preferences_once_per_failure_transition() {
+    use tessera_ui::SessionChange;
+
+    let (_home, mut app) = session_with_config("");
+    let path = app.store.path().to_owned();
+    let original = fs::read(&path).unwrap();
+    let config = app.config().clone();
+    app.take_preferences_changes();
+
+    for (blocked, expected) in [(true, 1), (false, 1), (false, 0)] {
+        if blocked {
+            fs::write(&path, "layouts: [tall").unwrap();
+        } else {
+            fs::write(&path, &original).unwrap();
+        }
+        app.schedule_save();
+        app.flush_scheduled_save(true);
+        assert_eq!(app.store.last_write_failure.is_some(), blocked);
+        assert_eq!(app.config(), &config);
+        let refreshes = (0..2)
+            .filter(|_| {
+                app.take_preferences_changes()
+                    .contains(SessionChange::Values)
+            })
+            .count();
+        assert_eq!(refreshes, expected, "blocked = {blocked}");
+    }
 }

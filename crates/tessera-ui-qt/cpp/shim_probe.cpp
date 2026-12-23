@@ -1,4 +1,5 @@
 #include "shim.h"
+#include <cmath>
 #include "shim_probe.h"
 
 #include <QtCore/QByteArray>
@@ -275,6 +276,27 @@ int tessera_qt_emit_int(void *root, const char *object_name, const char *method,
 int tessera_qt_activate(void *root, const char *object_name, int index) {
     auto *object = find(root, object_name);
     return object && QMetaObject::invokeMethod(object, "activated", Qt::DirectConnection, Q_ARG(int, index)) ? 1 : 0;
+}
+
+// Opaque identity, including unnamed delegates. Region 1 is navigation and 2 is content.
+uintptr_t tessera_qt_tab_focus(void *root, int start, int *region) {
+    auto *window = qobject_cast<QQuickWindow *>(static_cast<QObject *>(root));
+    auto *list = qobject_cast<QQuickItem *>(find(root, "sections"));
+    if (!window || !list) {
+        return 0;
+    }
+    if (start) {
+        list->forceActiveFocus();
+    }
+    auto *focus = window->activeFocusItem();
+    for (auto *item = focus; item; item = item->parentItem()) {
+        if (item == list) {
+            *region = 1;
+        } else if (item != focus && item->objectName() == QStringLiteral("page-column")) {
+            *region = 2;
+        }
+    }
+    return reinterpret_cast<uintptr_t>(focus);
 }
 
 int tessera_qt_key(void *root, const char *object_name, int key, int modifiers, const char *text) {
@@ -681,6 +703,49 @@ int tessera_qt_grab_stats(void *root, int *out) {
     return 1;
 }
 
+static QQuickItem *message_icon(QQuickItem *item) {
+    if (!item || !item->isVisible())
+        return nullptr;
+    if (QByteArray(item->metaObject()->className()).contains("Icon") &&
+        item->property("source").isValid() && item->width() > 0)
+        return item;
+    for (auto *child : item->childItems())
+        if (auto *icon = message_icon(child))
+            return icon;
+    return nullptr;
+}
+
+static double luminance(QRgb value) {
+    const auto linear = [](int channel) {
+        const double c = channel / 255.0;
+        return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(qRed(value)) + 0.7152 * linear(qGreen(value)) +
+           0.0722 * linear(qBlue(value));
+}
+
+double tessera_qt_notice_contrast(void *root, const char *name) {
+    auto *icon = message_icon(qobject_cast<QQuickItem *>(find(root, name)));
+    if (!icon || !icon->window())
+        return 0;
+    auto *window = icon->window();
+    const auto image = window->grabWindow().convertToFormat(QImage::Format_ARGB32);
+    const auto scene = icon->mapRectToScene(icon->boundingRect());
+    const qreal scale = image.width() / std::max<qreal>(1, window->width());
+    const auto rect = QRectF(scene.x() * scale, scene.y() * scale, scene.width() * scale,
+                             scene.height() * scale).toAlignedRect();
+    if (rect.isEmpty() || !image.rect().contains(rect.adjusted(0, 0, 2, 0)))
+        return 0;
+    const double ground = luminance(image.pixel(rect.right() + 2, rect.center().y())) + 0.05;
+    double peak = 1;
+    for (int y = rect.top(); y <= rect.bottom(); ++y)
+        for (int x = rect.left(); x <= rect.right(); ++x) {
+            const double ink = luminance(image.pixel(x, y)) + 0.05;
+            peak = std::max(peak, std::max(ink, ground) / std::min(ink, ground));
+        }
+    return peak;
+}
+
 int tessera_qt_item_pixel(void *root, const char *object_name, double x, double y, int *out) {
     auto *item = qobject_cast<QQuickItem *>(find(root, object_name));
     if (!item || !out || item->width() <= 0 || item->height() <= 0) {
@@ -776,6 +841,15 @@ void *tessera_qt_top_window(const char *object_name) {
         }
     }
     return nullptr;
+}
+
+int tessera_qt_accessible_selected(void *root, const char *object_name) {
+    auto *object = find(root, object_name);
+    auto *interface = object ? QAccessible::queryAccessibleInterface(object) : nullptr;
+    if (!interface) {
+        return -1;
+    }
+    return interface->state().selected ? 1 : 0;
 }
 
 int tessera_qt_accessible_expanded(void *root, const char *object_name) {

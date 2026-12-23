@@ -249,7 +249,8 @@ mod declared_maximum_tests {
 /// Win32 Monitor observation record.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MonitorInfoRecord {
-    pub identity: Option<tessera_backend::MonitorIdentity>,
+    /// The bytes of its EDID; `None` when Windows gives none.
+    pub edid: Option<tessera_backend::Redacted<Vec<u8>>>,
     pub monitor_id: u64,
     /// The GDI device name (`\\.\DISPLAY1`): the stable key of the monitor.
     pub name: String,
@@ -453,7 +454,7 @@ mod tests {
 
     fn mon(id: u64, name: &str, top: i32, left: i32) -> MonitorInfoRecord {
         MonitorInfoRecord {
-            identity: None,
+            edid: None,
             monitor_id: id,
             name: name.to_string(),
             friendly_name: None,
@@ -513,7 +514,7 @@ mod tests {
     /// A 150 % primary monitor (2880x1620 physical, 1920x1080 logical) with a 100 % one on its right.
     fn scaled_pair() -> DesktopLayout {
         let primary = MonitorInfoRecord {
-            identity: None,
+            edid: None,
             monitor_rect: RawRect::new(0, 0, 2880, 1620),
             work_area: RawRect::new(0, 0, 2880, 1580),
             dpi_x: 144,
@@ -522,7 +523,7 @@ mod tests {
             ..mon(1, r"\\.\DISPLAY1", 0, 0)
         };
         let right = MonitorInfoRecord {
-            identity: None,
+            edid: None,
             is_primary: false,
             ..mon(2, r"\\.\DISPLAY2", 0, 2880)
         };

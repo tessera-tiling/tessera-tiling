@@ -7,7 +7,7 @@ error-custom-layout-unsupported-operation = операция пользоват�
 error-custom-layout-internal = сбой рабочего процесса пользовательской раскладки
 error-custom-layout-sandbox-unavailable = песочница операционной системы для пользовательской раскладки недоступна
 ui-nav-label-pro = Pro
-ui-search-entry-agent-tools = Инструменты, разрешённые агентам
+ui-search-entry-agent-tools = Что может агент
 log-warning-custom-layout-load-failed = не удалось загрузить скрипт пользовательской раскладки
 log-warning-custom-layout-too-large = скрипт пользовательской раскладки превышает ограничение по размеру
 log-warning-mcp-allowed-tool-unknown = настроенный разрешённый инструмент MCP неизвестен в этой сборке
@@ -25,33 +25,13 @@ ui-tab-agents = ИИ-агенты
 ui-header-desc-agents = Позвольте настроенному вами ИИ-агенту видеть ваши окна и, если вы разрешите, упорядочивать их.
 ui-search-entry-agents = ИИ-агенты (MCP)
 ui-preferences-mcp-enabled-help = По умолчанию выключено. Подключаются только настроенные вами агенты.
-ui-mcp-tools-scope = Какие инструменты видит агент
 ui-search-synonym-mcp = ИИ агенты MCP ассистент
 ui-mcp-permission-title = Разрешение
-ui-mcp-mode-read-only-help = Видит список окон, областей и раскладок. Ничего не меняет.
-ui-mcp-mode-control-help = Также перемещает, фокусирует, делает плавающими и закрепляет окна. Используйте только с агентами, которым доверяете.
-ui-mcp-tools-all-help = { $count } инструментов в режиме { $mode }.
-ui-mcp-tools-chosen-help = Агент не видит остальные.
-ui-mcp-connect-title = Как подключить
-ui-label-mcp-command = Команда агента
-ui-tooltip-mcp-command = Укажите эту команду в настройках вашего агента.
-ui-mcp-command-copied = Команда скопирована.
+ui-mcp-connect-title = Подключить агента
+ui-mcp-command-copied = Текст скопирован.
 ui-button-mcp-copy = Копировать
-ui-mcp-activity-title = Активность и отмена
-ui-mcp-activity-undo-title = Отменить последнее действие агента
-ui-mcp-undo-nothing = Нет действий агента для отмены.
-ui-mcp-undo-snapshots = { $count ->
-    [one] { $count } обратимый снимок
-    [few] { $count } обратимых снимка
-    [many] { $count } обратимых снимков
-   *[other] { $count } обратимого снимка
-}
-ui-mcp-badge-read = Чтение
-ui-mcp-badge-mutation = Изменение
-ui-mcp-tools-allow-read-only = Только чтение
-ui-mcp-tools-select-all = Выбрать все
-ui-mcp-tools-unknown = Неизвестные имена
-ui-mcp-badge-unknown = Нет в этой версии
+ui-mcp-activity-title = Действия агентов
+ui-mcp-activity-undo-title = Последнее изменение раскладки
 ui-mcp-connect-format-cli = Команда CLI
 ui-mcp-connect-format-json = Конфигурация mcpServers JSON
 ui-mcp-connect-format-label = Формат подключения
@@ -126,7 +106,6 @@ ui-profiles-fact-unknown = { $fact ->
         [focused-app] Активное приложение
        *[network] Сеть
     } здесь прочитать нельзя, поэтому условия на это не выполняются.
-ui-profiles-requires-pro-note = Для профилей контекста нужен Tessera Pro.
 ui-pro-feature-context-profiles = Профили контекста
 # Configuration sync through a folder: `tessera sync` and its refusals.
 cli-sync-off = Синхронизация: выключена
@@ -153,20 +132,15 @@ ui-sync-status-waiting-client = Ожидание клиента синхрони
 ui-sync-last-export = Последний экспорт: { $minutes } мин назад
 ui-sync-last-import = Последний импорт: { $minutes } мин назад
 ui-sync-last-exchange = { $export } · { $import }
-ui-sync-machines = Замеченные компьютеры: { $machines }
 ui-sync-take-local = Оставить это значение
 ui-sync-take-remote = Взять с { $label }
 ui-sync-restored = Эти файлы или папки отсутствовали, поэтому Tessera вернула то, что синхронизировала в последний раз.
 ui-sync-conflict-notice = До выбора каждый компьютер сохраняет своё значение. Остальные изменения уже применены.
 ui-sync-privacy-note = Папка хранит настройки в незашифрованных текстовых файлах. Сохранённые сеансы называют используемые приложения.
-ui-pro-feature-config-sync = Для синхронизации между компьютерами нужен Tessera Pro.
 # Window sessions: the Preferences page, tray submenu, restore report and session file errors.
 ui-tab-window-sessions = Сеансы окон
 ui-header-desc-window-sessions = Сохраните открытые приложения и положение каждого окна, чтобы восстановить их позже.
 ui-window-sessions-heading = Сохранить текущий сеанс
-ui-window-sessions-description = Сохраняет каждое открытое окно: приложение, монитор, рабочее пространство, положение и размер.
-ui-window-sessions-requires-pro = Сохранение и восстановление сеансов входит в Tessera Pro. Сохранённые сеансы остаются здесь.
-ui-window-sessions-see-pro = Посмотреть Tessera Pro
 ui-window-sessions-name = Имя
 ui-window-sessions-name-help = Строчные буквы, цифры и дефисы.
 ui-window-sessions-launch-missing-help = При восстановлении запускает установленные приложения, которые не открыты.
@@ -221,10 +195,10 @@ ui-pro-activation-note = Активация выполняется онлайн 
 ui-pro-license-waiting = Ожидание ответа службы активации. Tessera продолжает упорядочивать окна.
 ui-pro-lease-until = Аренда места действует до { $time }
 ui-pro-deactivate-confirm = Освободить место этого компьютера
+ui-pro-data-retained = Данные сохраняются и снова станут доступны после активации Pro.
 ui-pro-remove-note = Удаление ключа работает офлайн и не освобождает место; сначала деактивируйте компьютер, чтобы место досталось другому.
 cli-license-lease = Аренда места действует до { $time }
 
-ui-mcp-copy-confirmed = Команда скопирована в буфер обмена.
 ui-mcp-tool-description-get-tiling-state = Текущая раскладка, пропорция и число главных окон, состояние мозаики.
 ui-mcp-tool-description-list-windows = Управляемые окна и их расположение; заголовки не раскрываются.
 ui-mcp-tool-description-list-workspaces = Рабочие пространства, известные серверу.
@@ -316,6 +290,120 @@ ui-sync-style = Стиль настроек
 ui-sync-tiling = Упорядочивание окон
 ui-sync-paths = Пути к папкам и файлам
 ui-sync-permissions = Ключ лицензии и разрешения агентов
+ui-mcp-action-apply-batch = Объединить изменения
+ui-mcp-action-list-windows = Просмотр окон, без их заголовков
+ui-mcp-action-get-active-window = Просмотр активного окна
+ui-mcp-action-focus-window = Выбрать окно
+ui-mcp-action-focus-direction = Выбрать соседнее окно
+ui-mcp-action-focus-main = Выбрать главную область
+ui-mcp-action-focus-previous-window = Вернуться к предыдущему окну
+ui-mcp-action-focus-same-app = Выбрать другое окно приложения
+ui-mcp-action-swap-direction = Поменять с соседним окном
+ui-mcp-action-swap-main = Поменять с главной областью
+ui-mcp-action-swap-windows = Поменять два окна местами
+ui-mcp-action-set-window-floating = Сделать окно плавающим или уложить
+ui-mcp-action-set-window-sticky = Закрепить на всех столах
+ui-mcp-action-toggle-zoom-focused = Увеличить активное окно
+ui-mcp-action-assign-scratchpad = Убрать окно в ящик
+ui-mcp-action-toggle-scratchpad = Показать или скрыть ящик
+ui-mcp-action-get-tiling-state = Просмотр текущей раскладки
+ui-mcp-action-list-presets = Просмотр шаблонов
+ui-mcp-action-get-reconciliation = Проверить позиции
+ui-mcp-action-select-layout = Выбрать раскладку
+ui-mcp-action-select-custom-layout = Выбрать свою раскладку
+ui-mcp-action-cycle-layout = Сменить раскладку
+ui-mcp-action-apply-preset = Применить шаблон
+ui-mcp-action-set-main-ratio = Задать размер главной области
+ui-mcp-action-adjust-main-pane = Изменить главную область
+ui-mcp-action-set-main-pane-count = Задать число главных окон
+ui-mcp-action-equalize-splits = Выровнять размеры
+ui-mcp-action-flip-bsp-split = Повернуть разделитель
+ui-mcp-action-restore-last-arrangement = Отменить последнее изменение агента
+ui-mcp-action-list-workspaces = Просмотр рабочих столов
+ui-mcp-action-list-outputs = Просмотр мониторов
+ui-mcp-action-move-window-to-output = Переместить на другой монитор
+ui-mcp-action-move-window-to-workspace = Переместить на другой стол
+ui-mcp-action-throw-focused-to-workspace = Отправить активное окно на другой стол
+ui-mcp-action-select-previous-workspace = Вернуться к предыдущему столу
+ui-mcp-action-session-rules = Просмотр правил
+ui-mcp-action-config-current = Просмотр настроек
+ui-mcp-action-get-capabilities = Просмотр возможностей системы
+ui-mcp-action-save-focused-window-rule = Создать правило для окна
+ui-mcp-action-save-preset = Сохранить расположение
+ui-mcp-action-set-tiling = Включить или выключить укладку
+ui-mcp-action-toggle-presentation-mode = Режим презентации
+ui-mcp-subject-windows = Окна
+ui-mcp-subject-layouts = Раскладки
+ui-mcp-subject-places = Рабочие столы и мониторы
+ui-mcp-subject-settings = Настройки Tessera
+ui-mcp-subject-monitors = Мониторы
+ui-mcp-level-none = Нет
+ui-mcp-level-see = Просмотр
+ui-mcp-level-change = Изменение
+ui-mcp-tools-title = Что может агент
+ui-mcp-when-on = Когда агенты включены
+ui-mcp-keep-one = Оставьте одно разрешение. Для полного запрета используйте переключатель вверху.
+ui-mcp-batch-help = До 8 разрешённых изменений, кроме своих раскладок и отмены.
+ui-mcp-unknown-title = Неизвестные имена
+ui-mcp-no-access = Нет доступа
+ui-mcp-remove = Удалить
+ui-mcp-undo = Отменить
+ui-mcp-undone = Отменено
+ui-mcp-retry = Повторить
+ui-mcp-choose = Выберите агента и скопируйте текст.
+ui-mcp-connect-button = Подключить агента…
+ui-mcp-which = Какой агент вы используете?
+ui-mcp-other = Другой агент
+ui-mcp-terminal = Выполните в терминале.
+ui-mcp-open-claude = Откройте новый сеанс Claude Code.
+ui-mcp-open-codex = Откройте новый сеанс Codex.
+ui-mcp-file = В настройках Claude откройте раздел разработчика и редактор конфигурации. Добавьте текст в файл.
+ui-mcp-open-desktop = Полностью закройте Claude и откройте снова.
+ui-mcp-server = Вставьте в настройки сервера MCP агента.
+ui-mcp-restart = Перезапустите агента.
+ui-mcp-keep-others = Если mcpServers уже есть, добавьте только «tessera» и сохраните остальные записи.
+ui-mcp-check = Для проверки подключения выполните
+ui-mcp-active = Активно
+
+ui-mcp-none-connected = Нет подключённых агентов
+ui-mcp-connected = На связи: { $names }
+ui-mcp-away = { $name } не на связи. Последний запрос { $time }. Подключится при следующем обращении.
+ui-mcp-reported = Каждый агент сам сообщает своё имя.
+ui-mcp-another = Подключить ещё…
+ui-mcp-unnamed = Агент без имени
+ui-mcp-now = только что
+ui-mcp-minutes = { $count ->
+    [one] { $count } минуту назад
+    [few] { $count } минуты назад
+    [many] { $count } минут назад
+   *[other] { $count } минуты назад
+    }
+ui-mcp-wait = Ожидание подключения. Оно появится здесь.
+ui-mcp-arrived = { $name } на связи. Окно можно закрыть.
+
+ui-mcp-recent = { $count ->
+    [one] { $count } недавнее действие
+    [few] { $count } недавних действия
+    [many] { $count } недавних действий
+   *[other] { $count } недавнего действия
+    }
+ui-mcp-see-all = Показать все…
+ui-mcp-done = Готово
+ui-mcp-no-change = Уже было так
+ui-mcp-refused = Отказано
+ui-mcp-unconfirmed = Нет подтверждения
+ui-mcp-history = Действия агентов
+ui-mcp-history-note = Последние 50 действий с запуска Tessera. Заголовки окон не сохраняются.
+ui-mcp-kept = Ваши последующие изменения сохраняются.
+ui-mcp-refused-count = { $count ->
+    [one] { $count } отклонено
+    [few] { $count } отклонено
+    [many] { $count } отклонено
+   *[other] { $count } отклонено
+}
+ui-mcp-no-subject = Агентам недоступен раздел «{ $subject }».
+ui-mcp-see-subject = Агенты могут просматривать раздел «{ $subject }».
+ui-mcp-change-subject = Агенты могут менять данные в разделе «{ $subject }».
 
 ui-pe-new = Новый профиль…
 ui-pe-edit = Изменить профиль

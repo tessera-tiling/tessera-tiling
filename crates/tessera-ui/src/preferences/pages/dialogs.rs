@@ -423,6 +423,10 @@ fn family_id(grid: &NodeId, family: LayoutFamily) -> NodeId {
 /// keyed by the layout's action name. Pressing a card adds that layout. With no layout left, the
 /// sheet says so.
 pub fn add_to_cycle(window: &NodeId, outside: &[LayoutId], drawn: &DrawnValues) -> TreeNode {
+    gallery(window, outside, drawn, false)
+}
+
+fn gallery(window: &NodeId, outside: &[LayoutId], drawn: &DrawnValues, custom: bool) -> TreeNode {
     let id = sheet_id(window, ADD_KEY);
     let grid = id.child(CATALOG_KEY);
     let make_card = |layout: LayoutId| {
@@ -505,9 +509,13 @@ pub fn add_to_cycle(window: &NodeId, outside: &[LayoutId], drawn: &DrawnValues) 
     });
     let count = (!outside.is_empty()).then(|| {
         TreeNode::new(id.child("count"), NodeKind::Note).with_text(
-            TextRef::new(tessera_i18n::ids::UI_LAYOUTS_GALLERY_COUNT)
-                .arg("available", TextArg::Count(outside.len() as i64))
-                .arg("total", TextArg::Count(LayoutId::ALL.len() as i64)),
+            TextRef::new(if custom {
+                tessera_i18n::ids::UI_LAYOUTS_GALLERY_COUNT_CUSTOM
+            } else {
+                tessera_i18n::ids::UI_LAYOUTS_GALLERY_COUNT
+            })
+            .arg("available", TextArg::Count(outside.len() as i64))
+            .arg("total", TextArg::Count(LayoutId::ALL.len() as i64)),
         )
     });
     let mut gallery = sheet(

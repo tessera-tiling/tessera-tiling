@@ -381,3 +381,30 @@ mod columns {
         assert_eq!(grid_columns_at(900, 8, 292, u32::MAX, 2), 2);
     }
 }
+
+#[cfg(test)]
+#[test]
+fn pro_pages_follow_the_license_in_an_open_window() {
+    use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};
+    let _pages = register();
+    let words = tessera_i18n::Localizer::with_locale("en");
+    let mut model = tessera_ui::PreferencesModel::new(&words);
+
+    for active in [false, true, false, true] {
+        let expected = update(&mut model, active);
+        for (section, visible) in expected {
+            assert_eq!(
+                nav(&model, &words)
+                    .iter()
+                    .any(|row| row.section == section && !row.choice.is_empty()),
+                visible
+            );
+            assert_eq!(
+                search(&model, &words, &section.title(&words))
+                    .iter()
+                    .any(|hit| hit.section == section),
+                visible
+            );
+        }
+    }
+}

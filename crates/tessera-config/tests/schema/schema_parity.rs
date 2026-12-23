@@ -432,3 +432,12 @@ fn enum_preference_types_match_schema_variants_exhaustively() {
         );
     }
 }
+
+#[test]
+fn topology_profiles_describe_workspace_ratios() {
+    let schema: serde_json::Value = serde_json::from_str(&json_schema()).unwrap();
+    let record = &schema["properties"]["topology-profiles"]["additionalProperties"];
+    let ratios = &record["properties"]["workspace-ratios"];
+    assert_eq!(ratios["type"], "object");
+    assert_eq!(ratios["additionalProperties"]["type"], "number");
+}

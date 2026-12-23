@@ -198,6 +198,7 @@ QQC2.ScrollView {
                 Layout.alignment: Qt.AlignVCenter
                 spacing: Translation.values.spacingTight
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     id: nameLabel
                     objectName: "shortcuts-name-" + row.modelData.key
                     Layout.fillWidth: true
@@ -208,6 +209,7 @@ QQC2.ScrollView {
                     Accessible.ignored: true
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: row.conflict?.id ?? ""
                     objectName: "shortcuts-conflict-" + row.modelData.key
                     Layout.fillWidth: true
@@ -237,6 +239,7 @@ QQC2.ScrollView {
                             Accessible.ignored: true
                         }
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "shortcuts-duplicate-" + row.modelData.key
                             readonly property string nodeId: row.duplicate ? row.duplicate.id : ""
                             Layout.fillWidth: true
@@ -257,6 +260,7 @@ QQC2.ScrollView {
                     }
                 }
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: row.refusal?.id ?? ""
                     objectName: "shortcuts-refusal-" + row.modelData.key
                     Layout.fillWidth: true
@@ -422,6 +426,7 @@ QQC2.ScrollView {
                                 }
                             }
                             QQC2.Label {
+                                textFormat: Text.PlainText
                                 id: promptLabel
                                 objectName: "shortcuts-recprompt-" + row.modelData.key
                                 anchors.centerIn: parent
@@ -447,6 +452,7 @@ QQC2.ScrollView {
                                     required property string modelData
                                     spacing: Translation.values.spacingTight
                                     QQC2.Label {
+                                        textFormat: Text.PlainText
                                         visible: index > 0
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: "+"
@@ -545,6 +551,7 @@ QQC2.ScrollView {
         // What the last input said (a recorded combination, a restored default), for the screen
         // reader.
         QQC2.Label {
+            textFormat: Text.PlainText
             readonly property string nodeId: root.page ? root.page.id + "/said" : ""
             readonly property bool placesItself: true
             objectName: "shortcuts-announcement"
@@ -680,10 +687,12 @@ QQC2.ScrollView {
                         font.pointSize: Translation.fontPointSizeBody
                         checked: selected
                         Accessible.checked: selected
+                        Accessible.selected: chip.selected
                         text: modelData.text
                         Accessible.name: modelData.text
                         onClicked: root.press(modelData.id)
                         contentItem: QQC2.Label {
+                            textFormat: Text.PlainText
                             text: chip.text
                             font.family: chip.font.family
                             font.pointSize: chip.font.pointSize
@@ -724,6 +733,7 @@ QQC2.ScrollView {
             Layout.margins: Translation.values.spacingSection
             visible: root.empty !== null
             QQC2.Label {
+                textFormat: Text.PlainText
                 readonly property string nodeId: Ui.part(root.empty, "title")?.id ?? ""
                 objectName: "shortcuts-empty-title"
                 Layout.fillWidth: true
@@ -733,6 +743,7 @@ QQC2.ScrollView {
                 text: Ui.text(Ui.part(root.empty, "title"))
             }
             QQC2.Label {
+                textFormat: Text.PlainText
                 readonly property string nodeId: Ui.part(root.empty, "hint")?.id ?? ""
                 objectName: "shortcuts-empty-hint"
                 Layout.fillWidth: true
@@ -772,6 +783,7 @@ QQC2.ScrollView {
                 width: parent.width
                 spacing: Ui.space(root.bases ? root.bases.gap : null)
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: Ui.part(root.bases, "hint")?.id ?? ""
                     objectName: "shortcuts-bases-hint"
                     Layout.fillWidth: true
@@ -789,6 +801,7 @@ QQC2.ScrollView {
                         Layout.fillWidth: true
                         spacing: Ui.space(modelData.gap)
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             objectName: "shortcuts-combination-title-" + modelData.key
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
@@ -796,6 +809,7 @@ QQC2.ScrollView {
                             text: modelData.text || Ui.text(Ui.part(modelData, "title"))
                         }
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             readonly property string nodeId: Ui.part(modelData, "uses")?.id ?? ""
                             objectName: "shortcuts-combination-uses-" + modelData.key
                             Layout.fillWidth: true
@@ -818,6 +832,7 @@ QQC2.ScrollView {
                             }
                         }
                         QQC2.Label {
+                            textFormat: Text.PlainText
                             readonly property string nodeId: Ui.part(modelData, "refusal")?.id ?? ""
                             objectName: "shortcuts-combination-refusal-" + modelData.key
                             Layout.fillWidth: true

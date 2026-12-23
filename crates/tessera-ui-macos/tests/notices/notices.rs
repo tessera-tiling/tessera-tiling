@@ -23,9 +23,9 @@ mod native {
     use objc2::{MainThreadMarker, Message};
     use objc2_app_kit::{
         NSAccessibility, NSApplication, NSApplicationActivationPolicy, NSButton, NSControl,
-        NSPopUpButton, NSSwitch, NSTextField, NSView, NSWindow,
+        NSImage, NSImageView, NSPopUpButton, NSSwitch, NSTextField, NSView, NSWindow,
     };
-    use objc2_foundation::NSSize;
+    use objc2_foundation::{NSSize, NSString};
     use tessera_core::layout::LayoutId;
     use tessera_i18n::Localizer;
     use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
@@ -46,6 +46,7 @@ mod native {
     struct Session {
         adapter: AppKitRuntimeAdapter,
         refuse: Rc<Cell<bool>>,
+        reason: Rc<RefCell<String>>,
         sent: Rc<RefCell<Vec<PreferencesChange>>>,
     }
 
@@ -78,6 +79,9 @@ mod native {
         let adapter = AppKitRuntimeAdapter::new();
         grant(&adapter);
         let refuse = Rc::new(Cell::new(false));
+        let reason = Rc::new(RefCell::new(
+            Localizer::with_locale("en").text("ui-feedback-not-saved-detail-hint"),
+        ));
         let sent: Rc<RefCell<Vec<PreferencesChange>>> = Rc::default();
         let windows: Rc<RefCell<Vec<OpenWindowRow>>> = Rc::new(RefCell::new(vec![
             on_monitor("Firefox", 1, 0, 1),
@@ -98,13 +102,13 @@ mod native {
             Rc::new(move || OpenWindows::Listed(listed.borrow().clone())),
             None,
             Rc::new({
+                let reason = Rc::clone(&reason);
                 let (refuse, sent) = (Rc::clone(&refuse), Rc::clone(&sent));
                 move |change: PreferencesChange| {
                     sent.borrow_mut().push(change.clone());
                     if refuse.get() {
                         return Err(ChangeFailure::NotSaved {
-                            message: Localizer::with_locale("en")
-                                .text("ui-feedback-not-saved-detail-hint"),
+                            message: reason.borrow().clone(),
                             detail: "test".to_owned(),
                         });
                     }
@@ -128,6 +132,7 @@ mod native {
         Session {
             adapter,
             refuse,
+            reason,
             sent,
         }
     }
@@ -344,12 +349,25 @@ mod native {
             label(&content, &hint).is_none() && button(&content, &retry).is_none(),
             "no band before a save fails"
         );
+        crate::common::take_posted();
         session.refuse.set(true);
         flip(&window);
         assert!(
             label(&content, &hint).is_some(),
             "the band says the session's own message"
         );
+        let first = crate::common::take_posted();
+        assert_eq!(first.len(), 1, "{first:?}");
+        assert!(first[0].contains(&hint));
+        window.display();
+        settle(&window);
+        assert!(crate::common::take_posted().is_empty());
+        session.reason.replace("Volume read only".into());
+        flip(&window);
+        let changed = crate::common::take_posted();
+        assert_eq!(changed.len(), 1, "{changed:?}");
+        assert!(changed[0].contains("Volume read only"));
+        session.reason.replace(hint.clone());
         let retry_button = button(&content, &retry).expect("the band has its retry button");
         let sent = session.sent.borrow().len();
         session.refuse.set(false);
@@ -453,15 +471,13 @@ mod native {
             (2.0 * scale) as isize,
         );
         let mut found = Vec::new();
+        let mut icon_seen = false;
         for label in all(band, &|view| {
-            view.downcast_ref::<NSTextField>()
-                .is_some_and(|field| !field.stringValue().to_string().is_empty())
+            (view.downcast_ref::<objc2_app_kit::NSImageView>().is_some() && !view.isHidden())
+                || view
+                    .downcast_ref::<NSTextField>()
+                    .is_some_and(|field| !field.stringValue().to_string().is_empty())
         }) {
-            let text = label
-                .downcast_ref::<NSTextField>()
-                .expect("a label")
-                .stringValue()
-                .to_string();
             let frame = band.convertRect_fromView(label.bounds(), Some(&label));
             // The band is flipped like its bitmap only when it says so: read the label's top from
             // the view's own coordinates.
@@ -479,8 +495,14 @@ mod native {
                     best = best.max(contrast_ratio(rgb(x, y), fill));
                 }
             }
-            found.push((text, best));
+            if let Some(field) = label.downcast_ref::<NSTextField>() {
+                found.push((field.stringValue().to_string(), best));
+            } else {
+                assert!(best >= 3.0, "failure icon contrast is {best}:1");
+                icon_seen = true;
+            }
         }
+        assert!(icon_seen, "missing failure icon");
         found
     }
 
@@ -497,6 +519,55 @@ mod native {
             }
             // SAFETY: reading the superview of a view of the window, on the main thread.
             view = unsafe { view.superview() }.expect("the button sits in a band");
+        }
+    }
+
+    fn check_other_icons(window: &NSWindow, content: &NSView) {
+        use std::sync::Arc;
+        use tessera_ui::toolkit::{
+            component::{Level, Look, NodeKind, Symbol, TextRef, Tree, TreeNode},
+            id::{NodeId, Surface},
+            realize::{Placement, Realizer},
+        };
+        use tessera_ui_macos::peers::AppKitFactory;
+        for (key, level) in [
+            ("layout-suggestion", Level::Info),
+            ("information", Level::Info),
+            ("warning", Level::Warning),
+        ] {
+            let root = NodeId::root(Surface::Preferences);
+            let id = root.keyed("banner", key);
+            let line =
+                TreeNode::new(id.child("line"), NodeKind::Note).with_text(TextRef::verbatim(key));
+            let group = TreeNode::new(id.child("text"), NodeKind::Group).with_child(line);
+            let band = TreeNode::new(id.clone(), NodeKind::Banner)
+                .with_level(level)
+                .with_symbol(Symbol::Level(level))
+                .with_look(Look::StatusBanner)
+                .with_child(group);
+            let tree = Tree::new(TreeNode::new(root.clone(), NodeKind::Group).with_child(band))
+                .expect("banner tree");
+            let mut realizer = Realizer::new(AppKitFactory::new(
+                MainThreadMarker::new().expect("main thread"),
+                Arc::new(tessera_ui::UnsupportedOpener),
+                Rc::new(|_| {}),
+            ));
+            realizer
+                .realize(
+                    &tree,
+                    &DrawnValues::DEFAULT,
+                    &Localizer::with_locale("en"),
+                    Placement::Containers,
+                )
+                .expect("native banner");
+            let host = realizer.factory().view_of(&root).expect("group");
+            let view = realizer.factory().view_of(&id).expect("band");
+            host.setFrameSize(NSSize::new(460.0, 96.0));
+            content.addSubview(&host);
+            host.layoutSubtreeIfNeeded();
+            settle(window);
+            let _ = band_contrasts(&view);
+            host.removeFromSuperview();
         }
     }
 
@@ -518,22 +589,30 @@ mod native {
                 (NSAppearanceNameDarkAqua, "dark"),
             ]
         };
-        for (name, theme) in themes {
-            window.setAppearance(Some(
-                &NSAppearance::appearanceNamed(name).expect("system appearance"),
-            ));
-            settle(&window);
-            for (what, open) in &bands {
-                let band = band_of(&content, open);
-                let lines = band_contrasts(&band);
-                assert!(!lines.is_empty(), "{what}: the band has text");
-                for (text, ratio) in lines {
-                    assert!(
-                        ratio >= AA_NORMAL_TEXT_RATIO,
-                        "{what} in {theme}: {text:?} is {ratio:.2}:1 on its fill, under {AA_NORMAL_TEXT_RATIO}:1"
-                    );
+        let original = window.appearance();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for (name, theme) in themes {
+                window.setAppearance(Some(
+                    &NSAppearance::appearanceNamed(name).expect("system appearance"),
+                ));
+                settle(&window);
+                check_other_icons(&window, &content);
+                for (what, open) in &bands {
+                    let band = band_of(&content, open);
+                    let lines = band_contrasts(&band);
+                    assert!(!lines.is_empty(), "{what}: the band has text");
+                    for (text, ratio) in lines {
+                        assert!(
+                            ratio >= AA_NORMAL_TEXT_RATIO,
+                            "{what} in {theme}: {text:?} is {ratio:.2}:1 on its fill, under {AA_NORMAL_TEXT_RATIO}:1"
+                        );
+                    }
                 }
             }
+        }));
+        window.setAppearance(original.as_deref());
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
         }
         session.refuse.set(false);
         window.close();
@@ -663,12 +742,93 @@ mod native {
         window.close();
     }
 
+    /// The icon of the permission notice shows the state the permission has now, and the text keeps
+    /// its distance from the edges of the box.
+    fn the_icon_of_a_notice_follows_its_level(_: &Session) {
+        let given = Rc::new(crate::common::Given(Cell::new(false)));
+        let adapter = AppKitRuntimeAdapter::new();
+        adapter.set_accessibility_probe_for_test(given.clone());
+        adapter.configure_preferences(
+            model(),
+            Rc::new(model),
+            Rc::new(|| OpenWindows::Listed(Vec::new())),
+            None,
+            Rc::new(|_| Ok(())),
+        );
+        let session = &Session {
+            adapter,
+            refuse: Rc::default(),
+            reason: Rc::default(),
+            sent: Rc::default(),
+        };
+        let window = present(session, SectionId::Application);
+        session
+            .adapter
+            .activate_action(tessera_ui::PERMISSIONS_ACTION);
+        let look = |text: &str, symbol: &str| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            let label = loop {
+                settle(&window);
+                let content = window.contentView().expect("the window has content");
+                if let Some(label) = crate::common::find(&content, &|view: &NSView| {
+                    view.downcast_ref::<NSTextField>()
+                        .is_some_and(|field| field.stringValue().to_string().starts_with(text))
+                }) {
+                    break label;
+                }
+                assert!(std::time::Instant::now() < deadline, "no text {text:?}");
+                spin_for(0.1);
+            };
+            // The nearest box around the text that holds an icon is the notice.
+            let mut lines = label;
+            let (band, glyph) = loop {
+                // SAFETY: reading the superview of a view of the page, on the main thread.
+                let above = unsafe { lines.superview() }.expect("the notice has an icon");
+                let glyph = above
+                    .subviews()
+                    .iter()
+                    .find_map(|view| view.downcast::<NSImageView>().ok());
+                if let Some(glyph) = glyph {
+                    break (above, glyph);
+                }
+                lines = above;
+            };
+            let wanted = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+                &NSString::from_str(symbol),
+                None,
+            )
+            .expect("a system symbol");
+            assert_eq!(
+                glyph.image().and_then(|image| image.TIFFRepresentation()),
+                wanted.TIFFRepresentation(),
+                "{text:?} shows {symbol}"
+            );
+            let (outer, inner) = (band.bounds(), lines.frame());
+            println!(
+                "{text:?}: the lines take {} to {} of {} points",
+                inner.origin.y,
+                inner.origin.y + inner.size.height,
+                outer.size.height
+            );
+            glyph.contentTintColor().expect("the icon has a colour")
+        };
+        let missing = look("Status:", "exclamationmark.triangle");
+        given.0.set(true);
+        let granted = look("Permission granted", "checkmark.circle.fill");
+        assert_ne!(missing, granted, "the colour follows the level");
+        window.close();
+    }
+
     pub fn main() {
         let mtm = MainThreadMarker::new().expect("runner must own the main thread");
         NSApplication::sharedApplication(mtm)
             .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
         type Case = fn(&Session);
-        let cases: [(&str, Case); 7] = [
+        let cases: [(&str, Case); 8] = [
+            (
+                "the_icon_of_a_notice_follows_its_level",
+                the_icon_of_a_notice_follows_its_level,
+            ),
             (
                 "undo_menu_respects_the_field_editor",
                 undo_menu_respects_the_field_editor,

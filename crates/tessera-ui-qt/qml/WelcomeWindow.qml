@@ -11,7 +11,7 @@ ApplicationWindow {
     property string answer: ""
     property string loginEdit: ""
     function focusAction() {
-        if (main.enabled) main.forceActiveFocus()
+        if (dataModel.defaultAction === "main" && main.enabled) main.forceActiveFocus()
         else later.forceActiveFocus()
     }
     property string prompt: "[]"
@@ -26,6 +26,12 @@ ApplicationWindow {
     function ask() { consent.open(); cancel.forceActiveFocus() }
     onClosing: event => { event.accepted = false; if (consent.visible) consent.reject(); else answer = "closed" }
     Shortcut { sequence: "Escape"; enabled: !consent.visible; onActivated: welcome.answer = "closed" }
+    Shortcut {
+        sequences: ["Return", "Enter"]
+        enabled: !consent.visible && welcome.answer === ""
+        autoRepeat: false
+        onActivated: welcome.answer = later.activeFocus ? "later" : welcome.dataModel.defaultAction
+    }
     ScrollView {
         id: scroll
         anchors.fill: parent

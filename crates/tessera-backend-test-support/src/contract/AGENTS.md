@@ -16,6 +16,7 @@ The shared semantic contract suite a backend adapter must pass before it may be 
 | `session.rs` | Session-wide rules, waiting helpers, `Timeline`, inventory case, wake and declaration checks |
 | `model.rs` | Error, capability, eligibility and focus rules |
 | `geometry.rs`, `focus.rs`, `outputs.rs`, `workspace.rs` | Placement/minimize/maximize, focus, output, workspace cases |
+| `monitors.rs` | The monitors every backend must give the same key, and the EDID bytes of a monitor |
 | `shortcuts.rs`, `picker.rs`, `decorations.rs`, `inspection.rs` | Hotkey, pick, decoration, inspection and window-state cases |
 | `tracker.rs` | Top-level tracker tombstone and resync-timing contract |
 

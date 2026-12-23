@@ -186,12 +186,33 @@ impl WindowController {
                 self.run(effects, host);
             }
             WindowInput::IntegrationEnded(result) => {
-                let effects = self.with_page(|page| page.integration_finished(&result));
-                self.run(effects, host);
+                if let Some(action) = self.pending_integration.take() {
+                    let effects = self.with_page(|page| page.integration_finished(action, &result));
+                    self.run(effects, host);
+                }
             }
             WindowInput::ModelChanged => {
                 self.follow_session();
-                if self.open {
+                let required = self.shell.shown().descriptor().requires;
+                if self.open && self.resolve_current() {
+                    if !self.questions.is_empty() {
+                        self.questions.clear();
+                        self.phase.sheet_closed();
+                        host.apply(WindowCommand::CloseQuestion);
+                    }
+                    self.dismiss_dialog();
+                    self.show_resolved(host);
+                    if self
+                        .seen
+                        .as_ref()
+                        .is_some_and(|model| !model.features.shows(required))
+                    {
+                        host.apply(WindowCommand::Announce(TextRef::new(
+                            tessera_i18n::ids::UI_PRO_ENDED,
+                        )));
+                    }
+                    host.apply(WindowCommand::Render);
+                } else if self.open {
                     for page in &mut self.left {
                         page.session_changed();
                     }
@@ -203,6 +224,10 @@ impl WindowController {
                     }
                     self.run(effects, host);
                     host.apply(WindowCommand::Render);
+                    if let Some(node) = self.page.as_mut().and_then(|p| p.session_focus()) {
+                        self.focus = Some(node.clone());
+                        host.apply(WindowCommand::Focus(node));
+                    }
                 }
             }
             WindowInput::LanguageChanged(localizer) => {

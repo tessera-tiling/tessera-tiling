@@ -94,17 +94,38 @@ crate::support::qt_tests! {
     fn every_text_the_core_declares_is_drawn_on_every_page() {
         let open = OpenWindow::builder()
             .model(areas_common::model())
-            .edit(|model| model.custom_layouts = tessera_ui::extension::FeatureGate::Available)
+            .edit(|model| model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS].into_iter().collect())
             .windows(areas_common::windows())
             .open();
-        assert!(open.root.set_text("preferences", "compactWidth", "680"));
-        // Tall enough for a list to build every delegate.
-        assert!(open.root.set_text("preferences", "openHeight", "6000"));
-        let mut faults = Vec::new();
-        for page in open.state.pages() {
-            open.show(page.section);
-            faults.extend(undrawn_at_both_widths(&open));
-        }
-        assert!(faults.is_empty(), "not drawn:\n{}", faults.join("\n"));
+        check_pages(&open, &[]);
     }
+}
+
+pub(super) fn check_pages(open: &OpenWindow, expected: &[tessera_ui::SectionId]) {
+    let pages = open.state.pages();
+    assert!(!pages.is_empty());
+    for section in expected {
+        assert!(
+            pages.iter().any(|page| page.section == *section),
+            "{section:?}"
+        );
+    }
+    assert!(open.root.set_text("preferences", "compactWidth", "680"));
+    // Tall enough for a list to build every delegate.
+    assert!(open.root.set_text("preferences", "openHeight", "6000"));
+    let mut faults = Vec::new();
+    for page in pages {
+        open.show(page.section);
+        assert!(
+            open.app()
+                .controller()
+                .page()
+                .unwrap()
+                .tree()
+                .nodes()
+                .any(|node| node.text.is_some())
+        );
+        faults.extend(undrawn_at_both_widths(open));
+    }
+    assert!(faults.is_empty(), "not drawn:\n{}", faults.join("\n"));
 }

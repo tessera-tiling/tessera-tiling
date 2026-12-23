@@ -336,7 +336,8 @@ fn a_compact_viewport_realizes_the_compact_form() {
 }
 
 /// The action of a page head ends the head line in the wide form, as the core places a line
-/// whose buttons stand at its end; the description starts it.
+/// whose buttons stand at its end; the description starts it. A notice is a line with padding:
+/// its action ends where the content of the line ends.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
 fn the_page_head_action_ends_the_head_line() {
@@ -389,11 +390,19 @@ fn the_page_head_action_ends_the_head_line() {
                     let rect = rect_of(&shown.native(id).expect("a realized node has its widget"));
                     rect.x + rect.width
                 };
-                let (line_end, action_end) = (end(&line), end(&action));
+                // The width of a widget is the width of its content, without padding and border.
+                let line_end = {
+                    let line = shown.native(&line).expect("a realized node has its widget");
+                    let root = line.root().expect("a shown line has a window");
+                    let edge = gtk4::graphene::Point::new(line.width() as f32, 0.0);
+                    let edge = line.compute_point(&root, &edge).expect("one window");
+                    edge.x().round() as u32
+                };
+                let action_end = end(&action);
                 checked += 1;
                 if line_end.abs_diff(action_end) > 1 {
                     off.push(format!(
-                        "{:?} at {}: {action} ends at {action_end}, its line at {line_end}",
+                        "{:?} at {}: {action} ends at {action_end}, the content of its line at {line_end}",
                         page.section, page.viewport.size.width
                     ));
                 }

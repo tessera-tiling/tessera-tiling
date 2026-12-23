@@ -499,7 +499,9 @@ pub(super) fn open_panel(url: &str, model: PreferencesModel) -> Panel {
 /// gallery has entries with each mark and with none.
 pub(super) fn gallery_model() -> PreferencesModel {
     let mut model = UiModel::for_locale("en").preferences;
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let ids: Vec<_> = model.layouts.available().iter().map(|e| e.id).collect();
     model.selected_layout = ids[1];
     model.layouts.active_cycle = vec![ids[0], ids[1]];

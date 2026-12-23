@@ -83,6 +83,7 @@ Item {
                     rowSpacing: Translation.values.spacingTight
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         objectName: "diag-" + fact.modelData.key + "-label"
                         text: Ui.text(fact.modelData)
                         font.pointSize: Translation.fontPointSizeBody
@@ -90,6 +91,7 @@ Item {
                     }
 
                     QQC2.Label {
+                        textFormat: Text.PlainText
                         readonly property string nodeId: Ui.part(fact.modelData, "value")?.id ?? ""
                         objectName: "diag-" + fact.modelData.key
                         Layout.fillWidth: true

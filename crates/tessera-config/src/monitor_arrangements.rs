@@ -9,6 +9,9 @@ use tessera_core::{geometry::Rect, layout::WindowId, model::arrangement::Arrange
 pub struct Archive {
     pub store: ArrangementStore,
     pub entries: BTreeMap<WindowId, (String, Rect)>,
+    /// Where an outstanding quit request left the window at the last observation.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub last_shown: BTreeMap<WindowId, Rect>,
 }
 pub fn load(path: &Path) -> Result<Archive, SessionFileError> {
     let raw = match read_raw(path) {
@@ -31,6 +34,11 @@ pub fn load(path: &Path) -> Result<Archive, SessionFileError> {
     archive.entries = std::mem::take(&mut archive.entries)
         .into_iter()
         .map(|(slot, row)| (slots[&slot], row))
+        .collect();
+    archive.last_shown = archive
+        .last_shown
+        .into_iter()
+        .filter_map(|(slot, frame)| Some((*slots.get(&slot)?, frame)))
         .collect();
     Ok(archive)
 }

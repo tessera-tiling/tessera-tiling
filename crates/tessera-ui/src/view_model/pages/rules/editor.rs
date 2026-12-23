@@ -47,23 +47,6 @@ pub struct RuleReach {
     pub titles: Vec<String>,
 }
 
-/// What a refused or failed save leaves: the editor open, the fields as typed, the reason.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RuleSaveOutcome {
-    pub keep_open: bool,
-    pub form: RuleForm,
-    pub error: Option<String>,
-}
-
-impl RuleSaveOutcome {
-    pub fn of(form: &RuleForm, result: Result<(), ChangeFailure>) -> Self {
-        Self {
-            keep_open: result.is_err(),
-            form: form.clone(),
-            error: result.err().map(|failure| failure.message().to_owned()),
-        }
-    }
-}
 impl RulesState {
     /// A new rule opens with the exception ticked, on `app` when the reader came from a window.
     pub fn new_rule_form(app: Option<&str>) -> RuleForm {
@@ -304,16 +287,5 @@ mod tests {
                 .matching_titles("org.mozilla.firefox", &RuleCondition::App)
                 .is_empty()
         );
-    }
-
-    #[test]
-    fn rules_state_save_failure_keeps_the_editor_open_with_the_fields() {
-        let form = RulesState::new_rule_form(Some("org.mozilla.firefox"));
-        let refused = Err(ChangeFailure::Rejected("no".to_owned()));
-        let outcome = RuleSaveOutcome::of(&form, refused);
-        assert!(outcome.keep_open);
-        assert_eq!(outcome.form, form, "the fields keep what was typed");
-        assert_eq!(outcome.error.as_deref(), Some("no"));
-        assert!(!RuleSaveOutcome::of(&form, Ok(())).keep_open);
     }
 }
