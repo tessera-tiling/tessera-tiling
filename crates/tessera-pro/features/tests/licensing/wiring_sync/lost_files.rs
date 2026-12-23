@@ -125,6 +125,73 @@ fn a_preset_saved_while_the_settings_file_is_away_drops_no_older_one(
     }
 }
 
+/// Keys, shortcuts and modifier groups are one value each: the choice made after the loss is the
+/// whole one, and nothing of the recorded one is mixed into it.
+#[rstest::rstest]
+#[case::mod1(modifiers(1, &["control"]))]
+#[case::mod3(modifiers(3, &["shift"]))]
+#[case::shortcut(shortcut("<Control>u"))]
+#[case::shortcut_off(shortcut(""))]
+fn a_shortcut_chosen_while_the_settings_file_is_away_is_the_whole_one(
+    #[case] choice: PreferencesChange,
+) {
+    let [kept, lost] = [false, true].map(|lost| {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut desk, mut laptop) = pair(dir.path());
+        desk.edit(
+            "mod1:\n  - command\nmod3:\n  - control\n  - option\nfocus-ccw:\n  mod: mod1\n  key: y\n",
+        );
+        rounds(&mut [&mut desk, &mut laptop]);
+        if lost {
+            std::fs::remove_file(&laptop.config_file).unwrap();
+            laptop.app.handle(Input::Reload).result.unwrap();
+        }
+        let choice = Input::Preferences(choice.clone());
+        laptop.app.handle(choice).result.unwrap();
+        laptop.tick();
+        rounds(&mut [&mut laptop, &mut desk]);
+        (laptop.app.config().clone(), desk.app.config().clone())
+    });
+    assert_eq!(lost, kept);
+}
+
+fn modifiers(group: u8, keys: &[&str]) -> PreferencesChange {
+    PreferencesChange::SetModifierGroup {
+        group,
+        modifiers: keys.iter().map(|key| (*key).to_owned()).collect(),
+    }
+}
+
+fn shortcut(accelerator: &str) -> PreferencesChange {
+    PreferencesChange::SetCommandShortcut {
+        command: "focus-ccw".into(),
+        accelerator: accelerator.into(),
+    }
+}
+
+/// The user writes the lost file again by hand, with another value in the profile of the same name.
+#[test]
+fn a_profile_written_again_after_a_loss_is_there_once() {
+    let profile = |gap: u32| {
+        format!(
+            "profiles:\n  - name: evening\n    when:\n      time: {{ days: [mon], from: \"18:00\", to: \"23:00\" }}\n    set:\n      window-margin-size: {gap}\n"
+        )
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (mut desk, mut laptop) = pair(dir.path());
+    laptop.edit(&profile(15));
+    rounds(&mut [&mut laptop, &mut desk]);
+    std::fs::remove_file(&laptop.config_file).unwrap();
+    laptop.app.handle(Input::Reload).result.unwrap();
+    laptop.edit(&profile(22));
+    rounds(&mut [&mut laptop, &mut desk]);
+    for machine in [&laptop, &desk] {
+        let text = machine.config_text();
+        assert_eq!(text.matches("evening").count(), 1, "{text}");
+        assert!(text.contains("22"), "{text}");
+    }
+}
+
 const THREE: [&str; 3] = ["a", "b", "c"];
 
 fn name(folder: &str, stem: &str) -> String {

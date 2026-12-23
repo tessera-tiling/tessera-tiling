@@ -5,6 +5,7 @@
 //! comes back from the record.
 use super::*;
 use crate::platform::{directory_identity, is_listed, open_regular_file};
+use tessera_config::{PRESETS_KEY, PROFILES_KEY};
 
 /// The synced files of this computer, as one read found them.
 #[derive(Debug, Default)]
@@ -329,7 +330,7 @@ impl App {
                     let value = if now == built_in {
                         value.clone()
                     } else {
-                        with_recorded(now?, value, built_in)?
+                        with_recorded(key, now?, value)?
                     };
                     (now != Some(&value)).then(|| (key.clone(), Some(value)))
                 })
@@ -364,29 +365,35 @@ impl App {
     }
 }
 
-/// The entries of `now` and the ones of `recorded`. Only for a map or a list that is empty as built
-/// in: it holds what the user added since the loss, and nobody removed the recorded entries.
-fn with_recorded(
-    now: &RawValue,
-    recorded: &RawValue,
-    built_in: Option<&RawValue>,
-) -> Option<RawValue> {
-    match (now, recorded, built_in) {
-        (RawValue::Mapping(now), RawValue::Mapping(recorded), built_in)
-            if built_in.is_none_or(|value| *value == RawValue::Mapping(BTreeMap::new())) =>
-        {
+/// The entries of `now` and the recorded ones that it lacks, for a setting that is a collection:
+/// nobody removed those. Any other map or list, such as the keys of a shortcut, is one value that
+/// the user chose as a whole.
+fn with_recorded(key: &str, now: &RawValue, recorded: &RawValue) -> Option<RawValue> {
+    match (key, now, recorded) {
+        (PRESETS_KEY, RawValue::Mapping(now), RawValue::Mapping(recorded)) => {
             let mut all = recorded.clone();
             all.extend(now.clone());
             Some(RawValue::Mapping(all))
         }
-        (RawValue::Sequence(now), RawValue::Sequence(recorded), built_in)
-            if built_in.is_none_or(|value| *value == RawValue::Sequence(Vec::new())) =>
-        {
-            let older = recorded.iter().filter(|entry| !now.contains(entry));
+        ("floating" | PROFILES_KEY, RawValue::Sequence(now), RawValue::Sequence(recorded)) => {
+            let is_here = |old: &RawValue| {
+                now.iter().any(|new| {
+                    new == old || entry_name(new).is_some() && entry_name(new) == entry_name(old)
+                })
+            };
+            let older = recorded.iter().filter(|old| !is_here(old));
             Some(RawValue::Sequence(
                 now.iter().chain(older).cloned().collect(),
             ))
         }
+        _ => None,
+    }
+}
+
+/// The name of a profile; a floating rule has none.
+fn entry_name(entry: &RawValue) -> Option<&RawValue> {
+    match entry {
+        RawValue::Mapping(fields) => fields.get("name"),
         _ => None,
     }
 }
@@ -437,28 +444,34 @@ mod tests {
             let entries = entries.map(|(k, v)| ((*k).to_owned(), RawValue::String((*v).into())));
             RawValue::Mapping(entries.collect())
         };
-        let empty = list(&[]);
-        for built_in in [None, Some(&empty)] {
-            assert_eq!(
-                with_recorded(&list(&["new", "both"]), &list(&["old", "both"]), built_in),
-                Some(list(&["new", "both", "old"]))
-            );
-        }
+        assert_eq!(
+            with_recorded("floating", &list(&["new", "both"]), &list(&["old", "both"])),
+            Some(list(&["new", "both", "old"]))
+        );
         assert_eq!(
             with_recorded(
+                PRESETS_KEY,
                 &map(&[("new", "1"), ("both", "now")]),
-                &map(&[("old", "2"), ("both", "then")]),
-                None
+                &map(&[("old", "2"), ("both", "then")])
             ),
             Some(map(&[("new", "1"), ("old", "2"), ("both", "now")]))
         );
-        // The user took entries out of a list that has some built in: that is a choice.
+        let evening = |gap| map(&[("name", "evening"), ("gap", gap)]);
+        let work = map(&[("name", "work")]);
         assert_eq!(
             with_recorded(
-                &list(&["a"]),
-                &list(&["a", "b", "c"]),
-                Some(&list(&["a", "b"]))
+                PROFILES_KEY,
+                &RawValue::Sequence(vec![evening("22")]),
+                &RawValue::Sequence(vec![evening("15"), work.clone()])
             ),
+            Some(RawValue::Sequence(vec![evening("22"), work]))
+        );
+        for one_value in ["mod1", "mod3", "layouts"] {
+            assert_eq!(with_recorded(one_value, &list(&["a"]), &list(&["b"])), None);
+        }
+        let shortcut = map(&[("mod", "mod1"), ("key", "y")]);
+        assert_eq!(
+            with_recorded("focus-ccw", &map(&[("key", "u")]), &shortcut),
             None
         );
     }
