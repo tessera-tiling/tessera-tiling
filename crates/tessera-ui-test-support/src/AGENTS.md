@@ -10,7 +10,7 @@ Sources of the dev-only shared test support. `lib.rs` re-exports `pretty_asserti
 | File | Description |
 |---|---|
 | `lib.rs` | Re-exports and module list: `adapters`, `conformance`, `test_support` |
-| `macos.rs` | macOS only: `thumbnail` (pixel readers of an `NSImage`) and `status_item` (menu, button mark, tooltip and click of a live `NSStatusItem`) |
+| `macos.rs` | macOS only: `thumbnail` (pixel readers of an `NSImage`), `quiet` (a preview that leaves the screen and the keyboard alone) and `status_item` (menu, button mark, tooltip and click of a live `NSStatusItem`) |
 | `adapters.rs` | OS-neutral doubles for native provider contracts: `RecordingStacking`, in-memory tray and notification backends, `unavailable_*`, `unchecked_text`, `quiet_summary` |
 | `conformance.rs` | Provider contract checks (autostart, tray, notification, runtime failures); declares and re-exports the submodules |
 | `test_support.rs` | Shared fakes (`FakeIntegration`, `RecordingFactory`, `RecordingPeer`), the inline `test_env` guards, and the re-exports of the probe modules (`ProbeTable`, `TestTable`, `FlatTable`, `DRAWN_PROBE`, `resolve_names`, `restructured`, `poisoned`) |
