@@ -251,7 +251,7 @@ fn native_failure_announcements() {
     };
     let mut client = tessera_ui_test_support::conformance::NoticeEvents::listen();
     let window = window::Id::unique();
-    let empty = super::tree(&[], "Preferences", false);
+    let empty = super::tree(&[], "Preferences", false, None);
     let latest = Latest(Arc::new(Mutex::new(empty.clone())));
     let mut adapter = Platform::new(
         latest,
@@ -285,7 +285,7 @@ fn native_failure_announcements() {
                 retry: TextRef::verbatim("Retry"),
             },
         );
-        let update = super::tree(&super::tests::items(&[band]), "Preferences", false);
+        let update = super::tree(&super::tests::items(&[band]), "Preferences", false, None);
         adapter.update_if_active(|| update);
         client.wait_for_announcement(changed.then_some(reason));
     }
