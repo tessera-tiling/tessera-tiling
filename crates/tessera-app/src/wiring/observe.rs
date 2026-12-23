@@ -459,7 +459,7 @@ impl App {
                     if entry.is_none() && !(single_size && slot == active) {
                         continue;
                     }
-                    let mut options = entry.cloned().unwrap_or_default().options;
+                    let mut options = entry.map(|entry| entry.user().options).unwrap_or_default();
                     options.main_pane_ratio = tessera_core::commands::clamp_main_ratio(ratio);
                     self.apply(Command::RestoreSlotOptions {
                         workspace,
@@ -488,7 +488,7 @@ impl App {
         let mut owners = self.state.layouts().iter().filter(|(slot, entry)| {
             slot.output == active.output
                 && slot.workspace.is_some()
-                && (entry.options.main_pane_ratio - ratio).abs() < 1e-9
+                && (entry.user().options.main_pane_ratio - ratio).abs() < 1e-9
         });
         match (owners.next(), owners.next()) {
             (Some((only, _)), None) => only.workspace,

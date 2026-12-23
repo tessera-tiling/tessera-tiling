@@ -192,7 +192,11 @@ pub(super) fn restore_slot_options(
     options: LayoutOptions,
 ) -> Result<Vec<Effect>, CoreError> {
     check_monitor_slot(state, slot.output)?;
-    state.layouts.entry(slot).or_default().options = options;
+    state
+        .layouts
+        .entry(slot)
+        .or_default()
+        .restore_user_options(options);
     Ok(Vec::new())
 }
 

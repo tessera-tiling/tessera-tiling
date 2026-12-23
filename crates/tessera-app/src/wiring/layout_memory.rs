@@ -124,16 +124,20 @@ impl App {
     fn restore_global_layout(&mut self) {
         let shared = self.state.effective(None);
         if let Some(stored) = self.store.config.every_output_entry()
-            && stored.layout == shared.layout()
+            && stored.layout == shared.user().layout()
         {
+            let mut entry = SlotLayout::new(
+                stored.layout,
+                stored.custom.clone(),
+                seeded_options(shared.user().options, &stored),
+            );
+            if shared.shows_profile_layout() {
+                entry = entry.with_profile_layout(shared.layout());
+            }
             let restored = Command::RestoreSlot {
                 workspace: self.state.layout_slot(None).workspace,
                 output: None,
-                entry: SlotLayout::new(
-                    stored.layout,
-                    stored.custom.clone(),
-                    seeded_options(shared.options, &stored),
-                ),
+                entry,
             };
             if let Err(error) = self.apply(restored) {
                 tracing::warn!(%error, "remembered main pane not restored");
