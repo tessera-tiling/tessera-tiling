@@ -27,7 +27,7 @@ fn model(sync: SyncPaneModel) -> PreferencesModel {
     model
 }
 
-fn pro_with_conflict() -> SyncPaneModel {
+pub(super) fn pro_with_conflict() -> SyncPaneModel {
     SyncPaneModel {
         access: SyncAccess::Available,
         enabled: true,
@@ -496,4 +496,50 @@ fn the_page_distinguishes_missing_folders_and_both_update_directions() {
         assert_eq!(text.contains("Delete the folder"), format == 1);
         assert_eq!(text.contains("1970-01-02"), format == 1);
     }
+}
+
+#[test]
+fn broken_configuration_walk_allows_only_disable_in_sync() {
+    use tessera_ui::extension::contributed_of;
+    let mut model = model(pro_with_conflict());
+    model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+        title: "Broken".into(),
+        code: None,
+        reason: "Invalid".into(),
+    });
+    let mut page = SyncPageState::new(content(), Rc::new(move || model.clone()));
+    let id = page.page_id();
+    for blocked in [
+        sync::choose_id(&id),
+        sync::now_id(&id),
+        sync::take_id(&id, "gaps.inner", true),
+        sync::take_id(&id, "gaps.inner", false),
+    ] {
+        let node = page.tree().get(&blocked).unwrap();
+        assert!(!node.enabled && node.disabled_reason.is_some(), "{blocked}");
+        assert!(page.handle_event(&blocked, Edit::Press).is_empty());
+    }
+    let enabled: Vec<_> = page
+        .tree()
+        .nodes()
+        .filter(|node| node.enabled && node.kind == NodeKind::Button)
+        .map(|node| node.id.clone())
+        .collect();
+    let mut disabled = false;
+    for node in enabled {
+        for effect in page.handle_event(&node, Edit::Press) {
+            match effect {
+                SyncEffect::Change(change) => {
+                    assert_eq!(
+                        contributed_of::<SyncChange>(&change, SECTION),
+                        Some(SyncChange::Disable)
+                    );
+                    disabled = true;
+                }
+                SyncEffect::ChooseFolder { .. } => panic!("folder picker enabled"),
+                _ => {}
+            }
+        }
+    }
+    assert!(disabled);
 }

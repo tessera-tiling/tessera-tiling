@@ -17,7 +17,8 @@ use Parity::{Excluded, Mapped};
 
 const NOT_AGENT: &str = "internal event mirroring observed backend state, not an agent intent";
 const TOGGLE: &str = "toggles are non-idempotent; agents get the idempotent set_* form";
-const SHORTCUT: &str = "user-interface action with no agent value (HUD, relaunch, shortcut-only)";
+const SHORTCUT: &str =
+    "user-interface action with no agent value (HUD, relaunch, windows put back, shortcut-only)";
 const PREFERENCE: &str =
     "preference or persisted-layout change: belongs to the preferences UI, not to live control";
 
@@ -66,9 +67,10 @@ fn classify(command: &Command) -> Parity {
         Command::FocusScreen(_) | Command::ThrowScreen(_) => Excluded(
             "screen targets are covered by output ids: use focus_window and move_window_to_output",
         ),
-        Command::Relaunch | Command::DisplayLayoutHud | Command::CustomLayoutCommand(_) => {
-            Excluded(SHORTCUT)
-        }
+        Command::Relaunch
+        | Command::RestoreWindowPositions
+        | Command::DisplayLayoutHud
+        | Command::CustomLayoutCommand(_) => Excluded(SHORTCUT),
         Command::IncreaseMainPaneCount
         | Command::DecreaseMainPaneCount
         | Command::IncreaseWindowMaxCount
