@@ -296,6 +296,23 @@ fn check_notice_press(screen_reader: bool) {
     );
 }
 
+#[test]
+fn a_persistent_card_clears_the_previous_deadline() {
+    use tessera_ui::hud::{Hud, HudNotice};
+    let (runtime, hud) = hud_of_the_shell(Duration::from_secs(8));
+    hud.show(&Hud::tree(&HudNotice::from("Work".to_owned())));
+    let mut state = State::default();
+    for queued in runtime.shared.take_queue() {
+        if let Queued::Cmd(command) = queued {
+            let _ = apply(&mut state, command);
+        }
+    }
+    let (&id, slot) = state.slots.iter().next().unwrap();
+    assert!(slot.deadline.is_some());
+    let _ = apply(&mut state, HudCommand::SetTimeout(id, Duration::MAX));
+    assert!(state.slots[&id].deadline.is_none());
+}
+
 /// The root places the card and gives its time before it shows it, so both reach a card whose
 /// window is not open yet.
 #[test]

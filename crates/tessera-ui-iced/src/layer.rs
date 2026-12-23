@@ -280,20 +280,7 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
                 slot.shown = now;
                 return slot.size.map(|_| input_region(slot));
             }
-            let settings = overlay_settings();
-            let (window, task) = Message::layershell_open(settings);
-            state.windows.insert(window, id);
-            state.slots.insert(
-                id,
-                Slot {
-                    size: None,
-                    view: *view,
-                    window,
-                    shown: now,
-                    deadline: None,
-                },
-            );
-            Some(task)
+            Some(Task::done(open_card(state, id, *view, now)))
         }
         HudCommand::Destroy(id) => {
             let slot = state.slots.remove(&id)?;
@@ -307,6 +294,25 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
         }
         // The layer surface places itself on its output; the core gives `Surface` no origin.
         HudCommand::PlaceWithin(..) => None,
+    }
+}
+
+fn open_card(state: &mut State, id: u64, view: HudView, shown: Instant) -> Message {
+    let window = window::Id::unique();
+    state.windows.insert(window, id);
+    state.slots.insert(
+        id,
+        Slot {
+            size: None,
+            view,
+            window,
+            shown,
+            deadline: None,
+        },
+    );
+    Message::NewLayerShell {
+        settings: overlay_settings(),
+        id: window,
     }
 }
 
@@ -442,9 +448,13 @@ mod tests {
             press,
             ..plain_card()
         };
-        let settings = overlay_settings();
         let mut state = State::default();
-        let _ = apply(&mut state, HudCommand::Show(7, Box::new(view)));
+        let Message::NewLayerShell { settings, id } =
+            open_card(&mut state, 7, view, Instant::now())
+        else {
+            panic!("a card opens a layer surface");
+        };
+        assert_eq!(state.windows[&id], 7);
         let slot = state.slots.get_mut(&7).unwrap();
         slot.size = Some(iced::Size::new(1024.0, 768.0));
         assert!(pointer_rect(slot).is_some());
