@@ -10,6 +10,7 @@ use yaml_edit::YamlFile;
 use super::aliases::repair_aliases;
 use super::edit::{Lists, edit};
 use super::lists::{align, with_list_of};
+use super::unknown::{commented, dropped_fields};
 use crate::codec::{decode_config, encode_config, holds_retired_spelling, parse_raw};
 use crate::error::serialization_error;
 use crate::schema::is_known_key;
@@ -57,20 +58,32 @@ pub(crate) fn carry_over(
     let expected = decode_config(encoded, path)?.0;
     // An edit of the lists entry by entry keeps the comments inside them. A list it cannot place
     // is written whole below, as a list on one line is.
-    if let Ok(Ok(edited)) = catch_unwind(AssertUnwindSafe(|| {
-        let (aligned, now) = align(existing, &held, &wanted);
-        edit(&aligned, encoded, &now, &wanted, &defaults, Lists::ByEntry)
-    })) && let Ok((actual, _)) = decode_config(&edited, path)
-        && actual == expected
-    {
-        return Ok(edited);
+    for in_place in [true, false] {
+        if let Ok(Some(edited)) = catch_unwind(AssertUnwindSafe(|| {
+            let (aligned, now) = align(existing, &held, &wanted);
+            let dropped = dropped_fields(&now, &wanted);
+            let (text, now, notes) = commented(aligned, now, &dropped, in_place)?;
+            let edited = edit(&text, encoded, &now, &wanted, &defaults, Lists::ByEntry).ok()?;
+            notes
+                .iter()
+                .all(|note| edited.contains(note.as_str()))
+                .then_some(edited)
+        })) && let Ok((actual, _)) = decode_config(&edited, path)
+            && actual == expected
+        {
+            return Ok(edited);
+        }
+    }
+
+    // A list that is written whole has no place for the unknown fields of a repaired profile.
+    if !dropped_fields(&held, &wanted).is_empty() {
+        return Err(ConfigError::NotEditableInPlace);
     }
 
     // `yaml-edit` is young: a panic on an unusual file must fail the save, not
     // take the daemon down with it.
     let edited = catch_unwind(AssertUnwindSafe(|| {
         edit(existing, encoded, &held, &wanted, &defaults, Lists::Whole)
-            .and_then(|text| profile_comments(existing, text, &held, &wanted))
     }))
     .map_err(|_| ConfigError::NotEditableInPlace)??;
 
@@ -166,77 +179,4 @@ pub(crate) fn with_floating_source(
         Ok(target.to_string())
     }))
     .map_err(|_| ConfigError::NotEditableInPlace)?
-}
-
-/// Preserve comments lost by replacing a sequence. Attach them to the same
-/// named entry (or the same position for a rename). Use syntax tokens so
-/// strings and block scalars containing '#' are never turned into comments.
-fn profile_comments(
-    original: &str,
-    mut edited: String,
-    held: &super::Entries,
-    wanted: &super::Entries,
-) -> Result<String, ConfigError> {
-    let key = crate::PROFILES_KEY;
-    if held.get(key) == wanted.get(key) {
-        return Ok(edited);
-    }
-    let Some(RawValue::Sequence(old)) = held.get(key) else {
-        return Ok(edited);
-    };
-    let source = YamlFile::from_str(original).map_err(serialization_error)?;
-    let target = YamlFile::from_str(&edited).map_err(serialization_error)?;
-    let list = |doc: &YamlFile| doc.document()?.as_mapping()?.get_sequence(key);
-    let Some(before) = list(&source) else {
-        return Err(ConfigError::NotEditableInPlace);
-    };
-    let after = list(&target);
-    let new = match wanted.get(key) {
-        Some(RawValue::Sequence(rows)) => rows.as_slice(),
-        _ => &[],
-    };
-    let name = |row: &RawValue| match row {
-        RawValue::Mapping(m) => m.get("name").cloned(),
-        _ => None,
-    };
-    let mut kept: Vec<_> = target.comments().map(|c| c.text().to_owned()).collect();
-    let mut inserts = std::collections::BTreeMap::<usize, String>::new();
-    for c in source.comments() {
-        if let Some(pos) = kept.iter().position(|s| s == c.text()) {
-            kept.remove(pos);
-            continue;
-        }
-        let offset = u32::from(c.text_range().start());
-        let index = (0..old.len()).rev().find(|&i| {
-            before
-                .get(i)
-                .is_some_and(|n| n.byte_range().start <= offset)
-        });
-        let row = index.and_then(|i| {
-            let j = new
-                .iter()
-                .position(|v| v == &old[i])
-                .or_else(|| new.iter().position(|v| name(v) == name(&old[i])))
-                .unwrap_or(i);
-            after.as_ref()?.get(j)
-        });
-        let start = row.map_or(edited.len(), |n| n.byte_range().start as usize);
-        let line = edited[..start].rfind('\n').map_or(0, |i| i + 1);
-        let indent = edited[line..start]
-            .chars()
-            .take_while(|c| *c == ' ')
-            .count();
-        let entry = inserts.entry(line).or_default();
-        entry.push_str(&" ".repeat(indent));
-        entry.push_str(c.text());
-        entry.push_str(if original.contains("\r\n") {
-            "\r\n"
-        } else {
-            "\n"
-        });
-    }
-    for (at, text) in inserts.into_iter().rev() {
-        edited.insert_str(at, &text);
-    }
-    Ok(edited)
 }

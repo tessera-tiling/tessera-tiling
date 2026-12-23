@@ -347,6 +347,7 @@ ui-pe-layout = Layout auf { $value }
 ui-pe-gap = Fensterabstand (px)
 ui-pe-pad = Bildschirmrand (px)
 ui-pe-kept = Manuell in der Datei eingetragen
+ui-pe-unknown = Tessera kennt diese Felder nicht. Beim Speichern werden sie in der Datei zu Kommentaren:
 ui-pe-preview = Dateiinhalt
 ui-pe-save = Profil speichern
 ui-pe-delete = Profil löschen
