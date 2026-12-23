@@ -1540,6 +1540,7 @@ ui-rules-move-earlier = ルール { $rule } を前へ移動
 ui-rules-move-later = ルール { $rule } を後ろへ移動
 ui-rules-already-first = すでに最初のルールです。
 ui-rules-already-last = すでに最後のルールです。
+ui-rules-only-rule = これが唯一のルールです。
 ui-rules-order-keys = 順序を変えるには、ドラッグするか、ボタンを使うか、ルールにフォーカスを置いて { $modifier } と上矢印または下矢印を押します。
 ui-rules-order-hint = 順序を変えるには、ドラッグするか、ボタンを使うか、ルールにフォーカスを置いて { $alt }+{ $up } または { $down }
 ui-rules-order-key-up = Alt+↑

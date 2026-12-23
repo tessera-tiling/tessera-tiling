@@ -1576,6 +1576,7 @@ ui-rules-move-earlier = Déplacer la règle { $rule } plus tôt
 ui-rules-move-later = Déplacer la règle { $rule } plus tard
 ui-rules-already-first = C’est déjà la première règle.
 ui-rules-already-last = C’est déjà la dernière règle.
+ui-rules-only-rule = C’est la seule règle.
 ui-rules-order-keys = Pour changer l’ordre, faites glisser, utilisez les boutons ou, avec le focus sur la règle, appuyez sur { $modifier } et la flèche haut ou bas.
 ui-rules-order-hint = Pour changer l’ordre, faites glisser, utilisez les boutons ou, avec le focus sur la règle, appuyez sur { $alt }+{ $up } ou { $down }
 ui-rules-order-key-up = Alt+↑

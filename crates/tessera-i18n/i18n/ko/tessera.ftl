@@ -1540,6 +1540,7 @@ ui-rules-move-earlier = 규칙 { $rule }을(를) 앞으로 이동
 ui-rules-move-later = 규칙 { $rule }을(를) 뒤로 이동
 ui-rules-already-first = 이미 첫 번째 규칙입니다.
 ui-rules-already-last = 이미 마지막 규칙입니다.
+ui-rules-only-rule = 유일한 규칙입니다.
 ui-rules-order-keys = 순서를 바꾸려면 끌어 놓거나, 버튼을 사용하거나, 규칙에 포커스를 두고 { $modifier }와 위쪽 또는 아래쪽 화살표를 누르세요.
 ui-rules-order-hint = 순서를 바꾸려면 끌어 놓거나, 버튼을 사용하거나, 규칙에 포커스를 두고 { $alt }+{ $up } 또는 { $down }
 ui-rules-order-key-up = Alt+↑
