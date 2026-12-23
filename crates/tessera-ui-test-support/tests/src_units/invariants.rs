@@ -754,25 +754,27 @@ fn a_platform_sweep_words_the_drag_modifier_keys_in_the_platform_terms() {
 
 #[test]
 fn sweep_includes_transient_controls() {
-    let pages: Vec<_> = sweep::<Kinds>(Platform::Linux).collect();
-    for (section, segment) in [
-        (SectionId::Layouts, "banner:layout-suggestion"),
-        (SectionId::Layouts, "banner:save-failed"),
-        (SectionId::Rules, "editor"),
-        (SectionId::Shortcuts, "/conflict"),
-    ] {
-        for width in SWEPT_WIDTHS {
-            for scheme in SWEPT_SCHEMES {
-                assert!(
-                    pages.iter().any(|page| page.section == section
-                        && page.scheme == scheme
-                        && page.viewport.size.width == width
-                        && page
-                            .tree
-                            .nodes()
-                            .any(|node| node.id.to_string().contains(segment))),
-                    "{section:?} lacks {segment} at {width} {scheme:?}"
-                );
+    for platform in [Platform::Linux, Platform::MacOs, Platform::Windows] {
+        let pages: Vec<_> = sweep::<Kinds>(platform).collect();
+        for (section, segment) in [
+            (SectionId::Layouts, "banner:layout-suggestion"),
+            (SectionId::Layouts, "banner:save-failed"),
+            (SectionId::Rules, "editor"),
+            (SectionId::Shortcuts, "/conflict"),
+        ] {
+            for width in SWEPT_WIDTHS {
+                for scheme in SWEPT_SCHEMES {
+                    assert!(
+                        pages.iter().any(|page| page.section == section
+                            && page.scheme == scheme
+                            && page.viewport.size.width == width
+                            && page
+                                .tree
+                                .nodes()
+                                .any(|node| node.id.to_string().contains(segment))),
+                        "{platform:?} {section:?} lacks {segment} at {width} {scheme:?}"
+                    );
+                }
             }
         }
     }

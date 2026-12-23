@@ -583,4 +583,4 @@ pub(crate) type Shared = Rc<std::cell::RefCell<Host>>;
 mod tests;
 
 #[cfg(test)]
-mod snapshot;
+pub(crate) mod snapshot;

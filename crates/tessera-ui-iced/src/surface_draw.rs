@@ -875,6 +875,47 @@ mod tests {
 
     /// A surface paints only its own nodes, at the frames solved for them.
     #[test]
+    fn painted_notice_icons_in_both_schemes() {
+        use tessera_ui::toolkit::component::{Level, Look, Symbol};
+        for (key, level) in [
+            ("layout-suggestion", Level::Info),
+            ("warning", Level::Warning),
+            ("information", Level::Info),
+            ("save-failed", Level::Failure),
+        ] {
+            let store = MirrorStore::new();
+            let id = NodeId::root(Surface::Preferences).keyed("banner", key);
+            put_node(
+                &store,
+                &TreeNode::new(id.clone(), NodeKind::Banner)
+                    .with_symbol(Symbol::Level(level))
+                    .with_look(Look::StatusBanner),
+            );
+            let items = plan(&store, Surface::Preferences);
+            let (x, y, w, h) = items
+                .iter()
+                .find(|item| item.id == id.child("icon"))
+                .expect("banner paints its symbol")
+                .frame;
+            for dark in [false, true] {
+                let pixels = crate::preferences::snapshot::render(&items, (144, 56), dark);
+                let rgb = |x: u32, y: u32| {
+                    let at = ((144 * y + x) * 4) as usize;
+                    [pixels[at], pixels[at + 1], pixels[at + 2]].map(f64::from)
+                };
+                let ground = rgb(x + w + 2, y + h / 2);
+                let mut peak = 0.0_f64;
+                for row in y..y + h {
+                    for col in x..x + w {
+                        peak = peak.max(tessera_ui::wcag::contrast_ratio(rgb(col, row), ground));
+                    }
+                }
+                assert!(peak >= 3.0, "{key} dark={dark}: {peak}");
+            }
+        }
+    }
+
+    #[test]
     fn plan_filters_by_surface_and_keeps_frames() {
         let store = MirrorStore::new();
         put(&store, Surface::Preferences, "a", NodeKind::Button, FRAME);
