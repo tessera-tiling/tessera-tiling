@@ -1797,6 +1797,7 @@ error-sync-session-invalid = 동기화 폴더의 세션 파일이 저장된 세�
 error-sync-snapshot-invalid = 동기화 폴더에 있는 컴퓨터의 설정을 읽을 수 없으므로 해당 컴퓨터는 동기화되지 않습니다
 error-sync-file-unread = 이 파일이나 폴더는 읽을 수 없거나 너무 크거나 텍스트가 아니므로 동기화되지 않으며, 다른 컴퓨터는 각자의 버전을 유지합니다
 error-sync-file-name-taken = 여기에 대소문자만 다른 같은 이름의 파일이 있으므로 이 파일은 다른 컴퓨터에만 있습니다
+error-sync-file-name-refused = Windows에서 이 파일 이름을 사용할 수 없으므로, 다른 컴퓨터에서 이름을 바꿀 때까지 이 파일은 다른 컴퓨터에만 있습니다
 error-sync-conflict-not-found = 해당 키에 기록된 충돌이 없습니다
 
 ui-folder-chooser-title = 폴더 선택…

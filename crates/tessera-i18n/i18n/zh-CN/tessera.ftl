@@ -1797,6 +1797,7 @@ error-sync-session-invalid = 同步文件夹中的一个会话文件不是有效
 error-sync-snapshot-invalid = 同步文件夹中有一台电脑的设置无法读取，因此不会同步那台电脑
 error-sync-file-unread = 此文件或文件夹无法读取、过大或不是文本，因此不会同步，其他电脑保留各自的版本
 error-sync-file-name-taken = 此处已有另一个文件使用此名称，仅大小写不同，因此此文件只保留在其他电脑上
+error-sync-file-name-refused = Windows 不允许使用此文件名，因此在其他电脑上改名之前，此文件只保留在其他电脑上
 error-sync-conflict-not-found = 该键没有记录冲突
 
 ui-folder-chooser-title = 选择文件夹…

@@ -108,6 +108,31 @@ fn the_folder_tells_whether_two_names_have_one_place() {
     assert_eq!(read, if one_place { lower } else { upper }.as_bytes());
 }
 
+/// `C:victim.js` is a file in the current folder of the drive, and `plain:victim.js` a part of `plain`.
+#[cfg(windows)]
+#[rstest::rstest]
+#[case::drive("layouts/C:victim.js")]
+#[case::stream("layouts/plain:victim.js")]
+#[case::device("layouts/con.js")]
+fn a_name_that_windows_cannot_hold_is_refused_before_a_file_is_touched(#[case] name: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    std::env::set_current_dir(dir.path()).unwrap();
+    std::fs::write("victim.js", b"mine").unwrap();
+    let folder = FolderSync::new(dir.path(), OWN);
+    folder.publish(&snapshot(), b"first").unwrap();
+    let refused = || SyncFolderError::UnsafePath(name.to_owned());
+    let mut files = snapshot();
+    files.insert(name.to_owned(), b"theirs".to_vec());
+
+    assert!(!folder.has_place(name));
+    assert_eq!(folder.read(OWN, name), Err(refused()));
+    assert_eq!(folder.publish(&files, b"second"), Err(refused()));
+
+    assert_eq!(std::fs::read("victim.js").unwrap(), b"mine");
+    let manifest = folder.read(OWN, MANIFEST_FILE).unwrap();
+    assert_eq!(manifest, Some(b"first".to_vec()));
+}
+
 fn machine_dir(root: &Path, machine: &str) -> std::path::PathBuf {
     root.join("Tessera").join("machines").join(machine)
 }
@@ -257,7 +282,7 @@ fn a_manifest_with_the_largest_number_of_files_is_read() {
     let read: Manifest = serde_json::from_slice(&read).unwrap();
     assert!(read == manifest);
     assert_eq!(
-        read.verify(|_| Some(Vec::new()), |_, _| false),
+        read.verify(|_| Some(Vec::new()), |_| true, |_, _| false),
         Ok(Vec::new())
     );
 }

@@ -19,7 +19,7 @@ use tessera_config::sync::{
 };
 use tessera_config::sync_state::{SyncSettings, SyncState};
 use tessera_config::{AppConfig, ConfigError, RawValue, check_session};
-use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder, SyncFolderError};
+use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder, SyncFolderError, has_place};
 use tessera_core::sync::merge::{Clock, Conflict, Entries, include, includes, merge_with_defaults};
 use tessera_core::sync::snapshot::{
     FILE_CAP, FORMAT, FileDigest, Manifest, SHARED_FILE, SnapshotError, Snapshots, cap_of,
@@ -117,8 +117,8 @@ pub(super) struct SyncFollower {
     incomplete: BTreeMap<String, u32>,
     computers: BTreeMap<String, SyncComputer>,
     unreachable: bool,
-    /// The file that this machine left out of the last snapshot imported of each machine: it is
-    /// not a session, or the folder has no place for it.
+    /// The file that this machine left out of the last snapshot of each machine: it is not a
+    /// session, or has no place here.
     invalid: BTreeMap<String, String>,
     /// The value here of each conflict, as the page or the command listed it last.
     listed: RefCell<BTreeMap<String, Option<serde_json::Value>>>,
@@ -236,7 +236,16 @@ impl SyncLink {
         };
     }
 
-    /// What this machine recorded.
+    /// Whether this machine can hold the entry `name`: a Shared key, or a snapshot file with a
+    /// name that its system takes for a plain file.
+    fn has_place(&self, name: &str) -> bool {
+        let here = |folder: &Box<dyn SyncFolder>| folder.has_place(name);
+        !is_synced_file(name)
+            || cap_of(name).is_some() && self.folder.as_ref().map_or_else(|| has_place(name), here)
+    }
+
+    /// What this machine recorded. A file with a name that it cannot hold is not one that the user
+    /// removed, so nothing is known of it.
     fn recorded(&self) -> Base {
         let file: serde_json::Value =
             read_json(&self.state.base_dir().join(BASE_FILE)).unwrap_or_default();
@@ -245,6 +254,10 @@ impl SyncLink {
         if older {
             base.before_update = base.seen.clone();
         }
+        base.files.retain(|name, _| self.has_place(name));
+        base.edits.retain(|name, _| self.has_place(name));
+        base.displaced.retain(|name| self.has_place(name));
+        base.unsure.retain(|name| self.has_place(name));
         base
     }
 
@@ -275,7 +288,8 @@ impl SyncLink {
             .filter_map(|entry| {
                 let path = entry.ok()?.path();
                 read_json(&path)
-                    .filter(|record: &ConflictRecord| self.conflict_file(&record.key) == path)
+                    .filter(|record: &ConflictRecord| self.has_place(&record.key))
+                    .filter(|record| self.conflict_file(&record.key) == path)
             })
             .collect();
         records.sort_by(|a, b| a.key.cmp(&b.key));
@@ -460,6 +474,9 @@ impl App {
     ) -> Result<(), SyncError> {
         self.store.refuse_while_broken()?;
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
+        if !link.has_place(key) {
+            return Err(SyncError::NameRefused(key.into()));
+        }
         let file = link.conflict_file(key);
         let record: ConflictRecord =
             read_json(&file).ok_or_else(|| SyncError::NoConflict(key.to_owned()))?;

@@ -1841,6 +1841,7 @@ error-sync-session-invalid = un fichier de session du dossier de synchronisation
 error-sync-snapshot-invalid = un ordinateur du dossier de synchronisation a des réglages illisibles ; il n’est donc pas synchronisé
 error-sync-file-unread = ce fichier ou ce dossier est illisible, trop volumineux ou n’est pas du texte ; il n’est donc pas synchronisé et les autres ordinateurs gardent leur version
 error-sync-file-name-taken = un autre fichier porte ici ce nom avec d’autres majuscules ou minuscules ; celui-ci n’existe donc que sur les autres ordinateurs
+error-sync-file-name-refused = Windows n’autorise pas ce nom de fichier ; le fichier n’existe donc que sur les autres ordinateurs tant qu’il n’y reçoit pas un autre nom
 error-sync-conflict-not-found = aucun conflit n’est enregistré pour cette clé
 
 ui-folder-chooser-title = Choisir un dossier…

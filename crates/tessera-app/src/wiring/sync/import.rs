@@ -72,6 +72,11 @@ impl App {
                     self.sync.invalid.remove(&machine);
                     continue;
                 }
+                let is_refused = |name: &&String| cap_of(name).is_some() && !folder.has_place(name);
+                if let Some(name) = meta.files.keys().find(is_refused) {
+                    let invalid = self.sync.invalid.entry(machine.clone());
+                    invalid.or_insert_with(|| name.clone());
+                }
                 if base.read.as_ref().unwrap_or(&base.seen).get(&machine) >= Some(&meta.generation)
                 {
                     self.sync.incomplete.remove(&machine);
@@ -87,6 +92,7 @@ impl App {
                         files.insert(path.to_owned(), String::from_utf8(bytes.clone()).ok()?);
                         Some(bytes)
                     },
+                    |path| folder.has_place(path),
                     |path, other| {
                         folder
                             .is_one_place(&machine, path, other)
@@ -152,7 +158,11 @@ impl App {
         if let Some(error) = refused.or(refused_here) {
             return Err(error);
         }
+        let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         match self.sync.invalid.first_key_value() {
+            Some((machine, path)) if !link.has_place(path) => {
+                Err(SyncError::NameRefused(file_name(machine, path).into()))
+            }
             // Session names have no capital letters, so only a script can lack a place.
             Some((machine, path)) if !path.starts_with(SESSIONS) => {
                 Err(SyncError::NameTaken(file_name(machine, path).into()))
@@ -196,12 +206,9 @@ impl App {
             values: entries(&candidate.files, &path)?,
             edits: manifest.edits.clone().unwrap_or_default(),
         };
-        remote
-            .values
-            .retain(|name, _| is_followed(name, self.store.saved()));
-        remote
-            .edits
-            .retain(|name, _| is_followed(name, self.store.saved()));
+        let is_read = |name: &str| is_followed(name, self.store.saved()) && link.has_place(name);
+        remote.values.retain(|name, _| is_read(name));
+        remote.edits.retain(|name, _| is_read(name));
         let invalid: Vec<&String> = candidate
             .files
             .iter()

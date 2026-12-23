@@ -17,6 +17,8 @@ pub(super) struct LocalFiles {
     missing: Vec<(&'static str, PathBuf)>,
     /// Where each file would be whose name another file has.
     displaced: BTreeMap<String, PathBuf>,
+    /// Where the first file is that this computer does not sync because of its name.
+    refused: Option<PathBuf>,
     /// The identity of each folder that is there, by prefix.
     folders: BTreeMap<String, String>,
 }
@@ -41,7 +43,9 @@ impl LocalFiles {
     /// Why the first file that is not synced here is not.
     pub(super) fn first_refusal(&self) -> Option<SyncError> {
         let mut names = self.unread.keys().chain(self.displaced.keys());
-        names.find_map(|name| self.refusal(name))
+        names
+            .find_map(|name| self.refusal(name))
+            .or_else(|| self.refused.clone().map(SyncError::NameRefused))
     }
 
     /// The text of the file `name`, when it is here.
@@ -95,8 +99,12 @@ impl App {
         ]
     }
 
-    /// Where the synced file `name` is on this machine, when it has the folder.
+    /// Where the synced file `name` is on this machine, when it has the folder and can hold the
+    /// name.
     pub(super) fn synced_path(&self, name: &str) -> Option<PathBuf> {
+        if !self.sync.link.as_ref()?.has_place(name) {
+            return None;
+        }
         self.synced_folders()
             .into_iter()
             .find_map(|(prefix, dir)| Some(dir?.join(name.strip_prefix(prefix)?)))
@@ -200,6 +208,15 @@ impl App {
             for entry in entries {
                 let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
                 let Some(cap) = cap_of(&name) else { continue };
+                if !self
+                    .sync
+                    .link
+                    .as_ref()
+                    .is_some_and(|link| link.has_place(&name))
+                {
+                    files.refused.get_or_insert_with(|| entry.path());
+                    continue;
+                }
                 match read_text(&entry.path(), cap) {
                     Ok(text) => drop(files.texts.insert(name, text)),
                     // Removed since the folder was listed.
