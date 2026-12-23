@@ -333,6 +333,8 @@ impl App {
         // Outside any borrow of `PREFS`: closing ends the editing of a text box.
         let old = PREFS.take();
         if let Some(old) = &old {
+            // The controller stays open across the rebuild: a close reported here would end its page.
+            old.window.native().setDelegate(None);
             old.window.close();
         }
         drop(old);
@@ -472,13 +474,7 @@ impl App {
         if *prefs.search_index.borrow() != index {
             prefs.search_index.replace(index);
             if prefs.results.visible() {
-                if prefs
-                    .search
-                    .field()
-                    .window()
-                    .is_some_and(|w| w.isKeyWindow())
-                    && !prefs.compact
-                {
+                if !prefs.results.has_keys() && !prefs.compact {
                     search::refresh_results(prefs, self.mtm(), &self.ctx);
                 } else {
                     prefs.results.hide();
