@@ -116,16 +116,6 @@ impl DragTracker {
     /// The button went down at `point` (`None` when unreadable); `frames` are the frames the
     /// windows last had.
     pub fn press(&mut self, point: Option<(i32, i32)>, frames: &HashMap<WindowId, Rect>) {
-        self.press_on(point, frames, None);
-    }
-
-    /// Starts a press with the managed window hit by the native event, if known.
-    pub fn press_on(
-        &mut self,
-        point: Option<(i32, i32)>,
-        frames: &HashMap<WindowId, Rect>,
-        click_target: Option<WindowId>,
-    ) {
         let over = point.map(|point| windows_at(frames, point));
         let inside = point.map_or_else(Vec::new, |point| {
             let mut inside = windows_at(frames, point);
@@ -139,7 +129,7 @@ impl DragTracker {
             "drag: press seen by mouse-down notification"
         );
         self.press = Some(Press {
-            click_target,
+            click_target: None,
             over,
             inside,
             released_at: None,
