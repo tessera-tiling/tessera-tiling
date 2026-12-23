@@ -123,6 +123,23 @@ pub(crate) fn attach(handle: &dyn window::Window, id: window::Id, shared: Arc<Sh
     });
 }
 
+/// [`attach`] for a layer-shell surface, which has no window handle; AT-SPI needs none.
+#[cfg(target_os = "linux")]
+pub(crate) fn attach_surface(id: window::Id, tree: TreeUpdate, shared: Arc<Shared>) {
+    let latest = Latest(Arc::new(Mutex::new(tree)));
+    let actions = Actions { shared, window: id };
+    let adapter = accesskit_unix::Adapter::new(latest.clone(), actions, Deactivated);
+    ADAPTERS.with_borrow_mut(|adapters| {
+        adapters.insert(
+            id,
+            Attached {
+                adapter: Some(adapter),
+                latest,
+            },
+        )
+    });
+}
+
 /// Serves the repainted tree of window `id`, if an assistive technology listens.
 pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
     #[cfg(not(target_os = "linux"))]
@@ -149,22 +166,13 @@ pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
     }
 }
 
-/// [`attach`] for a layer-shell surface, which has no window handle; AT-SPI needs none.
-#[cfg(target_os = "linux")]
-pub(crate) fn attach_surface(id: window::Id, tree: TreeUpdate, shared: Arc<Shared>) {
-    let latest = Latest(Arc::new(Mutex::new(tree)));
-    let actions = Actions { shared, window: id };
-    let adapter = accesskit_unix::Adapter::new(latest.clone(), actions, Deactivated);
-    ADAPTERS.with_borrow_mut(|adapters| adapters.insert(id, Attached { adapter, latest }));
-}
-
 /// Serves `tree` of the panel `id`, which has the keyboard: AT-SPI tells the focus of a window
 /// only when it knows that; the other adapters learn it from the window.
 pub(crate) fn update_focused(id: window::Id, tree: TreeUpdate) {
     #[cfg(target_os = "linux")]
     ADAPTERS.with_borrow_mut(|adapters| {
-        if let Some(attached) = adapters.get_mut(&id) {
-            attached.adapter.update_window_focus_state(true);
+        if let Some(adapter) = adapters.get_mut(&id).and_then(|a| a.adapter.as_mut()) {
+            adapter.update_window_focus_state(true);
         }
     });
     update(id, tree);
