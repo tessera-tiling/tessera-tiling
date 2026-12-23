@@ -13,6 +13,37 @@ use x11rb::connection::Connection;
 
 const SCRIPT: &str = "tessera-kwin-wayland";
 
+#[test]
+fn install_refuses_a_foreign_session_before_touching_files() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("kwinrc");
+    std::fs::write(&config, b"[Plugins]\nsiblingEnabled=true\n").unwrap();
+    for profile in ["gnome-wayland:1", "kwin-wayland:1"] {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "kwin_script_install_live::kwin_script_install_live",
+                "--nocapture",
+            ])
+            .env("TESSERA_TEST_ENV", profile)
+            .env("TESSERA_VM_SESSION", "1")
+            .env("HOME", home.path())
+            .env("XDG_CONFIG_HOME", home.path())
+            .env("XDG_DATA_HOME", home.path())
+            .env("DBUS_SESSION_BUS_ADDRESS", "unix:path=/dev/null")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(3), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("UNRUN"));
+        assert_eq!(
+            std::fs::read(&config).unwrap(),
+            b"[Plugins]\nsiblingEnabled=true\n"
+        );
+        assert!(!home.path().join("kwin").exists());
+    }
+}
+
 struct Restore {
     config: PathBuf,
     package: PathBuf,
