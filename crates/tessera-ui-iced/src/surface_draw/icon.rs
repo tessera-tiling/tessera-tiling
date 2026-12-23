@@ -84,14 +84,25 @@ fn arc(from: Point, to: Point, radius: f32, clockwise: bool) -> impl Iterator<It
 }
 
 /// `svg` in the text colour of the navigation row it stands in, as large as the text.
-pub(super) fn drawn<M: 'static>(svg: &'static [u8], open: bool, dark: bool) -> Element<'static, M> {
-    Canvas::new(SectionIcon { svg, open, dark })
-        .width(BODY)
-        .height(BODY)
-        .into()
+pub(super) fn drawn<M: 'static>(
+    svg: &'static [u8],
+    open: bool,
+    dark: bool,
+    ink: Option<iced::Color>,
+) -> Element<'static, M> {
+    Canvas::new(SectionIcon {
+        svg,
+        open,
+        dark,
+        ink,
+    })
+    .width(BODY)
+    .height(BODY)
+    .into()
 }
 
 struct SectionIcon {
+    ink: Option<iced::Color>,
     svg: &'static [u8],
     open: bool,
     dark: bool,
@@ -126,7 +137,7 @@ impl<Message> canvas::Program<Message> for SectionIcon {
                 self.dark,
             );
             frame.scale(bounds.width / GRID);
-            frame.fill(&path, row.text_color);
+            frame.fill(&path, self.ink.unwrap_or(row.text_color));
         }
         vec![frame.into_geometry()]
     }

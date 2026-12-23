@@ -71,12 +71,13 @@ mod values {
 import QtQuick
 import app.tesseratiling.tessera
 Window {
+    id: probe
     width: 430
     height: 200
     visible: true
     objectName: "probe"
     property string dataJson: "null"
-    TreeNodeView { node: JSON.parse(parent.dataJson) }
+    TreeNodeView { node: JSON.parse(probe.dataJson) }
 }"#);
         let open = OpenWindow::builder().locale("en").open_at(&probe.url);
         assert!(open.root.set_text("probe","dataJson",&node.to_string()));
@@ -84,7 +85,7 @@ Window {
         for dimension in ["implicitWidth","implicitHeight"] {
             assert_eq!(open.text(&id.to_string(),dimension),"32");
         }
-        assert_ne!(open.text(&id.to_string(),"radius"),"0");
+        assert_eq!(open.text(&id.to_string(), "radius"), DrawnValues::DEFAULT.control_radius.to_string());
     }
 
     fn the_provider_repeats_no_value_the_core_decides() {

@@ -99,6 +99,8 @@ pub enum Look {
     /// What the kind draws, unchanged.
     #[default]
     Plain,
+    /// A centred decorative symbol on a square accent ground.
+    IconTile,
     /// A switch drawn as a check box (`input[type=checkbox]`).
     Checkbox,
     /// A switch drawn as a check box with its text beside it (`label > input[type=checkbox]`).

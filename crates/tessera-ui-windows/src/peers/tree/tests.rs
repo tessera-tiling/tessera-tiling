@@ -547,8 +547,22 @@ fn icon_tile_realizes_a_square_border_around_a_font_icon() {
     assert_eq!(graph.kind(tile), Some(ObjectType::Border));
     let icon = graph.child(tile, RelationId::Content).expect("icon");
     assert_eq!(graph.kind(icon), Some(ObjectType::FontIcon));
+    let properties = runtime
+        .adapter()
+        .batches()
+        .iter()
+        .flatten()
+        .find_map(|change| match change {
+            Mutation::SetProperties { object, set, .. } if *object == tile => Some(set),
+            _ => None,
+        })
+        .expect("tile properties");
     for dimension in [PropertyId::Width, PropertyId::Height] {
-        assert!(runtime.adapter().batches().iter().flatten().any(|change|
-            matches!(change, Mutation::SetProperties{object,set,..} if *object == tile && set.iter().any(|p| p.id == dimension && p.value == PropertyValue::F64(32.0)))));
+        assert!(
+            properties
+                .iter()
+                .any(|p| p.id == dimension && p.value == PropertyValue::F64(32.0))
+        );
     }
+    assert!(properties.iter().any(|p| p.id == PropertyId::Background));
 }

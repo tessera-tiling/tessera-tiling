@@ -151,6 +151,13 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
     let secondary = GnomeHig.color(Color::SecondaryText);
     let text = GnomeHig.color(Color::Text);
     let mut css = String::new();
+    let tile = drawn.icon_tile();
+    css += &format!(
+        ".tessera-icon-tile {{ border-radius: {}px; background-color: {}; color: {}; }}\n",
+        tile.radius,
+        GnomeHig::spec_theme_css(tile.fill),
+        GnomeHig::spec_theme_css(tile.ink)
+    );
     css += &shape("tessera-pill-muted", &drawn.areas.tag, false);
     css += &shape("tessera-pill-brand", &drawn.areas.tag, false);
     css += &shape("tessera-pill-here", &drawn.areas.here, false);

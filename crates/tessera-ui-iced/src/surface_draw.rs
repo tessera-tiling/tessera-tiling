@@ -15,7 +15,7 @@ use iced::widget::{
 use iced::{Color as Rgb, Element, Length, Theme};
 
 use tessera_ui::preferences::pages::dialogs::FOOTER_KEY;
-use tessera_ui::toolkit::drawn::{DrawnValues, TagValues};
+use tessera_ui::toolkit::drawn::{DrawnValues, IconTileValues, TagValues};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::names::Color;
@@ -37,6 +37,7 @@ pub(crate) use row_drag::{Drag, Report, RowDrag, drop_line};
 /// What one node draws as.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Widget {
+    IconTile(TabIcon, IconTileValues),
     Label(String),
     /// A layout-cycle row the reader drags to reorder; it names itself with its own text.
     CycleRow(String),
@@ -285,6 +286,33 @@ fn tab_style(theme: &Theme, status: button::Status, open: bool, dark: bool) -> b
     style
 }
 
+fn tile_style(tile: IconTileValues, dark: bool) -> container::Style {
+    let color = |spec: tessera_ui::toolkit::names::ColorSpec| {
+        let base = role(spec.role, dark);
+        let Some(mix) = spec.mix else {
+            return base;
+        };
+        let other = role(mix.with, dark);
+        let blend = |a: f32, b: f32| a + (b - a) * f32::from(mix.percent) / 100.0;
+        Rgb::from_rgb(
+            blend(base.r, other.r),
+            blend(base.g, other.g),
+            blend(base.b, other.b),
+        )
+    };
+    container::Style {
+        background: Some(color(tile.fill).into()),
+        text_color: Some(color(tile.ink)),
+        // The fallback renderer keeps the same outline as other grounds in both themes.
+        border: iced::Border {
+            color: role(Color::Outline, dark),
+            width: tile.edge as f32,
+            radius: (tile.radius as f32).into(),
+        },
+        ..Default::default()
+    }
+}
+
 fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
     let id = item.id.clone();
     let on = item.enabled;
@@ -455,7 +483,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             row(icon
                 .map(|icon| match icon {
                     TabIcon::Glyph(text) => words(text).size(BODY).into(),
-                    TabIcon::Svg(svg) => icon::drawn(svg, *open, dark),
+                    TabIcon::Svg(svg) => icon::drawn(svg, *open, dark, None),
                 })
                 .into_iter()
                 .chain([words(label.as_str())
@@ -471,6 +499,17 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         .style(move |theme: &Theme, status| tab_style(theme, status, *open, dark))
         .on_press_maybe(on.then_some(Msg(id, IcedInput::Press)))
         .into(),
+        Widget::IconTile(icon, tile) => {
+            let style = tile_style(*tile, dark);
+            let content: Element<'_, Msg> = match *icon {
+                TabIcon::Glyph(text) => words(text).size(BODY).into(),
+                TabIcon::Svg(svg) => icon::drawn(svg, false, dark, style.text_color),
+            };
+            container(content)
+                .center(tile.side as f32)
+                .style(move |_| style)
+                .into()
+        }
         Widget::Picture(picture, drawn) => canvas(PictureProgram {
             picture: picture.clone(),
             drawn: std::sync::Arc::clone(drawn),

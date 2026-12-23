@@ -105,6 +105,14 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "boxed": node.look == Look::Boxed,
         // A list the core draws as one card (`Look::RowList`).
         "rowList": node.look == Look::RowList,
+        "iconTile": (node.look == Look::IconTile).then(|| {
+            let tile = record.drawn.icon_tile();
+            json!({
+                "side": tile.side, "radius": tile.radius, "edge": tile.edge,
+                "cardShare": tile.fill.mix.map(|mix| mix.percent),
+                "textShare": tile.ink.mix.map(|mix| mix.percent),
+            })
+        }),
         // A text the core draws as the key cap of a key it names (`Look::Keycap`).
         "keycap": node.look == Look::Keycap,
         // A fact the core draws as a tag (`Look::Tag`): the pill QML draws from the core's

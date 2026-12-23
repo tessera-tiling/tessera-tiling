@@ -478,6 +478,34 @@ impl DrawnValues {
     }
 }
 
+/// The leading symbol of a row, drawn over its card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IconTileValues {
+    /// Side in logical pixels.
+    pub side: u32,
+    /// Control corner radius.
+    pub radius: u32,
+    /// Accent on the card.
+    pub fill: ColorSpec,
+    /// Accent text on a tinted ground.
+    pub ink: ColorSpec,
+    /// Outline for increased contrast.
+    pub edge: u32,
+}
+
+impl DrawnValues {
+    /// Geometry and colours of a leading icon tile.
+    pub const fn icon_tile(&self) -> IconTileValues {
+        IconTileValues {
+            side: super::design_values::DesignValues::ICON_TILE_SIDE,
+            radius: self.control_radius,
+            fill: ColorSpec::role(Color::Accent).mixed(Color::Card, 90),
+            ink: self.light.accent_soft_ink,
+            edge: self.card.border_width,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -500,6 +528,8 @@ mod tests {
                 ColorSpec::role(Color::Accent).mixed(Color::Card, 90)
             );
             assert_eq!(tile.ink, drawn.light.accent_soft_ink);
+            assert_eq!(tile.ink, drawn.dark.accent_soft_ink);
+            assert!(tile.edge > 0);
         }
     }
 
