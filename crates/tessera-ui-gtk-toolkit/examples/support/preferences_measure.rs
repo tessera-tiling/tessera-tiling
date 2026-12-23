@@ -419,6 +419,13 @@ mod tests {
     use super::{dump, icon_loaded, icon_loaded_json};
 
     #[test]
+    fn notice_states_request_the_right_card() {
+        assert_eq!(super::hud_count("10-aviso-na-tela-troca-de-layout"), Some(false));
+        assert_eq!(super::hud_count("10-aviso-na-tela-com-contagem-de-janelas"), Some(true));
+        assert_eq!(super::hud_count("unknown"), None);
+    }
+
+    #[test]
     fn empty_paintable_is_reported_as_unmeasured() {
         gtk4::init().expect("GTK display is available");
         let paintable = gtk4::gdk::Paintable::new_empty(16, 16);
