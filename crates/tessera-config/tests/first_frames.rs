@@ -63,3 +63,40 @@ fn monitor_arrangements_are_private_and_corruption_is_detected() {
     monitor_arrangements::clear(&path).unwrap();
     assert!(!path.exists());
 }
+
+#[test]
+fn monitor_arrangements_keep_the_old_entries_and_remap_the_last_shown_frame() {
+    use std::collections::BTreeMap;
+    use tessera_config::monitor_arrangements::{self, Archive};
+    use tessera_core::{layout::WindowId, model::arrangement::ArrangementStore};
+
+    #[derive(serde::Deserialize)]
+    struct OldArchive {
+        store: ArrangementStore,
+        entries: BTreeMap<WindowId, (String, Rect)>,
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("monitor-arrangements.json");
+    let mut data = Archive::default();
+    let slot = WindowId::new(8);
+    let target = Rect::new(20, 30, 400, 300).unwrap();
+    let shown = Rect::new(0, 0, 800, 600).unwrap();
+    data.entries.insert(slot, ("Editor".into(), target));
+    monitor_arrangements::save(&path, &data).unwrap();
+    let mut raw: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(raw.get("last_shown").is_none());
+    let old = monitor_arrangements::load(&path).unwrap();
+    raw["last_shown"] = serde_json::json!({"8": shown, "9": target});
+    std::fs::write(&path, serde_json::to_vec(&raw).unwrap()).unwrap();
+    let loaded = monitor_arrangements::load(&path).unwrap();
+    assert_eq!(loaded.entries, old.entries);
+    monitor_arrangements::save(&path, &loaded).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let legacy: OldArchive = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(legacy.store, old.store);
+    assert_eq!(legacy.entries, old.entries);
+    let saved: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(saved["last_shown"], serde_json::json!({"1": shown}));
+}
