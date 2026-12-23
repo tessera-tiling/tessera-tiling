@@ -212,6 +212,9 @@ fn poll_context(
         readiness: Rc::new(poller::ReadinessGate::new()),
         tray_requests,
         mcp_waker: Err(crate::runtime::wakeup::WakeUnavailable::Missing),
+        control: crate::platform::ControlPort::start(Err(
+            crate::runtime::wakeup::WakeUnavailable::Missing,
+        )),
         wakes: None,
         mirror_tray: Box::new(|_, _| {}),
         reconcile_tray: Box::new(|| {}),
@@ -237,10 +240,7 @@ fn install_loop(
             ApplicationHandle::from_runtime(runtime.clone()),
             session,
             app_notifier,
-        ),
-        control: crate::platform::ControlPort::start(Err(
-            crate::runtime::wakeup::WakeUnavailable::Missing,
-        )),
+        )
     });
 }
 

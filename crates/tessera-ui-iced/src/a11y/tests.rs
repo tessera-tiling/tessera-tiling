@@ -443,7 +443,7 @@ fn failure_live_region_changes_only_with_its_reason() {
                 retry: TextRef::verbatim("Retry"),
             },
         );
-        let update = tree(&items(&[band]), "Preferences", false);
+        let update = tree(&items(&[band]), "Preferences", false, None);
         let live: Vec<_> = update
             .nodes
             .iter()
@@ -470,6 +470,7 @@ fn folds_and_chips_expose_both_states_on_the_same_node() {
             ]),
             "",
             false,
+            None,
         );
         assert_eq!(node(&update, &fold).is_expanded(), Some(on));
         assert_eq!(node(&update, &chip).is_selected(), Some(on));
