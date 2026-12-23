@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Two rows with a name, a date and many controls, as the Window sessions page lists its sessions.
+//! The words are German, the longest that the page has. A text that breaks into more lines makes
+//! its row higher: it runs neither into the next row nor behind a control.
+//!
+//! The section is registered for the whole process, so the test runs in a child of its own.
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use crate::support::fixtures::{OpenWindow, Probe};
+use crate::support::{self, rerun};
+use tessera_i18n::ids;
+use tessera_ui::SectionId;
+use tessera_ui::extension::SectionContribution;
+use tessera_ui::preferences::PreferencesModel;
+use tessera_ui::preferences::edit::Edit;
+use tessera_ui::preferences::navigation::{
+    ContributedSection, NavGroup, SectionAnchors, SectionDescriptor,
+};
+use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
+use tessera_ui::preferences::pages::rows::{RowsError, form_row, group_card};
+use tessera_ui::preferences::pages::shell;
+use tessera_ui::toolkit::component::{NodeKind, NodeState, TextRef, Tree, TreeNode};
+use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::layout::{Align, Axis, Compact, LayoutSpec};
+use tessera_ui::toolkit::names::Spacing;
+
+static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
+    id: SectionId::Contributed(ContributedSection::of(&DESCRIPTOR)),
+    slug: "row-texts",
+    title_id: ids::UI_TAB_APPLICATION,
+    header_description_id: ids::UI_HEADER_DESC_APPLICATION,
+    icon_name: "",
+    glyph: None,
+    group: NavGroup::Contributed(ids::UI_SECTION_INTEGRATION),
+    anchors: SectionAnchors::Controls(&[]),
+    requires: None,
+    offered: |_| true,
+};
+
+static SECTIONS: [&SectionDescriptor; 1] = [&DESCRIPTOR];
+
+const SECTION: SectionId = SectionId::Contributed(ContributedSection::of(&DESCRIPTOR));
+
+/// Set in the child run of the test.
+const CHILD: &str = "TESSERA_QT_ROW_TEXTS_CHILD";
+
+/// The key and the name of each session.
+const ROWS: [(&str, &str); 2] = [
+    (
+        "long",
+        "Planung am Montag mit dem Entwurfsteam und den Kunden",
+    ),
+    ("short", "work"),
+];
+
+const TEXTS: [&str; 2] = ["name", "details"];
+const CONTROLS: [&str; 6] = [
+    "open",
+    "rename",
+    "delete",
+    "recorder-label",
+    "recorder",
+    "remove",
+];
+
+fn session(card: &NodeId, key: &str, name: &str) -> TreeNode {
+    let row = card.keyed("row", key);
+    let words = |text: &str| TextRef::verbatim(text.to_owned());
+    let (copy, controls) = (row.child("copy"), row.child("controls"));
+    let button = |part: &'static str, text: &str| {
+        TreeNode::new(controls.child(part), NodeKind::Button).with_text(words(text))
+    };
+    let recorder = TreeNode::new(controls.child("recorder"), NodeKind::ShortcutRecorder)
+        .with_text(words("Ändern"))
+        .with_accessible_name(words("Ändern"))
+        .with_state(NodeState::Text("<Control><Shift>F9".to_owned()));
+    let line = TreeNode::new(controls.clone(), NodeKind::Group)
+        .with_layout(LayoutSpec {
+            axis: Axis::Horizontal,
+            align: Align::Center,
+            gap: Some(Spacing::OptionColumn),
+            wrap: true,
+            ..LayoutSpec::of(NodeKind::Group)
+        })
+        .with_children([
+            button("open", "Öffnen"),
+            button("rename", "Umbenennen"),
+            button("delete", "Löschen"),
+            recorder,
+            button("remove", "Entfernen"),
+        ]);
+    let texts = [
+        TreeNode::new(copy.child("name"), NodeKind::Info).with_text(words(name)),
+        TreeNode::new(copy.child("details"), NodeKind::Note)
+            .with_text(words("2 Fenster · gespeichert am 2026-12-23 17:32")),
+    ];
+    let mut session = form_row(row, texts, [line]);
+    session.layout.compact = Compact::Stack;
+    session
+}
+
+struct Page(Tree);
+
+impl PreferencesPage for Page {
+    fn section(&self) -> SectionId {
+        SECTION
+    }
+    fn tree(&self) -> &Tree {
+        &self.0
+    }
+    fn handle_event(&mut self, _: &NodeId, _: Edit) -> Option<Vec<PageEffect>> {
+        None
+    }
+    fn handle_escape(&mut self) -> Vec<PageEffect> {
+        Vec::new()
+    }
+    fn session_changed(&mut self) -> Vec<PageEffect> {
+        Vec::new()
+    }
+}
+
+struct Section;
+
+impl SectionContribution for Section {
+    fn section(&self) -> SectionId {
+        SECTION
+    }
+
+    fn open(
+        &self,
+        content: NodeId,
+        snapshot: Rc<dyn Fn() -> PreferencesModel>,
+    ) -> Result<Box<dyn PreferencesPage>, RowsError> {
+        let page = content.child("row-texts");
+        let list = page.child("sessions");
+        let rows = ROWS.map(|(key, name)| session(&list.child("card"), key, name));
+        let root = TreeNode::new(page, NodeKind::Group).with_child(group_card(
+            list,
+            Some(TextRef::new(ids::UI_SECTION_ACTIONS)),
+            Vec::from(rows),
+        ));
+        let tree = Tree::new(shell::headed(root, SECTION, &snapshot(), None));
+        Ok(Box::new(Page(tree.expect("the page is a tree"))))
+    }
+}
+
+crate::support::qt_tests! {
+    /// At the width the window opens with, the long name takes three lines or more beside the
+    /// controls. On a small screen the texts have the whole line, and the controls stand under them.
+    fn a_text_of_many_lines_stays_out_of_the_next_row_and_of_the_controls() {
+        if std::env::var_os(CHILD).is_none() {
+            let name = concat!(module_path!(), "::a_text_of_many_lines_stays_out_of_the_next_row_and_of_the_controls");
+            let status = rerun::rerun_with_env(&["--exact", name], &[(CHILD, "1".as_ref())], &[]);
+            assert!(status.success(), "{name} failed in its child run: {status}");
+            return;
+        }
+        tessera_ui::register_sections(&SECTIONS).expect("the child registers the section once");
+        let sections: Vec<Arc<dyn SectionContribution>> = vec![Arc::new(Section)];
+        let open = OpenWindow::builder().sections(sections).open();
+        assert!(open.root.set_text("preferences", "compactWidth", "680"));
+        open.show(SECTION);
+        let mut wrong = Vec::new();
+        for width in ["1120", "640"] {
+            assert!(open.root.set_text("preferences", "fixedWidth", width));
+            support::settle();
+            let bounds = |key: &str, part: &str| {
+                let name = format!("settings-row-{key}{part}");
+                open.root.item_rect(&name).unwrap_or_else(|| panic!("{width} px: {name} is not drawn"))
+            };
+            let drawn = || {
+                ROWS.map(|(key, _)| {
+                    let parts = TEXTS.iter().chain(&CONTROLS);
+                    parts.map(|part| ((key, *part), bounds(key, &format!("-{part}")))).collect::<Vec<_>>()
+                })
+                .concat()
+            };
+            let faults = || {
+                let parts = drawn();
+                let mut faults = Vec::new();
+                for (place, (one, [x, y, w, h])) in parts.iter().enumerate() {
+                    let [_, top, _, high] = bounds(one.0, "");
+                    if *y < top || y + h > top + high || *w <= 0.0 || *h <= 0.0 {
+                        faults.push(format!("{width} px: {one:?} leaves its row"));
+                    }
+                    for (other, [left, above, wide, tall]) in &parts[..place] {
+                        if *x < left + wide && *left < x + w && *y < above + tall && *above < y + h {
+                            faults.push(format!("{width} px: {one:?} covers {other:?}"));
+                        }
+                    }
+                }
+                faults
+            };
+            support::until(|| faults().is_empty());
+            wrong.extend(faults());
+            let [_, _, _, lines] = bounds("long", "-name");
+            let [_, _, _, one_line] = bounds("short", "-name");
+            if width == "1120" {
+                assert!(lines >= 3.0 * one_line, "the name has fewer than three lines: {lines} of {one_line}");
+            } else {
+                for (key, _) in ROWS {
+                    let [_, y, _, h] = bounds(key, "-details");
+                    for part in CONTROLS {
+                        if bounds(key, &format!("-{part}"))[1] < y + h {
+                            wrong.push(format!("{width} px: {part} of {key} is not under the texts"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+}
