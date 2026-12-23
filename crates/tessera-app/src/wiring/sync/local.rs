@@ -314,6 +314,7 @@ impl App {
                 .save_base(&base)?;
         }
         if base.lost {
+            self.flush_scheduled_save(true);
             let path = self.store.path().to_path_buf();
             let defaults = shared_keys(&path, &AppConfig::default())?;
             let now = shared_keys(&path, self.store.saved())?;

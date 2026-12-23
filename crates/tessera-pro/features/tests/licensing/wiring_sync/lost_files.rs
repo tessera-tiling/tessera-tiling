@@ -4,6 +4,7 @@
 use super::*;
 use tessera_app_test_support::assert_eq;
 use tessera_core::commands::Command;
+use tessera_core::layout::LayoutId;
 
 /// How the settings file is lost while Tessera runs.
 #[rstest::rstest]
@@ -60,6 +61,41 @@ fn a_lost_settings_file_resets_no_computer(
         assert_eq!(laptop.restored(), [file], "the page names what came back");
     }
     assert!(desk.restored().is_empty());
+}
+
+/// The user changes something after the settings file was lost and before sync brings it back. The
+/// computer then has the same settings as one that never lost the file.
+#[rstest::rstest]
+#[case::nothing(None)]
+#[case::layout(Some(Command::SelectLayout(LayoutId::Wide)))]
+#[case::main_size(Some(Command::ExpandMain))]
+#[case::main_count(Some(Command::IncreaseMainPaneCount))]
+#[case::window_limit(Some(Command::IncreaseWindowMaxCount))]
+#[case::preset(Some(Command::SavePreset("mine".into())))]
+fn a_change_made_while_the_settings_file_is_away_stays(#[case] change: Option<Command>) {
+    let [kept, lost] = [false, true].map(|lost| {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut desk, mut laptop) = pair(dir.path());
+        desk.edit("window-margin-size: 13\n");
+        rounds(&mut [&mut desk, &mut laptop]);
+        if lost {
+            std::fs::remove_file(&laptop.config_file).unwrap();
+            laptop.app.handle(Input::Reload).result.unwrap();
+        }
+        if let Some(change) = change.clone() {
+            laptop.app.handle(Input::Command(change)).result.unwrap();
+        }
+        // The poll after a reload does not wait, the save of the change does.
+        laptop.tick();
+        rounds(&mut [&mut laptop, &mut desk]);
+        assert_eq!(laptop.app.config().window_margin_size, 13);
+        assert_eq!(laptop.conflicts(), serde_json::json!([]));
+        let in_force = laptop.app.config().clone();
+        restart(&mut laptop);
+        assert_eq!(laptop.app.config(), &in_force, "the file has it too");
+        (in_force, desk.app.config().clone())
+    });
+    assert_eq!(lost, kept);
 }
 
 /// The session holds no preset for a moment, so the one saved then is not the only one.
