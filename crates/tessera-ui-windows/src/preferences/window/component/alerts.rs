@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The regions that draw nothing and speak for the window: a failed save and the answer of a
-//! retry.
+//! The regions that draw nothing and speak for the window: its failure bands and the
+//! answer of a retry.
 
 use super::*;
 
@@ -25,9 +25,25 @@ fn spoken_region(
     )
 }
 
-/// The words of the save failure band. Only a new refusal replaces the keyed text
-/// when the visible band's words stay the same.
-pub(super) fn save_alert(
+/// One region for each failure band and one for the answer of a retry.
+pub(super) fn regions(
+    mut page: Option<&mut TreeNode>,
+    mut voice: Option<TreeNode>,
+    localizer: &Localizer,
+) -> Vec<KeyedView> {
+    let mut regions: Vec<_> = ["stopped", "configuration", "save-failed"]
+        .into_iter()
+        .map(|key| band_alert(key, page.as_deref_mut(), &mut voice, localizer))
+        .collect();
+    regions.push(retry_answer(voice, localizer));
+    regions
+}
+
+/// The words of the failure band `key`, in a region of its own: another band does not tell
+/// them again. Only a new refusal replaces the keyed text when the visible band's words
+/// stay the same.
+fn band_alert(
+    key: &'static str,
     page: Option<&mut TreeNode>,
     voice: &mut Option<TreeNode>,
     localizer: &Localizer,
@@ -35,15 +51,15 @@ pub(super) fn save_alert(
     use tessera_ui::toolkit::component::Live;
     use windows_reactor::AutomationLiveSetting;
 
-    fn find(node: &mut TreeNode) -> Option<&mut TreeNode> {
-        if node.kind == NodeKind::Banner && node.id.key("banner") == Some("save-failed") {
+    fn find<'a>(node: &'a mut TreeNode, key: &str) -> Option<&'a mut TreeNode> {
+        if node.kind == NodeKind::Banner && node.id.key("banner") == Some(key) {
             return Some(node);
         }
-        node.children.iter_mut().find_map(find)
+        node.children.iter_mut().find_map(|child| find(child, key))
     }
 
     let words = page
-        .and_then(find)
+        .and_then(|page| find(page, key))
         .and_then(|band| {
             band.live = None;
             band.accessible_name
@@ -51,17 +67,12 @@ pub(super) fn save_alert(
                 .map(|name| name.resolve(localizer))
         })
         .unwrap_or_default();
-    let repeat = voice.take_if(|node| node.live == Some(Live::Assertive));
-    spoken_region(
-        "save-alert",
-        AutomationLiveSetting::Assertive,
-        &words,
-        repeat,
-    )
+    let repeat = voice.take_if(|node| key == "save-failed" && node.live == Some(Live::Assertive));
+    spoken_region(key, AutomationLiveSetting::Assertive, &words, repeat)
 }
 
 /// What a retry answered.
-pub(super) fn retry_answer(voice: Option<TreeNode>, localizer: &Localizer) -> KeyedView {
+fn retry_answer(voice: Option<TreeNode>, localizer: &Localizer) -> KeyedView {
     let words = voice
         .as_ref()
         .and_then(|node| node.accessible_name.as_ref())
