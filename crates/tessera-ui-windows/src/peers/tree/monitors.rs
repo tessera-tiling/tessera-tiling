@@ -41,11 +41,12 @@ impl Painter<'_, '_> {
     /// One monitor node: its name over its connector, the chosen one outlined and tinted in the
     /// brand colour (`.mon-node`, `.is-sel`).
     pub(super) fn monitor_node(&self, selector: &TreeNode, placed: &PlacedMonitor) -> View {
+        use crate::platform::theme;
         use tessera_ui_tables::windows::Win32Translation as Win32;
         let chip = selector.children.iter().find(|child| child.id == placed.id);
         let chosen = chip.is_some_and(|child| matches!(child.state, NodeState::Checked(true)));
         let dark = is_dark();
-        let brand = tessera_ui_platform_windows::system_accent();
+        let brand = accent();
         let (outline, fill) = if chosen {
             (
                 brand_color(brand),
@@ -65,6 +66,7 @@ impl Painter<'_, '_> {
                 )),
             )
         };
+        let fill = theme::contrast().map_or(fill, |contrast| rgb(contrast.window));
         let name = TextBlock::new()
             .text(chip.map(|child| self.text(child)).unwrap_or_default())
             .font_size(14.0 * 0.88)

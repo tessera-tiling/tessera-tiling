@@ -329,7 +329,7 @@ fn title_bar_layout_mark_follows_system_accent() {
         PreviewColor(0x7a, 0x2f, 0xd0),
         tessera_ui_platform_windows::system_accent(),
     ] {
-        let (glyph, ink) = title_bar_mark(accent);
+        let (glyph, ink) = title_bar_mark(brand_color(accent));
         assert!(!glyph.is_empty());
         assert_eq!(ink, brand_color(accent));
         for teal in [(0x0f, 0x76, 0x6e), (0x5f, 0xd6, 0xc8)] {

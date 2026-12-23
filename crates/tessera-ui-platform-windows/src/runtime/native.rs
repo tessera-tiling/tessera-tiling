@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DefWindowProcW, DestroyWindow, KillTimer, PostMessageW, PostQuitMessage, SetTimer,
-    WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_ENDSESSION, WM_QUERYENDSESSION, WM_TIMER, WS_OVERLAPPED,
+    DefWindowProcW, DestroyWindow, KillTimer, PostMessageW, PostQuitMessage, SPI_SETHIGHCONTRAST,
+    SetTimer, WINDOW_EX_STYLE, WM_APP, WM_CLOSE, WM_ENDSESSION, WM_QUERYENDSESSION,
+    WM_SETTINGCHANGE, WM_SYSCOLORCHANGE, WM_TIMER, WS_OVERLAPPED,
 };
 use windows::core::w;
 
@@ -249,6 +250,11 @@ unsafe fn proc_inner(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LR
         }
     }
     match msg {
+        // The WinRT event for a contrast theme needs a `CoreWindow`, which this process has not.
+        WM_SYSCOLORCHANGE => crate::appearance::system_colors_changed(),
+        WM_SETTINGCHANGE if wparam.0 == SPI_SETHIGHCONTRAST.0 as usize => {
+            crate::appearance::system_colors_changed();
+        }
         WM_CLOSE => {
             // An external close (`taskkill` without /F, Restart Manager) would otherwise reach
             // `DefWindowProc`, destroy this window and leave a live process without timers:
@@ -335,9 +341,7 @@ mod tests {
     #[test]
     fn a_change_of_the_system_colours_reaches_who_follows_the_appearance() {
         use tessera_ui::system_appearance::SystemAppearanceSource as _;
-        use windows::Win32::UI::WindowsAndMessaging::{
-            DispatchMessageW, PM_REMOVE, SPI_SETHIGHCONTRAST, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE,
-        };
+        use windows::Win32::UI::WindowsAndMessaging::{DispatchMessageW, PM_REMOVE};
         let runtime = Runtime::default();
         let (source, _registration) =
             crate::WindowsSystemAppearance::new(|callback| runtime.register_wake(callback))
