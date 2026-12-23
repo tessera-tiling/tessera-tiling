@@ -2,7 +2,7 @@
 //! The items a surface's resolved nodes draw as: their widget, style and backdrop, at the frames
 //! the core solved.
 
-use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Symbol};
+use tessera_ui::toolkit::component::{Level, Look, NodeKind, NodeState, Symbol};
 use tessera_ui::toolkit::factory::{Position, ResolvedNode};
 use tessera_ui::toolkit::id::Surface;
 use tessera_ui::toolkit::layout::{TranslationTable as _, describes_row};
@@ -17,6 +17,7 @@ use crate::picture::Picture;
 fn backdrop(node: &ResolvedNode) -> Option<Color> {
     use tessera_ui::toolkit::component::GroupFrame;
     match node.look {
+        Look::StatusLine => None,
         Look::AreaCard
         | Look::WindowRow
         | Look::Boxed
@@ -321,6 +322,38 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                 style: Style::default(),
                 semantics: Semantics::default(),
             });
+            // The solver reserves the leading glyph separately from the text group.
+            let icon = (node.kind == NodeKind::Banner && node.symbol.is_some()).then(|| {
+                let (mark, ink) = match node.symbol {
+                    Some(Symbol::Level(Level::Failure)) => ("!", Color::Danger),
+                    Some(Symbol::Level(Level::Warning)) => ("⚠", Color::Warning),
+                    Some(Symbol::Level(Level::Success)) => ("✓", Color::Success),
+                    Some(Symbol::StatusDenied) => ("⊘", Color::DisabledText),
+                    _ => ("ⓘ", Color::Text),
+                };
+                let side = IcedTable.metric(Measure::IconSide);
+                let inset = node
+                    .drawn
+                    .look_box(node.look)
+                    .map_or(0, |values| values.padding_inline);
+                Item {
+                    id: node.id.child("icon"),
+                    frame: (
+                        frame.0 + inset,
+                        frame.1 + frame.3.saturating_sub(side) / 2,
+                        side,
+                        side,
+                    ),
+                    widget: Widget::Label(mark.to_owned()),
+                    enabled: true,
+                    style: Style {
+                        ink: Some(ink),
+                        size: Some(side as f32),
+                        ..Style::default()
+                    },
+                    semantics: Semantics::default(),
+                }
+            });
             let item = Item {
                 widget,
                 frame,
@@ -329,7 +362,7 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                 style,
                 semantics: Semantics::of(node),
             };
-            behind.into_iter().chain(std::iter::once(item))
+            behind.into_iter().chain(icon).chain(std::iter::once(item))
         })
         .collect()
 }
