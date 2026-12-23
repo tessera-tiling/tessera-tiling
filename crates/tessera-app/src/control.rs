@@ -20,16 +20,16 @@ use tessera_control::{
 };
 use tessera_core::Session;
 use tessera_core::commands::Effect;
-use tessera_core::layout::WindowId;
 use tessera_core::mcp::{Basis, Outcome, RejectCode, UnconfirmedReason, reject_code};
-use tessera_core::model::OutputId;
 use tessera_i18n::ids;
 use tokio::sync::oneshot;
 
 use crate::wiring::App;
 mod facts;
+mod pending;
 mod replies;
 use facts::{Mutation, missing_operation};
+use pending::Pending;
 use replies::{
     failure, known_outputs, one_layout_for_all, refused, rejected, send_answer, send_outcome,
     session_answer, session_name, sync_reply, sync_result, unconfirmed,
@@ -40,64 +40,6 @@ pub struct ControlJob {
     pub request: Request,
     pub deadline: Duration,
     pub reply: oneshot::Sender<Response>,
-}
-
-struct Pending {
-    /// Empty: a policy-owned change, confirmed by the absence of divergence on `arranged`.
-    expectations: Vec<Expectation>,
-    /// The outputs the change arranged.
-    arranged: Vec<OutputId>,
-    /// The change is stored on an output whose windows have no room to show it.
-    crowded: bool,
-    due: Instant,
-    /// Only a snapshot observed after the request can confirm it.
-    observed_after: u64,
-    /// An undo that left what was changed after the agent.
-    in_part: bool,
-    reply: oneshot::Sender<Response>,
-}
-
-impl Pending {
-    fn confirmed(&self, session: &App) -> bool {
-        self.observed(session)
-            && self.expectations.iter().all(|e| e.holds(session))
-            && (self.arranged().is_empty() || session.pending_custom_layouts() == 0)
-            && self.diverged(session).is_empty()
-    }
-
-    fn observed(&self, session: &App) -> bool {
-        session.observation_count() > self.observed_after
-    }
-
-    /// The outputs whose windows confirm the change: none when it has expectations of its own.
-    fn arranged(&self) -> &[OutputId] {
-        if self.expectations.is_empty() {
-            &self.arranged
-        } else {
-            &[]
-        }
-    }
-
-    /// The windows off the plan on the outputs of a policy-owned change. A window the session
-    /// no longer knows has no output to rule it out. Before an observation none is known.
-    fn diverged(&self, session: &App) -> Vec<WindowId> {
-        if !self.expectations.is_empty() || !self.observed(session) {
-            return Vec::new();
-        }
-        let state = session.state();
-        let mut windows: Vec<_> = session
-            .divergences()
-            .iter()
-            .map(|divergence| divergence.window)
-            .filter(|id| {
-                state
-                    .window(*id)
-                    .is_none_or(|window| self.arranged.contains(&window.output()))
-            })
-            .collect();
-        windows.dedup();
-        windows
-    }
 }
 
 /// The mutations waiting for an observation.
