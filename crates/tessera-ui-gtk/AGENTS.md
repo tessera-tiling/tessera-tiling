@@ -40,7 +40,7 @@ Both conformance targets live here because each provider owns its own conformanc
 ## Allowed dependencies
 
 - Target Linux (`cfg(target_os = "linux")`): `gtk4`, `tessera-ui`, `tessera-ui-platform-freedesktop`, `tessera-ui-gtk-toolkit`.
-- Dev (Linux): `tessera-ui-linux-test-support`, `tessera-ui-test-support`, `tessera-ui-tables`, `tessera-i18n`, `gdk4-x11`, `zbus` (what the conformance targets and the shared GTK test support name).
+- Dev (Linux): `tessera-ui-linux-test-support`, `tessera-ui-test-support`, `tessera-ui-tables`, `tessera-i18n`, `zbus` (what the conformance targets and the shared GTK test support name).
 
 ## Testing & Focal Command
 
