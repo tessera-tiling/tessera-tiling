@@ -150,3 +150,29 @@ fn find_hud(conn: &x11rb::rust_connection::RustConnection, root: u32) -> Option<
     }
     None
 }
+
+#[cfg(target_os = "linux")]
+pub(crate) use tessera_ui_platform_freedesktop::motion::reduced_motion;
+
+#[cfg(target_os = "macos")]
+pub(crate) fn reduced_motion() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn reduced_motion() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW,
+    };
+    let mut enabled = 1i32;
+    // SAFETY: this query writes one BOOL to the supplied live, aligned 32-bit slot.
+    let result = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some(std::ptr::from_mut(&mut enabled).cast()),
+            Default::default(),
+        )
+    };
+    result.is_ok() && enabled == 0
+}

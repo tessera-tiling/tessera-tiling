@@ -403,6 +403,7 @@ mod tests {
     #[test]
     fn show_opens_one_surface_per_card_and_destroy_closes_it() {
         let view = HudView {
+            reduced_motion: false,
             press: Default::default(),
             title: "Layout one".to_string(),
             detail: None,

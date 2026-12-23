@@ -48,6 +48,7 @@ pub enum IcedRenderer {
 /// The iced daemon: every application duty served, HUD windows hosted by the shell.
 pub struct IcedRuntime {
     actions: Rc<ActionRegistry>,
+    reduced_motion: Rc<dyn Fn() -> bool>,
     renderer: IcedRenderer,
     placement: HudPlacement,
     pub(crate) shared: Arc<shell::Shared>,
@@ -64,6 +65,7 @@ impl IcedRuntime {
     pub fn new(renderer: IcedRenderer, placement: HudPlacement) -> Self {
         Self {
             actions: Rc::default(),
+            reduced_motion: Rc::new(crate::platform::reduced_motion),
             renderer,
             placement: crate::process::placement_in(
                 placement,
@@ -134,6 +136,7 @@ impl UiApplicationHold for RuntimeHold {}
 static NEXT_HUD_ID: AtomicU64 = AtomicU64::new(1);
 
 struct RuntimeHud {
+    reduced_motion: Rc<dyn Fn() -> bool>,
     input: tessera_ui::hud::HudInput,
     placement: HudPlacement,
     shared: Arc<shell::Shared>,
@@ -176,6 +179,7 @@ impl HudSurface for RuntimeHud {
                 detail,
                 thumbnail,
                 card: self.card,
+                reduced_motion: (self.reduced_motion)(),
             }),
         ));
         self.send(HudCommand::SetTimeout(self.id, self.timeout.get()));
@@ -300,6 +304,7 @@ impl HudHost for IcedRuntime {
         drawn: DrawnValues,
     ) -> Box<dyn HudSurface> {
         Box::new(RuntimeHud {
+            reduced_motion: Rc::clone(&self.reduced_motion),
             input: Default::default(),
             placement: self.placement,
             shared: Arc::clone(&self.shared),
