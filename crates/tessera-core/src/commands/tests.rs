@@ -143,7 +143,7 @@ fn every_command_is_listed_once() {
         })
         .collect();
     assert_eq!(names.len(), every_command().len());
-    assert_eq!(names.len(), 64, "Command has 64 variants");
+    assert_eq!(names.len(), 65, "Command has 65 variants");
 }
 
 /// Commands that keep the windows of an output and may still leave them no room: they set the
