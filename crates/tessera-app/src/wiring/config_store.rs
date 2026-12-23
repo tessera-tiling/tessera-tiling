@@ -130,10 +130,14 @@ impl ConfigStore {
         config
     }
 
+    /// Names the list of profiles the file holds: an edit addresses one of its entries. A write
+    /// of another setting leaves it as it is, so an open editor can still save.
     pub(super) fn profile_revision(&self) -> String {
         use std::hash::{DefaultHasher, Hash, Hasher};
         let mut hash = DefaultHasher::new();
-        self.file_text.hash(&mut hash);
+        for entry in self.file_config.profile_entries() {
+            entry.to_string().hash(&mut hash);
+        }
         format!("{:016x}", hash.finish())
     }
     pub(super) fn profile_base(&self) -> AppConfig {
