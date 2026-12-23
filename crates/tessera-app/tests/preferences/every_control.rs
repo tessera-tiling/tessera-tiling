@@ -4,9 +4,13 @@
 use std::collections::BTreeSet;
 
 use tessera_app_test_support::assert_eq;
-use tessera_app_test_support::control_walk::{Desk, walk};
-use tessera_ui::Platform;
+use tessera_app_test_support::control_walk::{
+    Desk, layouts_per_monitor_after_a_restore, restore_layouts_and_undo, undo_layout_of_a_monitor,
+    walk,
+};
+use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::edit::ControlId;
+use tessera_ui::{ArrangementChoice, Platform, PreferencesChange};
 
 const DESK: &str = include_str!("every_control/desk.yml");
 
@@ -64,6 +68,65 @@ fn undo_every_control_in_a_temporary_home() {
 #[test]
 fn restore_desk() {
     tessera_app_test_support::control_walk::restore_desk(Desk::public(DESK, Platform::Linux));
+}
+
+/// The workspace that is not in use has its own layout on one monitor.
+const OTHER_WORKSPACE: &str = r#"layouts: [tall, column, wide]
+per-workspace-layouts: true
+tessera-workspace-layouts:
+  "1":
+    layout: wide
+    outputs:
+      22222222-BBBB-4BBB-8BBB-222222222222: column
+"#;
+
+#[rstest::rstest]
+#[case::one_layout_for_all_monitors(ArrangementChoice::Shared)]
+#[case::one_layout_per_monitor(ArrangementChoice::IndependentPerOutput)]
+fn a_restored_layouts_page_has_one_layout_for_all_monitors(#[case] arrangement: ArrangementChoice) {
+    let mut desk = Desk::public(OTHER_WORKSPACE, Platform::Linux);
+    desk.arrangement = arrangement;
+
+    let [before, restored, undone] = restore_layouts_and_undo(desk);
+
+    assert_eq!(before.0, arrangement);
+    assert_eq!(restored.0, ArrangementChoice::Shared);
+    assert_eq!(undone, before);
+}
+
+/// With one layout for all monitors the restore leaves the layout of the single monitor in the
+/// file; with one per monitor it restores that one too.
+#[rstest::rstest]
+#[case::one_layout_for_all_monitors(ArrangementChoice::Shared, LayoutId::Column)]
+#[case::one_layout_per_monitor(ArrangementChoice::IndependentPerOutput, LayoutId::Tall)]
+fn the_page_shows_the_layouts_that_come_back_after_a_restore(
+    #[case] arrangement: ArrangementChoice,
+    #[case] on_b: LayoutId,
+) {
+    let mut desk = Desk::public(OTHER_WORKSPACE, Platform::Linux);
+    desk.arrangement = arrangement;
+
+    let [shown, in_force] = layouts_per_monitor_after_a_restore(desk, 1);
+
+    assert_eq!(shown.1[&(1, "A")], LayoutId::Tall);
+    assert_eq!(shown.1[&(1, "B")], on_b);
+    assert_eq!(in_force, shown);
+}
+
+#[test]
+fn undoing_the_layout_of_one_monitor_goes_back_to_one_layout_for_all() {
+    let desk = Desk::public(OTHER_WORKSPACE, Platform::Linux);
+    let pick = PreferencesChange::SetWorkspaceOutputLayout {
+        workspace: 1,
+        output: "B".to_owned(),
+        layout: LayoutId::Tall,
+    };
+
+    let [before, picked, undone] = undo_layout_of_a_monitor(desk, pick);
+
+    assert_eq!(before.0, ArrangementChoice::Shared);
+    assert_eq!(picked.0, ArrangementChoice::IndependentPerOutput);
+    assert_eq!(undone, before);
 }
 
 #[test]
