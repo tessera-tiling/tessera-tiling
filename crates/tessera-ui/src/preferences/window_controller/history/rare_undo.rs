@@ -243,3 +243,19 @@ fn removal_between_answers_discards_only_the_remaining_step() {
     assert!(writes(host).is_empty());
     assert!(!w.can_undo());
 }
+
+#[test]
+fn unknown_workspaces_keep_the_inactive_step_until_the_list_returns() {
+    let (mut w, model) = window(vec![ratio()]);
+    add_layout_step(&mut w, 1);
+    let rows = std::mem::take(&mut model.borrow_mut().workspace_layout_rows);
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert!(writes(host).is_empty());
+    assert_eq!(w.history.steps.len(), 2);
+    model.borrow_mut().workspace_layout_rows = rows;
+    model.borrow_mut().active_workspace = 1;
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert_eq!(writes(host), [C::SelectLayout(LayoutId::Wide)]);
+}
