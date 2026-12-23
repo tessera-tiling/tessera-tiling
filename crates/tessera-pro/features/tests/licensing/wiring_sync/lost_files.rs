@@ -186,13 +186,14 @@ fn keys_chosen_while_the_settings_file_is_away_are_given_to_no_other_shortcut(
         laptop.clock.advance(Duration::from_secs(60));
     }
     let name = |id| tessera_ui::preferences::command_label(id, laptop.app.localizer());
-    let names = format!("{}, {}", name("focus-main"), name("focus-ccw"));
-    let told: Vec<_> = told.iter().filter(|n| n.text.contains(&names)).collect();
-    assert_eq!(
-        told.len(),
-        usize::from(holders[0] == "focus-cw"),
-        "{told:?}"
-    );
+    let names = ["focus-main", "focus-ccw"].map(name);
+    told.retain(|notice| names.iter().any(|name| notice.text.contains(name)));
+    let both: Vec<_> = told
+        .iter()
+        .map(|n| n.text.contains(&names.join(", ")))
+        .collect();
+    let expected = vec![true; usize::from(holders[0] == "focus-cw")];
+    assert_eq!(both, expected, "{told:?}");
     rounds(&mut [&mut laptop, &mut desk]);
     for machine in [&desk, &laptop] {
         let bindings = machine.app.config().bindings().unwrap();
