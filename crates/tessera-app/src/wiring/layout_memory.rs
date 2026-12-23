@@ -172,6 +172,30 @@ impl App {
         Ok(())
     }
 
+    /// Whether the file holds an entry that decides what `output` shows now.
+    pub(super) fn the_file_has_a_layout_for(&self, output: Option<OutputId>) -> bool {
+        let slot = self.state.layout_slot(output);
+        let config = &self.store.config;
+        let key = slot
+            .output
+            .and_then(|output| self.translator.output_keys().get(&output))
+            .map(|key| key.key.as_str());
+        match (slot.workspace, key) {
+            (Some(workspace), Some(key)) => config
+                .workspace_output_layout_entries(workspace.raw())
+                .contains_key(key),
+            (Some(workspace), None) => config
+                .workspace_layout_entries()
+                .contains_key(&workspace.raw()),
+            (None, _) if !self.restore_layouts_on_launch() => false,
+            (None, Some(key)) => {
+                let base = self.store.profile_base();
+                base.output_layout_entries().contains_key(key)
+            }
+            (None, None) => slot.output.is_none() && config.every_output_entry().is_some(),
+        }
+    }
+
     /// Whether the remembered per-output layouts come back when the session
     /// reads the configuration.
     ///

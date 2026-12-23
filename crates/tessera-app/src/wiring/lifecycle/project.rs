@@ -169,14 +169,12 @@ impl App {
         }
         self.follow_saved_arrangement(kept.is_none())?;
         self.refresh_custom_layouts();
-        let from_file = kept.is_none()
-            && (self.restore_layouts_on_launch() || self.per_workspace_layouts_enabled());
-        if !from_file
+        if (kept.is_some() || !self.the_file_has_a_layout_for(output))
             && let Some(key) = stored_custom_key
             && self.layouts.has_script(&key)
         {
-            // Only the session holds the choice. It survives the selection above, suspended or
-            // not, and beneath the layout of a profile.
+            // Only the session holds the choice for this monitor. It survives the selection
+            // above, suspended or not, and beneath the layout of a profile.
             let entry = self.state.slot_mut(output);
             let user = entry.user();
             let user = tessera_core::model::SlotLayout::new(user.layout(), Some(key), user.options);
