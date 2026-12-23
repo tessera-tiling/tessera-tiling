@@ -75,6 +75,29 @@ crate::support::qt_tests! {
         assert!(checked >= 10, "only {checked} answers on scrolling settings pages were checked");
     }
 
+    /// A reader who moves the page away from a search answer, by the scroll bar too, keeps the
+    /// place: the next layout of the page does not go back to the answer.
+    fn a_page_scrolled_away_from_a_search_answer_stays_there() {
+        let open = OpenWindow::open();
+        assert!(open.root.set_text("preferences", "height", "420"));
+        support::settle();
+        let scroller = "settings-scroller";
+        let page = i32::try_from(open.show(SectionId::Application)).unwrap();
+        support::settle();
+        let top = open.number(scroller, "originY");
+        let anchor = tessera_ui::preferences::edit::ControlId::TestNotification.id();
+        assert!(open.root.invoke_text("selectSection", anchor, page));
+        support::settle();
+        assert!(open.number(scroller, "contentY") > top, "the answer is below the first view");
+
+        assert!(open.root.set_text(scroller, "contentY", &top.to_string()));
+        support::settle();
+        assert!(open.root.set_text("preferences", "height", "440"));
+        support::settle();
+
+        assert_eq!(open.number(scroller, "contentY"), top);
+    }
+
     /// The space under the last row of a page is the one the core computes for it, in the narrow
     /// window and in the wide one: the reader scrolls a page to its end and measures it.
     fn the_page_tail_is_the_foot_of_the_core_in_both_forms() {
