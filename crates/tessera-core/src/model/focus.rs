@@ -32,7 +32,7 @@ impl Session {
     }
 
     /// A screen key can select an output without changing desktop focus.
-    pub(super) fn selected_minimized_output(&self) -> Option<OutputId> {
+    pub(crate) fn selected_minimized_output(&self) -> Option<OutputId> {
         self.intent
             .active_window
             .filter(|intent| intent.value.is_none())?;
