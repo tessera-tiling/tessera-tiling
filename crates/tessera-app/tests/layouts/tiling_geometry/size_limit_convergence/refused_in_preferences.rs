@@ -184,7 +184,8 @@ fn a_shared_pick_on_a_checks_only_new_crowding_on_b(#[case] width: u32, #[case] 
     // Column gives A two 320 px secondary slots and B three of at most 214 px.
     // A configured minimum grows frames after the split, unlike a learned floor.
     let mut fx = fixture_with(
-        "layouts: [tall, column]\nindependent-layouts-per-output: false\nwindow-minimum-width: 310\nfloat-small-windows: false\n",
+        // Silence the successful selection HUD so any feedback here is unexpected.
+        "enables-layout-hud: false\nlayouts: [tall, column]\nindependent-layouts-per-output: false\nwindow-minimum-width: 310\nfloat-small-windows: false\n",
         Some(inventory),
     );
     *fx.shared.apply_frames.lock().unwrap() = true;
