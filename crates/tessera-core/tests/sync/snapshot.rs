@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::collections::BTreeMap;
+use std::path::Path;
 
+use tessera_core::sync::folder::{file_in, is_windows_name};
 use tessera_core::sync::snapshot::{
     FILE_CAP, FileDigest, MAX_FILES, MAX_GENERATION, Manifest, SHARED_CAP, SnapshotError,
     next_generation,
@@ -70,7 +72,7 @@ fn generation_is_one_past_every_generation_seen() {
 fn a_snapshot_whose_files_match_is_complete() {
     let files: &[(&str, &[u8])] = &[("shared.yml", b"theme: dark\n"), ("layouts/a.js", LAYOUT)];
     assert_eq!(
-        manifest(files).verify(reader(files), |_, _| false),
+        manifest(files).verify(reader(files), |_| true, |_, _| false),
         Ok(Vec::new())
     );
 }
@@ -80,7 +82,7 @@ fn a_file_that_has_not_arrived_is_incomplete() {
     let listed: &[(&str, &[u8])] = &[("shared.yml", b"x"), ("layouts/a.js", LAYOUT)];
     let arrived: &[(&str, &[u8])] = &[("shared.yml", b"x")];
     assert_eq!(
-        manifest(listed).verify(reader(arrived), |_, _| false),
+        manifest(listed).verify(reader(arrived), |_| true, |_, _| false),
         Err(SnapshotError::Missing("layouts/a.js".to_owned()))
     );
 }
@@ -92,7 +94,7 @@ fn a_file_with_another_digest_or_size_is_incomplete() {
     let shorter: &[(&str, &[u8])] = &[("layouts/a.js", b"export")];
     for arrived in [same_size, shorter] {
         assert_eq!(
-            manifest(listed).verify(reader(arrived), |_, _| false),
+            manifest(listed).verify(reader(arrived), |_| true, |_, _| false),
             Err(SnapshotError::Mismatch("layouts/a.js".to_owned()))
         );
     }
@@ -103,7 +105,7 @@ fn an_unknown_format_is_refused() {
     let mut snapshot = manifest(&[]);
     snapshot.format = 3;
     assert_eq!(
-        snapshot.verify(reader(&[]), |_, _| false),
+        snapshot.verify(reader(&[]), |_| true, |_, _| false),
         Err(SnapshotError::UnsupportedFormat(3))
     );
 }
@@ -126,14 +128,14 @@ fn only_snapshot_paths_are_accepted() {
     ] {
         let snapshot = manifest(&[(path, b"x")]);
         assert_eq!(
-            snapshot.verify(reader(&[(path, b"x")]), |_, _| false),
+            snapshot.verify(reader(&[(path, b"x")]), |_| true, |_, _| false),
             Err(SnapshotError::UnsafePath(path.to_owned())),
             "{path}"
         );
     }
     let ok: &[(&str, &[u8])] = &[("sessions/work.json", b"{}")];
     assert_eq!(
-        manifest(ok).verify(reader(ok), |_, _| false),
+        manifest(ok).verify(reader(ok), |_| true, |_, _| false),
         Ok(Vec::new())
     );
 }
@@ -149,7 +151,7 @@ fn caps_refuse_large_snapshots() {
         },
     );
     assert_eq!(
-        snapshot.verify(reader(&[]), |_, _| false),
+        snapshot.verify(reader(&[]), |_| true, |_, _| false),
         Err(SnapshotError::TooLarge {
             path: "shared.yml".to_owned(),
             size: SHARED_CAP + 1,
@@ -166,7 +168,7 @@ fn caps_refuse_large_snapshots() {
         },
     );
     assert!(matches!(
-        snapshot.verify(reader(&[]), |_, _| false),
+        snapshot.verify(reader(&[]), |_| true, |_, _| false),
         Err(SnapshotError::TooLarge { .. })
     ));
 
@@ -177,7 +179,7 @@ fn caps_refuse_large_snapshots() {
             .insert(format!("layouts/l{index}.js"), FileDigest::of(b""));
     }
     assert_eq!(
-        snapshot.verify(reader(&[]), |_, _| false),
+        snapshot.verify(reader(&[]), |_| true, |_, _| false),
         Err(SnapshotError::TooManyFiles(MAX_FILES + 1))
     );
 }
@@ -216,7 +218,7 @@ fn a_generation_over_the_limit_is_refused_wherever_it_is() {
     };
     for snapshot in [own, base, before_update, edits, history, included] {
         assert_eq!(
-            snapshot.verify(reader(&[]), |_, _| false),
+            snapshot.verify(reader(&[]), |_| true, |_, _| false),
             Err(SnapshotError::GenerationOutOfRange)
         );
     }
@@ -224,7 +226,10 @@ fn a_generation_over_the_limit_is_refused_wherever_it_is() {
         generation: MAX_GENERATION,
         ..manifest(&[])
     };
-    assert_eq!(highest.verify(reader(&[]), |_, _| false), Ok(Vec::new()));
+    assert_eq!(
+        highest.verify(reader(&[]), |_| true, |_, _| false),
+        Ok(Vec::new())
+    );
 }
 
 /// On a disk that takes `Grid.js` and `grid.js` for one name, both give the text of the one that
@@ -246,27 +251,116 @@ fn a_file_whose_place_its_case_twin_has_is_named_and_the_rest_is_complete() {
     };
     let snapshot = manifest(listed);
     assert_eq!(
-        snapshot.verify(on_disk(b"lower"), |_, _| true),
+        snapshot.verify(on_disk(b"lower"), |_| true, |_, _| true),
         Ok(vec!["layouts/Grid.js".to_owned()])
     );
     assert_eq!(
-        snapshot.verify(on_disk(b"upper"), |_, _| true),
+        snapshot.verify(on_disk(b"upper"), |_| true, |_, _| true),
         Ok(vec!["layouts/grid.js".to_owned()])
     );
     assert_eq!(
-        snapshot.verify(on_disk(b"half"), |_, _| true),
+        snapshot.verify(on_disk(b"half"), |_| true, |_, _| true),
         Err(SnapshotError::Mismatch("layouts/Grid.js".to_owned()))
     );
     assert_eq!(
         snapshot.verify(
             |path| (path != "layouts/grid.js").then(|| on_disk(b"upper")(path))?,
+            |_| true,
             |_, _| true
         ),
         Err(SnapshotError::Missing("layouts/grid.js".to_owned()))
     );
     assert_eq!(
-        snapshot.verify(on_disk(b"upper"), |_, _| false),
+        snapshot.verify(on_disk(b"upper"), |_| true, |_, _| false),
         Err(SnapshotError::Mismatch("layouts/grid.js".to_owned())),
         "a disk that keeps both names still gets the text"
     );
+}
+
+#[test]
+fn windows_holds_only_names_of_plain_files() {
+    for name in [
+        "a:b.js",
+        "C:grid.js",
+        "a?.js",
+        "a*.js",
+        "a\"b.js",
+        "a<b.js",
+        "a>b.js",
+        "a|b.js",
+        "a\nb.js",
+        r"a\b.js",
+        "con.js",
+        "Nul.js",
+        "AUX",
+        "prn.old.js",
+        "con .js",
+        "com1.js",
+        "LPT9.js",
+        "com².js",
+        "conin$.js",
+        "CONOUT$",
+        "a.",
+        "a ",
+    ] {
+        assert!(!is_windows_name(&format!("layouts/{name}")), "{name}");
+    }
+    for name in [
+        "grid.js",
+        "Grid 2.js",
+        "a .js",
+        "console.js",
+        "com.js",
+        "com0.js",
+        "com10.js",
+        "lpt.js",
+        "nul-1.js",
+        "é.js",
+        "네.js",
+        "a+b,c;[d]=e.js",
+    ] {
+        assert!(is_windows_name(&format!("layouts/{name}")), "{name}");
+    }
+}
+
+#[test]
+fn a_file_with_a_name_that_has_no_place_here_is_named_and_not_read() {
+    let listed: &[(&str, &[u8])] = &[("layouts/a:b.js", LAYOUT), ("shared.yml", b"{}\n")];
+    let read = |path: &str| {
+        assert_eq!(path, "shared.yml");
+        Some(b"{}\n".to_vec())
+    };
+    assert_eq!(
+        manifest(listed).verify(read, is_windows_name, |_, _| false),
+        Ok(vec!["layouts/a:b.js".to_owned()])
+    );
+}
+
+#[test]
+fn a_file_of_a_folder_is_right_inside_it() {
+    let dir = Path::new("scripts");
+    assert_eq!(file_in(dir, "grid.js"), Some(dir.join("grid.js")));
+    for name in [
+        "",
+        ".",
+        "..",
+        "../grid.js",
+        "sub/grid.js",
+        "sub/../grid.js",
+        "/grid.js",
+        "grid.js/",
+    ] {
+        assert_eq!(file_in(dir, name), None, "{name}");
+    }
+    let on_windows = [
+        "C:grid.js",
+        "C:\\grid.js",
+        "grid:a.js",
+        "x\\..\\..\\grid.js",
+        "con.js",
+        "grid.js.",
+    ];
+    for name in on_windows {
+        assert_eq!(file_in(dir, name).is_none(), cfg!(windows), "{name}");
+    }
 }

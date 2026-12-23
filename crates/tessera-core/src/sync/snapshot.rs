@@ -185,13 +185,17 @@ impl Manifest {
     /// `read` gets the relative path and returns `None` for an absent file. `one_place` gets two
     /// paths that differ only in upper and lower case: whether the folder takes them for one.
     ///
-    /// Returns the files that the folder has no place for: `read` gives the text of the other one.
+    /// `has_place` says whether this computer can hold a file of that name; no other name is read.
+    ///
+    /// Returns the files without a place here: this computer cannot hold the name, or `read` gives
+    /// the text of the other one.
     ///
     /// # Errors
     /// The first [`SnapshotError`] found; nothing of the snapshot may be applied.
     pub fn verify(
         &self,
         mut read: impl FnMut(&str) -> Option<Vec<u8>>,
+        has_place: impl Fn(&str) -> bool,
         one_place: impl Fn(&str, &str) -> bool,
     ) -> Result<Vec<String>, SnapshotError> {
         if self.format != FORMAT {
@@ -215,6 +219,10 @@ impl Manifest {
         }
         let mut absent = Vec::new();
         for (path, digest) in &self.files {
+            if !has_place(path) {
+                absent.push(path.clone());
+                continue;
+            }
             let bytes = read(path).ok_or_else(|| SnapshotError::Missing(path.clone()))?;
             let found = FileDigest::of(&bytes);
             if found == *digest {
