@@ -312,7 +312,10 @@ fn the_gallery_grid_holds_in_both_appearances_and_widths() {
             tessera_ui::plugin::notify_scheme(choice);
             wait_until(TIMEOUT, || has_named_element(window, &add).then_some(()))
                 .unwrap_or_else(|| panic!("{what}: Add to cycle appears"));
-            assert!(invoke_named(window, &add), "{what}: open the gallery");
+            assert!(
+                common::uia::invoke_only_named(window, &add),
+                "{what}: open the gallery"
+            );
             wait_until(TIMEOUT, || has_named_element(window, &title).then_some(()))
                 .unwrap_or_else(|| panic!("{what}: the sheet opens"));
             let mut shown = 0;

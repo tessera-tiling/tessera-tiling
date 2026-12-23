@@ -15,7 +15,7 @@ use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::UI::Accessibility::TreeScope_Descendants;
 
 use crate::common;
-use common::uia::{has_named_element, invoke_named, process_window, wait_until, with_uia};
+use common::uia::{has_named_element, invoke_only_named, process_window, wait_until, with_uia};
 
 /// One line of body text (20 DIP in the WinUI table) with room for rounding, short of two.
 const ONE_LINE_DIP: f64 = 30.0;
@@ -144,7 +144,7 @@ fn rules_without_areas(narrow: bool, scheme: SchemeChoice) {
         "the verdict {verdict:?} takes {height:.1} DIP, more than one line"
     );
 
-    assert!(invoke_named(window, &new_rule), "open the rule editor");
+    assert!(invoke_only_named(window, &new_rule), "open the rule editor");
     let field = localizer.text("ui-label-assignment-id");
     wait_until(Duration::from_secs(10), || {
         has_named_element(window, &field).then_some(())

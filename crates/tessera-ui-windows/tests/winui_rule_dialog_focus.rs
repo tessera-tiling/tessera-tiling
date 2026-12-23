@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use common::uia::{has_named_element, invoke_named, process_window, wait_until, with_uia};
+use common::uia::{has_named_element, invoke_only_named, process_window, wait_until, with_uia};
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
 use tessera_ui::preferences::{
@@ -44,7 +44,7 @@ fn the_new_rule_dialog_focuses_the_application_field() {
         has_named_element(window, &new_rule).then_some(())
     })
     .expect("the New rule action appears");
-    assert!(invoke_named(window, &new_rule), "open the rule editor");
+    assert!(invoke_only_named(window, &new_rule), "open the rule editor");
     wait_until(timeout, || has_named_element(window, &field).then_some(()))
         .expect("the application field appears");
     let is_focused = || {
@@ -142,11 +142,11 @@ fn pick_by_click_fills_the_application_and_returns_focus() {
         has_named_element(window, &new_rule).then_some(())
     })
     .expect("the New rule action appears");
-    assert!(invoke_named(window, &new_rule), "open the rule editor");
+    assert!(invoke_only_named(window, &new_rule), "open the rule editor");
     wait_until(timeout, || has_named_element(window, &pick).then_some(()))
         .expect("the editor offers the pick by click");
 
-    assert!(invoke_named(window, &pick), "press Pick");
+    assert!(invoke_only_named(window, &pick), "press Pick");
     wait_until(timeout, || (picker.begun.get() == 1).then_some(()))
         .expect("Pick reaches the application's picker once");
     wait_until(timeout, || {
@@ -179,7 +179,7 @@ fn pick_by_click_fills_the_application_and_returns_focus() {
         "a picked window returns focus to the application field"
     );
 
-    assert!(invoke_named(window, &pick), "press Pick again");
+    assert!(invoke_only_named(window, &pick), "press Pick again");
     wait_until(timeout, || (picker.begun.get() == 2).then_some(()))
         .expect("the second Pick reaches the picker");
     let done = picker.done.borrow_mut().take().expect("a pending pick");

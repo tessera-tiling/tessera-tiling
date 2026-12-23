@@ -111,7 +111,7 @@ fn every_control_of_the_card_sends_its_change_and_shows_the_answer() {
     until("moved", &|| {
         held.borrow().layouts.active_cycle == [LayoutId::Wide, LayoutId::Tall, LayoutId::Column]
     });
-    until(&remove, &|| uia::invoke_named(window, &remove));
+    until(&remove, &|| uia::invoke_only_named(window, &remove));
     until("removed", &|| {
         held.borrow().layouts.active_cycle == [LayoutId::Wide, LayoutId::Column]
     });

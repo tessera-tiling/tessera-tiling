@@ -1036,7 +1036,7 @@ fn assert_notice_press(surface: &tessera_ui_platform_windows::Win32HudSurface) {
             let window = card().expect("card");
             // SAFETY: only query the current foreground window.
             assert_ne!(unsafe { GetForegroundWindow() }, window);
-            assert!(common::uia::invoke_named(window, label));
+            assert!(common::uia::invoke_only_named(window, label));
         },
         || card().is_some(),
     );
