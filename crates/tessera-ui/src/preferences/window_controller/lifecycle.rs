@@ -42,6 +42,7 @@ impl WindowController {
         // Their answers belong to this window, so the next one does not hear them.
         self.expired
             .extend(self.waiting.drain(..).map(|(_, change)| change));
+        self.resend.clear();
         self.edited.clear();
         self.page_sheet = false;
         self.questions.clear();

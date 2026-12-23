@@ -297,6 +297,8 @@ pub struct WindowController {
     waiting: Vec<(TimerId, PreferencesChange)>,
     /// The changes whose wait ended; their late answers are dropped.
     expired: Vec<PreferencesChange>,
+    /// The changes the band asks again after the one that waits for its answer.
+    resend: VecDeque<PreferencesChange>,
     /// The control a page edit came from while the page handles it.
     editing: Option<NodeId>,
     /// The changes page edits asked for and not answered yet, with the control of each: a
@@ -355,6 +357,7 @@ impl WindowController {
             retext_pending: false,
             waiting: Vec::new(),
             expired: Vec::new(),
+            resend: VecDeque::new(),
             editing: None,
             edited: Vec::new(),
             restoring: None,

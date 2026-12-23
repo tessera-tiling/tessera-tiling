@@ -136,6 +136,7 @@ impl WindowController {
                     host.apply(WindowCommand::Refresh(node));
                 }
                 self.page_feedback(host);
+                self.resend_next(host);
             }
             WindowInput::Copied(outcome) => {
                 let Some(copying) = self.copying.take() else {

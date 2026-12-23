@@ -196,6 +196,24 @@ impl NoticesState {
             .collect();
     }
 
+    /// What a `change` the band asked to send again is by now: `None` once its setting was answered
+    /// or changed elsewhere. A change that did not fail (the layout suggestion) is as it was.
+    pub(crate) fn still_failed(&mut self, change: &PreferencesChange) -> Option<PreferencesChange> {
+        let asked = self.resending.iter().position(|sent| sent == change);
+        let Some(asked) = asked else {
+            return Some(change.clone());
+        };
+        self.resending.remove(asked);
+        let failed = self.write_failures.iter().map(|(failed, _)| failed);
+        let refused = self.retry.iter().map(|kept| &kept.change);
+        let current = failed
+            .chain(refused)
+            .find(|kept| same_target(kept, change))
+            .cloned();
+        self.resending.extend(current.clone());
+        current
+    }
+
     /// The window closed: the pages open again without the values they kept.
     pub fn close(&mut self) {
         self.write_failures.clear();

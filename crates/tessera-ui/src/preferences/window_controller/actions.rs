@@ -97,13 +97,25 @@ impl WindowController {
     pub(super) fn notice(&mut self, request: NoticesRequest, host: &mut dyn WindowHost) {
         match request {
             NoticesRequest::Resend(changes) => {
-                for change in changes {
-                    self.retry_history(change, host);
-                }
+                self.resend = changes.into();
+                self.resend_next(host);
             }
             NoticesRequest::OpenPermissions => {
                 self.shell.open_page(PERMISSIONS_PAGE);
                 self.show_current(host);
+            }
+        }
+    }
+
+    /// Asks the next change of the band again, once nothing waits for an answer: an answer can end
+    /// a later change, which names a rule by its place.
+    pub(super) fn resend_next(&mut self, host: &mut dyn WindowHost) {
+        while self.waiting.is_empty()
+            && let Some(change) = self.resend.pop_front()
+        {
+            let current = self.notices.borrow_mut().still_failed(&change);
+            if let Some(change) = current {
+                self.retry_history(change, host);
             }
         }
     }
