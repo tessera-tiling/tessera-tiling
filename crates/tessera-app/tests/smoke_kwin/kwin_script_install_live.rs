@@ -183,26 +183,41 @@ floating:
         ],
     );
     let bus = futures_lite::future::block_on(zbus::connection::Builder::session().build()).unwrap();
+    // Sample the bus and frame predicates on a timer. Keep blocking calls outside the runtime.
+    let timer = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    let mut interval = timer.block_on(async { tokio::time::interval(Duration::from_millis(100)) });
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut next_sample = || timer.block_on(interval.tick());
     let until = Instant::now() + Duration::from_secs(30);
     while announced(&bus).is_none() {
         assert!(daemon.alive() && Instant::now() < until);
-        std::thread::sleep(Duration::from_millis(100));
+        next_sample();
     }
     assert!(announced(&bus).unwrap().is_empty());
     assert_eq!(
         apply(IntegrationAction::Install),
         IntegrationOutcome::Enabled
     );
-    let until = Instant::now() + Duration::from_secs(40);
+    let installed = Instant::now();
+    let until = installed + Duration::from_secs(40);
     while !announced(&bus).is_some_and(|ops| !ops.is_empty()) {
         assert!(daemon.alive() && Instant::now() < until);
-        std::thread::sleep(Duration::from_millis(100));
+        next_sample();
     }
+    let hello = Instant::now();
     crate::integration_window::expect_window_without(
         daemon.0.id(),
         Duration::from_secs(12),
         &["Areas and windows"],
         &["The KDE Plasma integration is missing", "Install…"],
+    );
+    eprintln!(
+        "missing banner cleared by {:?} after install, {:?} after observing Hello",
+        installed.elapsed(),
+        hello.elapsed()
     );
     let display = crate::kwin_drag_retile_live::xwayland_display();
     let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
@@ -232,7 +247,7 @@ floating:
             "new windows were not tiled after Hello in the original daemon: frames={frames:?} work_areas={areas:?} tiling_enabled={}",
             tiling()
         );
-        std::thread::sleep(Duration::from_millis(100));
+        next_sample();
         frames = read();
         areas = work_areas(&bus);
     }
@@ -251,11 +266,12 @@ floating:
             daemon.alive() && Instant::now() < until,
             "script loss was not detected"
         );
-        std::thread::sleep(Duration::from_millis(100));
+        next_sample();
     }
     crate::integration_window::expect_window(
         daemon.0.id(),
-        Duration::from_secs(2),
+        // InspectOperations clears before the controller and Qt publish the new banner.
+        Duration::from_secs(12),
         &["The KDE Plasma integration is off", "Turn on…"],
     );
     drop(daemon);
