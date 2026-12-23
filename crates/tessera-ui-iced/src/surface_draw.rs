@@ -142,6 +142,8 @@ impl Semantics {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Style {
     pub(crate) ink: Option<Color>,
+    /// Surface against which a notice glyph must retain graphical contrast.
+    contrast_ground: Option<Color>,
     pub(crate) size: Option<f32>,
     pub(crate) bold: bool,
     pub(crate) placeholder: Option<String>,
@@ -232,6 +234,21 @@ pub(crate) fn role(color: Color, dark: bool) -> Rgb {
     }
 }
 
+fn notice_ink(ink: Color, ground: Color, dark: bool) -> Rgb {
+    use tessera_ui::toolkit::names::ColorScheme;
+    let rgb = |role_name| {
+        let [r, g, b, _] = role(role_name, dark).into_rgba8();
+        [r, g, b]
+    };
+    let scheme = if dark {
+        ColorScheme::Dark
+    } else {
+        ColorScheme::Light
+    };
+    let [r, g, b] = tessera_ui::accent::legible_accent(rgb(ink), &[rgb(ground)], scheme);
+    Rgb::from_rgb8(r, g, b)
+}
+
 /// The iced theme of the surface: iced's own light or dark theme.
 pub(crate) fn theme(dark: bool) -> Theme {
     native(dark)
@@ -276,7 +293,10 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                 });
             }
             if let Some(ink) = item.style.ink {
-                label = label.color(role(ink, dark));
+                label = label.color(match item.style.contrast_ground {
+                    Some(ground) => notice_ink(ink, ground, dark),
+                    None => role(ink, dark),
+                });
             }
             // A pill's text sits in the middle of its tint, inside the padding it was measured with.
             if item.style.ink == Some(Color::OnSelection) {
@@ -890,6 +910,31 @@ mod tests {
         let items = plan(&store, Surface::Secondary);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].frame, (4, 8, 120, 32));
+    }
+
+    #[test]
+    fn notice_icons_reach_three_to_one_in_both_themes() {
+        let channels = |color: Rgb| {
+            let [r, g, b, _] = color.into_rgba8();
+            [r, g, b].map(f64::from)
+        };
+        for dark in [false, true] {
+            for ground in [Color::Card, Color::WindowBackground] {
+                for ink in [
+                    Color::Accent,
+                    Color::Danger,
+                    Color::Warning,
+                    Color::Success,
+                    Color::DisabledText,
+                ] {
+                    let ratio = tessera_ui::wcag::contrast_ratio(
+                        channels(notice_ink(ink, ground, dark)),
+                        channels(role(ground, dark)),
+                    );
+                    assert!(ratio >= 3.0, "{ink:?} on {ground:?}, dark={dark}: {ratio}");
+                }
+            }
+        }
     }
 
     /// The surface draws iced's own light and dark theme: its roles are the system palette.

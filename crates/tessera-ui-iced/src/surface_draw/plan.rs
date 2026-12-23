@@ -69,6 +69,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
             .filter(|_| matches!(node.kind, NodeKind::Choice | NodeKind::Search)),
         flat: node.look == Look::Borderless,
         keycap: None,
+        contrast_ground: None,
     }
     .placed_in(node, above)
 }
@@ -342,6 +343,7 @@ pub(crate) fn plan(store: &MirrorStore, surface: Surface) -> Vec<Item> {
                     enabled: true,
                     style: Style {
                         ink: Some(ink),
+                        contrast_ground: Some(backdrop(node).unwrap_or(Color::WindowBackground)),
                         size: Some(side as f32),
                         ..Style::default()
                     },
