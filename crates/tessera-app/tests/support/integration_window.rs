@@ -50,3 +50,12 @@ loop.run()
         "window of {pid} did not show {words:?} within {within:?}: {result}"
     );
 }
+
+#[test]
+fn timeout_reports_the_last_complete_window_even_if_the_probe_was_interrupted() {
+    assert_eq!(
+        last_window("missing\nwaiting\\nfor KWin\npar"),
+        "waiting\\nfor KWin"
+    );
+    assert_eq!(last_window(""), "<no window observed>");
+}

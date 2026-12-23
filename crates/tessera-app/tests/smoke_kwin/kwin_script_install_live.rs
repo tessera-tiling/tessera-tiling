@@ -198,6 +198,12 @@ floating:
         assert!(daemon.alive() && Instant::now() < until);
         std::thread::sleep(Duration::from_millis(100));
     }
+    crate::integration_window::expect_window_without(
+        daemon.0.id(),
+        Duration::from_secs(12),
+        &["Areas and windows"],
+        &["The KDE Plasma integration is missing", "Install…"],
+    );
     let display = crate::kwin_drag_retile_live::xwayland_display();
     let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
     let root = conn.setup().roots[screen].root;
