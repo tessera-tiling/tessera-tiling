@@ -11,9 +11,7 @@
 #[cfg(target_os = "macos")]
 mod native {
     use crate::common::{grant, placed, settle, spin_for};
-    use objc2_app_kit::{
-        NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-    };
+    use objc2_app_kit::{NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
     use tessera_ui::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
 
     use std::cell::{Cell, RefCell};
@@ -538,7 +536,7 @@ mod native {
         ] {
             let root = NodeId::root(Surface::Preferences);
             let words = [TextRef::verbatim(key)];
-            // With an action the core boxes a banner of every level, as it does in the product.
+            // With an action the core boxes a banner of each of these levels, as in the product.
             let band = banner(&root, key, level, words, Some(TextRef::verbatim("action")));
             let id = band.id.clone();
             let tree = Tree::new(TreeNode::new(root.clone(), NodeKind::Group).with_child(band))
