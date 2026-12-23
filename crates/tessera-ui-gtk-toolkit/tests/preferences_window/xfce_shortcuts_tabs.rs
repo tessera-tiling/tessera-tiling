@@ -300,7 +300,7 @@ fn xfce_notices_card_puts_see_in_shortcuts_beside_the_conflict_count() {
                 label_texts(&page).contains(&title),
                 "{width}: the card is titled Issues"
             );
-            let count_text = en_with("ui-debug-conflicts-count", &[("count", "2")]);
+            let count_text = en_with("hud-problem-keys", &[("count", "2")]);
             let count = support::find_widget(&page, &|w| {
                 w.downcast_ref::<gtk4::Label>()
                     .is_some_and(|l| l.text() == count_text)

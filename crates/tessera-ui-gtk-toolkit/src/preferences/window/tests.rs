@@ -271,7 +271,7 @@ fn the_conflict_count_is_a_line_of_the_warnings_banner() {
             let shown = Shown::new(SectionId::About, model_of(model), accept_all());
             let count = crate::preferences::widgets::common::find_where(&shown.page(), &|w| {
                 w.downcast_ref::<gtk4::Label>()
-                    .is_some_and(|l| l.text().ends_with("shortcut conflict"))
+                    .is_some_and(|l| l.text() == "The system refused one shortcut.")
             })
             .expect("the warnings say how many shortcuts conflict");
             assert_eq!(count.accessible_role(), gtk4::AccessibleRole::Label);

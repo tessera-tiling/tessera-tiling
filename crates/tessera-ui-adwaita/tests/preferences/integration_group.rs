@@ -138,14 +138,15 @@ fn integration_consent_install_and_remove_in_adwaita() {
         settle_until("the page offers Remove", || {
             button(&page, "debug.integration-remove").is_some()
         });
-        assert!(button(&page, "debug.integration-install").is_none());
+        // Installed but not turned on: the page offers to turn it on, too.
+        assert!(button(&page, "debug.integration-install").is_some());
         button(&page, "debug.integration-remove")
             .unwrap()
             .emit_clicked();
         settle();
         answer(&window, "Remove");
         settle_until("absent state", || {
-            button(&page, "debug.integration-install").is_some()
+            button(&page, "debug.integration-remove").is_none()
         });
         assert_eq!(fake.applied.load(Ordering::SeqCst), 2);
         assert!(texts().contains(&localizer.text("ui-integration-state-absent")));
