@@ -179,6 +179,7 @@ impl App {
         self.refresh_custom_layouts();
         if !picked
             && let Some(key) = stored_custom_key
+            && !self.state.effective(output).shows_profile_layout()
             && self.layouts.has_script(&key)
         {
             // The choice survives the selection above, suspended or not.
