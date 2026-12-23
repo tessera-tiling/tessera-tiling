@@ -1272,6 +1272,63 @@ fn each_monitor_set_restores_both_workspace_ratios(
     assert_eq!(ratios(&fx), laptop.map(Some));
 }
 
+fn laptop_with_dock_settings(extra: &str) -> Fixture {
+    let config = format!(
+        r#"{}tessera-workspace-layouts:
+  "0": {{ layout: column, main-pane-ratio: 0.48 }}
+  "1": {{ layout: wide, main-pane-ratio: 0.62 }}
+topology-profiles:
+  A+B: {{ gap: 12, workspace: 0, main-pane-ratio: 0.7, workspace-ratios: {{ "1": 0.55 }}{extra} }}
+"#,
+        base(true, false).replace(
+            "window-margin-size: 5",
+            "window-margin-size: 5\n      layouts: [grid]"
+        )
+    );
+    let mut fx = fixture_with(&config, Some(without_b(snapshot())));
+    let alone = without_b(beside_b(&fx, 1, false));
+    *fx.shared.inventory.lock().unwrap() = Some(alone);
+    fx
+}
+
+fn check_workspace_ratios(fx: &Fixture, expected: [f64; 2]) {
+    assert_eq!(ratios(fx), expected.map(Some));
+    let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+    let entries = file.workspace_layout_entries();
+    assert_eq!(
+        [0, 1].map(|id| entries[&id].main_pane_ratio),
+        expected.map(Some)
+    );
+}
+
+#[rstest]
+fn workspace_ratios_survive_a_restart_at_the_dock(#[values(false, true)] profile: bool) {
+    let mut fx = laptop_with_dock_settings("");
+    let wall = std::sync::Arc::new(FakeWallClock::default());
+    if profile {
+        wall.set(at(19));
+        fx.session
+            .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
+        fx.session.with_feature_access(pro());
+    }
+    start(&mut fx.session);
+    let laptop = [0.48, 0.62];
+    let dock = [0.7, 0.55];
+    check_workspace_ratios(&fx, laptop);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(fx.session.active_profile().is_some(), profile);
+    check_workspace_ratios(&fx, dock);
+
+    fx.session = restart(&fx);
+    check_workspace_ratios(&fx, dock);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, false);
+    check_workspace_ratios(&fx, laptop);
+    monitor_set(&mut fx, &clock, 1, true);
+    check_workspace_ratios(&fx, dock);
+}
+
 #[rstest]
 #[case::one_size("", 0.62)]
 #[case::two_sizes(r#", workspace-ratios: { "1": 0.55 }"#, 0.55)]
