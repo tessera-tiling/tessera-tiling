@@ -199,7 +199,7 @@ fn working_set_reads_each_windows_identity_once_per_restore() {
     }
     let mut app = crate::wiring::session_helpers::scripted_session(path, factory);
     app.with_feature_access(crate::extensions::uniform_state(FeatureGate::Available));
-    tessera_app_test_support::harness::start_shortcuts(&mut app).unwrap();
+    app.handle(crate::wiring::Input::Start).result.unwrap();
     let counter = Rc::new(Counter::default());
     app.platform = Some(tessera_ui::Platform::Windows);
     app.window_sessions = WindowSessions::new(Some(dir.path().into()), counter.clone());
