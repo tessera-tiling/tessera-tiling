@@ -252,7 +252,10 @@ mod tests {
     #[test]
     fn an_option_that_is_not_known_is_kept_for_the_refusal() {
         for (args, unknown) in [
-            (&["--skipp", "accent"][..], Some("--skipp")),
+            (
+                &["--no-such-option", "accent"][..],
+                Some("--no-such-option"),
+            ),
             (&["--shuffle"], Some("--shuffle")),
             (&["--skip"], Some("--skip")),
             (&["--list", "--format", "terse", "--ignored"], None),
