@@ -6312,7 +6312,6 @@ name = "tessera-ui-macos"
 version = "0.1.0-alpha.4"
 dependencies = [
  "block2 0.6.2",
- "insta",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-application-services",
