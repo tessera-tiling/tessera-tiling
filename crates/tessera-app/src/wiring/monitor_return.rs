@@ -97,10 +97,7 @@ impl MonitorReturn {
                 .or_default()
                 .observe(&identity.class, &identity.executable)
             {
-                // The next record writes the place under the new slot.
-                if self.slots.remove(&id).is_some() {
-                    self.recorded = None;
-                }
+                self.slots.remove(&id);
             }
         }
         self.owners.retain(|id, _| self.slots.contains_key(id));
@@ -125,7 +122,7 @@ impl MonitorReturn {
                     continue;
                 };
                 let slot = WindowId::new(slot);
-                self.slots.insert(id, slot);
+                self.bind_slot(id, slot);
                 slot
             };
             let class: &str = w.observed.identity.class.as_ref();
@@ -140,6 +137,12 @@ impl MonitorReturn {
         }
         self.applications
             .retain(|id, _| self.slots.contains_key(id));
+    }
+    /// The store has no place under a new slot, also when the arrangement is the recorded one.
+    fn bind_slot(&mut self, id: WindowId, slot: WindowId) {
+        self.slots.insert(id, slot);
+        self.recorded = None;
+        self.candidate = None;
     }
     /// Forgets every entry that belongs to no window and waits for none.
     fn drop_unused_entries(&mut self) {

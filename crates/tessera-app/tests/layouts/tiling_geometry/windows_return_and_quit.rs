@@ -417,6 +417,28 @@ fn a_late_identity_keeps_a_failed_save_and_the_recorded_desk() {
     assert!(on(&f, 3, "B"), "the desk with names is still known");
 }
 
+/// An X11 window that is hidden and shown again is missing in one read.
+#[test]
+fn a_window_that_is_missing_in_one_read_keeps_its_recorded_place() {
+    let (mut f, clock) = live("floating: ['*']\n", snapshot());
+    let mut hidden = None;
+    change(&mut f, |s| {
+        let i = s.windows.iter().position(|w| w.window == WindowId::new(3));
+        hidden = Some(s.windows.remove(i.unwrap()));
+    });
+    clock.advance(Duration::from_millis(500));
+    change(&mut f, |s| s.windows.extend(hidden));
+    run(&mut f, &clock, 6);
+    let before = frame(&f, 3);
+    change(&mut f, unplug);
+    run(&mut f, &clock, 6);
+    assert!(on(&f, 3, "A"));
+    change(&mut f, plug);
+    run(&mut f, &clock, 6);
+    assert!(on(&f, 3, "B"));
+    assert_eq!(frame(&f, 3), before);
+}
+
 /// The same monitor on another port: new output, new name, same identity.
 #[test]
 fn the_same_monitor_on_another_port_gets_its_windows() {

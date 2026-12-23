@@ -56,7 +56,7 @@ impl MonitorReturn {
                     == 1;
             if unique {
                 self.waiting.remove(&slot);
-                self.slots.insert(id, slot);
+                self.bind_slot(id, slot);
                 self.dirty |= self.data.last_shown.remove(&slot).is_some();
             }
         }
