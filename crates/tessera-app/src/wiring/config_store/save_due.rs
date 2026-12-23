@@ -9,7 +9,7 @@ use super::{ConfigStore, fault};
 use crate::AppError;
 
 /// How long a change whose save failed waits for the next try, when nothing else writes it before.
-const SAVE_RETRY_DELAY: Duration = Duration::from_secs(60);
+pub(in crate::wiring) const SAVE_RETRY_DELAY: Duration = Duration::from_secs(60);
 
 impl ConfigStore {
     /// Schedules a save after `tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY`

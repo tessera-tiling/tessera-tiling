@@ -94,7 +94,7 @@ pub(super) struct ConfigStore {
 pub(super) mod fault;
 mod floating;
 mod monitors;
-mod save_due;
+pub(super) mod save_due;
 impl ConfigStore {
     /// The line of the top-level setting `key`: it starts at the first column, unlike a namesake
     /// in a profile. `None` when no line, or more than one, can be it.
