@@ -116,14 +116,14 @@ impl Session {
         let Some((_, output)) = self.resizable_window(window) else {
             return false;
         };
-        if self.output_layout(output).unwrap_or_default().layout != LayoutId::Bsp {
+        if self.effective(Some(output)).layout() != LayoutId::Bsp {
             return false;
         }
         let Some(work_area) = self.output_work_area(output) else {
             return false;
         };
         let tiles = self.tiles_for_output(output);
-        let options = self.output_options(output);
+        let options = self.effective(Some(output)).options;
         let slack = landing_slack(work_area);
         let tree = self.reconciled_bsp_tree(output, &tiles);
         let frame_in = |tree: &BspTree| {
@@ -166,7 +166,10 @@ impl Session {
             moved = true;
         }
         if moved {
-            self.areas.entry((self.workspace, output)).or_default().bsp = Some(tree);
+            self.areas
+                .entry(self.area_key(self.workspace, output))
+                .or_default()
+                .bsp = Some(tree);
         }
         moved
     }
@@ -184,7 +187,7 @@ impl Session {
         let Some((_, output)) = self.resizable_window(window) else {
             return false;
         };
-        let layout = self.output_layout(output).unwrap_or_default().layout;
+        let layout = self.effective(Some(output)).layout();
         let tiles = self.tiles_for_output(output);
         let Some(slots) = weight_slot_count(layout, tiles.len()) else {
             return false;
@@ -195,10 +198,10 @@ impl Session {
         let Some(work_area) = self.output_work_area(output) else {
             return false;
         };
-        let options = self.output_options(output);
+        let options = self.effective(Some(output)).options;
         let stored = self
             .areas
-            .get(&(self.workspace, output))
+            .get(&self.area_key(self.workspace, output))
             .and_then(|area| area.weights.get(&layout))
             .filter(|w| w.len() == slots);
         let current_weights = stored.map_or_else(
@@ -258,7 +261,7 @@ impl Session {
         }
         if moved {
             self.areas
-                .entry((self.workspace, output))
+                .entry(self.area_key(self.workspace, output))
                 .or_default()
                 .weights
                 .insert(layout, weights);
@@ -279,8 +282,8 @@ impl Session {
         let work_area = self.output_work_area(output)?;
         let tiles = self.tiles_for_output(output);
         let index = tiles.iter().position(|tile| tile.window == window)?;
-        let layout = self.output_layout(output).unwrap_or_default().layout;
-        let options = self.output_options(output);
+        let layout = self.effective(Some(output)).layout();
+        let options = self.effective(Some(output)).options;
         let visible = self.tiled_window_count();
         // The ratio is recovered from the same computation that places the
         // windows — learned floors and the minimum size included — so the

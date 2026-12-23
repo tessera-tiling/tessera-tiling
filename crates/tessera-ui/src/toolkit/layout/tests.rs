@@ -1137,12 +1137,12 @@ fn compact_stack_declares_full_span() {
 }
 
 #[test]
-fn a_row_title_is_one_medium_line_and_other_text_wraps_regular() {
+fn a_row_title_is_medium_other_text_is_regular_and_both_wrap() {
     for kind in [NodeKind::ListRow, NodeKind::Header] {
         assert_eq!(LayoutSpec::of(kind).weight, Weight::Medium, "{kind:?}");
     }
     let row = LayoutSpec::of(NodeKind::ListRow);
-    assert_eq!(row.lines, Some(NonZeroU8::MIN));
+    assert_eq!(row.lines, None);
     let note = LayoutSpec::of(NodeKind::Note);
     assert_eq!((note.weight, note.lines), (Weight::Regular, None));
 }
@@ -1699,27 +1699,28 @@ fn a_chrome_child_keeps_its_own_width_rule_in_a_vertical_parent() {
 }
 
 /// The compact split is one column, in the order list, hint, card, with no cap on a column;
-/// side by side it is two columns: the title, the list and the hint under it in the first, the
-/// card beside the list in the second, no two parts on one cell.
+/// side by side it is two columns: the title and the list in the first, the hint and the card in
+/// the second, no two parts on one cell.
 #[test]
 fn the_split_stacks_in_one_column_and_stands_in_two_beside() {
     let stacked = split_cells(true);
     assert_eq!(stacked.columns, 1);
     assert_eq!(stacked.max_width, None);
-    let rows: Vec<u32> = [stacked.title, stacked.gallery, stacked.detail]
+    let rows: Vec<u32> = [stacked.title, stacked.gallery, stacked.hint, stacked.detail]
         .iter()
         .map(|cell| {
             assert_eq!(cell.column, 0);
             cell.row
         })
         .collect();
-    assert_eq!(rows, [0, 1, 2]);
+    assert_eq!(rows, [0, 1, 2, 3]);
 
     let beside = split_cells(false);
     assert_eq!(beside.columns, 2);
     assert_eq!(beside.max_width, Some(SPLIT_COLUMN_WIDTH));
     assert_eq!((beside.title.column, beside.gallery.column), (0, 0));
-    assert_eq!(beside.detail.column, 1);
+    assert_eq!((beside.hint.column, beside.detail.column), (1, 1));
+    assert_eq!(beside.title.row, beside.hint.row);
     assert!(beside.title.row < beside.gallery.row);
     assert_eq!(beside.gallery.row, beside.detail.row);
 }
@@ -1841,6 +1842,50 @@ fn parts_that_share_a_height_take_the_tallest_across_sibling_cards() {
     let tall = rect(&frames, &board_id.child("tall").child("picture"));
     assert_eq!((wide.height, tall.height), (60, 60));
     assert_eq!(wide.width, 40, "the width is not shared");
+}
+
+/// The height a part shares is the one of the column it stands in: the row that holds a short
+/// list beside a hint that wraps is as tall as the list under the wrapped hint.
+#[test]
+fn a_shared_height_is_measured_at_the_width_of_the_column() {
+    let page = NodeId::root(Surface::Preferences);
+    let row_id = page.child("row");
+    let mut row = TreeNode::new(row_id.clone(), NodeKind::Group);
+    row.layout.axis = Axis::Horizontal;
+    row.layout.gap = None;
+    let column = |name: &'static str| {
+        let id = row_id.child(name);
+        let mut head = TreeNode::new(id.child("head"), NodeKind::Preview);
+        head.layout.shared_extent = Some(SharedExtent::Height);
+        let mut column = TreeNode::new(id.clone(), NodeKind::Group)
+            .with_child(head)
+            .with_child(TreeNode::new(id.child("body"), NodeKind::Preview));
+        column.layout.size = SizeRule::Fill;
+        column.layout.gap = None;
+        column
+    };
+    row.children = vec![column("list"), column("card")];
+    let body = row_id.child("list").child("body");
+    let hint = row_id.child("card").child("head");
+    let column_of_rows = TreeNode::new(page, NodeKind::Group).with_child(row);
+    let frames = solve_measured(column_of_rows, |node, limit| {
+        // The hint is 150 wide: one line in the row, two in its column of 100.
+        let run = if node.id == hint { 150_u32 } else { 40 };
+        Size {
+            width: run.min(limit),
+            height: if node.id == body {
+                50
+            } else {
+                10 * run.div_ceil(limit.max(1))
+            },
+        }
+    });
+    assert_eq!(
+        rect(&frames, &row_id.child("list").child("head")).height,
+        20
+    );
+    assert_eq!(rect(&frames, &body).y, 20);
+    assert_eq!(rect(&frames, &row_id).height, 70, "{frames:?}");
 }
 
 /// The columns of the Layouts matrix in miniature: a title of at least 200 and three equal
@@ -2042,6 +2087,8 @@ fn the_solver_reads_the_hints_and_keeps_every_reference_frame() {
                         bar: layout.bar,
                         keeps_widest: layout.keeps_widest,
                         header: layout.header,
+                        one_line: layout.lines == Some(NonZeroU8::MIN),
+                        shared_extent: layout.shared_extent,
                     },
                     "{}",
                     node.id

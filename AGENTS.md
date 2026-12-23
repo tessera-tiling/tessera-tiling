@@ -46,7 +46,11 @@ Read `crates/<crate>/AGENTS.md` before editing a crate.
 | `tessera-backend-test-support` | Shared test support for backend ports and adapters (dev-only) | `FakeClock`, adapter contract suites, live-session runner | Be a production dependency, name an adapter or the bridge (adapter doubles live in each adapter behind its `test-doubles` feature), or be published | [`crates/tessera-backend-test-support/AGENTS.md`](crates/tessera-backend-test-support/AGENTS.md) |
 | `tessera-ui-test-support` | Shared test support for UI models and providers (dev-only) | Provider conformance suites, adapter fakes | Be a production dependency or be published | [`crates/tessera-ui-test-support/AGENTS.md`](crates/tessera-ui-test-support/AGENTS.md) |
 | `tessera-app-test-support` | Shared test support for application-level behavior tests (dev-only) | Shared assertions, fakes and the integration-test harness of `tessera-app` | Be a production dependency or be published | [`crates/tessera-app-test-support/AGENTS.md`](crates/tessera-app-test-support/AGENTS.md) |
+| `tessera-ui-linux-test-support` (Linux) | Shared GTK test support for the GTK-family providers and the app (dev-only) | Widget walkers, fakes, audits, live HUD capture and reload scenarios | Be a production dependency or be published | [`crates/tessera-ui-linux-test-support/AGENTS.md`](crates/tessera-ui-linux-test-support/AGENTS.md) |
+| `tessera-app-build-support` | Build-time helpers of `tessera-app` | Staging of the Windows App Runtime and the resources of the Windows executables | Depend on any `tessera-*` crate, be a normal dependency of a runtime crate, or be published | [`crates/tessera-app-build-support/AGENTS.md`](crates/tessera-app-build-support/AGENTS.md) |
 | `tessera-app` | Composition root and `tessera` binary | Compiled-in backend set (`NativePlatform::compiled_backends`), `src/platform*` env/OS seam, CLI, daemon loop, `AppError` conversion | Hold domain/port policy, read `std::env` outside `src/platform*` or link GTK/Qt at compile time | [`crates/tessera-app/AGENTS.md`](crates/tessera-app/AGENTS.md) |
+
+The seven packages of Tessera Pro are in `crates/tessera-pro/` under the Elastic License 2.0 (see [`crates/tessera-pro/AGENTS.md`](crates/tessera-pro/AGENTS.md)). The core is GPL-3.0-or-later.
 
 ## Directories
 
@@ -54,7 +58,6 @@ Read `crates/<crate>/AGENTS.md` before editing a crate.
 |---|---|
 | `crates/` | Every workspace crate (see `crates/AGENTS.md` and each crate's charter) |
 | `.github/` | CI workflows, composite actions, session containers and the packaging scripts (see `.github/AGENTS.md`) |
-| `packages` | Symlink to `.github/workflows/packages/`, the native package recipes |
 | `.cargo/`, `.config/` | Cargo settings (`global-min-publish-age`) and tool configuration |
 
 Nested `AGENTS.md` files carry a `**Parent context:**` line; read the nearest one before editing a directory.
@@ -131,7 +134,7 @@ Where a native control and a design mockup differ, the native control stays.
 
 ## Commits
 
-Conventional Commits, signed (`git commit -S`), staged by explicit path (`git add <path>`; never `git add -A`, `git add .` or `git commit -a`). If signing fails, stop and fix it; never disable it. The PR title follows the same format; open a pull request for review. Automated agents must not commit, push or sync without explicit authorization. Do not include credentials or `.env` files. Do not edit `CHANGELOG.md`: semantic-release writes it from the commit messages.
+Conventional Commits, signed (`git commit -S`), staged by explicit path (`git add <path>`; never `git add -A`, `git add .` or `git commit -a`). If signing fails, stop and fix it; never disable it. Work starts from `beta`: branch from it and open the pull request against it. A release is promoted by merging `beta` into `rc` and `rc` into `main`. The PR title follows the same format as a commit. Automated agents must not commit, push or sync without explicit authorization. Do not include credentials or `.env` files. Do not edit `CHANGELOG.md`: semantic-release writes it from the commit messages.
 
 ## Never
 
@@ -148,6 +151,23 @@ Conventional Commits, signed (`git commit -S`), staged by explicit path (`git ad
 - Never discard unsupported configuration fields.
 - Never create a GitHub repository, remote, release or other external artifact without an explicit target.
 
+## Key Files
+
+| File | Description |
+|---|---|
+| `Cargo.toml`, `Cargo.lock` | Workspace manifest and lock file |
+| `rust-toolchain.toml`, `mise.toml` | Pinned Rust toolchain; pinned tools and tasks |
+| `clippy.toml`, `deny.toml`, `_typos.toml` | Lint bans, `cargo-deny` policy, spell-check exceptions |
+| `Cross.toml` | `cross` images for Linux targets |
+| `about.toml`, `about.hbs`, `THIRD_PARTY_LICENSES.txt` | `cargo-about` configuration, template and generated notices |
+| `.pre-commit-config.yaml`, `.gitleaks.toml`, `.gitmessage` | Pre-commit hooks, secret scan exceptions, commit message template |
+| `.releaserc.json` | semantic-release configuration |
+| `.gitignore`, `.gitattributes`, `.dockerignore` | Ignored files, line endings and binary types, container build context |
+| `README.md`, `CONTRIBUTING.md`, `CONVENTIONS.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md` | Project introduction, contribution and engineering rules, conduct, security policy |
+| `LICENSE`, `LICENSE-EXCEPTION.md` | GPL-3.0 text and the additional permission under its section 7 |
+
 ## Manual Notes
 
 Notes under this heading are written by humans and preserved on regeneration.
+
+The default build is the core. Official packages live below `crates/tessera-pro/`. Core packages must never depend on that folder, including test, build and target dependencies.

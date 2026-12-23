@@ -102,6 +102,9 @@ pub(super) fn entry_diagnostics(
         && !is_binding_key(key)
         && key != crate::OUTPUT_LAYOUTS_KEY
         && key != crate::WORKSPACE_LAYOUTS_KEY
+        && key != crate::DESKTOPS_KEY
+        && key != crate::SPANNING_OUTPUTS_KEY
+        && key != crate::TOPOLOGY_PROFILES_KEY
         && key != crate::LAYOUT_SUGGESTIONS_KEY
         && key != crate::WINDOW_WORKSPACES_KEY
         && key != crate::PRESETS_KEY

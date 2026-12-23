@@ -16,7 +16,6 @@ mod cli_flags;
 pub mod cli_parity;
 #[path = "cli/cli_version.rs"]
 mod cli_version;
-#[cfg(unix)]
 #[path = "cli/click_picker.rs"]
 mod click_picker;
 #[cfg(unix)]

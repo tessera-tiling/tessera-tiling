@@ -160,6 +160,18 @@ impl AxClient for MockAxClient {
         self.state().stale.clone()
     }
 
+    fn tracked_windows(&self) -> Option<Vec<WindowId>> {
+        let guard = self.state();
+        Some(
+            guard
+                .windows
+                .keys()
+                .chain(&guard.unlisted)
+                .copied()
+                .collect(),
+        )
+    }
+
     fn window(&self, id: WindowId) -> Result<AxWindowSnapshot, AxError> {
         let mut guard = self.state();
         *guard.window_reads.entry(id).or_insert(0) += 1;

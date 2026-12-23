@@ -335,7 +335,12 @@ impl NativeNotificationBackend for RecordingPeer {
         NotificationAvailability::Available
     }
 
-    fn post(&self, _: &Tree, _: &Localizer) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        _: &Tree,
+        _: &Localizer,
+        _callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         Ok(())
     }
 }

@@ -183,10 +183,10 @@ fn sizes_and_splits_round_trip_and_a_plain_name_means_the_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
     let sized = WorkspaceLayoutEntry {
+        custom: None,
         layout: LayoutId::Tall,
         main_pane_ratio: Some(0.305),
         main_pane_count: Some(2),
-        custom: None,
     };
     let mut config = AppConfig::default();
     assert!(

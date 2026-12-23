@@ -80,6 +80,7 @@ impl CompositorPlatform for GnomePlatform {
                     return Ok(BackendTick {
                         events,
                         snapshot: None,
+                        no_inventory: false,
                         failures: vec![failure],
                     });
                 }
@@ -139,6 +140,15 @@ impl CompositorPlatform for GnomePlatform {
             .get(&output)
             .map(|r| r.scale)
             .ok_or_else(|| unknown_output(output))
+    }
+
+    fn spans_workspaces(&self, output: OutputId) -> bool {
+        self.fresh_outputs().is_ok_and(|client| {
+            client
+                .cached_outputs()
+                .get(&output)
+                .is_some_and(|record| record.spans_workspaces)
+        })
     }
 
     fn rotation(&self, output: OutputId) -> Result<Rotation, BackendError> {

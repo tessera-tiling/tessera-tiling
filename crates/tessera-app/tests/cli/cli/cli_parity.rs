@@ -2,6 +2,7 @@
 use clap::CommandFactory;
 use clap_mangen::Man;
 use tessera_app::{CliMode, cli::CliArgs, parse_args};
+use tessera_ui::preferences::navigation::SectionId;
 
 #[test]
 fn help_and_version_are_routed_through_the_application_modes() {
@@ -113,13 +114,13 @@ fn the_preferences_window_flag_is_a_mode_of_its_own_and_the_last_gui_flag_wins()
     use tessera_app::StartupMode::{Controller, Preferences, PreferencesWindow};
     assert_eq!(
         parse_args(["--preferences-window"]).unwrap().mode,
-        CliMode::Gui(PreferencesWindow)
+        CliMode::Gui(PreferencesWindow(None))
     );
     assert_eq!(
         parse_args(["--autostart", "--preferences-window"])
             .unwrap()
             .mode,
-        CliMode::Gui(PreferencesWindow)
+        CliMode::Gui(PreferencesWindow(None))
     );
     assert_eq!(
         parse_args(["--preferences-window", "--preferences"])
@@ -133,6 +134,14 @@ fn the_preferences_window_flag_is_a_mode_of_its_own_and_the_last_gui_flag_wins()
             .mode,
         CliMode::Gui(Controller)
     );
+    assert_eq!(
+        parse_args(["--preferences-window", "--page", "shortcuts"])
+            .unwrap()
+            .mode,
+        CliMode::Gui(PreferencesWindow(Some(SectionId::Shortcuts)))
+    );
+    assert!(parse_args(["--preferences-window", "--page", "nowhere"]).is_err());
+    assert!(parse_args(["--page", "shortcuts"]).is_err());
     assert!(parse_args(["service", "status", "--preferences-window"]).is_err());
     assert!(parse_args(["--version", "--preferences-window"]).is_err());
 }
@@ -142,6 +151,6 @@ fn only_the_daemon_modes_claim_the_single_instance() {
     use tessera_app::StartupMode::{Controller, Preferences, PreferencesWindow};
     assert!(Controller.claims_single_instance());
     assert!(Preferences.claims_single_instance());
-    assert!(!PreferencesWindow.claims_single_instance());
-    assert!(PreferencesWindow.presents_preferences_on_start());
+    assert!(!PreferencesWindow(None).claims_single_instance());
+    assert!(PreferencesWindow(None).presents_preferences_on_start());
 }

@@ -44,7 +44,9 @@ pub fn preference_control_id(
         }
         PreferencesChange::SetRuleEnabled { .. } => tessera_i18n::ids::UI_RULE_ENABLED,
         PreferencesChange::SetShortcut { shortcut, .. } => shortcut.message_id(),
-        PreferencesChange::SetCommandShortcut { .. } => tessera_i18n::ids::UI_TAB_SHORTCUTS,
+        PreferencesChange::SetBindings(_) | PreferencesChange::SetCommandShortcut { .. } => {
+            tessera_i18n::ids::UI_TAB_SHORTCUTS
+        }
         PreferencesChange::SetModifierGroup { .. } => tessera_i18n::ids::UI_SHORTCUTS_BASES_TITLE,
         PreferencesChange::ActivateLicense(_) => {
             tessera_i18n::ids::UI_PREFERENCES_LICENSE_KEY_LABEL
@@ -75,6 +77,7 @@ pub fn preference_control_id(
         PreferencesChange::SetNewWindowsToMain(_) => {
             tessera_i18n::ids::UI_LABEL_NEW_WINDOWS_TO_MAIN
         }
+        PreferencesChange::SetReturnMonitor(_) => tessera_i18n::ids::UI_LABEL_RETURN_MONITOR,
         PreferencesChange::SetFollowSpaceThrownWindows(_) => {
             tessera_i18n::ids::UI_LABEL_FOLLOW_SPACE_THROWN_WINDOWS
         }
@@ -138,6 +141,9 @@ pub fn preference_control_id(
         PreferencesChange::SetOverflowPolicy(_) => tessera_i18n::ids::UI_OVERFLOW_POLICY_LABEL,
         PreferencesChange::SetOverflowHudWarning(_) => {
             tessera_i18n::ids::UI_OVERFLOW_HUD_WARNING_LABEL
+        }
+        PreferencesChange::SetWindowSessionsLaunch(_) => {
+            tessera_i18n::ids::UI_WINDOW_SESSIONS_LAUNCH_MISSING
         }
         PreferencesChange::SetLayoutSuggestions(_) => {
             tessera_i18n::ids::UI_LAYOUTS_SUGGESTIONS_SWITCH

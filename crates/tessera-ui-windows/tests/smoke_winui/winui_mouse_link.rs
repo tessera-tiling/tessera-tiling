@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The Mouse page's "Edit in Shortcuts" link keeps its trailing arrow and UIA name at the narrow
 //! width, as at the wide one. Its content includes the chevron glyph the core's `Symbol::Disclosure`
-//! names. Needs a Windows desktop session. Off Windows this file is empty (UNRUN).
+//! names. At the wide width the picture of a row leads its title. Needs a Windows desktop session. Off Windows this file is empty (UNRUN).
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -16,7 +16,7 @@ use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, TreeScope_Descendants, UIA_HyperlinkControlTypeId,
-    UIA_TextControlTypeId,
+    UIA_ImageControlTypeId, UIA_TextControlTypeId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, SWP_NOMOVE,
@@ -29,20 +29,7 @@ const APPEAR: Duration = Duration::from_secs(30);
 #[test]
 #[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
 fn the_mouse_shortcuts_link_keeps_its_arrow_at_narrow_width() {
-    let adapter = Win32RuntimeAdapter::new();
-    let localizer = Localizer::with_locale("en");
-    let mut model = PreferencesModel::new(&localizer);
-    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
-    let snapshot_model = model.clone();
-    adapter.configure_preferences(
-        model,
-        Rc::new(move || snapshot_model.clone()),
-        Rc::new(|| OpenWindows::Unsupported),
-        None,
-        Rc::new(|_| Ok(())),
-    );
-    adapter.activate_action(&preferences_page_action(SectionId::Mouse));
-    let window = wait_until(APPEAR, process_window).expect("the Mouse preferences window appears");
+    let (_adapter, localizer, window) = mouse_window();
     let (width, height) = (
         crate::common::uia::px(window, 430),
         crate::common::uia::px(window, 760),
@@ -62,6 +49,68 @@ fn the_mouse_shortcuts_link_keeps_its_arrow_at_narrow_width() {
         link.left < text.left,
         "the arrow stands after the text: {link:?} {text:?}"
     );
+}
+
+#[test]
+#[ignore = "Tier 4: requires live Windows desktop / WinUI session"]
+fn the_picture_of_a_mouse_row_stands_before_its_title() {
+    let (_adapter, localizer, window) = mouse_window();
+    let title = localizer.text("ui-label-mouse-follows-focus");
+    let Some((picture, title)) = wait_until(APPEAR, || {
+        crate::common::uia::with_uia(window, |automation, root| {
+            // SAFETY: plain queries over the live tree; the index stays below `Length`.
+            unsafe {
+                let all =
+                    root.FindAll(TreeScope_Descendants, &automation.CreateTrueCondition()?)?;
+                let mut text = None;
+                let mut pictures = Vec::new();
+                for i in 0..all.Length()? {
+                    let element = all.GetElement(i)?;
+                    let rect = element.CurrentBoundingRectangle()?;
+                    let name = element.CurrentName()?;
+                    let kind = element.CurrentControlType()?;
+                    if kind == UIA_TextControlTypeId && name == title {
+                        text = Some(rect);
+                    } else if kind == UIA_ImageControlTypeId && !name.is_empty() {
+                        // The glyphs of the navigation pane are images without a name.
+                        pictures.push(rect);
+                    }
+                }
+                text.and_then(|text| {
+                    pictures
+                        .into_iter()
+                        .find(|picture| picture.top < text.bottom && text.top < picture.bottom)
+                        .map(|picture| (picture, text))
+                })
+                .ok_or_else(windows::core::Error::empty)
+            }
+        })
+    }) else {
+        panic!("no picture on the line of the title: {}", dump(window));
+    };
+    assert!(
+        picture.right <= title.left,
+        "the picture leads the row: {picture:?} {title:?}"
+    );
+}
+
+/// The Preferences window, open on the Mouse page.
+fn mouse_window() -> (Win32RuntimeAdapter, Localizer, HWND) {
+    let adapter = Win32RuntimeAdapter::new();
+    let localizer = Localizer::with_locale("en");
+    let mut model = PreferencesModel::new(&localizer);
+    model.general.ui_style = tessera_settings::UiStyle::new(platform::STYLE);
+    let snapshot_model = model.clone();
+    adapter.configure_preferences(
+        model,
+        Rc::new(move || snapshot_model.clone()),
+        Rc::new(|| OpenWindows::Unsupported),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    adapter.activate_action(&preferences_page_action(SectionId::Mouse));
+    let window = wait_until(APPEAR, process_window).expect("the Mouse preferences window appears");
+    (adapter, localizer, window)
 }
 
 fn arrow_after_link(window: HWND, link_text: &str) -> Option<(String, RECT, RECT)> {

@@ -13,8 +13,8 @@ use crate::support::scripted_peer::ScriptedPeer;
 use crate::{contract_output, window_dto};
 use tessera_backend_gnome::doubles::dto::rect as r;
 use tessera_backend_gnome::protocol::{
-    GnomeCommand, GnomeEvent, GnomeResponse, GnomeSnapshotPage, GnomeWindowDto, Observation,
-    OperationReply,
+    GnomeCommand, GnomeEvent, GnomeOutputDto, GnomeResponse, GnomeSnapshotPage, GnomeWindowDto,
+    Observation, OperationReply,
 };
 use tessera_backend_gnome::session::GnomeSessionDriver;
 use tessera_backend_gnome::transport::{read_frame, write_frame};
@@ -35,9 +35,13 @@ fn output_geometry_reads_cached_outputs_from_snapshot_before_fetching() {
             page_index: 0,
             total_pages: 1,
             windows: vec![window_dto(7)],
-            outputs: vec![contract_output()],
+            outputs: vec![GnomeOutputDto {
+                spans_workspaces: true,
+                ..contract_output()
+            }],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(peer, &serde_json::to_vec(&page).unwrap()).unwrap();
@@ -63,9 +67,20 @@ fn output_geometry_reads_cached_outputs_from_snapshot_before_fetching() {
 
     let scale = geom.scale(output_id).expect("scale");
     assert_eq!(scale.numerator(), 1);
+    assert!(geom.spans_workspaces(output_id));
+    assert!(!geom.spans_workspaces(OutputId::from_stable_key("DP-2")));
 
     drop(hold);
     server.join().unwrap();
+}
+
+/// An extension of an earlier release sends no such fact: its outputs keep their workspaces.
+#[test]
+fn an_output_without_the_workspace_fact_keeps_its_workspaces() {
+    let mut output = serde_json::to_value(contract_output()).unwrap();
+    output.as_object_mut().unwrap().remove("spans_workspaces");
+    let output: GnomeOutputDto = serde_json::from_value(output).unwrap();
+    assert!(!output.spans_workspaces);
 }
 
 #[test]
@@ -94,6 +109,7 @@ fn drained_output_change_forces_output_queries_to_fetch_a_new_snapshot_page() {
                 outputs: vec![output],
                 active_workspace: 1,
                 workspaces_count: 1,
+                workspace_keys: Vec::new(),
                 focused_window: None,
             });
             write_frame(peer, &serde_json::to_vec(&page).unwrap()).unwrap();
@@ -157,6 +173,7 @@ fn driver_tick_uses_snapshot_cache_and_mutation_clears_it() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(peer, &serde_json::to_vec(&page).unwrap()).unwrap();
@@ -193,6 +210,7 @@ fn driver_tick_uses_snapshot_cache_and_mutation_clears_it() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: Some(42),
         });
         write_frame(peer, &serde_json::to_vec(&page2).unwrap()).unwrap();
@@ -227,6 +245,7 @@ fn cache_probe_page(epoch: u64, windows: Vec<GnomeWindowDto>) -> Vec<u8> {
         outputs: vec![contract_output()],
         active_workspace: 1,
         workspaces_count: 1,
+        workspace_keys: Vec::new(),
         focused_window: None,
     }))
     .unwrap()

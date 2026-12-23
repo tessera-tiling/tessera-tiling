@@ -1,7 +1,7 @@
 # .github/workflows/packages/windows
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Windows packaging: builds `tessera.exe` (console CLI), `tessera-gui.exe` (GUI subsystem) and the layout worker, then writes `tessera-<version>-windows-<arch>.{zip,msi}`, shipping the pinned Windows App Runtime (WinUI 3) next to the executable.
@@ -13,7 +13,8 @@ Windows packaging: builds `tessera.exe` (console CLI), `tessera-gui.exe` (GUI su
 | `runtime.lock` | Pinned Windows App Runtime package, version, `sha256` of the nupkg and license, and the files copied beside the executable |
 | `tessera.wxs` | WiX v4 source for the `.msi`; lists the same runtime files as `runtime.lock` |
 | `verify-pe-resources.ps1` | Checks the PE version resources of an executable against an expected version (`-SelfTest` available) |
-| `test_package.py` | Python test that the `.zip` holds every locked file and is reproducible, that a pin mismatch is refused, that the core build (no `pro/packaging.env`) ships the GPL licence and no worker while the official build ships its licence, notices and the worker, and that `.wxs` matches `runtime.lock` |
+| `test_package.py` | Python test that the `.zip` holds every locked file and is reproducible, that a pin mismatch is refused, that the core build (no `crates/tessera-pro/packaging.env`) ships the GPL licence and no worker while the official build ships its licence, notices and the worker, and that `.wxs` matches `runtime.lock` |
+| `install-wix.sh` | Release step: installs the pinned WiX tool and its UI extension |
 
 ## For AI Agents
 

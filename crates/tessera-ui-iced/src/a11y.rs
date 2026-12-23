@@ -31,7 +31,7 @@ pub(crate) fn node_id(id: &tessera_ui::toolkit::id::NodeId) -> NodeId {
 /// a check box, a number drawn as a slider is a slider.
 pub(crate) const fn role(role: CoreRole, widget: &Widget) -> Role {
     match (role, widget) {
-        (CoreRole::Switch, Widget::Check(_)) => Role::CheckBox,
+        (CoreRole::Switch, Widget::Check { .. }) => Role::CheckBox,
         (_, Widget::Slider { .. }) | (CoreRole::SpinButton, _) => Role::Slider,
         (CoreRole::Window, _) => Role::Window,
         (CoreRole::Region, _) => Role::Region,
@@ -63,7 +63,7 @@ pub(crate) const fn role(role: CoreRole, widget: &Widget) -> Role {
 const fn press(widget: &Widget) -> Option<IcedInput> {
     match widget {
         Widget::Button(_) | Widget::Tab { .. } => Some(IcedInput::Press),
-        Widget::Switch(on) | Widget::Check(on) => Some(IcedInput::Toggle(!*on)),
+        Widget::Switch(on) | Widget::Check { checked: on, .. } => Some(IcedInput::Toggle(!*on)),
         Widget::Radio { .. } => Some(IcedInput::Toggle(true)),
         _ => None,
     }
@@ -96,7 +96,15 @@ pub(crate) fn tree(items: &[Item], title: &str, dialog: bool) -> TreeUpdate {
         let id = node_id(&item.id);
         let mut node = Node::new(role(core, &item.widget));
         if !item.semantics.name.is_empty() {
-            node.set_label(item.semantics.name.clone());
+            // AccessKit reads the words of a label from its value.
+            if node.role() == Role::Label {
+                node.set_value(item.semantics.name.clone());
+            } else {
+                node.set_label(item.semantics.name.clone());
+            }
+        }
+        if let Some(description) = &item.semantics.description {
+            node.set_description(description.as_str());
         }
         node.set_author_id(item.id.to_string());
         let (x, y, width, height) = item.frame;
@@ -107,7 +115,9 @@ pub(crate) fn tree(items: &[Item], title: &str, dialog: bool) -> TreeUpdate {
             f64::from(y + height),
         ));
         match &item.widget {
-            Widget::Switch(on) | Widget::Check(on) | Widget::Radio { selected: on, .. } => {
+            Widget::Switch(on)
+            | Widget::Check { checked: on, .. }
+            | Widget::Radio { selected: on, .. } => {
                 node.set_toggled(if *on { Toggled::True } else { Toggled::False });
             }
             Widget::Tab { open, .. } => node.set_selected(*open),

@@ -39,6 +39,9 @@ mod areas_floating_tag;
 #[path = "areas/areas_live_refresh.rs"]
 mod areas_live_refresh;
 #[cfg(target_os = "macos")]
+#[path = "areas/areas_portrait_picture.rs"]
+mod areas_portrait_picture;
+#[cfg(target_os = "macos")]
 #[path = "areas/areas_resolution_refresh.rs"]
 mod areas_resolution_refresh;
 
@@ -370,6 +373,10 @@ mod probe;
 mod radio_group_ax;
 
 #[cfg(target_os = "macos")]
+#[path = "rows/row_text_gives_way.rs"]
+mod row_text_gives_way;
+
+#[cfg(target_os = "macos")]
 #[path = "rows/row_update.rs"]
 mod row_update;
 
@@ -450,6 +457,7 @@ fn main() -> std::process::ExitCode {
             ("accent_well_click", accent_well_click::run),
             ("areas_card_alignment", areas_card_alignment::run),
             ("areas_floating_tag", areas_floating_tag::run),
+            ("areas_portrait_picture", areas_portrait_picture::run),
             ("areas_resolution_refresh", areas_resolution_refresh::run),
             ("areas_live_refresh", areas_live_refresh::run),
             ("chip_fill_appearance", chip_fill_appearance::run),
@@ -467,6 +475,7 @@ fn main() -> std::process::ExitCode {
             ("hud_card_native", hud_card_native::run),
             ("hud_icon_unbundled", hud_icon_unbundled::run),
             ("hud_notice_lifecycle", hud_notice_lifecycle::run),
+            ("hud_notice_press", hud_notice_lifecycle::run_press),
             ("layouts_cycle_drag", layouts_cycle_drag::run),
             ("layouts_cycle_row_cjk", layouts_cycle_row_cjk::run),
             ("layouts_cycle_row_columns", layouts_cycle_row_columns::run),
@@ -581,6 +590,7 @@ fn main() -> std::process::ExitCode {
             ("preview_plan", preview_plan::run),
             ("probe", probe::run),
             ("radio_group_ax", radio_group_ax::run),
+            ("row_text_gives_way", row_text_gives_way::run),
             ("row_update", row_update::run),
             ("rules_looks", rules_looks::run),
             ("rules_verdict_fits", rules_verdict_fits::run),

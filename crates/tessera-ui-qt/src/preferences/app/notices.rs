@@ -86,7 +86,7 @@ impl QtApp {
         let controller = self.controller.borrow();
         let notices = controller.notices();
         let words = self.localizer.borrow().clone();
-        let parent = content();
+        let tree = controller.finished_page();
         let said = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(&words));
         let lines = |band: &TreeNode| -> Vec<String> {
             band.children
@@ -97,17 +97,18 @@ impl QtApp {
                 .filter_map(&said)
                 .collect()
         };
-        let band = notices.band_under(&parent);
-        let button = band.as_ref().and_then(|band| {
+        let band = tree.as_ref().and_then(|tree| {
+            tree.nodes().find(|node| {
+                node.kind == NodeKind::Banner && node.id.key("banner") == Some("save-failed")
+            })
+        });
+        let button = band.and_then(|band| {
             band.children
                 .iter()
                 .find(|part| part.kind == NodeKind::Button)
         });
         Feedback {
-            text: band
-                .as_ref()
-                .map(|band| lines(band).join("\n"))
-                .unwrap_or_default(),
+            text: band.map(|band| lines(band).join("\n")).unwrap_or_default(),
             action: button.and_then(said).unwrap_or_default(),
             retry: button.map(|button| button.id.clone()),
             restart_pending: notices.restart_pending(),
@@ -130,11 +131,7 @@ impl QtApp {
         Option<tessera_ui::toolkit::component::Tree>,
         Vec<crate::preferences::widgets::PageRow>,
     ) {
-        let tree = self
-            .controller
-            .borrow()
-            .page()
-            .map(|page| page.tree().clone());
+        let tree = self.controller.borrow().finished_page();
         let rows = tree
             .as_ref()
             .map(|tree| crate::preferences::widgets::rows_of_tree(tree, &self.localizer()))

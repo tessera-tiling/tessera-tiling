@@ -103,4 +103,8 @@ pub struct ChildHint {
     pub keeps_widest: bool,
     /// How the header of the child, a fold, is laid out ([`LayoutSpec::header`]).
     pub header: Option<FoldHeader>,
+    /// The child keeps its text on one line ([`LayoutSpec::lines`]).
+    pub one_line: bool,
+    /// What the child shares with the nodes at its place ([`LayoutSpec::shared_extent`]).
+    pub shared_extent: Option<SharedExtent>,
 }

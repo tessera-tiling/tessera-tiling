@@ -20,7 +20,10 @@ pub fn assert_atomic(state: &mut Session, command: Command, expected: CoreError)
 /// leaves the state as it was.
 pub fn assert_no_write(state: &mut Session, command: Command, expected: Vec<Effect>) {
     let pristine = state.clone();
-    assert_eq!(apply_command(state, command), Ok(expected));
+    assert_eq!(
+        apply_command(state, command).map(|a| a.effects),
+        Ok(expected)
+    );
     assert_eq!(*state, pristine);
 }
 
@@ -144,6 +147,7 @@ pub fn confirm_intents(state: &mut Session) {
             workspaces: state.workspaces.clone(),
             count_known: state.count_known,
             active_workspace,
+            outputs_on_every_workspace: Vec::new(),
             windows,
             active_window,
         },
@@ -155,7 +159,7 @@ pub fn apply_and_confirm(
     state: &mut Session,
     command: Command,
 ) -> Result<Vec<tessera_core::commands::Effect>, CoreError> {
-    let effects = apply_command(state, command)?;
+    let effects = apply_command(state, command)?.effects;
     confirm_intents(state);
     Ok(effects)
 }

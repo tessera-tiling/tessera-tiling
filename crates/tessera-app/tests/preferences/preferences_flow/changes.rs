@@ -34,7 +34,7 @@ fn test_session_preferences_change_handling_and_refusals() {
         PreferencesChange::SelectLayout(LayoutId::Wide),
     );
     assert_eq!(res, Ok(Some(Announcement::Layout(LayoutId::Wide))));
-    assert_eq!(session.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(session.state().effective(None).layout(), LayoutId::Wide);
 
     // 2. CycleLayout forward
     let res = apply_change(
@@ -113,12 +113,12 @@ fn test_session_preferences_change_handling_and_refusals() {
     let res = apply_change(&mut session, PreferencesChange::SetMainPaneCount(3));
     assert_eq!(res, Ok(None));
     let output = session.state().focused_output().expect("a focused output");
-    let layout = session.state().output_layout(output).expect("output slot");
+    let layout = session.state().layouts()[&session.state().layout_slot(Some(output))].clone();
     assert_eq!(layout.options.main_pane_count, 3);
 
     let res = apply_change(&mut session, PreferencesChange::SetMainPaneRatio(70));
     assert_eq!(res, Ok(None));
-    let layout = session.state().output_layout(output).expect("output slot");
+    let layout = session.state().layouts()[&session.state().layout_slot(Some(output))].clone();
     assert!((layout.options.main_pane_ratio - 0.70).abs() < 1e-4);
 
     // 10. SetRules with include/exclude -> Refusal
@@ -1201,7 +1201,7 @@ fn editing_the_layout_cycle_changes_what_the_cycle_shortcut_walks() {
     .unwrap();
 
     assert_eq!(
-        session.state().shared_layout().layout,
+        session.state().effective(None).layout(),
         LayoutId::Column,
         "the cycle shortcut must walk the cycle the user just saved"
     );
@@ -1818,4 +1818,30 @@ fn a_saved_rule_can_be_applied_to_the_open_windows() {
         !moves.iter().any(|line| line.starts_with("workspace:5:")),
         "the window the rule does not match stays: {moves:?}"
     );
+}
+
+#[test]
+fn set_bindings_exchanges_two_commands_in_one_write() {
+    let (mut session, path, _dir) = create_test_session().unwrap();
+    let before = tessera_app::wiring::preferences_model(&session)
+        .bindings
+        .unwrap();
+    let mut swap = before.clone();
+    let mut commands = before
+        .commands
+        .iter()
+        .filter(|(_, v)| matches!(v, tessera_settings::shortcuts::CommandBinding::Key(_)));
+    let (a, x) = commands.next().unwrap();
+    let (b, y) = commands.next().unwrap();
+    swap.commands.insert(a.clone(), y.clone());
+    swap.commands.insert(b.clone(), x.clone());
+    for table in [swap, before] {
+        apply_change(
+            &mut session,
+            PreferencesChange::SetBindings(Box::new(table.clone())),
+        )
+        .unwrap();
+        let (loaded, _) = tessera_config::load_config(&path).unwrap();
+        assert_eq!(loaded.bindings().unwrap().commands, table.commands);
+    }
 }

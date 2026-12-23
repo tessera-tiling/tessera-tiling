@@ -16,53 +16,60 @@ impl<P: Profile> SettingsState<P> {
             return None;
         };
         if !sides {
-            let top = self.draft.model.preferences.general.screen_padding.top;
-            self.keep(node, input.clone());
+            let shown = self.unsaved.over(&self.draft);
+            let top = shown.model.preferences.general.screen_padding.top;
+            if let Some(switch) = self.tree.get(node) {
+                self.unsaved.keep(switch, input.clone());
+            }
             return Some(self.send(PreferencesChange::SetPadding(top), node));
         }
-        self.unsaved.remove(node.key("row").unwrap_or_default());
+        self.unsaved.take_back(node, &self.draft.model.preferences);
         self.sides = true;
-        Some(Vec::new())
+        Some(self.unsaved.taken_back().collect())
     }
 
     /// A row of the page: the shared rule turns the input into the change it asks for, and an
     /// input the control refuses stays under the row until the next valid one. A button runs
     /// the action the core declares for it, so no library keeps that rule.
-    pub(super) fn row_input(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
+    pub(super) fn row_input(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         let (Some(target), Some(id)) = (self.tree.get(node), node.key("row")) else {
-            return Vec::new();
+            return None;
         };
         if let (Edit::Press, Some(section)) = (&input, target.opens) {
-            return vec![PageEffect::Settings(SettingsRequest::OpenSection(section))];
+            return Some(vec![PageEffect::Settings(SettingsRequest::OpenSection(
+                section,
+            ))]);
         }
         let id = id.to_owned();
         if let (Edit::Press, NodeKind::Button) = (&input, target.kind)
             && let Some((_, change)) = action_of(&id)
         {
             self.refusals.remove(&id);
-            return self.send(change.clone(), node);
+            return Some(self.send(change.clone(), node));
         }
-        let Some(answer) = control_change(
+        let answer = control_change(
             target,
             input.clone(),
-            &self.draft.model.preferences,
+            &self.unsaved.over(&self.draft).model.preferences,
             &self.localizer,
-        ) else {
-            return Vec::new();
-        };
-        // A refused text stays to be corrected; any other refused input goes back.
+        )?;
+        // A refused text stays to be corrected, in place of a value that waits for its retry; any
+        // other refused input goes back.
+        if answer.is_err() && matches!(input, Edit::Text(_)) {
+            self.unsaved.take_back(node, &self.draft.model.preferences);
+        }
         if answer.is_ok() || matches!(input, Edit::Text(_)) {
-            self.keep(node, input);
+            self.unsaved.keep(target, input);
         }
         let change = match answer {
             Ok(change) => change,
             Err(error) => {
                 self.refusals.insert(id, TextRef::new(error.message));
-                return Vec::new();
+                return Some(self.unsaved.taken_back().collect());
             }
         };
         self.refusals.remove(&id);
-        self.send(change, node)
+        Some(self.send(change, node))
     }
 
     /// What the window says after a change the session took: the test notice says where it
@@ -101,25 +108,23 @@ impl<P: Profile> SettingsState<P> {
         outcome: Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
         self.sent = Some((change.clone(), outcome.clone()));
-        let row = node.key("row").unwrap_or_default();
         let mut effects = Vec::new();
         let mut revert = None;
         match outcome {
             Err(failure) if failure.is_not_saved() => {
-                if let Some(kept) = self.unsaved.get_mut(row) {
-                    kept.failed = Some(change.clone());
-                }
+                self.unsaved.failed(node, change);
             }
             Err(failure) => {
-                self.unsaved.remove(row);
+                self.unsaved.remove(node);
+                let row = node.key("row").unwrap_or_default();
                 self.refusals
                     .insert(row.to_owned(), TextRef::verbatim(failure.message()));
                 revert = Some(node.clone());
             }
             Ok(()) => {
-                self.unsaved.remove(row);
                 self.look_saved |= matches!(change, PreferencesChange::SetUiStyle(_));
-                self.draft = (self.snapshot)();
+                self.unsaved.saved(node, change);
+                self.follow_session();
                 if *node == spacing::sides_id(&self.parent) {
                     self.sides = false;
                 }

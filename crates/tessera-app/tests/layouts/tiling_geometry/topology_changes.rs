@@ -56,11 +56,11 @@ fn a_window_of_a_removed_output_is_retiled_on_the_remaining_one() {
     .map(drop)
     .unwrap();
     assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column
     );
     assert_eq!(
-        fx.session.state().output_layout(b).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(b))].layout(),
         LayoutId::Wide
     );
     fx.session.handle(Input::Tick).result.unwrap();
@@ -79,6 +79,8 @@ fn a_window_of_a_removed_output_is_retiled_on_the_remaining_one() {
         .lock()
         .unwrap()
         .push(BackendEvent::OutputsChanged);
+    fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
     fx.session.handle(Input::Tick).result.unwrap();
     let sent = fx.shared.take();
 
@@ -102,7 +104,7 @@ fn a_window_of_a_removed_output_is_retiled_on_the_remaining_one() {
         "the removed output has no work area"
     );
     assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column,
         "the remaining output keeps its own layout"
     );
@@ -157,16 +159,18 @@ fn a_window_of_a_removed_output_is_retiled_on_the_remaining_one() {
         .unwrap()
         .push(BackendEvent::OutputsChanged);
     fx.session.handle(Input::Tick).result.unwrap();
+    fx.manual_clock().advance(std::time::Duration::from_secs(2));
+    fx.session.handle(Input::Tick).result.unwrap();
     let a_again = output_id(&fx.session, "A");
     let b_again = output_id(&fx.session, "B");
     assert_eq!(a_again, a, "A keeps its identity across the hotplug");
     assert_eq!(b_again, b, "B keeps its identity across the hotplug");
     assert_eq!(
-        fx.session.state().output_layout(b).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(b))].layout(),
         LayoutId::Wide
     );
     assert_eq!(
-        fx.session.state().output_layout(a).unwrap().layout,
+        fx.session.state().layouts()[&fx.session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column
     );
 }

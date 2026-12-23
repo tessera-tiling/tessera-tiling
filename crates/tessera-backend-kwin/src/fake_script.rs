@@ -311,6 +311,7 @@ pub fn page(
         total_pages,
         windows,
         outputs: vec![KWinOutputDto {
+            identity: None,
             id: 1,
             name: "DP-1".to_owned(),
             geometry: Some(WireRect::new(0, 0, 1920, 1080)),
@@ -320,6 +321,7 @@ pub fn page(
         }],
         active_workspace: 1,
         workspaces_count: 3,
+        workspace_keys: Vec::new(),
         focused_window: Some(1001),
         pointer: Some(WirePoint { x: 1500, y: 300 }),
     }

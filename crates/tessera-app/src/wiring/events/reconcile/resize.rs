@@ -25,6 +25,9 @@ impl App {
     /// recommendation, and those without an adjustable split are simply
     /// re-tiled, which preserves them.
     pub(super) fn apply_resized_ratio(&mut self, window: WindowId, frame: Rect) {
+        if self.monitors.held() {
+            return;
+        }
         let lost = self.resize_inside_limits(window, frame);
         let limited = self.state.resize_clamp(window, frame);
         let now = self.clock.now();
@@ -75,7 +78,8 @@ impl App {
             },
         );
         let output = self.state.window(window).map(Window::output);
-        let old_ratio = output.map(|output| self.state.output_options(output).main_pane_ratio);
+        let old_ratio =
+            output.map(|output| self.state.effective(Some(output)).options.main_pane_ratio);
         let previous = self
             .state
             .window(window)

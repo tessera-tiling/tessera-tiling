@@ -86,6 +86,8 @@ pub(super) struct MockAxState {
     pub(super) screen_windows: Option<Vec<ScreenWindow>>,
     /// Whether every other app's window list reads as failed; see `set_foreign_windows_unreadable`.
     pub(super) foreign_unreadable: bool,
+    /// Windows the client knows but could never read, so `windows` leaves them out.
+    pub(super) unlisted: HashSet<WindowId>,
     /// Windows whose read fails; see `set_window_read_failing`.
     pub(super) stale: HashSet<WindowId>,
     /// Trust readings handed out first, oldest first; see `set_trust_reads`.
@@ -138,6 +140,7 @@ impl Default for MockAxState {
             any_button_down: false,
             screen_windows: None,
             foreign_unreadable: false,
+            unlisted: HashSet::new(),
             stale: HashSet::new(),
             trust_reads: std::collections::VecDeque::new(),
             windows_failing: false,

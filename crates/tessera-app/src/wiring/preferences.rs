@@ -14,6 +14,7 @@ mod floating;
 mod layout;
 mod margins;
 pub(super) mod model;
+mod overrides;
 mod shortcuts;
 mod support;
 pub(super) use layout::set_workspace_output_layout;
@@ -123,9 +124,10 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::RemoveWorkspaceAssignment { .. }
         | C::MoveWorkspaceAssignment { .. }
         | C::RestoreWorkspaceAssignment { .. } => Area::Rules,
-        C::SetShortcut { .. } | C::SetCommandShortcut { .. } | C::SetModifierGroup { .. } => {
-            Area::Shortcuts
-        }
+        C::SetBindings(_)
+        | C::SetShortcut { .. }
+        | C::SetCommandShortcut { .. }
+        | C::SetModifierGroup { .. } => Area::Shortcuts,
         C::OpenPreferences
         | C::FocusMain
         | C::SwapFocused
@@ -140,11 +142,13 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetWindowMaxCount(_)
         | C::SetNewWindowsToMain(_)
         | C::SetFollowSpaceThrownWindows(_)
+        | C::SetReturnMonitor(_)
         | C::SetWorkspaceAutoBackAndForth(_)
         | C::MoveWindowToArea { .. }
         | C::MoveWindowToMonitor { .. }
         | C::SetOverflowPolicy(_)
         | C::SetOverflowHudWarning(_)
+        | C::SetWindowSessionsLaunch(_)
         | C::SetMcpEnabled(_)
         | C::SetMcpMode(_)
         | C::SetMcpAllowedTools(_) => Area::Behavior,
@@ -209,14 +213,18 @@ const LOG_PREFERENCES_OPEN_FOLDER_FAILED: &str = "log-warning-preferences-open-f
 ///
 /// The directory is created first: a reader who has not written a custom
 /// layout yet still lands in the folder where the first one belongs.
-fn open_directory(directory: &std::path::Path, localizer: &Localizer) -> Result<(), AppError> {
+fn open_directory(session: &App, directory: &std::path::Path) -> Result<(), AppError> {
+    let localizer = &session.localizer;
     let detail = directory.display().to_string();
     let logged = crate::paths::path_for_log(directory);
     std::fs::create_dir_all(directory).map_err(|error| {
         tracing::warn!(error = %error, path = %logged, "{}", localizer.text(LOG_PREFERENCES_CREATE_DIR_FAILED));
         AppError::with_detail(message_ids::COMMAND, detail.clone())
     })?;
-    crate::platform::opener()
+    session
+        .host
+        .services
+        .opener
         .open(tessera_ui::OpenRequest {
             target: tessera_ui::OpenTarget::Folder(directory.to_path_buf()),
         })

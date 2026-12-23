@@ -13,10 +13,10 @@ impl AppKitPeer {
         let scene = self.scene.borrow();
         let parent = self.parent.as_ref();
         // The segmented control keeps the width of its segments and a button in a column its
-        // own width, as the core frames them.
+        // own width, as the core frames them, unless its node spans the column.
         let column = stack.orientation() == NSUserInterfaceLayoutOrientation::Vertical;
         let across = parent.is_some_and(|parent| scene.fills.contains(parent))
-            && !(column && self.kind == NodeKind::Button)
+            && !(column && self.kind == NodeKind::Button && !self.spans)
             && view
                 .downcast_ref::<super::super::segmented::Segments>()
                 .is_none();
@@ -199,26 +199,31 @@ impl AppKitPeer {
         }
     }
 
+    /// A node stretched to a height that is not its own holds its children at their own heights,
+    /// the room left at its foot (the core's rule): the stack that holds them (inside the box of a
+    /// card) hugs them less than any of them hugs its content. A list whose rows scroll keeps that
+    /// room under its foot, past the rows.
+    fn leave_room_at_foot(&self, view: &NSView) {
+        let Some(slot) = self.slot() else { return };
+        let inner = match &slot {
+            Slot::Scrolled { .. } => view.downcast_ref::<NSStackView>(),
+            _ => slot.stack(self.region),
+        };
+        if let Some(inner) = inner {
+            inner.setHuggingPriority_forOrientation(
+                NSLayoutPriorityDefaultLow - 1.0,
+                NSLayoutConstraintOrientation::Vertical,
+            );
+        }
+    }
+
     /// Stretches a child across its stack to the room the stack has, under the cap of its node.
     pub(super) fn fit_across(&self, view: &NSView, stack: &NSStackView) {
         let horizontal = stack.orientation() == NSUserInterfaceLayoutOrientation::Horizontal;
         let insets = stack.edgeInsets();
         let margin = f64::from(self.margin);
-        // A node stretched to the height of its row holds its children at their own
-        // heights, the room left at its foot (the core's rule): the stack that holds them
-        // (inside the box of a card) hugs them less than any of them hugs its content. A
-        // list whose rows scroll keeps that room under its foot, past the rows.
-        if horizontal && let Some(slot) = self.slot() {
-            let inner = match &slot {
-                Slot::Scrolled { .. } => view.downcast_ref::<NSStackView>(),
-                _ => slot.stack(self.region),
-            };
-            if let Some(inner) = inner {
-                inner.setHuggingPriority_forOrientation(
-                    NSLayoutPriorityDefaultLow - 1.0,
-                    objc2_app_kit::NSLayoutConstraintOrientation::Vertical,
-                );
-            }
+        if horizontal {
+            self.leave_room_at_foot(view);
         }
         // A text stretched across a column takes the width of that column: its wish to stay
         // as wide as it draws (252, `titled`) is for a text in a line, and would hold the
@@ -230,6 +235,18 @@ impl AppKitPeer {
         {
             label.setContentHuggingPriority_forOrientation(
                 NSLayoutPriorityDefaultLow - 1.0,
+                NSLayoutConstraintOrientation::Horizontal,
+            );
+        }
+        // The words of a column wrap in it: a control beside the column keeps its own text first
+        // (`ButtonCompressionResistance`). A text of named lines keeps the width of its line.
+        if !horizontal
+            && self.kind == NodeKind::Info
+            && let Some(label) = view.downcast_ref::<objc2_app_kit::NSTextField>()
+            && label.maximumNumberOfLines() == 0
+        {
+            label.setContentCompressionResistancePriority_forOrientation(
+                NSLayoutPriorityDefaultLow + 2.0,
                 NSLayoutConstraintOrientation::Horizontal,
             );
         }
@@ -314,6 +331,9 @@ impl AppKitPeer {
             part.setPriority(NSLayoutPriorityRequired - 1.0);
             part.setActive(true);
         } else {
+            if !horizontal {
+                self.leave_room_at_foot(view);
+            }
             // A part grows into the room the other children leave, past the stack's own wish
             // to hug them, and its margin stays inside the end of the stack.
             let grow = along(view).constraintEqualToAnchor(&along(stack));

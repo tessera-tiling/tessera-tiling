@@ -40,6 +40,9 @@ pub(in crate::wiring) struct ObservationTranslator {
     output_connectors: BTreeMap<OutputId, String>,
     output_keys: BTreeMap<OutputId, OutputStorageKey>,
     workspace_names: Vec<String>,
+    workspace_keys: BTreeMap<String, CoreWorkspaceId>,
+    /// Whether the numbers of the workspaces come from the file, and are kept there by key.
+    pub(in crate::wiring) numbers_from_file: bool,
     /// The outputs connected at the last translation, in order.
     topology: Vec<BackendOutputId>,
     /// Each output's last fresh geometry with the frame it was read in; cleared
@@ -224,6 +227,30 @@ impl ObservationTranslator {
         .ok()
     }
 
+    /// The number of each workspace of the last inventory, by its key.
+    pub(in crate::wiring) fn workspace_numbers(&self) -> BTreeMap<String, u32> {
+        let keys = self.workspace_keys.iter();
+        keys.map(|(key, id)| (key.clone(), id.raw())).collect()
+    }
+
+    /// The workspaces whose number changed since the last inventory, from the old id to the new.
+    pub(in crate::wiring) fn renumbered_workspaces(
+        &mut self,
+        snapshot: &Snapshot,
+    ) -> BTreeMap<CoreWorkspaceId, CoreWorkspaceId> {
+        let keys = snapshot.workspace_keys.iter().cloned();
+        let ids = snapshot.workspaces.iter();
+        let now: BTreeMap<_, _> = keys
+            .zip(ids.map(|id| CoreWorkspaceId::new(id.raw())))
+            .collect();
+        let before = std::mem::replace(&mut self.workspace_keys, now);
+        before
+            .into_iter()
+            .filter_map(|(key, old)| Some((old, *self.workspace_keys.get(&key)?)))
+            .filter(|(old, new)| old != new)
+            .collect()
+    }
+
     /// Builds core [`Workspace`] entries and `count_known` from `snapshot`.
     pub(in crate::wiring) fn translate_workspaces(
         &self,
@@ -258,10 +285,17 @@ impl ObservationTranslator {
         windows: Vec<Window>,
         active_window: Option<WindowId>,
     ) -> ObservedChange {
-        let work_area_source = backend
-            .output_geometry()
-            .map(|geometry| geometry.work_area_source())
-            .unwrap_or(WorkAreaSource::PlatformEnforcedReservation);
+        let geometry = backend.output_geometry().ok();
+        let work_area_source = geometry
+            .map_or(WorkAreaSource::PlatformEnforcedReservation, |geometry| {
+                geometry.work_area_source()
+            });
+        let outputs_on_every_workspace = self
+            .output_ids
+            .iter()
+            .filter(|(output, _)| geometry.is_some_and(|it| it.spans_workspaces(**output)))
+            .map(|(_, output)| *output)
+            .collect();
         let screen_space = Some(CoordinateSpace::from_output_with_rotation(
             snapshot.screen,
             RationalScale::ONE,
@@ -277,6 +311,7 @@ impl ObservationTranslator {
             workspaces,
             count_known,
             active_workspace: CoreWorkspaceId::new(snapshot.workspace.raw()),
+            outputs_on_every_workspace,
             windows,
             active_window,
         })
@@ -377,7 +412,9 @@ impl ObservationTranslator {
             fullscreen: info.state.fullscreen,
             maximized: info.state.maximized,
             // Without metadata the parent was not read: unknown, never "none".
-            parent: metadata.map_or(ParentRelation::Unknown, |meta| meta.parent),
+            parent: metadata.map_or(ParentRelation::Unknown, |meta| {
+                tessera_core::rules::declared_parent(&meta.window_types, meta.parent)
+            }),
             modal: info.state.modal,
             fixed_size: info.state.fixed_size,
             minimum_size,

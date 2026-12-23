@@ -98,6 +98,16 @@ pub(super) const APPLICATION_ANCHORS: &[SearchAnchor] = &[
         &[],
     )
     .when_offered(),
+    SearchAnchor::control(
+        K::AccentFollow.id(),
+        tessera_i18n::ids::UI_LABEL_ACCENT_FOLLOW,
+        &[APPEARANCE],
+    ),
+    SearchAnchor::control(
+        K::AccentColor.id(),
+        tessera_i18n::ids::UI_LABEL_ACCENT_COLOR,
+        &[APPEARANCE],
+    ),
 ];
 
 pub(super) const SESSION_ANCHORS: &[SearchAnchor] = &[
@@ -127,6 +137,12 @@ pub(super) const SESSION_ANCHORS: &[SearchAnchor] = &[
     )
     .of(K::FollowThrown)
     .when_offered(),
+    SearchAnchor::control(
+        "session.return-monitor",
+        tessera_i18n::ids::UI_LABEL_RETURN_MONITOR,
+        &[],
+    )
+    .of(K::ReturnMonitor),
     SearchAnchor::control(
         "session.workspace-auto-back-and-forth",
         tessera_i18n::ids::UI_LABEL_WORKSPACE_AUTO_BACK_AND_FORTH,
@@ -206,6 +222,11 @@ pub(super) const SPACING_ANCHORS: &[SearchAnchor] = &[
         crate::preferences::edit::ControlId::DisablePadding.id(),
         tessera_i18n::ids::UI_LABEL_DISABLE_PADDING_ON_BUILTIN_DISPLAY,
         &[PADDING],
+    ),
+    SearchAnchor::control(
+        K::SmartGaps.id(),
+        tessera_i18n::ids::UI_LABEL_SMART_GAPS,
+        &[PADDING, SPACING],
     ),
 ];
 

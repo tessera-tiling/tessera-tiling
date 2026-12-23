@@ -262,6 +262,7 @@ fn main() {
         .qml_file(QmlFile::from("qml/Translation.qml").singleton(true))
         .qml_files([
             "qml/PreferencesWindow.qml",
+            "qml/PanelLayout.qml",
             "qml/Sidebar.qml",
             "qml/RowDelegate.qml",
             "qml/FieldRow.qml",
@@ -295,6 +296,7 @@ fn main() {
             "qml/HudLayer.qml",
             "qml/FormDelegateCollapsible.qml",
             "qml/QuestionPrompt.qml",
+            "qml/HiddenBadge.qml",
             "qml/LayoutGalleryPanel.qml",
             "qml/AboutPanel.qml",
             "qml/AreasPanel.qml",

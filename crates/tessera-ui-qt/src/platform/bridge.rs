@@ -29,6 +29,7 @@ pub(crate) use shell_controller::ShellActionsRust;
 pub(crate) use style_controller::StyleCatalogRust;
 pub(crate) use text_controller::TextCatalogRust;
 
+mod panel_layout;
 mod roles;
 mod rows;
 mod sections;
@@ -280,6 +281,8 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "pageToastHeld"]
         fn page_toast_held(self: &Bus, toast: i64, held: bool);
+        #[qinvokable]
+        fn history(self: &Bus, action: &QString, id: &QString, held: bool) -> QString;
         /// The catalog text of `id` in the window's language.
         #[qinvokable]
         fn tr(self: &TextCatalog, id: &QString) -> QString;
@@ -307,6 +310,18 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "searchCountText"]
         fn search_count_text(self: &TextCatalog, count: i32) -> QString;
+        /// Resolve the visible page in the room left by the window chrome.
+        #[qinvokable]
+        #[cxx_name = "panelFrames"]
+        fn panel_frames(
+            self: &ShellActions,
+            units: &QString,
+            measures: &QString,
+            width: u32,
+            height: u32,
+            compact: bool,
+        ) -> QString;
+
         /// Returns the diagnostic report formatted for sharing.
         #[qinvokable]
         #[cxx_name = "diagnosticReport"]
@@ -349,6 +364,9 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "setTiling"]
         fn set_tiling(self: &ShellActions, on: bool);
+        #[qinvokable]
+        #[cxx_name = "activateNotice"]
+        fn activate_notice(self: &ShellActions);
         /// The window went off the screen: the controller closes it too.
         #[qinvokable]
         #[cxx_name = "windowClosed"]
@@ -372,6 +390,10 @@ pub mod qobject {
             max_columns: u32,
             cards: i32,
         ) -> i32;
+        /// The space under the last row of the page shown, as the core computes it.
+        #[qinvokable]
+        #[cxx_name = "pageFoot"]
+        fn page_foot(self: &ShellActions) -> i32;
         /// Where each part of the Layouts split stands, as a JSON object the core declares
         /// (`columns`, `maxWidth` or null, and `title`, `gallery`, `hint`, `detail`, each
         /// `{row, column}`), stacked (the compact form) or side by side.
@@ -387,14 +409,12 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "hudCardStyle"]
         fn hud_card_style(self: &StyleCatalog) -> QString;
-        /// The core width of a number box.
         #[qinvokable]
-        #[cxx_name = "numberBoxWidth"]
-        fn number_box_width(self: &StyleCatalog) -> u32;
-        /// The core height of a row that carries a description note.
+        #[cxx_name = "styleValues"]
+        fn style_values(self: &StyleCatalog, units: &QString) -> QString;
         #[qinvokable]
-        #[cxx_name = "describedRowHeight"]
-        fn described_row_height(self: &StyleCatalog) -> u32;
+        #[cxx_name = "bodyPoints"]
+        fn body_points(self: &StyleCatalog) -> f64;
         /// The ink of the key hint in the search field, as `#rrggbb`.
         #[qinvokable]
         #[cxx_name = "keyHintInk"]

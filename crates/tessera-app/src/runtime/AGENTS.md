@@ -1,7 +1,7 @@
 # crates/tessera-app/src/runtime
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Daemon lifecycle and loop: service-manager notifications, signal intents, the controller tick, HUD and diagnostic reporting, and the panic hook.
@@ -12,11 +12,13 @@ Daemon lifecycle and loop: service-manager notifications, signal intents, the co
 | `daemon.rs` | `DaemonNotifier`, `Notification`, `SignalIntent`, `ReadinessEvent`, `ReadinessState`. |
 | `poller.rs` | Controller ticks on the GTK main loop: `PollContext`, `install`, `apply_reload`, `stop_controller`, `stop_after_backend_failure`. |
 | `poller/tick.rs` | `TickState`: what one tick drains, applies and reports. |
+| `wakeup.rs` | When the controller loop runs: descriptor, nearest deadline or heartbeat, and input queued from another thread. |
 | `hud_controller.rs` | HUD and diagnostic reporting: `show_feedback`, `announce`, `report`, `report_diagnostic`, `render_shortcut_collision`. |
 
 ## Subdirectories
 | Directory | Purpose |
 |---|---|
+| `poller/` | One poll tick and the reload tests of the poller (see `poller/AGENTS.md`) |
 | `wakeup/` | When the loop runs: wake machine and runtime handles (see `wakeup/AGENTS.md`) |
 
 ## For AI Agents

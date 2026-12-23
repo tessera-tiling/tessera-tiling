@@ -62,6 +62,7 @@ pub struct Preferences {
     pub follow_space_thrown_windows: bool,
     /// Whether focus goes along with a window moved to another monitor.
     pub follow_monitor_thrown_windows: bool,
+    pub return_windows_with_monitor: bool,
     pub disable_padding_on_builtin_display: bool,
     pub hide_menu_bar_icon: bool,
     pub ignore_menu_bar: bool,
@@ -93,6 +94,8 @@ pub struct Preferences {
     pub mcp_mode: McpMode,
     /// MCP tool names to expose; empty means all the mode permits.
     pub mcp_allowed_tools: Vec<String>,
+    /// Whether restoring a window session starts the applications that are not running.
+    pub window_sessions_launch: bool,
     /// When outer screen gaps collapse automatically.
     pub smart_gaps: SmartGapsMode,
     /// Whether selecting the active workspace toggles back to the previous workspace.
@@ -121,8 +124,9 @@ impl Default for Preferences {
             layout_suggestions: true,
             active_layout: String::new(),
             new_windows_to_main: false,
-            follow_space_thrown_windows: true,
+            follow_space_thrown_windows: tessera_core::Policy::FOLLOW_SPACE_THROWN_WINDOWS_DEFAULT,
             follow_monitor_thrown_windows: false,
+            return_windows_with_monitor: true,
             disable_padding_on_builtin_display: DISABLE_PADDING_ON_BUILTIN_DISPLAY_DEFAULT,
             hide_menu_bar_icon: false,
             ignore_menu_bar: false,
@@ -139,6 +143,7 @@ impl Default for Preferences {
             mcp_enabled: false,
             mcp_mode: McpMode::ReadOnly,
             mcp_allowed_tools: Vec::new(),
+            window_sessions_launch: true,
             smart_gaps: SmartGapsMode::Off,
             workspace_auto_back_and_forth: false,
             centered_max_width_percent: CENTERED_MAX_WIDTH_PERCENT_DEFAULT,

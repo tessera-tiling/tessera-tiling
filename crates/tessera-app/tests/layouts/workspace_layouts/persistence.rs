@@ -84,7 +84,7 @@ fn ratio_and_count_of_a_non_active_workspace_survive_a_restart() {
     .map(drop)
     .unwrap();
     assert_eq!(
-        fx.session.state().shared_layout().options.main_pane_ratio,
+        fx.session.state().effective(None).options.main_pane_ratio,
         0.7
     );
     fx.write_scheduled_save();
@@ -119,12 +119,12 @@ fn ratio_and_count_of_a_non_active_workspace_survive_a_restart() {
         &fx.shared,
         Command::SelectWorkspace(CoreWorkspaceId::new(1)),
     );
-    assert_eq!(restarted.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(restarted.state().effective(None).layout(), LayoutId::Wide);
     assert_eq!(
-        restarted.state().shared_layout().options.main_pane_ratio,
+        restarted.state().effective(None).options.main_pane_ratio,
         0.7
     );
-    assert_eq!(restarted.state().shared_layout().options.main_pane_count, 2);
+    assert_eq!(restarted.state().effective(None).options.main_pane_count, 2);
 }
 
 #[test]
@@ -247,7 +247,7 @@ fn options_of_the_active_workspace_are_applied_on_start() {
     fx.write_scheduled_save();
     let restarted = reopen(&fx.config, &fx.shared);
     assert_eq!(
-        restarted.state().shared_layout().options.main_pane_ratio,
+        restarted.state().effective(None).options.main_pane_ratio,
         0.65
     );
 }
@@ -267,7 +267,7 @@ fn options_of_the_active_workspace_are_applied_once_the_workspaces_are_known() {
     *fx.shared.inventory.lock().unwrap() = Some(without_workspaces);
     let mut restarted = reopen(&fx.config, &fx.shared);
     assert_ne!(
-        restarted.state().shared_layout().options.main_pane_ratio,
+        restarted.state().effective(None).options.main_pane_ratio,
         0.65
     );
 
@@ -277,7 +277,7 @@ fn options_of_the_active_workspace_are_applied_once_the_workspaces_are_known() {
         .result
         .unwrap();
     assert_eq!(
-        restarted.state().shared_layout().options.main_pane_ratio,
+        restarted.state().effective(None).options.main_pane_ratio,
         0.65
     );
 }
@@ -314,7 +314,7 @@ fn a_workspace_set_back_to_the_default_ratio_keeps_it_after_a_restart() {
 
     let mut restarted = reopen(&fx.config, &fx.shared);
     assert_eq!(
-        restarted.state().shared_layout().options.main_pane_ratio,
+        restarted.state().effective(None).options.main_pane_ratio,
         0.7
     );
     execute_confirmed(
@@ -323,7 +323,7 @@ fn a_workspace_set_back_to_the_default_ratio_keeps_it_after_a_restart() {
         Command::SelectWorkspace(CoreWorkspaceId::new(1)),
     );
     assert_eq!(
-        restarted.state().shared_layout().options.main_pane_ratio,
+        restarted.state().effective(None).options.main_pane_ratio,
         0.5
     );
 }
@@ -346,9 +346,9 @@ fn an_entry_without_options_seeds_the_defaults_not_the_current_options() {
         &fx.shared,
         Command::SelectWorkspace(CoreWorkspaceId::new(1)),
     );
-    assert_eq!(fx.session.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(fx.session.state().effective(None).layout(), LayoutId::Wide);
     assert_eq!(
-        fx.session.state().shared_layout().options.main_pane_ratio,
+        fx.session.state().effective(None).options.main_pane_ratio,
         0.5
     );
 }
@@ -448,6 +448,7 @@ fn a_direct_workspace_layout_change_is_not_written_while_the_preference_is_off()
 /// Key repeat on ExpandMain (or a mouse drag) writes the file once, after
 /// the changes stop for the save delay, not once per change; the session's
 /// deadline wakes the loop for it.
+#[cfg(unix)] // The inode identifies a second atomic replacement.
 #[test]
 fn rapid_layout_changes_are_written_once_after_the_save_delay() {
     use std::os::unix::fs::MetadataExt;
@@ -469,7 +470,7 @@ fn rapid_layout_changes_are_written_once_after_the_save_delay() {
 
     clock.advance(std::time::Duration::from_millis(500));
     fx.tick();
-    let ratio = fx.session.state().shared_layout().options.main_pane_ratio;
+    let ratio = fx.session.state().effective(None).options.main_pane_ratio;
     assert_eq!(saved_ratio(&fx.config), Some(ratio));
     let written = std::fs::metadata(&fx.config).unwrap().ino();
 
@@ -490,7 +491,7 @@ fn shutdown_writes_a_pending_change() {
     fx.handle(tessera_app::wiring::Input::Command(Command::ExpandMain))
         .map(drop)
         .unwrap();
-    let ratio = fx.session.state().shared_layout().options.main_pane_ratio;
+    let ratio = fx.session.state().effective(None).options.main_pane_ratio;
 
     fx.handle(Input::Shutdown).unwrap();
     assert_eq!(saved_ratio(&fx.config), Some(ratio));
@@ -505,12 +506,12 @@ fn a_reload_writes_a_pending_change_first() {
     fx.handle(tessera_app::wiring::Input::Command(Command::ExpandMain))
         .map(drop)
         .unwrap();
-    let ratio = fx.session.state().shared_layout().options.main_pane_ratio;
+    let ratio = fx.session.state().effective(None).options.main_pane_ratio;
 
     fx.handle(Input::Reload).unwrap();
     assert_eq!(saved_ratio(&fx.config), Some(ratio));
     assert_eq!(
-        fx.session.state().shared_layout().options.main_pane_ratio,
+        fx.session.state().effective(None).options.main_pane_ratio,
         ratio
     );
 }
@@ -525,7 +526,7 @@ fn a_relaunch_writes_a_pending_change() {
     fx.handle(tessera_app::wiring::Input::Command(Command::ExpandMain))
         .map(drop)
         .unwrap();
-    let ratio = fx.session.state().shared_layout().options.main_pane_ratio;
+    let ratio = fx.session.state().effective(None).options.main_pane_ratio;
 
     fx.handle(tessera_app::wiring::Input::Command(Command::Relaunch))
         .map(drop)
@@ -563,7 +564,7 @@ fn the_layout_in_use_is_restored_on_launch() {
     .unwrap();
 
     let restarted = reopen(&fx.config, &fx.shared);
-    assert_eq!(restarted.state().shared_layout().layout, LayoutId::Wide);
+    assert_eq!(restarted.state().effective(None).layout(), LayoutId::Wide);
     assert_eq!(
         restarted.config().layouts,
         [LayoutId::Tall, LayoutId::Wide, LayoutId::Grid]
@@ -583,7 +584,7 @@ fn a_layout_in_use_outside_the_cycle_is_restored_and_leaves_the_cycle_alone() {
 
     let restarted = reopen(&fx.config, &fx.shared);
     assert_eq!(
-        restarted.state().shared_layout().layout,
+        restarted.state().effective(None).layout(),
         LayoutId::Maximized
     );
     assert_eq!(
@@ -597,7 +598,7 @@ fn a_layout_in_use_outside_the_cycle_is_restored_and_leaves_the_cycle_alone() {
 fn an_unknown_layout_key_starts_on_the_first_of_the_cycle() {
     let fx = fixture(&format!("{SHARED_CYCLE}active-layout: from-the-future\n"));
     let restarted = reopen(&fx.config, &fx.shared);
-    assert_eq!(restarted.state().shared_layout().layout, LayoutId::Tall);
+    assert_eq!(restarted.state().effective(None).layout(), LayoutId::Tall);
 }
 
 #[test]

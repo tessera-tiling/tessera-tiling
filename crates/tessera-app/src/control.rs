@@ -8,6 +8,8 @@
 //!
 //! * a change the backend owns (sticky, workspace, focus, output) is confirmed by a
 //!   backend snapshot taken after the request (`App::observation_count`);
+//! * a change Tessera owns (layout, main pane, tiling) is confirmed by such a snapshot once
+//!   every custom layout has answered and the windows it arranged stand on the plan;
 //! * anything else ends as `unconfirmed` at the deadline, never as success.
 
 use std::time::{Duration, Instant};
@@ -18,7 +20,10 @@ use tessera_control::{
 };
 use tessera_core::Session;
 use tessera_core::commands::{Command, Effect};
+use tessera_core::layout::WindowId;
 use tessera_core::mcp::{Basis, Outcome, RejectCode, UnconfirmedReason, reject_code};
+use tessera_core::model::OutputId;
+use tessera_i18n::ids;
 use tokio::sync::oneshot;
 
 use crate::wiring::App;
@@ -26,7 +31,8 @@ mod facts;
 mod replies;
 use facts::missing_operation;
 use replies::{
-    failure, rejected, send_outcome, session_answer, session_name, sync_reply, sync_result,
+    failure, known_outputs, one_layout_for_all, refused, rejected, send_answer, send_outcome,
+    session_answer, session_name, sync_reply, sync_result, unconfirmed,
 };
 
 /// One request crossing from a listener thread to the GLib thread.
@@ -37,24 +43,60 @@ pub struct ControlJob {
 }
 
 struct Pending {
-    /// Empty: a policy-owned change, confirmed by the absence of divergence.
+    /// Empty: a policy-owned change, confirmed by the absence of divergence on `arranged`.
     expectations: Vec<Expectation>,
+    /// The outputs the change arranged.
+    arranged: Vec<OutputId>,
+    /// The change is stored on an output whose windows have no room to show it.
+    crowded: bool,
     due: Instant,
     /// Only a snapshot observed after the request can confirm it.
     observed_after: u64,
+    /// An undo that left what was changed after the agent.
+    in_part: bool,
     reply: oneshot::Sender<Response>,
 }
 
 impl Pending {
     fn confirmed(&self, session: &App) -> bool {
-        if session.observation_count() <= self.observed_after {
-            return false;
-        }
+        self.observed(session)
+            && self.expectations.iter().all(|e| e.holds(session))
+            && (self.arranged().is_empty() || session.pending_custom_layouts() == 0)
+            && self.diverged(session).is_empty()
+    }
+
+    fn observed(&self, session: &App) -> bool {
+        session.observation_count() > self.observed_after
+    }
+
+    /// The outputs whose windows confirm the change: none when it has expectations of its own.
+    fn arranged(&self) -> &[OutputId] {
         if self.expectations.is_empty() {
-            session.divergences().is_empty()
+            &self.arranged
         } else {
-            self.expectations.iter().all(|e| e.holds(session))
+            &[]
         }
+    }
+
+    /// The windows off the plan on the outputs of a policy-owned change. A window the session
+    /// no longer knows has no output to rule it out. Before an observation none is known.
+    fn diverged(&self, session: &App) -> Vec<WindowId> {
+        if !self.expectations.is_empty() || !self.observed(session) {
+            return Vec::new();
+        }
+        let state = session.state();
+        let mut windows: Vec<_> = session
+            .divergences()
+            .iter()
+            .map(|divergence| divergence.window)
+            .filter(|id| {
+                state
+                    .window(*id)
+                    .is_none_or(|window| self.arranged.contains(&window.output()))
+            })
+            .collect();
+        windows.dedup();
+        windows
     }
 }
 
@@ -130,6 +172,17 @@ impl PendingOps {
                     return send_outcome(session, reply, rejected(RejectCode::PolicyDenied));
                 }
                 self.commit(session, mutation, deadline, now, reply);
+            }
+            Request::Local(local)
+                if !matches!(
+                    local,
+                    tessera_control::LocalRequest::ReadSync
+                        | tessera_control::LocalRequest::ReadSessions
+                        | tessera_control::LocalRequest::ReadProfiles
+                        | tessera_control::LocalRequest::ReadLayoutSuggestions
+                ) && session.end_monitor_wait().is_err() =>
+            {
+                send_outcome(session, reply, rejected(RejectCode::ResyncRequired))
             }
             Request::Local(local) => match local {
                 tessera_control::LocalRequest::Reload => {
@@ -293,7 +346,15 @@ impl PendingOps {
         if session.resync_required() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
         }
+        if session.end_monitor_wait().is_err() {
+            return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
+        }
         let restoring = matches!(mutation, Mutation::Restore);
+        let in_part = restoring
+            && self
+                .last_arrangement_snapshot
+                .as_ref()
+                .is_some_and(|snapshot| snapshot.keeps_later_changes(session.state()));
         let (commands, custom) = match mutation {
             Mutation::Commands(commands) if commands.len() > MAX_MUTATE_BATCH => {
                 return send_outcome(session, reply, rejected(RejectCode::InvalidArgument));
@@ -306,7 +367,7 @@ impl PendingOps {
             Mutation::Restore => (
                 self.last_arrangement_snapshot
                     .as_ref()
-                    .map(ArrangementSnapshot::commands)
+                    .map(|snapshot| snapshot.commands(session.state()))
                     .unwrap_or_default(),
                 None,
             ),
@@ -314,22 +375,21 @@ impl PendingOps {
         let mut scratch: Session = session.state().clone();
         let mut all_effects = Vec::new();
         for command in &commands {
+            if let Some(refusal) = one_layout_for_all(session, command) {
+                return send_outcome(session, reply, refusal);
+            }
             let was_tiling = scratch.policy.tiling_enabled;
             if let Err(error) = session.admit(command) {
-                let detail = Some(error.render(session.localizer()));
-                return send_outcome(
-                    session,
-                    reply,
-                    Outcome::Rejected {
-                        code: RejectCode::Unavailable,
-                        detail,
-                    },
-                );
+                return send_outcome(session, reply, refused(session, &error));
             }
             let effects = match session.run_command(&mut scratch, command.clone()) {
                 Ok(effects) => effects,
                 Err(error) => {
-                    return send_outcome(session, reply, rejected(reject_code(&error)));
+                    let outcome = Outcome::Rejected {
+                        code: reject_code(&error),
+                        detail: known_outputs(session, &error),
+                    };
+                    return send_outcome(session, reply, outcome);
                 }
             };
             let turns_tiling_on = scratch.policy.tiling_enabled && !was_tiling;
@@ -342,22 +402,35 @@ impl PendingOps {
             }
             all_effects.extend(effects);
         }
+        // The stored choice can name a layout that is not loaded: selecting it loads it.
+        let in_force = custom.as_deref().is_none_or(|key| {
+            session
+                .custom_layout_of(scratch.command_output())
+                .is_some_and(|layout| layout.key == key)
+        });
         if let Some(key) = &custom {
             scratch.set_layout_choice(
                 scratch.command_output(),
                 tessera_core::model::LayoutChoice::Custom(key.clone()),
             );
         }
+        if restoring && let Some(snapshot) = &self.last_arrangement_snapshot {
+            snapshot.restore_hidden(&mut scratch);
+        }
         if scratch == *session.state()
+            && in_force
             && (restoring
-                || all_effects
-                    .iter()
-                    .all(|e| matches!(e, Effect::LeaveUntouched { .. })))
+                || all_effects.iter().all(|e| {
+                    matches!(
+                        e,
+                        Effect::LeaveUntouched { .. } | Effect::KeepCrowded { .. }
+                    )
+                }))
         {
             if restoring {
                 self.remember(session, None);
             }
-            return send_outcome(session, reply, Outcome::NoChange);
+            return send_answer(session, reply, Outcome::NoChange, in_part);
         }
         let before = session.state().clone();
         let applied = match &self.last_arrangement_snapshot {
@@ -377,6 +450,25 @@ impl PendingOps {
         // observation. `rejected` would invite a resend, and a relative command
         // (ExpandMain, CycleLayout) would then apply twice.
         let _ = session.flush_effects();
+        // A custom layout, an undo and a new evaluation of the windows arrange every output.
+        let everywhere =
+            restoring || custom.is_some() || all_effects.contains(&Effect::ReevaluateWindows);
+        let arranged: Vec<_> = if everywhere {
+            session.state().tiled_outputs()
+        } else {
+            all_effects
+                .iter()
+                .filter_map(|effect| match effect {
+                    Effect::ApplyFrames { output, .. }
+                    | Effect::Retile { output }
+                    | Effect::ForwardToCustomLayout { output, .. } => Some(*output),
+                    _ => None,
+                })
+                .collect()
+        };
+        let crowded = all_effects.iter().any(
+            |effect| matches!(effect, Effect::KeepCrowded { output } if !arranged.contains(output)),
+        );
         // A throw that returns the user later only visits the destination: its
         // activation is no steady state to wait for.
         let returns = all_effects
@@ -388,8 +480,11 @@ impl PendingOps {
                 .filter_map(Expectation::from_effect)
                 .filter(|e| !(returns && matches!(e, Expectation::ActiveWorkspace { .. })))
                 .collect(),
+            arranged,
+            crowded,
             due: now + deadline,
             observed_after: session.observation_count(),
+            in_part,
             reply,
         });
     }
@@ -402,24 +497,44 @@ impl PendingOps {
             if pending.reply.is_closed() {
                 continue;
             }
-            let outcome = if pending.confirmed(session) {
+            // A script that failed is not run again on its own: the answer does not wait.
+            let failure = pending
+                .observed(session)
+                .then(|| session.custom_layout_failure(pending.arranged()))
+                .flatten();
+            let outcome = if let Some(failure) = failure {
+                Outcome::Unconfirmed {
+                    reason: UnconfirmedReason::Divergence,
+                    windows: pending.diverged(session),
+                    detail: Some(failure.to_owned()),
+                }
+            } else if pending.crowded && pending.confirmed(session) {
+                let detail = session.localizer().text(ids::ERROR_CONTROL_STORED_NO_ROOM);
+                Outcome::Unconfirmed {
+                    reason: UnconfirmedReason::Divergence,
+                    windows: Vec::new(),
+                    detail: Some(detail),
+                }
+            } else if pending.confirmed(session) {
                 Outcome::Confirmed {
                     basis: Basis::Backend,
                 }
             } else if now >= pending.due {
-                let diverged = pending.expectations.is_empty() && !session.divergences().is_empty();
+                let windows = pending.diverged(session);
                 Outcome::Unconfirmed {
-                    reason: if diverged {
-                        UnconfirmedReason::Divergence
-                    } else {
+                    reason: if windows.is_empty() {
                         UnconfirmedReason::Timeout
+                    } else {
+                        UnconfirmedReason::Divergence
                     },
+                    windows,
+                    detail: None,
                 }
             } else {
                 self.pending.push(pending);
                 continue;
             };
-            send_outcome(session, pending.reply, outcome);
+            send_answer(session, pending.reply, outcome, pending.in_part);
         }
     }
 
@@ -459,18 +574,24 @@ impl PendingOps {
     /// Ends every pending op as unconfirmed (shutdown, listener stopped).
     pub fn fail_all(&mut self, session: &App, reason: UnconfirmedReason) {
         for pending in std::mem::take(&mut self.pending) {
-            send_outcome(session, pending.reply, Outcome::Unconfirmed { reason });
+            send_answer(session, pending.reply, unconfirmed(reason), pending.in_part);
         }
     }
 
-    /// Answers queued jobs as unconfirmed without running them.
-    pub fn fail_queued(
+    /// Answers every pending op, and `queued` without running them, with the refusal `error`.
+    pub fn refuse_all(
+        &mut self,
         session: &App,
-        jobs: impl IntoIterator<Item = ControlJob>,
-        reason: UnconfirmedReason,
+        queued: impl IntoIterator<Item = ControlJob>,
+        error: &crate::AppError,
     ) {
-        for job in jobs {
-            send_outcome(session, job.reply, Outcome::Unconfirmed { reason });
+        let refusal = refused(session, error);
+        let pending = std::mem::take(&mut self.pending).into_iter();
+        for reply in pending
+            .map(|pending| pending.reply)
+            .chain(queued.into_iter().map(|job| job.reply))
+        {
+            let _ = reply.send(Response::Refused(refusal.clone()));
         }
     }
 }

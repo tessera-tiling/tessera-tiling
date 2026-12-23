@@ -145,6 +145,8 @@ pub enum PreferencesChange {
         modifiers: Vec<String>,
     },
     SetMouseFollowsFocus(bool),
+    /// Changes the shortcut table with one save and one registration.
+    SetBindings(Box<tessera_settings::shortcuts::Bindings>),
     SetFocusFollowsMouse(bool),
     SetMouseSwapsWindows(bool),
     SetMouseResizesWindows(bool),
@@ -154,6 +156,8 @@ pub enum PreferencesChange {
     SetWindowMaxCount(u32),
     SetNewWindowsToMain(bool),
     SetFollowSpaceThrownWindows(bool),
+    /// Return open windows with their monitor.
+    SetReturnMonitor(bool),
     SetWorkspaceAutoBackAndForth(bool),
     SetDisablePaddingOnBuiltinDisplay(bool),
     SetRestoreLayoutsOnLaunch(bool),
@@ -223,6 +227,8 @@ pub enum PreferencesChange {
     SetNotificationStyle(tessera_settings::NotificationStyle),
     SetOverflowPolicy(OverflowPolicy),
     SetOverflowHudWarning(bool),
+    /// Whether restoring a window session starts the applications that are not running.
+    SetWindowSessionsLaunch(bool),
     /// The `layout-suggestions` preference: whether a layout is offered per output.
     SetLayoutSuggestions(bool),
     /// The share of the output width the Centered layout uses, in percent.
@@ -305,7 +311,8 @@ pub enum PreferencesChange {
 }
 
 impl PreferencesChange {
-    /// The notice for a failed write: rule switches revert rather than applying in memory.
+    /// The notice for a failed write: a rule keeps its previous state in force, while any other
+    /// setting already applies.
     pub fn not_saved_toast_id(&self) -> tessera_i18n::Message {
         match self {
             Self::SetRuleEnabled { .. } => tessera_i18n::ids::UI_FEEDBACK_RULE_NOT_SAVED_TOAST,
@@ -376,7 +383,7 @@ impl PreferencesChange {
             | Self::SetRuleEnabled { .. }
             | Self::SetShortcut { .. }
             | Self::SetCommandShortcut { .. }
-            | Self::SetModifierGroup { .. }
+            | Self::SetBindings(_) | Self::SetModifierGroup { .. }
             | Self::SetMouseFollowsFocus(_)
             | Self::SetFocusFollowsMouse(_)
             | Self::SetMouseSwapsWindows(_)
@@ -387,6 +394,7 @@ impl PreferencesChange {
             | Self::SetWindowMaxCount(_)
             | Self::SetNewWindowsToMain(_)
             | Self::SetFollowSpaceThrownWindows(_)
+            | Self::SetReturnMonitor(_)
             | Self::SetWorkspaceAutoBackAndForth(_)
             | Self::SetDisablePaddingOnBuiltinDisplay(_)
             | Self::SetRestoreLayoutsOnLaunch(_)
@@ -409,6 +417,7 @@ impl PreferencesChange {
             | Self::SetNotificationStyle(_)
             | Self::SetOverflowPolicy(_)
             | Self::SetOverflowHudWarning(_)
+            | Self::SetWindowSessionsLaunch(_)
             | Self::SetLayoutSuggestions(_)
             | Self::SetCenteredMaxWidth(_)
             | Self::SetAdaptiveColumnMinWidth(_)

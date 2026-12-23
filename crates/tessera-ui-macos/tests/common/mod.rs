@@ -88,6 +88,21 @@ pub fn grant(adapter: &AppKitRuntimeAdapter) {
     adapter.set_accessibility_probe_for_test(Rc::new(Granted));
 }
 
+/// A grant the test gives while the window is open. No case presses the request button.
+pub struct Given(pub Cell<bool>);
+
+impl PermissionProbe for Given {
+    fn is_trusted(&self) -> bool {
+        self.0.get()
+    }
+    fn is_trusted_prompting(&self) -> bool {
+        unreachable!("no case presses the request button")
+    }
+}
+
+/// Seconds that hold more than two reads of the grant.
+pub const TWO_READS: f64 = 2.5;
+
 /// Lets the run loop deliver what AppKit deferred (layout passes, table rows) for a moment.
 pub fn spin() {
     spin_for(0.05);
@@ -129,6 +144,40 @@ pub fn finish(results: &[bool]) {
         results.len() - failed
     );
     assert!(failed == 0, "{failed} case(s) failed");
+}
+
+/// The shared check of the press on a notice card, with a mouse event AppKit delivers to the panel
+/// of `hud`. The caller placed the card on a screen.
+pub fn assert_notice_press(mtm: MainThreadMarker, hud: &dyn tessera_ui::HudSurface) {
+    use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSPanel};
+    let panel = || {
+        shown_windows(mtm)
+            .into_iter()
+            .find(|window| window.downcast_ref::<NSPanel>().is_some())
+    };
+    let press = || {
+        let panel = panel().expect("the card is on the screen");
+        let size = panel.frame().size;
+        let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            NSEventType::LeftMouseDown,
+            NSPoint::new(size.width / 2.0, size.height / 2.0),
+            NSEventModifierFlags::empty(),
+            0.0,
+            panel.windowNumber(),
+            None,
+            0,
+            1,
+            1.0,
+        )
+        .expect("a mouse event");
+        panel.sendEvent(&event);
+    };
+    tessera_ui_test_support::conformance::assert_notice_press(
+        hud,
+        || spin_for(0.3),
+        press,
+        || panel().is_some(),
+    );
 }
 
 /// The windows of the application that are on screen.

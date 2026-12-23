@@ -118,13 +118,6 @@ impl WinUiDialogPeer {
     pub const fn is_sheet(&self) -> bool {
         matches!(self, Self::Sheet(_))
     }
-
-    pub const fn as_sheet(&self) -> Option<&WinUiSheetPeer> {
-        match self {
-            Self::Sheet(sheet) => Some(sheet),
-            Self::Dialog(_) => None,
-        }
-    }
 }
 
 impl Peer for WinUiDialogPeer {

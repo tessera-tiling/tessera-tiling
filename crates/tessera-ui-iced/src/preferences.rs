@@ -14,7 +14,6 @@ use std::rc::Rc;
 
 use tessera_ui::preferences::AboutState;
 use tessera_ui::preferences::WindowSession;
-use tessera_ui::preferences::change_port::ChangePort;
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::{
     NavigationSearch, SectionId, build_search_index, search_node,
@@ -46,16 +45,22 @@ use crate::view;
 use crate::window_state::WindowState;
 
 mod measure;
-pub(crate) use measure::{measure, shaped};
+pub(crate) use measure::{measure, on_one_line, one_line, shaped};
 
 /// The node the preferences pane carries.
 pub(crate) fn window_id() -> NodeId {
     NodeId::root(tessera_ui::toolkit::id::Surface::Preferences)
 }
 
+/// The window node of the shell, the parent of [`content_id`]: a page that names its own window
+/// reaches the content column from it.
+fn shell_window_id() -> NodeId {
+    window_id().child("window")
+}
+
 /// The content column of the shell: the page hangs here and the notices sit on it.
 pub(crate) fn content_id() -> NodeId {
-    window_id().child("window").child("content")
+    shell_window_id().child("content")
 }
 
 /// Hangs `page` as the only child of the node `content` names; `false` when there is none.
@@ -78,7 +83,7 @@ pub(crate) struct Services {
     pub(crate) copy: Box<dyn Fn(String)>,
     pub(crate) run: Box<dyn Fn(&str)>,
     /// Paints (or, with `None`, closes) the dialog window, in the given theme.
-    pub(crate) paint_dialog: Rc<dyn Fn(Option<Vec<Item>>, bool)>,
+    pub(crate) paint_dialog: Rc<dyn Fn(Option<dialogs::Painted>, bool)>,
     /// Runs the callback after the duration, so timers don't end in the host while it is borrowed.
     pub(crate) after: Box<dyn Fn(std::time::Duration, After)>,
 }
@@ -127,8 +132,11 @@ impl Host {
             let inbox = Rc::clone(&inbox);
             Rc::new(move |input| inbox.borrow_mut().push_back(input))
         };
-        let pages =
-            PageSet::<crate::profile::IcedProfile>::new(session.clone(), window_id(), content_id());
+        let pages = PageSet::<crate::profile::IcedProfile>::new(
+            session.clone(),
+            shell_window_id(),
+            content_id(),
+        );
         let controller = WindowController::sharing(
             session.shared_notices(),
             (session.snapshot_provider)().general.terms,
@@ -160,9 +168,12 @@ impl Host {
         }
     }
 
-    /// Shows `section`: the controller builds the page and the window draws it.
+    /// Opens the window on `section`, or shows that page in the open window: the controller builds
+    /// the page and the window draws it.
     pub(crate) fn open(&mut self, section: SectionId) {
-        self.handle_input(WindowInput::SectionPicked(section));
+        self.handle_input(WindowInput::Open {
+            page: Some(section.id().to_owned()),
+        });
     }
 
     /// Whether the core put the window in its narrow form: the section list folds into a
@@ -175,7 +186,6 @@ impl Host {
     pub(crate) fn resized(&mut self, width: u32, height: u32) {
         if self.size != (width, height) {
             self.size = (width, height);
-            self.session.set_window_width(width);
             self.handle_input(WindowInput::Width(width));
             self.redraw();
         }
@@ -183,11 +193,10 @@ impl Host {
 
     /// Realizes the page at the frames the solver gives and paints the window.
     pub(crate) fn redraw(&mut self) {
-        let Some(page) = self.controller.page() else {
+        let Some(page) = self.controller.finished_page() else {
             return;
         };
         let localizer = self.session.spoken();
-        let page = self.session.with_band(page.tree());
         let mut root = self.shell_tree().root().clone();
         let grafted = graft(&mut root, &content_id(), page.root());
         debug_assert!(grafted, "the shell has a content column");
@@ -216,8 +225,15 @@ impl Host {
             && let Some(text) = toast.text.as_ref()
         {
             items.push(Item {
-                id: toast.id,
-                frame: (0, self.size.1.saturating_sub(40), self.size.0, 32),
+                id: toast.id.clone(),
+                frame: (
+                    0,
+                    self.size.1.saturating_sub(52),
+                    self.size
+                        .0
+                        .saturating_sub(if toast.children.is_empty() { 0 } else { 120 }),
+                    48,
+                ),
                 semantics: surface_draw::Semantics {
                     role: Some(toast.role),
                     name: toast
@@ -225,13 +241,38 @@ impl Host {
                         .as_ref()
                         .unwrap_or(text)
                         .resolve(&localizer),
+                    description: None,
                     live: toast.live,
                 },
                 widget: Widget::Label(text.resolve(&localizer)),
                 enabled: true,
                 style: surface_draw::Style::default(),
             });
+            if let Some(action) = toast.children.first()
+                && let Some(label) = action.text.as_ref()
+            {
+                let label = label.resolve(&localizer);
+                items.push(Item {
+                    id: action.id.clone(),
+                    frame: (
+                        self.size.0.saturating_sub(116),
+                        self.size.1.saturating_sub(46),
+                        112,
+                        40,
+                    ),
+                    semantics: surface_draw::Semantics {
+                        role: Some(action.role),
+                        name: label.clone(),
+                        description: None,
+                        live: action.live,
+                    },
+                    widget: Widget::Button(label),
+                    enabled: true,
+                    style: surface_draw::Style::default(),
+                });
+            }
         }
+
         (self.paint)(items, self.size, self.dark.get());
     }
 
@@ -298,6 +339,22 @@ impl Host {
         self.handle_input(WindowInput::Edit(node, input));
     }
 
+    pub(crate) fn undo(&mut self) {
+        if !self
+            .controller
+            .page()
+            .is_some_and(|page| page.tree().nodes().any(|node| node.recording))
+        {
+            self.handle_input(WindowInput::Undo);
+        }
+    }
+
+    pub(crate) fn hover(&mut self, node: &tessera_ui::toolkit::id::NodeId, held: bool) {
+        if let Some(input) = self.controller.hold_action(node, held) {
+            self.handle_input(input);
+        }
+    }
+
     /// Hands `input` to the controller and carries out what it answers.
     pub(crate) fn handle_input(&mut self, input: WindowInput) {
         self.inbox.borrow_mut().push_back(input);
@@ -329,14 +386,15 @@ impl Host {
         let dark = self.dark.get();
         match tree {
             Some(tree) => {
-                let items = dialogs::paint_tree(
+                let painted = dialogs::paint_tree(
                     &mut self.sheet,
                     &self.sheet_store,
                     tree,
                     &self.drawn,
                     &self.session.spoken(),
+                    self.size.1,
                 );
-                (self.services.paint_dialog)(Some(items), dark);
+                (self.services.paint_dialog)(Some(painted), dark);
                 self.sheet_shown = true;
             }
             None if self.sheet_shown => {
@@ -444,16 +502,10 @@ impl WindowHost for Host {
             WindowCommand::Close => (self.close)(),
             WindowCommand::Refresh(node) => self.refresh(&node),
             WindowCommand::Submit(change) => {
-                let inbox = Rc::clone(&self.inbox);
-                let sent = change.clone();
-                self.session.submit(
-                    sent,
-                    Box::new(move |outcome| {
-                        inbox
-                            .borrow_mut()
-                            .push_back(WindowInput::ChangeAnswered(change, outcome));
-                    }),
-                );
+                let outcome = (self.session.on_change)(change.clone());
+                self.inbox
+                    .borrow_mut()
+                    .push_back(WindowInput::ChangeAnswered(change, outcome));
             }
             WindowCommand::Copy(text) => {
                 (self.services.copy)(text);
@@ -476,12 +528,9 @@ impl WindowHost for Host {
                 (self.services.run)(tessera_core::actions::ids::RELAUNCH_CONTROLLER);
             }
             WindowCommand::About(AboutAction::Quit) => {
-                if let Err(failure) = self.session.emit(PreferencesChange::Quit) {
-                    self.session.say(
-                        Level::Failure,
-                        TextRef::verbatim(failure.message().to_owned()),
-                    );
-                }
+                self.inbox
+                    .borrow_mut()
+                    .push_back(WindowInput::Submit(PreferencesChange::Quit));
             }
             WindowCommand::About(AboutAction::ViewLicense) => {
                 if let Err(error) = self.session.opener.open(tessera_ui::OpenRequest {

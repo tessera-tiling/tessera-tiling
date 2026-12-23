@@ -196,6 +196,7 @@ fn ui_application_carries_the_stable_id() {
 /// `main` selects the UI provider first and hands the selection to the
 /// startup, which claims the application name only on the provider that won:
 /// a provider that lost the selection never registers anything.
+// run_mode resolves native configuration directories and claims the platform instance.
 #[cfg(target_os = "linux")]
 mod ui_selection {
     use std::cell::RefCell;
@@ -306,6 +307,7 @@ mod ui_selection {
         fn create_notifier(
             &self,
             _drawn: tessera_ui::toolkit::drawn::DrawnValues,
+            _callback: tessera_ui::tray::TrayActionCallback,
         ) -> Rc<dyn tessera_ui::NotificationStrategy> {
             unimplemented!("a remote instance delivers no notification")
         }

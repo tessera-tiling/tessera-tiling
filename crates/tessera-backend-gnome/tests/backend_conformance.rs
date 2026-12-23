@@ -169,6 +169,7 @@ fn scripted_shell(
                         outputs: outputs.clone(),
                         active_workspace: 0,
                         workspaces_count: 2,
+                        workspace_keys: Vec::new(),
                         focused_window: None,
                     })
                 }
@@ -206,9 +207,11 @@ fn scripted_shell(
 
 fn output(connector: &str, x: i32) -> GnomeOutputDto {
     GnomeOutputDto {
+        identity: None,
         geometry: WireRect::new(x, 0, 1920, 1080),
         work_area: WireRect::new(x, 0, 1920, 1080),
         primary: x == 0,
+        spans_workspaces: false,
         ..dto::output_dto(connector)
     }
 }
@@ -289,6 +292,7 @@ impl ConformanceHarness for GnomeHarness {
     fn reserved_edge(&self) -> ReservedEdge<'_> {
         let (shell, _) = scripted_shell(
             vec![GnomeOutputDto {
+                identity: None,
                 work_area: WireRect::new(0, 32, 1920, 1048),
                 ..output("DP-1", 0)
             }],

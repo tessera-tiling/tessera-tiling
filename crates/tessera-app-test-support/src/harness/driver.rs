@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The fake window manager backend.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 #[cfg(unix)]
 use std::os::fd::{AsFd, BorrowedFd};
 use std::sync::Arc;
@@ -87,11 +87,23 @@ impl SessionDriver for Driver {
         })
     }
 
+    fn restore_workspace_ids(
+        &self,
+        known: &BTreeMap<String, WorkspaceId>,
+        next: WorkspaceId,
+    ) -> bool {
+        *self.0.restored_workspaces.lock().unwrap() = Some((known.clone(), next));
+        *self.0.names_workspaces.lock().unwrap()
+    }
+
     fn screen_space(&self) -> ScreenSpace {
         *self.0.screen_space.lock().unwrap()
     }
     fn held_windows(&self) -> HashSet<WindowId> {
         self.0.held.lock().unwrap().clone()
+    }
+    fn lists_every_window(&self) -> bool {
+        *self.0.lists_every_window.lock().unwrap()
     }
 
     #[cfg(unix)]
@@ -566,5 +578,9 @@ impl OutputGeometry for Driver {
 
     fn work_area_source(&self) -> WorkAreaSource {
         *self.0.work_area_source.lock().unwrap()
+    }
+
+    fn spans_workspaces(&self, output: OutputId) -> bool {
+        self.0.spanning.lock().unwrap().contains(&output)
     }
 }

@@ -43,7 +43,7 @@ run = ["mise run test:tier3", "mise run test:doc"]
 run = "cargo nextest run --profile tier1 --workspace --lib --locked"
 
 [tasks."test:tier2"]
-run = "cargo nextest run --profile tier2 --workspace --all-targets -E 'binary(~contract)' --locked"
+run = "cargo nextest run --profile tier2 --workspace --all-targets -E '(binary(~contract) or (package(=tessera-ui) and kind(test) and test(/^[^:]*contract[^:]*::/)))' --locked"
 
 [tasks."test:tier3"]
 run = "cargo nextest run --profile tier3 --workspace --all-targets --locked"
@@ -73,6 +73,7 @@ run = "cargo test --workspace --doc --locked"
 
 # Linux only: the Qt offscreen `harness = false` binaries (`test = false`), as in ci.yml.
 [tasks."test:native"]
+env = { QT_QPA_PLATFORM = "offscreen" }
 run = "cargo test -p tessera-ui-qt --test qt_ui --test runtime --test provider_core_values --locked"
 
 [tasks.lock]
@@ -82,14 +83,35 @@ run = [
 ]
 
 [tasks.deny]
-run = "cargo deny check advisories bans licenses sources"
+# The union graph, then every target a package builds, as in the `lint` job of ci.yml.
+run = """
+set -e
+cargo deny --all-features check
+for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-pc-windows-msvc x86_64-apple-darwin aarch64-apple-darwin; do
+  cargo deny --all-features --target "$target" check licenses
+done
+"""
 
 [tasks.typos]
 run = "typos"
 
 [tasks.actionlint]
 # Only top-level YAML files are workflows; the packaging manifests are not.
-run = "actionlint .github/workflows/*.yml .github/workflows/*.yaml"
+run = "actionlint .github/workflows/*.yml"
+
+[tasks.static]
+description = "Run the `lint` job of ci.yml: no build of Tessera. Needs cargo-about 0.9.3."
+run = [
+  "mise run deny",
+  ".github/scripts/third-party-licenses.sh --check",
+  "python3 .github/scripts/spdx-headers.py --check",
+  "mise run typos",
+  "mise run actionlint",
+  "python3 .github/workflows/packages/windows/test_package.py",
+  "bash .github/workflows/packages/test-edition.sh",
+  "bash .github/scripts/test-core-only.sh",
+  "python3 .github/workflows/packages/release/test-one-tree.py",
+]
 
 [tasks.arch-lint]
 run = "python3 .github/scripts/tessera_lints.py"
@@ -112,9 +134,6 @@ run = [
   "mise run test:tier3",
   "mise run test:doc",
   "mise run lock",
-  "mise run deny",
-  "mise run typos",
-  "mise run actionlint",
-  "python3 .github/workflows/packages/windows/test_package.py",
+  "mise run static",
   "mise run arch-lint",
 ]

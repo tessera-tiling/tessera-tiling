@@ -58,31 +58,40 @@ impl App {
         refreshed
     }
 
-    /// Remembers the output of `window` at the first step of its drag: an observation during
-    /// the drag can already list it on another one.
+    /// Remembers the place of `window` at the first step of its drag: an observation during
+    /// the drag can already list it on another output.
     pub(super) fn note_drag_origin(&mut self, window: WindowId) {
         if self
             .drag_origin
-            .is_none_or(|(dragged, _)| dragged != window)
+            .as_ref()
+            .is_none_or(|origin| origin.window != window)
         {
-            let snapshot = self.state.window(window);
-            self.drag_origin = snapshot.map(|snapshot| (window, snapshot.output()));
+            self.drag_origin = self.state.drag_origin(window);
         }
     }
 
     /// A window the user dropped with the pointer: over another tiled window
     /// it swaps slots, outside the tiling grid it floats where it was placed.
     fn handle_drop(&mut self, window: WindowId, drop_target: DropTarget) {
+        if self.monitors.held() {
+            self.monitors.exclude(window);
+            self.monitors.dropped = Some(window);
+            if let Err(error) = self.end_monitor_wait() {
+                tracing::warn!(%error,"Monitor return interrupted");
+            }
+        }
+        self.monitors.dropped = None;
         let mouse_swaps = self.store.config.mouse_swaps_windows();
         let origin = self
             .drag_origin
-            .take_if(|(dragged, _)| *dragged == window)
-            .map(|(_, output)| output)
-            .or_else(|| self.state.window(window).map(Window::output));
+            .take_if(|origin| origin.window == window)
+            .or_else(|| self.state.drag_origin(window));
         let arranged = self.state.tiled_outputs();
         // With tiling off, or on an output out of scope, the window was on no tile.
         let was_tiled = self.state.policy.tiling_enabled
-            && origin.is_some_and(|output| arranged.contains(&output))
+            && origin
+                .as_ref()
+                .is_some_and(|origin| arranged.contains(&origin.output))
             && self.state.window(window).is_some_and(|w| !w.is_floating());
         if was_tiled {
             // Dropped over another tiled window: swap slots.
@@ -124,7 +133,7 @@ impl App {
                 && mouse_swaps
             {
                 if let Some(origin) = origin {
-                    self.state.return_to_output(window, origin);
+                    self.state.return_to_origin(origin);
                 }
                 // A drop is a gesture on windows that can vanish
                 // before it is handled; the tick goes on and the
@@ -139,6 +148,8 @@ impl App {
                         "{}",
                         self.localizer.text(crate::message_ids::LOG_EVENTS_MOUSE_SWAP_FAILED)
                     );
+                    // The window goes back at once: the user moved it, so that spends no attempt.
+                    self.frames.conciliator.renew_frame(window);
                 }
             } else if let Some((_, output)) = target {
                 self.drop_on_output(window, output);

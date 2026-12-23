@@ -3,6 +3,7 @@
 
 use super::super::rows::LINE_ROW;
 use super::*;
+use crate::preferences::CustomLayoutStatus;
 
 /// The key, under the head of the card shown, of the button that puts its layout in use.
 pub(in crate::preferences::pages) const USE: &str = "use";
@@ -27,6 +28,24 @@ pub(in crate::preferences::pages) fn folder_button(page: &NodeId) -> NodeId {
 /// The "Open folder" recovery action button on the `custom-layout-error` banner.
 pub(in crate::preferences::pages) fn custom_layout_error_action(page: &NodeId) -> NodeId {
     page.keyed("banner", "custom-layout-error").child("action")
+}
+
+/// One line for each script that fails, with its name and the reason; `None` while every script
+/// is good or custom layouts are not available, when no script runs.
+pub(super) fn failed_scripts(model: &PreferencesModel) -> Option<Vec<TextRef>> {
+    let failures: Vec<_> = model
+        .layouts
+        .custom_layouts
+        .iter()
+        .filter_map(|script| {
+            let CustomLayoutStatus::Fails(reason) = &script.status else {
+                return None;
+            };
+            Some(TextRef::verbatim(format!("{}: {reason}", script.name)))
+        })
+        .collect();
+    (model.custom_layouts == crate::extension::FeatureGate::Available && !failures.is_empty())
+        .then_some(failures)
 }
 
 /// The copy button for the Custom JS Studio CLI helper.
@@ -99,6 +118,7 @@ impl CustomCliCommand {
 /// discovered custom JS scripts with `Valid`/`Error` tags, a segmented CLI helper
 /// (`New` | `Check` | `Watch`), and while the session refused to open it, the reason.
 pub(super) fn custom(
+    bindings: &mut Bindings,
     page: &NodeId,
     model: &PreferencesModel,
     refused: Option<&TextRef>,
@@ -131,32 +151,32 @@ pub(super) fn custom(
         .iter()
         .map(|script| {
             let script_id = list.keyed("script", &script.id);
-            let tag = if script.error.is_none() {
-                TreeNode::new(script_id.child("status"), NodeKind::Info)
-                    .with_look(Look::Tag(TagTone::Brand))
-                    .with_text(TextRef::new(
-                        tessera_i18n::ids::UI_LAYOUTS_CUSTOM_STATUS_VALID,
-                    ))
-            } else {
-                TreeNode::new(script_id.child("status"), NodeKind::Info)
-                    .with_level(Level::Failure)
-                    .with_look(Look::Tag(TagTone::Muted))
-                    .with_text(TextRef::new(
-                        tessera_i18n::ids::UI_LAYOUTS_CUSTOM_STATUS_ERROR,
-                    ))
+            let tag = TreeNode::new(script_id.child("status"), NodeKind::Info);
+            let status = match &script.status {
+                CustomLayoutStatus::Unknown => vec![],
+                CustomLayoutStatus::Loads => vec![
+                    tag.with_look(Look::Tag(TagTone::Brand))
+                        .with_text(TextRef::new(
+                            tessera_i18n::ids::UI_LAYOUTS_CUSTOM_STATUS_VALID,
+                        )),
+                ],
+                CustomLayoutStatus::Fails(reason) => vec![
+                    TreeNode::new(script_id.child("error"), NodeKind::Note)
+                        .with_look(Look::Help)
+                        .with_text(TextRef::verbatim(reason)),
+                    tag.with_level(Level::Failure)
+                        .with_look(Look::Tag(TagTone::Muted))
+                        .with_text(TextRef::new(
+                            tessera_i18n::ids::UI_LAYOUTS_CUSTOM_STATUS_ERROR,
+                        )),
+                ],
             };
-            let detail = script.error.as_ref().map(|err| {
-                TreeNode::new(script_id.child("error"), NodeKind::Note)
-                    .with_look(Look::Help)
-                    .with_text(TextRef::verbatim(err))
-            });
             TreeNode::new(script_id, NodeKind::ListRow)
                 .with_layout(LINE_ROW)
                 .with_text(TextRef::verbatim(&script.name))
                 .with_enabled(!locked)
                 .with_disabled_reason(locked.then(requires_pro))
-                .with_children(detail)
-                .with_child(tag)
+                .with_children(status)
         })
         .collect();
     let cli_id = list.child("cli");
@@ -166,11 +186,17 @@ pub(super) fn custom(
         // `.cli-studio { display: grid }`: the tabs take the line and share it.
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
+            lead: Some(Spacing::Stacked),
             span: Span::Full,
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(CustomCliCommand::ALL.into_iter().map(|cmd| {
-            TreeNode::new(tabs_id.keyed("cli", cmd.key()), NodeKind::Chip)
+            bindings
+                .control(
+                    tabs_id.keyed("cli", cmd.key()),
+                    NodeKind::Chip,
+                    Message::Cli(cmd),
+                )
                 .with_layout(LayoutSpec {
                     size: SizeRule::Fill,
                     ..LayoutSpec::of(NodeKind::Chip)
@@ -183,7 +209,10 @@ pub(super) fn custom(
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,
-            gap: Some(Spacing::Related),
+            // `.codeline { gap: 8px }`: the command keeps the room for its one line.
+            gap: Some(Spacing::Tight),
+            // `.cli-studio { gap: 8px }`: nearer to the tabs than the tabs are to the text.
+            lead: Some(Spacing::OptionColumn),
             wrap: true,
             // `.codeline`: the command takes the line the copy button leaves.
             span: Span::Full,
@@ -192,7 +221,9 @@ pub(super) fn custom(
         .with_child(
             TreeNode::new(cli_row_id.child("command"), NodeKind::Info)
                 .with_layout(LayoutSpec {
-                    size: SizeRule::Fill,
+                    // `.codeline code { min-width: 160px }`: past it the command wraps.
+                    size: SizeRule::AtLeast(Measure::AgentCommandMinWidth),
+                    wrap: true,
                     ..LayoutSpec::of(NodeKind::Info)
                 })
                 .with_look(Look::Command)
@@ -200,7 +231,8 @@ pub(super) fn custom(
                 .with_text(TextRef::verbatim(cli_command.command())),
         )
         .with_child(
-            TreeNode::new(cli_copy_button(page), NodeKind::Button)
+            bindings
+                .control(cli_copy_button(page), NodeKind::Button, Message::Copy)
                 .with_symbol(Symbol::Copy)
                 .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_COPY)),
         );
@@ -210,7 +242,7 @@ pub(super) fn custom(
             axis: Axis::Vertical,
             align: Align::Stretch,
             title_gap: Some(Spacing::Help),
-            gap: Some(Spacing::Tight),
+            gap: Some(Spacing::Stacked),
             ..LayoutSpec::of(NodeKind::ListRow)
         })
         .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_TITLE))
@@ -239,7 +271,8 @@ pub(super) fn custom(
                 }),
         )
         .with_child(
-            TreeNode::new(folder_button(page), NodeKind::Button)
+            bindings
+                .control(folder_button(page), NodeKind::Button, Message::Folder)
                 .with_text(TextRef::new(
                     tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER,
                 ))

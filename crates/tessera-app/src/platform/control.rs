@@ -3,8 +3,8 @@
 //!
 //! On Unix, binds a user-only Unix domain socket in the runtime directory and
 //! verifies peer UID with `tessera_control::peer::verify_peer`. Off Unix, binds a
-//! loopback TCP listener with a per-session secret token stored in a private
-//! runtime file.
+//! loopback TCP listener with two random secrets of this run in a private runtime
+//! file: a request carries the one, its answer the other.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -30,10 +30,12 @@ use transport::{bind_and_spawn, send_wire_command};
 use wire::WireCommand;
 
 use super::preferences_session::{PreferencesHub, SocketLink, preferences_channel};
+use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::remote::{PreferencesService, RemoteSession};
 
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
-const QUEUE_CAPACITY: usize = 32;
+/// The commands that wait for the main loop at once, and the most that one turn of it answers.
+const QUEUE_CAPACITY: usize = 64;
 
 /// The window's end of one preferences connection to the controller.
 pub(crate) type PreferencesLink = SocketLink<transport::ControlStream>;
@@ -78,6 +80,14 @@ pub struct ControlReply {
 }
 
 impl ControlReply {
+    /// The answer to a request the port has no place for.
+    fn busy() -> Self {
+        Self {
+            error: Some("daemon busy".to_owned()),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn to_json_value(&self) -> Value {
         let mut map = match &self.body {
             Some(Value::Object(body)) => body.clone(),
@@ -109,6 +119,7 @@ impl ControlReply {
         Value::Object(map)
     }
 
+    #[cfg(test)]
     fn from_json_str(s: &str) -> Result<Self, serde_json::Error> {
         Ok(Self::from_value(&serde_json::from_str(s)?))
     }
@@ -241,15 +252,10 @@ impl ControlPort {
         }
     }
 
-    /// Asks a connected preferences window to come forward; `false` when none is connected.
-    pub(crate) fn activate_preferences(&self) -> bool {
-        self.hub.as_ref().is_some_and(|hub| {
-            let connected = hub.has_window();
-            if connected {
-                hub.activate();
-            }
-            connected
-        })
+    /// Asks a connected preferences window to come forward, on `page` when it names one; `false`
+    /// when none is connected, and the page then waits for the window that is starting.
+    pub(crate) fn activate_preferences(&self, page: Option<SectionId>) -> bool {
+        self.hub.as_ref().is_some_and(|hub| hub.activate(page))
     }
 
     /// Whether a second start asked this instance to open Preferences since the last call.
@@ -266,7 +272,8 @@ impl ControlPort {
         let mut session = session.borrow_mut();
         // The local socket sends no grant, so nothing here is ever admitted
         // by one.
-        for job in receiver.try_iter() {
+        // Jobs that arrive meanwhile wake the loop again: it has its other work between them.
+        for job in receiver.try_iter().take(QUEUE_CAPACITY) {
             pending.submit(&mut session, &|_| false, job, Instant::now());
         }
     }
@@ -294,12 +301,32 @@ impl Drop for ControlPort {
     }
 }
 
+/// Whether the request `line` carries the port's secret; a port without one checked the peer
+/// itself. Only the secret is read here: the whole of a large line costs memory, and who sent it
+/// is not known yet. The time it takes tells nothing about how much of the secret was right.
+fn admitted(line: &str, expected: Option<&str>) -> bool {
+    #[derive(serde::Deserialize)]
+    struct Presented {
+        token: String,
+    }
+    let Some(expected) = expected else {
+        return true;
+    };
+    serde_json::from_str(line.trim()).is_ok_and(|Presented { token }| {
+        token.len() == expected.len()
+            && token
+                .bytes()
+                .zip(expected.bytes())
+                .fold(0, |differences, (a, b)| differences | (a ^ b))
+                == 0
+    })
+}
+
 /// Whether `line` opens a preferences session the caller is allowed to open.
 fn opens_session(line: &str, expected_token: Option<&str>) -> bool {
-    WireCommand::parse_line(line).is_some_and(|(token, command)| {
-        matches!(command, WireCommand::PreferencesSession)
-            && expected_token.is_none_or(|expected| token.as_deref() == Some(expected))
-    })
+    admitted(line, expected_token)
+        && WireCommand::parse_line(line)
+            .is_some_and(|(_, command)| matches!(command, WireCommand::PreferencesSession))
 }
 
 fn handle_client_line(
@@ -309,22 +336,20 @@ fn handle_client_line(
     waker: &LoopWaker,
     preferences: &AtomicBool,
 ) -> ControlReply {
-    let Some((token, command)) = WireCommand::parse_line(line) else {
-        return ControlReply {
-            ok: false,
-            error: Some("invalid control request".to_owned()),
-            ..ControlReply::default()
-        };
-    };
-    if let Some(expected) = expected_token
-        && token.as_deref() != Some(expected)
-    {
+    if !admitted(line, expected_token) {
         return ControlReply {
             ok: false,
             error: Some("unauthorized control request".to_owned()),
             ..ControlReply::default()
         };
     }
+    let Some((_, command)) = WireCommand::parse_line(line) else {
+        return ControlReply {
+            ok: false,
+            error: Some("invalid control request".to_owned()),
+            ..ControlReply::default()
+        };
+    };
     let request = match command {
         WireCommand::OpenPreferences => {
             preferences.store(true, Ordering::Relaxed);
@@ -393,11 +418,7 @@ fn handle_client_line(
         })
         .is_err()
     {
-        return ControlReply {
-            ok: false,
-            error: Some("daemon busy".to_owned()),
-            ..ControlReply::default()
-        };
+        return ControlReply::busy();
     }
     waker.wake();
     match reply_rx.blocking_recv() {

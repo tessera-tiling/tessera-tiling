@@ -71,6 +71,22 @@ pub fn pump_messages() {
     }
 }
 
+/// Dispatches the messages of this thread for `duration`.
+pub fn pump_for(duration: Duration) {
+    let end = Instant::now() + duration;
+    loop {
+        pump_messages();
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        let left = u32::try_from(left.as_millis()).unwrap_or(u32::MAX).max(1);
+        // SAFETY: `pHandles` is None (0 handles), waiting on this thread's input queue up to `left`.
+        let _ =
+            unsafe { MsgWaitForMultipleObjectsEx(None, left, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
+    }
+}
+
 /// `pixels` of the screen as logical pixels at the DPI of `window`. UI Automation measures in
 /// physical pixels, and the core declares every length in logical ones.
 pub fn dip(window: HWND, pixels: i32) -> f64 {
@@ -382,14 +398,16 @@ pub fn tray_icon_center(tooltip: &str) -> Option<(i32, i32)> {
 /// A left click on the on-screen desktop button whose name contains `part`, through the input queue.
 /// `false` when no such button is shown.
 pub fn click_desktop_button(part: &str) -> bool {
+    desktop_button_center(part).is_some_and(|(x, y)| click_at(x, y))
+}
+
+/// A left click at the screen point `(x, y)`, through the input queue.
+pub fn click_at(x: i32, y: i32) -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT,
         SendInput,
     };
     use windows::Win32::UI::WindowsAndMessaging::SetCursorPos;
-    let Some((x, y)) = desktop_button_center(part) else {
-        return false;
-    };
     let button = |flags| INPUT {
         r#type: INPUT_MOUSE,
         Anonymous: INPUT_0 {
@@ -783,15 +801,70 @@ pub fn scroll_to_end(
     scroll_to(automation, root, 100.0)
 }
 
+/// Scrolls the page through its extent until `probe` answers: an element outside the view has no
+/// geometry, and how much of a page shows depends on the height of the screen.
+pub fn scroll_until<T: PartialEq>(
+    window: HWND,
+    deadline: Duration,
+    mut probe: impl FnMut(&IUIAutomation, &IUIAutomationElement) -> windows::core::Result<T>,
+) -> Option<T> {
+    let mut places = [0.0, 25.0, 50.0, 75.0, 100.0].into_iter().cycle();
+    wait_until(deadline, || {
+        let place = places.next()?;
+        // A page that fits its window has nothing to scroll.
+        let _ = with_uia(window, |automation, root| {
+            scroll_to(automation, root, place)
+        });
+        // An element that is still moving has the geometry of the old place.
+        wait_until(Duration::from_secs(1), || {
+            with_uia(window, |automation, root| {
+                let mut arrived = true;
+                for view in vertical_views(automation, root)? {
+                    // SAFETY: plain read of a live pattern.
+                    let now = unsafe { view.CurrentVerticalScrollPercent()? };
+                    arrived &= (now - place).abs() < 1.0;
+                }
+                Ok(arrived)
+            })
+            .filter(|arrived| *arrived)
+        })?;
+        // The view reports its new position before the page has stopped moving: the target is at
+        // rest when two frames in a row show it at the same place.
+        let mut last = with_uia(window, &mut probe)?;
+        wait_until(Duration::from_secs(1), || {
+            // SAFETY: takes no argument; waits for the frame that is being composed.
+            let _ = unsafe { windows::Win32::Graphics::Dwm::DwmFlush() };
+            let now = with_uia(window, &mut probe)?;
+            let still = now == last;
+            last = now;
+            still.then_some(())
+        })?;
+        Some(last)
+    })
+}
+
 /// Scrolls every vertically scrollable element under `root` to `percent` of its height.
 pub fn scroll_to(
     automation: &IUIAutomation,
     root: &IUIAutomationElement,
     percent: f64,
 ) -> windows::core::Result<()> {
+    for view in vertical_views(automation, root)? {
+        // SAFETY: a scroll through a live pattern.
+        unsafe { view.SetScrollPercent(UIA_ScrollPatternNoScroll, percent)? };
+    }
+    Ok(())
+}
+
+/// The scroll pattern of every vertically scrollable element under `root`.
+fn vertical_views(
+    automation: &IUIAutomation,
+    root: &IUIAutomationElement,
+) -> windows::core::Result<Vec<IUIAutomationScrollPattern>> {
     let available = true_variant();
-    // SAFETY: plain queries and a scroll over the live UI Automation tree; `GetElement`
-    // indexes below the `Length` read from the same collection.
+    let mut views = Vec::new();
+    // SAFETY: plain queries over the live UI Automation tree; `GetElement` indexes below the
+    // `Length` read from the same collection.
     unsafe {
         let scrollable = root.FindAll(
             TreeScope_Descendants,
@@ -804,12 +877,13 @@ pub fn scroll_to(
                 .GetCurrentPattern(UIA_ScrollPatternId)?
                 .cast::<IUIAutomationScrollPattern>()?;
             if pattern.CurrentVerticallyScrollable()?.as_bool() {
-                pattern.SetScrollPercent(UIA_ScrollPatternNoScroll, percent)?;
+                views.push(pattern);
             }
         }
     }
-    Ok(())
+    Ok(views)
 }
+
 /// The toggle pattern of the element named `name`: a label with the same name does not hide
 /// the switch, only an element that offers the pattern counts.
 pub fn named_toggle(

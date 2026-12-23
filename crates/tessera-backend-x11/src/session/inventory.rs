@@ -199,7 +199,9 @@ impl Xfwm4Session {
             windows,
             workspace,
             workspaces,
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names,
+            workspace_keys: Vec::new(),
             outputs,
         })
     }

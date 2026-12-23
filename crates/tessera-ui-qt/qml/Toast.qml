@@ -49,7 +49,11 @@ QQC2.Control {
         root.undoAction = undoAction || null;
         root.undoName = undoName || "toast-undo";
         root.pageId = pageId === undefined || pageId === null ? -1 : pageId;
+        const alreadyHeld = root.held;
         root.open();
+        // Replacing a held notice leaves the focus and hover unchanged.
+        if (alreadyHeld && root.held && root.pageId < 0 && notice.undoId)
+            Bus.history("hold", notice.undoId, true);
         // The notice never takes the focus, so a screen reader hears it only when it is announced.
         Accessible.announce(root.message, root.error ? Accessible.Assertive : Accessible.Polite);
     }
@@ -101,11 +105,11 @@ QQC2.Control {
             color: root.drawn.ink[root.dark ? "dark" : "light"]
             wrapMode: Text.Wrap
             // `.toast { font-size: .93em }` at `line-height: 1.45` (`Text::Note`), in pixels as
-            // `Translation.textTitle` does it: points * 4/3.
+            // `Translation.values.textTitle` does it: points * 4/3.
             font.pointSize: Translation.fontPointSizeBody * 0.93
             lineHeight: Math.round(font.pointSize * 4 / 3 * 1.45)
             lineHeightMode: Text.FixedHeight
-            Layout.maximumWidth: Translation.measureToastMaxWidth
+            Layout.maximumWidth: Translation.values.measureToastMaxWidth
             Accessible.role: Accessible.StatusBar
             Accessible.name: text
         }
@@ -130,10 +134,13 @@ QQC2.Control {
     // The notice stays while the reader is on its Undo (focused or hovered): the core holds its
     // expiry and counts it again once they leave, so it never closes under a Tab that is on its
     // way to the button. A new page notice while the Undo is held is held too.
-    readonly property bool held: root.visible && root.pageId >= 0 && (undoButton.activeFocus || undoButton.hovered)
-    onHeldChanged: Bus.pageToastHeld(root.pageId, root.held)
+    readonly property bool held: root.visible && root.undoText !== "" && (undoButton.activeFocus || undoButton.hovered)
+    onHeldChanged: {
+        if (root.pageId >= 0) Bus.pageToastHeld(root.pageId, root.held)
+        else if (root.notice?.undoId) Bus.history("hold", root.notice.undoId, root.held)
+    }
     onPageIdChanged: {
-        if (root.held)
+        if (root.held && root.pageId >= 0)
             Bus.pageToastHeld(root.pageId, true);
     }
 }

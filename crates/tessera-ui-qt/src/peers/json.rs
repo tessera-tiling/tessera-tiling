@@ -5,7 +5,7 @@ use super::factory::QtFactory;
 use tessera_ui::preferences::pages::dialogs;
 use tessera_ui::preferences::pages::previews::picture_plan_settled;
 use tessera_ui::preview::{
-    PaletteRole, PicturePlan, PreviewPalette, RoundRect, extent, spacing_rects,
+    Badge, PaletteRole, PicturePlan, PreviewPalette, RoundRect, extent, spacing_rects,
 };
 use tessera_ui::toolkit::component::{
     CardPosition, GroupFrame, HeadingLevel, Level, Look, Miniature, MiniaturePiece,
@@ -101,11 +101,15 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "key": key,
         // A row the core draws as one card of its own (`Look::Boxed`).
         "boxed": node.look == Look::Boxed,
+        // A list the core draws as one card (`Look::RowList`).
+        "rowList": node.look == Look::RowList,
         // A text the core draws as the key cap of a key it names (`Look::Keycap`).
         "keycap": node.look == Look::Keycap,
         // A fact the core draws as a tag (`Look::Tag`): the pill QML draws from the core's
         // measures; null for any other look, so an error keeps its muted label.
-        "tag": tag_json(&record.drawn, node.look),
+        // The page draws a pill for a brand tag only: a muted one here is the reason of a failure,
+        // a text that wraps.
+        "tag": (node.look == Look::Tag(TagTone::Brand)).then(|| tag_json(&record.drawn)),
         // Whether the core draws this node as the call to action of its surface: QML
         // highlights the control instead of deciding the emphasis itself.
         "prominent": node.prominent,
@@ -114,6 +118,7 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         // The command a note sets in monospace: the core states it, QML does not repeat it.
         "code": node.code,
         "accessibleName": record.accessible_name,
+        "description": record.description,
         "checked": match record.state {
             NodeState::Checked(on) => Some(on),
             _ => None,
@@ -392,14 +397,9 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
     })
 }
 
-/// The pill of a fact the core draws as a tag (`.tag`) of `look`: its shape and text from the
-/// core's drawn values; null for any other look. The Layouts custom-script rows are the only
-/// QML readers, so only a valid custom-script status draws a pill; an error status keeps the
-/// muted label the row already draws.
-pub(crate) fn tag_json(drawn: &DrawnValues, look: Look) -> serde_json::Value {
-    if !matches!(look, Look::Tag(TagTone::Brand)) {
-        return serde_json::Value::Null;
-    }
+/// The pill of a fact the core draws as a tag (`.tag`): its shape and text from the core's
+/// drawn values.
+pub(crate) fn tag_json(drawn: &DrawnValues) -> serde_json::Value {
     let tag = drawn.areas.tag;
     serde_json::json!({
         "radius": tag.radius,
@@ -434,7 +434,7 @@ pub(crate) fn nav_badge_json(drawn: &DrawnValues, level: Level) -> serde_json::V
 /// The colors of one scheme's picture, one per role the core names: the screen behind the
 /// windows and its outline, the body, outline and title bar of a plain window and of the one
 /// the layout puts first.
-fn palette_json(palette: &PreviewPalette) -> serde_json::Value {
+pub(crate) fn palette_json(palette: &PreviewPalette) -> serde_json::Value {
     use serde_json::json;
 
     let hex = |role| palette.color(role).hex();

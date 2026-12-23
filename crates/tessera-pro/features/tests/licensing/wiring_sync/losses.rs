@@ -1,0 +1,742 @@
+// SPDX-License-Identifier: Elastic-2.0
+//! What folder sync must never lose: values it could not read, a lost file, an edit saved by an
+//! editor, and the values of an active profile. And foreign input that must stop only itself.
+use super::*;
+use tessera_app_test_support::assert_eq;
+
+const EVENING: &str = "profiles:\n  - name: evening\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      window-margin-size: 15\n";
+
+/// Starts or ends the profile of Monday evening.
+fn monday_at(machine: &mut Machine, hour: u8) {
+    use tessera_app_test_support::{FakeContextProfiles, FakeWallClock};
+    use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
+    let clock = std::sync::Arc::new(FakeWallClock::default());
+    clock.set(Fact::Known(LocalTime {
+        day: Weekday::Mon,
+        minute: LocalMinute::from_hm(hour, 0).unwrap(),
+    }));
+    machine
+        .app
+        .install_context_profiles(Box::new(FakeContextProfiles::new(clock)));
+}
+
+pub(super) fn monday_evening(machine: &mut Machine) {
+    monday_at(machine, 19);
+}
+
+pub(super) fn monday_noon(machine: &mut Machine) {
+    monday_at(machine, 12);
+}
+
+fn resolve(machine: &mut Machine, key: &str, take_remote: bool) {
+    machine
+        .app
+        .handle(Input::Preferences(contributed_change(
+            SECTION,
+            &SyncChange::Resolve {
+                key: key.to_owned(),
+                take_remote,
+            },
+            false,
+        )))
+        .result
+        .unwrap();
+}
+
+/// The profile is active only on the laptop, so no saved setting changed anywhere.
+/// `local_profile` keeps the lists apart, as before profiles were shared.
+#[rstest::rstest]
+#[case::profile_travels(false)]
+#[case::profile_only_on_the_laptop(true)]
+fn an_active_profile_does_not_change_the_saved_setting_of_another_computer(
+    #[case] local_profile: bool,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let (on_desk, on_laptop) = if local_profile {
+        ("window-margin-size: 13\n".to_owned(), EVENING)
+    } else {
+        (format!("window-margin-size: 13\n{EVENING}"), "")
+    };
+    let mut desk = Machine::new(f, "desk", "");
+    let mut laptop = Machine::new(f, "laptop", on_laptop);
+    desk.tick();
+    laptop.tick();
+    desk.edit(&on_desk);
+    laptop.after(60);
+    desk.after(60);
+    assert!(laptop.config_text().contains("window-margin-size: 13"));
+    monday_evening(&mut laptop);
+    laptop.tick();
+    assert_eq!(
+        laptop.app.active_profile().map(|p| p.as_str().to_owned()),
+        Some("evening".to_owned())
+    );
+    rounds(&mut [&mut laptop, &mut desk]);
+    let base_value = |text: &str| {
+        text.lines()
+            .find(|line| line.starts_with("window-margin-size:"))
+            .map(str::to_owned)
+    };
+    assert_eq!(
+        (
+            base_value(&desk.config_text()),
+            base_value(&laptop.config_text()),
+            desk.conflicts(),
+        ),
+        (
+            Some("window-margin-size: 13".to_owned()),
+            Some("window-margin-size: 13".to_owned()),
+            serde_json::json!([]),
+        )
+    );
+}
+
+/// Why a synced file cannot be read now.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Unread {
+    #[cfg(unix)]
+    FolderWithoutPermission,
+    #[cfg(unix)]
+    FileWithoutPermission,
+    FolderIsAFile,
+    FileOverTheLimit,
+    FileIsNotText,
+}
+
+/// Three versions of the synced file `name`.
+fn versions(name: &str) -> [String; 3] {
+    [1, 2, 3].map(|at| match name.starts_with("sessions/") {
+        true => session("work", at),
+        false => format!("export default '{at}';"),
+    })
+}
+
+/// A file that this computer cannot read now was not removed by the user.
+#[rstest::rstest]
+#[cfg_attr(unix, case::folder_without_permission(Unread::FolderWithoutPermission))]
+#[cfg_attr(unix, case::file_without_permission(Unread::FileWithoutPermission))]
+#[case::folder_is_a_file(Unread::FolderIsAFile)]
+#[case::file_over_the_limit(Unread::FileOverTheLimit)]
+#[case::file_is_not_text(Unread::FileIsNotText)]
+fn a_file_that_cannot_be_read_is_not_removed_elsewhere(
+    #[case] fault: Unread,
+    #[values("layouts/grid.js", "sessions/work.json")] name: &str,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let [text, ..] = versions(name);
+    let mut desk = Machine::new(f, "desk", "");
+    let mut laptop = Machine::new(f, "laptop", "");
+    desk.write(name, &text);
+    desk.tick();
+    laptop.tick();
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert_eq!(laptop.text(name), Some(text.clone()));
+    let file = laptop.file(name);
+    let folder = file.parent().unwrap().to_path_buf();
+    let away = folder.with_extension("away");
+    #[cfg(unix)]
+    let allow = |path: &Path, mode| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    match fault {
+        #[cfg(unix)]
+        Unread::FolderWithoutPermission => allow(&folder, 0o000),
+        #[cfg(unix)]
+        Unread::FileWithoutPermission => allow(&file, 0o000),
+        Unread::FolderIsAFile => {
+            std::fs::rename(&folder, &away).unwrap();
+            std::fs::write(&folder, "no folder").unwrap();
+        }
+        Unread::FileOverTheLimit => laptop.write(name, &"x".repeat(300 * 1024)),
+        Unread::FileIsNotText => std::fs::write(&file, [0xff, 0xfe, 0x00]).unwrap(),
+    }
+
+    laptop.edit("hud-duration-ms: 2500\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    let told = laptop.page_error().unwrap_or_default();
+    match fault {
+        #[cfg(unix)]
+        Unread::FolderWithoutPermission => allow(&folder, 0o755),
+        #[cfg(unix)]
+        Unread::FileWithoutPermission => allow(&file, 0o644),
+        Unread::FolderIsAFile => {
+            std::fs::remove_file(&folder).unwrap();
+            std::fs::rename(&away, &folder).unwrap();
+        }
+        Unread::FileOverTheLimit | Unread::FileIsNotText => laptop.write(name, &text),
+    }
+
+    assert!(desk.config_text().contains("hud-duration-ms: 2500"));
+    assert_eq!(desk.text(name), Some(text.clone()));
+    let kind = name.split('/').next().unwrap();
+    assert!(told.contains(kind), "the page names the file: {told}");
+    rounds(&mut [&mut desk, &mut laptop]);
+    for machine in [&desk, &laptop] {
+        assert_eq!(machine.text(name), Some(text.clone()));
+        assert_eq!(machine.conflicts(), serde_json::json!([]));
+        assert_eq!(machine.page_error(), None);
+    }
+}
+
+#[test]
+fn a_missing_configuration_file_resets_no_other_computer() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let mut desk = Machine::new(f, "desk", "");
+    let mut laptop = Machine::new(f, "laptop", "");
+    desk.tick();
+    laptop.tick();
+    desk.edit("window-margin-size: 13\ntheme: dark\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert!(laptop.config_text().contains("window-margin-size: 13"));
+    std::fs::remove_file(&laptop.config_file).unwrap();
+    laptop.app.handle(Input::Reload).result.unwrap();
+    laptop.tick();
+    rounds(&mut [&mut desk, &mut laptop]);
+    let text = desk.config_text();
+    assert!(
+        text.contains("window-margin-size: 13") && text.contains("theme: dark"),
+        "conflicts {}\n{text}",
+        desk.conflicts()
+    );
+}
+
+/// Writes a snapshot of another computer with the digests that belong to it.
+fn plant(folder: &Path, machine: &str, generation: u64, shared: &str, edits: serde_json::Value) {
+    plant_as("phone", folder, machine, generation, shared, edits);
+}
+
+fn plant_as(
+    label: &str,
+    folder: &Path,
+    machine: &str,
+    generation: u64,
+    shared: &str,
+    edits: serde_json::Value,
+) {
+    let dir = folder.join("Tessera/machines").join(machine);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("shared.yml"), shared).unwrap();
+    let digest = FileDigest::of(shared.as_bytes());
+    let manifest = serde_json::json!({
+        "format": FORMAT, "machine": machine, "label": label, "system": "Linux",
+        "generation": generation, "base": {}, "written_at_unix": 0,
+        "files": {"shared.yml": digest}, "edits": edits,
+    });
+    std::fs::write(dir.join("manifest.json"), manifest.to_string()).unwrap();
+}
+
+const PHONE: &str = "0123456789abcdef0123456789abcdef";
+
+#[test]
+fn a_generation_at_the_limit_does_not_stop_sync() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let mut desk = Machine::new(f, "desk", "");
+    let mut laptop = Machine::new(f, "laptop", "");
+    desk.tick();
+    laptop.tick();
+    plant(f, PHONE, u64::MAX, "{}\n", serde_json::json!({}));
+    rounds(&mut [&mut desk, &mut laptop]);
+    laptop.edit("hud-duration-ms: 1500\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    laptop.edit("hud-duration-ms: 2500\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert!(
+        desk.config_text().contains("hud-duration-ms: 2500"),
+        "{}",
+        desk.config_text()
+    );
+}
+
+#[rstest::rstest]
+#[case::not_yaml("hud-duration-ms: [\n")]
+#[case::wrong_type("window-margin-size: [1, 2]\n")]
+#[case::out_of_range("window-margin-size: 99999999999999999999\n")]
+#[case::negative("window-margin-size: -5\n")]
+fn a_broken_snapshot_stops_only_itself(#[case] shared: &str) {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let mut desk = Machine::new(f, "desk", "");
+    let mut laptop = Machine::new(f, "laptop", "");
+    desk.tick();
+    laptop.tick();
+    plant(
+        f,
+        PHONE,
+        900,
+        shared,
+        serde_json::json!({"hud-duration-ms": {PHONE: 900}, "window-margin-size": {PHONE: 900}}),
+    );
+    desk.edit("focus-follows-mouse: true\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert!(
+        laptop.config_text().contains("focus-follows-mouse: true"),
+        "{}\n{}",
+        laptop.app.sync_report()["last_error"],
+        laptop.config_text()
+    );
+}
+
+/// The user saves the file in an editor; an import comes before the reload. The other computer
+/// gets the edit, or both list the setting when it changed there too.
+#[rstest::rstest]
+#[case::another_setting("hud-duration-ms", 2500)]
+#[case::the_same_setting("window-margin-size", 5)]
+fn an_edit_in_an_editor_before_an_import_is_published_or_listed(
+    #[case] key: &str,
+    #[case] value: u32,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let mut desk = Machine::new(f, "desk", "");
+    let mut laptop = Machine::new(f, "laptop", "");
+    desk.tick();
+    laptop.tick();
+    desk.edit(&format!("{key}: {value}\n"));
+    std::fs::write(
+        &laptop.config_file,
+        "layouts:\n  - tall\nwindow-margin-size: 9\n",
+    )
+    .unwrap();
+    laptop.after(60);
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert!(laptop.config_text().contains("window-margin-size: 9"));
+    let same = key == "window-margin-size";
+    assert_eq!(desk.config_text().contains("window-margin-size: 9"), !same);
+    assert!(same || laptop.config_text().contains("hud-duration-ms: 2500"));
+    for machine in [&desk, &laptop] {
+        assert_eq!(machine.conflicts().to_string().contains(key), same);
+    }
+}
+
+#[test]
+fn the_page_lists_the_value_that_an_answer_replaces() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let mut desk = Machine::new(f, "desk", "");
+    let mut laptop = Machine::new(f, "laptop", "");
+    desk.tick();
+    laptop.tick();
+    desk.edit("hud-duration-ms: 2500\n");
+    laptop.edit("hud-duration-ms: 1500\n");
+    assert_eq!(laptop.conflicts()[0]["local"], 1500);
+    laptop.edit("hud-duration-ms: 1700\n");
+    laptop.after(60);
+    let listed = laptop.conflicts()[0]["local"].clone();
+    resolve(&mut laptop, "hud-duration-ms", true);
+    assert!(laptop.config_text().contains("hud-duration-ms: 2500"));
+    assert_eq!(
+        listed, 1700,
+        "1700 was replaced and the page listed {listed}"
+    );
+}
+
+/// The name comes from the folder and goes to a terminal and to a window.
+#[test]
+fn the_name_of_another_computer_holds_no_control_character() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let mut desk = Machine::new(f, "desk", "");
+    let name = format!("phone\u{1b}]0;title\u{7}\u{202e}\n{}", "x".repeat(100_000));
+    plant_as(&name, f, PHONE, 5, "{}\n", serde_json::json!({}));
+    desk.tick();
+    let label = desk.app.sync_report()["machines"][0]["label"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        label.chars().count() <= 256 && !label.chars().any(|c| c.is_control() || c == '\u{202e}'),
+        "{} characters, starts {:?}",
+        label.chars().count(),
+        label.chars().take(24).collect::<String>()
+    );
+}
+
+/// The folder is there and holds the snapshots; only the write is refused.
+#[cfg(unix)]
+#[test]
+fn a_folder_that_refuses_a_write_is_not_called_missing() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let mut desk = Machine::new(dir.path(), "desk", "");
+    desk.tick();
+    let own = snapshot(dir.path(), &desk).parent().unwrap().to_path_buf();
+    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o555)).unwrap();
+    desk.edit("hud-duration-ms: 2500\n");
+    let page = state(&preferences_model(&desk.app));
+    std::fs::set_permissions(&own, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(desk.config_text().contains("hud-duration-ms: 2500"));
+    assert!(page.last_error.is_some());
+    assert!(
+        !page.unreachable,
+        "the page says the folder cannot be found"
+    );
+}
+
+/// A change of another computer never replaces a file that this one cannot read: nobody knows
+/// whether the user changed it. The user learns which file it is.
+#[rstest::rstest]
+#[case::synced_before(true)]
+#[case::never_synced(false)]
+fn a_change_does_not_replace_a_file_that_cannot_be_read(
+    #[case] synced: bool,
+    #[values("layouts/grid.js", "sessions/work.json")] name: &str,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let [first, second, mine] = versions(name);
+    let mut desk = Machine::new(f, "desk", "");
+    let mut laptop = Machine::new(f, "laptop", "");
+    if synced {
+        desk.write(name, &first);
+    }
+    desk.tick();
+    laptop.tick();
+    let large = "x".repeat(300 * 1024);
+    laptop.write(name, &large);
+    laptop.after(60);
+    let told = laptop.page_error().unwrap();
+    assert!(
+        told.ends_with(name.split('/').next_back().unwrap()),
+        "{told}"
+    );
+    desk.write(name, &second);
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert_eq!(laptop.text(name), Some(large.clone()));
+    assert_eq!(desk.text(name), Some(second.clone()));
+    assert_eq!(laptop.conflicts()[0]["key"], name);
+    for take_remote in [true, false] {
+        let answer = SyncChange::Resolve {
+            key: name.to_owned(),
+            take_remote,
+        };
+        let refused = laptop
+            .app
+            .handle(Input::Preferences(contributed_change(
+                SECTION, &answer, false,
+            )))
+            .result;
+        assert!(refused.is_err(), "the file was not shown");
+    }
+    assert_eq!(laptop.text(name), Some(large));
+    laptop.write(name, &mine);
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert_eq!(laptop.conflicts()[0]["local"], mine);
+    assert_eq!(desk.conflicts()[0]["key"], name);
+    resolve(&mut laptop, name, true);
+    rounds(&mut [&mut desk, &mut laptop]);
+    for machine in [&desk, &laptop] {
+        assert_eq!(machine.text(name), Some(second.clone()));
+        assert_eq!(machine.conflicts(), serde_json::json!([]));
+        assert_eq!(machine.page_error(), None);
+    }
+}
+
+/// The whole settings folder is gone, with an edit that no other computer read yet. A setting
+/// saved before sync runs again does not hide that the file was missing.
+#[rstest::rstest]
+#[case::at_once(false)]
+#[case::after_a_new_setting(true)]
+fn a_lost_settings_folder_comes_back_with_its_last_edit(#[case] saved_first: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let mut desk = Machine::new(f, "desk", "");
+    let mut laptop = Machine::new(f, "laptop", "");
+    desk.write("layouts/grid.js", "export default 'grid';");
+    desk.write("sessions/work.json", &session("work", 1));
+    desk.tick();
+    laptop.tick();
+    desk.edit("theme: dark\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    laptop.edit("theme: dark\nwindow-margin-size: 13\n");
+    for name in ["layouts", "sessions"] {
+        std::fs::remove_dir_all(laptop.file(name)).unwrap();
+    }
+    std::fs::remove_file(&laptop.config_file).unwrap();
+    laptop.app.handle(Input::Reload).result.unwrap();
+    if saved_first {
+        laptop
+            .app
+            .handle(Input::Preferences(PreferencesChange::SetFocusFollowsMouse(
+                true,
+            )))
+            .result
+            .unwrap();
+    }
+    laptop.tick();
+    let told = laptop.page_error().unwrap();
+    assert!(
+        told.contains("tessera.yml") || told.contains("layouts"),
+        "{told}"
+    );
+    rounds(&mut [&mut laptop, &mut desk]);
+    for machine in [&desk, &laptop] {
+        let text = machine.config_text();
+        assert!(text.contains("theme: dark"), "{text}");
+        assert!(text.contains("window-margin-size: 13"), "{text}");
+        assert_eq!(text.contains("focus-follows-mouse: true"), saved_first);
+        assert!(machine.text("layouts/grid.js").is_some());
+        assert!(machine.text("sessions/work.json").is_some());
+        assert_eq!(machine.conflicts(), serde_json::json!([]));
+        assert_eq!(machine.page_error(), None);
+    }
+}
+
+/// A setting that the lost file kept on this computer is no edit when the file comes back.
+#[test]
+fn a_lost_file_with_a_pinned_setting_lists_no_conflict() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let mut desk = Machine::new(f, "desk", "");
+    let pin = "sync-local-keys:\n  - window-margin-size\n";
+    let mut laptop = Machine::new(f, "laptop", pin);
+    desk.tick();
+    laptop.tick();
+    desk.edit("window-margin-size: 13\n");
+    rounds(&mut [&mut desk, &mut laptop]);
+    std::fs::remove_file(&laptop.config_file).unwrap();
+    laptop.app.handle(Input::Reload).result.unwrap();
+    rounds(&mut [&mut laptop, &mut desk]);
+    assert!(desk.config_text().contains("window-margin-size: 13"));
+    assert_eq!(desk.conflicts(), serde_json::json!([]));
+}
+
+/// An import writes the file, and the profile stays on top of it.
+#[test]
+fn a_setting_imported_under_an_active_profile_takes_effect_when_it_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let mut desk = Machine::new(f, "desk", "");
+    let mut laptop = Machine::new(f, "laptop", EVENING);
+    desk.tick();
+    laptop.tick();
+    monday_evening(&mut laptop);
+    rounds(&mut [&mut laptop, &mut desk]);
+    let set = laptop.config_text().contains("window-margin-size: 15");
+    desk.edit(&format!("window-margin-size: 20\n{EVENING}"));
+    rounds(&mut [&mut laptop, &mut desk]);
+    assert!(set, "the profile sets the gap");
+    for machine in [&desk, &laptop] {
+        assert!(machine.config_text().contains("\nwindow-margin-size: 20"));
+        assert_eq!(machine.conflicts(), serde_json::json!([]));
+    }
+    let gap = |machine: &Machine| machine.app.config().window_margin_size;
+    assert_eq!(gap(&laptop), 15);
+    monday_noon(&mut laptop);
+    laptop.tick();
+    assert_eq!(gap(&laptop), 20);
+}
+
+/// The answer replaces only the value that was listed.
+#[test]
+fn an_answer_is_refused_once_when_an_editor_changed_the_setting() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let mut desk = Machine::new(f, "desk", "");
+    let mut laptop = Machine::new(f, "laptop", "");
+    desk.tick();
+    laptop.tick();
+    desk.edit("hud-duration-ms: 2500\n");
+    laptop.edit("hud-duration-ms: 1500\n");
+    std::fs::write(
+        &laptop.config_file,
+        "layouts:\n  - tall\nhud-duration-ms: 1700\n",
+    )
+    .unwrap();
+    let answer = SyncChange::Resolve {
+        key: "hud-duration-ms".to_owned(),
+        take_remote: true,
+    };
+    let change = contributed_change(SECTION, &answer, false);
+    assert!(
+        laptop
+            .app
+            .handle(Input::Preferences(change))
+            .result
+            .is_err()
+    );
+    assert!(laptop.config_text().contains("hud-duration-ms: 1700"));
+    assert_eq!(laptop.conflicts()[0]["local"], 1700);
+    resolve(&mut laptop, "hud-duration-ms", true);
+    assert!(laptop.config_text().contains("hud-duration-ms: 2500"));
+}
+
+/// The laptop changes a setting and deletes a script while it runs the version that writes no
+/// edits. The desk did not read that before the laptop updates again and publishes.
+#[test]
+fn a_change_made_with_an_older_version_is_not_lost_when_that_computer_updates() {
+    use super::format_1::Former;
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let mut desk = Machine::new(f, "desk", "");
+    let mut laptop = Machine::new(f, "laptop", "");
+    desk.tick();
+    laptop.tick();
+    laptop.edit("window-margin-size: 13\n");
+    laptop.write("layouts/grid.js", "export default 'grid';");
+    laptop.after(60);
+    rounds(&mut [&mut desk, &mut laptop]);
+    assert!(desk.text("layouts/grid.js").is_some());
+
+    std::fs::write(
+        &laptop.config_file,
+        "layouts:\n  - tall\nwindow-margin-size: 20\n",
+    )
+    .unwrap();
+    std::fs::remove_file(laptop.file("layouts/grid.js")).unwrap();
+    Former::new(&laptop, f).poll();
+    laptop.app.handle(Input::Reload).result.unwrap();
+    let state = sync_dir(laptop.state.path());
+    laptop.app.open_sync(Some(state));
+    rounds(&mut [&mut laptop, &mut desk]);
+
+    assert!(laptop.config_text().contains("window-margin-size: 20"));
+    assert!(desk.config_text().contains("window-margin-size: 20"));
+    assert_eq!(laptop.text("layouts/grid.js"), None);
+    let listed =
+        [&desk, &laptop].map(|machine| machine.conflicts().to_string().contains("layouts/grid.js"));
+    assert!(listed.contains(&true) || desk.text("layouts/grid.js").is_none());
+}
+
+/// The desk replaces the value that both computers had, and both update before that edit was
+/// published. The laptop did not touch the setting.
+#[test]
+fn an_edit_from_before_an_update_replaces_the_value_that_both_had() {
+    use super::format_1::Former;
+    let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let mut laptop = Machine::new(one.path(), "laptop", "");
+    let mut desk = Machine::new(two.path(), "desk", "");
+    let poll = |machine: &Machine, own: &Path, other: &Path| {
+        Former::new(machine, own).poll();
+        deliver(machine, own, other);
+    };
+    let save = |machine: &Machine, text: &str| {
+        std::fs::write(&machine.config_file, format!("layouts:\n  - tall\n{text}")).unwrap();
+    };
+    poll(&laptop, one.path(), two.path());
+    poll(&desk, two.path(), one.path());
+    save(&laptop, "window-margin-size: 13\n");
+    poll(&laptop, one.path(), two.path());
+    poll(&desk, two.path(), one.path());
+    save(&desk, "window-margin-size: 17\n");
+    save(
+        &laptop,
+        "window-margin-size: 13\nfocus-follows-mouse: true\n",
+    );
+    poll(&laptop, one.path(), two.path());
+    for machine in [&mut laptop, &mut desk] {
+        let state = sync_dir(machine.state.path());
+        machine.app.handle(Input::Reload).result.unwrap();
+        machine.app.open_sync(Some(state));
+    }
+    for _ in 0..3 {
+        laptop.after(60);
+        deliver(&laptop, one.path(), two.path());
+        desk.after(60);
+        deliver(&desk, two.path(), one.path());
+    }
+    for machine in [&laptop, &desk] {
+        let text = machine.config_text();
+        assert!(text.contains("window-margin-size: 17"), "{text}");
+        assert!(text.contains("focus-follows-mouse: true"), "{text}");
+        assert_eq!(machine.conflicts(), serde_json::json!([]));
+    }
+}
+
+/// The laptop shares a session while the desk runs the version that does not sync them. The
+/// session is there after the first poll of the updated desk, or both list the name.
+#[rstest::rstest]
+#[case::the_desk_has_none(None)]
+#[case::the_desk_has_its_own(Some(2))]
+fn an_update_brings_the_sessions_already_shared(#[case] own: Option<u64>) {
+    use super::format_1::Former;
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let name = "sessions/work.json";
+    let mut laptop = Machine::new(f, "laptop", "");
+    let mut desk = Machine::new(f, "desk", "");
+    Former::new(&laptop, f).poll();
+    Former::new(&desk, f).poll();
+    laptop.write(name, &session("work", 1));
+    let state = sync_dir(laptop.state.path());
+    laptop.app.open_sync(Some(state));
+    laptop.tick();
+    if let Some(at) = own {
+        desk.write(name, &session("work", at));
+    }
+    for _ in 0..2 {
+        Former::new(&desk, f).poll();
+        laptop.after(60);
+    }
+
+    desk.app.handle(Input::Reload).result.unwrap();
+    let state = sync_dir(desk.state.path());
+    desk.app.open_sync(Some(state));
+    desk.tick();
+
+    assert_eq!(desk.text(name), Some(session("work", own.unwrap_or(1))));
+    rounds(&mut [&mut laptop, &mut desk]);
+    assert_eq!(laptop.text(name), Some(session("work", 1)));
+    for machine in [&laptop, &desk] {
+        let listed = machine.conflicts().to_string().contains(name);
+        assert_eq!(listed, own.is_some());
+    }
+}
+
+/// The laptop starts sync with the released version while it holds another value, saved or built
+/// in: that version lists a conflict and keeps the value. Both update before anybody answers.
+/// Then the answer of either computer reaches the other one.
+#[rstest::rstest]
+fn an_update_does_not_answer_an_open_conflict(
+    #[values(false, true)] desk_first: bool,
+    #[values(None, Some(5))] own: Option<u32>,
+    #[values(false, true)] desk_answers: bool,
+    #[values(false, true)] take_remote: bool,
+) {
+    use super::format_1::Former;
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path();
+    let own = own.map_or_else(String::new, |own| format!("window-margin-size: {own}\n"));
+    let mut desk = Machine::new(f, "desk", "window-margin-size: 13\n");
+    let mut laptop = Machine::new(f, "laptop", &own);
+    Former::new(&desk, f).poll();
+    Former::new(&laptop, f).poll();
+    assert_eq!(laptop.conflicts()[0]["remote"], 13);
+    restart(&mut desk);
+    restart(&mut laptop);
+    if desk_first {
+        rounds(&mut [&mut desk, &mut laptop]);
+    } else {
+        rounds(&mut [&mut laptop, &mut desk]);
+    }
+    assert!(gap(&desk) == Some(13) && gap(&laptop) != Some(13));
+    for machine in [&desk, &laptop] {
+        assert_eq!(machine.conflicts()[0]["key"], "window-margin-size");
+    }
+
+    let (answers, other) = match desk_answers {
+        true => (&mut desk, &laptop),
+        false => (&mut laptop, &desk),
+    };
+    let want = gap(if take_remote { other } else { answers });
+    resolve(answers, "window-margin-size", take_remote);
+    rounds(&mut [&mut desk, &mut laptop]);
+    for machine in [&desk, &laptop] {
+        assert_eq!(gap(machine), want);
+        assert_eq!(machine.conflicts(), serde_json::json!([]));
+    }
+}
+
+/// The saved gap; an explicit 0 is the built-in value, like an absent key.
+fn gap(machine: &Machine) -> Option<u32> {
+    let text = machine.config_text();
+    let line = text
+        .lines()
+        .find_map(|line| line.strip_prefix("window-margin-size: "));
+    line.map(|value| value.parse().unwrap())
+        .filter(|value| *value != 0)
+}

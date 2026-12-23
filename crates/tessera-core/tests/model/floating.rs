@@ -501,7 +501,8 @@ mod native_floating_exceptions {
             .record_focus(Some(WindowId::new(3)))
             .expect("focus a known window");
         let effects = apply_command(&mut state, Command::ToggleFloat)
-            .expect("ToggleFloat on floating window succeeds");
+            .expect("ToggleFloat on floating window succeeds")
+            .effects;
 
         // Command returned effects retiling the output
         assert!(
@@ -561,7 +562,8 @@ mod native_floating_exceptions {
 
         // Toggle back to floating
         let effects_back = apply_command(&mut state, Command::ToggleFloat)
-            .expect("ToggleFloat back to floating succeeds");
+            .expect("ToggleFloat back to floating succeeds")
+            .effects;
         assert!(
             !effects_back.is_empty(),
             "ToggleFloat back must emit effects"

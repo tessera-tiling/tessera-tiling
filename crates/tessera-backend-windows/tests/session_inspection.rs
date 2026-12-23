@@ -17,6 +17,7 @@ use tessera_core::rules::WindowRuleSet;
 fn inspection_keeps_maximized_windows_floating_until_restored() {
     let client = Arc::new(FakeWin32Client::new());
     client.insert_monitor(MonitorInfoRecord {
+        identity: None,
         monitor_id: 1,
         name: "DISPLAY1".into(),
         friendly_name: None,
@@ -82,6 +83,7 @@ const DEVICE_KEY: &str = r"\\.\DISPLAY1";
 
 fn monitor(monitor_id: u64) -> MonitorInfoRecord {
     MonitorInfoRecord {
+        identity: None,
         monitor_id,
         name: DEVICE_KEY.into(),
         friendly_name: None,

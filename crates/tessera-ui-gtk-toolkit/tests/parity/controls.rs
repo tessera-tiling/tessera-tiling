@@ -81,6 +81,18 @@ pub const CONTROLS: &[Control] = &[
         "application.window-count-hud",
         Kind::Switch,
     ),
+    control(
+        SectionId::Application,
+        "application.accent-follow",
+        "application.accent-follow",
+        Kind::Switch,
+    ),
+    control(
+        SectionId::Application,
+        "application.accent-color",
+        "application.accent-color",
+        Kind::Button,
+    ),
     // This session lists no open windows, so the core declares the `unavailable` note where the
     // list would be (`pages::areas::body`): the anchor is a line of text, not a list.
     control(
@@ -105,6 +117,12 @@ pub const CONTROLS: &[Control] = &[
         SectionId::Session,
         "session.follow-space",
         "workspaces.follow-thrown",
+        Kind::Switch,
+    ),
+    control(
+        SectionId::Session,
+        "session.return-monitor",
+        "session.return-monitor",
         Kind::Switch,
     ),
     control(

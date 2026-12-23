@@ -13,6 +13,9 @@ impl App {
     pub(super) fn record_geometry_feedback(&mut self, outcome: tessera_backend::GeometryOutcome) {
         // The synchronous answer is the confirmation: no event follows it.
         self.diagnostics.record_geometry_event(&outcome);
+        if outcome.status == GeometryStatus::Rejected {
+            self.monitors.refused(&self.state, outcome.window);
+        }
         self.diagnostics.record_geometry_finalized(&outcome);
         let settled = settle_outcome(outcome);
         frame_conciliation::trace::log_settle(&self.localizer, &settled);
@@ -35,15 +38,12 @@ impl App {
         let message = match outcome.status {
             GeometryStatus::Rejected | GeometryStatus::Suppressed => HudNotice::new(
                 HudMessage::GeometryRejected {
-                    layout: self.state.window(outcome.window).map_or(
-                        self.state.shared_layout().layout,
-                        |window| {
-                            self.state
-                                .output_layout(window.output())
-                                .unwrap_or_default()
-                                .layout
-                        },
-                    ),
+                    layout: self
+                        .state
+                        .window(outcome.window)
+                        .map_or(self.state.effective(None).layout(), |window| {
+                            self.state.effective(Some(window.output())).layout()
+                        }),
                 },
                 &self.localizer,
             ),

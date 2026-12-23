@@ -154,6 +154,7 @@ active-layout: wide
 new-windows-to-main: true
 follow-space-thrown-windows: false
 follow-monitor-thrown-windows: true
+return-windows-with-monitor: true
 disable-padding-on-builtin-display: true
 hide-menu-bar-icon: true
 ignore-menu-bar: true
@@ -171,6 +172,7 @@ mcp-enabled: true
 mcp-mode: control
 mcp-allowed-tools: [list_windows]
 smart-gaps: single-tiled
+window-sessions-launch: false
 workspace-auto-back-and-forth: true
 ";
 
@@ -254,6 +256,7 @@ fn preference_keys_live_in_extra_and_are_read_through_typed_views() {
     assert!(preferences.mouse_swaps_windows);
     assert!(preferences.mouse_resizes_windows);
     assert!(preferences.overflow_hud_warning);
+    assert!(!preferences.window_sessions_launch);
     assert!(!preferences.per_workspace_layouts);
     assert!(preferences.independent_layouts_per_output);
     assert_eq!(preferences.window_decorations, WindowDecorations::HideTiled);
@@ -382,5 +385,33 @@ fn the_removed_support_requests_key_is_unsupported_and_kept() {
         fs::read_to_string(&path)
             .unwrap()
             .contains("show-support-requests: false")
+    );
+}
+
+#[test]
+fn arrangement_switch_defaults_on_and_round_trips() {
+    assert!(
+        load("tiling-enabled: true\n")
+            .unwrap()
+            .preferences()
+            .unwrap()
+            .return_windows_with_monitor
+    );
+    let config = load("return-windows-with-monitor: false\n").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yml");
+    save_config(&path, &config).unwrap();
+    assert!(
+        !load_config(&path)
+            .unwrap()
+            .0
+            .preferences()
+            .unwrap()
+            .return_windows_with_monitor
+    );
+    use tessera_core::sync::{ConfigKey, SyncClass, class_of};
+    assert_eq!(
+        class_of(&ConfigKey::ReturnWindowsWithMonitor),
+        SyncClass::Shared
     );
 }

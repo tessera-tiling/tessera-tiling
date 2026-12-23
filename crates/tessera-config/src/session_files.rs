@@ -49,6 +49,15 @@ pub fn read_session(dir: &Path, name: &SessionName) -> Result<SavedSession, Sess
     decode(&path, raw)
 }
 
+/// Checks that `text`, the content of the session file `path`, reads as a session.
+///
+/// # Errors
+/// The errors [`read_session`] gives for the content of a file.
+pub fn check_session(path: &Path, text: &str) -> Result<(), SessionFileError> {
+    let raw = serde_json::from_str(text).map_err(|_| SessionFileError::Corrupt(path.to_owned()))?;
+    decode(path, raw).map(drop)
+}
+
 /// A listed session file: its name, and its contents or the reason it cannot be read.
 pub type ListedSession = (SessionName, Result<SavedSession, SessionFileError>);
 
@@ -138,7 +147,7 @@ pub fn delete_session(dir: &Path, name: &SessionName, force: bool) -> Result<(),
     std::fs::remove_file(&path).map_err(|source| io_error(&path, source))
 }
 
-fn read_raw(path: &Path) -> Result<Value, SessionFileError> {
+pub(crate) fn read_raw(path: &Path) -> Result<Value, SessionFileError> {
     let file = std::fs::File::open(path).map_err(|source| io_error(path, source))?;
     let mut bytes = Vec::new();
     file.take(SESSION_FILE_MAX_BYTES + 1)
@@ -170,7 +179,7 @@ fn decode(path: &Path, raw: Value) -> Result<SavedSession, SessionFileError> {
 }
 
 /// `tempfile` creates the temporary file with mode 0600 on Unix, so the session keeps it.
-fn write_raw(path: &Path, raw: &Value, replace: bool) -> Result<(), SessionFileError> {
+pub(crate) fn write_raw(path: &Path, raw: &Value, replace: bool) -> Result<(), SessionFileError> {
     let bytes =
         serde_json::to_vec_pretty(raw).map_err(|_| SessionFileError::Corrupt(path.into()))?;
     if bytes.len() as u64 > SESSION_FILE_MAX_BYTES {
@@ -196,7 +205,7 @@ fn write_raw(path: &Path, raw: &Value, replace: bool) -> Result<(), SessionFileE
     }
 }
 
-fn io_error(path: &Path, source: std::io::Error) -> SessionFileError {
+pub(crate) fn io_error(path: &Path, source: std::io::Error) -> SessionFileError {
     if source.kind() == std::io::ErrorKind::NotFound {
         SessionFileError::NotFound(path.to_owned())
     } else {

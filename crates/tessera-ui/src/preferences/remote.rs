@@ -10,6 +10,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,7 @@ use crate::integration::{
     Confirmed, IntegrationAction, IntegrationError, IntegrationFault, IntegrationHandle,
     IntegrationOutcome, IntegrationProvider, IntegrationStatus,
 };
+use crate::preferences::navigation::SectionId;
 use crate::preferences::wire::{self, WireError};
 use crate::preferences::{
     ChangeFailure, ClickPickOutcome, OpenWindows, PickStartError, PreferencesChange,
@@ -56,8 +58,9 @@ pub enum ServerMessage {
         result: Result<(), ChangeFailure>,
         model: PreferencesModel,
     },
-    /// The controller asks the window to come forward (a second open of Preferences).
-    Activate,
+    /// The controller asks the window to come forward (a second open of Preferences), on the
+    /// page named, if one is.
+    Activate(Option<SectionId>),
     /// The open windows.
     Windows(OpenWindows),
     /// Whether the pick started.
@@ -70,41 +73,6 @@ pub enum ServerMessage {
     Integration(Option<IntegrationStatus>),
     /// How an integration change ended.
     IntegrationDone(Result<IntegrationOutcome, IntegrationError>),
-}
-
-/// Which message answers a request.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Wants {
-    /// A model (the answer to a snapshot or a subscription).
-    Model,
-    /// The answer to a change.
-    Applied,
-    /// The open windows.
-    Windows,
-    /// Whether a pick started.
-    PickStarted,
-    /// The acknowledgement of a request that returns nothing.
-    Ack,
-    /// The state of the integration row.
-    Integration,
-    /// The end of an integration change.
-    IntegrationDone,
-}
-
-impl Wants {
-    /// Whether `message` is the answer this request waits for (anything else is a push).
-    pub fn answered_by(self, message: &ServerMessage) -> bool {
-        matches!(
-            (self, message),
-            (Self::Model, ServerMessage::Model(_))
-                | (Self::Applied, ServerMessage::Applied { .. })
-                | (Self::Windows, ServerMessage::Windows(_))
-                | (Self::PickStarted, ServerMessage::PickStarted(_))
-                | (Self::Ack, ServerMessage::Ack)
-                | (Self::Integration, ServerMessage::Integration(_))
-                | (Self::IntegrationDone, ServerMessage::IntegrationDone(_))
-        )
-    }
 }
 
 /// Reads the controller's model.
@@ -163,7 +131,8 @@ impl PreferencesService {
     /// version answers `None`, and the carrier closes the connection.
     pub fn handle(&self, line: &str) -> Option<Reply> {
         let mut subscribes = false;
-        let reply = match wire::decode::<ClientMessage>(line).ok()? {
+        let (id, message) = wire::decode_numbered::<ClientMessage>(line).ok()?;
+        let reply = match message {
             ClientMessage::Snapshot => ServerMessage::Model((self.snapshot)()),
             ClientMessage::Subscribe => {
                 subscribes = true;
@@ -189,18 +158,16 @@ impl PreferencesService {
                 ServerMessage::Ack
             }
             ClientMessage::IntegrationStatus | ClientMessage::IntegrationApply(_) => {
-                return self
-                    .integration_provider()
-                    .and_then(|provider| integration_reply(provider.as_ref(), line))
-                    .or_else(|| Some(wire::encode(&ServerMessage::Integration(None))))
-                    .map(|line| Reply {
+                return integration_reply(self.integration_provider().as_deref(), line).map(
+                    |line| Reply {
                         line,
                         subscribes: false,
-                    });
+                    },
+                );
             }
         };
         Some(Reply {
-            line: wire::encode(&reply),
+            line: wire::encode(id, &reply),
             subscribes,
         })
     }
@@ -220,32 +187,37 @@ impl PreferencesService {
         picker.begin(Box::new(move |outcome| {
             outbox
                 .borrow_mut()
-                .push(wire::encode(&ServerMessage::Picked(outcome)));
+                .push(wire::encode(None, &ServerMessage::Picked(outcome)));
         }))
     }
 
     /// The line pushed to every subscribed connection when the session changed.
     pub fn update_line(&self) -> String {
-        wire::encode(&ServerMessage::Model((self.snapshot)()))
+        wire::encode(None, &ServerMessage::Model((self.snapshot)()))
     }
 
-    /// The line pushed to ask the window to come forward.
-    pub fn activate_line() -> String {
-        wire::encode(&ServerMessage::Activate)
+    /// The line pushed to ask the window to come forward, on `page` when it names one.
+    pub fn activate_line(page: Option<SectionId>) -> String {
+        wire::encode(None, &ServerMessage::Activate(page))
     }
 }
 
 /// The reply to an integration request line, run on the calling thread (the change may block:
 /// the carrier calls it off the controller's main thread); `None` when `line` is not one.
-pub fn integration_reply(provider: &dyn IntegrationProvider, line: &str) -> Option<String> {
-    let reply = match wire::decode::<ClientMessage>(line).ok()? {
-        ClientMessage::IntegrationStatus => ServerMessage::Integration(Some(provider.status())),
-        ClientMessage::IntegrationApply(action) => {
+/// Without a provider the reply says that the controller offers no integration.
+pub fn integration_reply(provider: Option<&dyn IntegrationProvider>, line: &str) -> Option<String> {
+    let (id, message) = wire::decode_numbered::<ClientMessage>(line).ok()?;
+    let reply = match (message, provider) {
+        (ClientMessage::IntegrationStatus, provider) => {
+            ServerMessage::Integration(provider.map(IntegrationProvider::status))
+        }
+        (ClientMessage::IntegrationApply(action), Some(provider)) => {
             ServerMessage::IntegrationDone(provider.apply(Confirmed::remote(action)))
         }
+        (ClientMessage::IntegrationApply(_), None) => ServerMessage::Integration(None),
         _ => return None,
     };
-    Some(wire::encode(&reply))
+    Some(wire::encode(id, &reply))
 }
 
 /// Whether `line` is an integration request.
@@ -264,9 +236,16 @@ pub struct Reply {
     pub subscribes: bool,
 }
 
-/// The request line of a client message.
+/// The request line of a client message that carries no number, so neither does its answer.
 pub fn encode_client(message: &ClientMessage) -> String {
-    wire::encode(message)
+    wire::encode(None, message)
+}
+
+/// The number of a new request and its line. No two requests of a process share a number.
+fn numbered(message: &ClientMessage) -> (u64, String) {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    (id, wire::encode(Some(id), message))
 }
 
 /// The server message of a line (a push or a reply).
@@ -274,13 +253,18 @@ pub fn decode_server(line: &str) -> Result<ServerMessage, WireError> {
     wire::decode(line)
 }
 
+/// The server message of a line, with the number of the request it answers; a push has none.
+pub fn decode_answer(line: &str) -> Result<(Option<u64>, ServerMessage), WireError> {
+    wire::decode_numbered(line)
+}
+
 /// What a pushed line did to the window.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Push {
     /// The model was replaced.
     Model,
-    /// The controller asks the window to come forward.
-    Activate,
+    /// The controller asks the window to come forward, on the page named, if one is.
+    Activate(Option<SectionId>),
     /// A pick by click ended.
     Picked(ClickPickOutcome),
 }
@@ -301,9 +285,10 @@ pub enum RemoteError {
 
 /// One request line out, one reply line back.
 pub trait Link {
-    /// Sends `line` and answers the reply line: the first line that is the kind `wants` names.
-    /// A carrier that interleaves pushes keeps them for [`Link::pushed`].
-    fn call(&mut self, line: &str, wants: Wants) -> std::io::Result<String>;
+    /// Sends `line` and answers the reply line: the one that carries `id`, the number of the
+    /// request. A carrier that interleaves pushes keeps them for [`Link::pushed`], and drops the
+    /// answer to a request that nobody waits for any more.
+    fn call(&mut self, id: u64, line: &str) -> std::io::Result<String>;
 
     /// The lines the controller pushed since the last call, oldest first.
     fn pushed(&mut self) -> std::io::Result<Vec<String>> {
@@ -330,15 +315,15 @@ impl<L: Link> RemoteSession<L> {
     }
 
     fn snapshot(link: &mut L) -> Result<PreferencesModel, RemoteError> {
-        let reply = link.call(&wire::encode(&ClientMessage::Snapshot), Wants::Model)?;
-        match wire::decode::<ServerMessage>(&reply)? {
+        match Self::ask(link, &ClientMessage::Snapshot)? {
             ServerMessage::Model(model) => Ok(model),
             _ => Err(RemoteError::Unexpected),
         }
     }
 
-    fn ask(&mut self, message: &ClientMessage, wants: Wants) -> Result<ServerMessage, RemoteError> {
-        let reply = self.link.call(&wire::encode(message), wants)?;
+    fn ask(link: &mut L, message: &ClientMessage) -> Result<ServerMessage, RemoteError> {
+        let (id, line) = numbered(message);
+        let reply = link.call(id, &line)?;
         Ok(wire::decode::<ServerMessage>(&reply)?)
     }
 
@@ -381,7 +366,7 @@ impl<L: Link> RemoteSession<L> {
 
     /// Asks the controller to push its model on every change of its session.
     pub fn subscribe(&mut self) -> Result<(), RemoteError> {
-        match self.ask(&ClientMessage::Subscribe, Wants::Model)? {
+        match Self::ask(&mut self.link, &ClientMessage::Subscribe)? {
             ServerMessage::Model(model) => {
                 self.replace_model(model);
                 Ok(())
@@ -392,7 +377,7 @@ impl<L: Link> RemoteSession<L> {
 
     /// The windows the controller's window system lists now.
     pub fn open_windows(&mut self) -> Result<OpenWindows, RemoteError> {
-        match self.ask(&ClientMessage::OpenWindows, Wants::Windows)? {
+        match Self::ask(&mut self.link, &ClientMessage::OpenWindows)? {
             ServerMessage::Windows(windows) => Ok(windows),
             _ => Err(RemoteError::Unexpected),
         }
@@ -401,7 +386,7 @@ impl<L: Link> RemoteSession<L> {
     /// Starts a pick by click in the controller's session; its outcome arrives as
     /// [`Push::Picked`].
     pub fn pick_begin(&mut self) -> Result<Result<(), PickStartError>, RemoteError> {
-        match self.ask(&ClientMessage::PickBegin, Wants::PickStarted)? {
+        match Self::ask(&mut self.link, &ClientMessage::PickBegin)? {
             ServerMessage::PickStarted(started) => Ok(started),
             _ => Err(RemoteError::Unexpected),
         }
@@ -409,7 +394,7 @@ impl<L: Link> RemoteSession<L> {
 
     /// Ends the running pick.
     pub fn pick_cancel(&mut self) -> Result<(), RemoteError> {
-        match self.ask(&ClientMessage::PickCancel, Wants::Ack)? {
+        match Self::ask(&mut self.link, &ClientMessage::PickCancel)? {
             ServerMessage::Ack => Ok(()),
             _ => Err(RemoteError::Unexpected),
         }
@@ -428,7 +413,7 @@ impl<L: Link> RemoteSession<L> {
                 self.replace_model(model);
                 Ok(Push::Model)
             }
-            ServerMessage::Activate => Ok(Push::Activate),
+            ServerMessage::Activate(page) => Ok(Push::Activate(page)),
             ServerMessage::Picked(outcome) => Ok(Push::Picked(outcome)),
             _ => Err(RemoteError::Unexpected),
         }
@@ -440,7 +425,7 @@ impl<L: Link> RemoteSession<L> {
         &mut self,
         change: PreferencesChange,
     ) -> Result<Result<(), ChangeFailure>, RemoteError> {
-        match self.ask(&ClientMessage::Apply(change), Wants::Applied)? {
+        match Self::ask(&mut self.link, &ClientMessage::Apply(change))? {
             ServerMessage::Applied { result, model } => {
                 self.replace_model(model);
                 Ok(result)
@@ -467,21 +452,20 @@ impl<L: Link + Send> RemoteIntegration<L> {
         }
     }
 
-    fn call(&self, message: &ClientMessage, wants: Wants) -> Result<ServerMessage, String> {
+    fn call(&self, message: &ClientMessage) -> Result<ServerMessage, String> {
         let mut link = self
             .link
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let reply = link
-            .call(&wire::encode(message), wants)
-            .map_err(|error| error.to_string())?;
+        let (id, line) = numbered(message);
+        let reply = link.call(id, &line).map_err(|error| error.to_string())?;
         wire::decode::<ServerMessage>(&reply).map_err(|error| error.to_string())
     }
 }
 
 impl<L: Link + Send> IntegrationProvider for RemoteIntegration<L> {
     fn status(&self) -> IntegrationStatus {
-        let fresh = match self.call(&ClientMessage::IntegrationStatus, Wants::Integration) {
+        let fresh = match self.call(&ClientMessage::IntegrationStatus) {
             Ok(ServerMessage::Integration(Some(status))) => Some(status),
             _ => None,
         };
@@ -496,10 +480,7 @@ impl<L: Link + Send> IntegrationProvider for RemoteIntegration<L> {
     }
 
     fn apply(&self, confirmed: Confirmed) -> Result<IntegrationOutcome, IntegrationError> {
-        match self.call(
-            &ClientMessage::IntegrationApply(confirmed.action()),
-            Wants::IntegrationDone,
-        ) {
+        match self.call(&ClientMessage::IntegrationApply(confirmed.action())) {
             Ok(ServerMessage::IntegrationDone(result)) => result,
             Ok(_) => Err(IntegrationError {
                 fault: IntegrationFault::Interrupted,
@@ -543,7 +524,7 @@ impl LoopbackLink {
 }
 
 impl Link for LoopbackLink {
-    fn call(&mut self, line: &str, _wants: Wants) -> std::io::Result<String> {
+    fn call(&mut self, _id: u64, line: &str) -> std::io::Result<String> {
         let reply = self
             .service
             .handle(line)

@@ -3,7 +3,7 @@
 //! and the driver of an unreachable backend.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use crate::operation::Clock;
 
+use tessera_core::WorkspaceId;
 use tessera_core::backoff::{Backoff, BackoffPolicy};
 use tessera_core::layout::WindowId;
 
@@ -33,6 +34,9 @@ pub struct BackendTick {
     pub events: Vec<BackendEvent>,
     /// `None` when the inventory read failed; `failures` then says why.
     pub snapshot: Option<Snapshot>,
+    /// The system has no inventory now, for example because every display sleeps. `false` with no
+    /// snapshot and no failure means that the inventory is not read yet.
+    pub no_inventory: bool,
     pub failures: Vec<ObservationFailure>,
 }
 
@@ -47,16 +51,19 @@ impl BackendTick {
             Ok(snapshot) => Self {
                 events,
                 snapshot: Some(snapshot),
+                no_inventory: false,
                 failures: Vec::new(),
             },
             Err(BackendError::NoInventory) => Self {
                 events,
                 snapshot: None,
+                no_inventory: true,
                 failures: Vec::new(),
             },
             Err(error) => Self {
                 events,
                 snapshot: None,
+                no_inventory: false,
                 failures: vec![ObservationFailure {
                     stage: ObservationStage::Snapshot,
                     detail: error.to_string(),
@@ -330,6 +337,15 @@ impl BackendSession {
         self.driver.output_storage_key(output)
     }
 
+    /// See [`SessionDriver::restore_workspace_ids`].
+    pub fn restore_workspace_ids(
+        &self,
+        known: &BTreeMap<String, WorkspaceId>,
+        next: WorkspaceId,
+    ) -> bool {
+        self.driver.restore_workspace_ids(known, next)
+    }
+
     /// The coordinate space this session's adapter declared.
     pub fn screen_space(&self) -> crate::facets::ScreenSpace {
         self.driver.screen_space()
@@ -344,6 +360,11 @@ impl BackendSession {
     /// them.
     pub fn held_windows(&self) -> HashSet<WindowId> {
         self.driver.held_windows()
+    }
+
+    /// Whether a window the session never listed is closed, not only out of sight.
+    pub fn lists_every_window(&self) -> bool {
+        self.driver.lists_every_window()
     }
 
     /// Whether the system tiles a window by itself after a drag, so the
@@ -398,6 +419,7 @@ impl SessionDriver for UnreachableDriver {
         Ok(BackendTick {
             events: Vec::new(),
             snapshot: None,
+            no_inventory: false,
             failures: Vec::new(),
         })
     }

@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The health strip of the About page: hidden controls, capabilities and the integration group.
 
+use super::super::rows::LINE_ROW;
 use super::*;
 
 /// The row of the advanced log: the title and the line under it say what the switch does, the
 /// switch is at the end. It carries the control id of the setting, so the peer sends the change
 /// the setting stands for.
-pub(super) fn debug_info_row(fold: &NodeId, model: &PreferencesModel) -> TreeNode {
+pub(super) fn debug_info_row(
+    bindings: &mut Commands,
+    fold: &NodeId,
+    model: &PreferencesModel,
+) -> TreeNode {
     let row = fold.keyed("row", ControlId::DebugShowInfo.id());
     let description = row.child("description");
     TreeNode::new(row.clone(), NodeKind::ListRow)
@@ -16,14 +21,16 @@ pub(super) fn debug_info_row(fold: &NodeId, model: &PreferencesModel) -> TreeNod
                 .with_text(TextRef::new(tessera_i18n::ids::UI_TOOLTIP_SHOW_DEBUG_INFO)),
         )
         .with_child(
-            TreeNode::new(
-                row.keyed("control", ControlId::DebugShowInfo.id()),
-                NodeKind::Switch,
-            )
-            .with_text(TextRef::new(tessera_i18n::ids::UI_LABEL_SHOW_DEBUG_INFO))
-            .with_state(NodeState::Checked(model.debug.debug_layout_info))
-            .with_described_by([description])
-            .with_anchor(ControlId::DebugShowInfo.id()),
+            bindings
+                .control(
+                    row.keyed("control", ControlId::DebugShowInfo.id()),
+                    NodeKind::Switch,
+                    Message::Setting,
+                )
+                .with_text(TextRef::new(tessera_i18n::ids::UI_LABEL_SHOW_DEBUG_INFO))
+                .with_state(NodeState::Checked(model.debug.debug_layout_info))
+                .with_described_by([description])
+                .with_anchor(ControlId::DebugShowInfo.id()),
         )
 }
 
@@ -37,14 +44,8 @@ pub(super) fn hidden(page: &NodeId, state: &AboutState) -> TreeNode {
     let rows = if rows.is_empty() {
         vec![
             TreeNode::new(card.child("none"), NodeKind::ListRow)
-                // `.empty` text starts at the card's edge, as a capability's name does.
-                .with_layout(LayoutSpec {
-                    axis: Axis::Vertical,
-                    align: Align::Start,
-                    compact: Compact::Keep,
-                    size: SizeRule::Intrinsic,
-                    ..LayoutSpec::of(NodeKind::ListRow)
-                })
+                // One line: it stands in the middle of the least height of a row.
+                .with_layout(LINE_ROW)
                 .with_child(
                     TreeNode::new(card.child("none").child("title"), NodeKind::Info)
                         .with_text(TextRef::new(tessera_i18n::ids::UI_ABOUT_HIDDEN_NONE))
@@ -75,7 +76,7 @@ pub(super) fn hidden(page: &NodeId, state: &AboutState) -> TreeNode {
             ..LayoutSpec::of(NodeKind::Note)
         });
     // The heading is a sibling of the card, so the card is named by it for a reader.
-    let card = rows_card(&group.id, rows)
+    let card = super::super::rows::card_at(group.id.child("card"), rows)
         .with_accessible_name(TextRef::new(tessera_i18n::ids::UI_ABOUT_HIDDEN_TITLE));
     group.with_child(hint).with_child(card)
 }
@@ -96,9 +97,6 @@ pub(super) fn capability(id: &NodeId, row: &HiddenControlRow) -> TreeNode {
             align: Align::Start,
             gap: Some(Spacing::Help),
             compact: Compact::Keep,
-            // The card's padding is the `.row` padding, inside the row's least height: a row as
-            // tall again would stand that padding twice under a name over its reason.
-            size: SizeRule::Intrinsic,
             ..LayoutSpec::of(NodeKind::ListRow)
         })
         .with_child(title)
@@ -109,8 +107,21 @@ pub(super) fn capability(id: &NodeId, row: &HiddenControlRow) -> TreeNode {
 /// and rule themselves as the rows of the Session card (the title with its description, the
 /// state), and the buttons that change the state at the end of the line under the card. The
 /// buttons keep the ids of the shared group, so each is still a child of the group by its id.
-pub(super) fn integration_group(page: &NodeId, strip: &IntegrationStrip) -> Option<TreeNode> {
-    let mut group = integration::group(page, strip)?;
+pub(super) fn integration_group(
+    bindings: &mut Commands,
+    page: &NodeId,
+    strip: &IntegrationStrip,
+) -> Option<TreeNode> {
+    let mut group = integration::group_with(page, strip, |action| {
+        action_button_node(
+            bindings,
+            page,
+            match action {
+                IntegrationAction::Install => Action::Install,
+                IntegrationAction::Remove => Action::Remove,
+            },
+        )
+    })?;
     let card_id = group.id.child("card");
     let mut parts = std::mem::take(&mut group.children).into_iter();
     let (mut title, mut description, mut state) = (parts.next()?, parts.next()?, parts.next()?);

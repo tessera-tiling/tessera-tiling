@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: Elastic-2.0
+//! The stdio bridge of `tessera mcp` over the daemon's Unix socket.
+//!
+//! Headless like the other subcommands: it never starts GTK. It refuses before
+//! touching the socket without Pro or when MCP is off, and says so in the
+//! user's language.
+
+use std::io::{Read, Write};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use crate::access::ProFeature;
+use tessera_config::{ConfigOverrides, load_native_config};
+use tessera_control::Request;
+use tessera_i18n::Localizer;
+use tessera_mcp::bridge::{self, BridgeError, Trust};
+use tessera_mcp::ipc;
+
+use tessera_app::{AppError, LicensePort, message_ids};
+
+/// How often, and for how long, the bridge tries a socket the daemon has not
+/// bound yet: it binds the listener a few ticks after a licence reload.
+const CONNECT_RETRY: Duration = Duration::from_millis(100);
+const CONNECT_PATIENCE: Duration = Duration::from_secs(2);
+
+/// Runs the bridge over the process's stdin and stdout.
+pub fn run(
+    platform: Option<tessera_ui::Platform>,
+    license: &dyn LicensePort,
+) -> Result<(), AppError> {
+    let runtime_dir = ipc::default_runtime_dir();
+    run_with(
+        &tessera_app::platform::dirs()?.config_file()?,
+        runtime_dir.as_deref(),
+        license,
+        || license.access(platform),
+        || {
+            // A daemon that is not running answers nothing; the connect says so.
+            let _ = tessera_app::platform::send_control_request(Request::Local(
+                tessera_control::LocalRequest::ReloadAccess,
+            ));
+        },
+        &tessera_app::resolve_locale_from_env().localizer(),
+        std::io::stdin(),
+        std::io::stdout(),
+    )
+}
+
+/// The same with explicit inputs: the order is "Pro?", "enabled?", then `reload`
+/// asks the daemon to read the licence again and the bridge waits for its socket.
+/// Whether the session is supported is not asked: an agent application may start
+/// the bridge without the variables that tell, and a daemon that listens answered it.
+/// A connection the daemon closed is opened again in the same order, and a refusal
+/// then reaches the agent worded by `localizer`.
+#[allow(clippy::too_many_arguments)] // the test seam: each input is a distinct port
+pub fn run_with(
+    native_config: &Path,
+    runtime_dir: Option<&Path>,
+    license: &dyn LicensePort,
+    access: impl Fn() -> Result<tessera_app::LicenseState, AppError>,
+    mut reload: impl FnMut(),
+    localizer: &Localizer,
+    input: impl Read + Send + 'static,
+    output: impl Write,
+) -> Result<(), AppError> {
+    let mut open = || {
+        license.require(&access()?, ProFeature::Mcp.feature())?;
+        let selection = load_native_config(native_config, &ConfigOverrides::default())
+            .map_err(|error| AppError::config_error(&error))?;
+        if !selection.config.mcp_enabled() {
+            return Err(AppError::new(message_ids::MCP_DISABLED));
+        }
+        let socket = ipc::socket_path(runtime_dir).map_err(|error| {
+            AppError::with_detail(message_ids::MCP_DAEMON_NOT_RUNNING, error.to_string())
+        })?;
+        reload();
+        let deadline = Instant::now() + CONNECT_PATIENCE;
+        loop {
+            match bridge::connect(&socket, Trust::own()) {
+                Err(BridgeError::DaemonNotRunning(_)) if Instant::now() < deadline => {
+                    std::thread::sleep(CONNECT_RETRY);
+                }
+                connected => break connected.map_err(failure),
+            }
+        }
+    };
+    let daemon = open()?;
+    let reopen = || open().map_err(|error| error.render(localizer));
+    bridge::relay(daemon, reopen, input, output).map_err(failure)
+}
+
+fn failure(error: BridgeError) -> AppError {
+    match error {
+        BridgeError::DaemonNotRunning(path) => AppError::with_detail(
+            message_ids::MCP_DAEMON_NOT_RUNNING,
+            path.display().to_string(),
+        ),
+        BridgeError::ClosedWithoutReply => AppError::new(message_ids::MCP_DAEMON_CLOSED),
+        BridgeError::Untrusted(error) => {
+            AppError::with_detail(message_ids::MCP_DAEMON_UNTRUSTED, error.to_string())
+        }
+        BridgeError::Io(error) => {
+            AppError::with_detail(message_ids::MCP_DAEMON_NOT_RUNNING, error.to_string())
+        }
+    }
+}

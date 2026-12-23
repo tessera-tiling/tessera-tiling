@@ -42,6 +42,7 @@ fn snapshot(active_window: Option<u64>) -> Snapshot {
         (0..3).map(WorkspaceId::new).collect(),
         vec![
             OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),
@@ -53,6 +54,7 @@ fn snapshot(active_window: Option<u64>) -> Snapshot {
                 connected: true,
             },
             OutputInfo {
+                identity: None,
                 physical_size: tessera_core::PhysicalSize::Unknown(
                     tessera_core::PhysicalUnknown::Unsupported,
                 ),
@@ -204,17 +206,17 @@ fn the_tray_shows_the_layout_of_the_focused_output() {
         .expect("A selects `column`");
 
     assert_eq!(
-        session.state().output_layout(a).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column,
         "the focused output keeps its own layout"
     );
     assert_eq!(
-        session.state().output_layout(b).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(b))].layout(),
         LayoutId::Wide,
         "the other output keeps the shared one"
     );
     assert_eq!(
-        session.state().shared_layout().layout,
+        session.state().effective(None).layout(),
         LayoutId::Wide,
         "the shared layout is not the focused output's layout"
     );
@@ -244,12 +246,12 @@ fn the_tray_follows_the_focus_to_the_other_output() {
         .expect("B selects `column`");
 
     assert_eq!(
-        session.state().output_layout(b).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(b))].layout(),
         LayoutId::Column,
         "the focused output keeps its own layout"
     );
     assert_eq!(
-        session.state().output_layout(a).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(a))].layout(),
         LayoutId::Wide,
         "the other output keeps the shared one"
     );
@@ -280,12 +282,12 @@ fn showing_the_focused_output_leaves_the_shared_layout_alone() {
     assert_eq!(model.active_layout, LayoutId::Column);
 
     assert_eq!(
-        session.state().shared_layout().layout,
+        session.state().effective(None).layout(),
         LayoutId::Wide,
         "the shared layout is untouched by the projection"
     );
     assert_eq!(
-        session.state().output_layout(a).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column,
         "the focused output keeps its own layout"
     );
@@ -311,17 +313,17 @@ fn the_tray_activation_still_selects_the_focused_output_layout() {
     );
 
     assert_eq!(
-        session.state().output_layout(a).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(a))].layout(),
         LayoutId::Column,
         "the activation selects the layout of the focused output"
     );
     assert_eq!(
-        session.state().output_layout(b).unwrap().layout,
+        session.state().layouts()[&session.state().layout_slot(Some(b))].layout(),
         LayoutId::Wide,
         "the activation leaves the other output alone"
     );
     assert_eq!(
-        session.state().shared_layout().layout,
+        session.state().effective(None).layout(),
         LayoutId::Wide,
         "the activation does not touch the shared layout"
     );
@@ -403,7 +405,7 @@ fn tray_menu_actions_operate_the_session() {
         reply,
         Reply::Announce(tessera_app::wiring::Announcement::Layout(LayoutId::Column))
     );
-    assert_eq!(sess.state().shared_layout().layout, LayoutId::Column);
+    assert_eq!(sess.state().effective(None).layout(), LayoutId::Column);
     // 3. OpenPreferences action
     let reply = sess
         .handle(Input::Tray(TrayAction::OpenPreferences))
@@ -417,7 +419,7 @@ fn tray_menu_actions_operate_the_session() {
         .result
         .expect("reset layouts asks");
     assert_eq!(reply, Reply::ConfirmResetLayouts);
-    assert_eq!(sess.state().shared_layout().layout, LayoutId::Column);
+    assert_eq!(sess.state().effective(None).layout(), LayoutId::Column);
 
     // 5. Quit action
     let reply = sess

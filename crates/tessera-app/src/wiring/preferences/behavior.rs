@@ -5,6 +5,7 @@
 use super::*;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_backend::{InspectionRequest, InspectionScope, TitleVisibility};
+use tessera_ui::preferences::McpListenerState;
 
 /// Applies a change to what Tessera does with windows, the mouse and its integrations.
 pub(super) fn apply(
@@ -92,6 +93,13 @@ pub(super) fn apply(
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }
+        PreferencesChange::SetReturnMonitor(val) => {
+            session
+                .store
+                .update_prefs(|p| p.return_windows_with_monitor = val)?;
+            session.project(ProjectionCause::PreferenceChange)?;
+            Ok(None)
+        }
         PreferencesChange::SetFollowSpaceThrownWindows(val) => {
             session
                 .store
@@ -168,8 +176,18 @@ pub(super) fn apply(
                 .update_prefs(|p| p.overflow_hud_warning = enabled)?;
             Ok(None)
         }
+        PreferencesChange::SetWindowSessionsLaunch(enabled) => {
+            session
+                .store
+                .update_prefs(|p| p.window_sessions_launch = enabled)?;
+            Ok(None)
+        }
         PreferencesChange::SetMcpEnabled(val) => {
             session.store.update_prefs(|p| p.mcp_enabled = val)?;
+            // "On" may be what the file already says: after a failed start it asks for another.
+            if val && session.mcp.listener == McpListenerState::Failed {
+                session.process_requests.insert(ProcessRequest::RetryMcp);
+            }
             Ok(None)
         }
         PreferencesChange::SetMcpMode(mode) => {
@@ -178,10 +196,12 @@ pub(super) fn apply(
         }
         PreferencesChange::SetMcpAllowedTools(tools) => {
             let offered = session.extensions().mcp_tools();
-            if tools
-                .iter()
-                .any(|name| !offered.iter().any(|tool| tool.name == *name))
-            {
+            // A name the file already holds may stay, also one this build no longer knows: an
+            // edit of another box must not fail because of it.
+            let stored = session.config().mcp_allowed_tools();
+            if tools.iter().any(|name| {
+                !offered.iter().any(|tool| tool.name == *name) && !stored.contains(name)
+            }) {
                 return Err(unsupported("mcp-allowed-tools"));
             }
             session
@@ -243,6 +263,30 @@ mod tests {
 
     use crate::wiring::preferences::apply_change;
     use crate::wiring::session_helpers::session_with_config;
+
+    /// A stored name no extension contributes grants nothing; it stays while another tool is
+    /// edited and can be taken out, and no second one can be added.
+    #[test]
+    fn a_stored_unknown_name_does_not_refuse_the_edit_of_another_tool() {
+        let allow = |names: &[&str]| {
+            PreferencesChange::SetMcpAllowedTools(
+                names.iter().map(|name| (*name).to_owned()).collect(),
+            )
+        };
+        let (_dir, mut session) = session_with_config("mcp-allowed-tools: [removed_tool]\n");
+        session.extensions = crate::Extensions::none().with_mcp_tools([McpToolRow {
+            name: "list_windows".to_owned(),
+            mutates: false,
+        }]);
+        apply_change(&mut session, allow(&["removed_tool", "list_windows"])).unwrap();
+        assert_eq!(
+            session.config().mcp_allowed_tools(),
+            ["removed_tool", "list_windows"]
+        );
+        apply_change(&mut session, allow(&["list_windows"])).unwrap();
+        apply_change(&mut session, allow(&["list_windows", "removed_tool"])).unwrap_err();
+        assert_eq!(session.config().mcp_allowed_tools(), ["list_windows"]);
+    }
 
     /// Only a tool the extensions of the build contribute can be allowed; the
     /// core build contributes none, so it refuses every name and keeps the file.

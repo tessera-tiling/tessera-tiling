@@ -1189,6 +1189,40 @@
       "description": "Whether last-used layout assignments per output are restored at startup.",
       "type": "boolean"
     },
+    "restore-window-positions": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": false,
+      "description": "Put windows back and turn tiling off."
+    },
+    "return-windows-with-monitor": {
+      "default": true,
+      "description": "Whether windows return to their places when a monitor returns.",
+      "type": "boolean"
+    },
     "screen-padding-bottom": {
       "default": 0,
       "description": "Padding in pixels between the bottom screen edge and the tiling area.",
@@ -1711,6 +1745,14 @@
       },
       "type": "array"
     },
+    "tessera-desktops": {
+      "additionalProperties": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "description": "Map of desktop identifiers to workspace numbers, written by Tessera on Windows. It belongs to this computer and is never synced.",
+      "type": "object"
+    },
     "tessera-layout-suggestions": {
       "additionalProperties": {
         "description": "Output classes whose layout suggestion was dismissed for this output",
@@ -1739,6 +1781,16 @@
           {
             "additionalProperties": true,
             "properties": {
+              "bsp-flipped": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "type": "array"
+                },
+                "description": "In the entry `*`: which BSP splits are flipped, keyed like `bsp-splits`",
+                "type": "object"
+              },
               "bsp-splits": {
                 "additionalProperties": {
                   "items": {
@@ -1777,6 +1829,13 @@
       "description": "Map of output connector names to layout keys for persistent assignments.",
       "type": "object"
     },
+    "tessera-outputs-on-every-workspace": {
+      "description": "Outputs that show the same windows on every workspace, written by Tessera. It belongs to this computer and is never synced.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "tessera-workspace-layouts": {
       "additionalProperties": {
         "description": "Layout of a workspace: a layout key, or a mapping that also carries its layout options and per-output layouts",
@@ -1787,6 +1846,16 @@
           {
             "additionalProperties": true,
             "properties": {
+              "bsp-flipped": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "type": "array"
+                },
+                "description": "Which BSP splits are flipped, per output connector name, one flag for each split in the order of `bsp-splits`",
+                "type": "object"
+              },
               "bsp-splits": {
                 "additionalProperties": {
                   "items": {
@@ -2517,6 +2586,11 @@
       },
       "description": "Toggle active tiling management on or off."
     },
+    "topology-profiles": {
+      "additionalProperties": true,
+      "description": "Map of the connected outputs, joined with +, to the gap, main pane ratio, layout memory and scope last used with them, written by Tessera. It belongs to this computer and is never synced.",
+      "type": "object"
+    },
     "ui-style": {
       "default": "auto",
       "description": "Look of the interface. auto lets the session choose the best available provider; any other value names a provider. TESSERA_UI wins over this setting. An unknown or unavailable value is reported and read as auto. A change applies at the next start.",
@@ -2579,6 +2653,11 @@
       "maximum": 100.0,
       "minimum": 1.0,
       "type": "number"
+    },
+    "window-sessions-launch": {
+      "default": true,
+      "description": "Whether restoring a window session starts the installed applications that are not running.",
+      "type": "boolean"
     },
     "workspace-assignments": {
       "description": "Ordered window rules assigning newly observed windows to workspaces.",

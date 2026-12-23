@@ -20,6 +20,7 @@ use tessera_ui::preferences::window_controller::WindowInput;
 use tessera_ui::toolkit::component::{NodeKind, Tree};
 use tessera_ui::toolkit::event::{EventSink, UiEvent};
 use tessera_ui::toolkit::id::NodeId;
+use tessera_ui::toolkit::layout::child_form;
 use tessera_ui::toolkit::realize::Placement;
 
 use super::super::chrome::{DialogHost, GtkLook, TreeRealizer};
@@ -137,11 +138,34 @@ impl Question {
             };
             native = Some(host);
         }
-        let focus = self
-            .realizer
-            .borrow()
-            .native(&escape_target)
-            .or_else(|| self.realizer.borrow().native(&root.child("cancel")));
+        // Keep the action row outside the scroll area even for a long list of keys.
+        let scroller = root_node
+            .children
+            .iter()
+            .map(|n| (n, child_form(&n.layout, false)))
+            .find(|(_, hint)| hint.scrolls)
+            .and_then(|(n, hint)| {
+                let body = self.realizer.borrow().native(&n.id)?;
+                let column = body.parent()?.downcast::<gtk4::Box>().ok()?;
+                let previous = body.prev_sibling();
+                let scroll = gtk4::ScrolledWindow::new();
+                scroll.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
+                scroll.set_propagate_natural_height(true);
+                if let Some(height) = hint.max_height {
+                    scroll.set_max_content_height(height as i32);
+                }
+                column.remove(&body);
+                scroll.set_child(Some(&body));
+                column.insert_child_after(&scroll, previous.as_ref());
+                scroll.set_focusable(true);
+                Some(scroll.upcast::<gtk4::Widget>())
+            });
+        let focus = scroller.or_else(|| {
+            self.realizer
+                .borrow()
+                .native(&escape_target)
+                .or_else(|| self.realizer.borrow().native(&root.child("cancel")))
+        });
         let default = default.and_then(|id| self.realizer.borrow().native(&id));
         if let Some(native) = native {
             self.wire_native(&native);

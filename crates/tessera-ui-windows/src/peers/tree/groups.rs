@@ -51,6 +51,28 @@ impl Painter<'_, '_> {
             );
             views.push(KeyedView::new("heading", title));
         }
+        // The title of a row takes what its trailing parts leave, and wraps or ends in an ellipsis
+        // there: a stack would let it run past the end of the line.
+        if !views.is_empty()
+            && axis == Axis::Horizontal
+            && hints.trail
+            && (node.kind == NodeKind::ListRow || self.child_hint(node).lines.is_some())
+        {
+            let gap = self.gap(node);
+            let trail = StackPanel::new()
+                .orientation(Orientation::Horizontal)
+                .spacing(gap)
+                .keyed_children(self.aligned_children(node, axis, hints.align));
+            views.push(KeyedView::new(
+                "trail",
+                Border::new().grid_column(1).content(trail),
+            ));
+            return Grid::new()
+                .columns([GridLength::Star(1.0), GridLength::Auto])
+                .column_spacing(gap)
+                .keyed_children(views)
+                .into();
+        }
         match self.container_hint(node).grid {
             // `repeat(auto-fit, minmax(min, 1fr))` in the compact form: the cards wrap to the
             // width the window has instead of standing in one clipped strip.
@@ -389,14 +411,25 @@ impl Painter<'_, '_> {
             })
             .collect();
         let siblings: Vec<TreeNode> = members.iter().map(|child| (*child).clone()).collect();
+        StackPanel::new()
+            .spacing(f64::from(drawn.group_heading_gap))
+            .keyed_children([
+                KeyedView::new("heading", self.group_heading(node)),
+                KeyedView::new("rows", self.row_cards(&siblings, self.gap(node))),
+            ])
+            .into()
+    }
+
+    /// `.list>.row`: the rows of a list `gap` apart, each a card of its own.
+    pub(super) fn row_cards(&self, siblings: &[TreeNode], gap: f64) -> View {
         let rows: Vec<KeyedView> = siblings
             .iter()
             .filter(|child| {
-                shown(child, self.compact) && !paint::is_consumed_description(child, &siblings)
+                shown(child, self.compact) && !paint::is_consumed_description(child, siblings)
             })
             .map(|child| {
-                let view = self.member(child, &siblings);
-                let view: View = if is_row_card(child.kind) {
+                let view = self.member(child, siblings);
+                let view: View = if is_row_card(child) {
                     self.chrome(Border::new().content(view), true)
                 } else {
                     view
@@ -404,18 +437,7 @@ impl Painter<'_, '_> {
                 KeyedView::new(child.id.to_string(), view)
             })
             .collect();
-        StackPanel::new()
-            .spacing(f64::from(drawn.group_heading_gap))
-            .keyed_children([
-                KeyedView::new("heading", self.group_heading(node)),
-                KeyedView::new(
-                    "rows",
-                    StackPanel::new()
-                        .spacing(self.gap(node))
-                        .keyed_children(rows),
-                ),
-            ])
-            .into()
+        StackPanel::new().spacing(gap).keyed_children(rows).into()
     }
 
     /// The frame of a card: the drawn border, fill and radius, shared by boxed lists,

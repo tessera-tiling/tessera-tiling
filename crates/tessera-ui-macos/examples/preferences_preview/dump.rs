@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `TESSERA_PREVIEW_DUMP=<file>`: one line per view of the window, for the numeric comparison:
-//! `depth class x y w h hidden radius font size text iconLoaded foreground fill`, the rectangle in
-//! points from the top-left corner of the content view. `iconLoaded` is `1` an image view
-//! holds an image, `0` it holds none, `-` a view that is not an image view. A segment of a
-//! segmented control is a `SegmentButton` row under the control.
+//! `depth class x y w h hidden radius font size text iconLoaded foreground fill press enabled`,
+//! the rectangle in points from the top-left corner of the content view. `iconLoaded`
+//! is `1` an image view holds an image, `0` it holds none, `-` a view that is not an image view.
+//! `press` is `1` for a view that is no control and answers a click (a card, a row). `enabled` is
+//! `1` or `0` for a control. A segment of a segmented control is a `SegmentButton` row
+//! under the control.
 
 use std::fmt::Write as _;
 
 use objc2::{msg_send, sel};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSBezelStyle, NSBox, NSBoxType, NSButton, NSColor,
-    NSColorSpace, NSImageView, NSTextField, NSView, NSWindow,
+    NSColorSpace, NSControl, NSImageView, NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::{NSObjectProtocol, NSRect};
 
@@ -86,15 +88,19 @@ pub(super) fn walk(view: &NSView, root: &NSView, depth: usize, out: &mut String)
         bezel_color.as_deref(),
         background_color.as_deref(),
     );
+    let control = view.downcast_ref::<NSControl>();
+    let press = control.is_none() && view.respondsToSelector(sel!(performClick:));
+    let enabled = control.map_or("-", |control| if control.isEnabled() { "1" } else { "0" });
     let _ = writeln!(
         out,
-        "{depth}\t{class}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{}\t{radius}\t{font}\t{}\t{icon_loaded}\t{foreground}\t{fill}",
+        "{depth}\t{class}\t{:.1}\t{:.1}\t{:.1}\t{:.1}\t{}\t{radius}\t{font}\t{}\t{icon_loaded}\t{foreground}\t{fill}\t{}\t{enabled}",
         r.origin.x,
         y,
         r.size.width,
         r.size.height,
         u8::from(view.isHidden()),
-        text.replace(['\n', '\t'], " ")
+        text.replace(['\n', '\t'], " "),
+        u8::from(press),
     );
     if let Some(control) = view.downcast_ref::<objc2_app_kit::NSSegmentedControl>() {
         segments(control, root, depth + 1, out);
@@ -127,8 +133,11 @@ fn segments(
         let label = control.labelForSegment(at).unwrap_or_default();
         let _ = writeln!(
             out,
-            "{depth}\tSegmentButton\t{:.1}\t{y:.1}\t{:.1}\t{:.1}\t0\t-\t-\t{label}\t-\t-\t-",
-            r.origin.x, r.size.width, r.size.height,
+            "{depth}\tSegmentButton\t{:.1}\t{y:.1}\t{:.1}\t{:.1}\t0\t-\t-\t{label}\t-\t-\t-\t0\t{}",
+            r.origin.x,
+            r.size.width,
+            r.size.height,
+            u8::from(control.isEnabled() && control.isEnabledForSegment(at)),
         );
     }
 }

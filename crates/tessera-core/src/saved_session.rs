@@ -21,8 +21,9 @@ use crate::geometry::Rect;
 use crate::model::{IdentityField, OutputKey, Session};
 use crate::observed::Window;
 
-/// The format version written into every saved session.
-pub const SESSION_FORMAT_VERSION: u32 = 1;
+/// The format version written into every saved session. Version 1 has the fields of version 2, but
+/// it can hold parts of the desktop as windows.
+pub const SESSION_FORMAT_VERSION: u32 = 2;
 
 const NAME_MAX_LEN: usize = 64;
 /// Relative coordinates are in this many parts of the work area.
@@ -189,7 +190,13 @@ pub enum RestoreOutcome {
     Placed,
     AlreadyPlaced,
     LaunchedAndPlaced,
+    /// The application has no window and the restore was asked to launch nothing.
+    NotRunning,
+    /// No installed application matches the entry.
     NotLaunchable,
+    /// The open windows of the application are ones Tessera does not manage (a panel, a dock, the
+    /// desktop): none was touched and nothing was launched.
+    Unmanaged,
     TimedOut,
     /// The saved output is gone; the window went to `fallback`, if any output exists.
     OutputMissing {
@@ -197,7 +204,7 @@ pub enum RestoreOutcome {
     },
     /// The entry names a workspace and the backend cannot move windows between workspaces.
     WorkspaceUnsupported,
-    /// A placement step failed; `error` is the message id.
+    /// The launch or a placement step failed; `error` is the message id, with its data.
     Failed {
         error: String,
     },
@@ -226,6 +233,19 @@ impl RestoreReport {
 }
 
 impl SavedSession {
+    /// Whether the entries of `app` can stand for a panel, a dock or the desktop: a file of
+    /// version 1 holds those as floating windows on every workspace.
+    pub fn may_be_desktop_part(&self, app: &AppKey) -> bool {
+        self.version < 2
+            && self
+                .entries
+                .iter()
+                .filter(|entry| entry.app == *app)
+                .all(|entry| {
+                    entry.state.sticky && matches!(entry.slot, SlotPlacement::Floating { .. })
+                })
+    }
+
     /// Captures the managed windows of `session`: tiled windows in output and layout
     /// order, then floating ones. Windows of Tessera itself, transient windows and
     /// windows without an application identity are left out. Workspaces are recorded
@@ -304,7 +324,9 @@ impl SavedSession {
     }
 }
 
-fn capturable(window: &Window) -> bool {
+/// Whether a saved session holds `window`, and so whether a restore may take it for an entry: not
+/// one of Tessera itself, not transient, and with an application identity.
+pub fn capturable(window: &Window) -> bool {
     !window.observed.own_process.is_known_true()
         && !window.is_transient()
         && !window.observed.identity.class.is_empty()

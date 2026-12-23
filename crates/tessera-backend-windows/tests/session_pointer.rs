@@ -15,6 +15,7 @@ use tessera_backend_windows::types::{MonitorInfoRecord, RawRect};
 fn monitor(id: u64, name: &str, left: i32, dpi: u32, primary: bool) -> MonitorInfoRecord {
     let scaled = |pixels: i32| pixels * i32::try_from(dpi).unwrap() / 96;
     MonitorInfoRecord {
+        identity: None,
         monitor_id: id,
         name: name.into(),
         friendly_name: None,

@@ -12,7 +12,7 @@ use crate::preferences::{PreferencesChange, PreferencesModel};
 pub type Static = &'static str;
 
 /// Version of the envelope. Bump when a field is removed, reinterpreted or added as required.
-pub const WIRE_VERSION: u16 = 2;
+pub const WIRE_VERSION: u16 = 4;
 
 /// Why a text is not an envelope this build understands.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -29,18 +29,30 @@ pub enum WireError {
 #[serde(deny_unknown_fields)]
 struct Envelope<T> {
     version: u16,
+    /// The number of the request this is, or that it answers; none on what the controller
+    /// sends unasked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<u64>,
     body: T,
 }
 
-pub(crate) fn encode<T: Serialize>(body: &T) -> String {
+pub(crate) fn encode<T: Serialize>(id: Option<u64>, body: &T) -> String {
     serde_json::to_string(&Envelope {
         version: WIRE_VERSION,
+        id,
         body,
     })
     .expect("preferences serialize to JSON")
 }
 
 pub(crate) fn decode<T: Deserialize<'static>>(text: &str) -> Result<T, WireError> {
+    decode_numbered(text).map(|(_, body)| body)
+}
+
+/// The body of an envelope line and the number of its request.
+pub(crate) fn decode_numbered<T: Deserialize<'static>>(
+    text: &str,
+) -> Result<(Option<u64>, T), WireError> {
     let probe: serde_json::Value =
         serde_json::from_str(text).map_err(|error| WireError::Malformed(error.to_string()))?;
     let found = probe
@@ -56,7 +68,7 @@ pub(crate) fn decode<T: Deserialize<'static>>(text: &str) -> Result<T, WireError
     // `Value` deserializes out of `'static`, so the envelope (and the `&'static str` fields the
     // derive pins) can be read through the derived impl instead of `from_value`'s borrowed form.
     Deserialize::deserialize(probe)
-        .map(|envelope: Envelope<T>| envelope.body)
+        .map(|envelope: Envelope<T>| (envelope.id, envelope.body))
         .map_err(|error| WireError::Malformed(error.to_string()))
 }
 
@@ -74,7 +86,7 @@ where
 
 /// The model as one envelope line.
 pub fn encode_model(model: &PreferencesModel) -> String {
-    encode(model)
+    encode(None, model)
 }
 
 /// The model of an envelope line.
@@ -84,7 +96,7 @@ pub fn decode_model(text: &str) -> Result<PreferencesModel, WireError> {
 
 /// The change as one envelope line.
 pub fn encode_change(change: &PreferencesChange) -> String {
-    encode(change)
+    encode(None, change)
 }
 
 /// The change of an envelope line.

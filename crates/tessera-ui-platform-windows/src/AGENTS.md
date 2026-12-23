@@ -1,7 +1,7 @@
 # crates/tessera-ui-platform-windows/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Source of the Windows OS service mechanisms behind the `tessera-ui` ports: tray, toasts, autostart, HUD window, the WinUI shell, the Win32 message-loop runtime, clipboard, single-instance mutex, fatal alert and GDI helpers. `lib.rs` declares one `pub mod` per service.
@@ -12,7 +12,7 @@ Source of the Windows OS service mechanisms behind the `tessera-ui` ports: tray,
 | `lib.rs` | Module list and exports; off Windows `forbid(unsafe_code)`. |
 | `tray.rs` | Tray module root: declares `menu` and re-exports `Win32TrayHost` from `tray/host.rs`. |
 | `notification.rs`, `notification/app_notification.rs` | `AppNotificationPayload` and Windows App SDK `AppNotificationManager` delivery. |
-| `autostart.rs` | `WindowsRegistryBackend` trait, `WindowsRegistryRunAutostartProvider`, `WindowsServiceManager`, `InMemoryWindowsRegistryBackend` (test-support), run-command helpers. |
+| `autostart.rs` | `WindowsRegistryBackend` trait, `WindowsRegistryRunAutostartProvider`, `InMemoryWindowsRegistryBackend` (test-support), run-command helpers. |
 | `hud.rs` | `Win32HudSurface` and HUD parts. |
 | `shell.rs` | Process-wide WinUI shell: `start_shell`, `open_window`, `shell_available`, `take_failures`, `take_first_failure`. |
 | `runtime.rs` | Re-exports the message-loop `Runtime`; a no-op runtime off Windows. |
@@ -29,6 +29,8 @@ Source of the Windows OS service mechanisms behind the `tessera-ui` ports: tray,
 | `runtime/` | Win32 message-loop runtime (see `runtime/AGENTS.md`) |
 | `shell/` | WinUI shell, probe and lifetime (see `shell/AGENTS.md`) |
 | `tray/` | Tray host, menu plan, flyout, icons (see `tray/AGENTS.md`) |
+| `notification/` | `app_notification.rs`: toast delivery through `AppNotificationManager` |
+| `render/` | GDI drawing guards and text measurement (see `render/AGENTS.md`) |
 
 ## For AI Agents
 

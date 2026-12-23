@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // TreeNodeView.qml
 // One node of a page tree that has no form rows (a contributed page's panel, its notes, its
-// buttons and its key field), drawn by its kind under the node's id as its object name, with its children drawn the same way. It takes
-// the node and the page's controller, and tells the controller what the reader did to a node:
-// every text, every order and every value is the tree's.
+// buttons, its key field and a control outside any row), drawn by its kind under the node's id as
+// its object name, with its children drawn the same way. It takes the node and the page's
+// controller, and tells the controller what the reader did to a node: every text, every order and
+// every value is the tree's.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -11,6 +12,7 @@ import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
 Item {
+    readonly property string nodeId: node?.id ?? ""
     id: view
 
     property var node: null
@@ -31,6 +33,8 @@ Item {
     Layout.fillWidth: kind !== "Button" && kind !== "Link" && kind !== "Diagram"
     implicitWidth: loader.item ? loader.item.implicitWidth : 0
     implicitHeight: loader.item ? loader.item.implicitHeight : 0
+    // The name of a control outside any row: its text, else what a reader hears.
+    readonly property string label: Ui.text(node) || (node && node.accessibleName ? node.accessibleName : "")
     // Whether the tree gave this view a node of a kind it draws.
     readonly property bool drawn: loader.sourceComponent !== null
 
@@ -49,6 +53,11 @@ Item {
             case "Button":
             case "Link": return buttonPart;
             case "TextField": return fieldPart;
+            case "Switch": return switchPart;
+            case "Choice": return choicePart;
+            case "Number": return numberPart;
+            case "Entry": return entryPart;
+            case "Color": return colorPart;
             case "Diagram": return view.node.diagram ? picturePart : (Ui.symbol(view.node.symbol) !== "" ? glyphPart : null);
             default: return null;
             }
@@ -145,6 +154,101 @@ Item {
                         field.text = value;
                 }
             }
+        }
+    }
+
+    // A control outside any row is the form row of its kind, with its own name as the label.
+    Component {
+        id: switchPart
+
+        SwitchRow {
+            objectName: view.node.id
+            formRow: true
+            label: view.label
+            enabled: view.node.enabled
+            checked: view.node.checked === true
+            Accessible.name: label
+            onToggled: {
+                view.controller.toggle(view.node.id, checked);
+                checked = Qt.binding(() => view.node.checked === true);
+            }
+        }
+    }
+
+    Component {
+        id: choicePart
+
+        ChoiceRow {
+            objectName: view.node.id
+            formRow: true
+            label: view.label
+            enabled: view.node.enabled
+            textRole: "text"
+            model: view.node.options.map(option => ({ text: option.text }))
+            currentIndex: view.node.selected ?? -1
+            Accessible.name: label
+            onActivated: position => {
+                view.controller.choose(view.node.id, position);
+                currentIndex = Qt.binding(() => view.node.selected ?? -1);
+            }
+        }
+    }
+
+    Component {
+        id: numberPart
+
+        NumberRow {
+            readonly property var number: view.node.number
+            objectName: view.node.id
+            formRow: true
+            label: view.label
+            enabled: view.node.enabled
+            from: number ? number.low : 0
+            to: number ? number.high : 0
+            value: number ? number.value : 0
+            typed: number ? (number.draft ?? String(number.value)) : ""
+            Accessible.name: label
+            onValueModified: {
+                view.controller.number(view.node.id, value);
+                value = Qt.binding(() => number ? number.value : 0);
+            }
+            onTextEdited: text => view.controller.edit(view.node.id, text)
+            onEscaped: view.controller.escape()
+        }
+    }
+
+    Component {
+        id: entryPart
+
+        EntryRow {
+            objectName: view.node.id
+            formRow: true
+            label: view.label
+            enabled: view.node.enabled
+            text: view.node.value ?? ""
+            Accessible.name: label
+            onEditingFinished: {
+                view.controller.edit(view.node.id, text);
+                text = Qt.binding(() => view.node.value ?? "");
+            }
+            onEscaped: {
+                view.controller.escape();
+                text = Qt.binding(() => view.node.value ?? "");
+            }
+        }
+    }
+
+    Component {
+        id: colorPart
+
+        ColorRow {
+            objectName: view.node.id
+            formRow: true
+            label: view.label
+            enabled: view.node.enabled
+            value: view.node.value ?? ""
+            Accessible.name: label
+            onPicked: hex => view.controller.edit(view.node.id, hex)
         }
     }
 

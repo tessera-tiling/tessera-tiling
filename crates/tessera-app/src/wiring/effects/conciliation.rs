@@ -13,11 +13,18 @@ impl App {
     /// with it. A fullscreen Tessera did not place (the user's own F11 or the
     /// macOS green button) is never touched: it holds no tile while the OS
     /// reports it fullscreen and tiles again when it leaves.
+    ///
+    /// `script` is the custom layout that gave the placements, if one did.
     pub(in crate::wiring) fn plan_output_frames(
         &mut self,
         output: OutputId,
         placements: Vec<tessera_core::layout::Placement>,
+        script: Option<&str>,
     ) -> Result<(), EffectFailure> {
+        if self.monitors.held() {
+            self.frames.owe(RelayoutCause::OutputGeometry);
+            return Ok(());
+        }
         self.exit_stale_fullscreen(output)?;
         let verbose = self
             .store
@@ -25,7 +32,10 @@ impl App {
             .preferences()
             .is_ok_and(|preferences| preferences.debug_layout_info);
         frame_conciliation::trace::log_output_plan(&self.localizer, output, &placements, verbose);
-        self.frames.plan_frames(output, placements);
+        for placement in &placements {
+            self.record_move(placement.window);
+        }
+        self.frames.plan_frames(output, placements, script);
         Ok(())
     }
 
@@ -95,10 +105,19 @@ impl App {
         cause: RelayoutCause,
         now: Instant,
     ) -> Result<(), AppError> {
+        self.push_retile_all(cause);
+        self.flush_effects_at(now)
+    }
+
+    /// Queues a retile of every output in scope.
+    pub(in crate::wiring) fn push_retile_all(&mut self, cause: RelayoutCause) {
+        if self.monitors.held() {
+            self.frames.owe(cause);
+            return;
+        }
         for output in self.state.tiled_outputs() {
             self.push_retile(output, cause);
         }
-        self.flush_effects_at(now)
     }
 
     /// Queues the effects a core command returned. A command that changes the
@@ -176,6 +195,9 @@ impl App {
     /// it has now is the last that is its own (`float-small-windows` judges
     /// it), so the geometry Tessera sends cannot float it later.
     pub(in crate::wiring) fn conciliate(&mut self, now: Instant) -> Result<(), EffectFailure> {
+        if self.monitors.held() {
+            return Ok(());
+        }
         let plan = self.frames.frame_plan(&self.state);
         for placement in &plan {
             self.state.freeze_natural_size(placement.window);
@@ -189,6 +211,7 @@ impl App {
     pub(in crate::wiring) fn held_windows(&self) -> HashSet<WindowId> {
         let mut held = self.backend.held_windows();
         held.extend(self.drop_hold.window());
+        held.extend(self.monitors.dropped);
         held
     }
 
@@ -209,6 +232,9 @@ impl App {
 
     /// `reconcile_now` against an instant the caller already read.
     pub(in crate::wiring) fn reconcile_at(&mut self, now: Instant) -> Result<(), EffectFailure> {
+        if self.monitors.held() {
+            return Ok(());
+        }
         self.frames.feedback.flush_due(&self.localizer, now);
         let held = self.held_windows();
         let decision = self.frames.reconcile(&held, now);
@@ -221,6 +247,7 @@ impl App {
                 self.retile_window_output(window, RelayoutCause::ConciliationReleased);
             }
         }
+        self.monitor_reconciled(now);
         self.react_to_give_ups()?;
         self.execute_corrections(&decision.corrections)
     }

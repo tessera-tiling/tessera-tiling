@@ -13,12 +13,42 @@ use super::*;
 use crate::runtime::hud_controller::{report, report_diagnostic, report_shortcut_collisions};
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_core::LayoutMemory;
-use tessera_ui::autostart::{AutostartError, AutostartState};
+use tessera_ui::autostart::{
+    AutostartError, AutostartProvider, AutostartState, UnsupportedAutostartProvider,
+};
 
 const LOG_OPERATION_TRACE_START_FAILED: &str = "log-warning-operation-trace-start-failed";
 pub(super) const LOG_BACKEND_REOPEN_FAILED: &str = "log-warning-events-backend-reopen-failed";
 pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
     crate::message_ids::BACKEND_EXPERIMENTAL;
+
+/// Builds the start-at-login provider of a session; its errors speak the given locale.
+pub type AutostartSource = fn(&'static str) -> Result<Box<dyn AutostartProvider>, AppError>;
+
+/// What a session can do to the computer outside its windows.
+pub struct HostServices {
+    /// What changes start at login.
+    pub autostart: AutostartSource,
+    /// Opens a folder in the file manager.
+    pub opener: std::rc::Rc<dyn tessera_ui::Opener>,
+    /// Shows the notification settings of the system.
+    pub open_notification_settings: fn() -> Result<(), tessera_ui::NotificationError>,
+}
+
+impl HostServices {
+    /// Refuses every request, so the session leaves the computer as it is.
+    pub fn unsupported() -> Self {
+        Self {
+            autostart: |_| {
+                Ok(Box::new(UnsupportedAutostartProvider::new(
+                    std::env::consts::OS,
+                )))
+            },
+            opener: std::rc::Rc::new(tessera_ui::UnsupportedOpener),
+            open_notification_settings: || Err(tessera_ui::NotificationError::UnsupportedPlatform),
+        }
+    }
+}
 
 /// Host facts a session starts with, read once by the composition root
 /// (`startup.rs::load_session`) so the loaders never reach the platform or
@@ -28,6 +58,8 @@ pub(super) const LOG_BACKEND_EXPERIMENTAL: tessera_i18n::Message =
 pub struct StartupEnv {
     /// The login autostart state; `Unavailable` when the platform cannot say.
     pub autostart: AutostartState,
+    /// What the session can do to the computer.
+    pub host: HostServices,
     /// The operation trace the harness asked for, if any.
     pub operation_trace: Option<OperationTraceSpec>,
     /// The UI, toolkit, integration and environment the controller runs on.
@@ -39,6 +71,9 @@ pub struct StartupEnv {
     pub sync_state: Option<PathBuf>,
     /// Where window sessions are saved; `None` when the platform has no such folder.
     pub sessions_dir: Option<PathBuf>,
+    /// Private crash recovery file, absent in hermetic sessions.
+    pub monitor_arrangements: Option<PathBuf>,
+    pub first_frames: Option<PathBuf>,
     /// What a restore launches missing applications with.
     pub launcher: std::rc::Rc<dyn tessera_core::saved_session::Launcher>,
     /// What the extensions of this build add to the core.
@@ -51,10 +86,13 @@ impl StartupEnv {
     pub fn hermetic() -> Self {
         Self {
             autostart: AutostartState::Disabled,
+            host: HostServices::unsupported(),
             operation_trace: None,
             ui: UiBinding::new(tessera_ui::Design::Gnome),
             platform: tessera_ui::Platform::from_os(std::env::consts::OS),
             sync_state: None,
+            first_frames: None,
+            monitor_arrangements: None,
             sessions_dir: None,
             launcher: std::rc::Rc::new(tessera_core::saved_session::UnsupportedLauncher),
             extensions: crate::Extensions::none(),
@@ -67,51 +105,6 @@ impl StartupEnv {
 pub struct OperationTraceSpec {
     pub dir: PathBuf,
     pub name: String,
-}
-
-/// The frame a window had when it was first seen, and the frame extents it
-/// was measured under.
-///
-/// Pattern: none; a plain value.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct InitialFrame {
-    pub(super) frame: Rect,
-    /// `None` when the backend cannot measure them.
-    pub(super) extents: Option<tessera_backend::FrameExtents>,
-}
-
-impl InitialFrame {
-    /// The same client, framed by the `current` extents.
-    ///
-    /// A frame is the client plus the extents around it, so the recorded
-    /// frame means a client rectangle only under the extents it was measured
-    /// with. Sent as a frame under other extents, it would move and resize
-    /// the client by the difference: the first sight asks `Restored` of every
-    /// window, which grows the frame of one a crashed session left bare. The
-    /// recorded frame is kept when either extents are unknown or nothing
-    /// changed.
-    fn under(&self, current: Option<tessera_backend::FrameExtents>) -> Rect {
-        let (Some(then), Some(now)) = (self.extents, current) else {
-            return self.frame;
-        };
-        if then == now {
-            return self.frame;
-        }
-        let client = i32::try_from(then.left)
-            .ok()
-            .zip(i32::try_from(then.top).ok())
-            .and_then(|(left, top)| {
-                Rect::new(
-                    self.frame.x().checked_add(left)?,
-                    self.frame.y().checked_add(top)?,
-                    self.frame.width().checked_sub(then.horizontal())?,
-                    self.frame.height().checked_sub(then.vertical())?,
-                )
-            });
-        client
-            .and_then(|client| now.expand(client))
-            .unwrap_or(self.frame)
-    }
 }
 
 enum StartupConfigSource<'a> {
@@ -288,6 +281,8 @@ impl App {
             feedback: Vec::new(),
             clock,
             frames: FrameConciliation::default(),
+            recovery: recovery::Recovery::load(env.first_frames),
+            monitors: monitor_return::MonitorReturn::load(env.monitor_arrangements),
             backend_reopened: false,
             overflow: OverflowDrain::default(),
             diagnostics: Diagnostics::default(),
@@ -302,15 +297,19 @@ impl App {
             backends: registry.clone(),
             layouts: env.extensions.custom_layouts(),
             discovered_layouts: Vec::new(),
+            failed_layouts: BTreeMap::new(),
             process_requests: BTreeSet::new(),
-            autostart: {
+            host: {
                 let state = env.autostart;
                 if let AutostartState::Unavailable { reason } = &state {
                     let text = Localizer::with_locale(locale)
                         .text(crate::message_ids::AUTOSTART_STATE_UNREADABLE);
                     tracing::warn!(error = %reason, "{text}");
                 }
-                state
+                Host {
+                    autostart: state,
+                    services: env.host,
+                }
             },
             tray_availability: Default::default(),
             pending_workspace_return: None,
@@ -322,7 +321,6 @@ impl App {
             access: env.extensions.license().access(env.platform)?,
             extensions: env.extensions,
             shortcuts: ShortcutState::default(),
-            last_write_failure: None,
             drop_hold: Default::default(),
             drag_origin: None,
             resize_notice: None,
@@ -337,6 +335,7 @@ impl App {
                 env.launcher,
             ),
         };
+        session.project_custom_layout_access();
         session.open_sync(env.sync_state);
         session.extensions.license().plan();
         diagnostics.extend(session.warn_unsupported_selectors());
@@ -403,11 +402,14 @@ impl App {
 
 mod accessors;
 mod commands;
+mod project;
 fn load_topology_profiles(
     config: &tessera_config::AppConfig,
 ) -> tessera_core::model::TopologyProfileStore {
     let mut store = tessera_core::model::TopologyProfileStore::default();
-    let Some(tessera_config::RawValue::Mapping(map)) = config.extra.get("topology-profiles") else {
+    let Some(tessera_config::RawValue::Mapping(map)) =
+        config.extra.get(tessera_config::TOPOLOGY_PROFILES_KEY)
+    else {
         return store;
     };
     for (storage_id, raw_profile) in map {

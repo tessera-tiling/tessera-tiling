@@ -97,7 +97,10 @@ fn the_display_time_is_the_drawn_value_the_realization_hands_the_peer() {
 
     let tree: Tree = notification_of("Tessera", "x");
     let drawn = DrawnValues {
-        notice: NoticeValues { timeout_ms: 7000 },
+        notice: NoticeValues {
+            timeout_ms: 7000,
+            ..DrawnValues::DEFAULT.notice
+        },
         ..DrawnValues::DEFAULT
     };
     let node = ResolvedNode::of(
@@ -184,7 +187,8 @@ fn post_fails_inside_the_failure_window_without_the_bus() {
     assert!(matches!(
         backend.post(
             &notification_of("Tessera", "Layout: Wide"),
-            &Localizer::with_locale("en")
+            &Localizer::with_locale("en"),
+            std::sync::Arc::new(|_| {})
         ),
         Err(NotificationError::ServerSilent)
     ));
@@ -247,7 +251,8 @@ mod factory {
         }
         assert!(matches!(
             tessera_ui_test_support::conformance::notification_refuses(&*spawn_notifier(
-                &DrawnValues::DEFAULT
+                &DrawnValues::DEFAULT,
+                std::sync::Arc::new(|_| {})
             )),
             NotificationError::DeliveryFailed(_)
         ));

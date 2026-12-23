@@ -10,19 +10,18 @@ use std::rc::Rc;
 use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
-use tessera_ui::hud::{HudColor, HudMessage, HudNotice, HudSurface, fit_card};
+use tessera_ui::hud::{Hud, HudColor, HudMessage, HudNotice, HudSurface, fit_card};
 use tessera_ui::toolkit::component::NodeKind;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::hud::hud;
 use tessera_ui::toolkit::realize::{Placement, Realizer};
-pub(crate) use tessera_ui_qt::hud::qml_color;
 use tessera_ui_qt::hud::{
-    CardContent, HUD_LAYER_URL, HUD_URL, card_content, card_style_json, layout_frames_json, load,
-    miniature_frames_json, show_card,
+    CardContent, HUD_LAYER_URL, HUD_URL, QtHud, card_content, card_style_json, layout_frames_json,
+    load, miniature_frames_json, show_card,
 };
 use tessera_ui_qt::palette;
 use tessera_ui_qt::peers::factory::QtFactory;
-use tessera_ui_qt::platform::shim::Root;
+use tessera_ui_qt::platform::shim::{self, Root};
 
 fn load_hud() -> Root {
     support::track(load(HUD_URL, &DrawnValues::DEFAULT))
@@ -110,10 +109,9 @@ crate::support::qt_tests! {
         assert!(support::track(tessera_ui_qt::platform::shim::load(url)).is_some(), "{url} does not load");
     }
 
-    fn a_card_the_core_has_not_drawn_yet_holds_no_fade_and_valid_font_weights() {
+    fn a_card_the_core_has_not_drawn_yet_holds_valid_font_weights() {
         let root = support::track(tessera_ui_qt::platform::shim::load(HUD_URL))
             .unwrap_or_else(|| panic!("{HUD_URL} does not load"));
-        assert_eq!(root.number("fadeIn", "duration"), 0.0, "no motion declared, no fade");
         for weight in ["titleWeight", "detailWeight"] {
             assert!(
                 root.number("card", weight) >= 1.0,
@@ -211,10 +209,6 @@ crate::support::qt_tests! {
             root.number("thumbnail", "width"),
             f64::from(DrawnValues::DEFAULT.hud.thumbnail_width)
         );
-        assert_eq!(
-            root.number("fadeIn", "duration"),
-            f64::from(DrawnValues::DEFAULT.hud.fade_in_ms)
-        );
         // Two lines with fonts of their own: the name larger and heavier than the detail.
         assert_eq!(
             font(root, "message"),
@@ -231,11 +225,6 @@ crate::support::qt_tests! {
             )
         );
         assert_ne!(font(root, "message"), font(root, "detail"));
-        // Faded in once its animation ends.
-        assert!(
-            support::until(|| root.number("card", "opacity") == 1.0),
-            "the card never faded in"
-        );
         if let Some(dir) = support::fixtures::kept_screenshot_dir() {
             let path = dir.join("hud-qt.png");
             assert!(root.grab_png(&path), "the card renders to {path:?}");
@@ -252,10 +241,6 @@ crate::support::qt_tests! {
         assert_eq!(root.text("message", "text"), "Main on left");
         assert_eq!(root.text("detail", "visible"), "false", "a title alone");
         assert_eq!(root.text("thumbnail", "visible"), "false", "no layout");
-        assert!(
-            support::until(|| root.number("card", "opacity") == 1.0),
-            "the card never faded in"
-        );
         if let Some(dir) = support::fixtures::kept_screenshot_dir() {
             let path = dir.join("hud-qt-compact.png");
             assert!(root.grab_png(&path), "the card renders to {path:?}");
@@ -288,10 +273,10 @@ crate::support::qt_tests! {
         }
     }
 
-    /// Every layout, visual, and timing value on the live HUD window and card comes from
+    /// Every layout and visual value on the live HUD window and card comes from
     /// `DrawnValues::hud`: loading with `tessera_ui_test_support::test_support::DRAWN_PROBE` changes every card property,
-    /// shadow room, text font, and fade-in motion parameter away from the defaults.
-    fn the_hud_reads_every_layout_visual_and_timing_value_from_drawn_values() {
+    /// shadow room and text font away from the defaults.
+    fn the_hud_reads_every_layout_and_visual_value_from_drawn_values() {
         let probe = tessera_ui_test_support::test_support::DRAWN_PROBE;
         let root = support::track(load(HUD_URL, &probe)).unwrap_or_else(|| panic!("{HUD_URL} does not load"));
 
@@ -316,23 +301,6 @@ crate::support::qt_tests! {
             }
         }
 
-        let motion: serde_json::Value =
-            serde_json::from_str(&root.text("hud", "motion")).expect("the motion is JSON");
-        assert_eq!(
-            motion["fadeInMs"].as_f64(),
-            Some(f64::from(probe.hud.fade_in_ms))
-        );
-        assert_eq!(
-            motion["fadeInScale"].as_f64(),
-            Some(f64::from(probe.hud.fade_in_scale_percent) / 100.0)
-        );
-        let curve: Vec<f64> = serde_json::from_value(motion["fadeInCurve"].clone())
-            .expect("the motion names the fade-in curve");
-        assert_eq!(curve, probe.hud.fade_in_points());
-        assert_eq!(
-            root.number("fadeIn", "duration"),
-            f64::from(probe.hud.fade_in_ms)
-        );
         assert_eq!(
             root.number("hud", "shadowRoom"),
             f64::from(probe.hud.shadow_blur + probe.hud.shadow_offset_y)
@@ -353,14 +321,43 @@ crate::support::qt_tests! {
         );
     }
 
-    /// The fade-in's easing is the card's own curve, not one the QML picks.
-    fn the_fade_in_takes_its_curve_from_hud_card() {
+    /// The timeline of the core is the only clock of the card: the window changes neither its
+    /// opacity nor its size.
+    fn the_window_moves_no_card_by_itself() {
         let root = load_hud();
-        let motion: serde_json::Value =
-            serde_json::from_str(&root.text("hud", "motion")).expect("the motion is JSON");
-        let curve: Vec<f64> = serde_json::from_value(motion["fadeInCurve"].clone())
-            .expect("the motion names the fade-in curve");
-        assert_eq!(curve, DrawnValues::DEFAULT.hud.fade_in_points());
+        assert!(root.set_text("card", "opacity", "0.5"));
+        assert!(root.set_text("card", "scale", "0.5"));
+        assert!(root.invoke_text("present", &content_json("Tall", "", "Tall", ""), 5000));
+        support::settle();
+        support::settle();
+        assert_eq!(root.number("card", "opacity"), 0.5);
+        assert_eq!(root.number("card", "scale"), 0.5);
+    }
+
+    /// With less motion the first frame of the card is the last one: whole, at its own size.
+    /// Without it the card starts as the core's timeline does.
+    fn the_card_appears_at_once_when_the_system_asks_for_less_motion() {
+        let drawn = DrawnValues::DEFAULT;
+        let hud = QtHud::detached(
+            std::time::Duration::from_secs(5),
+            std::sync::Arc::new(Localizer::with_locale("en")),
+            drawn,
+        );
+        hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
+        let show = || hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
+        show();
+        let root = support::track(shim::top_window("hud")).expect("the HUD window is loaded");
+        let first_frame = |less: bool| {
+            assert!(root.set_text("hud", "lessMotion", &less.to_string()));
+            show();
+            (root.number("card", "opacity"), root.number("card", "scale"))
+        };
+        assert_eq!(
+            first_frame(false),
+            (0.0, f64::from(drawn.hud.fade_in_scale_percent) / 100.0)
+        );
+        assert_eq!(first_frame(true), (1.0, 1.0));
+        hud.destroy();
     }
 
     /// The card's own border is the core's `border_width`, 0 by default and the declared width

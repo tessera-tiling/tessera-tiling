@@ -38,8 +38,11 @@ use crate::{Confirmed, IntegrationResult, OpenError, OpenTarget, PERMISSIONS_PAG
 
 mod actions;
 mod dispatch;
+mod history;
 mod lifecycle;
+pub(crate) mod restore;
 mod timers;
+pub(super) mod values;
 
 /// The number that names one timer the controller armed; a timer that fires after a newer one
 /// was armed for the same purpose is ignored.
@@ -77,19 +80,35 @@ pub enum FolderChoice {
 /// What happened to the window, as the provider reports it.
 #[derive(Debug)]
 pub enum WindowInput {
+    Undo,
+    ToastHeld {
+        toast: NodeId,
+        held: bool,
+    },
     /// The reader (or the app) asked for the window, optionally on the page of `page` (a section
     /// slug or the permissions page).
-    Open { page: Option<String> },
+    Open {
+        page: Option<String>,
+    },
     /// The reader dropped the item at place `from` of the shown page's reorderable list onto
     /// place `to`.
-    MoveItem { from: usize, to: usize },
+    MoveItem {
+        from: usize,
+        to: usize,
+    },
     /// The reader pressed Alt and `arrow` on the node `node` of the Layouts page: a cycle row
     /// or the card of the layout shown. The controller turns it into a [`Self::MoveItem`].
-    Reorder { node: NodeId, arrow: OrderArrow },
+    Reorder {
+        node: NodeId,
+        arrow: OrderArrow,
+    },
     /// The reader dropped the cycle row `node` onto the row `onto` of the Layouts page: the
     /// dragged layout takes the place of the other. The controller turns it into a
     /// [`Self::MoveItem`].
-    Drop { node: NodeId, onto: NodeId },
+    Drop {
+        node: NodeId,
+        onto: NodeId,
+    },
     /// The window was closed by the system or the reader.
     Closed,
     /// The reader edited the node `0`: of the shell, of the page shown or of the open question.
@@ -114,7 +133,10 @@ pub enum WindowInput {
     /// A timer the controller armed fired.
     Timer(TimerId),
     /// The current page notice's Undo control gained or lost focus or pointer hover.
-    PageToastHeld { toast: PageToastId, held: bool },
+    PageToastHeld {
+        toast: PageToastId,
+        held: bool,
+    },
     /// A part of the window asks to send `0` to the session.
     Submit(PreferencesChange),
     /// The session answered a change the window sent.
@@ -128,7 +150,10 @@ pub enum WindowInput {
     /// The pick by click a page started ended.
     PickEnded(ClickPickOutcome),
     /// The reader chose the search hit `anchor` in `section`.
-    SearchHit { section: SectionId, anchor: String },
+    SearchHit {
+        section: SectionId,
+        anchor: String,
+    },
     /// The integration change of [`WindowCommand::RunIntegration`] started running.
     IntegrationStarted,
     /// The integration change ended with this result.
@@ -212,6 +237,9 @@ impl WindowHost for Vec<WindowCommand> {
 /// Opens the page state of a section and speaks to the session the pages share:
 /// [`PageSet`](super::pages::page_set::PageSet) is the one implementation.
 pub trait PageOpener {
+    fn snapshot(&self) -> Option<super::PreferencesModel> {
+        None
+    }
     /// The page of `section`.
     ///
     /// # Errors
@@ -257,6 +285,9 @@ pub struct WindowController {
     open: bool,
     narrow: Option<bool>,
     search: String,
+    history: history::History,
+    /// The session as the band last followed it.
+    seen: Option<super::PreferencesModel>,
     toast: Option<TimerId>,
     timers: u64,
     questions: VecDeque<(DialogRequest, Option<NodeId>)>,
@@ -266,6 +297,8 @@ pub struct WindowController {
     waiting: Vec<(TimerId, PreferencesChange)>,
     /// The changes whose wait ended; their late answers are dropped.
     expired: Vec<PreferencesChange>,
+    /// The changes the band asks again after the one that waits for its answer.
+    resend: VecDeque<PreferencesChange>,
     /// The control a page edit came from while the page handles it.
     editing: Option<NodeId>,
     /// The changes page edits asked for and not answered yet, with the control of each: a
@@ -316,12 +349,15 @@ impl WindowController {
             open: false,
             narrow: None,
             search: String::new(),
+            history: history::History::default(),
+            seen: None,
             toast: None,
             timers: 0,
             questions: VecDeque::new(),
             retext_pending: false,
             waiting: Vec::new(),
             expired: Vec::new(),
+            resend: VecDeque::new(),
             editing: None,
             edited: Vec::new(),
             restoring: None,
@@ -392,6 +428,21 @@ impl WindowController {
         self.page.as_deref()
     }
 
+    /// The shown page with the current window notices in its head.
+    #[must_use]
+    pub fn finished_page(&self) -> Option<Tree> {
+        let page = self.page()?;
+        let tree = super::pages::notices::with_band(page.tree(), &self.notices.borrow());
+        let Some(session) = self.snapshot() else {
+            return Some(tree);
+        };
+        // The restore changes what the session holds, which is not what the page shows while a
+        // change waits to be saved.
+        let mut root = tree.root().clone();
+        restore::foot(&mut root, page.section(), &session);
+        Some(Tree::new(root).expect("the restore stands once under the page"))
+    }
+
     /// How to change the order of the area rules, as words and key caps; empty when the page
     /// shown has none.
     #[must_use]
@@ -424,12 +475,12 @@ impl WindowController {
         }
     }
 
-    /// Lists the permissions page or not, as the composition root reads the grant.
-    pub fn set_permission_listed(&mut self, listed: bool, host: &mut dyn WindowHost) {
-        let was_open = self.shell.permission_open();
-        self.shell.set_permission_listed(listed);
-        if self.open && was_open && !self.shell.permission_open() {
-            self.show_current(host);
+    /// Lists the permissions page or not, as the host reads the grant. The page on the screen
+    /// stays listed after the grant arrives, until the reader leaves it: the host repeats its
+    /// answer with each read.
+    pub fn set_permission_listed(&mut self, listed: bool) {
+        if listed || !self.open || !self.shell.permission_open() {
+            self.shell.set_permission_listed(listed);
         }
     }
 }

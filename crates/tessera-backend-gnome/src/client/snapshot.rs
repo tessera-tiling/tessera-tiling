@@ -22,6 +22,8 @@ impl GnomeIpcClient {
             epoch,
             page_index,
             include_titles: true,
+            include_workspace_spans: true,
+            include_workspace_keys: true,
         };
         match self.exchange(&cmd, "SnapshotPage", &|r| {
             matches!(r, GnomeResponse::SnapshotPage(_))
@@ -51,6 +53,7 @@ impl GnomeIpcClient {
         let mut focused_window = None;
         let mut active_workspace = WorkspaceId::new(0);
         let mut workspaces_count = 1u32;
+        let mut workspace_keys = Vec::new();
 
         for (current_page, page) in pages.into_iter().enumerate() {
             if current_page == 0 {
@@ -62,6 +65,7 @@ impl GnomeIpcClient {
                 focused_window = page.focused_window.map(WindowId::new);
                 active_workspace = WorkspaceId::new(page.active_workspace);
                 workspaces_count = page.workspaces_count;
+                workspace_keys = page.workspace_keys;
                 self.outputs.clear();
                 for o in page.outputs {
                     let Some(record) = output_record(o) else {
@@ -147,7 +151,9 @@ impl GnomeIpcClient {
             windows: all_windows,
             workspace: active_workspace,
             workspaces,
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: Vec::new(),
+            workspace_keys,
             outputs,
         })
     }
@@ -172,6 +178,8 @@ impl GnomeIpcClient {
             epoch: self.epoch,
             page_index: 0,
             include_titles: false,
+            include_workspace_spans: true,
+            include_workspace_keys: false,
         };
         let resp = self.exchange(&cmd, "SnapshotPage", &|r| {
             matches!(r, GnomeResponse::SnapshotPage(_))

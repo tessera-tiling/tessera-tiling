@@ -4,9 +4,9 @@
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSFont, NSImage, NSImageView, NSLayoutAttribute, NSLayoutConstraintOrientation,
-    NSLayoutPriorityDefaultHigh, NSLayoutPriorityDefaultLow, NSLayoutPriorityRequired,
-    NSLineBreakMode, NSSlider, NSStackView, NSStackViewDistribution, NSTextField,
-    NSUserInterfaceLayoutDirection, NSUserInterfaceLayoutOrientation, NSView,
+    NSLayoutPriorityDefaultHigh, NSLayoutPriorityDefaultLow, NSLayoutPriorityRequired, NSSlider,
+    NSStackView, NSStackViewDistribution, NSTextField, NSUserInterfaceLayoutDirection,
+    NSUserInterfaceLayoutOrientation, NSView,
 };
 use objc2_foundation::{NSEdgeInsets, NSString};
 use tessera_ui::toolkit::component::{Level, Look, NodeKind, Symbol};
@@ -209,7 +209,10 @@ impl AppKitFactory {
                 NSLayoutPriorityRequired
             // An info beside a note that takes the room (the verdict's `what`) keeps its width
             // past the 251 at which that note grows (`place`), or the note squeezes it.
-            } else if kind == NodeKind::Info && !titled_row && heading_level(node).is_none() {
+            // So does the heading of a list beside a hint that takes the room.
+            } else if (kind == NodeKind::Info && !titled_row && heading_level(node).is_none())
+                || node.look == Look::Headed
+            {
                 252.0
             } else {
                 priority(&self.table, Measure::RowTextCompressionResistance)
@@ -233,11 +236,6 @@ impl AppKitFactory {
                 .constraintGreaterThanOrEqualToConstant(f64::from(self.table.metric(least)));
             room.setPriority(give_way(GiveWay::Never));
             room.setActive(true);
-        }
-        if kind == NodeKind::ListRow {
-            // The sentence of a row is one line, cut with an ellipsis where it ends.
-            label.setMaximumNumberOfLines(1);
-            label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
         }
         // A note is as wide as its text: in a line that is wider (a line of a verdict), the room
         // after it stays after it. A note that takes a part of the room grows into it.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the fake backend observed and what it will report next.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 #[cfg(unix)]
 use std::io::Read;
 #[cfg(unix)]
@@ -42,6 +42,8 @@ pub struct Shared {
     /// asynchronous frame request for one of them: `submit` answers `Ok`
     /// and sends nothing (logged as `swallowed:<id>`).
     pub held: Mutex<HashSet<WindowId>>,
+    /// Off: the system hides the windows of other workspaces from a new process, as macOS.
+    pub lists_every_window: Mutex<bool>,
     pub shortcut_registrations: Mutex<Vec<Vec<KeyBinding>>>,
     pub on_shortcut_register: Mutex<Option<Box<dyn FnMut() + Send + 'static>>>,
     /// The space the fake window manager considers active.
@@ -54,6 +56,10 @@ pub struct Shared {
     /// The key each output has in files, when it is not the name the session shows, as the
     /// display UUID of macOS. An output without an entry is keyed by its name.
     pub storage_keys: Mutex<HashMap<OutputId, String>>,
+    /// Whether the system names its workspaces and numbers none, as Windows does.
+    pub names_workspaces: Mutex<bool>,
+    /// The ids the session restored, and the first one for a new workspace.
+    pub restored_workspaces: Mutex<Option<(BTreeMap<String, WorkspaceId>, WorkspaceId)>>,
     /// The coordinate space the fake backend declares: `Root`, like the X11
     /// adapter, unless a test changes it.
     pub screen_space: Mutex<ScreenSpace>,
@@ -87,6 +93,8 @@ pub struct Shared {
     /// Who keeps frames out of the struts (`OutputGeometry::work_area_source`);
     /// the window manager, as xfwm4 does, by default.
     pub work_area_source: Mutex<tessera_backend::WorkAreaSource>,
+    /// Outputs that show the same windows on every workspace (`OutputGeometry::spans_workspaces`).
+    pub spanning: Mutex<HashSet<OutputId>>,
     /// Per-output scale factors reported by `OutputGeometry::scale`.
     pub scales: Mutex<HashMap<OutputId, tessera_core::geometry::RationalScale>>,
     /// The session's manual clock, once a test hands it one
@@ -117,13 +125,17 @@ impl Default for Shared {
             geometry_answers: Mutex::new(HashMap::new()),
             apply_frames: Mutex::new(false),
             held: Mutex::new(HashSet::new()),
+            lists_every_window: Mutex::new(true),
             shortcut_registrations: Mutex::new(Vec::new()),
             on_shortcut_register: Mutex::new(None),
             active_workspace: Mutex::new(WorkspaceId::new(0)),
             metadata: Mutex::new(std::collections::HashMap::new()),
             builtin_output: Mutex::new(None),
             storage_keys: Mutex::new(HashMap::new()),
+            names_workspaces: Mutex::new(false),
+            restored_workspaces: Mutex::new(None),
             screen_space: Mutex::new(ScreenSpace::Root),
+            spanning: Mutex::new(HashSet::new()),
             #[cfg(unix)]
             socket: std::sync::OnceLock::new(),
             buffered: Mutex::new(Vec::new()),

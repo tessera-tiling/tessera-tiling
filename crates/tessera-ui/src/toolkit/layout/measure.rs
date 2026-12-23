@@ -142,12 +142,12 @@ pub const fn shares_extent(layout: &LayoutSpec, compact: bool) -> bool {
 }
 
 /// Whether the child `id` of `kind` is a line the titled row `row` says under its title: its
-/// description, the collision of its shortcut, the reason its last edit was refused. They stand
+/// description, the reason one of its controls is off, the collision of its shortcut, the reason its last edit was refused. They stand
 /// under the title, one column with it, before the parts that trail. The one rule [`solve`] and
 /// a library that lays the row out natively read.
 pub fn describes_row(row: &NodeId, id: &NodeId, kind: NodeKind) -> bool {
     kind == NodeKind::Note
-        && ["description", "conflict", "refusal"]
+        && ["description", "reason", "conflict", "refusal"]
             .into_iter()
             .any(|name| *id == row.child(name))
 }
@@ -334,6 +334,8 @@ pub const fn child_form(layout: &LayoutSpec, compact: bool) -> ChildHint {
         bar: layout.bar,
         keeps_widest: layout.keeps_widest,
         header: layout.header,
+        one_line: matches!(layout.lines, Some(NonZeroU8::MIN)),
+        shared_extent: layout.shared_extent,
     }
 }
 
@@ -449,7 +451,7 @@ pub fn solve_with_last_lines(
     last_line: &dyn Fn(&TreeNode, u32) -> Option<Size>,
 ) -> Vec<Frame> {
     let insets = note_insets(tree, table, viewport.compact);
-    let shared = shared_peers(tree);
+    let shared = shared_peers(tree, viewport.compact);
     let solver = Solver {
         table,
         drawn,
@@ -498,7 +500,7 @@ pub fn grid_track(
     room: u32,
 ) -> Option<u32> {
     let insets = note_insets(tree, table, compact);
-    let shared = shared_peers(tree);
+    let shared = shared_peers(tree, compact);
     let solver = Solver {
         table,
         drawn,
@@ -514,10 +516,17 @@ pub fn grid_track(
 }
 
 /// For each node that declares a [`SharedExtent`], the nodes at its place in the siblings of
-/// its parent that declare one too, itself among them.
-pub fn shared_peers(tree: &Tree) -> std::collections::HashMap<NodeId, Vec<&TreeNode>> {
+/// its parent that declare one too, itself among them. Siblings the `compact` form stacks share
+/// nothing: they no longer stand beside each other.
+pub fn shared_peers(
+    tree: &Tree,
+    compact: bool,
+) -> std::collections::HashMap<NodeId, Vec<&TreeNode>> {
     let mut peers = std::collections::HashMap::new();
-    for node in tree.nodes() {
+    for node in tree
+        .nodes()
+        .filter(|node| !(compact && node.layout.compact == Compact::Stack))
+    {
         let mut places: std::collections::BTreeMap<usize, Vec<&TreeNode>> =
             std::collections::BTreeMap::new();
         for sibling in &node.children {

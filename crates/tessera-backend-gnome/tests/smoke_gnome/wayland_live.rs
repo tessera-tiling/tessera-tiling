@@ -15,11 +15,11 @@ use tessera_backend_bridge::{submit_focus, submit_geometry, submit_maximize};
 use tessera_backend_gnome::doubles::transport::submitted;
 
 use tessera_backend::facets::{
-    FocusOutcome, GeometryOutcome, GeometryStatus, WindowInfo, WindowMetadata,
+    FocusOutcome, GeometryOutcome, GeometryStatus, MinimumClientSize, WindowInfo, WindowMetadata,
 };
 use tessera_backend::operation::{Clock, OperationId};
 use tessera_backend::registry::{BackendEvent, BackendFactory};
-use tessera_backend_gnome::client::GnomeTraceClock;
+use tessera_backend_gnome::client::{GnomeIpcClient, GnomeTraceClock};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 use tessera_core::model::{OutputId, WorkspaceId};
@@ -391,6 +391,67 @@ fn a_normal_type_transient_is_not_an_independent_tileable_window() {
     assert!(
         !independent,
         "a normal-type transient of {main_id:?} is listed as an independent tileable window: {settled_listed:?}"
+    );
+}
+
+/// The window titled `title` once the Shell placed it: its frame is the same for a second.
+fn resting(client: &mut GnomeIpcClient, title: &str) -> WindowInfo {
+    let (mut last, mut same) = (None, 0);
+    wait_for(&format!("{title:?} at rest"), || {
+        let window = window_titled(client, title);
+        same = if last == Some(window.frame) {
+            same + 1
+        } else {
+            0
+        };
+        last = Some(window.frame);
+        (same == 5).then_some(window)
+    })
+}
+
+/// Asks for a size below the minimum of the window, 40 px right and 30 px below of where it is,
+/// and checks that it goes there with exactly the minimum that the Shell reports for its frame.
+fn goes_to_the_requested_place(
+    client: &mut GnomeIpcClient,
+    epoch: u64,
+    title: &str,
+) -> MinimumClientSize {
+    let window = resting(client, title);
+    let asked = Rect::new(window.frame.x() + 40, window.frame.y() + 30, 1, 1).unwrap();
+    submitted(client, |t| {
+        submit_geometry(t, epoch, OperationId::FIRST, window.window, asked)
+    })
+    .unwrap();
+    let frame = resting(client, title).frame;
+    assert_eq!((frame.x(), frame.y()), (asked.x(), asked.y()));
+    let minimum = client.window_metadata(window.window).unwrap().minimum_size;
+    let minimum = minimum.expect("the window declares a minimum");
+    eprintln!("{title}: {frame:?}, {minimum:?}");
+    assert_eq!(
+        (frame.width(), frame.height()),
+        (minimum.width, minimum.height)
+    );
+    minimum
+}
+
+/// A window that refuses the size asked for still goes to the place asked for.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_window_that_keeps_a_larger_size_goes_to_the_requested_place() {
+    if !test_env::require_profile("wayland_live", &["gnome-wayland"]) {
+        return;
+    }
+    let _exclusive = crate::exclusive();
+    let (mut client, epoch) = connect(&socket());
+    let dir = tempfile::tempdir().unwrap();
+    let _x11 = Client::spawn_x11(&[], dir.path(), "tessera-x11-fitted");
+    goes_to_the_requested_place(&mut client, epoch, "tessera-x11-fitted");
+    let _wayland = Client::spawn(&[], dir.path(), "tessera-wayland-fitted");
+    // GTK draws the shadow of this window itself, outside the frame.
+    let minimum = goes_to_the_requested_place(&mut client, epoch, "tessera-wayland-fitted");
+    assert_eq!(
+        (minimum.width, minimum.height),
+        (gnome_live::MIN_WIDTH, gnome_live::MIN_HEIGHT)
     );
 }
 

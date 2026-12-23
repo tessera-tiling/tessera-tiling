@@ -11,16 +11,16 @@ QQC2.Button {
     property real radius: Translation.measureControlRadius
     property color face: Ui.surfaceBackground
 
-    implicitHeight: Translation.measureControlHeight
-    leftPadding: Translation.spacingControlPadH
-    rightPadding: Translation.spacingControlPadH
+    implicitHeight: Translation.values.measureControlHeight
+    leftPadding: Translation.values.spacingControlPadH
+    rightPadding: Translation.values.spacingControlPadH
     font.pointSize: Translation.fontPointSizeBody
 
     background: Rectangle {
-        implicitHeight: Translation.measureControlHeight
+        implicitHeight: Translation.values.measureControlHeight
         radius: button.radius
         color: button.down ? Ui.controlPressedBackground : button.checked ? Ui.selectionColor : button.hovered ? Ui.controlHoverBackground : button.face
-        border.width: Translation.measureCardBorder
+        border.width: Translation.values.measureCardBorder
         border.color: button.hovered || button.checked || button.visualFocus ? Ui.accentColor : Ui.borderColor
     }
 }

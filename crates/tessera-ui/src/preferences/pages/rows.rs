@@ -18,7 +18,9 @@
 //! title from the first option, and the row carries the title no more.
 
 use crate::preferences::edit::{ControlId, RowBody, row_body};
-use crate::toolkit::component::{HeadingLevel, Level, Live, Look, NodeKind, TextRef, TreeNode};
+use crate::toolkit::component::{
+    HeadingLevel, Level, Live, Look, NodeKind, NumberState, TextArg, TextRef, TreeNode,
+};
 use crate::toolkit::id::NodeId;
 use crate::toolkit::layout::{Align, Axis, Compact, LayoutSpec, SizeRule};
 use crate::toolkit::names::{Color, Measure, Spacing, Text};
@@ -152,7 +154,7 @@ pub fn form_row(
 ) -> TreeNode {
     let column = TreeNode::new(id.child("copy"), NodeKind::Group)
         .with_layout(LayoutSpec {
-            gap: None,
+            gap: Some(Spacing::RowDescription),
             size: SizeRule::Fill,
             ..LayoutSpec::of(NodeKind::Group)
         })
@@ -165,7 +167,7 @@ pub fn form_row(
 }
 
 /// The controls of a row as one cluster (`.ctl { gap: 8px }`): the row gap parts the text from
-/// the first, a related gap parts each from the one before it.
+/// the first, the gap of a column of options, as wide, parts each from the one before it.
 pub(super) fn one_cluster(
     controls: impl IntoIterator<Item = TreeNode>,
 ) -> impl Iterator<Item = TreeNode> {
@@ -174,7 +176,7 @@ pub(super) fn one_cluster(
         .enumerate()
         .map(|(index, mut control)| {
             if index > 0 && control.layout.lead.is_none() {
-                control.layout.lead = Some(Spacing::Related);
+                control.layout.lead = Some(Spacing::OptionColumn);
             }
             control
         })
@@ -189,6 +191,20 @@ pub fn row_help(id: NodeId, text: TextRef) -> TreeNode {
             wrap_at: Some(Measure::RowDescriptionChars),
             ..LayoutSpec::of(NodeKind::Note)
         })
+}
+
+/// The line `id` that says why a button that steps `number` is off: the limit the number is at.
+/// `None` between the limits.
+pub(super) fn limit_line(id: NodeId, number: &NumberState) -> Option<TreeNode> {
+    let (message, limit) = if number.value <= number.low {
+        (tessera_i18n::ids::UI_LIMIT_MINIMUM, number.low)
+    } else if number.value >= number.high {
+        (tessera_i18n::ids::UI_LIMIT_MAXIMUM, number.high)
+    } else {
+        return None;
+    };
+    let text = TextRef::new(message).arg("value", TextArg::Count(i64::from(limit)));
+    Some(row_help(id, text))
 }
 
 /// `rows` as the rows of a card of settings: each pads itself and has a line above it when
@@ -321,20 +337,15 @@ fn row_within(
     few: usize,
 ) -> Result<TreeNode, RowsError> {
     let title = title(control)?;
-    // The description line width is named by `Measure::RowDescriptionChars`.
-    let mut description = control.description_text().map(|text| {
+    // While the control is off the line says why, in place of what the control does when it is on.
+    let reason = control.disabled_reason.clone().filter(|_| !control.enabled);
+    let mut description = reason.or_else(|| control.description_text()).map(|text| {
         let parent = if radios_column(control, few) {
             row.child("control")
         } else {
             row.clone()
         };
-        TreeNode::new(parent.child("description"), NodeKind::Note)
-            .with_text(text)
-            .with_look(Look::Help)
-            .with_layout(LayoutSpec {
-                wrap_at: Some(Measure::RowDescriptionChars),
-                ..LayoutSpec::of(NodeKind::Note)
-            })
+        row_help(parent.child("description"), text)
     });
     let described = description.as_ref().map(|note| note.id.clone());
     let diagram = control.diagram.map(|diagram| {
@@ -445,5 +456,24 @@ mod tests {
         assert!(english.contains("layouts.min-width"), "{english}");
         assert_ne!(english, error.to_string());
         assert_ne!(english, german, "the text follows the locale");
+    }
+
+    /// `.copy>p { margin-top: 2px }`: the help line does not touch its title.
+    #[test]
+    fn the_help_line_of_a_form_row_stands_apart_from_its_title() {
+        let id = NodeId::root(crate::toolkit::id::Surface::Preferences).child("row");
+        let row = form_row(id, [], []);
+        assert_eq!(row.children[0].layout.gap, Some(Spacing::RowDescription));
+    }
+
+    /// `.ctl { gap: 8px }` on every system, where the related gap is wider on some.
+    #[test]
+    fn the_controls_of_a_row_stand_the_control_gap_apart() {
+        let id = NodeId::root(crate::toolkit::id::Surface::Preferences).child("row");
+        let button = |name| TreeNode::new(id.child(name), NodeKind::Button);
+        let leads: Vec<_> = one_cluster([button("one"), button("two")])
+            .map(|control| control.layout.lead)
+            .collect();
+        assert_eq!(leads, [None, Some(Spacing::OptionColumn)]);
     }
 }

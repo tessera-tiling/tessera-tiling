@@ -117,35 +117,50 @@ crate::support::qt_tests! {
         assert_eq!(open.text("layouts-rows", "count"), rows.len().to_string());
     }
 
-    /// The rows of a limits group are not the two-column form: the label is indented, the
-    /// control sits at the end of the row, and a number is the short field and its unit, no
-    /// slider.
-    fn a_row_inside_the_limits_group_has_its_control_at_the_end() {
-        let open = OpenWindow::open();
+    /// The setting rows of the page are Plasma form rows, as on the other pages: the label ends
+    /// at 40 % of the row and every control starts in one column beside it.
+    fn the_setting_rows_are_form_rows_with_one_control_column() {
+        let open = OpenWindow::builder()
+            .edit(|model| {
+                model.outputs = vec!["DP-1".to_owned(), "HDMI-1".to_owned()];
+                model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+                tessera_ui::preferences::capture::reference(model);
+            })
+            .open();
         open.show(SectionId::Layouts);
-        let row = open.row("layouts.min-width");
-        let (name, label, controls) = (
-            row.clone(),
-            format!("{row}-label"),
-            format!("{row}-controls"),
-        );
-        assert_eq!(open.text(&format!("{name}-slider"), "visible"), "false");
-        assert_eq!(open.text(&format!("{name}-field"), "visible"), "true");
+        support::settle();
+        let rect = |name: &str| {
+            open.root
+                .item_rect(name)
+                .unwrap_or_else(|| panic!("the page draws no {name}"))
+        };
+        let limit = open.row("layouts.min-width");
+        assert_eq!(open.text(&format!("{limit}-slider"), "visible"), "false");
+        assert_eq!(open.text(&format!("{limit}-field"), "visible"), "true");
+        let column = rect(&format!("{limit}-controls"))[0];
+        for name in [
+            limit,
+            open.row("layouts.max-count"),
+            open.row("layouts.overflow-policy"),
+            "layouts-switch-session.arrangement".to_owned(),
+            "layouts-custom-folder".to_owned(),
+            "layouts-custom-script-foco-central".to_owned(),
+        ] {
+            let [x, _, width, height] = rect(&name);
+            let label = rect(&format!("{name}-label"));
+            let controls = rect(&format!("{name}-controls"));
+            assert!(
+                (0.40..0.45).contains(&((controls[0] - x) / width)),
+                "{name}: the control starts at {} of a row {width} wide",
+                controls[0] - x
+            );
+            assert!((controls[0] - column).abs() <= 1.0, "{name}: {controls:?} is off the column {column}");
+            assert!(label[0] + label[2] <= controls[0], "{name}: the label ends under its control");
+            assert!(controls[3] < height, "{name}: the row has no padding");
+        }
         assert!(
-            open.number(&name, "leftPadding") - open.number(&name, "rightPadding") >= 20.0,
-            "the row is not indented"
-        );
-        assert!(
-            open.number(&controls, "x") > open.number(&label, "x"),
-            "the control is not after the label"
-        );
-        let end = open.number(&controls, "x") + open.number(&controls, "width");
-        let inner = open.number(&name, "width")
-            - open.number(&name, "leftPadding")
-            - open.number(&name, "rightPadding");
-        assert!(
-            end >= inner - 2.0,
-            "the control ends at {end} of a {inner} wide row"
+            rect("layouts-custom-script-foco-central")[1] < rect("layouts-custom-folder")[1],
+            "the folder stands after the scripts in it, as the tree declares them"
         );
     }
 
@@ -163,15 +178,13 @@ crate::support::qt_tests! {
             .map(|entry| entry.id.key())
             .collect();
         assert!(cycle.len() > 1, "the cycle has layouts to put side by side");
-        let at = |object: &str, property: &str| open.number(object, property);
-        let gallery_end = at("layouts-gallery", "x") + at("layouts-gallery", "width");
-        let gallery_bottom = at("layouts-gallery", "y") + at("layouts-gallery", "height");
+        let [list_x, list_y] = open.corner("layouts-gallery");
+        let gallery_end = list_x + open.number("layouts-gallery", "width");
+        let gallery_bottom = list_y + open.number("layouts-gallery", "height");
+        let [card_x, card_y] = open.corner("layouts-detail");
         assert!(
-            at("layouts-detail", "x") >= gallery_end - 0.5
-                && at("layouts-detail", "y") < gallery_bottom - 0.5,
-            "the detail card starts at ({}, {}), the gallery ends at ({gallery_end}, {gallery_bottom})",
-            at("layouts-detail", "x"),
-            at("layouts-detail", "y"),
+            card_x >= gallery_end - 0.5 && card_y < gallery_bottom - 0.5,
+            "the detail card starts at ({card_x}, {card_y}), the gallery ends at ({gallery_end}, {gallery_bottom})",
         );
     }
 

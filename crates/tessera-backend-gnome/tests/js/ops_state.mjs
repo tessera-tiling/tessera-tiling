@@ -168,4 +168,44 @@ const { boot, timers, state, display, workspaces, Extension } = gnome;
     assert.deepEqual(h.seen(), [], 'no operation_outcome: nothing was applied');
     assert.equal(state.focus, null, 'the window was not touched');
 }
+// With workspaces only on the primary monitor, Mutter reports every window of another monitor on all workspaces, pinned
+// by the user or not. Only the pin of the user is sticky, whatever happened to the window since.
+const secondary = (win, value) => win.changeAllWorkspaces(() => { win.secondary = value; });
+const onlyOnPrimary = (win, value) => win.changeAllWorkspaces(() => { state.opts.onlyOnPrimary = value; });
+const tessera = action => (win, h) => h.command('set_window_state', { window_id: 7, action });
+for (const [name, start, steps, sticky] of [
+    ['opened on the second monitor', { onlyOnPrimary: true, secondary: true }, [], false],
+    ['pinned on the primary monitor', { onlyOnPrimary: true }, [w => w.stick()], true],
+    ['pinned, without a monitor', { onlyOnPrimary: true }, [w => w.stick(), w => { w.get_monitor = () => -1; }], true],
+    ['ordinary, moved to the second monitor', { onlyOnPrimary: true }, [w => secondary(w, true)], false],
+    ['pinned, moved to the second monitor', { onlyOnPrimary: true }, [w => w.stick(), w => secondary(w, true)], true],
+    ['pinned before the extension saw it, then moved', { onlyOnPrimary: true, sticky: true }, [w => secondary(w, true)], true],
+    ['pinned, moved there and back', { onlyOnPrimary: true }, [w => w.stick(), w => secondary(w, true), w => secondary(w, false)], true],
+    ['ordinary, its monitor becomes the primary one', { onlyOnPrimary: true, secondary: true }, [w => secondary(w, false)], false],
+    ['pinned with the preference off', { secondary: true }, [w => w.stick()], true],
+    ['pinned, then the preference goes on', { secondary: true }, [w => w.stick(), w => onlyOnPrimary(w, true)], true],
+    ['ordinary, then the preference goes on', { secondary: true }, [w => onlyOnPrimary(w, true)], false],
+    ['ordinary, the preference goes on and off', { secondary: true }, [w => onlyOnPrimary(w, true), w => onlyOnPrimary(w, false)], false],
+    ['pinned by Tessera on the second monitor', { onlyOnPrimary: true, secondary: true }, [tessera('pin_sticky')], true],
+    ['unpinned by Tessera on the second monitor', { onlyOnPrimary: true }, [w => w.stick(), w => secondary(w, true), tessera('unpin_sticky')], false],
+    ['pinned, then sent to a workspace', { onlyOnPrimary: true }, [w => w.stick(), w => secondary(w, true),
+        (w, h) => h.command('move_window_to_workspace', { window_id: 7, workspace_id: 2 })], false],
+]) {
+    const h = await boot({ onlyOnPrimary: start.onlyOnPrimary }, w => Object.assign(w, { secondary: start.secondary, sticky: start.sticky ?? false }));
+    for (const step of steps) await step(h.win, h);
+    await tick();
+    const told = h.conn.frames().filter(f => f.event === 'window_state_changed' || f.type === 'window_state_changed').at(-1);
+    if (steps.length > 0 && told) assert.equal((told.payload ?? told).state.sticky, sticky, `${name}: the last event`);
+    h.conn.send({ op: 'request_inspection', payload: { epoch: h.epoch, page_index: 0, include_titles: false } });
+    await tick();
+    const [window] = h.conn.frames().find(f => f.type === 'inspection').payload.windows;
+    assert.equal(window.state.sticky, sticky, name);
+}
+// A pin Mutter does not signal is told all the same.
+{
+    const h = await boot({ onlyOnPrimary: true }, w => { w.secondary = true; });
+    await h.command('set_window_state', { window_id: 7, action: 'pin_sticky' });
+    await only(h, { kind: 'sticky', on_all_workspaces: true });
+    assert.ok(JSON.stringify(h.conn.frames()).includes('window_state_changed'), 'the daemon is told');
+}
 gnome.done('ops_state');

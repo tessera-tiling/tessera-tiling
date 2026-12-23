@@ -6,7 +6,7 @@
 
 use crate::support;
 use crate::support::colour::{MUTED_TEXT_RATIO, read_contrast};
-use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe, Shortcut};
+use crate::support::fixtures::{OpenWindow, PinnedScheme, Probe, Shortcut, keep_both_schemes};
 use tessera_ui::preferences::sections::{
     ShortcutFilter, describe_command_shortcuts, shortcut_change,
 };
@@ -57,6 +57,7 @@ crate::support::qt_tests! {
         }
         assert!(keys.contains(&"conflicts".to_owned()), "{keys:?}");
         let y = |key: &str| open.text(&format!("shortcuts-group-{key}"), "y");
+        support::until(|| keys.iter().all(|key| y(key) == y(&keys[0])));
         for key in &keys {
             assert_eq!(y(key), y(&keys[0]), "tab {key} is on another line");
         }
@@ -266,6 +267,75 @@ crate::support::qt_tests! {
                     .type_of(&format!("appearance-spacing-window-{index}"))
                     .is_some(),
                 "the picture has its window {index}"
+            );
+        }
+    }
+
+    /// Two commands with one combination: each row says so under its name, beside what another
+    /// program holds, and the button of the row clears the other command.
+    fn an_internal_collision_is_drawn_with_the_button_that_clears_the_other_command() {
+        const COMBINATION: &str = "<Super>space";
+        let localizer = tessera_i18n::Localizer::with_locale("en");
+        let model = OpenWindow::open().state.areas_snapshot().0;
+        let commands: Vec<String> = describe_command_shortcuts(&localizer, &model)
+            .iter()
+            .map(|row| row.command.to_string())
+            .take(3)
+            .collect();
+        let (kept, other, alone) = (&commands[0], &commands[1], &commands[2]);
+        let (first, second) = (kept.clone(), other.clone());
+        let cleared = other.clone();
+        let open = OpenWindow::builder()
+            .edit(move |model| {
+                let accelerators = &mut model.shortcuts.command_accelerators;
+                accelerators.insert(first.clone(), COMBINATION.to_owned());
+                accelerators.insert(second, COMBINATION.to_owned());
+                model.shortcuts.collisions.push(tessera_ui::ShortcutCollisionRow {
+                    command: first,
+                    accelerator: COMBINATION.to_owned(),
+                    owner: "org.example.Owner".to_owned(),
+                });
+            })
+            .follow(move |model, _| {
+                model
+                    .shortcuts
+                    .command_accelerators
+                    .insert(cleared.clone(), String::new());
+            })
+            .open();
+        open.show(tessera_ui::SectionId::Shortcuts);
+        open.choose_filter(ShortcutFilter::All);
+        for command in [kept, other] {
+            let line = format!("shortcuts-duplicate-{command}");
+            assert_eq!(open.text(&line, "visible"), "true", "{line}");
+            assert_eq!(
+                open.text(&line, "text"),
+                localizer.text("ui-shortcut-collision-duplicate")
+            );
+            let button = format!("shortcuts-swap-{command}");
+            assert_eq!(open.text(&button, "visible"), "true", "{button}");
+            assert_eq!(open.text(&button, "text"), localizer.text("ui-shortcut-swap"));
+        }
+        assert_eq!(
+            open.text(&format!("shortcuts-duplicate-{alone}"), "visible"),
+            "false",
+            "a combination of one command is no duplicate"
+        );
+        assert_eq!(
+            open.text(&format!("shortcuts-conflict-{kept}"), "visible"),
+            "true",
+            "the line of the other program stays"
+        );
+        keep_both_schemes(open.root, "shortcuts-duplicate");
+
+        open.click(&format!("shortcuts-swap-{kept}"), "clear the other command");
+        assert_eq!(open.sent(), [shortcut_change(other, String::new())]);
+        for command in [kept, other] {
+            assert!(
+                support::until(
+                    || open.text(&format!("shortcuts-duplicate-{command}"), "visible") == "false"
+                ),
+                "{command}: the line stays after the answer"
             );
         }
     }

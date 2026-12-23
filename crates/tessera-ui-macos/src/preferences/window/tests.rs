@@ -49,14 +49,21 @@ fn the_title_bar_switch_is_the_one_the_core_shell_declares() {
     for locale in ["en", "pt-BR", "de", "es"] {
         let localizer = Localizer::with_locale(locale);
         for tiling in [true, false] {
-            let switch = header_switch(&localizer, tiling).expect("the shell has the switch");
+            let switch =
+                header_switch(&localizer, tiling, false).expect("the shell has the switch");
             assert_eq!(switch.on, tiling, "{locale}");
             assert_eq!(
                 switch.anchor,
                 tessera_ui::preferences::edit::ControlId::Tiling.id()
             );
             assert_eq!(switch.caption, localizer.text("ui-header-tiling-switch"));
-            assert!(switch.enabled, "{locale}");
+            assert!(switch.enabled && switch.reason.is_none(), "{locale}");
+
+            let paused = header_switch(&localizer, tiling, true).expect("the shell has the switch");
+            let reason = localizer.text("ui-header-tiling-switch-permission");
+            assert!(!paused.on && !paused.enabled, "{locale}");
+            assert_eq!(paused.caption, reason);
+            assert_eq!(paused.reason, Some(reason));
         }
     }
 }
@@ -151,8 +158,12 @@ fn a_contributed_section_shows_its_registered_symbol() {
     tessera_ui::extension::register_icons(FAKE_ICONS).expect("the icons register once");
     assert_eq!(
         nav_symbol(Symbol::Section(FAKE_SECTION)),
-        Some("puzzlepiece")
+        Some(FAKE_SECTION.icon_name())
     );
+    let image = crate::preferences::widgets::system_symbol(FAKE_SECTION.icon_name())
+        .expect("registered SVG");
+    assert!(image.isTemplate());
+    assert!(image.size().width > 0.0);
 }
 
 /// The sidebar icons of three pages that the first build drew otherwise,

@@ -96,7 +96,9 @@ impl CompositorBridgeClient for FakeBridgeClient {
             windows: pages.into_iter().flatten().collect(),
             workspace: WorkspaceId::new(0),
             workspaces: vec![WorkspaceId::new(0)],
+            elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
             workspace_names: vec!["1".to_owned()],
+            workspace_keys: Vec::new(),
             outputs: Vec::new(),
         })
     }

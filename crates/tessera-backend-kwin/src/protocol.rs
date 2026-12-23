@@ -16,11 +16,18 @@ use tessera_core::WorkspaceId;
 /// Wire protocol version of the KWin script IPC. The script sends it as a JSON
 /// number, never as a string.
 ///
+/// Version 8: an output carries `identity`, the monitor behind the port. It is optional.
+///
 /// Version 7: `fixed_size` and `sticky` are `null` when KWin did not expose them.
 ///
 /// Version 6: every window state fact is always present and `null` when the script did not read
 /// it; snapshot windows carry `parent` ([`WireParent`], from `Window.transientFor`).
-pub const PROTOCOL_VERSION: u32 = 7;
+pub const PROTOCOL_VERSION: u32 = 8;
+
+/// The versions a script may speak. An update of Tessera does not update the script the user
+/// installed, so every released version stays here until its messages can no longer be served
+/// safely. A version leaves this list only with a change that is not optional on the wire.
+pub const ACCEPTED_PROTOCOL_VERSIONS: [u32; 2] = [7, PROTOCOL_VERSION];
 
 /// The KWin script metadata identifier.
 pub const SCRIPT_PLUGIN_ID: &str = "tessera-kwin-wayland";
@@ -133,9 +140,12 @@ pub struct PollRequest {
 )]
 pub enum KWinCommand {
     // `Hello` is a method of the service, not a command.
+    /// `include_workspace_keys` asks for `workspace_keys`; an older script ignores it.
     RequestSnapshotPage {
         epoch: u64,
         page_index: usize,
+        #[serde(default)]
+        include_workspace_keys: bool,
     },
     MoveResizeWindow {
         epoch: u64,
@@ -180,10 +190,7 @@ pub enum KWinCommand {
         hotkeys: Vec<WireHotkey>,
     },
     /// Lets go of every shortcut `RegisterHotkeys` grabbed.
-    UnregisterHotkeys {
-        epoch: u64,
-        operation_id: u64,
-    },
+    UnregisterHotkeys { epoch: u64, operation_id: u64 },
 }
 
 /// One shortcut the script is asked to grab: `id` names it in `HotkeyTriggered`, `sequence` is
@@ -219,7 +226,6 @@ impl KWinCommand {
 
 /// A point as it crosses the script IPC, in the coordinates the outputs' geometry uses.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct WirePoint {
     pub x: i32,
     pub y: i32,
@@ -227,7 +233,6 @@ pub struct WirePoint {
 
 /// A paginated slice of windows reported by the KWin script.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct KWinSnapshotPage {
     pub epoch: u64,
     pub page_index: usize,
@@ -236,6 +241,10 @@ pub struct KWinSnapshotPage {
     pub outputs: Vec<KWinOutputDto>,
     pub active_workspace: u32,
     pub workspaces_count: u32,
+    /// What tells each workspace from the others while they exist, in order. Absent from an older
+    /// script: a moved workspace then goes unnoticed.
+    #[serde(default)]
+    pub workspace_keys: Vec<String>,
     pub focused_window: Option<u64>,
     /// `workspace.cursorPos` when the script read it, on the first page only. Absent when KWin
     /// gave no usable position: the pointer read then reports unavailable, never a made-up point.
@@ -253,7 +262,6 @@ pub enum KWinInspectReply {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct KWinWindowDto {
     pub id: u64,
     pub window_type: WireWindowType,
@@ -281,8 +289,9 @@ pub struct KWinWindowDto {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct KWinOutputDto {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<[String; 3]>,
     pub id: u64,
     pub name: String,
     pub geometry: Option<WireRect>,
@@ -295,12 +304,7 @@ pub struct KWinOutputDto {
 
 /// Generic response from the script.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(
-    deny_unknown_fields,
-    tag = "type",
-    content = "payload",
-    rename_all = "snake_case"
-)]
+#[serde(tag = "type", content = "payload", rename_all = "snake_case")]
 pub enum KWinResponse {
     SnapshotPage(KWinSnapshotPage),
     OperationOutcome(OperationReply),
@@ -322,12 +326,7 @@ pub enum KWinResponse {
 /// What the script hands to the daemon with `Push`: the answer to a command it
 /// polled, or an event.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(
-    deny_unknown_fields,
-    tag = "kind",
-    content = "frame",
-    rename_all = "snake_case"
-)]
+#[serde(tag = "kind", content = "frame", rename_all = "snake_case")]
 pub enum KWinPush {
     /// `epoch` is the one the script learned from `Hello`.
     Response {
@@ -362,12 +361,7 @@ pub enum KWinReply {
 
 /// Asynchronous events emitted by the script to notify state changes.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(
-    deny_unknown_fields,
-    tag = "event",
-    content = "payload",
-    rename_all = "snake_case"
-)]
+#[serde(tag = "event", content = "payload", rename_all = "snake_case")]
 pub enum KWinEvent {
     WindowAppeared {
         seq: u64,

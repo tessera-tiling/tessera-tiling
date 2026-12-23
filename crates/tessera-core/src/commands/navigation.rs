@@ -54,10 +54,22 @@ pub(super) fn swap_focused(
     let neighbor = neighbor_in_direction(&placements, window, direction)
         .ok_or(CoreError::NoWindowInDirection(direction))?;
 
-    swap_window_order(state, window, neighbor)?;
-    let mut effects = frame_effects(state, &[output])?;
+    let mut effects = swap_on_output(state, output, window, neighbor)?;
     effects.push(Effect::FocusWindow { window });
     Ok(effects)
+}
+
+/// Swaps two windows of `output` and gives its new frames.
+fn swap_on_output(
+    state: &mut Session,
+    output: OutputId,
+    left: WindowId,
+    right: WindowId,
+) -> Result<Vec<Effect>, CoreError> {
+    rearrange(state, Some(output), |state| {
+        swap_window_order(state, left, right)?;
+        Ok(Target::InScope(vec![output]))
+    })
 }
 
 /// Cycles focus forward (clockwise) or backward (counter-clockwise) on the active output.
@@ -86,8 +98,7 @@ pub(super) fn swap_circular(
             next,
         } => (output, current, next),
     };
-    swap_window_order(state, current, neighbor)?;
-    frame_effects(state, &[output])
+    swap_on_output(state, output, current, neighbor)
 }
 
 /// Where a circular focus or swap command lands.
@@ -149,9 +160,9 @@ fn bsp_navigation_order(state: &Session, output: OutputId) -> Vec<WindowId> {
     let eligible = state.tiled_window_ids(output);
     let mut order = state
         .areas
-        .get(&(state.workspace, output))
+        .get(&state.area_key(state.workspace, output))
         .and_then(|area| area.bsp.as_ref())
-        .filter(|_| state.output_layout(output).unwrap_or_default().layout == LayoutId::Bsp)
+        .filter(|_| state.effective(Some(output)).layout() == LayoutId::Bsp)
         .map(|tree| {
             tree.windows()
                 .into_iter()
@@ -207,6 +218,8 @@ fn neighbor_in_direction(
 }
 
 /// Swaps two windows: inside one output their places, across two outputs also the outputs.
+///
+/// No window enters or leaves an output that the tiling scope excludes.
 pub(super) fn swap_windows(
     state: &mut Session,
     left: WindowId,
@@ -216,8 +229,13 @@ pub(super) fn swap_windows(
     let (one, two) = (snapshot(left)?, snapshot(right)?);
     let (from, to) = (one.output(), two.output());
     if from == to {
-        swap_window_order(state, left, right)?;
-        return frame_effects(state, &state.tiled_outputs());
+        return rearrange(state, Some(from), |state| {
+            swap_window_order(state, left, right)?;
+            Ok(Target::InScope(state.tiled_outputs()))
+        });
+    }
+    if let Some(effects) = leave_if_excluded(state, from).or_else(|| leave_if_excluded(state, to)) {
+        return Ok(effects);
     }
     if !state.is_window_tiled(one) || !state.is_window_tiled(two) {
         return Ok(Vec::new());
@@ -233,7 +251,10 @@ pub(super) fn swap_windows(
     let mut effects = Vec::new();
     for ((output, leaves, arrives), rank) in trades.into_iter().zip(ranks) {
         state.move_window_to_output(arrives, output)?;
-        let area = state.areas.entry((workspace, output)).or_default();
+        let area = state
+            .areas
+            .entry(state.area_key(workspace, output))
+            .or_default();
         area.rank = rank;
         if let Some(tree) = &mut area.bsp {
             tree.replace_window(leaves, arrives);
@@ -272,12 +293,12 @@ pub(super) fn swap_window_order(
     {
         state
             .areas
-            .entry((state.workspace, left_output))
+            .entry(state.area_key(state.workspace, left_output))
             .or_default()
             .previous_main = Some(*main);
     }
-    let swap_in_tree = left_output == right_output
-        && state.output_layout(left_output).unwrap_or_default().layout == LayoutId::Bsp;
+    let swap_in_tree =
+        left_output == right_output && state.effective(Some(left_output)).layout() == LayoutId::Bsp;
     // The tree that places the output is the active workspace's, whichever
     // workspace a sticky window reports; reconcile it before reordering, or a
     // tree built after the swap would be swapped back.
@@ -293,7 +314,7 @@ pub(super) fn swap_window_order(
             members.swap(li, ri);
             state
                 .areas
-                .entry((state.workspace, left_output))
+                .entry(state.area_key(state.workspace, left_output))
                 .or_default()
                 .rank = members;
         }
@@ -301,7 +322,7 @@ pub(super) fn swap_window_order(
     if swap_in_tree
         && let Some(tree) = state
             .areas
-            .get_mut(&(state.workspace, left_output))
+            .get_mut(&state.area_key(state.workspace, left_output))
             .and_then(|area| area.bsp.as_mut())
     {
         tree.swap_windows(left, right);
@@ -325,7 +346,7 @@ pub(super) fn swap_main(state: &mut Session) -> Result<Vec<Effect>, CoreError> {
     } else {
         match state
             .areas
-            .get(&(state.workspace, output))
+            .get(&state.area_key(state.workspace, output))
             .and_then(|area| area.previous_main)
             .filter(|id| *id != main && windows.contains(id))
         {
@@ -333,8 +354,7 @@ pub(super) fn swap_main(state: &mut Session) -> Result<Vec<Effect>, CoreError> {
             None => return Ok(Vec::new()),
         }
     };
-    swap_window_order(state, window, target)?;
-    let mut effects = frame_effects(state, &[output])?;
+    let mut effects = swap_on_output(state, output, window, target)?;
     effects.push(Effect::FocusWindow { window });
     Ok(effects)
 }
@@ -399,8 +419,7 @@ pub(super) fn swap_cardinal(
     }
     let placements = state.placements_for_output(output)?;
     if let Some(neighbor) = neighbor_in_direction(&placements, window, direction.into()) {
-        swap_window_order(state, window, neighbor)?;
-        let mut effects = frame_effects(state, &[output])?;
+        let mut effects = swap_on_output(state, output, window, neighbor)?;
         effects.push(Effect::FocusWindow { window });
         return Ok(effects);
     }

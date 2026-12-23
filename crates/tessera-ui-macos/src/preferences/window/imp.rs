@@ -62,10 +62,21 @@ use search::*;
 
 mod facts;
 mod picks;
+pub(crate) fn history_input(input: WindowInput) {
+    picks::post(input);
+}
+pub(crate) fn can_undo() -> bool {
+    APP.with_borrow(|app| {
+        app.as_ref()
+            .is_some_and(|app| app.controller.try_borrow().is_ok_and(|c| c.can_undo()))
+    })
+}
 pub use facts::*;
 pub(crate) use picks::*;
 
 mod drive;
+mod hold;
+pub(crate) use hold::follow_undo;
 mod folder;
 mod question;
 #[cfg(target_os = "macos")]
@@ -135,14 +146,26 @@ impl Prefs {
             .map(|&(_, index)| index)
     }
 
-    /// The organization switch and its line follow the model.
+    /// The organization switch, its line and the line of the granted permissions page follow the
+    /// model and the grant.
     pub(super) fn follow_model(&self, words: &Localizer, model: &PreferencesModel) {
-        if let Some((switch, state)) = &self.parts._header {
-            set_toggled(switch.view(), model.tiling_enabled);
+        if self
+            .permission
+            .borrow_mut()
+            .set_tiling(model.tiling_enabled)
+        {
+            self.permission_page.render(self.permission.borrow().page());
+        }
+        let missing = self.permission.borrow().listed();
+        if let Some((switch, state)) = &self.parts._header
+            && let Some(header) = header_switch(words, model.tiling_enabled, missing)
+        {
+            organization_switch(switch.view(), &header);
             organization_state(
                 state,
                 words,
                 model.tiling_enabled,
+                missing,
                 model.window_lists_unreadable,
                 model.permission_pane,
             );
@@ -284,11 +307,6 @@ impl App {
         self.host.permission.borrow_mut().refresh();
         let listed = self.host.permission.borrow().listed();
         self.run_task(Task::Listed(listed));
-        // A new window with the grant missing opens on the permissions page.
-        let page = match page {
-            None if listed && !self.is_open() => Some(tessera_ui::PERMISSIONS_PAGE),
-            page => page,
-        };
         let width = fitted_size(self.mtm(), self.host.work_area_width.get()).width;
         self.post(WindowInput::Width(width));
         self.post(WindowInput::Open {
@@ -395,7 +413,13 @@ impl App {
                 Some(section) => {
                     let mut page = PageView::new(&self.ctx, &post, section, prefs.compact, mtm);
                     if let Some(shown) = self.controller.borrow().page() {
-                        let _ = page.render_page(shown);
+                        let _ = page.render_page(
+                            shown,
+                            self.controller
+                                .borrow()
+                                .finished_page()
+                                .expect("the page is open"),
+                        );
                     }
                     let mounted = mount(&prefs.kit, page, section, mtm);
                     prefs.permission_scroller.setHidden(true);
@@ -426,12 +450,14 @@ impl App {
     fn render(&self) {
         PREFS.with_borrow(|prefs| {
             let Some(prefs) = prefs else { return };
+            // The permissions page is none of the controller's pages: it has no peers here.
             let controller = self.controller.borrow();
-            let Some(page) = controller.page() else {
-                return;
-            };
-            if let Some(mounted) = prefs.mounted.borrow_mut().as_mut() {
-                let _ = mounted.view.render_page(page);
+            if let Some(page) = controller.page()
+                && let Some(mounted) = prefs.mounted.borrow_mut().as_mut()
+            {
+                let _ = mounted
+                    .view
+                    .render_page(page, controller.finished_page().expect("the page is open"));
             }
             // The organization switch of the title bar follows what the session holds.
             prefs.follow_model(&self.ctx.spoken(), &(self.host.snapshot)());

@@ -101,26 +101,40 @@ impl Painter<'_, '_> {
     }
 
     pub(super) fn card(&self, node: &TreeNode) -> View {
+        // Under a group without a frame the card of rows is still the list, not a card.
+        if !self.in_card.get() && is_row_list(node) {
+            let gap = LayoutSpec::of(NodeKind::Group).gap;
+            return self.row_cards(&node.children, spacing(&self.table, gap));
+        }
         let drawn = DrawnValues::for_design(Design::Windows);
-        let card = Border::new().padding(Thickness::uniform(self.padding(node)));
-        // The card the page shows as chosen wears the accent; any other the card stroke.
-        let card = match paint::selected_border(node, &drawn) {
-            Some(width) => card
-                .border_thickness(Thickness::uniform(f64::from(width)))
-                .border_brush(brand_color(tessera_ui_platform_windows::system_accent())),
-            None => card
-                .border_thickness(Thickness::uniform(f64::from(drawn.card.border_width)))
-                .border_brush(ThemeBrush::CardStroke),
+        let stroke = f64::from(drawn.card.border_width);
+        // The card the page shows as chosen wears the accent; any other the card stroke. The
+        // wider border takes its room from the padding: the content stays on the lines of the
+        // cards beside it.
+        let selected = paint::selected_border(node, &drawn).map(f64::from);
+        let border = selected.unwrap_or(stroke);
+        let card = Border::new()
+            .padding(Thickness::uniform(self.padding(node) + stroke - border))
+            .border_thickness(Thickness::uniform(border));
+        let card = if selected.is_some() {
+            card.border_brush(brand_color(tessera_ui_platform_windows::system_accent()))
+        } else {
+            card.border_brush(ThemeBrush::CardStroke)
         };
-        let card = card
-            .background(ThemeBrush::CardBackground)
-            .corner_radius(f64::from(drawn.card.radius))
-            .content({
-                let outer = self.in_area_card.replace(node.look == Look::AreaCard);
-                let content = self.in_card_group(node);
-                self.in_area_card.set(outer);
-                content
-            });
+        // The face is translucent: a second one over it would read lighter.
+        let card = if self.on_card.get() {
+            card
+        } else {
+            card.background(ThemeBrush::CardBackground)
+        };
+        let card = card.corner_radius(f64::from(drawn.card.radius)).content({
+            let outer = self.in_area_card.replace(node.look == Look::AreaCard);
+            let under = self.on_card.replace(true);
+            let content = self.in_card_group(node);
+            self.on_card.set(under);
+            self.in_area_card.set(outer);
+            content
+        });
         if matches!(node.look, Look::CatalogCard) {
             let button = Button::new()
                 .style(ButtonStyle::Subtle)

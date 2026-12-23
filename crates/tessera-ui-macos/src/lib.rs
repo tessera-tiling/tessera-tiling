@@ -40,9 +40,7 @@ pub use error::PrefsError;
 #[cfg(target_os = "macos")]
 pub use platform::host_facts::host_facts;
 pub use platform::host_facts::{HostFacts, Signing, bundle_of};
-pub use platform::{
-    AppKitApplicationCatalog, AppKitEnvironmentAppearance, MacOsSingleInstanceGuard,
-};
+pub use platform::{AppKitApplicationCatalog, AppKitEnvironmentAppearance};
 pub use preferences::permission::accessibility_trusted;
 /// Marks the preferences window stale without opening it, and reads the core's state of the
 /// open window: the inspection port of a harness.

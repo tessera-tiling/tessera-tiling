@@ -111,15 +111,32 @@ fn metadata_features(workspace: &Path, triple: &str, out: &mut BTreeMap<String, 
         serde_json::from_slice(&result.stdout).expect("metadata JSON");
     for package in metadata["packages"].as_array().expect("packages") {
         let name = package["name"].as_str().expect("package name");
-        if !name.starts_with("tessera-") {
-            continue;
-        }
         let manifest = package["manifest_path"].as_str().expect("manifest path");
         let path = Path::new(manifest)
             .strip_prefix(workspace)
             .expect("workspace package")
             .to_string_lossy()
             .replace('\\', "/");
+        // The core is also tested alone, without the Pro packages.
+        if path.starts_with("crates/tessera-pro/") {
+            continue;
+        }
+        // Cargo lists integration targets (including explicit targets) on every triple.
+        // Count each package once. An absent allowance means zero programs.
+        if triple == TRIPLES[0] {
+            let programs = package["targets"]
+                .as_array()
+                .expect("package targets")
+                .iter()
+                .filter(|target| target["kind"][0] == "test")
+                .count();
+            if programs > 0 {
+                out.insert(format!("programs:{name}"), programs);
+            }
+        }
+        if !name.starts_with("tessera-") {
+            continue;
+        }
         for feature in FORBIDDEN_FEATURES {
             if package["features"].get(feature).is_some() {
                 bump(out, &format!("feature:{feature}:{path}"));
@@ -167,6 +184,24 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
             for span in oversized_test_modules(&lines) {
                 bump(&mut out, &format!("oversized-unit:{rel}"));
                 let _ = span;
+            }
+        }
+        if rel.starts_with("crates/tessera-app/tests/") {
+            for attribute in text
+                .split("#[")
+                .chain(text.split("#!["))
+                .filter_map(|part| {
+                    part.strip_prefix("cfg(")?
+                        .split_once(']')
+                        .map(|(cfg, _)| cfg)
+                })
+            {
+                if attribute
+                    .split(|c: char| !c.is_alphanumeric() && c != '_')
+                    .any(|word| matches!(word, "target_os" | "unix" | "windows" | "target_family"))
+                {
+                    bump(&mut out, &format!("os-gate:{rel}"));
+                }
             }
         }
         if rel.contains("/tests/") {
@@ -291,7 +326,8 @@ fn rust_files(root: &Path) -> Vec<PathBuf> {
         for entry in fs::read_dir(directory).expect("read workspace crate directory") {
             let path = entry.expect("directory entry").path();
             if path.is_dir() {
-                if path != root.join("tessera-ui-platform-windows/vendor")
+                if path != root.join("tessera-pro")
+                    && path != root.join("tessera-ui-platform-windows/vendor")
                     && path.file_name().is_some_and(|name| name != "target")
                 {
                     pending.push(path);

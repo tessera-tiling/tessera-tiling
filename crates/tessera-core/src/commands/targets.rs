@@ -5,19 +5,14 @@
 use super::Effect;
 use crate::error::CoreError;
 use crate::layout::WindowId;
-use crate::model::{OutputId, Session};
+use crate::model::{LayoutChoice, OutputId, Session};
+use crate::overflow::floors_fit;
 use crate::window_limit::windows_to_minimize_for_output;
 
 /// Where a focused-output command is allowed to write.
-///
-/// `OutOfScope` carries the offending output so the adapter receives an
-/// explicit "leave it alone" effect instead of silence, and it guarantees no
-/// state was written.
 pub(super) enum Target {
     /// Writes happened; retile exactly these outputs.
     InScope(Vec<OutputId>),
-    /// The focused output is outside the tiling scope; nothing was written.
-    OutOfScope(OutputId),
     /// The command resolved to nothing to do (toggle-back with no previous).
     Unchanged,
 }
@@ -49,7 +44,50 @@ pub(super) fn excluded_focus(state: &Session) -> Result<Option<OutputId>, CoreEr
     Ok(out_of_scope(state, output))
 }
 
+/// The output whose room decides whether a command that rearranges it is refused: `on`, else the
+/// one that commands act on. A custom layout in force makes its own frames, so it is never refused.
+fn judged_output(state: &Session, on: Option<OutputId>) -> Option<OutputId> {
+    let own = on.or_else(|| state.command_output())?;
+    let custom = state.policy.custom_layouts
+        && matches!(
+            state.layout_choice(Some(own)),
+            Some(LayoutChoice::Custom(_))
+        );
+    (state.policy.tiling_enabled && !custom).then_some(own)
+}
+
+/// Runs `change`, which rearranges the windows of an output, and gives its effects. Every
+/// command that moves windows or sizes inside an output goes through here: it is refused when
+/// `on`, or the output that commands act on, has no room for the result.
+///
+/// On an output that had no room before it, one step can help and not be enough, so it is not
+/// refused. The windows there keep their frames until they fit: a retile would let the overflow
+/// policy take one out.
+pub(super) fn rearrange(
+    state: &mut Session,
+    on: Option<OutputId>,
+    change: impl FnOnce(&mut Session) -> Result<Target, CoreError>,
+) -> Result<Vec<Effect>, CoreError> {
+    let crowded = judged_output(state, on).filter(|own| !floors_fit(state, *own));
+    let mut target = change(state)?;
+    let mut kept = None;
+    if let Target::InScope(outputs) = &mut target
+        && let Some(own) = crowded
+        && !floors_fit(state, own)
+    {
+        outputs.retain(|output| *output != own);
+        kept = Some(Effect::KeepCrowded { output: own });
+    }
+    let mut effects = target_effects(state, target, on, false)?;
+    effects.extend(kept);
+    Ok(effects)
+}
+
 /// Effects for a [`Target`], optionally announcing the layout HUD.
+///
+/// A command the user gives to one output, `on` or the one that commands act on, is refused
+/// when that output has no room for what it asks: no window leaves an output for a key press.
+/// Another output that refuses its windows is left to the overflow policy.
 ///
 /// The layout HUD is only *requested* when the user asked for it: the
 /// runtime flag is the projection of `enables-layout-hud`, and the adapter
@@ -57,17 +95,22 @@ pub(super) fn excluded_focus(state: &Session) -> Result<Option<OutputId>, CoreEr
 pub(super) fn target_effects(
     state: &mut Session,
     target: Target,
+    on: Option<OutputId>,
     layout_hud: bool,
 ) -> Result<Vec<Effect>, CoreError> {
     match target {
         Target::InScope(outputs) => {
+            if let Some(own) = judged_output(state, on)
+                && outputs.contains(&own)
+            {
+                state.placements_for_output(own)?;
+            }
             let mut effects = frame_effects(state, &outputs)?;
             if layout_hud && state.policy.layout_hud && !state.layout_hud_silenced() {
                 effects.push(Effect::ShowLayoutHud);
             }
             Ok(effects)
         }
-        Target::OutOfScope(output) => Ok(vec![Effect::LeaveUntouched { output }]),
         Target::Unchanged => Ok(Vec::new()),
     }
 }
@@ -119,5 +162,29 @@ pub(super) fn wrap_step(index: usize, len: usize, forward: bool) -> usize {
         (index + 1) % len
     } else {
         (index + len - 1) % len
+    }
+}
+
+/// The physical monitor survives even when all monitors share one layout slot.
+#[derive(Clone, Copy)]
+pub(super) struct CommandTarget {
+    pub(super) output: Option<OutputId>,
+}
+
+impl CommandTarget {
+    pub(super) fn resolve(state: &Session, explicit: Option<OutputId>) -> Result<Self, CoreError> {
+        if let Some(output) = explicit
+            && state.output(output).is_none()
+        {
+            return Err(CoreError::UnknownOutput(output));
+        }
+        Ok(Self {
+            output: explicit.or_else(|| state.command_output()),
+        })
+    }
+
+    pub(super) fn excluded(self, state: &Session) -> Option<Vec<Effect>> {
+        self.output
+            .and_then(|output| leave_if_excluded(state, output))
     }
 }

@@ -22,14 +22,14 @@ use tessera_ui::toolkit::id::{NodeId, Surface};
 #[cfg(target_os = "macos")]
 use tessera_ui::view_model::{PreferencesDraft, PreferencesPage};
 
-/// The SF Symbol the table gives a glyph the core names for a nav row, or the registered icon
+/// The image name the table gives a glyph the core names for a nav row, or the registered icon
 /// bundle gives a contributed section; `None` for any other.
 pub(crate) fn nav_symbol(symbol: Symbol) -> Option<&'static str> {
     Some(match symbol {
         Symbol::Section(section @ SectionId::Contributed(_)) => {
             return tessera_ui::extension::registered_icons()
                 .icon(section.icon_name())
-                .map(|icon| icon.sf_symbol);
+                .map(|icon| icon.sf_symbol.unwrap_or(icon.name));
         }
         Symbol::Section(SectionId::Application) => "sun.max",
         Symbol::Section(SectionId::Spacing) => "viewfinder",
@@ -223,15 +223,20 @@ impl Listing {
 /// the caption and the anchor of the switch, and the line beside it.
 pub struct HeaderSwitch {
     pub on: bool,
+    /// The accessible name.
     pub caption: String,
     pub enabled: bool,
+    /// Why the switch is off and cannot be used, for its tooltip.
+    pub reason: Option<String>,
     pub anchor: String,
 }
 
 /// The shell the core declares for the header alone: the organization switch on `tiling`, and
-/// the line and hint beside it, as they read while the windows of other apps are `unreadable`.
+/// the line and hint beside it, as they read while the permission is `missing` or the windows of
+/// other apps are `unreadable`.
 fn header_tree(
     tiling: bool,
+    missing: bool,
     unreadable: bool,
     permission_pane: tessera_ui::preferences::pages::permission::PermissionPane,
 ) -> Tree {
@@ -241,23 +246,37 @@ fn header_tree(
         Some(tiling),
         &ShellOptions {
             unreadable,
+            permission_missing: missing,
             permission_pane,
             ..ShellOptions::default()
         },
     )
 }
 
-/// The switch the shell of `tessera-ui` declares in its header, for the session `tiling` says.
-pub(super) fn header_switch(localizer: &Localizer, tiling: bool) -> Option<HeaderSwitch> {
-    let tree = header_tree(tiling, false, Default::default());
+/// The switch the shell of `tessera-ui` declares in its header, for the session `tiling` says
+/// and with the permission `missing` or not.
+pub(super) fn header_switch(
+    localizer: &Localizer,
+    tiling: bool,
+    missing: bool,
+) -> Option<HeaderSwitch> {
+    let tree = header_tree(tiling, missing, false, Default::default());
     let node = tree.nodes().find(|node| node.kind == NodeKind::Switch)?;
     let NodeState::Checked(on) = node.state else {
         return None;
     };
     Some(HeaderSwitch {
         on,
-        caption: node.text.as_ref()?.resolve(localizer),
+        caption: node
+            .accessible_name
+            .as_ref()
+            .or(node.text.as_ref())?
+            .resolve(localizer),
         enabled: node.enabled,
+        reason: node
+            .disabled_reason
+            .as_ref()
+            .map(|reason| reason.resolve(localizer)),
         anchor: node.anchor.clone()?,
     })
 }
@@ -270,17 +289,18 @@ pub(super) struct OrganizationLine {
     pub hint: Option<String>,
 }
 
-/// The line the header shows while organization is `tiling` and the windows of other apps are
-/// `unreadable` or not.
+/// The line the header shows while organization is `tiling`, the permission is `missing` or not
+/// and the windows of other apps are `unreadable` or not.
 pub(super) fn organization_line(
     tiling: bool,
+    missing: bool,
     unreadable: bool,
     pane: tessera_ui::preferences::pages::permission::PermissionPane,
 ) -> OrganizationLine {
     let header = NodeId::root(Surface::Preferences)
         .child("window")
         .child("header");
-    let tree = header_tree(tiling, unreadable, pane);
+    let tree = header_tree(tiling, missing, unreadable, pane);
     let text_of = |id: &NodeId| {
         tree.get(id)
             .and_then(|node| node.text.as_ref())

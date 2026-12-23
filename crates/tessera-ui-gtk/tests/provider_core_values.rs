@@ -193,6 +193,7 @@ fn the_hud_shows_what_the_core_declares() {
             tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.gtk_behavior");
         let mut hud = LiveHud::new(&app);
         assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+        tessera_ui_linux_test_support::gtk::behavior::assert_notice_press(&hud);
     });
 }
 
@@ -328,6 +329,50 @@ fn the_reorder_hint_draws_the_core_keycaps() {
             widget
                 .has_css_class("keycap")
                 .then(|| support::conformance::text_of(&widget, node.kind))
+        });
+    });
+}
+
+#[test]
+fn undo_notice_keyboard_and_long_question() {
+    tessera_ui_test_support::conformance::assert_undo_conforms::<GtkProfile>();
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn a_control_that_is_off_says_why() {
+    use tessera_ui_linux_test_support::gtk::behavior::shown_reason;
+    use tessera_ui_test_support::conformance::assert_disabled_reason_conforms;
+
+    live("a_control_that_is_off_says_why", || {
+        let app = application();
+        let localizer = Localizer::with_locale("en");
+        let mut realizer = Realizer::new(
+            GtkFactory::new(&app, Rc::new(Localizer::with_locale("en")), Rc::new(|_| {}))
+                .with_table(GnomeHig),
+        );
+        assert_disabled_reason_conforms::<GtkProfile>(tessera_ui::Platform::Linux, |step| {
+            realizer
+                .realize(
+                    &step.tree,
+                    &DrawnValues::DEFAULT,
+                    &localizer,
+                    Placement::Containers,
+                )
+                .expect("the page realizes");
+            let factory = realizer.factory();
+            step.rows
+                .iter()
+                .map(|row| {
+                    shown_reason(row, |id| {
+                        if *id == row.control {
+                            factory.control_of(id)
+                        } else {
+                            factory.native(id)
+                        }
+                    })
+                })
+                .collect()
         });
     });
 }

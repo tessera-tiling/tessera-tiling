@@ -203,11 +203,13 @@ mod tests {
             height,
         };
         let output = GnomeOutputDto {
+            identity: None,
             connector: "DP-1".into(),
             geometry: rect(1920, 1080),
             work_area: rect(0, 0),
             scale: WireScale(0.0),
             primary: true,
+            spans_workspaces: false,
             size_mm: None,
         };
         let listed: Vec<_> = [output].iter().filter_map(output_info).collect();

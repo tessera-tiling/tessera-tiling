@@ -55,6 +55,9 @@ mod qobject {
         /// A number field of the page changed.
         #[qinvokable]
         fn number(self: Pin<&mut LayoutsController>, id: &QString, value: i32);
+        /// The reader typed `text` in a field of the page.
+        #[qinvokable]
+        fn edit(self: Pin<&mut LayoutsController>, id: &QString, text: &QString);
         /// A search answer names `anchor`: the controller shows it.
         #[qinvokable]
         fn reveal(self: Pin<&mut LayoutsController>, anchor: &QString);
@@ -105,17 +108,16 @@ impl qobject::LayoutsController {
 
     fn render(self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
-        let controller = app.controller();
-        let Some(page) = controller
-            .page()
-            .filter(|page| page.section() == SectionId::Layouts)
-        else {
+        if app.controller().shown() != SectionId::Layouts {
+            return;
+        }
+        let Some(tree) = app.controller().finished_page() else {
             return;
         };
         let factory = app.factory();
         let heard = app.heard();
         let data = json!({
-            "tree": node_json(&factory, page.tree().root()),
+            "tree": node_json(&factory, tree.root()),
             "dialog": app.question_json(),
             "drawn": drawn_of(&factory),
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
@@ -150,6 +152,10 @@ impl qobject::LayoutsController {
         if let Ok(value) = u32::try_from(value) {
             self.act(id, Edit::Number(value));
         }
+    }
+
+    fn edit(self: Pin<&mut Self>, id: &QString, text: &QString) {
+        self.act(id, Edit::Text(text.to_string()));
     }
 
     fn reveal(self: Pin<&mut Self>, anchor: &QString) {

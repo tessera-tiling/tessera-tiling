@@ -12,7 +12,7 @@ use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSAccessibility, NSAutoresizingMaskOptions, NSBox, NSBoxType, NSColor,
-    NSControlTextEditingDelegate, NSFont, NSImage, NSImageView, NSLayoutConstraintOrientation,
+    NSControlTextEditingDelegate, NSFont, NSImageView, NSLayoutConstraintOrientation,
     NSLineBreakMode, NSResponder, NSScrollView, NSScroller, NSScrollerStyle, NSSplitViewController,
     NSTableCellView, NSTableColumn, NSTableRowView, NSTableView, NSTableViewDataSource,
     NSTableViewDelegate, NSTableViewStyle, NSTextField, NSView, NSViewController,
@@ -494,18 +494,19 @@ impl Sidebar {
         }
     }
 
-    /// Words the rows and the label of the list again in another language: the same rows in the
-    /// same order, so the page selected stays selected.
+    /// Words the rows and the label of the list again. The page selected stays selected, also
+    /// when a row above it came or went.
     pub fn speak(&self, label: &str, rows: Vec<SidebarRow>) {
-        let selected = usize::try_from(self.table.selectedRow()).ok();
+        let selected = usize::try_from(self.table.selectedRow())
+            .ok()
+            .and_then(|row| self.row_of_page.borrow().iter().position(|at| *at == row));
         self.table
             .setAccessibilityLabel(Some(&NSString::from_str(label)));
         *self.row_of_page.borrow_mut() = rows_of_pages(&rows);
         *self._source.ivars().rows.borrow_mut() = rows;
         self.table.reloadData();
-        if let Some(row) = selected {
-            self.table
-                .selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
+        if let Some(page) = selected {
+            self.select_page(page);
         }
     }
 }

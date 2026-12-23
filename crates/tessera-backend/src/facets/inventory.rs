@@ -64,6 +64,7 @@ pub enum ScreenSpace {
 /// One output as the backend sees it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OutputInfo {
+    pub identity: Option<crate::MonitorIdentity>,
     pub output: OutputId,
     /// Connector name (`HDMI-1`, `eDP-1`); presentation only.
     pub name: String,
@@ -375,6 +376,9 @@ pub struct WindowInfo {
 /// Complete observation of one session moment.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Snapshot {
+    /// The open windows the adapter knows and `windows` leaves out. A window it listed before
+    /// that is in neither is closed.
+    pub elsewhere: Observed<Vec<WindowId>>,
     /// Root window geometry.
     pub screen: Rect,
     pub active_window: Option<WindowId>,
@@ -387,10 +391,23 @@ pub struct Snapshot {
     /// user chose, so the application words the fallback. Names are
     /// presentation-only; the workspace identity remains the opaque index.
     pub workspace_names: Vec<String>,
+    /// What tells a workspace from every other one while the session runs, in the order of
+    /// `workspaces`: a number can pass to another workspace when one is removed. Empty where the
+    /// system gives a workspace no identity, or never gives a number twice.
+    pub workspace_keys: Vec<String>,
     pub outputs: Vec<OutputInfo>,
 }
 
 impl Snapshot {
+    pub fn set_elsewhere(&mut self, ids: Option<Vec<WindowId>>) {
+        self.elsewhere = match ids {
+            Some(mut ids) => {
+                ids.retain(|id| self.window(*id).is_none());
+                Observed::Known(ids)
+            }
+            None => Observed::Unknown(Unobserved::Unread),
+        };
+    }
     pub fn window(&self, window: WindowId) -> Option<&WindowInfo> {
         self.windows.iter().find(|info| info.window == window)
     }
@@ -571,6 +588,7 @@ mod assign_output_tests {
 
     fn output(id: u64, x: i32, primary: bool) -> OutputInfo {
         OutputInfo {
+            identity: None,
             output: OutputId::new(id),
             name: String::new(),
             connector: None,
@@ -602,6 +620,7 @@ mod assign_output_tests {
     #[test]
     fn assign_output_without_framed_outputs_is_none() {
         let unframed = OutputInfo {
+            identity: None,
             frame: None,
             ..output(1, 0, true)
         };

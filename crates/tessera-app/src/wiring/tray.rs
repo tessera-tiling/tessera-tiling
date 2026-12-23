@@ -35,11 +35,17 @@ pub fn tray_model(session: &App) -> TrayMenuModel {
         shortcuts.as_ref(),
         tessera_core::actions::ids::REEVALUATE_WINDOWS,
     ))
+    .with_restore_shortcut(bound_shortcut(
+        shortcuts.as_ref(),
+        tessera_core::actions::ids::RESTORE_WINDOW_POSITIONS,
+    ))
     .with_layout_shortcuts(layout_shortcuts(shortcuts.as_ref()))
     .with_permission_missing(crate::platform::permission_missing(session.backend.id()))
     .with_custom_layouts(
         session.available_custom_layouts(),
-        session.custom_layout().map(|active| active.key.clone()),
+        session
+            .custom_layout_of(state.command_output())
+            .map(|active| active.key.clone()),
         session.feature_gate(Feature::CUSTOM_LAYOUTS),
     )
     .with_layout_place(layout_place(session))
@@ -161,7 +167,10 @@ fn layout_shortcuts(
 /// Reading the layout changes nothing: the global layout stays as it is, and
 /// a menu activation still selects the layout for that output.
 fn displayed_layout(session: &App) -> LayoutId {
-    session.state().command_layout().layout
+    session
+        .state()
+        .effective(session.state().command_output())
+        .layout()
 }
 
 const LOG_STARTUP_NO_WAKE_CHANNEL: &str = "log-warning-startup-no-wake-channel";

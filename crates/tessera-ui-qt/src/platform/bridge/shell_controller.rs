@@ -13,6 +13,9 @@ use crate::preferences::shell;
 pub struct ShellActionsRust {}
 
 impl qobject::ShellActions {
+    pub fn activate_notice(&self) {
+        crate::hud::activate_notice();
+    }
     /// Returns the diagnostic report formatted for sharing.
     pub fn diagnostic_report(&self) -> QString {
         let report = app()
@@ -116,6 +119,17 @@ impl qobject::ShellActions {
             u32::try_from(width).unwrap_or(0),
             u32::try_from(compact_width).unwrap_or(0),
         )
+    }
+
+    /// The space under the last row of the page shown; the core computes it from its tree.
+    pub fn page_foot(&self) -> i32 {
+        app()
+            .and_then(|app| {
+                let controller = app.controller();
+                let foot = tessera_ui::toolkit::layout::page_foot(controller.page()?.tree().root());
+                i32::try_from(foot).ok()
+            })
+            .unwrap_or_default()
     }
 
     /// How many card columns the Areas board lays out at `width`: the core counts them.

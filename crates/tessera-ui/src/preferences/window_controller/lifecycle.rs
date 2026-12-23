@@ -7,6 +7,7 @@ impl WindowController {
     pub(super) fn open(&mut self, page: Option<&str>, host: &mut dyn WindowHost) {
         let fresh = !self.open;
         if fresh {
+            self.seen = self.snapshot();
             // A window the reader closed opens fresh: on the opening page, search emptied.
             if self.phase.take_stale() {
                 self.shell.reopen();
@@ -17,6 +18,9 @@ impl WindowController {
         }
         if let Some(slug) = page {
             self.shell.open_page(slug);
+        } else if fresh {
+            // Opens only while it is listed: nothing works until the reader has seen it.
+            self.shell.open_page(crate::PERMISSIONS_PAGE);
         }
         host.apply(WindowCommand::Present);
         if fresh || page.is_some() {
@@ -34,6 +38,12 @@ impl WindowController {
 
     pub(super) fn closed(&mut self) {
         self.open = false;
+        self.history = history::History::default();
+        // Their answers belong to this window, so the next one does not hear them.
+        self.expired
+            .extend(self.waiting.drain(..).map(|(_, change)| change));
+        self.resend.clear();
+        self.edited.clear();
         self.page_sheet = false;
         self.questions.clear();
         self.dismiss_dialog();
@@ -46,8 +56,17 @@ impl WindowController {
         self.copying = None;
         self.pending_open = None;
         self.pending_folder = None;
+        self.notices.borrow_mut().close();
         if self.toast.take().is_some() {
             self.notices.borrow_mut().expire();
+        }
+    }
+
+    /// Tells the band what the session holds now, so it offers no change that no longer fits.
+    pub(super) fn follow_session(&mut self) {
+        let Some(now) = self.snapshot() else { return };
+        if let Some(before) = self.seen.replace(now.clone()) {
+            self.notices.borrow_mut().follow(&before, &now);
         }
     }
 
@@ -114,8 +133,10 @@ impl WindowController {
     }
 
     pub(super) fn retext(&mut self, host: &mut dyn WindowHost) {
-        // A left page speaks the old language: it opens anew when the reader comes back.
-        self.left.clear();
+        // A left page speaks the new language too and keeps its drafts; one that cannot opens
+        // anew when the reader comes back.
+        let localizer = Rc::clone(&self.localizer);
+        self.left.retain_mut(|page| page.retext(&localizer));
         if !self
             .page
             .as_deref_mut()

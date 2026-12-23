@@ -28,6 +28,7 @@ QQC2.ScrollView {
     readonly property bool compact: !!(host && host.compact)
 
     readonly property var page: model.tree
+    readonly property string nodeId: page ? page.id.substring(0, page.id.lastIndexOf("/")) : ""
     readonly property var drawn: model.drawn
     readonly property var pageHead: Ui.part(page, "page-head")
     readonly property var pageHeadLine: Ui.part(pageHead, "line")
@@ -149,6 +150,8 @@ QQC2.ScrollView {
     // One command: its name, the recorder, the menu, who holds its combination and why the last
     // one was refused.
     component CommandRow: Item {
+        readonly property string nodeId: modelData?.id ?? ""
+        readonly property bool placesItself: true
         id: row
         required property int index
         readonly property var modelData: root.commands && root.commands.children && index >= 0 && index < root.commands.children.length ? root.commands.children[index] : ({ key: "", text: "", position: 0, stack: false })
@@ -158,6 +161,10 @@ QQC2.ScrollView {
         readonly property var change: Ui.part(controlsNode, "change")
         readonly property var cancel: Ui.part(controlsNode, "cancel")
         readonly property var conflict: Ui.part(modelData, "conflict")
+        // Another command of the page holds the same combination.
+        readonly property var collision: Ui.part(modelData, "internal-collision")
+        readonly property var duplicate: Ui.part(collision, "duplicate")
+        readonly property var swap: Ui.part(collision, "swap")
         readonly property var refusal: Ui.part(modelData, "refusal")
         objectName: "shortcuts-row-" + modelData.key
         Layout.fillWidth: true
@@ -183,14 +190,14 @@ QQC2.ScrollView {
             anchors.bottomMargin: row.look.paddingBlock
             readonly property bool narrow: root.compact && row.modelData.stack
             columns: narrow ? 1 : 2
-            columnSpacing: row.look.gap ?? Translation.spacingTight
-            rowSpacing: row.look.gap ?? Translation.spacingTight
+            columnSpacing: row.look.gap ?? Translation.values.spacingTight
+            rowSpacing: row.look.gap ?? Translation.values.spacingTight
 
             ColumnLayout {
                 objectName: "shortcuts-names-" + row.modelData.key
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignVCenter
-                spacing: Translation.spacingTight
+                spacing: Translation.values.spacingTight
                 QQC2.Label {
                     id: nameLabel
                     objectName: "shortcuts-name-" + row.modelData.key
@@ -202,6 +209,7 @@ QQC2.ScrollView {
                     Accessible.ignored: true
                 }
                 QQC2.Label {
+                    readonly property string nodeId: row.conflict?.id ?? ""
                     objectName: "shortcuts-conflict-" + row.modelData.key
                     Layout.fillWidth: true
                     // `.sc-row.rec` shows no conflict (the prototype swaps it for the recording error).
@@ -212,7 +220,45 @@ QQC2.ScrollView {
                     Accessible.name: text
                     Accessible.role: Accessible.AlertMessage
                 }
+                Flow {
+                    readonly property string nodeId: row.collision ? row.collision.id : ""
+                    Layout.fillWidth: true
+                    visible: row.collision !== null
+                    spacing: Ui.space(row.collision ? row.collision.gap : null)
+                    RowLayout {
+                        width: Math.min(implicitWidth, parent.width)
+                        height: Math.max(implicitHeight, swapButton.height)
+                        spacing: Translation.values.spacingTight
+                        Kirigami.Icon {
+                            source: Ui.symbol(row.duplicate ? row.duplicate.symbol : "")
+                            isMask: true
+                            color: Kirigami.Theme.neutralTextColor
+                            Layout.preferredWidth: Translation.iconSmall
+                            Layout.preferredHeight: Translation.iconSmall
+                            Accessible.ignored: true
+                        }
+                        QQC2.Label {
+                            objectName: "shortcuts-duplicate-" + row.modelData.key
+                            readonly property string nodeId: row.duplicate ? row.duplicate.id : ""
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            color: Kirigami.Theme.neutralTextColor
+                            text: Ui.text(row.duplicate)
+                            Accessible.name: text
+                            Accessible.role: Accessible.StaticText
+                        }
+                    }
+                    QQC2.Button {
+                        id: swapButton
+                        objectName: "shortcuts-swap-" + row.modelData.key
+                        readonly property string nodeId: row.swap ? row.swap.id : ""
+                        text: Ui.text(row.swap)
+                        Accessible.name: text
+                        onClicked: root.press(row.swap.id)
+                    }
+                }
                 QQC2.Label {
+                    readonly property string nodeId: row.refusal?.id ?? ""
                     objectName: "shortcuts-refusal-" + row.modelData.key
                     Layout.fillWidth: true
                     visible: row.refusal !== null
@@ -227,6 +273,7 @@ QQC2.ScrollView {
             // The recorder and the menu share a line; the menu goes under the recorder when the
             // line is full.
             Flow {
+                readonly property string nodeId: row.controlsNode?.id ?? ""
                 id: controls
                 objectName: "shortcuts-controls-" + row.modelData.key
                     readonly property real recorderWidth: recorder.recording ? recorderWrap.implicitWidth : keycapsRow.implicitWidth
@@ -234,15 +281,16 @@ QQC2.ScrollView {
                     Layout.fillWidth: grid.columns === 1
                     Layout.preferredWidth: grid.columns === 1 ? -1 : singleLine
                     Layout.alignment: grid.columns === 1 ? (Qt.AlignLeft | Qt.AlignVCenter) : (Qt.AlignRight | Qt.AlignVCenter)
-                    spacing: Translation.spacingTight
+                    spacing: Translation.values.spacingTight
 
-                    Item {
+                    FocusScope {
                         id: recorderWrap
+                        readonly property string nodeId: row.recorder?.id ?? ""
                         objectName: "shortcuts-keycaps-" + row.modelData.key
                         // The box of a recording is its prompt: the recorder's own width is the
                         // combination the row shows at rest, and it can be shorter than the prompt.
                         implicitWidth: recorder.recording ? Math.max(recorder.implicitWidth, recField.askWidth) : keycapsRow.implicitWidth
-                        implicitHeight: Math.max(recorder.implicitHeight, keycapsRow.implicitHeight, Translation.measureControlHeight)
+                        implicitHeight: Math.max(recorder.implicitHeight, keycapsRow.implicitHeight, Translation.values.measureControlHeight)
                         // A `Flow` reads the width of its children, not their implicit width: the
                         // wrap takes the width the box of a recording needs.
                         width: implicitWidth
@@ -259,9 +307,9 @@ QQC2.ScrollView {
                         // KDE's recorder: stays enabled so focus and keyboard grab keep working; it is drawn invisible.
                         KQuickControls.KeySequenceItem {
                             id: recorder
+                            focus: true
                             objectName: "shortcuts-recorder-" + row.modelData.key
                             readonly property var node: row.recorder
-                            readonly property string nodeId: node ? node.id : ""
                             readonly property bool recording: !!(helper && helper.isRecording)
                             anchors.left: parent.left
                             anchors.top: parent.top
@@ -300,7 +348,7 @@ QQC2.ScrollView {
                             function captureKey(key, modifiers, pressed) {
                                 if (!recording)
                                     return false;
-                                const next = shortcuts.capture(nodeId, key, modifiers, pressed);
+                                const next = shortcuts.capture(recorderWrap.nodeId, key, modifiers, pressed);
                                 if (next === "listen")
                                     return true;
                                 let button = null;
@@ -322,7 +370,7 @@ QQC2.ScrollView {
                             Connections {
                                 target: recorder.helper
                                 function onRecordingChanged() {
-                                    shortcuts.toggle(recorder.nodeId, recorder.helper.isRecording);
+                                    shortcuts.toggle(recorderWrap.nodeId, recorder.helper.isRecording);
                                 }
                             }
                             onKeySequenceModified: {
@@ -345,7 +393,7 @@ QQC2.ScrollView {
                             anchors.fill: parent
                             // `.rec-field` keeps its room: the dashed box around the prompt is as
                             // wide as the prompt, never narrower than the recorder under it.
-                            readonly property real askWidth: promptLabel.implicitWidth + 2 * Translation.spacingControlPadH
+                            readonly property real askWidth: promptLabel.implicitWidth + 2 * Translation.values.spacingControlPadH
                             Shape {
                                 anchors.fill: parent
                                 ShapePath {
@@ -355,10 +403,10 @@ QQC2.ScrollView {
                                     dashPattern: Translation.measureRecordDash
                                     fillColor: Ui.surfaceBackground
                                     PathRectangle {
-                                        x: Translation.measureHairline
-                                        y: Translation.measureHairline
-                                        width: recField.width - 2 * Translation.measureHairline
-                                        height: recField.height - 2 * Translation.measureHairline
+                                        x: Translation.values.measureHairline
+                                        y: Translation.values.measureHairline
+                                        width: recField.width - 2 * Translation.values.measureHairline
+                                        height: recField.height - 2 * Translation.values.measureHairline
                                         radius: Translation.measureControlRadius
                                     }
                                 }
@@ -378,7 +426,7 @@ QQC2.ScrollView {
                             visible: !recorder.recording
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: Translation.spacingTight
+                            spacing: Translation.values.spacingTight
                             readonly property var keys: root.keycapsOf(portable.portableText)
                             Repeater {
                                 // A keycap is made with the core's keycap values: none until
@@ -387,7 +435,7 @@ QQC2.ScrollView {
                                 Row {
                                     required property int index
                                     required property string modelData
-                                    spacing: Translation.spacingTight
+                                    spacing: Translation.values.spacingTight
                                     QQC2.Label {
                                         visible: index > 0
                                         anchors.verticalCenter: parent.verticalCenter
@@ -407,19 +455,20 @@ QQC2.ScrollView {
                     }
 
                     QQC2.Button {
+                        readonly property string nodeId: row.change?.id ?? ""
                         id: alterButton
                         objectName: "shortcuts-alter-" + row.modelData.key
                         visible: !recorder.recording
                         enabled: row.change ? row.change.enabled : (row.recorder ? row.recorder.enabled : false)
                         text: row.change ? Ui.text(row.change) : Ui.tr("ui-shortcut-change")
-                        implicitHeight: Translation.measureControlHeight
-                        leftPadding: Translation.spacingControlPadH
-                        rightPadding: Translation.spacingControlPadH
+                        implicitHeight: Translation.values.measureControlHeight
+                        leftPadding: Translation.values.spacingControlPadH
+                        rightPadding: Translation.values.spacingControlPadH
                         font.weight: Font.Medium
                         background: Rectangle {
                             radius: Translation.measureControlRadius
                             color: alterButton.down ? Ui.hoverColor : Ui.surfaceBackground
-                            border.width: alterButton.visualFocus ? Translation.measureHairline : Translation.measureCardBorder
+                            border.width: alterButton.visualFocus ? Translation.values.measureHairline : Translation.values.measureCardBorder
                             border.color: alterButton.visualFocus ? Translation.colorAccent : Ui.borderColor
                         }
                         Accessible.name: row.change && row.change.accessibleName ? row.change.accessibleName : text
@@ -427,26 +476,28 @@ QQC2.ScrollView {
                     }
 
                     QQC2.Button {
+                        readonly property string nodeId: row.cancel?.id ?? ""
                         id: cancelButton
                         objectName: "shortcuts-cancel-" + row.modelData.key
                         visible: recorder.recording && row.cancel !== null
                         enabled: row.cancel ? row.cancel.enabled : false
                         flat: true
                         text: row.cancel ? Ui.text(row.cancel) : ""
-                        implicitHeight: Translation.measureControlHeight
+                        implicitHeight: Translation.values.measureControlHeight
                         Accessible.name: row.cancel && row.cancel.accessibleName ? row.cancel.accessibleName : text
                         onClicked: shortcuts.press(row.cancel.id)
                     }
 
                     // Restore and Disable; the box keeps showing "More…", never a choice.
                     ChoiceBox {
+                        readonly property string nodeId: row.more?.id ?? ""
                         id: more
                         objectName: "shortcuts-more-" + row.modelData.key
                         visible: row.more !== null
                         // `.sc-row .ctl` wraps: the menu keeps its own width, shares the line of the
                         // keys while it fits and goes under it when it does not.
                         enabled: row.more ? row.more.enabled : false
-                        implicitHeight: Translation.measureControlHeight
+                        implicitHeight: Translation.values.measureControlHeight
                         displayText: Ui.text(row.more)
                         // A sentence names the command, else the text the box shows.
                         Accessible.name: row.more && row.more.accessibleName ? row.more.accessibleName : displayText
@@ -481,6 +532,7 @@ QQC2.ScrollView {
 
     ColumnLayout {
         id: body
+        readonly property string nodeId: root.page ? root.page.id : ""
         width: root.availableWidth
         spacing: Ui.space(root.page ? root.page.gap : null)
 
@@ -505,18 +557,18 @@ QQC2.ScrollView {
             readonly property string nodeId: root.cheatSheet ? root.cheatSheet.id : ""
             Layout.alignment: root.compact ? Qt.AlignLeft : Qt.AlignRight
             // `.page-head` leaves 16px under the description: the window's band gap and this.
-            Layout.topMargin: root.compact ? Translation.spacingRelated : 0
-            Layout.preferredHeight: Translation.measureControlHeight
+            Layout.topMargin: root.compact ? Translation.values.spacingRelated : 0
+            Layout.preferredHeight: Translation.values.measureControlHeight
             parent: !root.compact && root.headerSlot ? root.headerSlot : body
             visible: root.cheatSheet !== null
             text: root.cheatSheet ? Ui.text(root.cheatSheet) : ""
-            leftPadding: Translation.spacingControlPadH
-            rightPadding: Translation.spacingControlPadH
+            leftPadding: Translation.values.spacingControlPadH
+            rightPadding: Translation.values.spacingControlPadH
             font.weight: Font.Medium
             background: Rectangle {
                 radius: Translation.measureControlRadius
                 color: cheatSheetButton.down ? Ui.hoverColor : Ui.surfaceBackground
-                border.width: cheatSheetButton.visualFocus ? Translation.measureHairline : Translation.measureCardBorder
+                border.width: cheatSheetButton.visualFocus ? Translation.values.measureHairline : Translation.values.measureCardBorder
                 border.color: cheatSheetButton.visualFocus ? Translation.colorAccent : Ui.borderColor
             }
             Accessible.name: text
@@ -524,15 +576,29 @@ QQC2.ScrollView {
         }
 
         // That the shortcuts did not reach the desktop: over the filter row, as the prototype stacks it.
-        Kirigami.InlineMessage {
-            objectName: "shortcuts-conflicts"
+        ColumnLayout {
+            readonly property string nodeId: root.conflicts?.id ?? ""
             Layout.fillWidth: true
             Layout.topMargin: Ui.lead(root.conflicts, root.page ? root.page.gap : null)
             visible: root.conflicts !== null
-            type: Kirigami.MessageType.Information
-            text: root.conflicts ? (root.conflicts.accessibleName ?? "") : ""
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
+            ColumnLayout {
+                readonly property var group: Ui.part(root.conflicts, "text")
+                readonly property string nodeId: group?.id ?? ""
+                Layout.fillWidth: true
+                Repeater {
+                    model: Ui.parts(parent.group, "line")
+                    Kirigami.InlineMessage {
+                        required property var modelData
+                        readonly property string nodeId: modelData.id
+                        objectName: "shortcuts-conflicts"
+                        Layout.fillWidth: true
+                        visible: true
+                        type: Kirigami.MessageType.Information
+                        text: Ui.text(modelData)
+                        Accessible.name: text
+                    }
+                }
+            }
         }
 
         // The filter of the page: the field that narrows the list, and the button that clears
@@ -546,6 +612,16 @@ QQC2.ScrollView {
         // The filter of the page as `.segc`: a field that frames buttons which
         // wrap to another line when a translation is wider than the page.
         Rectangle {
+            readonly property string nodeId: root.filters?.id ?? ""
+            readonly property bool placesItself: true
+            // The tabs ask for one line and wrap in the room they are given.
+            readonly property int wrapMode: Text.Wrap
+            implicitWidth: {
+                let line = 2 * Translation.spacingHairline;
+                for (const tab of groupFlow.children)
+                    line += tab.implicitWidth + groupFlow.spacing;
+                return line;
+            }
             objectName: "shortcuts-groups-box"
             // `.sc-filter`: the field and the tabs are one wrapping line with the gap the tree
             // names, not the page's section gap.
@@ -554,7 +630,7 @@ QQC2.ScrollView {
             implicitHeight: groupFlow.implicitHeight + 2 * Translation.spacingHairline
             radius: Translation.measureControlRadius
             color: Ui.surfaceBackground
-            border.width: Translation.measureCardBorder
+            border.width: Translation.values.measureCardBorder
             border.color: Ui.borderColor
 
             Flow {
@@ -570,15 +646,16 @@ QQC2.ScrollView {
                     // A native button: its style draws the focus mark. It is not checkable, so a
                     // click never flips it ahead of the page's own answer.
                     QQC2.Button {
+                        readonly property string nodeId: modelData?.id ?? ""
                         id: chip
                         required property var modelData
                         required property int index
                         readonly property bool selected: modelData.checked === true
                         objectName: "shortcuts-group-" + modelData.key
-                        leftPadding: Translation.spacingControlPadH
-                        rightPadding: Translation.spacingControlPadH
-                        topPadding: Translation.spacingTight
-                        bottomPadding: Translation.spacingTight
+                        leftPadding: Translation.values.spacingControlPadH
+                        rightPadding: Translation.values.spacingControlPadH
+                        topPadding: Translation.values.spacingTight
+                        bottomPadding: Translation.values.spacingTight
                         implicitHeight: Translation.measureSegmentHeight
                         font.pointSize: Translation.fontPointSizeBody
                         checked: selected
@@ -598,7 +675,7 @@ QQC2.ScrollView {
                         background: Rectangle {
                             radius: Translation.measureKeyHintRadius
                             color: chip.selected ? Ui.selectionColor : chip.down || chip.hovered ? Ui.hoverColor : "transparent"
-                            border.width: chip.selected ? Translation.measureCardBorder : 0
+                            border.width: chip.selected ? Translation.values.measureCardBorder : 0
                             border.color: Ui.accentColor
                         }
                     }
@@ -606,7 +683,17 @@ QQC2.ScrollView {
             }
         }
 
+        QQC2.Label {
+            readonly property var countNode: Ui.part(root.page, "count")
+            readonly property string nodeId: countNode?.id ?? ""
+            visible: countNode !== null
+            text: Ui.text(countNode)
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+        }
+
         ColumnLayout {
+            readonly property string nodeId: root.commands?.id ?? ""
             objectName: "shortcuts-list"
             Layout.fillWidth: true
             Layout.topMargin: Ui.lead(root.commands, root.page ? root.page.gap : null)
@@ -620,11 +707,13 @@ QQC2.ScrollView {
 
         // No command matches what was asked: say so, with what to do.
         ColumnLayout {
+            readonly property string nodeId: root.empty?.id ?? ""
             objectName: "shortcuts-no-match"
             Layout.fillWidth: true
-            Layout.margins: Translation.spacingSection
+            Layout.margins: Translation.values.spacingSection
             visible: root.empty !== null
             QQC2.Label {
+                readonly property string nodeId: Ui.part(root.empty, "title")?.id ?? ""
                 objectName: "shortcuts-empty-title"
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
@@ -633,6 +722,7 @@ QQC2.ScrollView {
                 text: Ui.text(Ui.part(root.empty, "title"))
             }
             QQC2.Label {
+                readonly property string nodeId: Ui.part(root.empty, "hint")?.id ?? ""
                 objectName: "shortcuts-empty-hint"
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
@@ -645,6 +735,8 @@ QQC2.ScrollView {
         // The base combinations: a fold the page opens and closes; the header says what is
         // inside, and the body holds the hint and the four combinations.
         FormDelegateCollapsible {
+            readonly property string nodeId: root.bases?.id ?? ""
+            readonly property bool placesItself: true
             objectName: "shortcuts-bases"
             Layout.fillWidth: true
             visible: root.bases !== null
@@ -653,9 +745,9 @@ QQC2.ScrollView {
             background: Rectangle {
                 Kirigami.Theme.colorSet: Kirigami.Theme.View
                 Kirigami.Theme.inherit: false
-                radius: root.drawn && root.drawn.card ? root.drawn.card.radius : Translation.measureCardRadius
+                radius: root.drawn && root.drawn.card ? root.drawn.card.radius : Translation.values.measureCardRadius
                 color: Kirigami.Theme.backgroundColor
-                border.width: root.drawn && root.drawn.card ? root.drawn.card.borderWidth : Translation.measureCardBorder
+                border.width: root.drawn && root.drawn.card ? root.drawn.card.borderWidth : Translation.values.measureCardBorder
                 border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityOutline)
             }
             label: Ui.text(root.bases)
@@ -669,6 +761,7 @@ QQC2.ScrollView {
                 width: parent.width
                 spacing: Ui.space(root.bases ? root.bases.gap : null)
                 QQC2.Label {
+                    readonly property string nodeId: Ui.part(root.bases, "hint")?.id ?? ""
                     objectName: "shortcuts-bases-hint"
                     Layout.fillWidth: true
                     visible: Ui.part(root.bases, "hint") !== null
@@ -679,6 +772,7 @@ QQC2.ScrollView {
                 Repeater {
                     model: Ui.parts(root.bases, "group")
                     ColumnLayout {
+                        readonly property string nodeId: modelData?.id ?? ""
                         required property var modelData
                         objectName: "shortcuts-combination-" + modelData.key
                         Layout.fillWidth: true
@@ -691,6 +785,7 @@ QQC2.ScrollView {
                             text: modelData.text || Ui.text(Ui.part(modelData, "title"))
                         }
                         QQC2.Label {
+                            readonly property string nodeId: Ui.part(modelData, "uses")?.id ?? ""
                             objectName: "shortcuts-combination-uses-" + modelData.key
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
@@ -699,7 +794,7 @@ QQC2.ScrollView {
                         }
                         Flow {
                             Layout.fillWidth: true
-                            spacing: Translation.spacingTight
+                            spacing: Translation.values.spacingTight
                             Repeater {
                                 model: {
                                     const keysGroup = Ui.part(modelData, "keys");
@@ -712,6 +807,7 @@ QQC2.ScrollView {
                             }
                         }
                         QQC2.Label {
+                            readonly property string nodeId: Ui.part(modelData, "refusal")?.id ?? ""
                             objectName: "shortcuts-combination-refusal-" + modelData.key
                             Layout.fillWidth: true
                             visible: Ui.part(modelData, "refusal") !== null

@@ -4,7 +4,7 @@
 use super::*;
 
 /// The caption of the button of a toast, and what pressing it reports.
-pub(super) type ToastButton = (String, Rc<dyn Fn(Edit)>);
+pub(super) type ToastButton = (String, Rc<dyn Fn(Edit)>, Option<gtk4::Widget>);
 
 /// What a toast node asks libadwaita to show: its text and level come from the node, its
 /// button from the node under it.
@@ -97,7 +97,8 @@ pub(super) fn present(notice: &Shared, adw: &Adw) {
         now.pending = false;
         (now.title.clone(), now.urgent, now.action.clone())
     };
-    let action = action.map(|(label, send)| {
+    let peer = action.as_ref().and_then(|(_, _, peer)| peer.clone());
+    let action = action.map(|(label, send, _)| {
         let press: Rc<dyn Fn()> = Rc::new(move || send(Edit::Press));
         (label, press)
     });
@@ -111,6 +112,21 @@ pub(super) fn present(notice: &Shared, adw: &Adw) {
     notice.borrow_mut().toast = Some(toast.clone());
     leave_escape_to_window(&overlay);
     adw.add_toast(&overlay, &toast);
+    if let (Some(peer), Some((label, _))) = (peer, action) {
+        // AdwToast creates a different button inside its overlay. The GTK peer
+        // holds the controllers, but never receives a pointer or keyboard event.
+        if let Some(button) = action_button(&overlay, &label) {
+            let controllers = peer.observe_controllers();
+            for i in (0..controllers.n_items()).rev() {
+                if let Some(c) = controllers.item(i).and_downcast::<gtk4::EventController>()
+                    && c.name().as_deref() == Some("tessera-toast-hold")
+                {
+                    peer.remove_controller(&c);
+                    button.add_controller(c);
+                }
+            }
+        }
+    }
 }
 
 /// libadwaita binds Escape on the overlay to dismissing the toast it shows (`dismiss_cb` in
@@ -181,4 +197,16 @@ impl ToastPeer for AdwToastPeer {
         self.notice.borrow_mut().pending = false;
         dismiss(&self.notice, &self.adw);
     }
+}
+
+fn action_button(parent: &gtk4::Widget, label: &str) -> Option<gtk4::Button> {
+    if let Some(button) = parent.downcast_ref::<gtk4::Button>()
+        && button.label().as_deref() == Some(label)
+        && std::iter::successors(button.parent(), |p| p.parent())
+            .any(|p| p.type_().name() == "AdwToastWidget")
+    {
+        return Some(button.clone());
+    }
+    std::iter::successors(parent.last_child(), |child| child.prev_sibling())
+        .find_map(|child| action_button(&child, label))
 }

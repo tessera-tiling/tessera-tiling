@@ -160,6 +160,7 @@ fn row_text(table: &NSTableView, row: isize) -> String {
 }
 
 fn main() {
+    tessera_ui_test_support::conformance::assert_undo_conforms::<tessera_ui_macos::AppKitProfile>();
     let mtm = MainThreadMarker::new().expect("runner must own the main thread");
     NSApplication::sharedApplication(mtm)
         .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
@@ -173,6 +174,7 @@ fn main() {
             trees.push(control_and_rule_form_tree());
             trees.push(contributed_page_tree());
             trees.push(layout_suggestion_page_tree::<tessera_ui_macos::AppKitProfile>());
+            trees.extend([true, false].map(granted_page_tree));
             let mut provided = Vec::new();
             for tree in &trees {
                 let mut realizer = Realizer::new(AppKitFactory::new(
@@ -346,6 +348,118 @@ fn main() {
         "the_reorder_hint_draws_the_core_keycaps",
         || the_reorder_hint_draws_the_core_keycaps(mtm)
     ));
+    assert!(common::run_case(
+        mtm,
+        "the_title_bar_and_the_granted_page_follow_the_permission",
+        || the_title_bar_and_the_granted_page_follow_the_permission(mtm)
+    ));
+    assert!(common::run_case(
+        mtm,
+        "a_control_that_is_off_says_why",
+        || a_control_that_is_off_says_why(mtm)
+    ));
+}
+
+/// The permissions page once the grant stands, with windows organized or not.
+fn granted_page_tree(tiling: bool) -> tessera_ui::toolkit::component::Tree {
+    use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
+    use tessera_ui_macos::preferences::permission::{content_id, window_id};
+    let mut page =
+        tessera_ui::preferences::pages::permission::PermissionPageState::new(&content_id());
+    page.observe(true);
+    page.set_tiling(tiling);
+    Tree::new(
+        TreeNode::new(window_id(), NodeKind::Group)
+            .with_child(TreeNode::new(content_id(), NodeKind::Group).with_child(page.tree())),
+    )
+    .expect("the page ids are unique and nested")
+}
+
+/// While the permission is missing the title bar says that organization is paused and its switch
+/// is off with the reason. When it arrives, the page on the screen says the result and the title
+/// bar goes back to the state of the session, and both follow the switch from then on.
+fn the_title_bar_and_the_granted_page_follow_the_permission(mtm: MainThreadMarker) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use tessera_ui::{ActionBus, PreferencesHost};
+    let words = Localizer::with_locale("en");
+    let tiling = Rc::new(Cell::new(true));
+    let model = {
+        let tiling = Rc::clone(&tiling);
+        move || {
+            let mut model = common::mac_model(&Localizer::with_locale("en"));
+            model.tiling_enabled = tiling.get();
+            model
+        }
+    };
+    let grant = Rc::new(common::Given(Cell::new(false)));
+    let adapter = tessera_ui_macos::AppKitRuntimeAdapter::new();
+    adapter.set_accessibility_probe_for_test(grant.clone());
+    adapter.configure_preferences(
+        model(),
+        Rc::new(model),
+        Rc::new(|| tessera_ui::preferences::OpenWindows::Listed(Vec::new())),
+        None,
+        Rc::new(|_| Ok(())),
+    );
+    let window = common::present_invisibly(&adapter, mtm, tessera_ui::SectionId::Application);
+    adapter.activate_action(tessera_ui::PERMISSIONS_ACTION);
+
+    // Every text shown in the title bar and the page, and the switch as VoiceOver meets it.
+    let read = || {
+        let mut fields: Vec<Retained<NSTextField>> = Vec::new();
+        common::collect(&window.contentView().expect("content"), &mut fields);
+        let bar = window
+            .titlebarAccessoryViewControllers()
+            .iter()
+            .find_map(|accessory| {
+                let view = accessory.view();
+                common::collect(&view, &mut fields);
+                common::first_of::<objc2_app_kit::NSSwitch>(&view)
+            })
+            .expect("the title bar has the switch");
+        let texts: Vec<String> = fields
+            .iter()
+            .map(|field| field.stringValue().to_string())
+            .collect();
+        let switch = (
+            bar.state() == objc2_app_kit::NSControlStateValueOn,
+            bar.isEnabled(),
+            bar.accessibilityLabel().map(|name| name.to_string()),
+            bar.toolTip().map(|reason| reason.to_string()),
+        );
+        (texts, switch)
+    };
+    let shows = |texts: &[String], id: &str| texts.contains(&words.text(id));
+    let name = Some(words.text("ui-header-tiling-switch"));
+
+    let (texts, switch) = read();
+    let reason = Some(words.text("ui-header-tiling-switch-permission"));
+    assert!(shows(&texts, "ui-header-tiling-paused"), "{texts:?}");
+    assert_eq!(switch, (false, false, reason.clone(), reason));
+
+    grant.0.set(true);
+    common::spin_for(common::TWO_READS);
+    let (texts, switch) = read();
+    assert!(shows(&texts, "ui-permission-granted"), "{texts:?}");
+    assert!(
+        shows(&texts, "ui-permission-granted-tiling-on"),
+        "{texts:?}"
+    );
+    assert!(shows(&texts, "ui-header-tiling-on"), "{texts:?}");
+    assert_eq!(switch, (true, true, name.clone(), None));
+
+    tiling.set(false);
+    common::spin_for(common::TWO_READS);
+    let (texts, switch) = read();
+    assert!(
+        shows(&texts, "ui-permission-granted-tiling-off"),
+        "{texts:?}"
+    );
+    assert!(shows(&texts, "ui-header-tiling-off"), "{texts:?}");
+    assert_eq!(switch, (false, true, name, None));
+    window.close();
+    common::spin();
 }
 
 /// Each drag-modifier key of the Mouse page is a box with the drawn key cap radius, border,
@@ -1029,6 +1143,7 @@ fn the_hud_shows_and_speaks_what_the_core_built(mtm: MainThreadMarker) {
         announced: String::new(),
     };
     assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+    common::assert_notice_press(mtm, &hud.surface);
     common::close_all(mtm);
 }
 
@@ -1207,4 +1322,53 @@ fn the_reorder_hint_draws_the_core_keycaps(mtm: MainThreadMarker) {
         }
         None
     });
+}
+
+fn a_control_that_is_off_says_why(mtm: MainThreadMarker) {
+    use tessera_ui_test_support::conformance::{ShownReason, assert_disabled_reason_conforms};
+
+    let localizer = Localizer::with_locale("en");
+    let mut realizer = Realizer::new(AppKitFactory::new(
+        mtm,
+        Arc::new(UnsupportedOpener),
+        std::rc::Rc::new(|_| {}),
+    ));
+    assert_disabled_reason_conforms::<tessera_ui_macos::AppKitProfile>(
+        tessera_ui::Platform::MacOs,
+        |step| {
+            realizer
+                .realize(
+                    &step.tree,
+                    &DrawnValues::DEFAULT,
+                    &localizer,
+                    Placement::Containers,
+                )
+                .expect("the page realizes");
+            let peers = realizer.factory().peers();
+            let object = |id: &tessera_ui::toolkit::id::NodeId| {
+                peers
+                    .iter()
+                    .rev()
+                    .find(|record| record.id == *id)
+                    .and_then(|record| record.object.as_deref())
+            };
+            step.rows
+                .iter()
+                .map(|row| ShownReason {
+                    line: realizer
+                        .factory()
+                        .view_of(&row.line)
+                        .filter(|line| !line.isHidden())
+                        .and_then(|_| object(&row.line))
+                        .map(text_of),
+                    description: object(&row.control)
+                        .and_then(|control| control.downcast_ref::<NSView>())
+                        .expect("the control stays")
+                        .accessibilityHelp()
+                        .map(|help| help.to_string())
+                        .unwrap_or_default(),
+                })
+                .collect()
+        },
+    );
 }

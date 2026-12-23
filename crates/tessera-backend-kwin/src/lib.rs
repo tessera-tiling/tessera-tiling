@@ -13,8 +13,9 @@
 //!   every mutating operation returns [`OperationResult::Unsupported`] with
 //!   [`DiagnosticCode::CapabilityUnavailable`]. It never reports [`OperationResult::Applied`].
 //! * **Strict frames and limits**: frames are JSON strings of at most 1 MiB
-//!   (`1_048_576` bytes) with no unknown fields, the protocol version is a JSON number, and
-//!   snapshot inventory pages are capped at 256 windows. Refusals travel in-band.
+//!   (`1_048_576` bytes), the protocol version is a JSON number, and snapshot inventory pages are
+//!   capped at 256 windows. Refusals travel in-band. The `Hello` allows no unknown field; in a
+//!   `Push` one is ignored, so the script of a later release is served without it.
 //! * **Sequence gap detection**: An event sequence gap drops the event and gates all mutating
 //!   operations until a clean re-snapshot succeeds; the next tick reads it.
 //! * **Invalidation**: a `SessionInvalidated` the script pushes reaches the app as

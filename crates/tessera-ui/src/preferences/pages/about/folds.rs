@@ -51,11 +51,16 @@ pub(super) const FOLD_KEYS: [FoldKey; 4] = [
 /// the recovery actions side by side under the line that says what they keep, the advanced log
 /// switch and the license with the button that opens its whole text. The four folds are the
 /// rows of one card under the Help heading, in page order.
-pub(super) fn help(page: &NodeId, state: &AboutState, model: &PreferencesModel) -> TreeNode {
+pub(super) fn help(
+    bindings: &mut Commands,
+    page: &NodeId,
+    state: &AboutState,
+    model: &PreferencesModel,
+) -> TreeNode {
     let id = help_id(page);
     let folds = FOLD_KEYS
         .into_iter()
-        .map(|key| fold_node(key, page, state, model));
+        .map(|key| fold_node(bindings, key, page, state, model));
     TreeNode::new(id.clone(), NodeKind::Group)
         .with_text(TextRef::new(tessera_i18n::ids::UI_SECTION_ABOUT_HELP))
         .with_heading(HeadingLevel::Two)
@@ -108,6 +113,7 @@ pub fn toggle_fold(folds: &mut FoldState, page: &NodeId, node: &NodeId) -> bool 
 /// The fold `key` of the Help group: its header, with the note beside the title that says what
 /// it holds, over the body it keeps.
 pub(super) fn fold_node(
+    bindings: &mut Commands,
     key: FoldKey,
     page: &NodeId,
     state: &AboutState,
@@ -137,6 +143,7 @@ pub(super) fn fold_node(
                     })
                     .with_child(
                         action_button(
+                            bindings,
                             page,
                             Action::CopyReport,
                             TextRef::new(tessera_i18n::ids::UI_BUTTON_COPY_DEBUG_INFO),
@@ -168,7 +175,9 @@ pub(super) fn fold_node(
                             (Action::Relaunch, tessera_i18n::ids::UI_TRAY_RELAUNCH),
                             (Action::Quit, tessera_i18n::ids::UI_TRAY_QUIT),
                         ]
-                        .map(|(action, text)| action_button(page, action, TextRef::new(text))),
+                        .map(|(action, text)| {
+                            action_button(bindings, page, action, TextRef::new(text))
+                        }),
                     ),
             ],
         ),
@@ -177,7 +186,7 @@ pub(super) fn fold_node(
         // the peer sends the change the setting stands for.
         FoldKey::Advanced => (
             TextRef::new(tessera_i18n::ids::UI_ABOUT_FOLD_LOG_NOTE),
-            vec![debug_info_row(&id, model)],
+            vec![debug_info_row(bindings, &id, model)],
         ),
         // The fold of the license: the line that names it, the summary of what it grants and
         // the buttons that open its whole text on the site and the notices of the third-party code.
@@ -208,7 +217,9 @@ pub(super) fn fold_node(
                                 tessera_i18n::ids::UI_BUTTON_ABOUT_THIRD_PARTY_LICENSES,
                             ),
                         ]
-                        .map(|(action, text)| action_button(page, action, TextRef::new(text))),
+                        .map(|(action, text)| {
+                            action_button(bindings, page, action, TextRef::new(text))
+                        }),
                     ),
             ],
         ),
@@ -230,6 +241,9 @@ pub(super) fn fold_node(
                 .with_live(Live::Polite),
         );
     }
+    bindings
+        .0
+        .insert(fold_id.clone(), Message::Fold(key.open()));
     let fold = Fold::new(fold_id, TextRef::new(key.title()), summary, key.open());
     // Once the window turns compact the note of the header stands under the title and wraps, as
     // a row of the page stacks its parts.

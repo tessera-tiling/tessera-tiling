@@ -133,7 +133,7 @@ fn main() {
                     retiled_slots,
                     "the restart tiled the windows into other columns"
                 );
-                assert_eq!(restarted.state().shared_layout().options.main_pane_count, 2);
+                assert_eq!(restarted.state().effective(None).options.main_pane_count, 2);
             }))
             .map_err(|panic| {
                 panic

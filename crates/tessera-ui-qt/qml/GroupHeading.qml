@@ -23,7 +23,7 @@ Item {
         objectName: root.objectName + "-title"
         anchors.left: parent.left
         anchors.top: parent.top
-        width: Math.min(implicitWidth, Math.max(0, root.width - Translation.spacingRelated))
+        width: Math.min(implicitWidth, Math.max(0, root.width - Translation.values.spacingRelated))
         text: root.title
         // `h3` 19.56 px line box.
         lineHeightMode: Text.FixedHeight
@@ -40,9 +40,9 @@ Item {
         objectName: root.objectName + "-rule"
         // The rule starts after the words of the title and is the page's hairline colour, as the
         // cards' outlines are.
-        x: label.x + label.contentWidth + Translation.spacingRelated
+        x: label.x + label.contentWidth + Translation.values.spacingRelated
         width: Math.max(0, root.width - x)
-        height: Translation.measureHairline
+        height: Translation.values.measureHairline
         anchors.verticalCenter: label.verticalCenter
         color: Ui.borderColor
     }

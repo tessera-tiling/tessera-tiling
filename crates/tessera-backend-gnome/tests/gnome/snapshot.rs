@@ -71,15 +71,18 @@ fn inventory_pagination_enforces_256_window_limit_and_reassembles_pages() {
                     total_pages: 2,
                     windows,
                     outputs: vec![GnomeOutputDto {
+                        identity: None,
                         connector: "DP-1".into(),
                         geometry: WireRect::new(0, 0, 1920, 1080),
                         work_area: WireRect::new(0, 0, 1920, 1080),
                         scale: WireScale(1.0),
                         primary: true,
+                        spans_workspaces: false,
                         size_mm: None,
                     }],
                     active_workspace: 1,
                     workspaces_count: 2,
+                    workspace_keys: vec!["a".into(), "b".into()],
                     focused_window: Some(0),
                 });
                 write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -120,6 +123,7 @@ fn inventory_pagination_enforces_256_window_limit_and_reassembles_pages() {
                     outputs: vec![],
                     active_workspace: 1,
                     workspaces_count: 2,
+                    workspace_keys: Vec::new(),
                     focused_window: Some(0),
                 });
                 write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -139,6 +143,7 @@ fn inventory_pagination_enforces_256_window_limit_and_reassembles_pages() {
     assert_eq!(snapshot.outputs.len(), 1);
     assert_eq!(snapshot.active_window, Some(WindowId::new(0)));
     assert_eq!(snapshot.workspaces.len(), 2);
+    assert_eq!(snapshot.workspace_keys, ["a", "b"]);
     // The adapter words no workspace itself: the UI localizes the fallback.
     assert!(snapshot.workspace_names.is_empty());
 
@@ -183,6 +188,7 @@ fn page_exceeding_256_windows_is_rejected() {
             outputs: vec![],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -223,6 +229,7 @@ fn a_snapshot_announcing_too_many_pages_is_rejected_after_the_first_page() {
             outputs: vec![],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -268,6 +275,7 @@ fn scripted_peer(
                     outputs: vec![contract_output()],
                     active_workspace: 1,
                     workspaces_count: 1,
+                    workspace_keys: Vec::new(),
                     focused_window: None,
                 }),
             );
@@ -304,6 +312,7 @@ fn gnome_page_with_the_wrong_page_index_is_rejected() {
                 outputs: vec![],
                 active_workspace: 1,
                 workspaces_count: 1,
+                workspace_keys: Vec::new(),
                 focused_window: None,
             });
             write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -695,6 +704,7 @@ fn a_sticky_window_is_a_member_of_every_workspace() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 2,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -761,6 +771,7 @@ fn a_child_keeps_its_parent_id_across_pages_and_without_its_parent() {
                 },
                 active_workspace: 0,
                 workspaces_count: 1,
+                workspace_keys: Vec::new(),
                 focused_window: None,
             });
             write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();

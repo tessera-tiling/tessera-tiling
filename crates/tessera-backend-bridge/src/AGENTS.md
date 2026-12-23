@@ -1,7 +1,7 @@
 # crates/tessera-backend-bridge/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 What the GNOME and KWin extension backends share: serde wire types, one session driver implementing every facet over a `CompositorPlatform`, the paged snapshot and resync core, the mutation transport and judging, event and hotkey routing, and the wire policy both compositor scripts enforce.
@@ -9,8 +9,10 @@ What the GNOME and KWin extension backends share: serde wire types, one session 
 ## Key Files
 | File | Description |
 |---|---|
-| `lib.rs` | Shared wire types, `OperationReply`, `gate`, `WireRect` conversions, re-exports |
-| `driver.rs` | `BridgeSessionDriver`, `CompositorPlatform`, facet implementations |
+| `lib.rs` | Module list and public re-exports, including `gate` |
+| `wire.rs` | Shared wire types, `OperationReply`, `WireRect` conversions |
+| `preapply.rs` | Refuses or clamps a geometry request from the last snapshot before it is sent |
+| `driver.rs` | `BridgeSessionDriver` and its `SessionDriver` implementation; the rest is in `driver/` |
 | `session.rs` | `BridgeSessionCore`, `CompositorBridgeClient`: paged snapshot (`MAX_WINDOWS_PER_PAGE`), epoch mapping, `ResyncTracker` gating, `SnapshotCache` reuse |
 | `transport.rs` | Mutation transport, reply-judging strategies, the mutation facets on `BridgeSessionCore` |
 | `bridge.rs` | Faults, limits and paging shared by the bridges (`IpcFault`) |
@@ -19,6 +21,11 @@ What the GNOME and KWin extension backends share: serde wire types, one session 
 | `policy.rs` | `ExtensionPolicy`: the wire policy Rust owns, with its two renderers |
 | `prelude.rs`, `prelude.js` | The DTO helpers both compositor scripts share (state facts, size-limit sentinel), as a plain script or an ES module |
 | `window_type.rs` | `WireWindowType` and its mapping to `tessera-core` |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `driver/` | `CompositorPlatform` and the facet implementations (see `driver/AGENTS.md`) |
 
 ## For AI Agents
 

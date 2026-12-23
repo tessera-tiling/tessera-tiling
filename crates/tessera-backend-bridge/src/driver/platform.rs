@@ -80,6 +80,11 @@ pub trait CompositorPlatform: Send + Sync + Sized + 'static {
     /// Scale of `output`.
     fn scale(&self, output: OutputId) -> Result<RationalScale, BackendError>;
 
+    /// Whether `output` shows the same windows on every workspace.
+    fn spans_workspaces(&self, _output: OutputId) -> bool {
+        false
+    }
+
     /// Rotation of `output`.
     fn rotation(&self, output: OutputId) -> Result<Rotation, BackendError>;
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Windows User32, UIPI, DWM, and Desktop GUID contract tests.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -40,6 +41,7 @@ fn setup_test_session() -> (
 
     // Insert primary monitor
     client.insert_monitor(MonitorInfoRecord {
+        identity: None,
         monitor_id: 1,
         name: "DISPLAY1".into(),
         friendly_name: None,
@@ -808,9 +810,43 @@ fn a_closed_desktop_leaves_the_snapshot_and_the_others_keep_their_ids() {
     assert_eq!(environment.desktop_count, 2);
     assert_eq!(environment.current_desktop, Some(0));
 
-    // A desktop that comes back gets a new id, never one handed out before.
-    let reopened = session.get_or_register_desktop(guids[1]);
-    assert!(ids.iter().all(|id| *id != reopened));
+    // A new desktop never gets an id handed out before; the one that comes back has its own.
+    let opened = session.get_or_register_desktop(DesktopGuid::new([4; 16]));
+    assert!(ids.iter().all(|id| *id != opened));
+    assert_eq!(session.get_or_register_desktop(guids[1]), ids[1]);
+}
+
+#[test]
+fn the_text_of_a_desktop_has_the_order_of_its_bytes_and_reads_back() {
+    let desktop = DesktopGuid::new(std::array::from_fn(|at| at as u8));
+    let text = "00010203-0405-0607-0809-0a0b0c0d0e0f";
+    assert_eq!(desktop.to_string(), text);
+    assert_eq!(DesktopGuid::from_text(text), Some(desktop));
+    for wrong in ["", "00010203", "zz010203-0405-0607-0809-0a0b0c0d0e0f"] {
+        assert_eq!(DesktopGuid::from_text(wrong), None, "{wrong}");
+    }
+}
+
+/// The next session starts while another desktop is in front: each desktop has its number again.
+#[test]
+fn a_desktop_has_the_same_id_after_a_restart_whatever_desktop_is_in_front() {
+    let guids = [DesktopGuid::new([1; 16]), DesktopGuid::new([2; 16])];
+    let read = |front: usize, known: &BTreeMap<String, WorkspaceId>, next| {
+        let (client, _clock, session) = setup_test_session();
+        assert!(session.restore_workspace_ids(known, next));
+        client.insert_window(window(1, Some(guids[front])));
+        client.set_foreground(Some(Hwnd::new(1)));
+        *client.cloaked_desktops.lock().unwrap() = vec![guids[1 - front]];
+        let snapshot = session.snapshot().expect("snapshot");
+        let keys = snapshot.workspace_keys.into_iter();
+        let ids: BTreeMap<_, _> = keys.zip(snapshot.workspaces).collect();
+        (ids, snapshot.workspace)
+    };
+    let (first, on_first) = read(0, &BTreeMap::new(), WorkspaceId::FIRST);
+    let (second, on_second) = read(1, &first, WorkspaceId::new(3));
+    assert_eq!(first, second);
+    assert_eq!(first[&guids[0].to_string()], on_first);
+    assert_eq!(first[&guids[1].to_string()], on_second);
 }
 
 #[test]
@@ -1068,6 +1104,7 @@ fn setup_144_dpi_session() -> (Arc<FakeWin32Client>, WindowsUser32Session<FakeWi
     let client = Arc::new(FakeWin32Client::new());
     let session = WindowsUser32Session::new(client.clone(), Arc::new(FakeClock::default()));
     client.insert_monitor(MonitorInfoRecord {
+        identity: None,
         monitor_id: 1,
         name: "DISPLAY1".into(),
         friendly_name: None,
@@ -1212,6 +1249,7 @@ fn a_geometry_request_at_144_dpi_is_converted_to_physical_pixels_once() {
 
 fn dpi_monitor(id: u64, name: &str, rect: RawRect, dpi: u32, primary: bool) -> MonitorInfoRecord {
     MonitorInfoRecord {
+        identity: None,
         monitor_id: id,
         name: name.into(),
         friendly_name: None,
@@ -2282,6 +2320,7 @@ fn an_elevated_fullscreen_request_is_not_applied() {
 
 fn named_monitor(device: &str, friendly: Option<&str>) -> MonitorInfoRecord {
     MonitorInfoRecord {
+        identity: None,
         friendly_name: friendly.map(str::to_owned),
         ..dpi_monitor(1, device, RawRect::new(0, 0, 1920, 1080), 96, true)
     }
@@ -2315,5 +2354,23 @@ fn an_output_without_a_display_name_is_named_by_its_device_alone() {
     assert_eq!(
         session.output_storage_key(output.output).map(|key| key.key),
         Some(r"\\.\DISPLAY2".to_owned())
+    );
+}
+
+#[test]
+fn elsewhere_tracks_cloaked_destroyed_and_unknown_windows() {
+    let (client, _, session) = setup_test_session();
+    let handle = Hwnd::new(444);
+    client.hidden.lock().unwrap().push(handle);
+    assert_eq!(
+        session.snapshot().unwrap().elsewhere,
+        Known(vec![handle.to_window_id()])
+    );
+    client.hidden.lock().unwrap().clear();
+    assert_eq!(session.snapshot().unwrap().elsewhere, Known(vec![]));
+    client.desktop_read_failed.store(true, Ordering::Relaxed);
+    assert_eq!(
+        session.snapshot().unwrap().elsewhere,
+        Unknown(Unobserved::Unread)
     );
 }

@@ -128,10 +128,11 @@ crate::support::qt_tests! {
 
     fn layouts_rows_and_separators_lie_in_cards() {
         let open = shown(SectionId::Layouts, "LayoutGalleryPanel");
+        let limit = open.row("layouts.min-width");
         let faults = faults(
             open.root,
             Some(PANEL),
-            &["layouts-switch-row-", "layouts-rows", "layouts-custom-folder"],
+            &["layouts-switch-", &limit, "layouts-custom-folder"],
         );
         assert!(faults.is_empty(), "{}", faults.join("\n"));
     }

@@ -49,9 +49,15 @@ impl App {
     /// A session without an inventory (an unreachable backend) observes nothing: the
     /// state stays as it is and claims no window, output or workspace.
     pub(super) fn observe_backend(&mut self) -> Result<(), AppError> {
+        if !self.observed_once {
+            self.restore_workspace_numbers();
+        }
         let snapshot = match self.backend.snapshot() {
             Ok(snapshot) => snapshot,
-            Err(tessera_backend::BackendError::NoInventory) => return Ok(()),
+            Err(tessera_backend::BackendError::NoInventory) => {
+                self.missing_monitors();
+                return Ok(());
+            }
             Err(error) => return Err(AppError::backend_operation(error)),
         };
         self.capture(&snapshot);
@@ -78,6 +84,12 @@ impl App {
         &mut self,
         snapshot: tessera_backend::Snapshot,
     ) -> Result<(), AppError> {
+        let unseen: Vec<_> = snapshot
+            .outputs
+            .iter()
+            .map(|output| output.output)
+            .filter(|output| self.translator.output_id(*output).is_none())
+            .collect();
         let (outputs, labels_changed) = self
             .translator
             .translate_outputs(
@@ -165,14 +177,14 @@ impl App {
         let (workspaces, count_known) = self.translator.translate_workspaces(&snapshot);
         let fallback_output = ObservationTranslator::fallback_output(&outputs);
         let observed_workspace = CoreWorkspaceId::new(snapshot.workspace.raw());
-        let observed_active = snapshot
-            .active_window
-            .filter(|active| snapshot.windows.iter().any(|w| w.window == *active));
 
         let previous_order: Vec<WindowId> = self.state.windows.keys().copied().collect();
         let mut refreshed =
             self.refresh_windows(&snapshot, &outputs, fallback_output, &previous_order);
         self.hold_unsatisfied_outputs(&mut refreshed, &outputs);
+        let observed_active = snapshot
+            .active_window
+            .filter(|active| refreshed.iter().any(|window| window.id() == *active));
 
         if self.observed_once {
             let old_map: HashMap<_, _> = self
@@ -234,7 +246,7 @@ impl App {
             for ((output, ws), main) in pushed {
                 self.state
                     .areas
-                    .entry((ws, output))
+                    .entry(self.state.area_key(ws, output))
                     .or_default()
                     .previous_main = Some(main);
             }
@@ -254,7 +266,7 @@ impl App {
             &self.backend,
             &snapshot,
             outputs,
-            workspaces,
+            workspaces.clone(),
             count_known,
             refreshed,
             observed_active,
@@ -266,13 +278,35 @@ impl App {
             .map(|(id, window)| (*id, window.observed.output))
             .collect();
         let target_before = self.state.resolve_scope(None).ok();
+        let custom_layouts = self.state.custom_layout_keys();
+        let moved = self.translator.renumbered_workspaces(&snapshot);
+        self.follow_renumbered_workspaces(&moved);
+        // Which one was removed is not known without names, so no recorded number is certain.
+        if count_known
+            && snapshot.workspace_keys.is_empty()
+            && workspaces.len() < self.state.workspaces.len()
+        {
+            self.monitors.forget_workspaces();
+        }
+        self.remember_workspace_numbers();
+        self.restore_late_workspaces(&workspaces)?;
         let delta = self.state.observe(change);
+        self.remember_spanning_monitors();
+        self.finish_restores();
         // An open Layouts page shows the layout its controls change, which follows the focus.
         if self.state.resolve_scope(None).ok() != target_before {
             self.record_preferences_change(SessionChange::Values);
         }
         if self.workspace_layouts_unseeded && self.state.workspace_count().is_some() {
             self.seed_workspace_layouts()?;
+            self.resume_custom_layouts();
+        }
+        let late = unseen
+            .into_iter()
+            .filter_map(|output| self.translator.output_id(output))
+            .collect();
+        self.restore_late_monitors(&late)?;
+        if self.state.custom_layout_keys() != custom_layouts {
             self.resume_custom_layouts();
         }
         if delta.outputs_changed {
@@ -297,22 +331,34 @@ impl App {
                 && self.state.policy.layout_hud_on_space_change
                 && !silenced
             {
-                self.push_feedback(
-                    self.layout_notice(self.state.command_layout().layout, &self.localizer),
-                );
+                self.push_feedback(self.layout_notice(
+                    self.state.effective(self.state.command_output()).layout(),
+                    &self.localizer,
+                ));
             }
         }
         self.prune_gone_windows(&previous_order);
         self.frames
             .drop_unconnected_outputs(&self.state.ordered_outputs());
         self.state.sync_bsp_trees();
+        self.observe_monitors(&snapshot, new_topology_key)?;
+        self.refresh_layout_suggestions();
+        self.observed_once = true;
+
+        Ok(())
+    }
+
+    pub(super) fn apply_topology(
+        &mut self,
+        new_topology_key: tessera_core::model::TopologyKey,
+    ) -> Result<(), AppError> {
         if self.observed_once
             && let Some(prev_key) = self.current_topology_key.as_ref()
             && prev_key != &new_topology_key
         {
             let active_profile = tessera_core::model::TopologyProfile {
                 layout_memory: self.state.policy.layout_memory,
-                main_pane_ratio: self.state.shared_layout().options.main_pane_ratio,
+                main_pane_ratio: self.state.effective(None).options.main_pane_ratio,
                 gap: self.store.config.window_margin_size,
                 scope: self.state.policy.scope,
             };
@@ -337,7 +383,11 @@ impl App {
                     .options;
                 options.main_pane_ratio =
                     tessera_core::commands::clamp_main_ratio(profile.main_pane_ratio);
-                self.apply(Command::RestoreSlotOptions { slot, options })?;
+                self.apply(Command::RestoreSlotOptions {
+                    workspace: slot.workspace,
+                    output: slot.output,
+                    options,
+                })?;
                 self.store.config.window_margin_size = profile.gap;
                 self.state
                     .update_policy(|policy| policy.window_frame_margins.size = profile.gap);
@@ -345,12 +395,8 @@ impl App {
             }
         }
         self.current_topology_key = Some(new_topology_key);
-        self.refresh_layout_suggestions();
-        self.observed_once = true;
-
         Ok(())
     }
-
     fn persist_topology_profiles(&mut self) {
         let mut map = std::collections::BTreeMap::new();
         for (key, profile) in self.topology_profiles.iter() {
@@ -386,7 +432,7 @@ impl App {
             );
         }
         self.store.config.extra.insert(
-            "topology-profiles".to_owned(),
+            tessera_config::TOPOLOGY_PROFILES_KEY.to_owned(),
             tessera_config::RawValue::Mapping(map),
         );
         self.schedule_save();

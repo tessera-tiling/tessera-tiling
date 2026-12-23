@@ -24,7 +24,7 @@ pub trait Win32Client: Send + Sync {
     /// The virtual desktop of every top-level window the system lists as an application window,
     /// the ones another desktop cloaked included (`enum_windows` leaves those out); pinned
     /// windows name none.
-    fn window_desktops(&self) -> Result<Vec<DesktopGuid>, Win32CallError>;
+    fn window_desktops(&self) -> Result<Vec<(Hwnd, Option<DesktopGuid>)>, Win32CallError>;
 
     /// The virtual desktop of one window: `Known(None)` when pinned, unread when the system
     /// cannot say.

@@ -70,7 +70,7 @@ mod native_layout_switch {
         assert_eq!(initial_order, expected_order);
 
         // Initial default layout is Tall
-        assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+        assert_eq!(state.effective(None).layout(), LayoutId::Tall);
         let initial_placements = state.placements_for_output(OutputId::new(0)).unwrap();
         let initial_placed_ids: Vec<WindowId> =
             initial_placements.iter().map(|p| p.window).collect();
@@ -89,7 +89,7 @@ mod native_layout_switch {
         for target_layout in transitions {
             let effects = apply_command(&mut state, Command::SelectLayout(target_layout)).unwrap();
 
-            assert_eq!(state.shared_layout().layout, target_layout);
+            assert_eq!(state.effective(None).layout(), target_layout);
 
             // 2. Assert active window focus is preserved
             assert_eq!(state.active_window(), Some(focused));
@@ -222,7 +222,7 @@ mod native_layout_switch {
         ];
         state.set_configured_layouts(configured.clone()).unwrap();
 
-        assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+        assert_eq!(state.effective(None).layout(), LayoutId::Tall);
 
         // Forward cycle through all items and wrap around
         let forward_steps = [
@@ -235,7 +235,7 @@ mod native_layout_switch {
 
         for expected in forward_steps {
             apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-            assert_eq!(state.shared_layout().layout, expected);
+            assert_eq!(state.effective(None).layout(), expected);
         }
 
         // Backward cycle through all items and wrap around
@@ -250,22 +250,22 @@ mod native_layout_switch {
 
         for expected in backward_steps {
             apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
-            assert_eq!(state.shared_layout().layout, expected);
+            assert_eq!(state.effective(None).layout(), expected);
         }
 
         // When an unconfigured layout is selected, cycle wraps predictably:
         // forward -> configured[0] (Tall), backward -> configured.last() (Column)
         apply_command(&mut state, Command::SelectLayout(LayoutId::Grid)).unwrap();
-        assert_eq!(state.shared_layout().layout, LayoutId::Grid);
+        assert_eq!(state.effective(None).layout(), LayoutId::Grid);
 
         apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-        assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+        assert_eq!(state.effective(None).layout(), LayoutId::Tall);
 
         apply_command(&mut state, Command::SelectLayout(LayoutId::Grid)).unwrap();
-        assert_eq!(state.shared_layout().layout, LayoutId::Grid);
+        assert_eq!(state.effective(None).layout(), LayoutId::Grid);
 
         apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
-        assert_eq!(state.shared_layout().layout, LayoutId::Column);
+        assert_eq!(state.effective(None).layout(), LayoutId::Column);
 
         // Minimal configured cycle of two layouts
         state
@@ -274,14 +274,14 @@ mod native_layout_switch {
         apply_command(&mut state, Command::SelectLayout(LayoutId::TwoPane)).unwrap();
 
         apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-        assert_eq!(state.shared_layout().layout, LayoutId::Row);
+        assert_eq!(state.effective(None).layout(), LayoutId::Row);
         apply_command(&mut state, Command::CycleLayout { forward: true }).unwrap();
-        assert_eq!(state.shared_layout().layout, LayoutId::TwoPane);
+        assert_eq!(state.effective(None).layout(), LayoutId::TwoPane);
 
         apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
-        assert_eq!(state.shared_layout().layout, LayoutId::Row);
+        assert_eq!(state.effective(None).layout(), LayoutId::Row);
         apply_command(&mut state, Command::CycleLayout { forward: false }).unwrap();
-        assert_eq!(state.shared_layout().layout, LayoutId::TwoPane);
+        assert_eq!(state.effective(None).layout(), LayoutId::TwoPane);
     }
 
     /// (4) Per-workspace layout state is strictly isolated between workspaces.
@@ -299,48 +299,48 @@ mod native_layout_switch {
 
         // Workspace 0 starts at Tall with default 0.5 ratio
         assert_eq!(state.workspace, WorkspaceId::new(0));
-        assert_eq!(state.shared_layout().layout, LayoutId::Tall);
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.5);
+        assert_eq!(state.effective(None).layout(), LayoutId::Tall);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.5);
 
         // Switch to Workspace 1, select Wide and custom ratio 0.7
         apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
         assert_eq!(state.workspace, WorkspaceId::new(1));
         apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
         apply_command(&mut state, Command::SetMainPaneRatio(0.7)).unwrap();
-        assert_eq!(state.shared_layout().layout, LayoutId::Wide);
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.7);
+        assert_eq!(state.effective(None).layout(), LayoutId::Wide);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.7);
 
         // Switch back to Workspace 0 -> Workspace 0 has its Tall layout and 0.5 ratio strictly preserved
         apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(0))).unwrap();
         assert_eq!(state.workspace, WorkspaceId::new(0));
-        assert_eq!(state.shared_layout().layout, LayoutId::Tall);
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.5);
+        assert_eq!(state.effective(None).layout(), LayoutId::Tall);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.5);
 
         // Switch to Workspace 2, select Maximized and ratio 0.8
         apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(2))).unwrap();
         assert_eq!(state.workspace, WorkspaceId::new(2));
         apply_command(&mut state, Command::SelectLayout(LayoutId::Maximized)).unwrap();
         apply_command(&mut state, Command::SetMainPaneRatio(0.8)).unwrap();
-        assert_eq!(state.shared_layout().layout, LayoutId::Maximized);
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.8);
+        assert_eq!(state.effective(None).layout(), LayoutId::Maximized);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.8);
 
         // Switch to Workspace 1 -> exact Wide layout and 0.7 ratio restored (isolated from WS 0 and WS 2)
         apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
         assert_eq!(state.workspace, WorkspaceId::new(1));
-        assert_eq!(state.shared_layout().layout, LayoutId::Wide);
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.7);
+        assert_eq!(state.effective(None).layout(), LayoutId::Wide);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.7);
 
         // Switch to Workspace 0 -> exact Tall layout and 0.5 ratio restored (isolated from WS 1 and WS 2)
         apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(0))).unwrap();
         assert_eq!(state.workspace, WorkspaceId::new(0));
-        assert_eq!(state.shared_layout().layout, LayoutId::Tall);
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.5);
+        assert_eq!(state.effective(None).layout(), LayoutId::Tall);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.5);
 
         // Switch to Workspace 2 -> exact Maximized layout and 0.8 ratio restored
         apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(2))).unwrap();
         assert_eq!(state.workspace, WorkspaceId::new(2));
-        assert_eq!(state.shared_layout().layout, LayoutId::Maximized);
-        assert_eq!(state.shared_layout().options.main_pane_ratio, 0.8);
+        assert_eq!(state.effective(None).layout(), LayoutId::Maximized);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.8);
 
         // SetWorkspaceLayout targeting non-active workspace (WS 0) does not leak into active workspace (WS 2)
         apply_command(
@@ -352,17 +352,17 @@ mod native_layout_switch {
         )
         .unwrap();
         assert_eq!(state.workspace, WorkspaceId::new(2));
-        assert_eq!(state.shared_layout().layout, LayoutId::Maximized); // Workspace 2 remains Maximized
+        assert_eq!(state.effective(None).layout(), LayoutId::Maximized); // Workspace 2 remains Maximized
 
         // Switch to Workspace 0: receives ThreeColumnLeft
         apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(0))).unwrap();
         assert_eq!(state.workspace, WorkspaceId::new(0));
-        assert_eq!(state.shared_layout().layout, LayoutId::ThreeColumnLeft);
+        assert_eq!(state.effective(None).layout(), LayoutId::ThreeColumnLeft);
 
         // Workspace 1 remains Wide
         apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
         assert_eq!(state.workspace, WorkspaceId::new(1));
-        assert_eq!(state.shared_layout().layout, LayoutId::Wide);
+        assert_eq!(state.effective(None).layout(), LayoutId::Wide);
     }
 }
 

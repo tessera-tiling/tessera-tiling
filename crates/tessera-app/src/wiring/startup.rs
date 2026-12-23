@@ -95,13 +95,13 @@ pub(crate) fn run_mode_with_ui_config(
     report_language_override(&localizer, &choice);
 
     let open_preferences = mode.presents_preferences_on_start();
-    if !mode.claims_single_instance() {
+    if let crate::StartupMode::PreferencesWindow(page) = mode {
         // The preferences-only process is a client of the running controller: it takes no
         // claim (so no second launch redirects it) and opens no backend session of its own.
         let runtime_dir = crate::platform::dirs()?
             .runtime_dir()
             .map_err(|error| AppError::with_detail(message_ids::COMMAND, error.to_string()))?;
-        return preferences_window::run(&application, runtime_dir, &extensions);
+        return preferences_window::run(&application, runtime_dir, &extensions, page);
     }
     if !crate::platform::claim_single_instance(open_preferences)? {
         // The running instance was told; a duplicate that opens nothing exits quietly.
@@ -110,8 +110,7 @@ pub(crate) fn run_mode_with_ui_config(
         }
         return Ok(());
     }
-    let first_activation = mode.on_start(crate::platform::session_permission_missing());
-    if claim_application(&application, first_activation)? {
+    if claim_application(&application, mode)? {
         return Ok(());
     }
     // Serves native integration endpoints (e.g. KWin script D-Bus) before the backend
@@ -145,11 +144,23 @@ pub(crate) fn run_mode_with_ui_config(
     // as the startup choice; `app.set-language` replaces it at runtime.
     let active_locale = Rc::new(std::cell::Cell::new(locale));
     let hud: Rc<RefCell<Option<Hud>>> = Rc::new(RefCell::new(None));
+    // The tray the root alone can reach is offered before the provider creates its own.
+    if let Some(backend) = crate::platform::tray_backend() {
+        application.tray().set_tray_backend(backend);
+    }
+
+    // Tray menu activations and daemon signals arrive on their own threads,
+    // so they are queued and executed on the GTK thread by the poll loop
+    // below; queuing one wakes the loop. Without a wake channel they wait for
+    // the loop's next scheduled tick.
+    let tray_loop = start_tray_loop(&application, &session, locale);
+
     let app_notifier = Rc::new(RefCell::new(Notifier::with_strategies(
         initial_style,
-        application.tray().create_notifier(session.borrow().drawn()),
+        system_notifier(&application, session.borrow().drawn(), &tray_loop),
         Rc::new(
             HudNotificationStrategy::new(Rc::clone(&hud), App::hud_area_source(&session))
+                .with_callback(tray_loop.on_tray_action.clone())
                 .with_placer({
                     let session = Rc::clone(&session);
                     // A HUD shown while the session is borrowed stays where the toolkit put it.
@@ -202,17 +213,6 @@ pub(crate) fn run_mode_with_ui_config(
 
     // Keeps the controller alive without a window; released before any relaunch.
     let hold = application.lifecycle().hold();
-
-    // The tray the root alone can reach is offered before the provider creates its own.
-    if let Some(backend) = crate::platform::tray_backend() {
-        application.tray().set_tray_backend(backend);
-    }
-
-    // Tray menu activations and daemon signals arrive on their own threads,
-    // so they are queued and executed on the GTK thread by the poll loop
-    // below; queuing one wakes the loop. Without a wake channel they wait for
-    // the loop's next scheduled tick.
-    let tray_loop = start_tray_loop(&application, &session, locale);
 
     // The MCP listener needs the wake channel; its absence is fixed for the
     // session, so it is decided once here and reported when `mcp-enabled`
@@ -314,3 +314,13 @@ mod steps;
 mod tests;
 pub use steps::{claim_application, configure_preferences, install_reopen_action};
 use steps::{first_pass, load_session};
+
+fn system_notifier(
+    application: &ApplicationHandle,
+    drawn: tessera_ui::toolkit::drawn::DrawnValues,
+    tray: &super::tray::TrayLoop,
+) -> Rc<dyn tessera_ui::NotificationStrategy> {
+    application
+        .tray()
+        .create_notifier(drawn, tray.on_tray_action.clone())
+}

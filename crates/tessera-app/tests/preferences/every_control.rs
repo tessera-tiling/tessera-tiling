@@ -4,15 +4,14 @@
 use std::collections::BTreeSet;
 
 use tessera_app_test_support::assert_eq;
-use tessera_app_test_support::control_walk::{Desk, Fault, walk};
-use tessera_ui::Platform;
+use tessera_app_test_support::control_walk::{
+    Desk, layouts_per_monitor_after_a_restore, restore_layouts_and_undo, undo_a_layout, walk,
+};
+use tessera_core::layout::LayoutId;
 use tessera_ui::preferences::edit::ControlId;
+use tessera_ui::{ArrangementChoice, Platform, PreferencesChange};
 
 const DESK: &str = include_str!("every_control/desk.yml");
-
-/// The faults that are known, under the change that removes them. The fix of a fault removes its
-/// lines from here; a fault that is not here fails the walk.
-const KNOWN: &[(&str, &[(&str, Fault)])] = &[];
 
 /// The settings the walk finds no row for. The rules page draws its settings outside of rows, and
 /// the walk drives them there; the desk of the walk does not offer the others.
@@ -45,12 +44,7 @@ fn every_control_has_the_effect_it_shows(
 ) {
     let found = walk(Desk::public(DESK, platform));
 
-    let known: BTreeSet<(String, Fault)> = KNOWN
-        .iter()
-        .flat_map(|(_, faults)| *faults)
-        .map(|(control, fault)| ((*control).to_owned(), *fault))
-        .collect();
-    assert_eq!(found.faults, known);
+    assert_eq!(found.faults, BTreeSet::new());
 
     let missing: BTreeSet<&str> = ControlId::ALL
         .iter()
@@ -59,4 +53,99 @@ fn every_control_has_the_effect_it_shows(
         .collect();
     let expected = WITHOUT_A_ROW.iter().chain(without_a_row);
     assert_eq!(missing, expected.map(|setting| setting.id()).collect());
+}
+
+#[test]
+fn undo_every_control_in_a_temporary_home() {
+    let checked = tessera_app_test_support::control_walk::undo_every_control(Desk::public(
+        DESK,
+        Platform::Linux,
+    ));
+    assert!(checked.contains(ControlId::TilingGap.id()), "{checked:?}");
+}
+
+#[test]
+fn restore_desk() {
+    tessera_app_test_support::control_walk::restore_desk(Desk::public(DESK, Platform::Linux));
+}
+
+/// The workspace that is not in use has its own layout on one monitor.
+const OTHER_WORKSPACE: &str = r#"layouts: [tall, column, wide]
+per-workspace-layouts: true
+tessera-workspace-layouts:
+  "1":
+    layout: wide
+    outputs:
+      22222222-BBBB-4BBB-8BBB-222222222222: column
+"#;
+
+#[rstest::rstest]
+#[case::one_layout_for_all_monitors(ArrangementChoice::Shared)]
+#[case::one_layout_per_monitor(ArrangementChoice::IndependentPerOutput)]
+fn a_restored_layouts_page_has_one_layout_for_all_monitors(#[case] arrangement: ArrangementChoice) {
+    let mut desk = Desk::public(OTHER_WORKSPACE, Platform::Linux);
+    desk.arrangement = arrangement;
+
+    let [before, restored, undone] = restore_layouts_and_undo(desk);
+
+    assert_eq!(before.0, arrangement);
+    assert_eq!(restored.0, ArrangementChoice::Shared);
+    assert_eq!(undone, before);
+}
+
+/// With one layout for all monitors the restore leaves the layout of the single monitor in the
+/// file; with one per monitor it restores that one too.
+#[rstest::rstest]
+#[case::one_layout_for_all_monitors(ArrangementChoice::Shared, LayoutId::Column)]
+#[case::one_layout_per_monitor(ArrangementChoice::IndependentPerOutput, LayoutId::Tall)]
+fn the_page_shows_the_layouts_that_come_back_after_a_restore(
+    #[case] arrangement: ArrangementChoice,
+    #[case] on_b: LayoutId,
+) {
+    let mut desk = Desk::public(OTHER_WORKSPACE, Platform::Linux);
+    desk.arrangement = arrangement;
+
+    let [shown, in_force] = layouts_per_monitor_after_a_restore(desk, 1);
+
+    assert_eq!(shown.1[&(1, "A")], LayoutId::Tall);
+    assert_eq!(shown.1[&(1, "B")], on_b);
+    assert_eq!(in_force, shown);
+}
+
+/// The layout of one monitor also turns one layout per monitor on, and the layout of a workspace
+/// also takes the place of the ones of its monitors.
+#[rstest::rstest]
+#[case::of_one_monitor(
+    ArrangementChoice::Shared,
+    PreferencesChange::SetWorkspaceOutputLayout {
+        workspace: 1,
+        output: "B".to_owned(),
+        layout: LayoutId::Tall,
+    }
+)]
+#[case::of_the_workspace(
+    ArrangementChoice::IndependentPerOutput,
+    PreferencesChange::SetWorkspaceLayout { workspace: 1, layout: LayoutId::Tall }
+)]
+fn undoing_a_layout_brings_back_what_it_changed_along(
+    #[case] arrangement: ArrangementChoice,
+    #[case] pick: PreferencesChange,
+) {
+    let mut desk = Desk::public(OTHER_WORKSPACE, Platform::Linux);
+    desk.arrangement = arrangement;
+
+    let [before, picked, undone] = undo_a_layout(desk, pick);
+
+    assert_eq!(before.1[&(1, "B")], LayoutId::Column);
+    assert_eq!(picked.0, ArrangementChoice::IndependentPerOutput);
+    assert_eq!(picked.1[&(1, "B")], LayoutId::Tall);
+    assert_eq!(undone, before);
+}
+
+#[test]
+fn undo_preserves_unread_edit() {
+    tessera_app_test_support::control_walk::undo_preserves_unread_edit(Desk::public(
+        DESK,
+        Platform::Linux,
+    ));
 }

@@ -149,13 +149,20 @@ impl App {
 
     /// Whether start-at-login is verified as enabled.
     pub fn autostart_enabled(&self) -> bool {
-        self.autostart.is_enabled()
+        self.host.autostart.is_enabled()
     }
 
     /// What the platform verified about start-at-login; `Unavailable` when it could
     /// not be read, which is not the same as off.
     pub fn autostart_state(&self) -> &AutostartState {
-        &self.autostart
+        &self.host.autostart
+    }
+
+    /// What changes start at login; its errors speak the language of the session.
+    pub(crate) fn autostart_provider(
+        &self,
+    ) -> Result<Box<dyn tessera_ui::autostart::AutostartProvider>, AppError> {
+        (self.host.services.autostart)(self.localizer().locale())
     }
 
     /// Updates the cached autostart status.
@@ -169,7 +176,7 @@ impl App {
 
     /// Caches what the platform verified, unreadable included.
     pub(crate) fn set_autostart_state(&mut self, state: AutostartState) {
-        self.autostart = state;
+        self.host.autostart = state;
     }
 
     /// Re-reads start-at-login while the system still waits for the user to
@@ -180,12 +187,12 @@ impl App {
         provider: &dyn tessera_ui::autostart::AutostartProvider,
     ) {
         if matches!(
-            self.autostart,
+            self.host.autostart,
             AutostartState::Unavailable {
                 reason: AutostartError::ApprovalRequired
             }
         ) {
-            self.autostart = provider.state();
+            self.host.autostart = provider.state();
         }
     }
 }

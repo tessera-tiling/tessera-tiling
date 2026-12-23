@@ -782,6 +782,7 @@ fn every_registered_action_dispatches_without_breaking_the_session() {
             "enable-tiling",
             "disable-tiling",
             "reevaluate-windows",
+            "restore-window-positions",
             "display-current-layout",
             "toggle-focus-follows-mouse",
             "toggle-new-windows-to-main",
@@ -948,7 +949,7 @@ fn default_chords_for_the_eight_formerly_dead_actions_are_grabbed_and_fire() {
         ShortcutAction::SelectLayout(tessera_core::layout::LayoutId::Column),
     );
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         tessera_core::layout::LayoutId::Column
     );
 
@@ -1051,4 +1052,79 @@ fn reconnect_edit(hidden: bool) {
             .registration,
         ShortcutRegistration::Registered
     );
+}
+
+#[test]
+fn an_edit_after_a_reopened_backend_is_registered() {
+    let mut fx = fixture(CONFIG);
+    start_shortcuts(&mut fx.session).unwrap();
+    for reason in [
+        tessera_backend::SessionInvalidation::IntegrationLost,
+        tessera_backend::SessionInvalidation::PermissionGranted,
+    ] {
+        fx.shared
+            .events
+            .lock()
+            .unwrap()
+            .push(BackendEvent::SessionInvalidated {
+                epoch: tessera_core::SessionEpoch::initial(),
+                reason,
+            });
+        fx.session.handle(Input::Tick).result.unwrap();
+    }
+    fx.session.handle(Input::Tick).result.unwrap();
+    let before = fx.shared.shortcut_registrations.lock().unwrap().len();
+    assert_eq!(
+        tessera_app::wiring::preferences_model(&fx.session)
+            .shortcuts
+            .registration,
+        tessera_ui::preferences::ShortcutRegistration::Registered,
+        "the reopened backend holds the grabs"
+    );
+
+    apply_change(
+        &mut fx.session,
+        PreferencesChange::SetShortcut {
+            shortcut: UiShortcutAction::CycleLayoutForward,
+            accelerator: "<Control><Shift>q".into(),
+        },
+    )
+    .unwrap();
+    fx.session.handle(Input::Tick).result.unwrap();
+
+    assert_eq!(
+        fx.shared.shortcut_registrations.lock().unwrap().len(),
+        before + 1,
+        "the edited chord is grabbed"
+    );
+}
+
+#[test]
+fn an_edit_is_saved_while_the_reopened_backend_waits_for_the_integration() {
+    let mut fx = fixture(CONFIG);
+    start_shortcuts(&mut fx.session).unwrap();
+    *fx.shared.faults.hide_hotkeys.lock().unwrap() = true;
+    for reason in [
+        tessera_backend::SessionInvalidation::IntegrationLost,
+        tessera_backend::SessionInvalidation::PermissionGranted,
+    ] {
+        fx.shared
+            .events
+            .lock()
+            .unwrap()
+            .push(BackendEvent::SessionInvalidated {
+                epoch: tessera_core::SessionEpoch::initial(),
+                reason,
+            });
+        let _ = fx.session.handle(Input::Tick);
+    }
+
+    apply_change(
+        &mut fx.session,
+        PreferencesChange::SetShortcut {
+            shortcut: UiShortcutAction::CycleLayoutForward,
+            accelerator: "<Control><Shift>q".into(),
+        },
+    )
+    .expect("the edit is saved for later");
 }

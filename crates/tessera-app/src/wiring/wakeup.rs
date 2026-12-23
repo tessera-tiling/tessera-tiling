@@ -25,17 +25,25 @@ impl App {
     /// policy's waits and retries, the scheduled save of the remembered
     /// layouts, the end of the wait for the system's tiler after a drop, and the timeout
     /// of a window session restore. A pending
-    /// custom layout is polled at the fixed interval only when its evaluator has no waker.
+    /// custom layout, or a script being loaded, is polled at the fixed interval only when its
+    /// evaluator has no waker.
     pub fn next_deadline(&self) -> Option<Instant> {
-        let layouts = (self.layouts.pending_jobs() > 0 && !self.layouts.has_waker())
+        let running = self.layouts.pending_jobs() > 0 || self.layouts.checking_scripts();
+        let layouts = (running && !self.layouts.has_waker())
             .then(|| self.clock.now() + tessera_core::timing::POLL_INTERVAL);
         [
             self.backend.next_deadline(),
-            self.frames.conciliator.next_deadline(),
+            self.monitors.wait_deadline(),
+            if self.monitors.held() {
+                None
+            } else {
+                self.frames.conciliator.next_deadline()
+            },
             self.pending_workspace_return
                 .map(|pending| pending.deadline()),
             self.decorations_deadline(),
             self.store.save_due(),
+            self.recovery.due,
             self.sync_deadline(),
             self.drop_hold.deadline(),
             self.profiles.next_check(),

@@ -1,7 +1,7 @@
 # crates/tessera-app/src/wiring
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-16
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Session assembly: the `App` controller that connects the neutral crates (core state, backend facets, UI facade, configuration) and executes the effects the reducer returns. `../wiring.rs` defines `App`, `UiBinding`, `Announcement`; every input from outside enters through `input.rs`.
@@ -16,10 +16,14 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 | `config_apply.rs, config_store.rs` | Project a decoded configuration onto core state; hold the file, the configuration in effect and the next write time. |
 | `custom_layouts.rs` | The session side of the custom-layout port: selection, licence checks, arbitration and applying the geometry the engine returns. |
 | `layout_memory.rs` | Layouts remembered per output and workspace. |
+| `layout_splits.rs` | BSP splits and line weights remembered per area. |
+| `layout_workspaces.rs` | Saved layouts of a workspace that appears, or changes its number, while the session runs. |
 | `layout_suggestions.rs` | Layout offered per output by its shape class: triggers, explicit-choice protection, accept, stored dismissals and the per-output report. |
 | `observe.rs, events.rs` | Seed core state from a backend snapshot; drain and reconcile backend events. |
 | `effects.rs, frame_conciliation.rs` | Effect execution against backend facets; frame plan and conciliator bookkeeping. |
 | `preferences.rs` | Preferences change dispatch table and session rollback. |
+| `pages.rs` | What the session lends the pages an extension contributes: the facts they show and the operations their changes run. |
+| `session_component.rs` | `SessionComponent` and `SessionContext`: the seam for a follower that acts on a tick, a configuration change and shutdown. |
 | `profiles.rs` | Context profiles: the facts the session observes, the access gate, the build's `ContextProfilePort` and the one path that applies a switch. |
 | `license.rs` | The session side of the licence port: the access in force, `require`, licence reloads and the seat poll the extension follows. |
 | `shortcuts.rs` | Shortcut registration with the backend and the preferences path that rewrites bindings. |
@@ -28,7 +32,7 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 | `language.rs, tray.rs, stacking.rs, pick.rs` | Language switching, tray menu projection, HUD stacking, pick by click. |
 | `diagnostics.rs, operation_trace.rs` | Observation and restore diagnostics for the Debug tab; NDJSON operation trace and latency CSV. |
 | `wakeup.rs` | What the controller loop sleeps on. |
-| `sync.rs` | Folder sync follower: export 5 s after a save, poll at start, on reload and every 60 s, import the newest complete snapshot, merge, apply, reload once, conflict records, incomplete-snapshot counter. Tests in `tests/licensing/wiring_sync.rs`. |
+| `sync.rs` | Folder sync follower: export 5 s after a save, poll at start, on reload and every 60 s, import the newest complete snapshot, merge, apply, reload once, conflict records, incomplete-snapshot counter. Tests in `crates/tessera-pro/features/tests/licensing/wiring_sync.rs`. |
 | `window_sessions.rs` | Window session restore: claims open windows, launches missing applications, sends one placement step at a time, confirms from observation, times out on the session clock and reports. |
 
 ## Subdirectories
@@ -45,13 +49,15 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 | `placement/` | HUD origin and open-windows listing (see `placement/AGENTS.md`) |
 | `preferences/` | Preferences change handlers and the model snapshot (see `preferences/AGENTS.md`) |
 | `shortcuts/` | Unit tests of shortcut wiring (see `shortcuts/AGENTS.md`) |
+| `sync/` | The parts of the folder sync follower (see `sync/AGENTS.md`) |
+| `layout_suggestions/`, `tray/` | Unit tests of `layout_suggestions.rs` and `tray.rs` |
 | `startup/` | UI bridge, first-run autostart and startup tests (see `startup/AGENTS.md`) |
 | `workspace/` | Workspace assignment rules and scheduled return (see `workspace/AGENTS.md`) |
 
 ## For AI Agents
 
 ### Working In This Directory
-- The session (`App`) is `Rc<RefCell<..>>` territory and is not `Send`; other threads reach it only through queued jobs (`../mcp/`).
+- The session (`App`) is `Rc<RefCell<..>>` territory and is not `Send`; other threads reach it only through queued jobs (`../control/`).
 - A mutation counts as applied only when the resulting state is observed from the backend.
 - Charter known deviations apply in `crates/tessera-app/src/wiring/`: overflow rule, float verdict, hide-tiled and natural-size memory, availability matrix and the custom-layout evaluation state machine are to move to neutral crates; add no new policy here.
 - No `std::env` reads and no platform `cfg` here; values come from `../platform/`. Test-only gates in unit-test files are exempt (charter, known deviations).

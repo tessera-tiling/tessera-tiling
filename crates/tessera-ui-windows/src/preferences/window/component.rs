@@ -50,6 +50,7 @@ use windows_reactor::{
 mod chrome;
 
 mod messages;
+mod search_box;
 mod shell_chord;
 
 /// Initial inputs passed to [`PreferencesWindow::create`] when first mounting the window.
@@ -123,6 +124,8 @@ pub(crate) struct PendingEffects {
 
 /// The WinUI preferences window component: thin shell over [`WinUiApp`].
 pub(crate) struct PreferencesWindow {
+    held_notice: Option<(NodeId, bool, bool)>,
+    field_focus: bool,
     app: Rc<WinUiApp>,
     pending: Rc<PendingEffects>,
     timers: Vec<(TimerId, ComponentTimer)>,
@@ -139,6 +142,9 @@ pub(crate) struct PreferencesWindow {
     shell_key: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The sidebar row the core wants focused, so the post-activation pass can reach it.
     nav_item: RefCell<Option<ElementRef<NavigationViewItem>>>,
+    /// The page control the core wants focused. One reference for every view: a new one would
+    /// drop the focus request that the view before it queued.
+    page_item: ElementRef,
     /// Posts a swallowed Win chord from the low-level hook's thread.
     completion: ComponentCompletion<Message>,
     custom_trees: Option<Vec<Tree>>,
@@ -195,6 +201,9 @@ pub(crate) fn dialog_title(dialog: &Tree, localizer: &Localizer) -> String {
 }
 
 pub(crate) enum Message {
+    Undo,
+    FieldFocus(bool),
+    Hold(NodeId, bool, bool),
     WindowWidth(u32),
     Section(Option<String>),
     Search(String),
@@ -310,6 +319,8 @@ impl Component for PreferencesWindow {
         });
         let mut window = Self {
             app,
+            held_notice: None,
+            field_focus: false,
             pending,
             timers: Vec::new(),
             scheme: theme::current(),
@@ -320,6 +331,7 @@ impl Component for PreferencesWindow {
             recording: Rc::default(),
             shell_key: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             nav_item: RefCell::new(None),
+            page_item: ElementRef::new(),
             completion: completion.clone(),
             custom_trees: input.custom_trees.clone(),
             width: WindowSpec::PREFERENCES.width(),

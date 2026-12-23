@@ -34,11 +34,14 @@ const NAMESPACE: &str = "tessera-hud";
 #[to_layer_message(multi)]
 #[derive(Clone, Debug)]
 enum Message {
+    Press(window::Id, tessera_ui::hud::HudPress),
+    Sized(window::Id, iced::Size),
     Tick,
 }
 
 /// One HUD card on screen.
 struct Slot {
+    size: Option<iced::Size>,
     view: HudView,
     window: window::Id,
     shown: Instant,
@@ -61,7 +64,14 @@ pub(crate) fn run(shared: Arc<Shared>) -> u8 {
         view,
     )
     .subscription(|_state: &State| -> Subscription<Message> {
-        time::every(TICK).map(|_| Message::Tick)
+        Subscription::batch([
+            time::every(TICK).map(|_| Message::Tick),
+            window::resize_events().map(|(id, size)| Message::Sized(id, size)),
+            window::events().filter_map(|(id, event)| match event {
+                window::Event::Opened { size, .. } => Some(Message::Sized(id, size)),
+                _ => None,
+            }),
+        ])
     })
     .style(|_state: &State, _theme: &iced::Theme| iced::theme::Style {
         background_color: Color::TRANSPARENT,
@@ -97,6 +107,23 @@ fn overlay_settings() -> NewLayerShellSettings {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
+    if let Message::Press(window, press) = message {
+        if let Some(id) = state.windows.get(&window).copied()
+            && press.activate()
+        {
+            return apply(state, HudCommand::Destroy(id)).unwrap_or_else(Task::none);
+        }
+        return Task::none();
+    }
+    if let Message::Sized(window, size) = message
+        && let Some(slot) = state
+            .windows
+            .get(&window)
+            .and_then(|id| state.slots.get_mut(id))
+    {
+        slot.size = Some(size);
+        return input_region(slot);
+    }
     if !matches!(message, Message::Tick) {
         return Task::none();
     }
@@ -135,13 +162,14 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
             if let Some(slot) = state.slots.get_mut(&id) {
                 slot.view = *view;
                 slot.shown = now;
-                return None;
+                return slot.size.map(|_| input_region(slot));
             }
             let (window, task) = Message::layershell_open(overlay_settings());
             state.windows.insert(window, id);
             state.slots.insert(
                 id,
                 Slot {
+                    size: None,
                     view: *view,
                     window,
                     shown: now,
@@ -164,6 +192,22 @@ fn apply(state: &mut State, command: HudCommand) -> Option<Task<Message>> {
     }
 }
 
+fn input_region(slot: &Slot) -> Task<Message> {
+    let rect = slot
+        .size
+        .filter(|_| slot.view.press.enabled())
+        .and_then(|size| Rect::new(0, 0, size.width as u32, size.height as u32))
+        .and_then(|area| hud_draw::card_geometry(&slot.view, area));
+    Task::done(Message::SetInputRegion {
+        id: slot.window,
+        callback: iced_layershell::actions::ActionCallback::new(move |region| {
+            if let Some(r) = rect {
+                region.add(r.x(), r.y(), r.width() as i32, r.height() as i32);
+            }
+        }),
+    })
+}
+
 fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     let Some(slot) = state
         .windows
@@ -174,12 +218,17 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     };
     let card = slot.view.clone();
     let age = slot.shown.elapsed();
-    responsive(move |size| card_in(&card, age, size)).into()
+    responsive(move |size| card_in(&card, age, size, window)).into()
 }
 
 /// The card at its place inside an overlay of `size`, or nothing when the core says it does
 /// not fit.
-fn card_in(card: &HudView, age: Duration, size: iced::Size) -> Element<'static, Message> {
+fn card_in(
+    card: &HudView,
+    age: Duration,
+    size: iced::Size,
+    window: window::Id,
+) -> Element<'static, Message> {
     let fitted = Rect::new(0, 0, size.width as u32, size.height as u32)
         .and_then(|work| hud_draw::card_geometry(card, work));
     let Some(rect) = fitted else {
@@ -188,6 +237,13 @@ fn card_in(card: &HudView, age: Duration, size: iced::Size) -> Element<'static, 
     let placed = container(hud_draw::card_element(card, age))
         .width(rect.width() as f32)
         .height(rect.height() as f32);
+    let placed: Element<'static, Message> = if card.press.enabled() {
+        iced::widget::mouse_area(placed)
+            .on_press(Message::Press(window, card.press.clone()))
+            .into()
+    } else {
+        placed.into()
+    };
     container(placed)
         .padding(Padding {
             top: rect.y().max(0) as f32,
@@ -239,6 +295,7 @@ mod tests {
     #[test]
     fn show_opens_one_surface_per_card_and_destroy_closes_it() {
         let view = HudView {
+            press: Default::default(),
             title: "Layout one".to_string(),
             detail: None,
             thumbnail: None,

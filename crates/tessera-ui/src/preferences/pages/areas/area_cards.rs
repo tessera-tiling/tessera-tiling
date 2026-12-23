@@ -169,6 +169,7 @@ pub(super) fn caption(resolution: Option<TextRef>, windows: usize, floating: usi
 }
 
 pub(super) fn area_card(
+    bindings: &mut Bindings,
     board: &NodeId,
     state: &AreasState,
     model: &PreferencesModel,
@@ -210,7 +211,8 @@ pub(super) fn area_card(
             tab,
             portrait_aspect(size, &model.drawn),
         ));
-    // The name takes what the mark of the card the user is on leaves.
+    // The name takes what the mark of the card the user is on leaves, on one line; the mark makes
+    // no card's line taller than the others', so what stands under it starts at one height.
     let head_id = id.child("head");
     let here = card.here.then(|| {
         TreeNode::new(head_id.child("here"), NodeKind::Info)
@@ -235,6 +237,8 @@ pub(super) fn area_card(
             // `.area-pick .nm { font-weight: 650 }`.
             weight: Weight::Heading,
             trail: true,
+            lines: Some(NonZeroU8::MIN),
+            shared_extent: Some(SharedExtent::Height),
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(here);
@@ -250,7 +254,12 @@ pub(super) fn area_card(
             ..LayoutSpec::of(NodeKind::Note)
         });
     let offered = layout_options(model.layouts.cycle(), card.layout);
-    let layout_choice = TreeNode::new(id.child("layout"), NodeKind::Choice)
+    let layout_choice = bindings
+        .control(
+            id.child("layout"),
+            NodeKind::Choice,
+            Message::Layout(card.area),
+        )
         .with_text(TextRef::new(tessera_i18n::ids::UI_AREAS_LAYOUT_IN_USE_FOR).arg("area", name))
         .with_layout(LayoutSpec {
             // The card's own gap (`gap: None` below) leaves the related gap the select stands
@@ -266,7 +275,8 @@ pub(super) fn area_card(
             }),
             offered.iter().position(|layout| *layout == card.layout),
         );
-    TreeNode::new(id, NodeKind::Card)
+    bindings
+        .control(id, NodeKind::Card, Message::Show(card.area))
         .with_text(label)
         .with_look(Look::AreaCard)
         .with_state(NodeState::Checked(shown == Some(card.area)))

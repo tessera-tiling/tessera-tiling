@@ -1,7 +1,7 @@
 # crates/tessera-config/examples
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Cargo example and the commented sample configuration shipped with the crate.
@@ -19,7 +19,7 @@ Cargo example and the commented sample configuration shipped with the crate.
 - Keep `tessera.yml` valid against the key table in `src/schema/keys/`; the example is exercised by the `schema` test target.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-config --test schema`
+`cargo nextest run --locked -p tessera-config --test config_behavior schema::`
 
 ## Dependencies
 

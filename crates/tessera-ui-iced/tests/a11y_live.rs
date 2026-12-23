@@ -3,8 +3,8 @@
 //! the OS accessibility API (AT-SPI on Linux, UI Automation on Windows, NSAccessibility on
 //! macOS) drives it the way a screen reader does: it presses the recovery fold and the
 //! reset-layouts button, finds the question by its dialog role and title, presses cancel and
-//! sees the question go, then opens the advanced fold, toggles its switch and finds the "Saved"
-//! toast by its status role. No harness: winit wants the main thread. Exit 0 PASS, 1 FAIL,
+//! sees the question go, then opens the advanced fold, toggles its switch and presses Undo and
+//! checks the inverse reached the session. No harness: winit wants the main thread. Exit 0 PASS, 1 FAIL,
 //! 3 UNRUN (no display, bus or accessibility service); UNRUN is never a pass.
 
 use std::process::ExitCode;
@@ -53,6 +53,7 @@ trait Client {
 enum Step {
     Press(String),
     Shown(Role, String),
+    Restored,
     Gone(Role, String),
 }
 
@@ -61,6 +62,7 @@ impl Step {
     fn attempt<C: Client>(&self, client: &C) -> bool {
         let nodes = client.nodes();
         match self {
+            Self::Restored => CHANGES.load(std::sync::atomic::Ordering::SeqCst) == 2,
             Self::Press(name) => nodes
                 .iter()
                 .filter(|node| node.name == *name)
@@ -76,12 +78,15 @@ impl Step {
 
     fn describe(&self) -> String {
         match self {
+            Self::Restored => "debug setting restored".to_owned(),
             Self::Press(name) => format!("press {name:?}"),
             Self::Shown(role, name) => format!("{role:?} {name:?} shown"),
             Self::Gone(role, name) => format!("{role:?} {name:?} gone"),
         }
     }
 }
+
+static CHANGES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 fn steps(localizer: &Localizer) -> Vec<Step> {
     let text = |id: &str| localizer.text(id);
@@ -93,7 +98,8 @@ fn steps(localizer: &Localizer) -> Vec<Step> {
         Step::Gone(Role::Dialog, text("ui-reset-layouts-confirm-title")),
         Step::Press(text("ui-section-debug-advanced")),
         Step::Press(text("ui-label-show-debug-info")),
-        Step::Shown(Role::Status, text("ui-feedback-retry-saved")),
+        Step::Press(text("ui-toast-undo")),
+        Step::Restored,
     ]
 }
 
@@ -162,13 +168,24 @@ fn main() -> ExitCode {
             height: 0,
         }),
     ));
-    let snapshot = model.clone();
+    model.debug.debug_layout_info = false;
+    let snapshot = std::cell::RefCell::new(model.clone());
+    let snapshot = Rc::new(snapshot);
+    let read = snapshot.clone();
     runtime.configure_preferences(
         model,
-        Rc::new(move || snapshot.clone()),
+        Rc::new(move || read.borrow().clone()),
         Rc::new(|| OpenWindows::Listed(Vec::new())),
         None,
-        Rc::new(|_| Ok(())),
+        Rc::new(move |change| {
+            if let tessera_ui::PreferencesChange::SetDebugLayoutInfo(value) = change {
+                let mut current = snapshot.borrow_mut();
+                assert_ne!(current.debug.debug_layout_info, value);
+                current.debug.debug_layout_info = value;
+                CHANGES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+            Ok(())
+        }),
     );
     let action = preferences_page_action(SectionId::About);
     {

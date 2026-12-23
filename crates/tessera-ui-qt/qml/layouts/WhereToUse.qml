@@ -9,20 +9,21 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import app.tesseratiling.tessera
 
-ColumnLayout {
+Item {
+    readonly property string nodeId: where?.id ?? ""
     id: group
     // The node of the group, the table it declares, the compact form of the window and the
     // controller that carries what the reader did back.
     required property var where
     required property var table
     required property var head
+    property bool dark: false
     required property bool compact
     required property var controller
 
     objectName: "layouts-where"
     Layout.fillWidth: true
     visible: group.where !== null
-    spacing: Ui.space(group.where ? group.where.gap : null)
 
     // The title with its rule, as the other groups of the page draw theirs.
     GroupHeading {
@@ -32,56 +33,33 @@ ColumnLayout {
     }
 
     FormListCard {
+        readonly property string nodeId: Ui.part(group.where, "form")?.id ?? ""
         Layout.fillWidth: true
         Repeater {
             model: Ui.parts(Ui.part(group.where, "form"), "row")
 
-            // The label, the switch and its hint on one line, as row.
-            RowLayout {
+            SwitchRow {
                 id: switchRow
 
                 required property var modelData
                 readonly property var control: Ui.part(modelData, "control")
-                readonly property var description: Ui.part(modelData, "description")
-                objectName: "layouts-switch-row-" + modelData.key
+                readonly property string nodeId: modelData?.id ?? ""
+                controlNodeId: control?.id ?? ""
+                descriptionNodeId: Ui.part(modelData, "description")?.id ?? ""
+                readonly property string anchorKey: modelData.key
+                objectName: "layouts-switch-" + modelData.key
                 Layout.fillWidth: true
-                spacing: Translation.spacingRelated
-
-                // The label stands in the left 40 % of the line, flush right, as every form row.
-                QQC2.Label {
-                    objectName: "layouts-switch-label-" + switchRow.modelData.key
-                    Layout.preferredWidth: Math.floor((group.width - switchRow.spacing) * Translation.measureFormLabelPercent / 100)
-                    Layout.minimumWidth: 0
-                    horizontalAlignment: Text.AlignRight
-                    wrapMode: Text.Wrap
-                    text: Ui.text(switchRow.control)
-                    Accessible.ignored: true
-                }
-
-                PillSwitch {
-                    id: toggle
-
-                    objectName: "layouts-switch-" + switchRow.modelData.key
-                    readonly property string nodeId: switchRow.control ? switchRow.control.id : ""
-                    readonly property string anchorKey: switchRow.modelData.key
-                    Accessible.name: Ui.text(switchRow.control)
-                    onToggled: {
-                        group.controller.toggle(switchRow.control.id, checked);
-                        checked = Qt.binding(() => switchRow.control !== null && switchRow.control.checked === true);
-                    }
-                    Binding on checked {
-                        value: switchRow.control !== null && switchRow.control.checked === true
-                        restoreMode: Binding.RestoreNone
-                    }
-                }
-
-                QQC2.Label {
-                    objectName: "layouts-switch-help-" + switchRow.modelData.key
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    wrapMode: Text.Wrap
-                    color: Ui.mutedText
-                    text: Ui.text(switchRow.description)
+                formRow: true
+                sideHelp: true
+                compact: true
+                label: Ui.text(control)
+                description: Ui.text(Ui.part(modelData, "description"))
+                checked: control !== null && control.checked === true
+                Accessible.name: label
+                Accessible.description: description
+                onToggled: {
+                    group.controller.toggle(control.id, checked);
+                    checked = Qt.binding(() => switchRow.control !== null && switchRow.control.checked === true);
                 }
             }
         }
@@ -90,13 +68,15 @@ ColumnLayout {
     // The table: the monitors across (named only when there are several), one line for
     // each area with a choice of layout in each cell.
     ColumnLayout {
+        readonly property string nodeId: group.table?.id ?? ""
+        readonly property bool placesItself: true
         id: whereTable
         objectName: "layouts-where-table"
         Layout.fillWidth: true
         // The table stops at the width of the cycle above it: its rows pair each area with its
         // choice instead of stretching the choice to the far edge of the window.
-        Layout.maximumWidth: JSON.parse(ShellActions.splitCells(false)).maxWidth * 2 + Translation.spacingControlPadH
-        spacing: Translation.spacingTight
+        Layout.maximumWidth: JSON.parse(ShellActions.splitCells(false)).maxWidth * 2 + Translation.values.spacingControlPadH
+        spacing: Translation.values.spacingTight
         // One width for the area column and for each monitor column: the header and every row
         // take it, so a monitor's name stands over its choices.
         readonly property real cellWidth: {
@@ -106,11 +86,12 @@ ColumnLayout {
         }
 
         RowLayout {
+            readonly property string nodeId: group.head?.id ?? ""
             id: headRow
             objectName: "layouts-where-head"
             Layout.fillWidth: true
             visible: group.head !== null && !group.compact
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
             readonly property var columns: Ui.parts(group.head, "column")
 
             Item {
@@ -122,6 +103,7 @@ ColumnLayout {
                 model: headRow.columns
 
                 QQC2.Label {
+                    readonly property string nodeId: modelData?.id ?? ""
                     required property var modelData
                     objectName: "layouts-where-column-" + modelData.key
                     Layout.fillWidth: true
@@ -137,6 +119,7 @@ ColumnLayout {
             model: Ui.parts(group.table, "row")
 
             GridLayout {
+                readonly property string nodeId: modelData?.id ?? ""
                 id: line
 
                 required property var modelData
@@ -144,9 +127,9 @@ ColumnLayout {
                 readonly property var cells: Ui.parts(modelData, "line")
                 objectName: "layouts-where-row-" + modelData.key
                 Layout.fillWidth: true
-                columns: ShellActions.whereLineColumns(group.compact && line.modelData.stack, cells.length)
-                columnSpacing: Translation.spacingTight
-                rowSpacing: Translation.spacingTight
+                columns: ShellActions.whereLineColumns(group.compact, cells.length)
+                columnSpacing: Translation.values.spacingTight
+                rowSpacing: Translation.values.spacingTight
 
                 QQC2.Label {
                     objectName: "layouts-where-area-" + line.modelData.key
@@ -161,6 +144,7 @@ ColumnLayout {
                     model: line.cells
 
                     ColumnLayout {
+                        readonly property string nodeId: modelData?.id ?? ""
                         id: cell
 
                         required property var modelData
@@ -175,6 +159,7 @@ ColumnLayout {
                         spacing: Translation.spacingNone
 
                         QQC2.Label {
+                            readonly property string nodeId: cell.monitor?.id ?? ""
                             objectName: "layouts-where-monitor-" + line.modelData.key + "-" + cell.modelData.key
                             Layout.fillWidth: true
                             visible: group.compact && cell.monitor !== null
@@ -182,6 +167,18 @@ ColumnLayout {
                             font: Kirigami.Theme.smallFont
                             color: Ui.mutedText
                             Accessible.ignored: true
+                        }
+
+                        Image {
+                            readonly property var picture: Ui.part(cell.modelData, "preview")
+                            readonly property string nodeId: picture?.id ?? ""
+                            readonly property var selected: cell.choice?.options[cell.choice.selected]
+                            visible: picture !== null
+                            Layout.fillWidth: true
+                            Layout.maximumWidth: picture?.preview?.capWidth || cell.width
+                            Layout.preferredHeight: width * (picture?.preview?.aspect ?? 0)
+                            fillMode: Image.PreserveAspectFit
+                            source: picture && selected ? group.controller.preview(selected.key, group.dark) : ""
                         }
 
                         ChoiceBox {
@@ -201,6 +198,7 @@ ColumnLayout {
 
     // Why a change of "Where to use" was refused.
     QQC2.Label {
+        readonly property string nodeId: error?.id ?? ""
         objectName: "layouts-where-error"
         Layout.fillWidth: true
         readonly property var error: Ui.part(group.where, "error")

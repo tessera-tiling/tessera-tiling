@@ -11,7 +11,7 @@ import app.tesseratiling.tessera
 QQC2.ComboBox {
     id: box
     // Field height; the style's own box is shorter.
-    implicitHeight: Translation.measureControlHeight
+    implicitHeight: Translation.values.measureControlHeight
     Kirigami.Theme.inherit: false
     Kirigami.Theme.colorSet: Kirigami.Theme.View
     // The prototype's dark field (`--field`): the face below, and the ring around the box. The

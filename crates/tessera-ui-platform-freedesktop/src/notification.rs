@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! The FreeDesktop desktop-notification service (`notify-rust` over D-Bus).
+//! The FreeDesktop desktop-notification service (`notify-rust` over D-Bus; `answer` asks the server
+//! what it can do, sends a notice with buttons and waits for the press).
 
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -12,13 +13,14 @@ use tessera_ui::notification::{
     notification_body,
 };
 use tessera_ui::toolkit::component::Tree;
-use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::drawn::{DrawnValues, NoticeValues};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::peers::Peer;
 use tessera_ui::toolkit::tray::notification_text;
 
 use crate::translation::notification_icon_of;
 
+mod answer;
 mod breaker;
 use breaker::*;
 
@@ -26,10 +28,11 @@ use breaker::*;
 /// notification node's peer and the backend of a [`NativeNotificationProvider`].
 #[derive(Debug)]
 pub struct SystemNotificationBackend {
-    /// How long a notice stays on screen, in milliseconds: the realization's drawn value.
-    timeout_ms: u32,
+    /// How long a notice stays on screen: the realization's drawn value.
+    times: NoticeValues,
     /// Whether the server parses markup in the body, once it answered.
     body_markup: OnceLock<bool>,
+    actions: OnceLock<bool>,
     /// Closes the bus after a stalled delivery.
     breaker: Mutex<DeliveryBreaker>,
 }
@@ -39,8 +42,9 @@ impl SystemNotificationBackend {
     /// it its own.
     pub fn new(drawn: &DrawnValues) -> Self {
         Self {
-            timeout_ms: drawn.notice.timeout_ms,
+            times: drawn.notice,
             body_markup: OnceLock::new(),
+            actions: OnceLock::new(),
             breaker: Mutex::new(DeliveryBreaker::default()),
         }
     }
@@ -101,7 +105,7 @@ impl SystemNotificationBackend {
         card.appname(&title)
             .summary(&title)
             .body(&body)
-            .timeout(notify_rust::Timeout::Milliseconds(self.timeout_ms));
+            .timeout(notify_rust::Timeout::Milliseconds(self.times.timeout_ms));
         if let Some(icon) = notification_icon_of(tree.root().symbol) {
             card.icon(icon);
         }
@@ -113,7 +117,13 @@ impl SystemNotificationBackend {
     /// The server is asked once, when it first answers. `None` is a server that
     /// cannot be asked yet; [`notification_body`] decides what that means.
     fn body_markup(&self) -> Option<bool> {
-        self.body_markup_with(server_parses_body_markup)
+        self.body_markup_with(|| {
+            let capabilities = answer::capabilities().ok()?;
+            let _ = self
+                .actions
+                .set(capabilities.iter().any(|c| c == "actions"));
+            Some(supports_body_markup(&capabilities))
+        })
     }
 
     /// [`Self::body_markup`] with the way the server is asked made explicit.
@@ -123,6 +133,14 @@ impl SystemNotificationBackend {
         }
         ask().map(|parses| *self.body_markup.get_or_init(|| parses))
     }
+}
+
+/// Whether the server draws the action of a press on the text as a button too, which would have no
+/// label. The one of Xfce does, and a press on the text only closes its notice
+/// (xfce4-notifyd 0.9.7, `xfce-notify-window.c`). No capability tells it.
+fn draws_the_default_action() -> Result<bool, NotificationError> {
+    let server = answer::server_name().map_err(delivery_failed)?;
+    Ok(server == "Xfce Notify Daemon")
 }
 
 impl NativeNotificationBackend for SystemNotificationBackend {
@@ -137,13 +155,49 @@ impl NativeNotificationBackend for SystemNotificationBackend {
     /// It fails when the bus is unreachable, so the notifier can fall back to the
     /// HUD instead of dropping the message. A closed breaker answers
     /// [`NotificationError::ServerSilent`] without touching D-Bus.
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError> {
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
         self.breaker().guard(Instant::now, || {
-            self.notification(tree, localizer, self.body_markup())
-                .ok_or(NotificationError::UnsupportedPlatform)?
-                .show()
-                .map(|_| ())
-                .map_err(|err| NotificationError::DeliveryFailed(err.to_string()))
+            let mut card = self
+                .notification(tree, localizer, self.body_markup())
+                .ok_or(NotificationError::UnsupportedPlatform)?;
+            let buttons = tessera_ui::toolkit::tray::notification_actions(tree, localizer);
+            if !buttons.is_empty() && self.actions.get().is_none() {
+                return Err(delivery_failed("the server does not say what it can do"));
+            }
+            let interactive = !buttons.is_empty() && self.actions.get() == Some(&true);
+            if !interactive {
+                return card.show().map(drop).map_err(delivery_failed);
+            }
+            card.timeout(notify_rust::Timeout::Milliseconds(
+                self.times.action_timeout_ms,
+            ));
+            let takes_the_text = !draws_the_default_action()?;
+            if takes_the_text {
+                card.action("default", "");
+            }
+            for (i, (label, _)) in buttons.iter().enumerate() {
+                card.action(&i.to_string(), label);
+            }
+            let shown = answer::Shown::send(&card).map_err(delivery_failed)?;
+            std::thread::Builder::new()
+                .spawn(move || {
+                    let index = match shown.answer().as_deref() {
+                        Some("default") if takes_the_text => 0,
+                        Some("0") => 0,
+                        Some("1") => 1,
+                        _ => return,
+                    };
+                    if let Some((_, action)) = buttons.get(index) {
+                        callback(action.clone());
+                    }
+                })
+                .map(drop)
+                .map_err(delivery_failed)
         })
     }
 }
@@ -151,7 +205,7 @@ impl NativeNotificationBackend for SystemNotificationBackend {
 impl Peer for SystemNotificationBackend {
     /// Each post carries its own text; only the display time follows the realization.
     fn update(&mut self, node: &ResolvedNode) {
-        self.timeout_ms = node.drawn.notice.timeout_ms;
+        self.times = node.drawn.notice;
     }
 
     fn move_to(&mut self, _index: usize) {}
@@ -167,20 +221,15 @@ pub fn system_notification_provider(drawn: &DrawnValues) -> NativeNotificationPr
 
 /// The notifier of this session: the strategy [`crate::FreedesktopTrayHost`] hands `tessera-ui`
 /// for the system notification, so no library names the provider behind it.
-pub(crate) fn spawn_notifier(drawn: &DrawnValues) -> Rc<dyn NotificationStrategy> {
-    Rc::new(system_notification_provider(drawn))
+pub(crate) fn spawn_notifier(
+    drawn: &DrawnValues,
+    callback: tessera_ui::tray::TrayActionCallback,
+) -> Rc<dyn NotificationStrategy> {
+    Rc::new(system_notification_provider(drawn).with_callback(callback))
 }
 
-/// Whether the notification server parses markup in the body.
-///
-/// The Desktop Notifications Specification is a D-Bus protocol, so the server
-/// is asked once, when it first answers. One that cannot be asked yet answers
-/// `None`, and is asked again on the next notification.
-fn server_parses_body_markup() -> Option<bool> {
-    match notify_rust::get_capabilities() {
-        Ok(capabilities) => Some(supports_body_markup(&capabilities)),
-        Err(_) => None,
-    }
+fn delivery_failed(error: impl std::fmt::Display) -> NotificationError {
+    NotificationError::DeliveryFailed(error.to_string())
 }
 
 /// Whether a server advertising `capabilities` parses markup in the body.

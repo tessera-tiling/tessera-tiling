@@ -108,6 +108,48 @@ impl GtkFactory {
         }
     }
 
+    /// Gives the widgets of the nodes that share an extent in `tree` ([`shared_peers`]) the
+    /// largest of theirs along it, through the size group GTK has for it.
+    pub(super) fn share_extents(&self, tree: &Tree) {
+        let mut shared = self.shared.borrow_mut();
+        for (group, ..) in shared.drain(..) {
+            for widget in group.widgets() {
+                group.remove_widget(&widget);
+            }
+        }
+        let beside = shared_peers(tree, true);
+        for (id, peers) in shared_peers(tree, false) {
+            // Each group is made once, from its first part.
+            let Some(first) = peers.first().filter(|first| first.id == id) else {
+                continue;
+            };
+            let mode = match child_form(&first.layout, false).shared_extent {
+                Some(SharedExtent::Width) => gtk4::SizeGroupMode::Horizontal,
+                Some(SharedExtent::Height) => gtk4::SizeGroupMode::Vertical,
+                Some(SharedExtent::Both) => gtk4::SizeGroupMode::Both,
+                None => continue,
+            };
+            let group = gtk4::SizeGroup::new(mode);
+            for widget in peers.iter().filter_map(|peer| self.widgets.get(&peer.id)) {
+                group.add_widget(widget);
+            }
+            shared.push((group, mode, !beside.contains_key(&id)));
+        }
+        drop(shared);
+        self.share_in_form(self.compact.get());
+    }
+
+    /// Lets the groups whose widgets the compact form stacks share nothing in that form.
+    pub(super) fn share_in_form(&self, compact: bool) {
+        for (group, mode, stacks) in self.shared.borrow().iter() {
+            group.set_mode(if compact && *stacks {
+                gtk4::SizeGroupMode::None
+            } else {
+                *mode
+            });
+        }
+    }
+
     /// The natural size of the widget of `node` at most `width` wide, its margins left out: the
     /// size the core measures a leaf by. The title of a titled node has no widget of its own:
     /// it is the first label the widget of its parent draws.

@@ -36,19 +36,23 @@ use tessera_core::{PhysicalSize, PhysicalUnknown};
 fn two_monitors() -> Vec<GnomeOutputDto> {
     vec![
         GnomeOutputDto {
+            identity: None,
             connector: "DP-1".into(),
             geometry: WireRect::new(0, 0, 1920, 1080),
             work_area: WireRect::new(0, 32, 1920, 1048),
             scale: WireScale(1.0),
             primary: true,
+            spans_workspaces: false,
             size_mm: Some([597, 336]),
         },
         GnomeOutputDto {
+            identity: None,
             connector: "HDMI-1".into(),
             geometry: WireRect::new(1920, 0, 1280, 720),
             work_area: WireRect::new(1920, 0, 1280, 720),
             scale: WireScale(1.5),
             primary: false,
+            spans_workspaces: false,
             size_mm: None,
         },
     ]
@@ -87,6 +91,7 @@ fn peer(
                 outputs: outputs.clone(),
                 active_workspace: 0,
                 workspaces_count: 1,
+                workspace_keys: Vec::new(),
                 focused_window: None,
             });
             write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();
@@ -294,12 +299,14 @@ fn snapshot_without_valid_monitors_is_refused_as_malformed() {
 #[test]
 fn snapshot_with_only_invalid_monitor_frames_is_refused() {
     let invalid = vec![GnomeOutputDto {
+        identity: None,
         connector: "DP-1".into(),
         geometry: WireRect::new(0, 0, 0, 0),
         work_area: WireRect::new(0, 0, 0, 0),
         scale: WireScale(1.0),
         size_mm: None,
         primary: true,
+        spans_workspaces: false,
     }];
     let (adapter, server) = peer(vec![], invalid, 1);
     let driver = open(&adapter);
@@ -344,6 +351,7 @@ fn mutation_after_failed_snapshot_is_refused_because_resnapshot_is_required() {
             outputs: vec![],
             active_workspace: 0,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(&mut server_sock, &serde_json::to_vec(&resp).unwrap()).unwrap();

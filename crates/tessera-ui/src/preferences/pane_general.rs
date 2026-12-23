@@ -18,11 +18,17 @@ pub struct HudOptions {
 
 impl Default for HudOptions {
     fn default() -> Self {
+        Self::from(&tessera_settings::Preferences::default())
+    }
+}
+
+impl From<&tessera_settings::Preferences> for HudOptions {
+    fn from(prefs: &tessera_settings::Preferences) -> Self {
         Self {
-            enables_layout_hud: true,
-            enables_layout_hud_on_space_change: true,
-            enables_window_count_hud: true,
-            duration_ms: tessera_settings::HUD_DURATION_MS_DEFAULT,
+            enables_layout_hud: prefs.enables_layout_hud,
+            enables_layout_hud_on_space_change: prefs.enables_layout_hud_on_space_change,
+            enables_window_count_hud: prefs.enables_window_count_hud,
+            duration_ms: prefs.hud_duration_ms,
         }
     }
 }
@@ -85,6 +91,8 @@ pub struct GeneralPaneModel {
     pub window_max_count: u32,
     pub new_windows_to_main: bool,
     pub follow_space_thrown_windows: bool,
+    /// Return open windows when a monitor reconnects.
+    pub return_windows_with_monitor: bool,
     pub workspace_auto_back_and_forth: bool,
     pub disable_padding_on_builtin_display: bool,
     pub restore_layouts_on_launch: bool,
@@ -106,6 +114,8 @@ pub struct GeneralPaneModel {
     pub overflow_policy: OverflowPolicy,
     /// Whether the HUD announces the policy when it is applied.
     pub overflow_hud_warning: bool,
+    /// Whether restoring a window session starts the applications that are not running.
+    pub window_sessions_launch: bool,
     /// Whether a layout is offered for each output that connects or changes shape.
     pub layout_suggestions: bool,
     /// The share of the output width the Centered layout uses, in percent.
@@ -142,6 +152,8 @@ pub struct GeneralPaneModel {
     /// What the listener is observed to do, which the switch shows rather
     /// than the configuration alone.
     pub mcp_listener: McpListenerState,
+    /// Why the listener failed to start, in the language of the session; `None` unless it failed.
+    pub mcp_listener_failure: Option<String>,
     /// Number of reversible agent action snapshots currently available for undo.
     pub mcp_undo_count: usize,
     /// Controls the session cannot back, by control id. A row with no function on this platform
@@ -470,7 +482,7 @@ impl Default for GeneralPaneModel {
             window_minimum_height: 0,
             window_max_count: 0,
             new_windows_to_main: false,
-            follow_space_thrown_windows: false,
+            return_windows_with_monitor: true,
             workspace_auto_back_and_forth: false,
             disable_padding_on_builtin_display: false,
             restore_layouts_on_launch: true,
@@ -484,6 +496,7 @@ impl Default for GeneralPaneModel {
             accent_color: String::new(),
             overflow_policy: OverflowPolicy::MoveToOutput,
             overflow_hud_warning: false,
+            window_sessions_launch: true,
             language: None,
             window_decorations: tessera_settings::WindowDecorations::default(),
             smart_gaps: tessera_settings::SmartGapsMode::default(),
@@ -494,6 +507,7 @@ impl Default for GeneralPaneModel {
             mcp_tools: Vec::new(),
             mcp_allowed_tools: McpToolSelection::All,
             mcp_listener: McpListenerState::default(),
+            mcp_listener_failure: None,
             mcp_undo_count: 0,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),
@@ -504,6 +518,8 @@ impl Default for GeneralPaneModel {
             layout_suggestions: true,
             centered_max_width_percent: tessera_settings::CENTERED_MAX_WIDTH_PERCENT_DEFAULT,
             adaptive_column_min_width_mm: tessera_settings::ADAPTIVE_COLUMN_MIN_WIDTH_MM_DEFAULT,
+            follow_space_thrown_windows: tessera_settings::Preferences::default()
+                .follow_space_thrown_windows,
         }
     }
 }

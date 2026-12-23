@@ -1,7 +1,7 @@
 # crates/tessera-ui-qt/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Rust sources of the Qt provider: the runtime duty traits, the cxx-qt bridges to QML, the peer factory, window state and the HUD. Gated to Linux with Qt (`cfg(all(target_os = "linux", tessera_qt_available))`).
@@ -26,6 +26,7 @@ Rust sources of the Qt provider: the runtime duty traits, the cxx-qt bridges to 
 | `hud/` | HUD card and window parts (see `hud/AGENTS.md`) |
 | `peers/` | Peer factory and key recorder (see `peers/AGENTS.md`) |
 | `platform/` | Code that touches Qt: bridges, shim wrapper, single instance, wake pipe (see `platform/AGENTS.md`) |
+| `runtime/` | Parts of `QtRuntime` (see `runtime/AGENTS.md`) |
 | `preferences/` | Window state, navigation and pictures (see `preferences/AGENTS.md`) |
 
 ## For AI Agents

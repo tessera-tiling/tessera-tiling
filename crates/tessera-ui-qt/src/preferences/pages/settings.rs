@@ -20,8 +20,8 @@ pub(crate) fn find(app: &QtApp, id: &str) -> Option<NodeId> {
             .map(|node| node.id.clone())
     };
     controller
-        .page()
-        .and_then(|page| named(page.tree()))
+        .finished_page()
+        .and_then(|tree| named(&tree))
         .or_else(|| controller.question().and_then(named))
 }
 
@@ -30,14 +30,15 @@ pub(crate) fn find(app: &QtApp, id: &str) -> Option<NodeId> {
 pub(crate) fn json(app: &QtApp) -> Option<Value> {
     let controller = app.controller();
     let page = controller.page()?;
+    let tree = controller.finished_page()?;
     let factory = app.factory();
     let localizer = app.localizer();
     let mcp = McpSectionState::of(&app.model().general);
     Some(json!({
-        "tree": node_json(&factory, page.tree().root()),
+        "tree": node_json(&factory, tree.root()),
         "dialog": app.question_json(),
         "drawn": drawn_of(&factory),
-        "actions": actions(page.tree(), &localizer),
+        "actions": actions(&tree, &localizer),
         "mcp": { "on": mcp.on, "title": localizer.text(mcp.title), "detail": localizer.text(mcp.detail), "symbol": format!("{:?}", mcp.symbol).to_lowercase() },
         "result": app.integration_result().map(|(text, failed)| json!({ "text": text, "failed": failed })),
         "busy": app.integration_busy(),

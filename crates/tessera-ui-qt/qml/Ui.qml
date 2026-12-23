@@ -14,6 +14,12 @@ QtObject {
     // Whether that window draws its dark palette.
     readonly property bool dark: !!(host && host.dark)
 
+    // Whether `item` lays out the parts of its node itself: a form row (any but the `flow` row the
+    // core declares) and what says so. The resolver then places the item and none of its parts.
+    function placesItself(item) {
+        return !!item.nodeId && (item.placesItself === true || item.flow === false);
+    }
+
     // KDE palette: every colour below is the live Plasma theme's own role, read through
     // `Translation` — no pinned light/dark literal anywhere. The two names only say which
     // role a surface follows, so both resolve to the same theme value.
@@ -51,12 +57,12 @@ QtObject {
     readonly property color borderColor: outline(dark, Translation.opacityOutline)
     // Measures.
     readonly property real scaleBarHeight: 16
-    readonly property real groupTitleLine: 19.56
+    readonly property real groupTitleLine: Translation.values.measureGroupTitleLine
     // A list row pads its content by the core's block padding above and below
     // (`DesignValues::LIST_ROW_PAD_BLOCK`), a form row too.
-    readonly property real formRowPadding: 10
+    readonly property real formRowPadding: Translation.values.measureBandBlockInset
     // ...and by its inline padding left and right (`DesignValues::LIST_ROW_PAD_INLINE`).
-    readonly property real formRowPaddingInline: 12
+    readonly property real formRowPaddingInline: Translation.values.measureBandInlineInset
 
     // The catalog text of `id`; reads `Bus.revision` so a language switch re-evaluates it.
     function tr(id) {
@@ -68,44 +74,11 @@ QtObject {
     function space(name) {
         if (!name)
             return Translation.spacingNone;
-        switch (name) {
-        case "page": return Translation.spacingPage;
-        case "section": return Translation.spacingSection;
-        case "related": return Translation.spacingRelated;
-        case "tight": return Translation.spacingTight;
-        case "head": return Translation.spacingHead;
-        case "banner": return Translation.spacingBanner;
-        case "belowpagepicture": return Translation.spacingBelowPagePicture;
-        case "group": return Translation.spacingGroup;
-        case "heading": return Translation.spacingHeading;
-        case "row": return Translation.spacingRow;
-        case "rowcompact": return Translation.spacingRowCompact;
-        case "help": return Translation.spacingHelp;
-        case "headingindent": return Translation.spacingHeadingIndent;
-        case "rowpadh": return Translation.spacingRowPadH;
-        case "rowpadv": return Translation.spacingRowPadV;
-        case "rulerowpadh": return Translation.spacingRuleRowPadH;
-        case "compactindent": return Translation.spacingCompactIndent;
-        case "controlpadv": return Translation.spacingControlPadV;
-        case "controlpadh": return Translation.spacingControlPadH;
-        case "symbol": return Translation.spacingSymbol;
-        case "panelinset": return Translation.spacingPanelInset;
-        case "textinset": return Translation.spacingTextInset;
-        case "float": return Translation.spacingFloat;
-        case "navband": return Translation.spacingNavBand;
-        case "listrowgap": return Translation.spacingListRowGap;
-        case "inlineoption": return Translation.spacingInlineOption;
-        case "inlineoptionline": return Translation.spacingInlineOptionLine;
-        case "filterrow": return Translation.spacingFilterRow;
-        case "caption": return Translation.spacingCaption;
-        case "optioncolumn": return Translation.spacingOptionColumn;
-        case "rowdescription": return Translation.spacingRowDescription;
-        case "sheet": return Translation.spacingSheet;
-        case "sheethead": return Translation.spacingSheetHead;
-        default:
-            console.error("Ui.space: the core names a spacing the table has no value for: " + name);
-            return Translation.spacingNone;
-        }
+        const value = Translation.byName["spacing" + name];
+        if (value !== undefined)
+            return value;
+        console.error("Ui.space: unknown name " + name);
+        return 0;
     }
 
     // The space the child `node` of a container whose gap is `gap` takes beyond that gap: the
@@ -121,81 +94,11 @@ QtObject {
     function measure(name) {
         if (!name)
             return 0;
-        switch (name) {
-        case "headergap": return Translation.measureHeaderGap;
-        case "minrowheight": return Translation.measureMinRowHeight;
-        case "describedrowheight": return Translation.measureDescribedRowHeight;
-        case "singlerowheight": return Translation.measureSingleRowHeight;
-        case "apptilesize": return Translation.measureAppTileSize;
-        case "rulerowminheight": return Translation.measureRuleRowMinHeight;
-        case "mintextwidth": return Translation.measureMinTextWidth;
-        case "rowtextcompressionresistance": return Translation.measureRowTextCompressionResistance;
-        case "rowminwidthpriority": return Translation.measureRowMinWidthPriority;
-        case "buttoncompressionresistance": return Translation.measureButtonCompressionResistance;
-        case "sidebarwidth": return Translation.measureSidebarWidth;
-        case "footerheight": return Translation.measureFooterHeight;
-        case "valuewidth": return Translation.measureValueWidth;
-        case "numberboxwidth": return Translation.measureNumberBoxWidth;
-        case "swatchwidth": return Translation.measureSwatchWidth;
-        case "entryminwidth": return Translation.measureEntryMinWidth;
-        case "filterfieldminwidth": return Translation.measureFilterFieldMinWidth;
-        case "selectorwidth": return Translation.measureSelectorWidth;
-        case "agentcommandminwidth": return Translation.measureAgentCommandMinWidth;
-        case "sliderwidth": return Translation.measureSliderWidth;
-        case "sliderpreferredwidth": return Translation.measureSliderPreferredWidth;
-        case "slidernarrowwidth": return Translation.measureSliderNarrowWidth;
-        case "popupmaxwidth": return Translation.measurePopupMaxWidth;
-        case "formdialogwidth": return Translation.measureFormDialogWidth;
-        case "formdialogminheight": return Translation.measureFormDialogMinHeight;
-        case "widedialogwidth": return Translation.measureWideDialogWidth;
-        case "compactinset": return Translation.measureCompactInset;
-        case "cardradius": return Translation.measureCardRadius;
-        case "cardborder": return Translation.measureCardBorder;
-        case "cardminwidth": return Translation.measureCardMinWidth;
-        case "gallerycardminwidth": return Translation.measureGalleryCardMinWidth;
-        case "navrowheight": return Translation.measureNavRowHeight;
-        case "naviconsize": return Translation.measureNavIconSize;
-        case "brandmarksize": return Translation.measureBrandMarkSize;
-        case "searchheight": return Translation.measureSearchHeight;
-        case "searchpopupextra": return Translation.measureSearchPopupExtra;
-        case "titlebarheight": return Translation.measureTitlebarHeight;
-        case "searchresultrows": return Translation.measureSearchResultRows;
-        case "navlabelchars": return Translation.measureNavLabelChars;
-        case "searchentrychars": return Translation.measureSearchEntryChars;
-        case "searchlabelchars": return Translation.measureSearchLabelChars;
-        case "searchplacechars": return Translation.measureSearchPlaceChars;
-        case "descriptionchars": return Translation.measureDescriptionChars;
-        case "rowdescriptionchars": return Translation.measureRowDescriptionChars;
-        case "statetextchars": return Translation.measureStateTextChars;
-        case "pagefademillis": return Translation.measurePageFadeMillis;
-        case "hudfadestepmillis": return Translation.measureHudFadeStepMillis;
-        case "rowheight": return Translation.measureRowHeight;
-        case "charpx": return Translation.measureCharPx;
-        case "areacardminwidth": return Translation.measureAreaCardMinWidth;
-        case "monitornameminwidth": return Translation.measureMonitorNameMinWidth;
-        case "mintarget": return Translation.measureMinTarget;
-        case "pagecolumnmaxwidth": return Translation.measurePageColumnMaxWidth;
-        case "hairline": return Translation.measureHairline;
-        case "paragraphmaxwidth": return Translation.measureParagraphMaxWidth;
-        case "bannerbar": return Translation.measureBannerBar;
-        case "dropline": return Translation.measureDropLine;
-        case "iconside": return Translation.measureIconSide;
-        case "statusitemside": return Translation.measureStatusItemSide;
-        case "toastmaxwidth": return Translation.measureToastMaxWidth;
-        case "controlheight": return Translation.measureControlHeight;
-        case "sidebarmaxpercent": return Translation.measureSidebarMaxPercent;
-        case "formlabelpercent": return Translation.measureFormLabelPercent;
-        case "headingtitlemaxpercent": return Translation.measureHeadingTitleMaxPercent;
-        case "markradiuspercent": return Translation.measureMarkRadiusPercent;
-        case "radiotitleinset": return Translation.measureRadioTitleInset;
-        case "sidebarrowinset": return Translation.measureSidebarRowInset;
-        case "sidebarinset": return Translation.measureSidebarInset;
-        case "sidebaricongap": return Translation.measureSidebarIconGap;
-        case "grouptitleband": return Translation.measureGroupTitleBand;
-        default:
-            console.error("Ui.measure: the core names a measure the table has no value for: " + name);
-            return 0;
-        }
+        const value = Translation.byName["measure" + name];
+        if (value !== undefined)
+            return value;
+        console.error("Ui.measure: unknown name " + name);
+        return 0;
     }
 
     // The glyph of a symbol the core names beside a node's text (`Symbol`), as the look draws
@@ -265,6 +168,11 @@ QtObject {
     // The text of `node`, empty for none.
     function text(node) {
         return node && node.text ? node.text : "";
+    }
+
+    // What a reader hears after the name of `node`, empty for none.
+    function spoken(node) {
+        return node && node.description ? node.description : "";
     }
 
     // The weight of the text of `node`, as the core declares it (a CSS number, which `font.weight` takes).

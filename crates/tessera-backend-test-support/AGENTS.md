@@ -1,7 +1,7 @@
 # tessera-backend-test-support
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -11,11 +11,12 @@
 
 | File | Responsibility |
 |---|---|
-| `src/lib.rs` | Module list: `clock`, `contract`, `live_session`, `pick`, `query_hook`, `runner`; re-exports `assert_eq`/`assert_ne` of `pretty_assertions` |
+| `src/lib.rs` | Module list: `clock`, `contract`, `fake_backend`, `inspection`, `live_session`, `own_windows`, `pick`, `pointer`, `query_hook`, `runner`; re-exports `assert_eq`/`assert_ne` of `pretty_assertions` |
 | `src/clock.rs` | `FakeClock`: controllable monotonic clock for deterministic tests |
 | `src/live_session.rs` | Guards of the live tests: a test names the harness profiles it accepts; a run without the harness or tool is reported as not run (`unrun_line`, `require_profile`, `tool_required`) |
 | `src/runner.rs` | `run_cases`: shared runner of the `harness = false` native binaries that need the process main thread |
 | `src/contract/` | The shared adapter contract suite and its fakes |
+| `Cargo.toml` | Package manifest (`publish = false`) |
 
 ## Subdirectories
 

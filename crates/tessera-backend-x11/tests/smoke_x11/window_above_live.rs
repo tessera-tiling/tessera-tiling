@@ -75,6 +75,26 @@ fn live_keep_window_above_reports_applied_once_the_manager_applied_it() {
         .map(Iterator::collect)
         .unwrap_or_default();
     assert!(wire.contains(&above_atom), "_NET_WM_STATE lacks ABOVE");
+    let hints = fixture
+        .connection
+        .get_property(
+            false,
+            fixture.window,
+            AtomEnum::WM_HINTS,
+            AtomEnum::WM_HINTS,
+            0,
+            9,
+        )
+        .unwrap()
+        .reply()
+        .unwrap()
+        .value32()
+        .map(Iterator::collect::<Vec<_>>)
+        .unwrap_or_default();
+    assert!(
+        matches!(hints[..], [flags, 0, ..] if flags & 1 != 0),
+        "the window still takes the focus: WM_HINTS {hints:?}"
+    );
 }
 
 #[test]

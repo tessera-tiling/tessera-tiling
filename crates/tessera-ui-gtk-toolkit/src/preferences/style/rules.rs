@@ -28,6 +28,7 @@ pub fn text_safe_ring(accent: &str) -> String {
 }
 
 pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValues) -> String {
+    let row_padding = frame_row_padding();
     let is_dark = !scope.is_empty();
     let p = Palette::new(scheme, is_dark);
     // The text-safe system accent: the plain accent reads 2.8:1 on the selected row in light.
@@ -58,6 +59,8 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
     let fold_height = format!("{}px", GnomeHig.metric(Measure::MinRowHeight));
     let drop_line = format!("{}px", GnomeHig.metric(Measure::DropLine));
     let areas = &drawn.areas;
+    // The wider border of the chosen card grows outwards: its content stays on the lines of the
+    // cards beside it.
     let card_border = areas.selected_border_width;
     let bulk_shadow = drop_shadow(
         areas.bar_shadow_offset_y,
@@ -186,7 +189,7 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 {window} .tessera-verdict.tessera-verdict-success {{ background-color: {verdict_success}; }}
 {window} .tessera-tester dropdown button, {window} .tessera-tester dropdown label {{ font-weight: {WEIGHT_REGULAR}; }}
 {window} button.tessera-add-row {{ background: transparent; border: none; border-radius: {SQUARE_RADIUS}; \
- box-shadow: none; color: {accent}; font-weight: {WEIGHT_SEMIBOLD}; padding: {FRAME_ROW_PADDING}; }}
+ box-shadow: none; color: {accent}; font-weight: {WEIGHT_SEMIBOLD}; padding: {row_padding}; }}
 {window} button.tessera-add-row:hover {{ background-color: {raised}; }}
 {window} button.tessera-add-row:link, {window} button.tessera-add-row:visited, \
 {window} button.tessera-add-row label, {window} button.tessera-add-row image {{ color: {accent}; }}
@@ -204,7 +207,7 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 {window} .tessera-identity {{ border-radius: {card_radius}; }}
 {window} .tessera-area-card {{ border: {hairline} solid {outline}; border-radius: {card_radius}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-area-card.tessera-area-current \
-{{ border: {card_border}px solid @theme_selected_bg_color; }}
+{{ border: {card_border}px solid @theme_selected_bg_color; margin: -{card_border_extra}px; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-drawn-card {{ background-color: {card_fill}; }}
 {window} .tessera-mon-scope {{ padding: {NO_PADDING}; border: {hairline} solid {line}; border-radius: {card_radius}; }}
 {window} .tessera-mon-scope > box {{ padding: {NO_PADDING}; }}
@@ -219,11 +222,12 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame > list > row {{ border: none; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame .tessera-drawn-card > box > box:not(:first-child) {{ box-shadow: 0 -{hairline} 0 0 {line}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row,
-{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row.tessera-row {{ padding: {FRAME_ROW_PADDING}; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row.tessera-row {{ padding: {row_padding}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame list > row.tessera-row.tessera-flush-row {{ padding: {NO_PADDING}; }}
 ",
         card_fill = card_fill,
         card_border = card_border,
+        card_border_extra = card_border - drawn.card.border_width,
         outline = outline,
         surface = p.surface,
         ink = p.ink,

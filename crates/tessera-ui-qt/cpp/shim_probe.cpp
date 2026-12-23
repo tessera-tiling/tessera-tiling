@@ -20,6 +20,7 @@
 #include <QtGui/QIcon>
 #include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QMouseEvent>
 #include <QtGui/QScreen>
 #include <QtGui/QWindow>
 #include <QtQuick/QQuickItem>
@@ -288,6 +289,23 @@ int tessera_qt_key(void *root, const char *object_name, int key, int modifiers, 
     return event.isAccepted() ? 1 : 0;
 }
 
+int tessera_qt_point_at(void *root, const char *object_name, int down) {
+    auto *window = qobject_cast<QQuickWindow *>(static_cast<QObject *>(root));
+    auto *item = qobject_cast<QQuickItem *>(find(root, object_name));
+    if (!window || !item || item->window() != window) {
+        return 0;
+    }
+    const QPointF at = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+    const QPointF global = window->mapToGlobal(at);
+    QMouseEvent move(QEvent::MouseMove, at, global, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &move);
+    if (down) {
+        QMouseEvent press(QEvent::MouseButtonPress, at, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &press);
+    }
+    return 1;
+}
+
 int tessera_qt_type_of(void *root, const char *object_name, char *out, int capacity) {
     auto *object = find(root, object_name);
     if (!object) {
@@ -305,7 +323,8 @@ int tessera_qt_type_of(void *root, const char *object_name, char *out, int capac
     return copy_out(name, out, capacity);
 }
 
-int tessera_qt_accessible_name(void *root, const char *object_name, char *out, int capacity) {
+static int accessible_text(void *root, const char *object_name, QAccessible::Text text, char *out,
+                           int capacity) {
     auto *object = find(root, object_name);
     if (!object) {
         return -1;
@@ -314,7 +333,15 @@ int tessera_qt_accessible_name(void *root, const char *object_name, char *out, i
     if (!interface) {
         return -1;
     }
-    return copy_out(interface->text(QAccessible::Name).toUtf8(), out, capacity);
+    return copy_out(interface->text(text).toUtf8(), out, capacity);
+}
+
+int tessera_qt_accessible_name(void *root, const char *object_name, char *out, int capacity) {
+    return accessible_text(root, object_name, QAccessible::Name, out, capacity);
+}
+
+int tessera_qt_accessible_description(void *root, const char *object_name, char *out, int capacity) {
+    return accessible_text(root, object_name, QAccessible::Description, out, capacity);
 }
 
 int tessera_qt_count_buttons(void *root, const char *object_name, const char *text) {
@@ -409,6 +436,11 @@ static QString icon_name(QQuickItem *item) {
         return source.toString();
     }
     const QVariant icon = item->property("icon");
+    // A Qt control holds its icon as a gadget, a Kirigami message as an object.
+    if (icon.metaType().flags().testFlag(QMetaType::PointerToQObject)) {
+        const auto *group = icon.value<QObject *>();
+        return group ? group->property("name").toString() : QString();
+    }
     const QMetaObject *gadget = icon.isValid() ? icon.metaType().metaObject() : nullptr;
     const int index = gadget ? gadget->indexOfProperty("name") : -1;
     return index < 0 ? QString() : gadget->property(index).readOnGadget(icon.constData()).toString();

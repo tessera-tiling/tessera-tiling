@@ -4,7 +4,7 @@ use crate::support::fixtures::{OpenWindow, Probe, QmlProbe, screenshot_dir};
 use tessera_ui::view_model::UiModel;
 use tessera_ui::{SectionId, toolkit::layout::WindowSpec};
 
-use super::common::{ABOUT_URL, ACCESSIBLE_HEADING, Rules, Session, a_summary, at, open_panel};
+use super::common::{ACCESSIBLE_HEADING, Rules, Session, a_summary, at};
 
 /// Opens the delegates of `FormProbe.qml`, outside the rows model.
 fn form_probe() -> (QmlProbe, Rules) {
@@ -66,7 +66,7 @@ crate::support::qt_tests! {
     fn the_page_lists_identity_state_missing_notices_and_help_in_that_order() {
         let mut model = UiModel::for_locale("en").preferences;
         model.debug.diagnostic_summary = Some(a_summary(&model, 1, Vec::new()));
-        let panel = open_panel(ABOUT_URL, model);
+        let (_probe, panel) = super::about::open_about(model);
         let order = [
             "about-identity",
             "diag-session",
@@ -78,7 +78,7 @@ crate::support::qt_tests! {
         ];
         let y = |name: &str| -> f64 {
             assert!(panel.visible(name), "{name} is shown");
-            panel.text(name, "y").parse().unwrap()
+            panel.root.corner(name)[1]
         };
         for pair in order.windows(2) {
             // A card that became visible when the diagnostics were read is placed by the next
@@ -307,15 +307,14 @@ crate::support::qt_tests! {
         let _ = open.root.set_text("preferences", "width", "430");
         let _ = open.root.set_text("preferences", "height", "900");
         support::settle();
-        for (section, anchor) in [(SectionId::Application, "application.autostart")] {
-            open.show(section);
-            let row = open.row(anchor);
-            assert_eq!(open.text(&row, "card"), "false", "{anchor} is a card row");
-            assert_switch_beside_text(&open, &row);
-            if let Some(dir) = support::fixtures::kept_screenshot_dir() {
-                let path = dir.join(format!("{section:?}-430.png"));
-                assert!(open.root.grab_png(&path), "the window renders to {path:?}");
-            }
+        let (section, anchor) = (SectionId::Application, "application.autostart");
+        open.show(section);
+        let row = open.row(anchor);
+        assert_eq!(open.text(&row, "card"), "false", "{anchor} is a card row");
+        assert_switch_beside_text(&open, &row);
+        if let Some(dir) = support::fixtures::kept_screenshot_dir() {
+            let path = dir.join(format!("{section:?}-430.png"));
+            assert!(open.root.grab_png(&path), "the window renders to {path:?}");
         }
     }
     /// A list row pads its content once: the core's block padding above and below, its inline

@@ -28,7 +28,6 @@ pub struct Libadwaita;
 impl TranslationTable for Libadwaita {
     fn spacing(&self, name: Spacing) -> u32 {
         match name {
-            // The core's drawn row pad is the authority, as in the plain GTK table.
             Spacing::RowPadV => DesignValues::LIST_ROW_PAD_BLOCK,
             _ => DesignValues::spacing(name),
         }
@@ -43,20 +42,19 @@ impl TranslationTable for Libadwaita {
     }
 
     fn metric(&self, name: Measure) -> u32 {
-        // These values follow native GTK/libadwaita HIG metrics, not product layout policy.
         match name {
             Measure::HeaderGap => 0,
             Measure::SliderNarrowWidth => 96,
-            Measure::SwatchWidth => GnomeHig.metric(Measure::SwatchWidth),
+            Measure::EntryMinWidth => GnomeHig.metric(Measure::EntryMinWidth),
+            // The width of the spin button in an AdwSpinRow.
+            Measure::NumberBoxWidth => 76,
             Measure::GroupTitleBand => 22,
-            Measure::NavRowHeight => 34,
+            Measure::NavRowHeight | Measure::SearchHeight => 34,
             Measure::NavIconSize => 16,
-            Measure::SearchHeight => 34,
             Measure::TitlebarHeight => 47,
             Measure::SearchResultRows => 8,
-            // GNOME stays at 12. The product inset is 14.
             Measure::CompactInset => GnomeHig.metric(Measure::CompactInset),
-            _ => DesignValues::metric(name).expect("all remaining measures are product values"),
+            _ => DesignValues::metric(name).expect("remaining measures are core-owned"),
         }
     }
 
@@ -104,7 +102,7 @@ impl Libadwaita {
         // CSS min-height is the content box, so the vertical padding comes off it.
         let button_height =
             self.control_size(ControlSize::Regular) - 2 * drawn.button_padding_block;
-        let entry_width = self.metric(Measure::EntryMinWidth);
+        let number_width = self.metric(Measure::NumberBoxWidth);
         let slider_width = self.metric(Measure::SliderWidth);
         // Sizes and weight are the core's: caption share, body share, the weight of a row title.
         let caption_size = f64::from(Text::Caption.em_permille()) / 10.0;
@@ -133,7 +131,7 @@ window.tessera-adw .dim-label,
 window.tessera-adw .caption {{ color: {secondary}; opacity: 1; }}
 window.tessera-adw .tessera-verdict label.caption:not(.error) {{ color: inherit; }}
 window.tessera-adw button:not(.circular):not(.up):not(.down):not(.flat) {{ min-height: {button_height}px; padding: {button_padding_block}px {button_padding_inline}px; border-radius: {button_radius}px; font-size: {button_font_size}px; }}
-window.tessera-adw spinbutton {{ min-width: {entry_width}px; min-height: {spin_min_height}px; border-radius: {control_radius}px; }}
+window.tessera-adw spinbutton {{ min-width: {number_width}px; min-height: {spin_min_height}px; border-radius: {control_radius}px; }}
 window.tessera-adw scale {{ min-width: {slider_width}px; min-height: {scale_min_height}px; }}
 window.tessera-adw label.tessera-secondary {{ color: {secondary}; opacity: 1; }}
 window.tessera-adw label.error {{ color: @error_color; }}
@@ -204,7 +202,6 @@ const NATIVE_LENGTHS: &[(&str, &str)] = &[
     ("CARD_SELECT_FONT", "13px"),
     ("CARD_SELECT_PAD", "6px"),
     ("CARD_SELECT_ARROW_GAP", "2px"),
-    ("CONTROL_RADIUS", "9px"),
     ("SPIN_TEXT_PAD", "12px"),
     ("STACKED_SUFFIX_GAP", "10px"),
     ("TINT_DISABLED_INK", "0.9"),
@@ -235,16 +232,13 @@ const NATIVE_LENGTHS: &[(&str, &str)] = &[
     ("BODY_FONT", "14px"),
     ("HEADERBAR_PAD", "6px"),
     ("WINDOW_CONTROL", "32px"),
-    ("PAGE_TOP_GAP", "22px"),
     ("HEADING_LINE", "21.75px"),
     ("SHADOW_BLUR", "2px"),
     ("GROUP_PAD_TOP", "12px"),
     ("GROUP_PAD_SIDE", "10px"),
     ("GROUP_PAD_BOTTOM", "4px"),
     ("AREA_CARD_PAD", "10px"),
-    ("HEADER_HEIGHT", "46px"),
     ("ENTRY_HEIGHT", "33.75px"),
-    ("ENTRY_RADIUS", "8px"),
     ("SLIDER_HEIGHT", "16px"),
     ("COMPACT_NAV_PAD_V", "10px"),
     ("FORM_ROW_GAP", "14px"),
@@ -263,13 +257,24 @@ impl Libadwaita {
     /// `css` with every `%NAME%` length token replaced: native lengths from the table above,
     /// the rest from the core measures this table passes through.
     pub fn fill_lengths(&self, css: &str) -> String {
+        self.fill_drawn_lengths(
+            css,
+            &DrawnValues::for_design(tessera_ui::provider::Design::Gnome),
+        )
+    }
+    /// Resolve the controls in the active design, including custom radii.
+    pub fn fill_drawn_lengths(&self, css: &str, drawn: &DrawnValues) -> String {
         let px = |name| format!("{}px", self.metric(name));
         let mut css = css
+            .replace("%CONTROL_RADIUS%", &format!("{}px", drawn.control_radius))
+            .replace("%ENTRY_RADIUS%", &format!("{}px", drawn.control_radius))
+            .replace("%PAGE_TOP_GAP%", &format!("{}px", DesignValues::PAGE_TOP))
+            .replace("%HEADER_HEIGHT%", &px(Measure::TitlebarHeight))
             .replace("%CARD_RADIUS%", &px(Measure::CardRadius))
             .replace("%HAIRLINE%", &px(Measure::Hairline))
             .replace("%NAV_ROW%", &px(Measure::NavRowHeight))
             .replace("%SIDEBAR_INSET%", &px(Measure::SidebarInset))
-            .replace("%ENTRY_WIDTH%", &px(Measure::EntryMinWidth))
+            .replace("%NUMBER_WIDTH%", &px(Measure::NumberBoxWidth))
             .replace("%SLIDER_WIDTH%", &px(Measure::SliderWidth))
             .replace("%BANNER_BAR%", &px(Measure::BannerBar));
         for (name, value) in NATIVE_LENGTHS {
@@ -361,7 +366,7 @@ mod tests {
         );
         assert_eq!(Libadwaita.text(Text::Body), DesignValues::text(Text::Body));
         assert_eq!(Libadwaita.metric(Measure::NavRowHeight), 34);
-        assert_eq!(Libadwaita.metric(Measure::RuleRowMinHeight), 71);
+        assert_eq!(Libadwaita.metric(Measure::RuleRowMinHeight), 58);
     }
 
     #[test]
@@ -388,6 +393,18 @@ mod tests {
         assert_ne!(
             Libadwaita.color(Color::Outline),
             Libadwaita.color(Color::Separator)
+        );
+    }
+
+    /// The boxes of the prototype: a number with its arrows, and a field for a name.
+    #[test]
+    fn a_number_and_a_text_field_have_their_own_least_widths() {
+        assert_eq!(Libadwaita.metric(Measure::NumberBoxWidth), 76);
+        assert_eq!(Libadwaita.metric(Measure::EntryMinWidth), 160);
+        assert!(
+            Libadwaita
+                .stylesheet()
+                .contains("spinbutton { min-width: 76px;")
         );
     }
 

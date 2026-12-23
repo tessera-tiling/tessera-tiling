@@ -14,6 +14,7 @@ use iced::widget::{
 };
 use iced::{Color as Rgb, Element, Length, Theme};
 
+use tessera_ui::preferences::pages::dialogs::FOOTER_KEY;
 use tessera_ui::toolkit::drawn::{DrawnValues, TagValues};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
@@ -22,8 +23,12 @@ use tessera_ui::toolkit::names::Color;
 use crate::input::IcedInput;
 use crate::picture::{Picture, PictureProgram};
 
+mod icon;
+pub(crate) use icon::TabIcon;
+mod parts;
+use parts::{keycap, title_bar, words};
 mod plan;
-pub(crate) use plan::plan;
+pub(crate) use plan::{glyph, plan};
 mod row_drag;
 pub(crate) use row_drag::{Drag, Report, RowDrag, drop_line};
 
@@ -34,8 +39,12 @@ pub(crate) enum Widget {
     /// A layout-cycle row the reader drags to reorder; it names itself with its own text.
     CycleRow(String),
     Switch(bool),
-    /// A check box: a switch the core gives the check-box look.
-    Check(bool),
+    /// A check box: a switch the core gives the check-box look. `caption` is the text beside the
+    /// box, when the node itself carries it.
+    Check {
+        checked: bool,
+        caption: Option<String>,
+    },
     Slider {
         value: u32,
         low: u32,
@@ -52,11 +61,11 @@ pub(crate) enum Widget {
         icon: Option<(&'static str, u32)>,
     },
     Button(String),
-    /// A navigation row: its section's glyph before the label, `open` when it is the open
+    /// A navigation row: its section's icon before the label, `open` when it is the open
     /// section, in the sidebar row's drawn values.
     Tab {
         label: String,
-        icon: Option<&'static str>,
+        icon: Option<TabIcon>,
         open: bool,
         row: tessera_ui::toolkit::drawn::SidebarItemValues,
     },
@@ -112,6 +121,8 @@ pub(crate) struct Semantics {
     pub(crate) role: Option<tessera_ui::toolkit::component::Role>,
     /// The core's accessible name, else the node's text.
     pub(crate) name: String,
+    /// What a reader hears after the name: the unit, the notes and why the control is off.
+    pub(crate) description: Option<String>,
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
 }
 
@@ -127,6 +138,7 @@ impl Semantics {
                 .clone()
                 .or_else(|| node.text.clone())
                 .unwrap_or_default(),
+            description: node.description.clone(),
             live: node.live,
         }
     }
@@ -136,6 +148,7 @@ impl Semantics {
 /// and what an empty choice says.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Style {
+    pub(crate) scrolls: bool,
     pub(crate) ink: Option<Color>,
     pub(crate) size: Option<f32>,
     pub(crate) bold: bool,
@@ -159,7 +172,15 @@ pub(crate) const FONT: iced::Font = iced::Font::with_name(SYSTEM_SANS);
 /// The painter's body text size; the measurer shapes at the same size.
 pub(crate) const BODY: f32 = 16.0;
 pub(crate) const HEADING_ONE: f32 = 28.0;
-pub(crate) const HEADING_TWO: f32 = 17.0;
+pub(crate) const HEADING_TWO: f32 = tessera_ui::toolkit::design_values::DesignValues::text(
+    tessera_ui::toolkit::names::Text::Subhead,
+) as f32;
+/// The side of a check box, and the gap between it and its caption.
+pub(crate) const CHECK_SIDE: u32 = 16;
+pub(crate) const CHECK_GAP: u32 = 9;
+/// The circle of a radio button and the gap before its label.
+pub(crate) const RADIO_SIDE: u32 = 16;
+pub(crate) const RADIO_GAP: u32 = 8;
 
 /// The values of a pill the core draws for `look`, if it is one.
 pub(crate) const fn pill(
@@ -256,8 +277,13 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         | Widget::Group { title: content, .. }
         | Widget::CycleRow(content)
         | Widget::TitleBar { title: content, .. } => {
-            let label = text(content.as_str()).size(item.style.size.unwrap_or(BODY));
+            let label = words(content.as_str()).size(item.style.size.unwrap_or(BODY));
             let mut label = label;
+            if item.style.scrolls {
+                return iced::widget::scrollable(label.width(Length::Fill))
+                    .height(Length::Fill)
+                    .into();
+            }
             if item.style.bold {
                 label = label.font(iced::Font {
                     weight: iced::font::Weight::Bold,
@@ -298,12 +324,27 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             iced::widget::radio(label.as_str(), true, selected.then_some(true), move |on| {
                 Msg(id.clone(), IcedInput::Toggle(on))
             })
+            .size(RADIO_SIDE)
+            .spacing(RADIO_GAP)
             .text_size(BODY)
+            .text_shaping(text::Shaping::Advanced)
             .into()
         }
-        Widget::Check(checked) => iced::widget::checkbox(*checked)
-            .on_toggle_maybe(on.then_some(move |value| Msg(id.clone(), IcedInput::Toggle(value))))
-            .into(),
+        Widget::Check { checked, caption } => {
+            let mut check = iced::widget::checkbox(*checked)
+                .size(CHECK_SIDE)
+                .spacing(CHECK_GAP)
+                .text_size(BODY)
+                .text_shaping(text::Shaping::Advanced)
+                .text_wrapping(iced::widget::text::Wrapping::WordOrGlyph)
+                .on_toggle_maybe(
+                    on.then_some(move |value| Msg(id.clone(), IcedInput::Toggle(value))),
+                );
+            if let Some(caption) = caption {
+                check = check.label(caption.as_str());
+            }
+            check.into()
+        }
         Widget::Switch(checked) => toggler(*checked)
             .on_toggle_maybe(on.then_some(move |value| Msg(id.clone(), IcedInput::Toggle(value))))
             .into(),
@@ -313,7 +354,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                 slider(low..=high, *value as f32, move |value| {
                     Msg(id.clone(), IcedInput::Number(value.round() as u32))
                 }),
-                text(value.to_string()).size(BODY),
+                words(value.to_string()).size(BODY),
             ]
             .spacing(8)
             .align_y(iced::Alignment::Center)
@@ -337,6 +378,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         Widget::Entry { value, icon } => {
             let mut field =
                 text_input(item.style.placeholder.as_deref().unwrap_or_default(), value)
+                    .id(id.to_string())
                     .size(BODY)
                     .on_input_maybe(
                         on.then_some(move |typed| Msg(id.clone(), IcedInput::Text(typed))),
@@ -357,7 +399,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             let pill = item.style.ink == Some(Color::OnSelection);
             let flat = item.style.flat;
             button(
-                text(label.as_str())
+                words(label.as_str())
                     .size(BODY)
                     .wrapping(iced::widget::text::Wrapping::None)
                     .align_y(iced::alignment::Vertical::Center)
@@ -387,9 +429,12 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             row: values,
         } => button(
             row(icon
-                .map(|glyph| text(glyph).size(BODY).into())
+                .map(|icon| match icon {
+                    TabIcon::Glyph(text) => words(text).size(BODY).into(),
+                    TabIcon::Svg(svg) => icon::drawn(svg, *open, dark),
+                })
                 .into_iter()
-                .chain([text(label.as_str())
+                .chain([words(label.as_str())
                     .size(BODY)
                     .wrapping(iced::widget::text::Wrapping::None)
                     .into()]))
@@ -414,60 +459,10 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
     }
 }
 
-/// The window's title bar: the title over the sidebar fill, `inset` from the start and centred
-/// in the bar's height, over iced's own separator.
-fn title_bar<'a>(title: text::Text<'a>, inset: u32, dark: bool) -> Element<'a, Msg> {
-    container(column![
-        container(title)
-            .padding(iced::Padding::ZERO.left(inset as f32))
-            .center_y(Length::Fill),
-        iced::widget::rule::horizontal(1),
-    ])
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(role(Color::Sidebar, dark).into()),
-        ..container::Style::default()
-    })
-    .into()
-}
-
-/// A key hint drawn as the key cap the core names, at the end of its frame and in its middle.
-fn keycap<'a>(
-    content: &'a str,
-    cap: tessera_ui::toolkit::drawn::KeycapValues,
-    dark: bool,
-) -> Element<'a, Msg> {
-    let label = text(content)
-        .size(BODY * cap.text_percent as f32 / 100.0)
-        .color(role(cap.ink, dark))
-        .font(iced::Font {
-            weight: iced::font::Weight::Medium,
-            ..FONT
-        });
-    let shape = cap.shape;
-    container(
-        container(label)
-            .padding([shape.padding_block as f32, shape.padding_inline as f32])
-            .style(move |_: &Theme| container::Style {
-                background: Some(role(cap.fill, dark).into()),
-                border: iced::Border {
-                    color: role(Color::Outline, dark),
-                    width: shape.border_width as f32,
-                    radius: (shape.radius as f32).into(),
-                },
-                ..container::Style::default()
-            }),
-    )
-    .align_right(Length::Fill)
-    .center_y(Length::Fill)
-    .into()
-}
-
 /// The height the items need: the lowest bottom edge.
-pub(crate) fn content_height(items: &[Item]) -> u32 {
+pub(crate) fn content_height<'a>(items: impl IntoIterator<Item = &'a Item>) -> u32 {
     items
-        .iter()
+        .into_iter()
         .map(|item| item.frame.1 + item.frame.3)
         .max()
         .unwrap_or(0)
@@ -480,10 +475,35 @@ pub(crate) fn element<'a>(
     dark: bool,
     drag: Option<&RowDrag>,
 ) -> Element<'a, Report> {
-    let placed = items.iter().map(|item| {
+    // The footer of a dialog keeps its place at the bottom of the window while the form scrolls.
+    let footer = items
+        .iter()
+        .find(|item| item.id.name() == Some(FOOTER_KEY))
+        .map(|item| &item.id);
+    let (pinned, scrolled): (Vec<&Item>, Vec<&Item>) = items
+        .iter()
+        .partition(|item| footer.is_some_and(|id| item.id == *id || item.id.is_under(id)));
+    let foot_top = pinned.iter().map(|item| item.frame.1).min().unwrap_or(0);
+    // The nodes around the footer are as tall as the window: they are no content to scroll.
+    let height = content_height(
+        scrolled
+            .iter()
+            .copied()
+            .filter(|item| !footer.is_some_and(|id| id.is_under(&item.id))),
+    ) as f32;
+    let foot_height = (content_height(pinned.iter().copied()) - foot_top) as f32;
+    // The margin under the footer is the one at its side.
+    let margin = pinned.iter().map(|item| item.frame.0).min().unwrap_or(0) as f32;
+    let place = move |item: &'a Item, top: u32| {
         let (x, y, width, height) = item.frame;
+        let y = y - top;
         let drawn = control(item, dark).map(Report::Control);
-        let drawn = if matches!(item.widget, Widget::CycleRow(_)) {
+        let drawn = if matches!(item.widget, Widget::Button(_)) {
+            mouse_area(drawn)
+                .on_enter(Report::Hover(item.id.clone(), true))
+                .on_exit(Report::Hover(item.id.clone(), false))
+                .into()
+        } else if matches!(item.widget, Widget::CycleRow(_)) {
             mouse_area(drawn)
                 .on_press(Report::Drag(Drag::Grab(item.id.clone())))
                 .on_enter(Report::Drag(Drag::Over(item.id.clone())))
@@ -497,7 +517,8 @@ pub(crate) fn element<'a>(
             .x(x as f32)
             .y(y as f32)
             .into()
-    });
+    };
+    let placed = scrolled.into_iter().map(|item| place(item, 0));
     let accent = role(Color::Accent, dark);
     let line = drag
         .and_then(|drag| drop_line(items, drag))
@@ -513,11 +534,27 @@ pub(crate) fn element<'a>(
             .y(y as f32)
             .into()
         });
-    iced::widget::scrollable(
-        stack(placed.chain(line))
-            .width(Length::Fill)
-            .height(content_height(items) as f32),
-    )
+    let form =
+        iced::widget::scrollable(stack(placed.chain(line)).width(Length::Fill).height(height));
+    if pinned.is_empty() {
+        return form.into();
+    }
+    let foot_height = foot_height + margin;
+    // The footer has a layer and a ground of its own: the text of a field at the edge of the
+    // scroller is not clipped with it.
+    let foot = container(stack(pinned.into_iter().map(|item| place(item, foot_top))))
+        .width(Length::Fill)
+        .height(foot_height)
+        .style(|theme: &Theme| container::background(theme.palette().background));
+    stack![
+        column![
+            form.height(Length::Fill),
+            iced::widget::space().height(foot_height),
+        ],
+        column![iced::widget::space().height(Length::Fill), foot],
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
     .into()
 }
 
@@ -620,8 +657,59 @@ mod tests {
                 .find(|item| item.id == root.child(name))
                 .expect("an item")
         };
-        assert_eq!(item("select").widget, Widget::Check(false));
+        assert_eq!(
+            item("select").widget,
+            Widget::Check {
+                checked: false,
+                caption: None
+            }
+        );
         assert!(item("rule").style.flat);
+    }
+
+    /// A check box that carries its own caption draws it: a bare control names no option.
+    #[test]
+    fn a_captioned_checkbox_holds_its_caption() {
+        use tessera_ui::toolkit::component::{Look, NodeState, TextRef};
+        let store = MirrorStore::new();
+        let id = NodeId::root(Surface::Secondary).child("title");
+        put_node(
+            &store,
+            &TreeNode::new(id, NodeKind::Switch)
+                .with_look(Look::CaptionedCheckbox)
+                .with_text(TextRef::verbatim("Match the title"))
+                .with_state(NodeState::Checked(true)),
+        );
+        assert_eq!(
+            plan(&store, Surface::Secondary)[0].widget,
+            Widget::Check {
+                checked: true,
+                caption: Some("Match the title".to_owned())
+            }
+        );
+    }
+
+    #[test]
+    fn a_navigation_row_without_a_glyph_draws_the_registered_svg() {
+        use tessera_ui::toolkit::component::Symbol;
+        use tessera_ui_test_support::test_support::extension::{FAKE_ICONS, FAKE_SECTION};
+        tessera_ui::extension::register_icons(FAKE_ICONS).expect("first registration");
+        let store = MirrorStore::new();
+        let id = NodeId::root(Surface::Preferences).child("section");
+        put_node(
+            &store,
+            &TreeNode::new(id.clone(), NodeKind::NavItem)
+                .with_symbol(Symbol::Section(FAKE_SECTION)),
+        );
+        let items = plan(&store, Surface::Preferences);
+        let row = items
+            .iter()
+            .find(|item| item.id == id)
+            .expect("navigation row");
+        assert!(
+            matches!(row.widget, Widget::Tab { icon: Some(TabIcon::Svg(bytes)), .. }
+            if bytes == FAKE_ICONS.icons[0].svg)
+        );
     }
 
     /// An icon button the core gives no text draws its symbol's glyph, and the icon of an
@@ -660,7 +748,7 @@ mod tests {
         };
         assert_eq!(
             widget("rule"),
-            Widget::Button(SectionId::Rules.glyph().to_owned())
+            Widget::Button(SectionId::Rules.glyph().expect("core glyph").to_owned())
         );
         assert_eq!(widget("edit"), Widget::Button("✎".to_owned()));
         assert_eq!(widget("icon"), Widget::Label("F".to_owned()));

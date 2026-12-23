@@ -2,7 +2,7 @@
 // stream and connection doubles, GObject-style signals, the Shell they run in, the extension loader and
 // the wire version.
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -248,6 +248,7 @@ export function installShell() {
         GLib: {
             get_user_runtime_dir: () => '/run/user/fake',
             get_home_dir: () => '/home/fake',
+            uuid_string_random: () => randomUUID(),
             getenv: () => '/tmp/evil', // a trap: the extension must not take any decision from the environment
             file_read_link: path => {
                 const exe = exes.get(Number(path.match(/^\/proc\/(\d+)\/exe$/)?.[1]));
@@ -265,11 +266,13 @@ export function installShell() {
             source_remove: id => { timers.delete(id); timerDue.delete(id); },
         },
         Meta: {
+            WindowClientType: { X11: 'x11', WAYLAND: 'wayland' },
             WindowType: { NORMAL: 0, DIALOG: 1, DESKTOP: 2, DOCK: 3, MODAL_DIALOG: 9 },
             GrabOp: { NONE: 0, MOVING: 1, KEYBOARD_MOVING: 257, MOVING_UNCONSTRAINED: 1025, RESIZING_E: 8193, KEYBOARD_RESIZING_E: 8449, KEYBOARD_RESIZING_UNKNOWN: 769 },
             MAJOR_VERSION: SHELL_MAJOR,
             MINOR_VERSION: 1,
             // The Shell's own name for each workspace; an unnamed one reads as an empty string.
+            prefs_get_workspaces_only_on_primary: () => state.opts.onlyOnPrimary ?? false,
             prefs_get_workspace_name: index => ['Work', ''][index] ?? `Workspace ${index + 1}`,
         },
     };
@@ -300,14 +303,33 @@ export function installShell() {
         Object.assign(w, {
             get_id: () => id,
             get_frame_rect: () => ({ x: 0, y: 0, width: 10, height: 10 }),
+            get_client_type: () => w.clientType ?? 'wayland',
             get_client_content_rect: () => w.clientRect,
             is_override_redirect: () => false,
             get_workspace: () => workspaces[w.ws],
-            is_on_all_workspaces: () => w.sticky,
+            // `sticky` is what was asked for; Mutter reports the monitor's reason in the same answer.
+            is_on_all_workspaces: () => w.sticky || (state.opts.onlyOnPrimary === true && w.secondary === true),
+            notify: name => w.emit(`notify::${name}`),
+            get_monitor: () => (w.secondary ? 1 : 0),
+            is_on_primary_monitor: () => {
+                if (w.get_monitor() < 0) throw new Error('Mutter logs a critical warning');
+                return !w.secondary;
+            },
+            // `shadow`: what the window draws around its frame on each side, below 0 for borders of the Shell.
+            client_rect_to_frame_rect: ({ width, height }) => {
+                const axis = size => (size === 2147483647 ? size : size - 2 * (w.shadow ?? 0));
+                return { x: 0, y: 0, width: axis(width), height: axis(height) };
+            },
             activate: () => { if (!state.opts.refuseFocus) { state.focus = w; display.emit('notify::focus-window'); } },
             change_workspace_by_index: i => { if (!state.opts.refuseMove) { w.ws = i; w.emit('workspace-changed'); } },
-            stick: () => { if (!state.opts.refuseSticky) { w.sticky = true; w.emit('notify::on-all-workspaces'); } },
-            unstick: () => { if (!state.opts.refuseSticky) { w.sticky = false; w.emit('notify::on-all-workspaces'); } },
+            stick: () => { if (!state.opts.refuseSticky) w.changeAllWorkspaces(() => { w.sticky = true; }); },
+            unstick: () => { if (!state.opts.refuseSticky) w.changeAllWorkspaces(() => { w.sticky = false; }); },
+            // Mutter signals only a change of the answer.
+            changeAllWorkspaces: change => {
+                const before = w.is_on_all_workspaces();
+                change();
+                if (w.is_on_all_workspaces() !== before) w.emit('notify::on-all-workspaces');
+            },
             maximize: () => { if (!state.opts.refuseState) { w.hMax = true; w.vMax = true; w.emit('notify::maximized-horizontally'); w.emit('notify::maximized-vertically'); } },
             unmaximize: () => { if (!state.opts.refuseState) { w.hMax = false; w.vMax = false; w.emit('notify::maximized-horizontally'); w.emit('notify::maximized-vertically'); } },
             minimize: () => { if (!state.opts.refuseState) { w.minimized = true; w.emit('notify::minimized'); } },
