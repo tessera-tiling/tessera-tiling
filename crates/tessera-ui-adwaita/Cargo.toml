@@ -30,6 +30,7 @@ tempfile = { workspace = true }
 tessera-settings = { workspace = true }
 # Core geometry/layout/identity types (`LayoutId`, `Rect`, `WindowId`, `ApplicationIdentity`) in tests.
 tessera-core = { workspace = true }
+tessera-app-test-support.workspace = true
 tessera-ui-test-support.workspace = true
 # `preferences_shortcut_capture` opens a second connection to the private X server,
 # and `preferences::chrome::tests` synthesizes XTEST keypresses locally.

@@ -6199,6 +6199,7 @@ dependencies = [
  "libc",
  "libloading 0.9.1",
  "tempfile",
+ "tessera-app-test-support",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",
@@ -6310,6 +6311,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
+ "tessera-app-test-support",
  "tessera-backend-test-support",
  "tessera-core",
  "tessera-i18n",
@@ -6424,6 +6426,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tessera-app-test-support",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",
@@ -6467,6 +6470,7 @@ dependencies = [
 name = "tessera-ui-windows"
 version = "0.1.0-alpha.4"
 dependencies = [
+ "tessera-app-test-support",
  "tessera-core",
  "tessera-i18n",
  "tessera-settings",
