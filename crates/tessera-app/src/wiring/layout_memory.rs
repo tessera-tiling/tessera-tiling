@@ -37,7 +37,7 @@ impl App {
     }
 
     /// Restores the entry the file holds for each connected monitor `include` names.
-    fn restore_monitor_entries(&mut self, include: impl Fn(OutputId) -> bool) {
+    pub(super) fn restore_monitor_entries(&mut self, include: impl Fn(OutputId) -> bool) {
         let stored = self.store.profile_base().output_layout_entries();
         let found: Vec<_> = self
             .translator
@@ -115,7 +115,6 @@ impl App {
             let entry = self.state.slot_mut(None);
             *entry = entry.clone().with_profile_layout(layout);
         }
-        self.resume_custom_layouts();
     }
 
     /// Restores what one layout for every area keeps outside the entries of the outputs: the

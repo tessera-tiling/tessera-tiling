@@ -412,7 +412,9 @@ impl App {
                 let changed_memory = self.state.policy.layout_memory != profile.layout_memory;
                 let per_workspace =
                     profile.layout_memory == tessera_core::LayoutMemory::PerWorkspace;
-                self.keep_monitor_settings_local(per_workspace, profile.gap)?;
+                if let Err(error) = self.keep_monitor_settings_local(per_workspace, profile.gap) {
+                    tracing::warn!(%error, "monitor settings could not be recorded for sync");
+                }
                 if changed_memory {
                     self.store
                         .edit_prefs(|prefs| prefs.per_workspace_layouts = per_workspace)?;
@@ -438,6 +440,11 @@ impl App {
                     self.resume_custom_layouts();
                 } else if changed_memory {
                     self.seed_missing_global_layout();
+                    // Live slots initially inherit the shared layout. Restore each
+                    // monitor before the first global save can overwrite its entry.
+                    self.restore_monitor_entries(|_| true);
+                    self.show_profile_layouts()?;
+                    self.resume_custom_layouts();
                 }
                 if profile.workspace.is_none() {
                     profile.workspace = self.workspace_of_an_old_ratio(profile.main_pane_ratio);
