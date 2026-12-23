@@ -179,6 +179,7 @@ Kirigami.ShadowedRectangle {
                     Controls.Button {
                         required property string modelData
                         required property int index
+                        objectName: card.namePrefix + "hudButton" + index
                         text: modelData
                         Accessible.name: modelData
                         focusPolicy: Qt.NoFocus

@@ -207,6 +207,18 @@ mod values {
             },
             || LiveHud::window().text_of("hud", "visible").as_deref() == Some("true"),
         );
+        let mut progress = tessera_ui::working_set::Card {
+            title: "Work".into(), placed: 0, total: 2, lines: vec![],
+            action: Some("Cancel".into()), close: None, speak: true,
+        };
+        hud.show(&progress.tree());
+        let window = LiveHud::window();
+        assert!(window.set_text("hudButton0", "objectName", "sameButton"));
+        progress.placed = 1;
+        progress.title = "One of two".into();
+        progress.action = Some("Stop".into());
+        hud.show(&progress.tree());
+        assert_eq!(window.text_of("sameButton", "text").as_deref(), Some("Stop"));
         support::track(Some(LiveHud::window()));
         hud.hud.destroy();
     }
