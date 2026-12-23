@@ -2,12 +2,14 @@
 //! The same gesture and frame checks in both compositor sessions.
 
 use super::{Pointer, exercise};
-use std::thread::sleep;
 use std::time::Duration;
 use tessera_backend_test_support::live_session::{
     exit_unrun, needs_disposable_desktop, tool_installed,
 };
 use tessera_core::geometry::Rect;
+use tessera_ui_linux_test_support::gtk::wait_until_within;
+
+const FRAME_DEADLINE: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Case {
@@ -101,56 +103,65 @@ impl Case {
         pointer.press_at(x, y);
         for step in 1..=20 {
             pointer.move_to(x + step * delta / 20, y);
-            sleep(Duration::from_millis(30));
         }
-        sleep(Duration::from_millis(300));
-        let during = read(false);
-        let opened = if self == Self::OpenWindow {
-            read(true);
-            sleep(Duration::from_millis(500));
-            Some(read(false))
-        } else {
-            None
-        };
-        pointer.release_at(x + delta, y);
-        sleep(Duration::from_secs(1));
-        let after = read(false);
-        let check_pair = |frames: &[Rect], l: i32, r: i32| {
-            for (i, start, end) in [(left, cells[left].x(), l), (right, r, edge(cells[right]))] {
-                let f = frames[i];
-                assert!(
-                    f.x().abs_diff(start) <= 2
-                        && edge(f).abs_diff(end) <= 2
-                        && f.y().abs_diff(cells[i].y()) <= 2
-                        && f.height().abs_diff(cells[i].height()) <= 2,
-                    "expected borders {l}, {r}; before {cells:?}, held {during:?}, released {after:?}"
-                );
-            }
+        let pair_matches = |frames: &[Rect], l: i32, r: i32| {
+            frames.len() == 2
+                && [(left, cells[left].x(), l), (right, r, edge(cells[right]))]
+                    .into_iter()
+                    .all(|(i, start, end)| {
+                        let f = frames[i];
+                        f.x().abs_diff(start) <= 2
+                            && edge(f).abs_diff(end) <= 2
+                            && f.y().abs_diff(cells[i].y()) <= 2
+                            && f.height().abs_diff(cells[i].height()) <= 2
+                    })
         };
         let target = split + delta;
-        if self == Self::Disabled {
-            check_pair(&during, target, split);
-            check_pair(&after, split, split);
+        let neighbour = if self == Self::Disabled {
+            split
         } else {
-            check_pair(&during, target, target);
-            if let Some(opened) = opened {
-                assert_eq!(opened.len(), 3);
-                assert_eq!(
-                    opened[held], during[held],
-                    "the new window displaced the held one"
-                );
-                let mut columns = after.clone();
-                columns.sort_by_key(|r| r.x());
-                assert_eq!(columns.len(), 3);
-                assert!(
-                    columns
-                        .windows(2)
-                        .all(|pair| edge(pair[0]).abs_diff(pair[1].x()) <= 2),
-                    "not three adjacent columns: {after:?}"
-                );
-            } else {
-                check_pair(&after, target, target);
+            target
+        };
+        let mut during = Vec::new();
+        let reached = wait_until_within(FRAME_DEADLINE, || {
+            during = read(false);
+            pair_matches(&during, target, neighbour)
+        });
+        let mut opened = Vec::new();
+        let preserved = if reached && self == Self::OpenWindow {
+            opened = read(true);
+            opened.get(held) == during.get(held)
+                && wait_until_within(FRAME_DEADLINE, || {
+                    opened = read(false);
+                    opened.len() == 3 && opened[held] == during[held]
+                })
+        } else {
+            true
+        };
+        // Release even when the held frames timed out, so the failure includes all phases.
+        pointer.release_at(x + delta, y);
+        let mut after = Vec::new();
+        let settled = wait_until_within(FRAME_DEADLINE, || {
+            let previous = std::mem::replace(&mut after, read(false));
+            match self {
+                Self::Disabled => pair_matches(&after, split, split),
+                Self::LeftWindow | Self::RightWindow => {
+                    previous == after && pair_matches(&after, target, target)
+                }
+                Self::OpenWindow => {
+                    let mut columns = after.clone();
+                    columns.sort_by_key(|r| r.x());
+                    previous == after
+                        && columns.len() == 3
+                        && columns
+                            .windows(2)
+                            .all(|pair| edge(pair[0]).abs_diff(pair[1].x()) <= 2)
+                }
             }
-        }
+        });
+        assert!(
+            reached && preserved && settled,
+            "expected held borders {target}, {neighbour}; before {cells:?}, during {during:?}, opened {opened:?}, after {after:?}"
+        );
     }
 }
