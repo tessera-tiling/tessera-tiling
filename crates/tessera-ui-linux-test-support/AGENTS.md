@@ -24,7 +24,7 @@ Run the tests of the crate that imports the helper: `cargo nextest run --locked 
 
 ## Dependencies
 - Workspace: `tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`, `tessera-ui-gtk-toolkit`, `tessera-ui-platform-freedesktop`, `tessera-ui-tables`, `tessera-ui-test-support`, `tessera-ui-adwaita` (optional).
-- External: `gtk4`, `gdk4-x11`, `glib`, `serde_json`, `tempfile`, `x11rb`, `zbus`.
+- External: `gtk4`, `gdk4-x11`, `glib`, `tempfile`, `x11rb`, `zbus`.
 
 ## Manual Notes
 
