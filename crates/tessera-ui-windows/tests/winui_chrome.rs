@@ -78,8 +78,10 @@ fn welcome_renders_the_login_control_and_both_answers() {
     let inset = f64::from(Win32Translation.spacing(Spacing::Page));
     for key in ["ui-welcome-login", "ui-welcome-later", "ui-welcome-arrange"] {
         let name = localizer.text(key);
-        let control = wait_until(APPEAR, || rect_of(window, &name).filter(|r| r.right > r.left))
-            .unwrap_or_else(|| panic!("missing welcome control {name}"));
+        let control = wait_until(APPEAR, || {
+            rect_of(window, &name).filter(|r| r.right > r.left)
+        })
+        .unwrap_or_else(|| panic!("missing welcome control {name}"));
         let mut frame = RECT::default();
         // SAFETY: the adapter keeps the window alive and frame is writable.
         unsafe { GetWindowRect(window, &mut frame) }.expect("welcome window bounds");
