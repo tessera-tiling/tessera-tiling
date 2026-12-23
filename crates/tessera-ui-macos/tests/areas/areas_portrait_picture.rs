@@ -107,7 +107,7 @@ mod native {
             split
                 .splitViewItems()
                 .objectAtIndex(0)
-                .viewController()
+                .viewController(MainThreadMarker::new().expect("main thread"))
                 .view()
                 .bounds()
                 .size
@@ -234,12 +234,17 @@ mod native {
             .contentView()
             .expect("the window has content")
             .frame();
-        window.setContentSize(NSSize::new(f64::from(NARROW) + 240.0, content.size.height));
-        crate::common::settle(&window);
-        let wider = assert_centred("in a wider window", &window);
+        // A sidebar can absorb the whole increase. Check that transition too,
+        // then exercise both ends of the range to force a change of track.
+        let mut widths = vec![opened];
+        for width in [1000.0, 1120.0, 430.0] {
+            window.setContentSize(NSSize::new(width, content.size.height));
+            crate::common::settle(&window);
+            widths.push(assert_centred(&format!("at {width}"), &window));
+        }
         assert!(
-            (wider - opened).abs() > 1.0,
-            "the wider window, which shows the sidebar, gives the card another width:              {opened}, {wider}"
+            widths.iter().any(|width| (width - opened).abs() > 1.0),
+            "the resize must exercise different solved tracks: {widths:?}"
         );
 
         adapter.activate_action(SESSION_CHANGED_ACTION);
