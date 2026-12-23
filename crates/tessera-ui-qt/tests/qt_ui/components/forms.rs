@@ -307,15 +307,14 @@ crate::support::qt_tests! {
         let _ = open.root.set_text("preferences", "width", "430");
         let _ = open.root.set_text("preferences", "height", "900");
         support::settle();
-        for (section, anchor) in [(SectionId::Application, "application.autostart")] {
-            open.show(section);
-            let row = open.row(anchor);
-            assert_eq!(open.text(&row, "card"), "false", "{anchor} is a card row");
-            assert_switch_beside_text(&open, &row);
-            if let Some(dir) = support::fixtures::kept_screenshot_dir() {
-                let path = dir.join(format!("{section:?}-430.png"));
-                assert!(open.root.grab_png(&path), "the window renders to {path:?}");
-            }
+        let (section, anchor) = (SectionId::Application, "application.autostart");
+        open.show(section);
+        let row = open.row(anchor);
+        assert_eq!(open.text(&row, "card"), "false", "{anchor} is a card row");
+        assert_switch_beside_text(&open, &row);
+        if let Some(dir) = support::fixtures::kept_screenshot_dir() {
+            let path = dir.join(format!("{section:?}-430.png"));
+            assert!(open.root.grab_png(&path), "the window renders to {path:?}");
         }
     }
     /// A list row pads its content once: the core's block padding above and below, its inline

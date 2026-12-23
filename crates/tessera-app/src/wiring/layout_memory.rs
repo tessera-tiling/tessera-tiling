@@ -473,7 +473,8 @@ impl App {
         for (index, entry) in stored {
             let target_ws = CoreWorkspaceId::new(index);
             if !wanted.contains(&target_ws) {
-                if !known.contains(&target_ws) {
+                // A desktop known by name is absent while it has no window.
+                if !known.contains(&target_ws) && !self.translator.numbers_from_file {
                     self.diagnostics.warn_workspace_out_of_range(index);
                 }
                 continue;

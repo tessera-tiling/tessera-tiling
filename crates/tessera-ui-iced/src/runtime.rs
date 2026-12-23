@@ -392,10 +392,10 @@ impl PreferencesHost for IcedRuntime {
                 paint_dialog: Rc::new({
                     let shared = Arc::clone(&shared);
                     move |items, dark| match items {
-                        Some(items) => shared.send_pane(shell::PaneCommand::Show {
+                        Some((items, size)) => shared.send_pane(shell::PaneCommand::Show {
                             key: DIALOG_PANE,
                             parent: Some(PREFERENCES_PANE),
-                            size: crate::dialogs::SIZE,
+                            size,
                             dark,
                             items,
                         }),

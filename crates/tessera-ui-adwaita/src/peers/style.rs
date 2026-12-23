@@ -161,6 +161,8 @@ pub(super) fn overrides_css(drawn: &tessera_ui::toolkit::drawn::DrawnValues) -> 
             { margin-left: 0; margin-right: 0; }\n\
             window.tessera-adw .tessera-form-row list.tessera-pinned-fill > row:not(.entry) > box.header \
             { margin-left: {CARD_INLINE}; margin-right: {CARD_INLINE}; }\n\
+            window.tessera-adw .tessera-form-row box.header > box.prefixes \
+            { margin: 0; }\n\
             window.tessera-adw .tessera-form-row box.header > box.title \
             { margin: 0; padding: 0; }\n\
             window.tessera-adw .tessera-row-card row > box.header \

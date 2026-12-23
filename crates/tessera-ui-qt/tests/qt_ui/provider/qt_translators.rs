@@ -93,8 +93,9 @@ fn in_the_child(test: &str, locale: Option<&str>) -> bool {
 /// buttons): a distro that installs Qt without its translation files has none, and the shim's
 /// `set_language` finds nothing to load for `QPlatformTheme`.
 fn qt_catalogs_present() -> bool {
-    let directory = std::process::Command::new("qtpaths6")
-        .args(["--query", "QT_INSTALL_TRANSLATIONS"])
+    // Not `qtpaths6`: some distros keep it out of PATH.
+    let directory = std::process::Command::new("qmake6")
+        .args(["-query", "QT_INSTALL_TRANSLATIONS"])
         .output()
         .ok()
         .filter(|output| output.status.success())

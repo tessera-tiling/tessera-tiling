@@ -119,6 +119,32 @@ fn the_layouts_folder_has_a_button_a_hint_and_a_line_for_a_refusal() {
         Some(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_FOLDER_HINT))
     );
     assert!(tree.get(&custom.child("error")).is_none());
+    // The command gives way down to its least width, so the copy button stays on its line.
+    let command = tree
+        .nodes()
+        .find(|node| node.look == Look::Command)
+        .expect("the command of the CLI helper");
+    assert_eq!(
+        command.layout.size,
+        SizeRule::AtLeast(Measure::AgentCommandMinWidth)
+    );
+    assert!(command.layout.wrap);
+    // `.row.stack { gap: 10px }` over the tabs, `.cli-studio { gap: 8px }` over the command.
+    let studio = tree
+        .nodes()
+        .find(|node| node.text == Some(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_TITLE)))
+        .expect("the row of the CLI helper");
+    let line = tree
+        .nodes()
+        .find(|node| node.id.to_string().ends_with("cli/row"))
+        .expect("the line of the command");
+    assert_eq!(
+        (studio.layout.gap, line.layout.lead),
+        (
+            Some(tessera_ui::toolkit::names::Spacing::Stacked),
+            Some(tessera_ui::toolkit::names::Spacing::OptionColumn)
+        )
+    );
 
     let reasons = Refusals {
         folder: Some(

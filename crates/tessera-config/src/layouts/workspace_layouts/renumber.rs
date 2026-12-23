@@ -6,9 +6,8 @@ use std::collections::BTreeMap;
 use super::bsp::stored_lists;
 use super::decode::workspace_entry_from_raw;
 use super::encode::promoted_field;
-use super::output::EVERY_OUTPUT;
 use super::{ENTRY_BSP_FLIPPED_FIELD, ENTRY_BSP_SPLITS_FIELD, ENTRY_OUTPUTS_FIELD};
-use crate::{AppConfig, OUTPUT_LAYOUTS_KEY, RawValue, WORKSPACE_LAYOUTS_KEY};
+use crate::{AppConfig, RawValue};
 
 impl AppConfig {
     /// Moves what is stored for each workspace of `moved` (old number to new number). What was
@@ -22,28 +21,14 @@ impl AppConfig {
         spanning: &[&str],
     ) -> bool {
         let mut changed = false;
-        if let Some(RawValue::Mapping(entries)) = self.extra.get_mut(WORKSPACE_LAYOUTS_KEY) {
+        for entries in self.workspace_maps_mut() {
             let before = entries.clone();
-            *entries = renumber(entries, moved, first, |_| false);
+            *entries = renumber(&before, moved, first, spanning);
             let first = first.to_string();
             if let Some(entry) = entries.get_mut(&first) {
                 keep_spanning(entry, before.get(&first), spanning);
             }
             changed |= *entries != before;
-        }
-        if let Some(RawValue::Mapping(outputs)) = self.extra.get_mut(OUTPUT_LAYOUTS_KEY)
-            && let Some(RawValue::Mapping(fields)) = outputs.get_mut(EVERY_OUTPUT)
-        {
-            for field in [ENTRY_BSP_SPLITS_FIELD, ENTRY_BSP_FLIPPED_FIELD] {
-                if let Some(RawValue::Mapping(lists)) = fields.get_mut(field) {
-                    let renamed = renumber(lists, moved, first, |rest| {
-                        let output = rest.strip_prefix('/');
-                        output.is_some_and(|output| is_of(output, spanning))
-                    });
-                    changed |= renamed != *lists;
-                    *lists = renamed;
-                }
-            }
         }
         changed
     }
@@ -88,23 +73,25 @@ fn keep_spanning(entry: &mut RawValue, before: Option<&RawValue>, spanning: &[&s
     }
 }
 
-/// Renames the keys `<number>` and `<number>/<output>`; any other key stays. A key that `spans`
-/// belongs to an output on every workspace: the one with the number `first` keeps it.
+/// Renames the keys `<number>` and `<number>/<output>`; any other key stays. An output `spanning`
+/// names keeps the key with the number `first`.
 fn renumber(
     entries: &BTreeMap<String, RawValue>,
     moved: &BTreeMap<u32, u32>,
     first: u32,
-    spans: impl Fn(&str) -> bool,
+    spanning: &[&str],
 ) -> BTreeMap<String, RawValue> {
     entries
         .iter()
         .filter_map(|(key, value)| {
             let digits = key.find('/').unwrap_or(key.len());
             let (number, rest) = key.split_at(digits);
+            let output = rest.strip_prefix('/');
+            let spans = output.is_some_and(|output| is_of(output, spanning));
             let key = match number.parse() {
-                Ok(number) if number == first && spans(rest) => key.clone(),
+                Ok(number) if spans && number == first => key.clone(),
                 Ok(number) => match moved.get(&number) {
-                    Some(new) if *new == first && spans(rest) => return None,
+                    Some(new) if spans && *new == first => return None,
                     Some(new) => format!("{new}{rest}"),
                     None if moved.values().any(|taken| *taken == number) => return None,
                     None => key.clone(),

@@ -49,6 +49,9 @@ impl App {
     /// A session without an inventory (an unreachable backend) observes nothing: the
     /// state stays as it is and claims no window, output or workspace.
     pub(super) fn observe_backend(&mut self) -> Result<(), AppError> {
+        if !self.observed_once {
+            self.restore_workspace_numbers();
+        }
         let snapshot = match self.backend.snapshot() {
             Ok(snapshot) => snapshot,
             Err(tessera_backend::BackendError::NoInventory) => return Ok(()),
@@ -275,6 +278,7 @@ impl App {
         let custom_layouts = self.state.custom_layout_keys();
         let moved = self.translator.renumbered_workspaces(&snapshot);
         self.follow_renumbered_workspaces(&moved);
+        self.remember_workspace_numbers();
         self.restore_late_workspaces(&workspaces)?;
         let delta = self.state.observe(change);
         // An open Layouts page shows the layout its controls change, which follows the focus.
