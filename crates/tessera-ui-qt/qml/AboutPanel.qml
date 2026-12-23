@@ -158,9 +158,15 @@ QQC2.ScrollView {
                 order.remove(at);
         }
         blocks.forEach((block, at) => {
-            if (at >= order.count || order.get(at).key !== block.key)
+            // A block that stays can have another place: it moves with its controls.
+            let from = at;
+            while (from < order.count && order.get(from).key !== block.key)
+                ++from;
+            if (from >= order.count)
                 order.insert(at, block);
             else {
+                if (from !== at)
+                    order.move(from, at, 1);
                 const parts = order.get(at).parts;
                 block.parts.forEach((part, i) => {
                     if (i >= parts.count || parts.get(i).key !== part.key)
