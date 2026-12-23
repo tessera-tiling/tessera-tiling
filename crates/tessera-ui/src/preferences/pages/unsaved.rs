@@ -5,9 +5,9 @@
 use std::borrow::Cow;
 
 use crate::preferences::capture;
-use crate::preferences::edit::Edit;
+use crate::preferences::edit::{ControlId, Edit};
 use crate::preferences::window_controller::values::asked_over;
-use crate::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
+use crate::preferences::{ChangeFailure, Margins, PreferencesChange, PreferencesModel};
 use crate::toolkit::component::{ChoiceOption, NodeKind, NodeState, TreeNode};
 use crate::toolkit::id::NodeId;
 use crate::view_model::PreferencesDraft;
@@ -17,7 +17,8 @@ struct Unsaved {
     input: Edit,
     /// The key of the option picked: its place moves when the options change.
     option: Option<String>,
-    /// The change the session could not write, for the answer to its retry.
+    /// The change the session could not write, as its retry asks for it. It can carry the values of
+    /// other controls, which are never read back from here: see [`give`].
     failed: Option<PreferencesChange>,
 }
 
@@ -56,7 +57,7 @@ impl Unsaved {
 }
 
 /// The input the user gave each control of a page and the session has not taken yet, the last one
-/// last: a change can carry the values of other controls, so the newest one counts.
+/// last: two controls can set the same thing, so the newest one counts.
 #[derive(Default)]
 pub struct UnsavedInputs(Vec<(NodeId, Unsaved)>);
 
@@ -89,6 +90,10 @@ impl UnsavedInputs {
 
     /// The session could not write `change`, which the input of `node` asked for.
     pub(super) fn failed(&mut self, node: &NodeId, change: &PreferencesChange) {
+        // One distance for the whole screen takes the place of each side given before it.
+        if matches!(change, PreferencesChange::SetPadding(_)) {
+            self.forget_padding_before(node);
+        }
         if let Some((_, kept)) = self.0.iter_mut().find(|(id, _)| id == node) {
             kept.failed = Some(change.clone());
         }
@@ -143,15 +148,41 @@ impl UnsavedInputs {
 
     /// The session went from `before` to `now`. A value it could not write belongs to the one
     /// setting its control was given: it gives way when that setting is no longer the one it was
-    /// asked over, and it covers no other setting the session changed.
+    /// asked over.
     pub fn follow(&mut self, before: &PreferencesModel, now: &PreferencesModel) {
-        self.0.retain_mut(|(_, kept)| {
+        let (mut was, mut is) = (before.general.screen_padding, now.general.screen_padding);
+        self.0.retain_mut(|(node, kept)| {
             let Some(change) = kept.failed.take() else {
                 return true;
             };
-            kept.failed = asked_over(change, before, now);
+            let again = asked_over(change.clone(), before, now);
+            kept.failed = if matches!(change, PreferencesChange::SetPaddingSides { .. }) {
+                // The side can be the one of the file and still cover an older distance.
+                let same = side(node, &mut was) == side(node, &mut is);
+                same.then(|| again.unwrap_or(all_sides(is)))
+            } else {
+                again
+            };
             kept.failed()
         });
+    }
+
+    /// The session saved `change`, which the input of `node` asked for. A side of the padding is
+    /// saved together with the other three, as the page showed them.
+    pub(super) fn saved(&mut self, node: &NodeId, change: &PreferencesChange) {
+        if sets_padding(change) {
+            self.forget_padding_before(node);
+        }
+        self.remove(node);
+    }
+
+    /// The distances given before the one of `node` are gone.
+    fn forget_padding_before(&mut self, node: &NodeId) {
+        let at = self.0.iter().position(|(id, _)| id == node);
+        let newer = self.0.split_off(at.unwrap_or(self.0.len()));
+        self.0
+            .retain(|(_, kept)| !kept.failed.as_ref().is_some_and(sets_padding));
+        self.0.extend(newer);
     }
 
     /// `saved` with the values the session could not write: what the page shows, so every control
@@ -166,8 +197,10 @@ impl UnsavedInputs {
 
     /// Puts the values the session could not write in `model`.
     pub fn apply(&self, model: &mut PreferencesModel) {
-        for change in self.0.iter().filter_map(|(_, kept)| kept.failed.as_ref()) {
-            capture::keep(model, change);
+        for (node, kept) in &self.0 {
+            if let Some(change) = &kept.failed {
+                give(model, node, change);
+            }
         }
     }
 
@@ -193,5 +226,61 @@ impl UnsavedInputs {
         if let Some(kept) = self.get(&node.id).filter(|kept| kept.shown()) {
             kept.place(node);
         }
+    }
+}
+
+const fn all_sides(sides: Margins) -> PreferencesChange {
+    let Margins {
+        top,
+        right,
+        bottom,
+        left,
+    } = sides;
+    PreferencesChange::SetPaddingSides {
+        top,
+        right,
+        bottom,
+        left,
+    }
+}
+
+/// Gives `model` the one setting that the control `node` was given with `change`. The sides of the
+/// padding travel together, and a size is asked for while the margins are on: `model` keeps its
+/// own value of what travels along.
+fn give(model: &mut PreferencesModel, node: &NodeId, change: &PreferencesChange) {
+    let (on, mut sides) = (model.general.window_margins, model.general.screen_padding);
+    capture::keep(model, change);
+    let general = &mut model.general;
+    match change {
+        PreferencesChange::SetPaddingSides { .. } => {
+            if let (Some(own), Some(given)) = (
+                side(node, &mut sides),
+                side(node, &mut general.screen_padding),
+            ) {
+                *own = *given;
+                general.screen_padding = sides;
+            }
+        }
+        // A size of zero turns the margins off, so that is its own.
+        PreferencesChange::SetMargins(size) if size.top > 0 => general.window_margins = on,
+        _ => {}
+    }
+}
+
+const fn sets_padding(change: &PreferencesChange) -> bool {
+    matches!(
+        change,
+        PreferencesChange::SetPadding(_) | PreferencesChange::SetPaddingSides { .. }
+    )
+}
+
+/// The side of `sides` that the control `node` sets.
+fn side<'a>(node: &NodeId, sides: &'a mut Margins) -> Option<&'a mut u32> {
+    match ControlId::parse(node.key("row")?)? {
+        ControlId::PaddingTop => Some(&mut sides.top),
+        ControlId::PaddingRight => Some(&mut sides.right),
+        ControlId::PaddingBottom => Some(&mut sides.bottom),
+        ControlId::PaddingLeft => Some(&mut sides.left),
+        _ => None,
     }
 }

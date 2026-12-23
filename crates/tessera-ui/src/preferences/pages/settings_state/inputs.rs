@@ -119,7 +119,7 @@ impl<P: Profile> SettingsState<P> {
             }
             Ok(()) => {
                 self.look_saved |= matches!(change, PreferencesChange::SetUiStyle(_));
-                self.unsaved.remove(node);
+                self.unsaved.saved(node, change);
                 self.follow_session();
                 if *node == spacing::sides_id(&self.parent) {
                     self.sides = false;
