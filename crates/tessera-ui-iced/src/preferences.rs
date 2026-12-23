@@ -263,6 +263,7 @@ impl Host {
                     semantics: surface_draw::Semantics {
                         role: Some(action.role),
                         name: label.clone(),
+                        description: None,
                         live: action.live,
                     },
                     widget: Widget::Button(label),

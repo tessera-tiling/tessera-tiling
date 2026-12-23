@@ -448,7 +448,9 @@ fn profiles_editor_defaults_verdict_file_and_failed_save() {
             .live
             .is_some()
     );
-    let changes = editor.handle_event(&id.child("save"), Edit::Press);
+    let changes = editor
+        .handle_event(&id.child("save"), Edit::Press)
+        .expect("a bound control");
     let [PageEffect::Submit(change)] = changes.as_slice() else {
         panic!("no save")
     };
@@ -562,14 +564,16 @@ fn profiles_discard_confirmation_keeps_handwritten_fields_and_unsaved_text() {
 #[test]
 fn profiles_reorder_refusal_leaves_the_original_order() {
     let mut editor = state(with_profiles(editor_model(), |p| p.rows[1].error = None));
-    let changes = editor.handle_event(
-        &page()
-            .child("list")
-            .child("card")
-            .keyed("actions", "0")
-            .keyed("down", "0"),
-        Edit::Press,
-    );
+    let changes = editor
+        .handle_event(
+            &page()
+                .child("list")
+                .child("card")
+                .keyed("actions", "0")
+                .keyed("down", "0"),
+            Edit::Press,
+        )
+        .expect("a bound control");
     let [PageEffect::Submit(change)] = changes.as_slice() else {
         panic!("move")
     };
