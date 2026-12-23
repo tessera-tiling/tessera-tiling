@@ -626,3 +626,31 @@ fn first_question_only_a_newer_explicit_switch_retires_the_answer() {
         }
     }
 }
+
+#[test]
+fn first_question_retry_preserves_a_newer_explicit_switch() {
+    for force in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tessera.yml");
+        let initial = "tiling-enabled: true\n";
+        std::fs::write(&path, initial).unwrap();
+        let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+        store.config.tiling_enabled = false;
+        store.config.window_margin_size = 13;
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let now = std::time::Instant::now();
+        assert!(store.save_or_retry(now).is_err());
+        older_refusal(&path);
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, initial).unwrap();
+
+        let due = store.save_due().unwrap();
+        store
+            .flush_scheduled_save(if force { now } else { due }, force)
+            .unwrap();
+        assert!(store.saved().tiling_enabled);
+        assert_eq!(store.saved().window_margin_size, 13);
+        assert!(!path.with_file_name("welcome-pending").exists());
+    }
+}
