@@ -16,6 +16,7 @@ adwaita = ["dep:tessera-ui-adwaita"]
 gdk4-x11.workspace = true
 glib.workspace = true
 gtk4.workspace = true
+serde_json.workspace = true
 tessera-ui-adwaita = { workspace = true, optional = true }
 tessera-core.workspace = true
 tessera-i18n.workspace = true
