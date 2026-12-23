@@ -36,7 +36,7 @@ impl ConfigStore {
             return;
         }
         self.kept_changes = self.kept_changes.wrapping_add(1);
-        if self.config != self.layered(&self.base()) {
+        if self.unsaved_base.is_some() || self.config != self.layered(&self.base()) {
             self.save_due.get_or_insert(now + SAVE_RETRY_DELAY);
         }
     }

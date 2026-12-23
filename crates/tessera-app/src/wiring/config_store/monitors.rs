@@ -11,6 +11,12 @@ impl ConfigStore {
         base
     }
 
+    /// What the user has beneath the active profile: the file, or the session while a change waits
+    /// for its save.
+    pub(super) fn beneath(&self) -> AppConfig {
+        self.unsaved_base.clone().unwrap_or_else(|| self.base())
+    }
+
     /// Takes the names of the connected monitors and reads the entry of each one under its key.
     /// With an active profile, a waiting save is written first, because its values are under the
     /// earlier names. Returns whether the names changed.
@@ -30,14 +36,11 @@ impl ConfigStore {
         let unsaved = saved.is_err().then(|| self.profile_base());
         self.monitors = monitors;
         if self.profile.is_some() {
-            let base = unsaved.map_or_else(
-                || self.base(),
-                |mut base| {
-                    base.adopt_monitor_names(&self.monitors);
-                    base
-                },
-            );
-            self.config = self.layered(&base);
+            self.unsaved_base = unsaved.map(|mut base| {
+                base.adopt_monitor_names(&self.monitors);
+                base
+            });
+            self.config = self.layered(&self.beneath());
         } else {
             self.config.adopt_monitor_names(&self.monitors);
         }
