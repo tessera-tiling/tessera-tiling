@@ -364,7 +364,9 @@ impl Draft {
             return self.name.clone();
         }
         let name = slug(&self.name);
-        if !name.is_empty() || !self.name.chars().any(char::is_alphanumeric) {
+        if name.chars().any(|c| c.is_ascii_alphabetic())
+            || !self.name.chars().any(char::is_alphabetic)
+        {
             return name;
         }
         (1..=self.base.entries.len() + 1)

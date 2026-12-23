@@ -275,6 +275,8 @@ profiles:
         let taken = format!("{TWO}  - name: profile-1\n");
         for (name, text, file) in [
             ("Дом", TWO, "profile-1"),
+            ("Дом 2", TWO, "profile-1"),
+            ("Офис 2", taken.as_str(), "profile-2"),
             ("自宅", TWO, "profile-1"),
             ("회의실", taken.as_str(), "profile-2"),
             ("Casa", TWO, "casa"),
@@ -283,8 +285,15 @@ profiles:
             r.open_first();
             r.page
                 .handle_event(&r.sheet.child("name"), Edit::Text(name.into()));
+            r.app
+                .borrow_mut()
+                .handle(Input::Preferences(PreferencesChange::SetHudDuration(2500)))
+                .result
+                .unwrap();
+            r.page.session_changed();
             let answer = r.save();
             assert_eq!(answer, Some(Ok(())), "{name}");
+            assert!(r.text().contains("hud-duration-ms: 2500"));
             assert!(
                 r.text().contains(&format!("name: {file}\n")),
                 "{name}: {}",
