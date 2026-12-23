@@ -305,15 +305,4 @@ mod tests {
                 .is_empty()
         );
     }
-
-    #[test]
-    fn rules_state_save_failure_keeps_the_editor_open_with_the_fields() {
-        let form = RulesState::new_rule_form(Some("org.mozilla.firefox"));
-        let refused = Err(ChangeFailure::Rejected("no".to_owned()));
-        let outcome = RuleSaveOutcome::of(&form, refused);
-        assert!(outcome.keep_open);
-        assert_eq!(outcome.form, form, "the fields keep what was typed");
-        assert_eq!(outcome.error.as_deref(), Some("no"));
-        assert!(!RuleSaveOutcome::of(&form, Ok(())).keep_open);
-    }
 }

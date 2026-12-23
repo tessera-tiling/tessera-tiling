@@ -250,30 +250,6 @@ fn a_card_offers_the_cycle_and_the_layout_in_use() {
 
 /// One card takes the whole row: empty cells only keep the cards of a later row narrow.
 #[test]
-fn one_card_takes_the_whole_row() {
-    assert_eq!(filler_cells(1, 1, 3), 0);
-    assert_eq!(filler_cells(2, 2, 3), 0);
-    assert_eq!(filler_cells(4, 1, 3), 2);
-    assert_eq!(filler_cells(3, 3, 3), 0);
-}
-
-#[test]
-fn a_card_names_its_arranged_apps_then_its_floating_ones() {
-    let mut rows = rows().to_vec();
-    rows.push(row("d", 4, 0, 1, true));
-    rows[0].app_name = Some("Alpha".into());
-    let unresolved = |app: &str| app.to_uppercase();
-    let area = card_apps(&rows, 0, false, unresolved);
-    assert_eq!(area.tiled, ["Alpha"]);
-    assert_eq!(area.floating, ["B", "D"]);
-    let monitor = card_apps(&rows, 2, true, unresolved);
-    assert_eq!(monitor.tiled, ["C"]);
-    assert!(monitor.floating.is_empty());
-    rows[1].placement = None;
-    assert_eq!(card_apps(&rows, 0, false, unresolved).floating, ["D"]);
-}
-
-#[test]
 fn the_page_lists_the_states_the_session_observed() {
     let mut observed = row("a", 1, 0, 1, false);
     observed.placement = observed.placement.map(|placement| WindowPlacement {

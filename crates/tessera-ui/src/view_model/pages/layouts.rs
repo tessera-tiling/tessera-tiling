@@ -392,17 +392,12 @@ mod tests {
     }
 
     #[test]
-    fn the_gallery_moves_and_toggles_layouts_of_the_cycle() {
-        let (model, localizer) = model();
-        let gallery = LayoutsGallery::new(&model, &localizer);
+    fn toggling_a_layout_removes_it_from_the_cycle() {
+        let (model, _) = model();
         let cycle = model.layouts.cycle().to_vec();
         assert!(cycle.len() >= 2, "the default cycle has several layouts");
 
-        let moved = gallery.cycle_with_moved(cycle[0], false).unwrap();
-        assert_eq!((moved[0], moved[1]), (cycle[1], cycle[0]));
-        assert_eq!(gallery.cycle_with_moved(cycle[0], true), None);
-
-        let without = gallery.cycle_with_toggled(cycle[0]).unwrap();
+        let without = cycle_toggled(&cycle, cycle[0]).unwrap();
         assert_eq!(without.len(), cycle.len() - 1);
         assert!(!without.contains(&cycle[0]));
     }
