@@ -263,7 +263,7 @@ fn a_problem_alone_has_one_row_and_one_notice(
     assert_eq!(card.children.len(), 1);
     let row = card.accessible_name.as_ref().unwrap().resolve(&english);
     assert!(row.contains(title) && row.contains(cause), "{row}");
-    let told = notice(&model, &[problem], false, false, &english).text;
+    let told = notice(&model, &[problem], false, false, false, &english).text;
     if problem == Problem::Save {
         assert!(!told.contains(cause), "{told}");
     } else {

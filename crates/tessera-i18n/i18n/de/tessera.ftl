@@ -117,6 +117,7 @@ error-app-config-migration = Die Konfiguration konnte nicht in ihren neuen Ordne
 error-app-config-path-appdata = APPDATA ist nicht verfügbar und es wurde keine vorhandene Altformat-Konfigurationsdatei gefunden
 error-app-config-load = die Konfigurationsdatei konnte nicht geladen werden
 error-app-config-save = die Konfigurationsdatei konnte nicht gespeichert werden
+error-app-config-save-open = Speichern nicht möglich. Die Änderung gilt jetzt, und Tessera versucht es erneut. Wird die Konfiguration vorher neu geladen, geht die Änderung verloren.
 log-info-app-config-defaults = keine Konfigurationsdatei gefunden. Eingebaute Standardwerte werden verwendet
 log-info-app-config-migrated = Konfiguration von { $from } nach { $to } verschoben
 log-warning-app-config-duplicate = Konfiguration in { $legacy } und in { $native } gefunden: die in { $native } bleibt erhalten

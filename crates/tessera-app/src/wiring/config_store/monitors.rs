@@ -26,11 +26,23 @@ impl ConfigStore {
             Some(_) => self.flush_scheduled_save(now, true),
             None => Ok(()),
         };
+        // A change that did not reach the file stays in the session.
+        let unsaved = saved.is_err().then(|| self.profile_base());
         self.monitors = monitors;
         if self.profile.is_some() {
-            self.config = self.layered();
+            let base = unsaved.map_or_else(
+                || self.base(),
+                |mut base| {
+                    base.adopt_monitor_names(&self.monitors);
+                    base
+                },
+            );
+            self.config = self.layered(&base);
         } else {
             self.config.adopt_monitor_names(&self.monitors);
+        }
+        if saved.is_err() {
+            self.retry_save(now);
         }
         saved.map(|()| true)
     }

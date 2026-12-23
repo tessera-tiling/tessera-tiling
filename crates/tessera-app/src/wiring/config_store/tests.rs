@@ -2,7 +2,8 @@
 use std::collections::BTreeMap;
 
 use super::{ConfigStore, ProfileName};
-use tessera_config::{AppConfig, ConfigOverrides};
+use tessera_config::{AppConfig, ConfigOverrides, MonitorNames, WorkspaceLayoutEntry};
+use tessera_core::layout::LayoutId;
 
 #[test]
 fn failed_save_preserves_parent_file_bytes_and_leaves_no_temporary_file() {
@@ -452,6 +453,77 @@ fn broken_configuration_permission_denied_on_a_regular_file() {
     std::fs::set_permissions(&path, original).unwrap();
     assert!(store.save().is_err());
     assert_eq!(std::fs::read(path).unwrap(), bytes);
+}
+
+/// An import takes the settings of the file, so it waits until an open change is in there.
+#[test]
+fn an_import_waits_for_a_save_that_is_still_open() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, "window-margin-size: 5\n").unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    let now = std::time::Instant::now();
+    store.config.window_max_count = 3;
+    store.schedule_save(now);
+    let gap = BTreeMap::from([(
+        "window-margin-size".to_owned(),
+        Some(tessera_config::RawValue::Integer(20)),
+    )]);
+
+    assert!(store.import_shared(&gap).is_err());
+    assert_eq!(store.config.window_max_count, 3);
+
+    store.flush_scheduled_save(now, true).unwrap();
+    store.import_shared(&gap).unwrap();
+    assert_eq!(store.config.window_max_count, 3);
+    assert_eq!(store.config.window_margin_size, 20);
+}
+
+/// The key of a monitor changes while a profile is active and the file cannot be written: the
+/// layout that waits for its save stays, and reaches the file with the next save that works.
+#[test]
+fn an_unsaved_layout_follows_its_monitor_to_the_new_key_under_a_profile() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    let text = "window-margin-size: 13\nprofiles:\n  - name: evening\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      window-margin-size: 15\n";
+    std::fs::write(&path, text).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    let now = std::time::Instant::now();
+    let monitor = |names: &[&str]| {
+        vec![MonitorNames {
+            names: names.iter().map(|name| (*name).to_owned()).collect(),
+            with_handle: None,
+        }]
+    };
+    let layout = |config: &AppConfig, key: &str| config.output_layouts().get(key).copied();
+    store
+        .set_monitors(monitor(&["port-dp-1", "DP-1"]), now)
+        .unwrap();
+    store.set_profile(Some(ProfileName::parse("evening").unwrap()));
+    let wide = WorkspaceLayoutEntry::plain(LayoutId::Wide);
+    store
+        .config
+        .set_output_layout_entry("port-dp-1", wide)
+        .unwrap();
+    store.schedule_save(now);
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+
+    let key = "del-a0b1-0012ab34";
+    let names = monitor(&[key, "port-dp-1", "DP-1"]);
+    assert!(store.set_monitors(names, now).is_err());
+
+    assert_eq!(layout(&store.config, key), Some(LayoutId::Wide));
+    assert_eq!(store.config.window_margin_size, 15);
+    assert!(store.save_due().is_some(), "the save is tried again");
+
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::write(&path, text).unwrap();
+    store.flush_scheduled_save(now, true).unwrap();
+    assert_eq!(layout(store.saved(), key), Some(LayoutId::Wide));
+    assert_eq!(store.saved().window_margin_size, 13);
+    store.retry_save(now);
+    assert!(store.save_due().is_none(), "nothing is open");
 }
 
 #[test]
