@@ -50,7 +50,7 @@ Rectangle {
             Layout.fillWidth: true
             model: band.sections
             textRole: "choice"
-            currentIndex: band.section
+            selected: band.section
             Accessible.name: Ui.tr("ui-nav-sections-label")
             onActivated: index => band.sectionChosen(index)
         }

@@ -46,6 +46,8 @@ pub(super) struct Session {
     pub(super) title: Option<String>,
     /// The workspace rules the session holds, application and area.
     pub(super) assignments: &'static [(&'static str, u32)],
+    /// The window titles of the first workspace rule: it has one row for each.
+    pub(super) area_titles: &'static [&'static str],
     /// Whether the session cannot open windows on an area.
     pub(super) no_areas: bool,
 }
@@ -64,6 +66,7 @@ impl Session {
             picker: None,
             title: None,
             assignments: &[],
+            area_titles: &[],
             no_areas: false,
         }
     }
@@ -77,6 +80,12 @@ impl Session {
     /// The session also holds the workspace rules `rules`: application and area.
     pub(super) fn assigned(mut self, rules: &'static [(&'static str, u32)]) -> Self {
         self.assignments = rules;
+        self
+    }
+
+    /// The first workspace rule names the window titles `titles`.
+    pub(super) fn first_area_titles(mut self, titles: &'static [&'static str]) -> Self {
+        self.area_titles = titles;
         self
     }
 
@@ -142,6 +151,7 @@ impl Session {
         let windows = self.windows;
         let title = self.title;
         let assignments = self.assignments;
+        let area_titles = self.area_titles;
         let no_areas = self.no_areas;
         let until = self.until;
         let mut model = UiModel::for_locale(self.locale).preferences;
@@ -160,10 +170,18 @@ impl Session {
             .collect();
         model.workspace_assignment_rows = assignments
             .iter()
+            .enumerate()
             .map(
-                |(app, area)| tessera_ui::preferences::WorkspaceAssignmentRow {
+                |(index, (app, area))| tessera_ui::preferences::WorkspaceAssignmentRow {
                     id: (*app).to_owned(),
-                    window_titles: Vec::new(),
+                    window_titles: if index == 0 {
+                        area_titles
+                            .iter()
+                            .map(|title| (*title).to_owned())
+                            .collect()
+                    } else {
+                        Vec::new()
+                    },
                     workspace: *area,
                     enabled: true,
                 },

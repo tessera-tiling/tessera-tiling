@@ -354,6 +354,7 @@ error-ui-main-pane-ratio-invalid = The main pane size accepts whole numbers from
 error-ui-small-window-threshold-invalid = The small window threshold accepts whole numbers from { $min } to { $max }.
 error-ui-shortcut-accelerator-invalid = Shortcuts need a modifier and a key, like <Alt>space.
 error-ui-window-rule-invalid = Window rules are comma-separated non-empty patterns.
+error-ui-accent-color-invalid = Colors are a # and six hexadecimal digits, like #336699.
 
 ui-layout-tall = Main on left
 ui-layout-tall-right = Main on right

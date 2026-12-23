@@ -8,7 +8,7 @@
 //! session. The words of the name column never break in the middle.
 
 use crate::support;
-use crate::support::fixtures::{OpenWindow, Probe, Shortcut};
+use crate::support::fixtures::{KEY_BACKTAB, KEY_TAB, OpenWindow, Probe, SHIFT, Shortcut};
 use tessera_ui::SectionId;
 use tessera_ui::preferences::sections::{ShortcutFilter, describe_shortcuts};
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange};
@@ -181,6 +181,25 @@ crate::support::qt_tests! {
             "the focus goes to the recorder: {focus:?}"
         );
         assert!(data["heard"]["seq"].as_u64().unwrap_or(0) >= 1, "the announcement is counted");
+    }
+
+    /// Tab ends a recording and goes on to Change, which comes back with the row at rest; Shift+Tab
+    /// goes back. The page draws the row again then, and must not give the focus back.
+    fn tab_ends_a_recording_and_moves_the_focus_on() {
+        let row = Shortcut::new(None);
+        let recorder = row.part("recorder");
+        for (key, modifiers) in [(KEY_TAB, 0), (KEY_BACKTAB, SHIFT)] {
+            assert!(row.open.root.emit(&recorder, "forceActiveFocus"));
+            assert!(row.open.root.emit(&recorder, "startCapturing"));
+            assert!(support::until(|| row.open.text(&recorder, "recording") == "true"));
+            row.open.root.press_key("", key, modifiers, "");
+            support::settle();
+            assert_eq!(row.open.text(&recorder, "recording"), "false", "key {key}");
+            assert_eq!(row.open.text(&recorder, "activeFocus"), "false", "key {key}");
+            let on_change = row.open.text(&row.part("shortcuts-alter"), "activeFocus");
+            assert_eq!(on_change == "true", key == KEY_TAB, "key {key}");
+        }
+        assert!(row.open.sent().is_empty(), "nothing was recorded");
     }
 
     /// The name column keeps the room of its longest word: a word never breaks in the middle.

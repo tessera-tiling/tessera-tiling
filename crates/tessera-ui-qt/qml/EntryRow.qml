@@ -14,7 +14,9 @@ FieldRow {
     // The field draws the focus; the row draws no hover band.
     background: null
     Accessible.role: Accessible.EditableText
-    onActiveFocusChanged: if (activeFocus) textField.forceActiveFocus()
+    // The field is the one stop of the row, so Shift+Tab leaves both.
+    focusPolicy: Qt.NoFocus
+    onActiveFocusChanged: if (activeFocus) textField.forceActiveFocus(focusReason)
     onClicked: textField.forceActiveFocus()
     implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.measureEntryRowMinHeight)
 
@@ -29,8 +31,8 @@ FieldRow {
         implicitHeight: Translation.values.measureControlHeight
         font.pointSize: Translation.fontPointSizeBody
         Accessible.name: root.label
+        Accessible.description: root.spokenField
         text: root.text
-        activeFocusOnTab: false
         onTextChanged: {
             if (text !== root.text)
                 root.text = text;

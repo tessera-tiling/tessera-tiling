@@ -352,6 +352,7 @@ error-ui-main-pane-ratio-invalid = Das Größenverhältnis des Hauptbereichs akz
 error-ui-small-window-threshold-invalid = Der Schwellenwert für kleine Fenster akzeptiert ganze Zahlen von { $min } bis { $max }.
 error-ui-shortcut-accelerator-invalid = Tastenkürzel benötigen eine Modifikatortaste und eine Taste, z. B. <Alt>space.
 error-ui-window-rule-invalid = Fensterregeln sind durch Kommas getrennte, nicht leere Muster.
+error-ui-accent-color-invalid = Farben bestehen aus # und sechs hexadezimalen Ziffern, zum Beispiel #336699.
 
 ui-layout-tall = Hauptbereich links
 ui-layout-tall-right = Hauptbereich rechts
