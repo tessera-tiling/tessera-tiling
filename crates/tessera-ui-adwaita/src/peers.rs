@@ -163,14 +163,14 @@ impl AdwFactory {
         })
     }
 
-    /// Every peer this factory made, in the order it made them. The toast of a toast node is
-    /// an `AdwToast`, which GTK has no record of.
+    /// Every peer this factory made, in the order it made them. Only announced toasts
+    /// use an `AdwToast`, which GTK has no record of.
     pub fn inventory(&self) -> Vec<PeerRecord> {
         self.gtk
             .inventory()
             .iter()
             .map(|peer| match peer.kind {
-                NodeKind::Toast => PeerRecord {
+                NodeKind::Toast if self.notices.contains_key(&peer.id) => PeerRecord {
                     native: Some("AdwToast"),
                     ..peer.clone()
                 },

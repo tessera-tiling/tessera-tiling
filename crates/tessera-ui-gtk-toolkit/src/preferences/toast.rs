@@ -38,6 +38,8 @@ pub(super) struct Toasts {
     sections: gtk4::Stack,
     /// The scrolled page the toast floats over.
     page: gtk4::ScrolledWindow,
+    /// The frame's notice layer or the overlay around the scrolled page.
+    overlay: gtk4::Overlay,
     /// Whether the window is narrow: the toast then takes a strip of the page.
     narrow: Cell<bool>,
     /// The toast on screen, so a toast already told is not told again.
@@ -50,9 +52,27 @@ impl Toasts {
         NodeId::root(Surface::Preferences).child("notices")
     }
 
-    /// Wraps the scrolled page that holds `sections` in an overlay, in the place it had, and
-    /// floats the toasts in it: the toast keeps the visible bottom edge, not the content's.
-    /// `None` when that page sits in a parent that is not a box.
+    /// A split frame clips its page at the sidebar. Use the frame's dedicated overlay
+    /// above the split when supplied. Plain GTK lets the pill extend beyond the page.
+    fn notice_overlay(page: &gtk4::ScrolledWindow) -> Option<gtk4::Overlay> {
+        if let Some(overlay) = std::iter::successors(page.parent(), WidgetExt::parent)
+            .filter_map(|widget| widget.downcast::<gtk4::Overlay>().ok())
+            .find(|overlay| overlay.buildable_id().as_deref() == Some("window-notices"))
+        {
+            return Some(overlay);
+        }
+        let parent = page.parent()?.downcast::<gtk4::Box>().ok()?;
+        let before = page.prev_sibling();
+        parent.remove(page);
+        let overlay = gtk4::Overlay::new();
+        overlay.set_child(Some(page));
+        overlay.set_vexpand(true);
+        overlay.set_hexpand(true);
+        parent.insert_child_after(&overlay, before.as_ref());
+        Some(overlay)
+    }
+
+    /// Float the notices above the visible bottom edge, independent of scrolling.
     pub(super) fn install(
         app: &gtk4::Application,
         look: &dyn GtkLook,
@@ -64,7 +84,7 @@ impl Toasts {
             .ancestor(gtk4::ScrolledWindow::static_type())?
             .downcast::<gtk4::ScrolledWindow>()
             .ok()?;
-        let parent = page.parent()?.downcast::<gtk4::Box>().ok()?;
+        let overlay = Self::notice_overlay(&page)?;
         let layer = Self::layer();
         let send = post.clone();
         let toast_sink: EventSink = Rc::new(move |event| {
@@ -79,7 +99,8 @@ impl Toasts {
             toast: RefCell::new(look.realizer(app, session.spoken(), toast_sink)),
             layer,
             sections: sections.clone(),
-            page: page.clone(),
+            page,
+            overlay: overlay.clone(),
             narrow: Cell::new(false),
             shown: RefCell::default(),
         });
@@ -91,12 +112,6 @@ impl Toasts {
         // realised by the GTK peer; no native alignment or size is declared here.
         holder.set_can_target(false);
 
-        let before = page.prev_sibling();
-        parent.remove(&page);
-        let overlay = gtk4::Overlay::new();
-        overlay.set_child(Some(&page));
-        overlay.set_vexpand(true);
-        overlay.set_hexpand(true);
         overlay.add_overlay(&holder);
         overlay.set_measure_overlay(&holder, false);
         // The toast keeps the share of the window the core allows and wraps its text past it,
@@ -133,7 +148,6 @@ impl Toasts {
                 tall,
             ))
         });
-        parent.insert_child_after(&overlay, before.as_ref());
         Some(toasts)
     }
 
@@ -200,24 +214,21 @@ impl Toasts {
     /// Leaves under the sections the strip the toast on screen takes, in a narrow window; the
     /// wide window floats the toast over them.
     fn reserve(&self) {
-        let strip = self
-            .page
-            .parent()
-            .and_downcast::<gtk4::Overlay>()
-            .filter(|_| self.narrow.get())
-            .map_or(0, |overlay| {
-                let mut strip = 0;
-                let mut next = overlay.first_child();
-                while let Some(child) = next {
-                    next = child.next_sibling();
-                    if child.has_css_class(TOAST_CLASS) && child.is_visible() {
-                        let room =
-                            toast_room(overlay.width(), self.drawn.toast.max_width_percent, true);
-                        strip = extent(&child, room).1;
-                    }
+        let mut strip = 0;
+        if self.narrow.get() {
+            let mut next = self.overlay.first_child();
+            while let Some(child) = next {
+                next = child.next_sibling();
+                if child.has_css_class(TOAST_CLASS) && child.is_visible() {
+                    let room = toast_room(
+                        self.overlay.width(),
+                        self.drawn.toast.max_width_percent,
+                        true,
+                    );
+                    strip = extent(&child, room).1;
                 }
-                strip
-            });
+            }
+        }
         self.page.set_margin_bottom(strip);
     }
 

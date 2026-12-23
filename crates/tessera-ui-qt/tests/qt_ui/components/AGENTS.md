@@ -14,7 +14,7 @@ The Qt binding of the Preferences components, each loaded by the real QML engine
 | `rows.rs, rows_conform.rs, matrix.rs, forms.rs, margins.rs` | Row controls, the shared row-conformance run, control matrix, forms, margins |
 | `rules_editor.rs, rules_list.rs, rules_page.rs, rules_refresh.rs, rich_rules.rs` | Rules editor and page |
 | `layouts.rs, gallery.rs, gallery_bounds.rs, rich_layouts.rs, row_diagram_metrics.rs` | Layouts and gallery |
-| `about.rs, app_glyph.rs, dialogs.rs, shell.rs, shortcuts.rs, shortcut_recorder.rs, sidebar_search.rs, surface_tokens.rs, rich_controls.rs` | About, glyph, dialogs, shell, shortcuts, sidebar search, surface tokens, rich controls |
+| `about.rs, app_glyph.rs, dialogs.rs, shell.rs, shortcuts.rs, shortcut_recorder.rs, sidebar_search.rs, surface_tokens.rs, fixed_font.rs, rich_controls.rs` | About, glyph, dialogs, shell, shortcuts, sidebar search, surface tokens, fixed-width font, rich controls |
 
 ## For AI Agents
 

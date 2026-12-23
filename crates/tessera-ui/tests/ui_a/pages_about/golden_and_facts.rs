@@ -61,6 +61,10 @@ fn the_identity_card_carries_the_application_icon_at_its_one_logical_size() {
         SizeRule::Metric(Measure::BrandMarkSize),
         "the mark takes the size the core names, not a number of its own"
     );
+    assert!(
+        mark.decorative,
+        "the name of the application stands beside the mark"
+    );
     assert_eq!(
         head.children.first().map(|child| child.id.clone()),
         Some(mark.id.clone()),

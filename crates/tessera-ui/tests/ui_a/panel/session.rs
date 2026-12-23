@@ -95,7 +95,14 @@ fn held_keys_change_only_colours() {
     let idle = panel("en");
     let mut held = idle.clone();
     held.held = idle.bands[0].chord;
-    assert!(held.scene(&[]).recolors(&idle.scene(&[])));
+    let plain = idle.scene(&[]);
+    let lit = held.scene(&[]);
+    assert_ne!(lit, plain, "the held band must light up");
+    assert!(lit.recolors(&plain));
+    assert!(plain.recolors(&lit), "release must also keep the widgets");
+    let mut renamed = lit.clone();
+    renamed.cells[0].name.push('!');
+    assert!(!renamed.recolors(&lit), "the accessible name changed");
     let mut other = idle.clone();
     other.bands.pop();
     assert!(!other.scene(&[]).recolors(&idle.scene(&[])));

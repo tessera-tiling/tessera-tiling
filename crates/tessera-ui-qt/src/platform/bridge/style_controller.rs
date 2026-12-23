@@ -6,6 +6,7 @@ use cxx_qt_lib::QString;
 
 use std::rc::Rc;
 
+use tessera_ui::accent::parse_hex_rgb;
 use tessera_ui::toolkit::component::Tree;
 
 use tessera_ui::toolkit::drawn::DrawnValues;
@@ -45,6 +46,14 @@ impl qobject::StyleCatalog {
     /// The ink of the key hint in the search field, as `#rrggbb`.
     pub fn key_hint_ink(&self, dark: bool) -> QString {
         QString::from(DrawnValues::kde_key_hint_ink(dark).hex().as_str())
+    }
+
+    /// The least share of `ink` that an outline on `ground` keeps ([`QtTable::outline_floor`]).
+    pub fn outline_floor(&self, ink: &QString, ground: &QString, frame: f64) -> f64 {
+        let rgb = |color: &QString| parse_hex_rgb(&color.to_string());
+        rgb(ink).zip(rgb(ground)).map_or(0.0, |(ink, ground)| {
+            QtTable::outline_floor(ink, ground, frame)
+        })
     }
 
     /// The measures and colours of the HUD card as a JSON object `HudCard.qml` is

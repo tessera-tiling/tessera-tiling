@@ -201,6 +201,30 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
     )));
 }
 
+/// The sheet of a contributed page opens again when its button is pressed right after its own
+/// button closed it.
+pub fn a_sheet_opened_while_it_closes_stays_open(look: Rc<dyn GtkLook>, id: &str) {
+    use tessera_ui_test_support::test_support::extension::DONE;
+    let open = open(look, id, None);
+    let connect = button(&open, "fake.connect");
+    let done = || {
+        gtk4::Window::list_toplevels()
+            .iter()
+            .find_map(|window| label_showing(window, DONE))
+            .filter(|label| label.is_mapped())
+    };
+    connect.emit_clicked();
+    assert!(wait_until(|| done().is_some()), "the sheet opens");
+    done()
+        .and_then(|label| label.ancestor(gtk4::Button::static_type()))
+        .and_downcast::<gtk4::Button>()
+        .expect("the sheet has its button")
+        .emit_clicked();
+    connect.emit_clicked();
+    pump_for(Duration::from_millis(500));
+    assert!(done().is_some(), "the press opens the sheet again");
+}
+
 /// A refused text says why inline, the entry keeps the text and takes the focus back.
 pub fn a_refused_text_keeps_its_text_and_the_focus(look: Rc<dyn GtkLook>, id: &str) {
     let open = open(look, id, Some(ChangeFailure::Rejected(REFUSED.to_owned())));

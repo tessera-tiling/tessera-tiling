@@ -11,8 +11,8 @@ else
     tar --exclude='./crates/tessera-pro' --exclude='./.git' --exclude='./wiki' --exclude='./target' --exclude='./.vmsnap' -cf - . | tar xf - -C "$dest"
 fi
 test ! -e "$dest/crates/tessera-pro"
-# mise refuses the tools of a folder it does not know: trust this copy, for this process only.
-MISE_TRUSTED_CONFIG_PATHS=$(cd "$dest" && pwd -P)
+# mise refuses the tools of a folder it does not know: trust this copy and its source, for this process only.
+MISE_TRUSTED_CONFIG_PATHS=${MISE_TRUSTED_CONFIG_PATHS:+$MISE_TRUSTED_CONFIG_PATHS:}$(pwd -P):$(cd "$dest" && pwd -P)
 export MISE_TRUSTED_CONFIG_PATHS
 python3 - "$dest" <<'PY'
 import pathlib, sys
@@ -22,6 +22,8 @@ s = p.read_text()
 s = "".join(line for line in s.splitlines(keepends=True) if "crates/tessera-pro" not in line)
 p.write_text(s)
 PY
+# The offline step below resolves with the crates on this computer: without those of the lock it takes older ones.
+cargo fetch --locked
 (
     cd "$dest"
     cargo metadata --offline --format-version 1 >/dev/null

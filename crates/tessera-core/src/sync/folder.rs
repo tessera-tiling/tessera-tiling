@@ -5,7 +5,8 @@
 //! after every other file, and never follows a symlink inside the folder.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 
 use super::snapshot::{MANIFEST_CAP, cap_of};
 
@@ -74,6 +75,11 @@ pub trait SyncFolder {
     fn is_one_place(&self, machine: &str, path: &str, other: &str)
     -> Result<bool, SyncFolderError>;
 
+    /// Whether this computer can hold a file named like the snapshot file `path`.
+    fn has_place(&self, path: &str) -> bool {
+        has_place(path)
+    }
+
     /// Writes `files` to this machine's directory, then `manifest`. Nothing is
     /// written when a path is refused.
     ///
@@ -102,12 +108,45 @@ pub fn is_machine_id(id: &str) -> bool {
 /// The largest size read of `path`, a file a machine's directory may hold.
 ///
 /// # Errors
-/// [`SyncFolderError::UnsafePath`] for any other path.
+/// [`SyncFolderError::UnsafePath`] for any other path, and for one this system cannot hold.
 pub fn folder_cap(path: &str) -> Result<u64, SyncFolderError> {
     if path == MANIFEST_FILE {
         return Ok(MANIFEST_CAP);
     }
-    cap_of(path).ok_or_else(|| SyncFolderError::UnsafePath(path.to_owned()))
+    let cap = cap_of(path).filter(|_| has_place(path));
+    cap.ok_or_else(|| SyncFolderError::UnsafePath(path.to_owned()))
+}
+
+/// Whether this system can hold a file named like the snapshot file `path`.
+pub fn has_place(path: &str) -> bool {
+    !cfg!(windows) || is_windows_name(path)
+}
+
+/// Whether the last part of `path` is the name of a plain file on Windows: no drive, stream or
+/// device, and nothing that Windows refuses or cuts off.
+pub fn is_windows_name(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    // `con .js` is the console too.
+    let base = name.split('.').next().unwrap_or(name).trim_end_matches(' ');
+    let base = base.to_ascii_uppercase();
+    let is_port = ["COM", "LPT"].iter().any(|port| {
+        let mut number = base.strip_prefix(port).unwrap_or_default().chars();
+        matches!(number.next(), Some('1'..='9' | '¹' | '²' | '³')) && number.next().is_none()
+    });
+    let is_device = matches!(
+        base.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    );
+    let is_refused = |c: char| c < ' ' || r#"<>:"\|?*"#.contains(c);
+    !(is_port || is_device || name.contains(is_refused) || name.ends_with(['.', ' ']))
+}
+
+/// The file `name` right inside `dir`; `None` when this system would look anywhere else for it. Every
+/// path of a name that another computer chose comes from here.
+pub fn file_in(dir: &Path, name: &str) -> Option<PathBuf> {
+    let file = dir.join(name);
+    let is_inside = file.parent() == Some(dir) && file.file_name() == Some(OsStr::new(name));
+    (is_inside && has_place(name)).then_some(file)
 }
 
 /// File `path` of `machine` as the user finds it in the chosen folder.

@@ -145,15 +145,42 @@ fn leave_escape_to_window(overlay: &gtk4::Widget) {
     }
 }
 
+/// One peer per keyed notice. The core gives each new toast a fresh key.
+pub struct AdwToastPeer(pub(super) Box<dyn ToastPeer>);
+
+impl Peer for AdwToastPeer {
+    fn update(&mut self, node: &ResolvedNode) {
+        self.0.update(node);
+    }
+
+    fn move_to(&mut self, index: usize) {
+        self.0.move_to(index);
+    }
+
+    fn remove(&mut self) {
+        self.0.remove();
+    }
+
+    fn announce(&mut self, text: &str, live: Live) {
+        self.0.announce(text, live);
+    }
+}
+
+impl ToastPeer for AdwToastPeer {
+    fn dismiss(&mut self) {
+        self.0.dismiss();
+    }
+}
+
 /// The toast of a toast node: an `AdwToast` in the overlay of the window. The peer in the
 /// tree is an empty box that holds no place; the toast is what the reader sees.
-pub struct AdwToastPeer {
+pub(super) struct OverlayToast {
     pub(super) gtk: GtkControl,
     pub(super) notice: Shared,
     pub(super) adw: Adw,
 }
 
-impl Peer for AdwToastPeer {
+impl Peer for OverlayToast {
     fn update(&mut self, node: &ResolvedNode) {
         self.gtk.update(node);
         let title = node.text.clone().unwrap_or_default();
@@ -192,7 +219,7 @@ impl Peer for AdwToastPeer {
     }
 }
 
-impl ToastPeer for AdwToastPeer {
+impl ToastPeer for OverlayToast {
     fn dismiss(&mut self) {
         self.notice.borrow_mut().pending = false;
         dismiss(&self.notice, &self.adw);

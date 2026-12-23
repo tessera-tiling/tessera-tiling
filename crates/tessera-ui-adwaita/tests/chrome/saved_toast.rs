@@ -2,10 +2,9 @@
 //! The notices that float over the preferences window, once per compiled look: "Saved." after
 //! each saved edit, and the sample notice after the test button, worded for the channel in use.
 //! The notice takes no focus. Plain GTK draws its own pill over the sections; libadwaita floats
-//! an `AdwToast`.
+//! an `AdwToast` unless the band already speaks the failure.
 //!
-//! It needs a display, never `:0`:
-//! the `x11` live session runs `cargo test -p tessera-ui-adwaita --test preferences_saved_toast -- --test-threads=1`.
+//! These live tests need a private display.
 
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -165,6 +164,86 @@ fn the_test_notice_says_what_it_did_on_the_channel_in_use_and_not_saved() {
                 "{style}/{channel:?}: a test notice saves nothing"
             );
             window.destroy();
+        }
+    });
+}
+
+/// A mapped label can still lie behind the split view's clip. Check the entire pill,
+/// including any action, against each clipping ancestor in window coordinates.
+fn assert_unclipped(window: &gtk4::ApplicationWindow, text: &str, case: &str) {
+    crate::support::settle_layout();
+    let label = find_widget(window.upcast_ref(), &|w| {
+        w.downcast_ref::<gtk4::Label>()
+            .is_some_and(|l| l.is_mapped() && l.text() == text)
+    })
+    .expect("mapped notice text");
+    let notice = std::iter::successors(label.parent(), WidgetExt::parent)
+        .find(|w| w.has_css_class(tessera_ui_tables::gtk::TOAST_CLASS) || w.css_name() == "toast")
+        .expect("the label belongs to a notice");
+    let bounds = notice.compute_bounds(window).expect("notice in the window");
+    assert!(bounds.width() > 0.0 && bounds.height() > 0.0, "{case}");
+    let mut child = notice.clone();
+    while let Some(parent) = child.parent() {
+        let clips_child = parent
+            .downcast_ref::<gtk4::Overlay>()
+            .is_some_and(|overlay| {
+                overlay.child().as_ref() != Some(&child) && overlay.is_clip_overlay(&child)
+            });
+        if parent.is::<gtk4::Window>() || parent.overflow() == gtk4::Overflow::Hidden || clips_child
+        {
+            let clip = parent
+                .compute_bounds(window)
+                .expect("ancestor in the window");
+            assert!(
+                clip.contains_rect(&bounds),
+                "{case}: {} {clip:?} clips {bounds:?}",
+                parent.type_().name()
+            );
+        }
+        child = parent;
+    }
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn save_notices_fit_every_clipping_ancestor() {
+    use tessera_ui::toolkit::layout::WindowSpec;
+    let spec = WindowSpec::PREFERENCES;
+    each_look(move |style, look| {
+        for locale in ["en", "fr"] {
+            let catalog = tessera_i18n::Localizer::with_locale(locale);
+            for width in [spec.width(), spec.compact_width() + 1, spec.narrow_width()] {
+                for failed in [false, true] {
+                    let case = format!("{style}.{locale}.w{width}.failed{failed}");
+                    let writes = WriteLog::default();
+                    writes.unwritable.set(failed);
+                    let mut model = tessera_ui::PreferencesModel::from_config(
+                        tessera_settings::Settings::default(),
+                        &catalog,
+                    );
+                    model.active_tab = PreferenceTab::Application;
+                    let (_app, window) = open_with_services(
+                        &format!("app.tesseratiling.test.toastBounds.{case}"),
+                        look.as_ref(),
+                        &writes.services(move || model.clone()),
+                    );
+                    let width = width as i32;
+                    crate::set_content_size(&window, width, 800);
+                    tessera_ui_gtk_toolkit::preferences::hold_width(&window, width);
+                    assert!(wait_until(|| window.width() == width), "{case}: width");
+                    let tray =
+                        find_named(window.upcast_ref(), ControlId::ShowTrayIcon.id()).unwrap();
+                    tray.set_property("active", !tray.property::<bool>("active"));
+                    let text = catalog.text(if failed {
+                        "ui-feedback-not-saved-toast"
+                    } else {
+                        "ui-feedback-retry-saved"
+                    });
+                    assert!(wait_until(|| says(&window, &text)), "{case}: {text}");
+                    assert_unclipped(&window, &text, &case);
+                    window.destroy();
+                }
+            }
         }
     });
 }

@@ -69,11 +69,12 @@ mod native {
         }
         close(&window);
         // The row of a rule stacks in the compact form (`Compact::Stack`): its text on top, its
-        // controls on a line under it. In the wide form a rule whose text has room keeps one line.
+        // controls on a line under it. In the wide form the text of each rule has room, so every
+        // rule keeps one line.
         let declared = declared_rule_switches().len();
         let narrow = rules_in_two_lines(adapter, COMPACT);
         let wide = rules_in_two_lines(adapter, WindowSpec::PREFERENCES.width());
-        if declared == 0 || narrow != declared || wide >= declared {
+        if declared == 0 || narrow != declared || wide != 0 {
             broken.push(format!(
                 "of {declared} rules {narrow} break in two lines when narrow and {wide} when wide"
             ));
@@ -100,7 +101,10 @@ mod native {
                 }) {
                     row = row.and_then(|view| superview(&view));
                 }
-                row.and_then(|row| row.subviews().iter().find(|part| !part.isHidden()))
+                // The line over a rule is a subview of the row too, but not one of its columns; the
+                // empty title of the row is a hidden column.
+                row.and_then(|row| row.downcast::<NSStackView>().ok())
+                    .and_then(|row| row.arrangedSubviews().iter().find(|part| !part.isHidden()))
                     .is_some_and(|text| rect(switch).max_y() <= rect(&text).origin.y + 0.5)
             })
             .count();

@@ -24,6 +24,7 @@ mod lost_files;
 mod mixed_versions;
 mod older_folder;
 mod own_snapshot;
+mod refused_names;
 
 struct Machine {
     _config: tempfile::TempDir,

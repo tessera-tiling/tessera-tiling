@@ -3,16 +3,128 @@
 //! page: the fields of the form, the open windows and the pick by click, the reach of the
 //! rule and the footer that says why a rule cannot be saved yet.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::support;
-use crate::support::fixtures::{KEY_ESCAPE, KEY_TAB, OpenWindow, Probe, ScriptedPicker};
+use crate::support::fixtures::{KEY_ESCAPE, KEY_TAB, OpenWindow, Probe, QmlProbe, ScriptedPicker};
 use tessera_ui::SectionId;
-use tessera_ui::preferences::ClickPickOutcome;
 use tessera_ui::preferences::window_controller::WindowInput;
+use tessera_ui::preferences::{ClickPickOutcome, OpenWindows};
 use tessera_ui_qt::platform::bridge;
 
-use super::common::{Session, firefox_session, opening};
+use super::common::{Rules, Session, firefox_session, opening};
+
+/// The editor of a new rule for Firefox that asks for a title, with the focus in the title field.
+fn title_field_of(page: &Rules) {
+    page.click("rules-new");
+    page.set("rules-app", "text", "org.mozilla.firefox");
+    page.set("rules-match-contains", "checked", "true");
+    assert!(page.root.emit("rules-title", "forceActiveFocus"));
+    assert!(
+        focused(page, "rules-title"),
+        "the title field takes the focus"
+    );
+}
+
+fn focused(page: &Rules, object: &str) -> bool {
+    page.text(object, "activeFocus") == "true"
+}
+
+/// Types `text` as a reader does: each key goes to the control that has the focus then.
+fn type_text(page: &Rules, text: &str) {
+    for letter in text.chars() {
+        let key = i32::try_from(u32::from(letter.to_ascii_uppercase())).expect("a Qt key");
+        page.root.press_key("", key, 0, &letter.to_string());
+        support::settle();
+    }
+}
 
 crate::support::qt_tests! {
+    /// Each letter draws the editor again; the focus stays where the reader types.
+    fn typing_a_title_keeps_the_focus_in_the_title_field() {
+        let page = Session::with(&[]).open();
+        title_field_of(&page);
+        type_text(&page, "Docs");
+        assert_eq!(page.text("rules-title", "text"), "Docs");
+        assert_eq!(
+            page.text("rules-app", "text"),
+            "org.mozilla.firefox",
+            "no letter of the title goes to the application"
+        );
+        assert!(focused(&page, "rules-title"), "the focus left the title field");
+    }
+
+    fn a_check_box_of_the_editor_keeps_the_focus_when_it_changes() {
+        let page = Session::with(&[]).open();
+        page.click("rules-new");
+        page.set("rules-app", "text", "org.mozilla.firefox");
+        assert!(page.root.emit("rules-float", "forceActiveFocus"));
+        page.set("rules-float", "checked", "true");
+        assert_eq!(page.text("rules-float", "checked"), "true");
+        assert!(focused(&page, "rules-float"), "the focus left the check box");
+    }
+
+    /// The session lists one more window while the reader types: the editor reads it, and the
+    /// rest of the title still goes to the title field.
+    fn a_window_that_opens_while_a_title_is_typed_leaves_the_focus() {
+        let listed = |titles: &[&str]| {
+            OpenWindows::Listed(
+                titles
+                    .iter()
+                    .map(|title| opening("org.mozilla.firefox", "navigator", Some(title)))
+                    .collect(),
+            )
+        };
+        let windows = Rc::new(RefCell::new(listed(&["Docs"])));
+        let mut session = OpenWindow::builder().locale("en").session();
+        let read = Rc::clone(&windows);
+        session.services = session
+            .services
+            .with_open_windows(Rc::new(move || read.borrow().clone()));
+        let state = session.state();
+        session.register(&state);
+        let probe = QmlProbe::write_file(
+            "RulesToast.qml",
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/tests/qml/RulesToast.qml"
+            )),
+        );
+        let root = support::load(&probe.url).expect("the rules page loads");
+        support::settle();
+        let page = Rules {
+            state,
+            root,
+            sent: session.sent,
+            held: session.held,
+        };
+        title_field_of(&page);
+        type_text(&page, "Do");
+        *windows.borrow_mut() = listed(&["Docs", "Mail"]);
+        bridge::announce(bridge::Announcement::Session);
+        support::settle();
+        assert_eq!(
+            page.options("/when/app/windows").0.len(),
+            2,
+            "the editor lists the window that opened"
+        );
+        type_text(&page, "cs");
+        assert_eq!(page.text("rules-title", "text"), "Docs");
+        assert!(focused(&page, "rules-title"), "the focus left the title field");
+    }
+
+    /// Another rule opened in the editor that is open is a new start: on its application.
+    fn a_second_rule_opened_in_the_editor_starts_on_its_application() {
+        let page = Session::with(&["org.mozilla.firefox", "org.gnome.Terminal"]).open();
+        page.click("rules-exceptions-edit-0");
+        assert!(page.root.emit("rules-float", "forceActiveFocus"));
+        assert!(focused(&page, "rules-float"));
+        page.click("rules-exceptions-edit-1");
+        assert_eq!(page.text("rules-app", "text"), "org.gnome.Terminal");
+        assert!(focused(&page, "rules-app"), "the second rule starts on its application");
+    }
+
     /// Enter saves the rule: the button the core names as the editor's default is the one drawn
     /// as the default.
     fn the_default_button_of_the_editor_is_save() {

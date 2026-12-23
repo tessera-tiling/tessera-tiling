@@ -64,7 +64,7 @@ impl GtkFactory {
         node: &ResolvedNode,
     ) -> GtkDiagram {
         let area = gtk4::DrawingArea::builder()
-            .accessible_role(gtk4::AccessibleRole::Img)
+            .accessible_role(picture_role(node))
             .build();
         let (side, _) = brand_mark_size(&DrawnValues::DEFAULT);
         let side = icon_pixels_for_artwork(side);
