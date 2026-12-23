@@ -168,6 +168,17 @@ fn main() -> ExitCode {
             height: 0,
         }),
     ));
+    #[cfg(target_os = "linux")]
+    let walk = std::env::args().any(|arg| arg == "--tab-walk").then(|| {
+        runtime.set_sections(
+            tessera_ui_test_support::test_support::extension::register_fake_extension(),
+        );
+        SectionId::all()
+            .iter()
+            .filter(|id| id.offered(&model))
+            .map(|id| id.id())
+            .collect()
+    });
     model.debug.debug_layout_info = false;
     let snapshot = std::cell::RefCell::new(model.clone());
     let snapshot = Rc::new(snapshot);
@@ -195,6 +206,13 @@ fn main() -> ExitCode {
             Box::new(move || opener.activate_action(&action)),
         );
     }
+    #[cfg(target_os = "linux")]
+    if let Some(pages) = walk {
+        platform::start_walk(client, pages);
+    } else {
+        platform::start(&runtime, client, steps);
+    }
+    #[cfg(not(target_os = "linux"))]
     platform::start(&runtime, client, steps);
     let code = runtime.run(&[]);
     println!("FAIL a11y_live: the daemon exited ({code})");
@@ -376,6 +394,111 @@ mod platform {
                 });
             }
         }
+    }
+
+    impl Atspi {
+        fn state(&self, node: &Node, bit: u32) -> bool {
+            let state: Option<Vec<u32>> = block_on(self.call(node, ACCESSIBLE, "GetState", &()));
+            state
+                .and_then(|words| words.first().copied())
+                .is_some_and(|word| word & (1 << bit) != 0)
+        }
+
+        // The depth-first stack visits siblings in reverse display order.
+        fn tabs(&self) -> Vec<Node> {
+            self.nodes()
+                .into_iter()
+                .rev()
+                .filter_map(|item| {
+                    let role: Option<u32> =
+                        block_on(self.call(&item.handle, ACCESSIBLE, "GetRole", &()));
+                    (role == Some(37)).then_some(item.handle) // ATSPI_ROLE_PAGE_TAB
+                })
+                .collect()
+        }
+
+        fn walk(&self, pages: &[&str]) -> Result<(), String> {
+            use std::process::Command;
+            use std::time::Instant;
+            let deadline = Instant::now() + super::STEP;
+            let tabs = loop {
+                let tabs = self.tabs();
+                if tabs.len() == pages.len() {
+                    break tabs;
+                }
+                if Instant::now() > deadline {
+                    return Err(format!("expected {pages:?}, got {} tabs", tabs.len()));
+                }
+                std::thread::sleep(super::POLL);
+            };
+            for (slug, tab) in pages.iter().zip(&tabs) {
+                if !self.press(tab) {
+                    return Err(format!("{slug}: section did not open"));
+                }
+                let deadline = Instant::now() + super::STEP;
+                while !self.state(tab, 23) {
+                    // ATSPI_STATE_SELECTED
+                    if Instant::now() > deadline {
+                        return Err(format!("{slug}: section not selected"));
+                    }
+                    std::thread::sleep(super::POLL);
+                }
+                // First reach navigation from wherever opening left focus.
+                for (key, initial) in [("Tab", true), ("Tab", false), ("shift+Tab", false)] {
+                    let mut seen = std::collections::HashSet::new();
+                    loop {
+                        let owner = Command::new("xdotool")
+                            .args(["getactivewindow", "getwindowpid"])
+                            .output()
+                            .map_err(|e| e.to_string())?;
+                        if String::from_utf8_lossy(&owner.stdout).trim()
+                            != std::process::id().to_string()
+                        {
+                            return Err(format!("{slug}: focus left the test window"));
+                        }
+                        if !Command::new("xdotool")
+                            .args(["key", "--clearmodifiers", key])
+                            .status()
+                            .is_ok_and(|s| s.success())
+                        {
+                            return Err(format!("{slug}: failed to send {key}"));
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(80));
+                        let focus = self
+                            .nodes()
+                            .into_iter()
+                            .find(|item| self.state(&item.handle, 12)) // ATSPI_STATE_FOCUSED
+                            .ok_or_else(|| format!("{slug}: no focused control after {key}"))?;
+                        if tabs
+                            .iter()
+                            .any(|t| t.dest == focus.handle.dest && t.path == focus.handle.path)
+                        {
+                            if !initial && seen.is_empty() {
+                                return Err(format!("{slug}: {key} skipped page"));
+                            }
+                            println!("{slug}: {key} presses={}", seen.len() + 1);
+                            break;
+                        }
+                        if !seen.insert((focus.handle.dest, focus.handle.path.to_string())) {
+                            return Err(format!("{slug}: {key} repeated {}", focus.name));
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+    }
+
+    pub fn start_walk(client: Atspi, pages: Vec<&'static str>) {
+        std::thread::spawn(move || {
+            let result = client.walk(&pages);
+            client.finish();
+            if let Err(error) = result {
+                eprintln!("FAIL tab walk: {error}");
+                std::process::exit(1);
+            }
+            std::process::exit(0);
+        });
     }
 
     impl Client for Atspi {
