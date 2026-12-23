@@ -16,15 +16,14 @@ impl App {
         if base.published && [&base.exported, &base.imported].contains(&&base.edits) {
             return Ok(refused);
         }
-        let generation = next_generation(base.seen.values().copied());
         let mut merged_from = base.seen.clone();
         merged_from.remove(&link.machine);
-        let manifest = Manifest {
+        let mut manifest = Manifest {
             format: FORMAT,
             system: Some(crate::platform::sync_system().into()),
             machine: link.machine.clone(),
             label: link.settings.machine_label.clone(),
-            generation,
+            generation: base.seen.get(&link.machine).copied().unwrap_or_default(),
             base: merged_from,
             written_at_unix: unix_now(),
             files: base
@@ -43,7 +42,13 @@ impl App {
                 .into_iter()
                 .collect(),
             history: base.own.clone(),
+            included: base.included.clone(),
         };
+        // The snapshot that did not reach the folder is still the same one: with a new generation
+        // at each try, this machine would soon forget the ones that others know.
+        if base.own.get(&manifest.generation) != Some(&manifest.identity()) {
+            manifest.generation = next_generation(base.seen.values().copied());
+        }
         let bytes = base
             .files
             .iter()
@@ -51,7 +56,7 @@ impl App {
             .collect();
         base.remember(&manifest);
         // An older version that runs after a stop here must not use this generation again.
-        base.seen.insert(link.machine.clone(), generation);
+        base.seen.insert(link.machine.clone(), manifest.generation);
         link.save_base(&base)?;
         let manifest = serde_json::to_vec_pretty(&manifest).unwrap_or_default();
         folder.publish(&bytes, &manifest)?;

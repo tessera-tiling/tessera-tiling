@@ -25,6 +25,7 @@ fn manifest(files: &[(&str, &[u8])]) -> Manifest {
         before_update: BTreeMap::new(),
         open: Vec::new(),
         history: std::collections::BTreeMap::new(),
+        included: std::collections::BTreeMap::new(),
     }
 }
 
@@ -196,13 +197,22 @@ fn a_generation_over_the_limit_is_refused_wherever_it_is() {
         before_update: clock.clone(),
         open: Vec::new(),
         history: std::collections::BTreeMap::new(),
+        included: std::collections::BTreeMap::new(),
         ..manifest(&[])
     };
     let edits = Manifest {
-        edits: Some(BTreeMap::from([("theme".to_owned(), clock)])),
+        edits: Some(BTreeMap::from([("theme".to_owned(), clock.clone())])),
         ..manifest(&[])
     };
-    for snapshot in [own, base, before_update, edits] {
+    let history = Manifest {
+        history: BTreeMap::from([(over, String::new())]),
+        ..manifest(&[])
+    };
+    let included = Manifest {
+        included: BTreeMap::from([("b2".to_owned(), clock.clone())]),
+        ..manifest(&[])
+    };
+    for snapshot in [own, base, before_update, edits, history, included] {
         assert_eq!(
             snapshot.verify(reader(&[]), |_, _| false),
             Err(SnapshotError::GenerationOutOfRange)

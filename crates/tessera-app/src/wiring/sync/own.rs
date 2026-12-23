@@ -35,15 +35,45 @@ impl Base {
         }
     }
 
-    /// Goes on as the machine `new`; `other` has the id `old` and wrote `manifest`. What this
-    /// machine changed after the last snapshot that both know is an edit of the new one.
-    fn leave(&mut self, old: &str, new: &str, manifest: &Manifest) {
-        let both = self
-            .own
+    /// The snapshots of `theirs`, all under the id of this machine, that it did not write, and the
+    /// generation of the first one. One older than those it remembers may be its own.
+    fn first_foreign(&self, theirs: &Snapshots) -> Option<u64> {
+        let oldest = *self.own.first_key_value()?.0;
+        theirs
             .iter()
-            .rev()
-            .find(|(generation, identity)| manifest.history.get(generation) == Some(identity));
-        let common = both.map_or(0, |(generation, _)| *generation);
+            .filter(|(identity, generation)| {
+                **generation >= oldest && self.own.get(generation) != Some(identity)
+            })
+            .map(|(_, generation)| *generation)
+            .min()
+    }
+
+    /// Remembers the snapshots that `manifest` brings to `machine`.
+    pub(super) fn include_snapshots(&mut self, machine: &str, manifest: &Manifest) {
+        let read = BTreeMap::from([(manifest.machine.clone(), manifest.lineage())]);
+        for (other, snapshots) in manifest.included.iter().chain(&read) {
+            if other == machine {
+                continue;
+            }
+            let known = self.included.entry(other.clone()).or_default();
+            known.extend(snapshots.clone());
+            while known.len() > 2 * REMEMBERED {
+                let oldest = known.iter().min_by_key(|(_, generation)| **generation);
+                let oldest = oldest.map(|(identity, _)| identity.clone());
+                known.remove(&oldest.unwrap_or_default());
+            }
+        }
+    }
+
+    /// Goes on as the machine `new`; another one has the id `old` and wrote the snapshots of
+    /// `theirs` that this one does not know. What this machine changed after the last snapshot
+    /// before they parted is an edit of the new one.
+    fn leave(&mut self, old: &str, new: &str, theirs: &Snapshots) {
+        let parted = self.first_foreign(theirs).unwrap_or(0);
+        let both = |(generation, identity): &(&u64, &String)| {
+            **generation < parted && theirs.contains_key(*identity)
+        };
+        let common = self.own.iter().rev().find(both).map_or(0, |(at, _)| *at);
         let now = next_generation(self.seen.values().copied());
         for clock in self.edits.values_mut() {
             if clock.get(old).is_some_and(|edit| *edit > common) {
@@ -54,7 +84,12 @@ impl Base {
         self.read
             .get_or_insert_with(|| self.seen.clone())
             .remove(old);
-        self.own.clear();
+        let mut own = std::mem::take(&mut self.own);
+        own.retain(|generation, _| *generation <= common);
+        self.included
+            .entry(old.to_owned())
+            .or_default()
+            .extend(own.into_iter().map(|(at, identity)| (identity, at)));
     }
 }
 
@@ -96,14 +131,33 @@ impl SyncLink {
 
     /// Takes a new id when another machine publishes under this one: this machine was copied.
     pub(super) fn leave_shared_id(&mut self) -> Result<(), SyncError> {
-        let mut base = self.recorded();
-        let Some(other) = self.own_manifest().filter(|own| base.is_foreign(own)) else {
-            return Ok(());
-        };
+        let base = self.recorded();
+        match self.own_manifest().filter(|own| base.is_foreign(own)) {
+            Some(other) => self.leave_id(base, &other.lineage()),
+            None => Ok(()),
+        }
+    }
+
+    /// Takes a new id when `manifest` includes a snapshot under this one that another machine
+    /// wrote. After an import, the edits of that one could not be told from those of this one.
+    pub(super) fn leave_id_shared_by(&mut self, manifest: &Manifest) -> Result<(), SyncError> {
+        let base = self.recorded();
+        match manifest.included.get(&self.machine) {
+            Some(theirs) if base.first_foreign(theirs).is_some() => self.leave_id(base, theirs),
+            _ => Ok(()),
+        }
+    }
+
+    fn leave_id(&mut self, mut base: Base, theirs: &Snapshots) -> Result<(), SyncError> {
         let new = self
             .state
             .new_machine_id(crate::platform::machine_id_bits)?;
-        base.leave(&self.machine, &new, &other);
+        let mine = self.own_manifest().filter(|own| !base.is_foreign(own));
+        base.leave(&self.machine, &new, theirs);
+        if let (Some(own), Some(read)) = (mine, &mut base.read) {
+            // The snapshot that stays under the old id has nothing new for this machine.
+            read.insert(self.machine.clone(), own.generation);
+        }
         // The record first: with the old one, the new id would publish edits of the old id.
         self.save_base(&base)?;
         self.state.save_machine_id(&new)?;

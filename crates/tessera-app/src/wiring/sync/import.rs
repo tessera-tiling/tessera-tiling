@@ -140,9 +140,12 @@ impl App {
         self.restore_lost()?;
         let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
         link.leave_shared_id()?;
-        let base = self.sync.link.as_ref().ok_or(SyncError::Off)?.base();
+        let base = link.base();
         let (candidate, refused) = self.sync_candidate(&base)?;
         if let Some(candidate) = candidate {
+            let link = self.sync.link.as_mut().ok_or(SyncError::Off)?;
+            link.leave_id_shared_by(&candidate.manifest)?;
+            let base = link.base();
             self.sync_import(base, candidate)?;
         }
         let refused_here = self.sync_export()?;
@@ -336,15 +339,22 @@ impl App {
             remote: theirs,
         } in merged.conflicts
         {
-            let edits = Some(remote.edits.get(&key).cloned().unwrap_or_default());
+            let mut edits = remote.edits.get(&key).cloned().unwrap_or_default();
+            let theirs = theirs.as_ref().and_then(to_json::<RawValue>);
+            // The answer to this value is one to every computer that holds it.
+            if let Some(before) = read_json::<ConflictRecord>(&link.conflict_file(&key))
+                && before.remote == theirs
+            {
+                include(&mut edits, &before.edits.unwrap_or_default());
+            }
             link.record(&ConflictRecord {
                 key,
                 local: local.as_ref().and_then(to_json::<RawValue>),
-                remote: theirs.as_ref().and_then(to_json::<RawValue>),
+                remote: theirs,
                 machine: manifest.machine.clone(),
                 label: manifest.label.clone(),
                 generation: manifest.generation,
-                edits,
+                edits: Some(edits),
             })?;
         }
         for key in &merged.settled {
@@ -361,6 +371,7 @@ impl App {
             .insert(manifest.machine.clone(), manifest.generation);
         include(&mut base.seen, &clock);
         include(&mut base.before_update, &manifest.before_update);
+        base.include_snapshots(&link.machine, manifest);
         base.edits = merged.edits;
         base.imported = remote.edits;
         for edits in [&mut base.edits, &mut base.imported] {

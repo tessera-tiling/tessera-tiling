@@ -84,7 +84,14 @@ pub struct Manifest {
     /// The [`Manifest::identity`] of the snapshots the writer published before, by generation.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub history: BTreeMap<u64, String>,
+    /// The snapshots of other machines that the values come from.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub included: BTreeMap<String, Snapshots>,
 }
+
+/// Snapshots of one machine id: the generation of each one by its [`Manifest::identity`], because
+/// two copies of a machine can give one generation to two snapshots.
+pub type Snapshots = BTreeMap<String, u64>;
 
 /// Why a snapshot cannot be imported. Every variant but
 /// [`SnapshotError::UnsupportedFormat`], the caps and the generation is retried at the next
@@ -143,15 +150,27 @@ impl Manifest {
         FileDigest::of(content.as_bytes()).sha256
     }
 
+    /// This snapshot and the ones that its writer published before.
+    #[must_use]
+    pub fn lineage(&self) -> Snapshots {
+        let before = self.history.iter();
+        before
+            .map(|(generation, identity)| (identity.clone(), *generation))
+            .chain([(self.identity(), self.generation)])
+            .collect()
+    }
+
     /// Whether no number of the manifest is over [`MAX_GENERATION`], so the next generation
     /// of every machine is a new one.
     #[must_use]
     pub fn generations_in_range(&self) -> bool {
         let edits = self.edits.iter().flat_map(BTreeMap::values);
         std::iter::once(&self.generation)
+            .chain(self.history.keys())
             .chain(
                 edits
                     .chain([&self.base, &self.before_update])
+                    .chain(self.included.values())
                     .flat_map(BTreeMap::values),
             )
             .all(|generation| *generation <= MAX_GENERATION)

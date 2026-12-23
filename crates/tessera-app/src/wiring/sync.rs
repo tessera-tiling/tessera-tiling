@@ -22,7 +22,7 @@ use tessera_config::{AppConfig, ConfigError, RawValue, check_session};
 use tessera_core::sync::folder::{MANIFEST_FILE, SyncFolder, SyncFolderError};
 use tessera_core::sync::merge::{Clock, Conflict, Entries, include, includes, merge_with_defaults};
 use tessera_core::sync::snapshot::{
-    FORMAT, FileDigest, Manifest, SHARED_FILE, SnapshotError, cap_of, next_generation,
+    FORMAT, FileDigest, Manifest, SHARED_FILE, SnapshotError, Snapshots, cap_of, next_generation,
 };
 
 use super::App;

@@ -27,6 +27,9 @@ pub(super) struct Base {
     /// The identity of the last snapshots this machine wrote, by generation.
     #[serde(default)]
     pub(super) own: BTreeMap<u64, String>,
+    /// The snapshots of the other machines that the values come from, the newest ones of each.
+    #[serde(default)]
+    pub(super) included: BTreeMap<String, Snapshots>,
     #[serde(default)]
     pub(super) computers: BTreeMap<String, SyncComputer>,
     /// The configuration file was missing: its settings were not removed by the user, and
