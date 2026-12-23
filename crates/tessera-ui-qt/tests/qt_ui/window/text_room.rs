@@ -116,29 +116,49 @@ fn without_room(open: &OpenWindow, at: &str) -> Vec<String> {
     wrong
 }
 
+/// Opens every section of a busy session in a window `width` wide, then the rule editor and the page
+/// without its first rule, and names each part that has no room.
+fn keeps_the_room_of_its_parts(width: u32) {
+    let mut wrong = Vec::new();
+    let (model, windows) = swept_session(SessionState::Populated, Platform::Linux);
+    let open = OpenWindow::builder()
+        .locale("en")
+        .model(model)
+        .windows(OpenWindows::Listed(windows))
+        .open();
+    assert!(
+        open.root
+            .set_text("preferences", "fixedWidth", &width.to_string())
+    );
+    for section in SECTIONS {
+        open.show(section.id);
+        wrong.extend(without_room(&open, &format!("{:?} at {width}", section.id)));
+    }
+    open.show(SectionId::Rules);
+    open.click("rules-new", "the page offers a new rule");
+    wrong.extend(without_room(&open, &format!("the rule editor at {width}")));
+    assert!(
+        open.root.emit("rules-editor", "rejected"),
+        "Escape closes the editor"
+    );
+    support::settle();
+    open.click("rules-exceptions-remove-0", "a rule can be removed");
+    wrong.extend(without_room(&open, &format!("a removed rule at {width}")));
+    assert!(
+        wrong.is_empty(),
+        "{} parts:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
+// One window for each test: `Ui` holds the form of one window, as the program shows only one.
 crate::support::qt_tests! {
-    fn every_text_and_button_of_a_page_has_room_of_its_own() {
-        let mut wrong = Vec::new();
-        for width in SWEPT_WIDTHS {
-            let (model, windows) = swept_session(SessionState::Populated, Platform::Linux);
-            let open = OpenWindow::builder()
-                .locale("en")
-                .model(model)
-                .windows(OpenWindows::Listed(windows))
-                .open();
-            assert!(open.root.set_text("preferences", "fixedWidth", &width.to_string()));
-            for section in SECTIONS {
-                open.show(section.id);
-                wrong.extend(without_room(&open, &format!("{:?} at {width}", section.id)));
-            }
-            open.show(SectionId::Rules);
-            open.click("rules-new", "the page offers a new rule");
-            wrong.extend(without_room(&open, &format!("the rule editor at {width}")));
-            assert!(open.root.emit("rules-editor", "rejected"), "Escape closes the editor");
-            support::settle();
-            open.click("rules-exceptions-remove-0", "a rule can be removed");
-            wrong.extend(without_room(&open, &format!("a removed rule at {width}")));
-        }
-        assert!(wrong.is_empty(), "{} parts:\n{}", wrong.len(), wrong.join("\n"));
+    fn every_text_and_button_of_a_page_has_room_of_its_own_in_the_narrow_window() {
+        keeps_the_room_of_its_parts(SWEPT_WIDTHS[0]);
+    }
+
+    fn every_text_and_button_of_a_page_has_room_of_its_own_in_the_wide_window() {
+        keeps_the_room_of_its_parts(SWEPT_WIDTHS[1]);
     }
 }

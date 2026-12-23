@@ -474,8 +474,6 @@ QQC2.ApplicationWindow {
     Component.onCompleted: {
         // The text scale of `Translation` is measured in this window's items.
         Translation.host = window.contentItem;
-        // A panel can be complete before it knows its window, and would keep the one before it.
-        Ui.host = window;
         Bus.attach();
         window.section = ShellActions.initialSection();
         window.reload();
