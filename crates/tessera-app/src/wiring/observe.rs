@@ -440,6 +440,11 @@ impl App {
                     self.resume_custom_layouts();
                 } else if changed_memory {
                     self.seed_missing_global_layout();
+                    // Live slots initially inherit the shared layout. Restore each
+                    // monitor before the first global save can overwrite its entry.
+                    self.restore_monitor_entries(|_| true);
+                    self.show_profile_layouts()?;
+                    self.resume_custom_layouts();
                 }
                 if profile.workspace.is_none() {
                     profile.workspace = self.workspace_of_an_old_ratio(profile.main_pane_ratio);
