@@ -483,10 +483,21 @@ fn pro_pages_follow_without_moving_the_open_page() {
         native.open(Some(activate.id()));
         settle();
         let window = native.window().unwrap();
+        let spec = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES;
+        let width = i32::try_from(spec.compact_width() / 2).unwrap();
+        window.set_default_size(width, i32::try_from(spec.height()).unwrap());
+        tessera_ui_gtk_toolkit::preferences::hold_width(&window, width);
+        window.present();
         let selector = named(window.upcast_ref(), "compact-section-selector")
             .unwrap()
             .downcast::<gtk4::DropDown>()
             .unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !selector.is_mapped() && std::time::Instant::now() < deadline {
+            settle();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(selector.is_mapped());
         for page in [
             activate,
             SectionId::Layouts,

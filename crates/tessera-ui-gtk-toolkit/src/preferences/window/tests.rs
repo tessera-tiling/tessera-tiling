@@ -1186,6 +1186,16 @@ fn pro_pages_follow_without_moving_the_open_page() {
         native.open(Some(activate.id()));
         settle();
         let window = native.window().unwrap();
+        let spec = tessera_ui::toolkit::layout::WindowSpec::PREFERENCES;
+        let width = i32::try_from(spec.compact_width() / 2).unwrap();
+        window.set_default_size(width, i32::try_from(spec.height()).unwrap());
+        crate::preferences::hold_width(&window, width);
+        window.present();
+        pump_until("compact selector is on screen", || {
+            widgets_under(window.upcast_ref())
+                .iter()
+                .any(|w| w.widget_name() == COMPACT_SELECTOR_NAME && w.is_mapped())
+        });
         let selector = widgets_under(window.upcast_ref())
             .into_iter()
             .find(|widget| widget.widget_name() == COMPACT_SELECTOR_NAME)

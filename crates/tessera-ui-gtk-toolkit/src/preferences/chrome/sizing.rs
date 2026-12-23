@@ -370,6 +370,13 @@ pub fn connect_section_selector(
     refresh_section_selector(selector, &list);
 
     // Weak: the list already reaches the selector through its own handler.
+    // Plain GTK detaches the compact band while wide. Catch up on any changes it missed.
+    let rows = list.downgrade();
+    selector.connect_map(move |selector| {
+        if let Some(list) = rows.upgrade() {
+            refresh_section_selector(selector, &list);
+        }
+    });
     let list_ref = list.downgrade();
     selector.connect_selected_notify(move |selector| {
         if MIRRORING.with_borrow(|current| current.as_ref() == Some(selector)) {
