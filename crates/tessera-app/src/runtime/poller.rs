@@ -361,6 +361,7 @@ pub(crate) fn install(context: PollContext) {
         last_tray_model,
         autostart_checked: Instant::now(),
         backend_failures: FailureStreak::new(BACKEND_FAILURE_LIMIT),
+        shell_failures: Default::default(),
         hud,
         localizer_locale,
         localizer,

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
 
-use tessera_core::backoff::FailureStreak;
+use tessera_core::backoff::{FailureStreak, RepeatedFailures};
 use tessera_core::timing::AUTOSTART_RECHECK;
 use tessera_i18n::Localizer;
 use tessera_ui::hud::HudNotice;
@@ -70,6 +70,7 @@ pub(super) struct TickState {
     /// When the pending login-item approval was last re-read.
     pub(super) autostart_checked: Instant,
     pub(super) backend_failures: FailureStreak,
+    pub(super) shell_failures: RepeatedFailures,
     pub(super) localizer_locale: &'static str,
     pub(super) localizer: Localizer,
 }
@@ -135,7 +136,9 @@ impl TickState {
         for failure in self.application.lifecycle().take_failures() {
             let text = failure.text(&self.localizer);
             tracing::warn!("{text}");
-            feedback.push(text.into());
+            if self.shell_failures.is_news(&text, Instant::now()) {
+                feedback.push(text.into());
+            }
         }
         let tray = self.run_tray_actions(&mut feedback);
         self.mcp.follow(
