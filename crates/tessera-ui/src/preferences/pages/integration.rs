@@ -151,25 +151,9 @@ pub(super) fn offer(page: &NodeId, status: &IntegrationStatus, reached: bool) ->
     Some(band)
 }
 
-/// The same pending change and last result back both presentations.
-#[derive(Default)]
-pub(crate) struct Change {
-    pub(crate) running: bool,
-    original: Option<IntegrationState>,
-    pub(crate) result: Option<crate::IntegrationResult>,
-    pub(crate) flow: crate::IntegrationFlow,
-}
+pub(crate) use crate::view_model::pages::IntegrationChange as Change;
 
 impl Change {
-    pub(crate) fn start(&mut self) {
-        self.running = true;
-        self.result = None;
-    }
-    pub(crate) fn finish(&mut self, result: &crate::IntegrationResult) {
-        self.flow.finish();
-        self.running = false;
-        self.result = Some(result.clone());
-    }
     pub(super) fn ask(
         &self,
         model: &crate::preferences::PreferencesModel,
