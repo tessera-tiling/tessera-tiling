@@ -59,6 +59,13 @@ pub enum LayoutMemory {
     PerWorkspace,
 }
 
+/// Where the user chose over the layout of the active profile.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ChosenOverProfile {
+    pub(super) slots: Vec<LayoutSlot>,
+    pub(super) outputs: Vec<OutputId>,
+}
+
 /// What arranges a slot. A script always retains its built-in fallback.
 #[derive(Clone, Debug, PartialEq)]
 enum Selection {
@@ -115,6 +122,16 @@ impl SlotLayout {
         Self {
             beneath: Some(Box::new(user)),
             ..Self::new(layout, None, options)
+        }
+    }
+
+    /// What the user has here beneath `cover`, the layout of a profile for one output.
+    #[must_use]
+    pub(super) fn beneath(self, cover: Self) -> Self {
+        let user = self.without_profile_layout();
+        Self {
+            beneath: Some(Box::new(user)),
+            ..cover
         }
     }
 

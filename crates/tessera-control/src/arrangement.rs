@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use tessera_core::commands::Command;
-use tessera_core::model::{LayoutAddress, Session, SlotLayout};
+use tessera_core::model::{LayoutAddress, OutputId, Session, SlotLayout};
 
 /// What one agent action changed in the arrangement: the values before it and the ones it left.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -12,6 +12,9 @@ pub struct ArrangementSnapshot {
     /// The layout entries the action changed, each on its workspace and monitor: as they were
     /// before the action and as it left them.
     pub entries: BTreeMap<LayoutAddress, (SlotLayout, SlotLayout)>,
+    /// What a profile shows on single monitors, where the action changed it: as it was before the
+    /// action and as the action left it.
+    pub covers: BTreeMap<OutputId, (Option<SlotLayout>, Option<SlotLayout>)>,
     /// The tiling switch, when the action changed it.
     pub tiling_enabled: Option<bool>,
 }
@@ -37,9 +40,22 @@ impl ArrangementSnapshot {
                 (slot, (previous, left))
             })
             .collect();
+        let (old, new) = (before.profile_covers(), after.profile_covers());
+        let covers = old
+            .keys()
+            .chain(new.keys())
+            .map(|output| {
+                (
+                    *output,
+                    (old.get(output).cloned(), new.get(output).cloned()),
+                )
+            })
+            .filter(|(_, (before, left))| before != left)
+            .collect();
         let was_tiling = before.policy.tiling_enabled;
         Self {
             entries,
+            covers,
             tiling_enabled: (was_tiling != after.policy.tiling_enabled).then_some(was_tiling),
         }
     }
@@ -52,6 +68,11 @@ impl ArrangementSnapshot {
             for (slot, entry) in undone {
                 if slot.output.is_some() {
                     state.store_layout(slot.workspace, slot.output, entry);
+                }
+            }
+            for (output, (before, left)) in &self.covers {
+                if state.profile_covers().get(output) == left.as_ref() {
+                    state.restore_profile_cover(*output, before.clone());
                 }
             }
         }
@@ -68,14 +89,22 @@ impl ArrangementSnapshot {
     /// or a workspace that the action changed.
     #[must_use]
     pub fn keeps_later_changes(&self, now: &Session) -> bool {
-        self.undone(now).any(|(slot, entry)| {
-            let before = &self.entries[&slot].0;
-            if entry.shows_profile_layout() && before.shows_profile_layout() {
-                return entry != *before;
-            }
-            // A profile that switched since is no change of an arrangement.
-            before.clone().with_user(entry.user().clone()) != *before
-        })
+        // Another layout there is one of another profile, which is no change of an arrangement.
+        let cover_changed = self.covers.iter().any(|(output, (_, left))| {
+            now.profile_covers()
+                .get(output)
+                .zip(left.as_ref())
+                .is_some_and(|(now, left)| now.layout() == left.layout() && now != left)
+        });
+        cover_changed
+            || self.undone(now).any(|(slot, entry)| {
+                let before = &self.entries[&slot].0;
+                if entry.shows_profile_layout() && before.shows_profile_layout() {
+                    return entry != *before;
+                }
+                // A profile that switched since is no change of an arrangement.
+                before.clone().with_user(entry.user().clone()) != *before
+            })
     }
 
     /// The commands that undo the visible part of the action in `now`.

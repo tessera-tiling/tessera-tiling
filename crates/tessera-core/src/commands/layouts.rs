@@ -10,7 +10,11 @@ pub(super) fn current_layout(
     target: Option<OutputId>,
 ) -> Result<LayoutId, CoreError> {
     let scope = state.resolve_scope(target)?;
-    Ok(state.effective(scope.slot.output).layout())
+    let shown = scope
+        .slot
+        .output
+        .or_else(|| target.filter(|_| state.cover(target).is_some()));
+    Ok(state.effective(shown).layout())
 }
 
 /// `select-<layout>-layout` shortcut: selects `requested`, or toggles back
@@ -26,7 +30,7 @@ pub(super) fn toggle_layout(
 ) -> Result<Target, CoreError> {
     let scope = state.resolve_scope(target)?;
     let slot = scope.slot.output;
-    let current = state.effective(scope.slot.output).layout();
+    let current = current_layout(state, target)?;
     let layout = if current == requested {
         match state.previous_layouts.get(slot) {
             Some(previous) => previous,
@@ -79,6 +83,7 @@ pub(super) fn switch_layout(
     let entry = state.slot_mut(scope.slot.output);
     entry.pick(layout);
     entry.options = options;
+    state.uncover(target);
     Ok(Target::InScope(match output {
         None => state.tiled_outputs(),
         Some(output) => vec![output],
@@ -235,10 +240,14 @@ where
     F: FnOnce(&mut LayoutOptions) -> Result<(), CoreError>,
 {
     let scope = state.resolve_scope(on)?;
-    let mut options = state.slot_mut(scope.slot.output).options;
+    let output = scope
+        .slot
+        .output
+        .or_else(|| on.filter(|_| state.cover(on).is_some()));
+    let mut options = *state.options_mut(output);
     mutate(&mut options)?;
-    state.slot_mut(scope.slot.output).options = options;
-    Ok(Target::InScope(match scope.slot.output {
+    *state.options_mut(output) = options;
+    Ok(Target::InScope(match output {
         None => state.tiled_outputs(),
         Some(output) => vec![output],
     }))

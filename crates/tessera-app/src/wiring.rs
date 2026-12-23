@@ -93,6 +93,7 @@ struct PreferencesSeen {
     workspace: CoreWorkspaceId,
     policy: Arc<tessera_core::Policy>,
     layouts: BTreeMap<tessera_core::model::LayoutAddress, tessera_core::model::SlotLayout>,
+    profile_covers: BTreeMap<OutputId, tessera_core::model::SlotLayout>,
     config: AppConfig,
 }
 
