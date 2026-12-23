@@ -48,11 +48,11 @@ distribution installs the same texts with those libraries. The Qt and KDE source
 https://download.qt.io and https://invent.kde.org.
 
 Overview of licenses:
-  454  Apache License 2.0
-  181  MIT License
+  473  Apache License 2.0
+  190  MIT License
   25  ISC License
   7  BSD 3-Clause "New" or "Revised" License
-  3  Unicode License v3
+  4  Unicode License v3
   3  zlib License
   2  Boost Software License 1.0
   1  BSD 2-Clause "Simplified" License
@@ -1120,6 +1120,7 @@ Used by:
   - ctutils 0.4.9 (https://github.com/RustCrypto/utils)
   - encoding_rs 0.8.44 (https://github.com/hsivonen/encoding_rs)
   - kurbo 0.10.4 (https://github.com/linebender/kurbo)
+  - kurbo 0.11.3 (https://github.com/linebender/kurbo)
   - multiversion_no_op 1.0.0 (https://github.com/hsivonen/multiversion_no_op)
   - mundy 0.2.3 (https://github.com/tautropfli/mundy)
   - nohash-hasher 0.2.0 (https://github.com/paritytech/nohash-hasher)
@@ -4023,6 +4024,7 @@ Used by:
   - is_terminal_polyfill 1.70.2 (https://github.com/polyfill-rs/is_terminal_polyfill)
   - once_cell_polyfill 1.70.2 (https://github.com/polyfill-rs/once_cell_polyfill)
   - pretty_assertions 1.4.1 (https://github.com/rust-pretty-assertions/rust-pretty-assertions)
+  - quick-error 2.0.1 (http://github.com/tailhook/quick-error)
   - roff 1.1.1 (https://github.com/rust-cli/roff-rs)
 
                                  Apache License
@@ -6950,7 +6952,9 @@ Apache License 2.0
 --------------------------------------------------------------------------------
 Used by:
   - core_detect 1.0.0 (https://github.com/thomcc/core_detect)
+  - gif 0.13.3 (https://github.com/image-rs/image-gif)
   - keyboard-types 0.8.3 (https://github.com/rust-windowing/keyboard-types)
+  - weezl 0.1.12 (https://github.com/image-rs/weezl)
 
                               Apache License
                         Version 2.0, January 2004
@@ -7170,6 +7174,7 @@ Used by:
   - async-task 4.8.0 (https://github.com/smol-rs/async-task)
   - atomic-waker 1.1.2 (https://github.com/smol-rs/atomic-waker)
   - autocfg 1.5.1 (https://github.com/cuviper/autocfg)
+  - base64 0.22.1 (https://github.com/marshallpierce/rust-base64)
   - base64 0.23.1 (https://github.com/marshallpierce/rust-base64)
   - bitflags 1.3.2 (https://github.com/bitflags/bitflags)
   - bitflags 2.13.2 (https://github.com/bitflags/bitflags)
@@ -7189,6 +7194,7 @@ Used by:
   - crossbeam-utils 0.8.23 (https://github.com/crossbeam-rs/crossbeam)
   - cryoglyph 0.1.0 (https://github.com/iced-rs/cryoglyph)
   - curve25519-dalek-derive 0.1.1 (https://github.com/dalek-cryptography/curve25519-dalek)
+  - data-url 0.3.2 (https://github.com/servo/rust-url)
   - displaydoc 0.2.7 (https://github.com/yaahc/displaydoc)
   - encoding_rs_io 0.1.8 (https://github.com/BurntSushi/encoding_rs_io)
   - equivalent 1.0.3 (https://github.com/indexmap-rs/equivalent)
@@ -7234,6 +7240,7 @@ Used by:
   - percent-encoding 2.3.2 (https://github.com/servo/rust-url/)
   - piper 0.2.5 (https://github.com/smol-rs/piper)
   - pkg-config 0.3.34 (https://github.com/rust-lang/pkg-config-rs)
+  - png 0.17.16 (https://github.com/image-rs/image-png)
   - png 0.18.1 (https://github.com/image-rs/image-png)
   - polling 3.12.0 (https://github.com/smol-rs/polling)
   - regex-automata 0.4.19 (https://github.com/rust-lang/regex)
@@ -7242,6 +7249,7 @@ Used by:
   - renderdoc-sys 1.1.0 (https://github.com/ebkalderon/renderdoc-rs)
   - ring 0.17.14 (https://github.com/briansmith/ring)
   - rowan 0.16.1 (https://github.com/rust-analyzer/rowan)
+  - roxmltree 0.20.0 (https://github.com/RazrFalcon/roxmltree)
   - roxmltree 0.21.2 (https://github.com/RazrFalcon/roxmltree)
   - rustc-hash 1.1.0 (https://github.com/rust-lang-nursery/rustc-hash)
   - rustc_version 0.4.1 (https://github.com/djc/rustc-version-rs)
@@ -7257,10 +7265,12 @@ Used by:
   - security-framework 3.7.0 (https://github.com/kornelski/rust-security-framework)
   - signal-hook-registry 1.4.9 (https://github.com/vorner/signal-hook)
   - signal-hook 0.4.6 (https://github.com/vorner/signal-hook)
+  - simplecss 0.2.2 (https://github.com/linebender/simplecss)
   - smallvec 1.16.6 (https://github.com/smallvec/smallvec)
   - smol_str 0.2.2 (https://github.com/rust-analyzer/smol_str)
   - smol_str 0.3.7 (https://github.com/rust-lang/rust-analyzer/tree/master/lib/smol_str)
   - socket2 0.6.5 (https://github.com/rust-lang/socket2)
+  - svgtypes 0.15.3 (https://github.com/linebender/svgtypes)
   - swash 0.2.10 (https://github.com/dfrg/swash)
   - system-deps 9.0.1 (https://github.com/gdesmott/system-deps)
   - tempfile 3.27.0 (https://github.com/Stebalien/tempfile)
@@ -7270,9 +7280,13 @@ Used by:
   - unic-langid-impl 0.9.6 (https://github.com/zbraniecki/unic-locale)
   - unic-langid 0.9.6 (https://github.com/zbraniecki/unic-locale)
   - unicase 2.10.0 (https://github.com/seanmonstar/unicase)
+  - unicode-bidi-mirroring 0.4.0 (https://github.com/RazrFalcon/unicode-bidi-mirroring)
   - unicode-bidi 0.3.18 (https://github.com/servo/unicode-bidi)
+  - unicode-ccc 0.4.0 (https://github.com/RazrFalcon/unicode-ccc)
   - unicode-normalization 0.1.26 (https://github.com/unicode-rs/unicode-normalization)
+  - unicode-properties 0.1.5 (https://github.com/unicode-rs/unicode-properties)
   - unicode-segmentation 1.13.3 (https://github.com/unicode-rs/unicode-segmentation)
+  - unicode-vo 0.1.0 (https://github.com/RazrFalcon/unicode-vo)
   - unicode-width 0.1.14 (https://github.com/unicode-rs/unicode-width)
   - unicode-width 0.2.3 (https://github.com/unicode-rs/unicode-width)
   - uuid 1.29.3 (https://github.com/uuid-rs/uuid)
@@ -10936,6 +10950,7 @@ Used by:
   - guillotiere 0.6.2 (https://github.com/nical/guillotiere)
   - half 2.7.1 (https://github.com/VoidStarKat/half-rs)
   - ident_case 1.0.1 (https://github.com/TedDriggs/ident_case)
+  - image-webp 0.2.5 (https://github.com/image-rs/image-webp)
   - indoc 2.0.8 (https://github.com/dtolnay/indoc)
   - intl_pluralrules 7.0.2 (https://github.com/zbraniecki/pluralrules)
   - itoa 1.0.19 (https://github.com/dtolnay/itoa)
@@ -10980,6 +10995,7 @@ Used by:
   - raw-window-handle 0.6.2 (https://github.com/rust-windowing/raw-window-handle)
   - ref-cast-impl 1.0.27 (https://github.com/dtolnay/ref-cast)
   - ref-cast 1.0.27 (https://github.com/dtolnay/ref-cast)
+  - resvg 0.45.1 (https://github.com/linebender/resvg)
   - rmcp 3.12.1 (https://github.com/modelcontextprotocol/rust-sdk/)
   - rustc-hash 2.1.4 (https://github.com/rust-lang/rustc-hash)
   - rustversion 1.0.23 (https://github.com/dtolnay/rustversion)
@@ -11008,6 +11024,7 @@ Used by:
   - tiny-xlib 0.2.5 (https://github.com/rust-windowing/tiny-xlib)
   - type-map 0.5.1 (https://github.com/kardeiz/type-map)
   - unicode-ident 1.0.27 (https://github.com/dtolnay/unicode-ident)
+  - usvg 0.45.1 (https://github.com/linebender/resvg)
   - utf8-zero 0.8.1 (https://github.com/algesten/utf8-zero)
   - utf8parse 0.2.2 (https://github.com/alacritty/vte)
   - wgpu-core-deps-apple 27.0.0 (https://github.com/gfx-rs/wgpu)
@@ -11017,6 +11034,8 @@ Used by:
   - wgpu-types 27.0.1 (https://github.com/gfx-rs/wgpu)
   - wgpu 27.0.1 (https://github.com/gfx-rs/wgpu)
   - yaml-edit 0.3.6 (https://github.com/jelmer/yaml-edit)
+  - zune-core 0.4.12
+  - zune-jpeg 0.4.21 (https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg)
 
 Apache License
 Version 2.0, January 2004
@@ -12322,6 +12341,35 @@ third-party/chromium/LICENSE.
 MIT License
 --------------------------------------------------------------------------------
 Used by:
+  - rustybuzz 0.20.1 (https://github.com/harfbuzz/rustybuzz)
+
+    MIT License
+
+    Copyright (c) Microsoft Corporation.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE
+
+
+--------------------------------------------------------------------------------
+MIT License
+--------------------------------------------------------------------------------
+Used by:
   - uds_windows 1.2.1 (https://github.com/haraldh/rust_uds_windows)
 
     MIT License
@@ -12497,6 +12545,33 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+
+--------------------------------------------------------------------------------
+MIT License
+--------------------------------------------------------------------------------
+Used by:
+  - float-cmp 0.9.0 (https://github.com/mikedilger/float-cmp)
+
+Copyright (c) 2014-2020 Optimal Computing (NZ) Ltd
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+IN THE SOFTWARE.
 
 
 --------------------------------------------------------------------------------
@@ -12993,6 +13068,34 @@ DEALINGS IN THE SOFTWARE.
 MIT License
 --------------------------------------------------------------------------------
 Used by:
+  - pico-args 0.5.0 (https://github.com/RazrFalcon/pico-args)
+
+Copyright (c) 2019 Yevhenii Reizner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+
+--------------------------------------------------------------------------------
+MIT License
+--------------------------------------------------------------------------------
+Used by:
   - clipboard_x11 0.4.3 (https://github.com/hecrj/window_clipboard)
 
 Copyright (c) 2019 quininer@live.com, Héctor Ramón, window_clipboard_x11 contributors
@@ -13410,6 +13513,35 @@ Used by:
 MIT License
 
 Copyright (c) 2019 Graham Esau
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+--------------------------------------------------------------------------------
+MIT License
+--------------------------------------------------------------------------------
+Used by:
+  - rgb 0.8.53 (https://github.com/kornelski/rust-rgb)
+
+MIT License
+
+Copyright (c) 2019 Kornel
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -13950,6 +14082,35 @@ SOFTWARE.
 MIT License
 --------------------------------------------------------------------------------
 Used by:
+  - imagesize 0.13.0 (https://github.com/Roughsketch/imagesize)
+
+MIT License
+
+Copyright (c) 2017 Maiddog
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+--------------------------------------------------------------------------------
+MIT License
+--------------------------------------------------------------------------------
+Used by:
   - wayland-protocols-plasma 0.3.12 (https://github.com/smithay/wayland-rs)
 
 MIT License Copyright (c) <year> <copyright holders>
@@ -14177,6 +14338,7 @@ MIT License
 --------------------------------------------------------------------------------
 Used by:
   - aho-corasick 1.1.5 (https://github.com/BurntSushi/aho-corasick)
+  - byteorder-lite 0.1.0 (https://github.com/image-rs/byteorder-lite)
   - byteorder 1.5.1 (https://github.com/BurntSushi/byteorder)
   - jiff-core 1.1.1 (https://github.com/BurntSushi/jiff)
   - jiff-tzdb-platform 1.0.0 (https://github.com/BurntSushi/jiff)
@@ -14304,6 +14466,35 @@ THE SOFTWARE.
 MIT License
 --------------------------------------------------------------------------------
 Used by:
+  - color_quant 1.1.0 (https://github.com/image-rs/color_quant.git)
+
+The MIT License (MIT)
+
+Copyright (c) 2016 PistonDevelopers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+--------------------------------------------------------------------------------
+MIT License
+--------------------------------------------------------------------------------
+Used by:
   - same-file 1.0.6 (https://github.com/BurntSushi/same-file)
   - winapi-util 0.1.11 (https://github.com/BurntSushi/winapi-util)
 
@@ -14360,6 +14551,35 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+
+
+--------------------------------------------------------------------------------
+MIT License
+--------------------------------------------------------------------------------
+Used by:
+  - xmlwriter 0.1.0 (https://github.com/RazrFalcon/xmlwriter)
+
+The MIT License (MIT)
+
+Copyright (c) 2019 Reizner Evgeniy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 
 --------------------------------------------------------------------------------
@@ -14435,6 +14655,36 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+--------------------------------------------------------------------------------
+MIT License
+--------------------------------------------------------------------------------
+Used by:
+  - rustybuzz 0.20.1 (https://github.com/harfbuzz/rustybuzz)
+
+The MIT License (MIT)
+
+Copyright (c) HarfBuzz developers
+Copyright (c) 2020 Yevhenii Reizner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 
 --------------------------------------------------------------------------------
@@ -15015,6 +15265,53 @@ UNICODE LICENSE V3
 COPYRIGHT AND PERMISSION NOTICE
 
 Copyright © 1991-2023 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+
+--------------------------------------------------------------------------------
+Unicode License v3
+--------------------------------------------------------------------------------
+Used by:
+  - unicode-properties 0.1.5 (https://github.com/unicode-rs/unicode-properties)
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2026 Unicode, Inc.
 
 NOTICE TO USER: Carefully read the following legal agreement. BY
 DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
