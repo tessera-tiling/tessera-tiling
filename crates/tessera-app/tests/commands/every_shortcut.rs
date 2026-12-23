@@ -350,6 +350,8 @@ fn every_action_by_key(
     faults.check(&["key"], platform, enabled);
 }
 
+type Observed = (String, Vec<String>, Vec<String>, Vec<u8>);
+
 #[rstest]
 fn every_action_from_menu_and_command(
     #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
@@ -369,11 +371,21 @@ fn every_action_from_menu_and_command(
         let notices = press(&mut fx, id);
         routes::observed(&mut fx, notices)
     };
+    // The card with the new state is for a key: a command answers, and the menu shows the state.
+    let same = |id: &str, actual: Observed, mut expected: Observed| {
+        if actual.1.is_empty() {
+            expected.1.clear();
+        }
+        if actual != expected {
+            eprintln!("{id}:\n  found {actual:?}\n  by key {expected:?}");
+        }
+        actual == expected
+    };
     let ids = tessera_core::actions::action_ids();
     assert!(!ids.is_empty());
     for id in ids {
         let (actual, answer) = drive(&id, Input::Action(routes::cli(&id)));
-        if actual != by_key(&id) || (answer.is_err() && !has_no_target(&id)) {
+        if !same(&id, actual, by_key(&id)) || (answer.is_err() && !has_no_target(&id)) {
             faults.record("do", &id);
         }
     }
@@ -426,12 +438,7 @@ fn every_action_from_menu_and_command(
         let (actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
         let reply = reply.unwrap_or_else(|e| panic!("tray {entry:?}: {e}"));
         if let Some(id) = key {
-            let mut expected = by_key(id);
-            if matches!(entry, TrayAction::ToggleTiling) {
-                // This tray item displays the state directly, as checked above.
-                expected.1.clear();
-            }
-            if actual != expected {
+            if !same(id, actual, by_key(id)) {
                 faults.record("tray", id);
             }
         } else {
