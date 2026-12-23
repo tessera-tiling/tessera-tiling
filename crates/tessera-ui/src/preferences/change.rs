@@ -325,7 +325,9 @@ pub enum PreferencesChange {
 
 impl PreferencesChange {
     /// The notice for a failed write: an edit of a list of rules goes back, because it names a rule
-    /// by its position and the retry would do it twice. Every other change stays in force.
+    /// by its position and the retry would do it twice. Of the permissions of the agents only the
+    /// part that takes rights away stays, so the notice says nothing about it. Every other change
+    /// stays in force.
     pub fn not_saved_toast_id(&self) -> tessera_i18n::Message {
         match self {
             Self::AddRule { .. }
@@ -339,6 +341,7 @@ impl PreferencesChange {
             | Self::RestoreWorkspaceAssignment { .. } => {
                 tessera_i18n::ids::UI_FEEDBACK_RULE_NOT_SAVED_TOAST
             }
+            Self::SetMcpPermissions { .. } => tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED,
             _ => tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED_TOAST,
         }
     }

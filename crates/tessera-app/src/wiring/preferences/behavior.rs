@@ -184,10 +184,14 @@ pub(super) fn apply(
             }) {
                 return Err(unsupported("mcp-allowed-tools"));
             }
-            session.update_prefs(|p| {
+            // A right the file does not hold never takes effect: the change goes back, and
+            // `retain_revocations` keeps the part that takes rights away.
+            let previous = session.store.config.clone();
+            session.store.edit_prefs(|p| {
                 p.mcp_mode = mode;
                 p.mcp_allowed_tools = tools;
             })?;
+            session.store.save_or_restore(previous)?;
             Ok(None)
         }
         _ => Err(misrouted()),
@@ -238,12 +242,18 @@ fn follow_with_own_windows(session: &mut App, moved: WindowId, area: u32) {
     }
 }
 
-/// Never activate a new grant on a failed write. Mixed edits keep only the intersection.
+/// Never activate a new grant on a failed write. Mixed edits keep only the intersection, which
+/// the next save writes to the file.
 pub(super) fn retain_revocations(
     session: &mut App,
     mode: tessera_settings::McpMode,
     tools: &[String],
 ) {
+    keep_revocations(session, mode, tools);
+    session.store.save_what_differs(session.clock.now());
+}
+
+fn keep_revocations(session: &mut App, mode: tessera_settings::McpMode, tools: &[String]) {
     use tessera_settings::McpMode;
     let config = session.config();
     let old = config.mcp_allowed_tools();
