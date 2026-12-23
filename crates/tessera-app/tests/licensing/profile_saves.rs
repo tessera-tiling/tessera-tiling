@@ -180,7 +180,9 @@ fn choosing_a_profile_makes_it_the_one_in_force_and_automatic_lets_go() {
 
 #[test]
 fn automatic_gives_the_choice_back_to_the_rules() {
-    let config = format!("{EVENING}  - name: docked\n    set:\n      window-margin-size: 20\n");
+    let config = format!(
+        "{EVENING}  - name: docked\n    when:\n      time: {{ days: [tue], from: \"18:00\", to: \"23:00\" }}\n    set:\n      window-margin-size: 20\n"
+    );
     let (_dir, mut session) = session_with_config(&config);
     let clock = Arc::new(FakeWallClock::default());
     clock.set(monday(19));
