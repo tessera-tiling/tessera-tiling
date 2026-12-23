@@ -13,6 +13,7 @@ use tessera_core::WorkspaceId;
 use tessera_core::commands::Command;
 use tessera_core::layout::LayoutId;
 use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
+use tessera_ui::{PreferencesChange, uniform_margins};
 
 const INDEPENDENT: &str = "layouts: [tall, wide, column]\nindependent-layouts-per-output: true\n";
 
@@ -217,4 +218,47 @@ fn a_set_of_monitors_keeps_the_space_of_the_user() {
     assert_eq!(space(&evening), 6);
     evening.monitors(snapshot());
     assert_eq!(space(&evening), 6);
+}
+
+#[rstest]
+#[case::a_save_works_under_the_profile(true)]
+#[case::the_profile_ends_before_a_save_works(false)]
+fn a_choice_whose_save_failed_outlives_a_profile(#[case] save_works_under_the_profile: bool) {
+    let config = format!(
+        "{INDEPENDENT}per-workspace-layouts: false\nwindow-margins: true\nwindow-margin-size: 5\ntessera-output-layouts:\n  A: tall\n"
+    );
+    let set = "{ window-margin-size: 20, output-layouts: { A: column } }";
+    let mut evening = Evening::new(&config, set);
+    let clock = evening.f.manual_clock();
+    let path = evening.f.config.clone();
+    let text = std::fs::read_to_string(&path).unwrap();
+    block_saves(&path);
+    evening.pick("A", LayoutId::Wide);
+    let margins = PreferencesChange::SetMargins(uniform_margins(true, 10));
+    let answer = evening.f.handle(Input::Preferences(margins));
+    answer.expect_err("no save works");
+    let save_again = |evening: &mut Evening| {
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, &text).unwrap();
+        clock.advance(std::time::Duration::from_secs(60));
+        evening.f.tick();
+        let (saved, _) = tessera_config::load_config(&path).unwrap();
+        assert_eq!(saved.window_margin_size, 10);
+        assert_eq!(saved.output_layouts().get("A"), Some(&LayoutId::Wide));
+    };
+
+    evening.at(19);
+    assert_eq!(evening.shown("A"), LayoutId::Column);
+    assert_eq!(evening.f.session.config().window_margin_size, 20);
+    if save_works_under_the_profile {
+        save_again(&mut evening);
+        assert_eq!(evening.shown("A"), LayoutId::Column);
+    }
+
+    evening.at(23);
+    assert_eq!(evening.shown("A"), LayoutId::Wide);
+    assert_eq!(evening.f.session.config().window_margin_size, 10);
+    if !save_works_under_the_profile {
+        save_again(&mut evening);
+    }
 }
