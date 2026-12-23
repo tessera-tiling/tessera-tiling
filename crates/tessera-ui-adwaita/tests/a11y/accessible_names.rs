@@ -452,10 +452,10 @@ fn the_layout_preview_is_decorative_and_hidden_from_assistive_technology() {
             let mut diagrams = Vec::new();
             walk(window.upcast_ref(), &mut |widget| {
                 // A row diagram and the Appearance spacing picture are named by their label
-                // alone and stay in the tree; every other drawing is a layout preview.
+                // alone and stay in the tree.
                 if widget.has_css_class("row-diagram") || widget.has_css_class("spacing-preview") {
                     diagrams.push(widget.clone());
-                } else if widget.is::<gtk4::DrawingArea>() {
+                } else if widget.has_css_class("tessera-preview") {
                     previews.push(widget.clone());
                 }
             });
