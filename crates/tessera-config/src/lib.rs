@@ -90,7 +90,7 @@ pub mod monitor_arrangements;
 mod overrides;
 pub mod preferences;
 mod profiles;
-pub use profiles::{ProfileEdit, ProfileError, profile_yaml};
+pub use profiles::{ProfileEdit, ProfileError, UnknownField, profile_yaml, take_unknown};
 mod projection;
 mod raw;
 pub mod schema;

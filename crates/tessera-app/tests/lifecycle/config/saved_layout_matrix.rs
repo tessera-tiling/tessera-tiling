@@ -1312,3 +1312,34 @@ fn a_corrected_file_gives_the_named_desktops_their_numbers_and_layouts() {
     );
     assert_eq!(saved.workspace_layouts(), [(1, Wide), (2, Column)].into());
 }
+
+/// The desktop in front was counted as number 1, and the file gives this number to the other one.
+#[rstest]
+#[case::the_other_desktop_has_one("\"1\": wide", Column)]
+#[case::the_desktop_in_front_has_one("\"2\": wide", Wide)]
+fn a_corrected_file_gives_the_layouts_of_a_normal_start(
+    #[case] stored: &str,
+    #[case] in_front: LayoutId,
+) {
+    let numbers = "tessera-desktops: { a: 2, b: 1 }";
+    let file = format!("layouts: [column]\n{numbers}\ntessera-workspace-layouts: {{ {stored} }}\n");
+    let on = |number| keyed(desk(&[1, 2], number, number), &["b", "a"]);
+    let mut fx = opened_by_name("layouts: ]\n", keyed(desk(&[1, 2], 1, 1), &["a", "b"]));
+    std::fs::write(&fx.config, &file).unwrap();
+    *fx.shared.inventory.lock().unwrap() = Some(on(2));
+    fx.handle(Input::Reload).unwrap();
+    let mut fresh = opened_by_name(&file, on(2));
+    assert_eq!(shown(&fx.session).0, in_front);
+    assert_eq!(
+        shown(&fx.session),
+        shown(&fresh.session),
+        "on the desktop a"
+    );
+    plug(&mut fx, on(1));
+    plug(&mut fresh, on(1));
+    assert_eq!(
+        shown(&fx.session),
+        shown(&fresh.session),
+        "on the desktop b"
+    );
+}

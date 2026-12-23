@@ -478,3 +478,13 @@ fn an_import_waits_for_a_save_that_is_still_open() {
     assert_eq!(store.config.window_max_count, 3);
     assert_eq!(store.config.window_margin_size, 20);
 }
+
+#[test]
+fn a_broken_file_is_not_a_missing_one() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    std::fs::write(&path, "floating: [a\n").unwrap();
+    let (store, _) = ConfigStore::load(path, &ConfigOverrides::default()).unwrap();
+    assert!(store.fault.is_some());
+    assert!(!store.file_is_missing());
+}
