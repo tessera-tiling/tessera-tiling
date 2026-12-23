@@ -161,6 +161,7 @@ impl App {
     }
 
     fn sync_import(&mut self, mut base: Base, candidate: Candidate) -> Result<(), SyncError> {
+        self.store.refuse_while_broken()?;
         self.take_outside_edit()?;
         let path = self.store.path().to_path_buf();
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;

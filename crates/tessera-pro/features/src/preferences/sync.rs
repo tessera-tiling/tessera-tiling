@@ -104,7 +104,7 @@ pub fn choose_id(page: &NodeId) -> NodeId {
 /// The button that turns sync off.
 #[must_use]
 pub fn disable_id(page: &NodeId) -> NodeId {
-    folder_buttons(page).child("disable")
+    folder_buttons(page).child("disable-sync")
 }
 
 /// The button that exports and imports at once.
@@ -204,6 +204,7 @@ fn folder(page: &NodeId, sync: &SyncPaneModel, available: bool) -> TreeNode {
     let disable = sync.enabled.then(|| {
         TreeNode::new(disable_id(page), NodeKind::Button)
             .with_text(TextRef::new(pro_ids::UI_SYNC_DISABLE))
+            .with_read_only()
             .with_look(Look::Borderless)
     });
     let row = folder_row(page);

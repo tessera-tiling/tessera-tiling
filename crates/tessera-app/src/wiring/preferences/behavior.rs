@@ -39,6 +39,10 @@ pub(super) fn apply(
             )?;
             Ok(None)
         }
+        PreferencesChange::ShowShortcuts => {
+            dispatch(session, Command::ShowShortcuts)?;
+            Ok(None)
+        }
         PreferencesChange::Relaunch => {
             dispatch(session, Command::Relaunch)?;
             Ok(None)
@@ -90,6 +94,13 @@ pub(super) fn apply(
             session
                 .store
                 .update_prefs(|p| p.new_windows_to_main = val)?;
+            session.project(ProjectionCause::PreferenceChange)?;
+            Ok(None)
+        }
+        PreferencesChange::SetReturnMonitor(val) => {
+            session
+                .store
+                .update_prefs(|p| p.return_windows_with_monitor = val)?;
             session.project(ProjectionCause::PreferenceChange)?;
             Ok(None)
         }

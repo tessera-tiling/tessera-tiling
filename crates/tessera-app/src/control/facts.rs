@@ -5,10 +5,17 @@
 use tessera_backend::{BackendOperation, BackendSession};
 use tessera_control::{EffectNeed, SessionFacts, required_operation};
 use tessera_core::Session;
-use tessera_core::commands::Effect;
+use tessera_core::commands::{Command, Effect};
 use tessera_core::model::OutputId;
 
 use crate::wiring::App;
+
+/// What a job changes in the session.
+pub(super) enum Mutation {
+    Commands(Vec<Command>),
+    Custom(String),
+    Restore,
+}
 
 /// The backend operation the protocol's `need` stands for.
 pub(super) fn operation(need: EffectNeed) -> BackendOperation {

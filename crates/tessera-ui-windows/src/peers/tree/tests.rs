@@ -367,6 +367,8 @@ fn a_contrast_theme_gives_every_text_line_and_fill_its_colour() {
         }
         assert_eq!(role(Role::DisabledText), rgb(ON_BLACK.gray_text));
         assert_eq!(verdict_fill(Level::Success, is_dark()), ON_BLACK.window);
+        let highlighted = rgb(ON_BLACK.highlight);
+        assert_eq!(notice_fill(highlighted, is_dark()), rgb(ON_BLACK.window));
         for look in [
             Look::Tag(TagTone::Muted),
             Look::Tag(TagTone::Brand),

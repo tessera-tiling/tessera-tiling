@@ -15,6 +15,9 @@ use crate::{ChangeFailure, HudSurface, NotificationStrategy, PreferencesChange, 
 
 /// Builds the HUD.
 pub trait HudHost {
+    fn create_panel(&self) -> Option<Box<dyn crate::panel::PanelSurface>> {
+        None
+    }
     /// Builds the HUD; its texts are worded by `localizer`, and its card is drawn with `drawn`,
     /// the active drawn values the composition root holds.
     fn create_hud(
@@ -111,6 +114,8 @@ pub struct OpenRequest {
 /// A web address or existing directory requested by the UI.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum OpenTarget {
+    /// Existing configuration file.
+    File(std::path::PathBuf),
     /// Existing directory, created by app before opening when needed.
     Folder(std::path::PathBuf),
     /// Address to open in default browser.

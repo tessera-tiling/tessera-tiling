@@ -139,6 +139,8 @@ pub(super) enum Message {
     Select(WindowId),
     MoveOne(WindowId),
     Rule(WindowId),
+    Integration(crate::IntegrationAction),
+    CloseIntegration,
 }
 
 pub(super) type Bindings = super::state::Bindings<Message>;
@@ -166,6 +168,13 @@ pub(super) fn bound_page(
             gap: None,
             ..LayoutSpec::of(NodeKind::Group)
         })
+        .with_children(model.debug.integration.as_ref().and_then(|handle| {
+            super::integration::offer(
+                &page,
+                handle.status(),
+                model.debug.window_manager_reachable(),
+            )
+        }))
         .with_children(monitor_selector(bindings, &page, tabs, model))
         // The prototype has no empty board: with no area to show nothing stands in its place.
         .with_children(
@@ -175,7 +184,8 @@ pub(super) fn bound_page(
         .with_child(body(bindings, &page, state, model, &windows, unavailable))
         .with_children(selection_bar(bindings, &page, state, model, &windows))
         .with_children(moved.map(|outcome| moved_toast(bindings, &page, state, outcome)))
-        .with_children(on_move(bindings, &page, model));
+        .with_children(on_move(bindings, &page, model))
+        .with_child(monitor_return(bindings, &page, model));
     super::shell::headed(page, SectionId::Session, model, None)
 }
 

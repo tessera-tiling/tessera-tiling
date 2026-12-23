@@ -307,7 +307,11 @@ impl PreferencesHost for Win32RuntimeAdapter {
                     &tessera_ui::preferences::navigation::preferences_page_action(section),
                     Rc::new(move || {
                         open_preferences(
-                            &*snapshot,
+                            &|| {
+                                let mut page = snapshot();
+                                page.welcome = None;
+                                page
+                            },
                             &*open_windows,
                             &sections,
                             section,

@@ -205,6 +205,7 @@ impl AppKitFactory {
             | Look::BannerDetail
             | Look::BannerTitle
             | Look::StatusBanner
+            | Look::StatusLine
             | Look::Boxed
             | Look::CycleRow
             | Look::MatrixRow

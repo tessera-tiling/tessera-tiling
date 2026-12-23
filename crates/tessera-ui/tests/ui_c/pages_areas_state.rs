@@ -210,6 +210,23 @@ fn a_row_moves_its_window_and_the_undo_puts_it_back() {
     );
 }
 
+#[test]
+fn a_refused_move_says_why() {
+    let reason = "this monitor shows the same windows on every workspace";
+    let (mut state, _) = page_refusing(model(), rows(), Some(reason));
+    let move_to = row_id(10).child("controls").child("move");
+    let to = option(state.tree(), &move_to, "1");
+
+    state.on_event(&move_to, Edit::Choice(to));
+
+    let toast = node(state.tree(), &page_id().keyed("toast", "moved"));
+    let text = toast.text.as_ref().expect("the refusal is announced");
+    assert_eq!(
+        text.resolve(&Localizer::with_locale("en")),
+        format!("The window could not be moved to Dev and stays selected. Reason: {reason}")
+    );
+}
+
 /// A move takes its row away: the focus goes to the Undo of its notice. The undo takes that
 /// button away: the focus goes to the pop-up of the window put back. The next input leaves the
 /// focus where it is.
@@ -539,6 +556,21 @@ fn the_follow_switch_asks_the_session_for_its_own_change() {
         *asked.borrow(),
         [PreferencesChange::SetFollowSpaceThrownWindows(true)]
     );
+}
+
+#[test]
+fn the_monitor_return_switch_asks_the_session_for_its_own_change() {
+    let (mut state, asked) = page(model(), rows());
+    let switch = page_id()
+        .child("monitor-return")
+        .child("card")
+        .keyed("row", "session.return-monitor")
+        .child("control");
+    let on = node(state.tree(), &switch).state == NodeState::Checked(true);
+
+    state.on_event(&switch, Edit::Toggle(!on));
+
+    assert_eq!(*asked.borrow(), [PreferencesChange::SetReturnMonitor(!on)]);
 }
 
 #[test]

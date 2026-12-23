@@ -16,6 +16,7 @@ workspace = true
 rustix = { workspace = true, features = ["std", "net", "process", "time"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tessera-backend = { workspace = true }
@@ -33,7 +34,6 @@ tessera-backend-gnome = { workspace = true, features = ["test-doubles"] }
 tessera-backend-test-support.workspace = true
 # `poll` on the wake descriptor (tests/gnome/wake_fd.rs); the `event` feature is already built for the X11 tests.
 rustix = { workspace = true, features = ["std", "event"] }
-tempfile = { workspace = true }
 
 [[test]]
 name = "contract"

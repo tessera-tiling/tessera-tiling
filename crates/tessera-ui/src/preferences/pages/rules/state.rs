@@ -160,10 +160,7 @@ impl RulesPageState {
     pub fn session_changed(&mut self) {
         let before = self.state.rows();
         let saved = (self.snapshot)();
-        self.unsaved.follow(&self.saved, &saved);
-        self.model = saved.clone();
-        self.unsaved.apply(&mut self.model);
-        self.saved = saved;
+        self.model = self.unsaved.refresh(&mut self.saved, saved);
         self.state.refresh(self.model.clone());
         self.close_stale_editor(&before);
         self.close_saved_editor();

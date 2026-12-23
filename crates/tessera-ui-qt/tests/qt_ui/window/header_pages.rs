@@ -521,7 +521,6 @@ crate::support::qt_tests! {
                 "{gone}: the identity is one card"
             );
         }
-        let n = |object: &str, property: &str| open.text(object, property).parse::<f64>().unwrap();
         assert!(
             open.corner("about-copy")[0] > open.corner("about-brand")[0],
             "the copy button is at the right of the card, not under the text"

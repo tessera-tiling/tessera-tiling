@@ -128,9 +128,9 @@ impl App {
             return Err(AppError::new(tessera_i18n::ids::ERROR_SESSION_BUSY));
         }
         let mut restore = ActiveRestore {
-            name: saved.name,
+            name: saved.name.clone(),
             started: self.clock.now(),
-            run: RestoreRun::new(saved.entries),
+            run: RestoreRun::new(saved.entries.clone()),
             placing: BTreeMap::new(),
         };
         let windows = self.open_windows(&restore.run);
@@ -151,7 +151,7 @@ impl App {
                     .is_ok_and(|apps| apps.contains(&app.value))
             {
                 Err(RestoreOutcome::Unmanaged)
-            } else if !launch {
+            } else if !launch || saved.may_be_desktop_part(&app) {
                 Err(RestoreOutcome::NotRunning)
             } else if let Err(error) = &unmanaged {
                 // It may be a part of the desktop that already runs: never start it unseen.

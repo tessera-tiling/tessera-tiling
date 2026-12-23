@@ -13,7 +13,9 @@ pub fn preference_control_id(
     terms: SessionTerms,
 ) -> tessera_i18n::Message {
     match change {
-        PreferencesChange::OpenPreferences => tessera_i18n::ids::UI_PREFERENCES_TITLE,
+        PreferencesChange::WelcomeShown | PreferencesChange::OpenPreferences => {
+            tessera_i18n::ids::UI_PREFERENCES_TITLE
+        }
         PreferencesChange::OnOutput { change, .. } => preference_control_id(change, terms),
         PreferencesChange::SelectLayout(_) | PreferencesChange::SetLayoutCycle(_) => {
             tessera_i18n::ids::UI_LABEL_INITIAL_LAYOUT
@@ -54,7 +56,16 @@ pub fn preference_control_id(
         PreferencesChange::RemoveLicense => tessera_i18n::ids::UI_PREFERENCES_LICENSE_REMOVE,
         PreferencesChange::DeactivateSeat => tessera_i18n::ids::UI_PREFERENCES_LICENSE_DEACTIVATE,
         PreferencesChange::Contributed { section, .. } => section.message_id(),
-        PreferencesChange::OpenConfigFolder => tessera_i18n::ids::UI_PREFERENCES_OPEN_CONFIG_FOLDER,
+        PreferencesChange::OpenConfigFile => tessera_i18n::ids::UI_CONFIG_OPEN,
+        PreferencesChange::RetryConfiguration => tessera_i18n::ids::UI_FEEDBACK_RETRY,
+        PreferencesChange::OpenConfigFolder
+        | PreferencesChange::OpenLogFolder
+        | PreferencesChange::SaveNow
+        | PreferencesChange::ReevaluateWindows
+        | PreferencesChange::ReloadConfiguration
+        | PreferencesChange::RegisterShortcuts => {
+            tessera_i18n::ids::UI_PREFERENCES_OPEN_CONFIG_FOLDER
+        }
         PreferencesChange::SetMouseFollowsFocus(_) => {
             tessera_i18n::ids::UI_LABEL_MOUSE_FOLLOWS_FOCUS
         }
@@ -77,6 +88,7 @@ pub fn preference_control_id(
         PreferencesChange::SetNewWindowsToMain(_) => {
             tessera_i18n::ids::UI_LABEL_NEW_WINDOWS_TO_MAIN
         }
+        PreferencesChange::SetReturnMonitor(_) => tessera_i18n::ids::UI_LABEL_RETURN_MONITOR,
         PreferencesChange::SetFollowSpaceThrownWindows(_) => {
             tessera_i18n::ids::UI_LABEL_FOLLOW_SPACE_THROWN_WINDOWS
         }
@@ -123,6 +135,7 @@ pub fn preference_control_id(
             tessera_i18n::ids::UI_LABEL_OPEN_AUTOSTART_SETTINGS
         }
         PreferencesChange::ResetLayouts => tessera_i18n::ids::UI_TRAY_RESET_LAYOUTS,
+        PreferencesChange::ShowShortcuts => tessera_i18n::ids::UI_COMMAND_SHOW_SHORTCUTS,
         PreferencesChange::Relaunch => tessera_i18n::ids::UI_TRAY_RELAUNCH,
         PreferencesChange::Quit => tessera_i18n::ids::UI_TRAY_QUIT,
         PreferencesChange::SetEnablesLayoutHud(_) => tessera_i18n::ids::UI_LABEL_ENABLES_LAYOUT_HUD,
@@ -170,8 +183,12 @@ pub fn preference_control_id(
         PreferencesChange::SetMcpAllowedTools(_) => {
             tessera_i18n::ids::UI_PREFERENCES_MCP_TOOLS_TITLE
         }
-        PreferencesChange::SetAutostart(_) => tessera_i18n::ids::UI_LABEL_AUTOSTART,
-        PreferencesChange::SetTilingEnabled(_) => tessera_i18n::ids::UI_HEADER_TILING_SWITCH,
+        PreferencesChange::SetWelcomeStartAtLogin(_) | PreferencesChange::SetAutostart(_) => {
+            tessera_i18n::ids::UI_LABEL_AUTOSTART
+        }
+        PreferencesChange::PressWelcome(_) | PreferencesChange::SetTilingEnabled(_) => {
+            tessera_i18n::ids::UI_HEADER_TILING_SWITCH
+        }
         PreferencesChange::MoveWindowToArea { .. }
         | PreferencesChange::MoveWindowToMonitor { .. } => tessera_i18n::ids::UI_AREAS_MOVE,
         PreferencesChange::FocusMain | PreferencesChange::SwapFocused => {

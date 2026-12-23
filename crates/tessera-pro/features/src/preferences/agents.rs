@@ -472,8 +472,8 @@ fn find_mut<'a>(nodes: &'a mut [TreeNode], id: &NodeId) -> Option<&'a mut TreeNo
     None
 }
 
-/// The strip that reports the listener (`.banner`): a banner whose level is the colour of its
-/// bar, led by its icon, with the title and the line under it. The page's note of the status
+/// The strip that reports the listener (`.banner`): its icon in the colour of its level, with the
+/// title and the line under it. Only a failure or a warning is a box. The page's note of the status
 /// becomes it; a listener that failed to start is reported as a failure.
 fn strip_of_listener(page: &NodeId, nodes: &mut [TreeNode], state: &McpSectionState) {
     let id = page.keyed("note", "application.mcp-status");
@@ -485,18 +485,22 @@ fn strip_of_listener(page: &NodeId, nodes: &mut [TreeNode], state: &McpSectionSt
         next.layout.lead = Some(Spacing::Banner);
     }
     let note = &mut nodes[at];
+    let asks = matches!(state.level, Level::Failure | Level::Warning);
     let mut strip = TreeNode::new(id, NodeKind::Banner)
         .with_level(state.level)
-        .with_look(Look::StatusBanner)
+        .with_look(if asks {
+            Look::StatusBanner
+        } else {
+            Look::StatusLine
+        })
         .with_symbol(state.symbol)
         .with_layout(LayoutSpec {
             align: Align::Stretch,
             gap: Some(Spacing::Tight),
-            pad: Some(Spacing::Related),
+            pad: asks.then_some(Spacing::Related),
             text: None,
-            // `.banner strong`: the title of the banner is bold.
-            weight: Weight::Bold,
-            bar: Some(Measure::BannerBar),
+            // `.banner strong`: the title of the banner is semibold.
+            weight: Weight::Semibold,
             ..LayoutSpec::of(NodeKind::Banner)
         })
         .with_children(std::mem::take(&mut note.children));
@@ -682,6 +686,7 @@ fn copy_beside_command(
     };
     let copy = TreeNode::new(line.child("copy"), NodeKind::Button)
         .with_text(TextRef::new(pro_ids::UI_BUTTON_MCP_COPY))
+        .with_read_only()
         .with_symbol(Symbol::Copy);
     row.children.push(selector);
     row.children.push(
