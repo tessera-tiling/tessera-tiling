@@ -16,7 +16,7 @@ use std::thread;
 use std::time::Duration;
 
 use common::uia::{
-    bring_to_foreground, has_named_element, invoke_only_named, process_window, wait_until, with_uia,
+    bring_to_foreground, has_named_element, invoke_named, process_window, wait_until, with_uia,
 };
 use tessera_i18n::Localizer;
 use tessera_ui::preferences::navigation::{SectionId, preferences_page_action};
@@ -130,7 +130,7 @@ fn the_reset_layouts_question_is_a_content_dialog() {
             if !dismissed {
                 // Release the blocked action even when the Escape assertion fails.
                 if let Some(window) = process_window() {
-                    invoke_only_named(window, &cancel);
+                    invoke_named(window, &cancel);
                 }
             }
             (seen, enabled, dismissed)
@@ -194,10 +194,7 @@ fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
     let window = wait_until(APPEAR, process_window).expect("the Layouts window appears");
     wait_until(APPEAR, || has_named_element(window, &add).then_some(()))
         .expect("the add row is on the Layouts page");
-    assert!(
-        invoke_only_named(window, &add),
-        "the add row opens the sheet"
-    );
+    assert!(invoke_named(window, &add), "the add row opens the sheet");
 
     let seen = wait_until(APPEAR, || dialog_snapshot(&title).flatten())
         .expect("the sheet appears in the preferences window");

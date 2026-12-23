@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use common::uia::{
-    has_named_element, invoke_only_named, named_element, process_window, toggle_named_switch,
+    has_named_element, invoke_named, named_element, process_window, toggle_named_switch,
     wait_until, with_uia,
 };
 use tessera_i18n::Localizer;
@@ -103,7 +103,7 @@ fn the_failure_band_and_the_toast_of_the_core_reach_the_winui_window() {
     // The page's change waits for the session, which this thread answers while it pumps: the
     // invoke runs on a thread of its own.
     let (raw, name) = (window.0 as isize, retry.clone());
-    let invoked = std::thread::spawn(move || invoke_only_named(HWND(raw as _), &name));
+    let invoked = std::thread::spawn(move || invoke_named(HWND(raw as _), &name));
     assert!(
         wait_until(APPEAR, || invoked.is_finished().then_some(())).is_some(),
         "the band's button invokes"
@@ -190,7 +190,7 @@ fn the_retry_says_what_it_did_when_it_fails_again() {
         "the retry button takes the focus"
     );
     let (raw, name) = (window.0 as isize, retry.clone());
-    let invoked = std::thread::spawn(move || invoke_only_named(HWND(raw as _), &name));
+    let invoked = std::thread::spawn(move || invoke_named(HWND(raw as _), &name));
     assert!(
         wait_until(APPEAR, || invoked.is_finished().then_some(())).is_some(),
         "the band's button invokes"

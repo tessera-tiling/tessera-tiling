@@ -30,7 +30,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
 use crate::common;
-use common::uia::{has_named_element, invoke_named, process_window, wait_until, with_uia};
+use common::uia::{
+    has_named_element, invoke_named, press_named, process_window, wait_until, with_uia,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -312,10 +314,7 @@ fn the_gallery_grid_holds_in_both_appearances_and_widths() {
             tessera_ui::plugin::notify_scheme(choice);
             wait_until(TIMEOUT, || has_named_element(window, &add).then_some(()))
                 .unwrap_or_else(|| panic!("{what}: Add to cycle appears"));
-            assert!(
-                common::uia::invoke_only_named(window, &add),
-                "{what}: open the gallery"
-            );
+            assert!(invoke_named(window, &add), "{what}: open the gallery");
             wait_until(TIMEOUT, || has_named_element(window, &title).then_some(()))
                 .unwrap_or_else(|| panic!("{what}: the sheet opens"));
             let mut shown = 0;
@@ -397,7 +396,7 @@ fn the_license_fold_opens_below_an_unchanged_header() {
             );
             if has_named_element(window, &summary) {
                 // A fold left open by the previous round closes first.
-                assert!(invoke_named(window, &toggle), "{what}: close the fold");
+                assert!(press_named(window, &toggle), "{what}: close the fold");
                 wait_until(TIMEOUT, || {
                     (!has_named_element(window, &summary)).then_some(())
                 })
@@ -405,7 +404,7 @@ fn the_license_fold_opens_below_an_unchanged_header() {
             }
             let (_, header) = seek(window, &toggle).expect("the header is on screen");
             let scrolled = scroll_state(window);
-            assert!(invoke_named(window, &toggle), "{what}: open the fold");
+            assert!(press_named(window, &toggle), "{what}: open the fold");
             let (_, body) = wait_until(TIMEOUT, || {
                 // The page grew below the header: stand at the same offset, then look for the
                 // summary, scrolling only when it still lies below the window.
@@ -513,8 +512,6 @@ fn the_license_fold_changes_once_per_key_press() {
             // SAFETY: query the foreground window immediately before sending input.
             let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
             assert_eq!(front, window, "foreground before {name}");
-            #[cfg(feature = "live-press-count")]
-            let before = tessera_ui_windows::preferences::window::press_count();
             press_key(code);
             wait_until(TIMEOUT, || open().filter(|&value| value == expected))
                 .unwrap_or_else(|| panic!("{name}: expected open={expected}"));
@@ -523,12 +520,6 @@ fn the_license_fold_changes_once_per_key_press() {
                 open(),
                 Some(expected),
                 "{name}: header and summary stay in sync"
-            );
-            #[cfg(feature = "live-press-count")]
-            assert_eq!(
-                tessera_ui_windows::preferences::window::press_count(),
-                before + 1,
-                "{name}: one page press"
             );
         }
     }

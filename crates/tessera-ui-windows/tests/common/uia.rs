@@ -971,8 +971,8 @@ fn press_element(element: &IUIAutomationElement) -> windows::core::Result<()> {
     }
 }
 
-/// Presses the named control through Invoke or Toggle.
-pub fn invoke_named(window: HWND, name: &str) -> bool {
+/// Presses a named control that may be a toggle button, through Invoke or Toggle.
+pub fn press_named(window: HWND, name: &str) -> bool {
     with_uia(window, |automation, root| {
         press_element(&named_element(automation, root, name)?)
     })
@@ -980,7 +980,7 @@ pub fn invoke_named(window: HWND, name: &str) -> bool {
 }
 
 /// Presses the button named `name` through its UI Automation invoke pattern.
-pub fn invoke_only_named(window: HWND, name: &str) -> bool {
+pub fn invoke_named(window: HWND, name: &str) -> bool {
     with_uia(window, |automation, root| {
         // SAFETY: the pattern acts on the live button under test.
         unsafe {

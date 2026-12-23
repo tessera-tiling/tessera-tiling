@@ -899,10 +899,7 @@ fn add_to_cycle_sheet_lives_in_window_closes_on_escape_and_reopens() {
     })
     .expect("Add to cycle button appears");
 
-    assert!(
-        uia::invoke_only_named(window, &add_label),
-        "open Add to cycle"
-    );
+    assert!(uia::invoke_named(window, &add_label), "open Add to cycle");
     uia::wait_until(timeout, || {
         (uia::has_named_element(window, &sheet_title)
             && uia::has_named_element(window, &close_label))
@@ -965,10 +962,7 @@ fn add_to_cycle_sheet_lives_in_window_closes_on_escape_and_reopens() {
         "closing the sheet restores keyboard focus to Add to cycle"
     );
 
-    assert!(
-        uia::invoke_only_named(window, &add_label),
-        "reopen Add to cycle"
-    );
+    assert!(uia::invoke_named(window, &add_label), "reopen Add to cycle");
     uia::wait_until(timeout, || {
         (uia::has_named_element(window, &sheet_title)
             && uia::has_named_element(window, &close_label))
