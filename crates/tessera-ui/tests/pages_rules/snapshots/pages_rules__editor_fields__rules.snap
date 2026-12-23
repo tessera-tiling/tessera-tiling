@@ -44,6 +44,7 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/first Note Info ui-rules-already-first
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open on Workspace 1" [off]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open on Workspace 1"
@@ -61,6 +62,7 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/last Note Info ui-rules-already-last
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]
@@ -165,6 +167,7 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/first Note Info ui-rules-already-first
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open on Workspace 1" [off]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open on Workspace 1"
@@ -182,6 +185,7 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/last Note Info ui-rules-already-last
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]
@@ -350,6 +354,7 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/first Note Info ui-rules-already-first
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open on Workspace 1" [off]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open on Workspace 1"
@@ -367,6 +372,7 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/last Note Info ui-rules-already-last
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]
@@ -461,6 +467,7 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/first Note Info ui-rules-already-first
             preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.mozilla.firefox · all windows → Open on Workspace 1" [off]
               preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.mozilla.firefox · all windows → Open on Workspace 1"
@@ -478,6 +485,7 @@ preferences/window Window Info
                   preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
                 preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/last Note Info ui-rules-already-last
             preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
               preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]

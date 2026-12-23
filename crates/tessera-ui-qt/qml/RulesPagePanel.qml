@@ -396,6 +396,7 @@ QQC2.ScrollView {
                             stepSize: number ? number.step : 1
                             editable: true
                             Accessible.name: Ui.text(small.thresholdNode)
+                            Accessible.description: Ui.spoken(small.thresholdNode)
                             onValueModified: if (small.thresholdNode) rules.number(small.thresholdNode.id, value)
                             // Any text is typed: the page decides, and the box shows its draft until
                             // the reader corrects it or leaves with Escape.
@@ -455,6 +456,17 @@ QQC2.ScrollView {
                         wrapMode: Text.Wrap
                         color: Ui.mutedText
                         text: Ui.text(Ui.part(small.group, "description"))
+                    }
+                    // Why the size is off, under the help.
+                    QQC2.Label {
+                        objectName: "rules-small-windows-reason"
+                        Layout.row: root.compact ? 2 : 1
+                        Layout.column: root.compact ? 0 : 2
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        wrapMode: Text.Wrap
+                        color: Ui.mutedText
+                        text: Ui.text(Ui.part(small.group, "reason"))
                     }
                 }
 

@@ -109,7 +109,7 @@ impl AdwFactory {
         match link {
             Some(link) => {
                 if let Some(widget) = self.gtk.native(&node.id) {
-                    *link.note_widget.borrow_mut() = Some(widget.downgrade());
+                    *link.note.borrow_mut() = Some((node.id.clone(), widget.downgrade()));
                 }
                 let control = Self::linked(gtk, Rc::clone(&link), Part::Subtitle, node);
                 // The row of the link is already in place (an option radio): it carries the

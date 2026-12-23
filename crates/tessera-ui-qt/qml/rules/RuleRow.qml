@@ -319,6 +319,20 @@ Item {
                         tone: Kirigami.Theme.positiveTextColor
                         text: Ui.text(line.effectNode)
                     }
+                    // Why a move of the rule is off: its button says it to a reader.
+                    Repeater {
+                        model: ["first", "last"]
+                        QQC2.Label {
+                            required property string modelData
+                            objectName: line.base + modelData + "-" + line.index
+                            visible: text !== ""
+                            width: Math.min(implicitWidth, parent ? parent.width : 0)
+                            wrapMode: Text.Wrap
+                            color: Ui.mutedText
+                            text: Ui.text(Ui.part(line.wordsGroup, modelData))
+                            Accessible.ignored: true
+                        }
+                    }
                 }
             }
         }
@@ -343,6 +357,7 @@ Item {
                 display: QQC2.AbstractButton.IconOnly
                 text: Ui.text(line.earlier)
                 Accessible.name: readerName
+                Accessible.description: Ui.spoken(line.earlier)
                 QQC2.ToolTip.text: readerName
                 QQC2.ToolTip.visible: hovered
                 onClicked: line.controller.press(line.earlier.id)
@@ -360,6 +375,7 @@ Item {
                 display: QQC2.AbstractButton.IconOnly
                 text: Ui.text(line.later)
                 Accessible.name: readerName
+                Accessible.description: Ui.spoken(line.later)
                 QQC2.ToolTip.text: readerName
                 QQC2.ToolTip.visible: hovered
                 onClicked: line.controller.press(line.later.id)

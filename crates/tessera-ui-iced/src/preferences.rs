@@ -237,6 +237,7 @@ impl Host {
                         .as_ref()
                         .unwrap_or(text)
                         .resolve(&localizer),
+                    description: None,
                     live: toast.live,
                 },
                 widget: Widget::Label(text.resolve(&localizer)),

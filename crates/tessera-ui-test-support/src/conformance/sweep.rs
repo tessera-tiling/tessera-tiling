@@ -4,6 +4,7 @@
 //! A provider realizes each swept tree and hands its inventory to the invariants; a section the
 //! core adds is swept with no fixture.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use tessera_core::layout::{LayoutId, OutputClass, WindowId};
@@ -11,7 +12,7 @@ use tessera_i18n::Localizer;
 use tessera_settings::FloatingBundle;
 
 use crate::Platform;
-use crate::preferences::edit::Edit;
+use crate::preferences::edit::{ControlId, Edit};
 use crate::preferences::navigation::{SECTIONS, SectionId};
 use crate::preferences::pages::about;
 use crate::preferences::pages::areas_state::{AreasPageState, AreasSnapshot};
@@ -22,7 +23,7 @@ use crate::preferences::pages::shell::shell;
 use crate::preferences::pages::shortcuts::{self, ShortcutsPageState};
 use crate::preferences::pages::state::Snapshot;
 use crate::preferences::{
-    AboutState, ArrangementChoice, LayoutSuggestionRow, OpenWindowRow, OpenWindows,
+    AboutState, ArrangementChoice, LayoutSuggestionRow, Margins, OpenWindowRow, OpenWindows,
     PreferencesModel, RulesState, WindowPlacement, WorkspaceAssignmentRow, WorkspaceLayoutRow,
 };
 use crate::toolkit::component::{Tree, TreeNode};
@@ -33,6 +34,7 @@ use crate::toolkit::profile::Profile;
 use crate::view_model::{PreferencesDraft, UiModel};
 
 use super::PeerInventory;
+use super::disabled_reason::controls;
 
 mod dump;
 mod transitions;
@@ -62,12 +64,16 @@ pub enum SessionState {
     PopulatedMonitors,
     /// A fresh session with the Shortcuts "Base combinations" fold opened by its own toggle.
     ShortcutsBasesOpen,
+    /// A session whose controls are off for a reason: no gaps, small windows not floated, two
+    /// area rules, and screen edges that became different while the page was open.
+    ControlsOff,
 }
 
 impl SessionState {
     /// The states `section` is swept in: every section fresh; the sections whose tree depends
-    /// on the session's content populated as well, the Areas page in each of its boards, and the
-    /// Shortcuts page with its base combinations open.
+    /// on the session's content populated as well, the Areas page in each of its boards, the
+    /// Shortcuts page with its base combinations open, and the Spacing and Rules pages with
+    /// their controls off.
     pub fn of(section: SectionId) -> &'static [SessionState] {
         match section {
             SectionId::Session => &[
@@ -76,7 +82,9 @@ impl SessionState {
                 Self::PopulatedEmptyArea,
                 Self::PopulatedMonitors,
             ],
-            SectionId::Rules | SectionId::Layouts => &[Self::Fresh, Self::Populated],
+            SectionId::Rules => &[Self::Fresh, Self::Populated, Self::ControlsOff],
+            SectionId::Layouts => &[Self::Fresh, Self::Populated],
+            SectionId::Spacing => &[Self::Fresh, Self::ControlsOff],
             SectionId::Shortcuts => &[Self::Fresh, Self::ShortcutsBasesOpen],
             _ => &[Self::Fresh],
         }
@@ -127,7 +135,7 @@ fn viewport(width: u32) -> Viewport {
     }
 }
 
-fn session(platform: Platform) -> PreferencesModel {
+pub(super) fn session(platform: Platform) -> PreferencesModel {
     let mut model = UiModel::for_locale("en").preferences;
     crate::test_support::platform_session::apply_platform_session(
         &mut model,
@@ -231,7 +239,10 @@ fn populated_session(
                 "Areas cannot be moved between".to_owned(),
             );
         }
-        SessionState::Fresh | SessionState::Populated | SessionState::ShortcutsBasesOpen => {}
+        SessionState::Fresh
+        | SessionState::Populated
+        | SessionState::ShortcutsBasesOpen
+        | SessionState::ControlsOff => {}
     }
     model.outputs = vec!["DP-1".to_owned(), "DP-2".to_owned()];
     model.arrangement = ArrangementChoice::IndependentPerOutput;
@@ -278,6 +289,7 @@ fn populated_session(
 fn session_in(state: SessionState, platform: Platform) -> (PreferencesModel, Vec<OpenWindowRow>) {
     match state {
         SessionState::Fresh | SessionState::ShortcutsBasesOpen => (session(platform), Vec::new()),
+        SessionState::ControlsOff => (controls(platform, true), Vec::new()),
         populated => populated_session(populated, platform),
     }
 }
@@ -305,10 +317,31 @@ fn page_tree<P: Profile>(
         Box::new(move || model.clone()) as Box<dyn Fn() -> PreferencesModel>
     };
     let settings = |section| {
-        SettingsState::<P>::new(content.clone(), section, Rc::clone(localizer), draft())
-            .expect("the settings page builds")
-            .tree()
-            .clone()
+        // The page opens with four equal edges and they change while it is open: opened with
+        // different ones it would show a field for each side.
+        let opens = Cell::new(state == SessionState::ControlsOff);
+        let now = draft();
+        let snapshot: Snapshot = Box::new(move || {
+            let mut draft = now();
+            if opens.replace(false) {
+                draft.model.preferences.general.screen_padding = Margins::default();
+            }
+            draft
+        });
+        let mut page =
+            SettingsState::<P>::new(content.clone(), section, Rc::clone(localizer), snapshot)
+                .expect("the settings page builds");
+        if state == SessionState::ControlsOff {
+            page.session_changed().expect("the settings page builds");
+            assert!(
+                section != SectionId::Spacing
+                    || page.tree().nodes().any(|node| {
+                        node.id.key("row") == Some(ControlId::TilingPadding.id()) && !node.enabled
+                    }),
+                "the page keeps the one distance, off"
+            );
+        }
+        page.tree().clone()
     };
     match section {
         SectionId::Application | SectionId::Spacing | SectionId::Mouse => settings(section),
@@ -350,7 +383,7 @@ fn page_tree<P: Profile>(
 }
 
 /// The production shell showing `section` in `state`, its page grafted into the content column.
-fn window_tree<P: Profile>(
+pub(super) fn window_tree<P: Profile>(
     section: SectionId,
     state: SessionState,
     session: (PreferencesModel, Vec<OpenWindowRow>),

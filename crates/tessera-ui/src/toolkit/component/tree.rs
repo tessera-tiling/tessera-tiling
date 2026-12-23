@@ -60,12 +60,7 @@ impl Tree {
 
     /// Every node, parents before children, siblings in display order.
     pub fn nodes(&self) -> impl Iterator<Item = &TreeNode> {
-        let mut pending = vec![&self.root];
-        std::iter::from_fn(move || {
-            let node = pending.pop()?;
-            pending.extend(node.children.iter().rev());
-            Some(node)
-        })
+        self.root.nodes()
     }
 
     /// The nodes a form (`compact` or wide) gives a peer, in tree order: what [`Self::nodes`]

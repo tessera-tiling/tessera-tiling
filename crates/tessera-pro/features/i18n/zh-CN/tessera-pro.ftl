@@ -39,6 +39,7 @@ ui-mcp-command-copied = 命令已复制。
 ui-button-mcp-copy = 复制
 ui-mcp-activity-title = 活动与撤销
 ui-mcp-activity-undo-title = 撤销上次代理操作
+ui-mcp-undo-nothing = 没有可撤销的代理操作。
 ui-mcp-undo-snapshots = { $count } 个可恢复快照
 ui-mcp-badge-read = 只读
 ui-mcp-badge-mutation = 变更

@@ -39,6 +39,7 @@ ui-mcp-command-copied = Команда скопирована.
 ui-button-mcp-copy = Копировать
 ui-mcp-activity-title = Активность и отмена
 ui-mcp-activity-undo-title = Отменить последнее действие агента
+ui-mcp-undo-nothing = Нет действий агента для отмены.
 ui-mcp-undo-snapshots = { $count ->
     [one] { $count } обратимый снимок
     [few] { $count } обратимых снимка

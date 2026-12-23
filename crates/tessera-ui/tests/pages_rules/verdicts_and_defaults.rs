@@ -116,7 +116,8 @@ fn choosing_each_default_updates_the_selected_radio_and_exception_effect() {
     }
 }
 
-/// The small-window rule is one row (`.row`): what it does and its help on the start side, then
+/// The small-window rule is one row (`.row`): what it does and its help on the start side, with
+/// why the limit is off under it, then
 /// the limit, its unit and the switch, in that order.
 #[test]
 fn the_small_window_rule_is_a_row_with_its_help_then_the_limit_its_unit_and_the_switch() {
@@ -144,7 +145,11 @@ fn the_small_window_rule_is_a_row_with_its_help_then_the_limit_its_unit_and_the_
                 .iter()
                 .map(|part| part.id.clone())
                 .collect::<Vec<_>>(),
-            ["description", "threshold", "unit", "switch"].map(|part| line.child(part))
+            ["description", "reason", "threshold", "unit", "switch"]
+                .into_iter()
+                .filter(|part| *part != "reason" || !float)
+                .map(|part| line.child(part))
+                .collect::<Vec<_>>()
         );
         assert_eq!(row.layout.compact, Compact::Keep);
         assert_eq!(

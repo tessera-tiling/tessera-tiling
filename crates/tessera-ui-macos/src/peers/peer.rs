@@ -76,6 +76,9 @@ pub struct AppKitPeer {
     /// What the tooltip of the disabled control says, to take it away once the control is
     /// enabled again.
     pub(super) reason: RefCell<Option<String>>,
+    /// Whether the peer gave its control an accessibility help, to take it away once the node has
+    /// no description.
+    pub(super) described: Cell<bool>,
     pub(super) _owner: Option<Box<dyn Any>>,
 }
 
