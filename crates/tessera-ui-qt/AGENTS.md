@@ -38,7 +38,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 ## Minimum Qt
 
-- The minimum is Qt 6.11.2 with Kirigami 6.29 (Ubuntu 26.10). Use no Qt or Kirigami API newer than that.
+- The minimum is Qt 6.8 with Kirigami 6.13 (Debian 13). Use a newer Qt or Kirigami name only behind a check of the version, with a fallback that works on Qt 6.8.
 - A newer API is bound by name, only where it exists, with the older state as fallback: the accessible expanded state exists from Qt 6.12 (`FormDelegateCollapsible.qml` checks `"expanded" in control.Accessible`; `shim_probe.cpp` falls back to "checked"). A feature that needs a newer Qt gets a `shortcut:` note for the day the floor rises (`IdentityCard.qml`: the heading level needs Qt 6.13).
 
 ## Where new code goes
