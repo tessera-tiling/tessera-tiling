@@ -824,6 +824,7 @@ fn agents_failed_raise_keeps_the_effective_summary() {
 #[test]
 fn only_a_failed_listener_is_a_boxed_notice() {
     for (listener, look) in [
+        (McpListenerState::Stopped, Look::StatusLine),
         (McpListenerState::Running, Look::StatusLine),
         (McpListenerState::Failed, Look::StatusBanner),
     ] {
@@ -838,6 +839,16 @@ fn only_a_failed_listener_is_a_boxed_notice() {
             .expect("status banner");
         assert_eq!(strip.look, look, "{listener:?}");
         assert_eq!(strip.layout.bar, None);
+        assert_eq!(
+            strip
+                .children
+                .iter()
+                .any(|node| node.id.name() == Some("retry")),
+            listener == McpListenerState::Failed
+        );
+        if look == Look::StatusLine {
+            assert!(strip.children.is_empty());
+        }
         assert_eq!(strip.layout.pad.is_some(), look == Look::StatusBanner);
     }
 }
