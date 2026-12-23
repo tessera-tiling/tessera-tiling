@@ -54,7 +54,6 @@ Read `crates/<crate>/AGENTS.md` before editing a crate.
 |---|---|
 | `crates/` | Every workspace crate (see `crates/AGENTS.md` and each crate's charter) |
 | `.github/` | CI workflows, composite actions, session containers and the packaging scripts (see `.github/AGENTS.md`) |
-| `packages` | Symlink to `.github/workflows/packages/`, the native package recipes |
 | `.cargo/`, `.config/` | Cargo settings (`global-min-publish-age`) and tool configuration |
 
 Nested `AGENTS.md` files carry a `**Parent context:**` line; read the nearest one before editing a directory.

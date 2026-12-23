@@ -94,7 +94,7 @@ else
     cargo build --release --locked -p tessera-ui-plugin-gtk -p tessera-ui-plugin-qt
 fi
 
-portable() { python3 "$root/packages/portable.py" "$@"; }
+portable() { python3 "$root/.github/workflows/packages/portable.py" "$@"; }
 
 rm -rf "$out_dir"
 mkdir -p "$out_dir"
@@ -114,7 +114,7 @@ for format in ${formats//,/ }; do
         ;;
     flatpak)
         mkdir -p "$work/flatpak"
-        cp "$root/packages/flatpak/$app_id.yml" "$work/flatpak/"
+        cp "$root/.github/workflows/packages/flatpak/$app_id.yml" "$work/flatpak/"
         portable stage flatpak --binaries "$bin_dir" --destination "$work/flatpak/payload" \
             >/dev/null
         bash "$script_dir/../check-edition.sh" "$edition" "$work/flatpak/payload/usr/bin/tessera"
