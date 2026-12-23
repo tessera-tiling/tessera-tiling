@@ -33,6 +33,8 @@ A change of the path from a window event to a confirmed frame records a run befo
 | `I ticks over 5 ms` | 0 without an inventory |
 | `H pointer at rest ticks over 5 ms` | 0 |
 
+`H` asks the window server for one window, and the product asks for all windows on the screen. So a green `H` does not prove the 5 ms budget of the product.
+
 ## For AI Agents
 
 ### Working In This Directory
