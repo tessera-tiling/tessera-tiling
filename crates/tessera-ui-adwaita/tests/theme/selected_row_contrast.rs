@@ -52,7 +52,7 @@ fn painted_ratio(window: &gtk4::ApplicationWindow) -> ([f64; 3], [f64; 3], f64) 
         "the selected row is allocated"
     );
     let bytes = support::painted_pixels(window.upcast_ref());
-    let frame = support::window_frame(window);
+    let frame = support::window_frame(window).bounds;
     let stride = frame.width() as usize * 4;
     assert_eq!(
         bytes.len(),
