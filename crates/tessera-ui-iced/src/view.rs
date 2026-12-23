@@ -11,6 +11,31 @@ use tessera_ui::toolkit::realize::{Placement, RealizeError, Realizer};
 
 use crate::factory::IcedFactory;
 
+/// Resolve a colour through the painter's active theme.
+#[doc(hidden)]
+pub fn role(color: tessera_ui::toolkit::names::Color, dark: bool) -> iced::Color {
+    crate::surface_draw::role(color, dark)
+}
+
+/// Inspect the button style computed from the realized frame and the active theme.
+#[doc(hidden)]
+pub fn button_style_at(
+    store: &crate::MirrorStore,
+    id: &tessera_ui::toolkit::id::NodeId,
+    dark: bool,
+) -> Option<iced::widget::button::Style> {
+    use crate::surface_draw::{button_style, plan, theme};
+    let item = plan(store, id.surface())
+        .into_iter()
+        .find(|item| item.id == *id)?;
+    Some(button_style(
+        &item.style,
+        &theme(dark),
+        iced::widget::button::Status::Active,
+        dark,
+    ))
+}
+
 /// One draw pass: solve the tree's frames (RTL-mirrored inside `layout::solve`) and realize the
 /// nodes into the mirror at those frames. Reads only the mirror afterward.
 #[allow(clippy::too_many_arguments)] // draw parts are distinct; a struct would only rename them

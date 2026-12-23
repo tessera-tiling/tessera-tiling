@@ -431,3 +431,14 @@ fn page_notice_looks_and_values() {
         0,
     );
 }
+
+#[test]
+#[ignore = "needs a live desktop session"]
+fn permission_level_colors() {
+    use tessera_ui_linux_test_support::gtk::{contributed, synced};
+    contributed::without_portals();
+    synced(|| {
+        gtk4::init().expect("GTK display");
+        contributed::anchors_mount(Rc::new(PlainLook::xfce()), "gtk.permission_level_colors");
+    });
+}
