@@ -488,7 +488,8 @@ fn notice_press_reaches_the_session_tray_queue_once() {
     assert!(tray.requests.try_recv().is_err());
 }
 
-/// In an isolated session, press the first button, second button, body and card in order.
+/// In an isolated session, press the first button, the second button and the body of the notice,
+/// and then the button Open of the card.
 #[test]
 #[ignore = "live session with notification access already granted and a focused test window"]
 fn notice_buttons_live() {
