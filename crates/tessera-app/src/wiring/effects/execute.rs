@@ -226,12 +226,16 @@ impl App {
                 let outcome = self
                     .restore_initial_geometry(false)
                     .map_err(EffectFailure::Fatal)?;
-                self.confirm_restored().map_err(EffectFailure::Fatal)?;
-                let mut notice = HudNotice::restored(outcome, &self.localizer);
+                let confirmed = self.confirm_restored();
+                let mut notice = match &confirmed {
+                    Ok(()) => HudNotice::restored(outcome, &self.localizer),
+                    Err(error) => error.render(&self.localizer).into(),
+                };
                 for refusal in self.feedback.drain(before..) {
                     notice = notice.with_line(&refusal.text);
                 }
                 self.push_feedback(notice);
+                confirmed.map_err(EffectFailure::Fatal)?;
             }
             Effect::ReevaluateWindows if !self.state.policy.tiling_enabled => {
                 self.push_feedback(

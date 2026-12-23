@@ -67,6 +67,7 @@ fn put_windows_back_after_crash_and_user_move() {
 }
 
 use std::time::Duration;
+use tessera_app::message_ids::WINDOWS_NOT_BACK;
 use tessera_backend::{BackendEvent, WindowId};
 use tessera_config::first_frames::{Entry, load, save};
 use tessera_core::observed::InitialFrame;
@@ -97,14 +98,31 @@ fn back(fx: &mut Fixture) -> String {
 }
 /// The put-back that cannot place a window: it says so.
 fn incomplete(fx: &mut Fixture) {
-    let error = fx
-        .handle(Input::Action("restore-window-positions".into()))
-        .unwrap_err();
-    assert_eq!(
-        error.message_id(),
-        tessera_app::message_ids::WINDOWS_NOT_BACK
-    );
+    let handled = fx
+        .session
+        .handle(Input::Action("restore-window-positions".into()));
+    let error = handled.result.unwrap_err();
+    assert_eq!(error.message_id(), WINDOWS_NOT_BACK);
+    shown_not_back(&handled.feedback);
     assert!(!fx.session.state().policy.tiling_enabled);
+}
+/// The user reads it once, from the tray and from a shortcut as well.
+fn shown_not_back(feedback: &[tessera_ui::hud::HudNotice]) {
+    let text = tessera_i18n::Localizer::with_locale("en").text(WINDOWS_NOT_BACK);
+    let cards = feedback.iter().filter(|card| card.text.contains(&text));
+    assert_eq!(cards.count(), 1, "{feedback:?}");
+}
+/// A key that cannot put a window back is an answer to the user, not a failure of the session.
+#[test]
+fn a_shortcut_that_cannot_put_a_window_back_says_so_and_the_session_goes_on() {
+    let mut fx = recorded();
+    *fx.shared.apply_frames.lock().unwrap() = false;
+    fx.push_event(BackendEvent::ShortcutTriggered(
+        tessera_backend::ShortcutAction::RestoreWindowPositions,
+    ));
+    let handled = fx.session.handle(Input::Tick);
+    handled.result.unwrap();
+    shown_not_back(&handled.feedback);
 }
 #[test]
 fn a_late_window_claims_its_entry_only_by_class_and_frame() {

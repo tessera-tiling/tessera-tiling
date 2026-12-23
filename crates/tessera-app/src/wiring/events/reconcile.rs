@@ -232,6 +232,13 @@ impl App {
                                     let notice = error.render(&self.localizer);
                                     tracing::warn!(shortcut = %action.as_str(), "{notice}");
                                     self.push_feedback(notice);
+                                } else if error.message_id() == message_ids::WINDOWS_NOT_BACK {
+                                    // The put-back showed its own card.
+                                    tracing::warn!(
+                                        shortcut = %action.as_str(),
+                                        "{}",
+                                        error.render(&self.localizer)
+                                    );
                                 } else {
                                     failure.get_or_insert(error);
                                 }

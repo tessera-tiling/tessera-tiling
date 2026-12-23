@@ -147,17 +147,19 @@ impl App {
         let held = self.held_windows();
         let until = self.clock.now() + PLACED_WITHIN;
         loop {
-            let snapshot = match self.backend.snapshot() {
-                Ok(snapshot) => snapshot,
-                Err(BackendError::NoInventory) => return Ok(()),
-                Err(error) => return Err(AppError::backend_operation(error)),
+            let placed = match self.backend.snapshot() {
+                Ok(snapshot) => self.recovery.watches.iter().all(|(id, (_, target))| {
+                    held.contains(id)
+                        || snapshot
+                            .window(*id)
+                            .is_none_or(|window| window.frame == *target)
+                }),
+                Err(BackendError::NoInventory) => true,
+                Err(error) => {
+                    tracing::debug!(%error, event = "PutBackNotRead");
+                    false
+                }
             };
-            let placed = self.recovery.watches.iter().all(|(id, (_, target))| {
-                held.contains(id)
-                    || snapshot
-                        .window(*id)
-                        .is_none_or(|window| window.frame == *target)
-            });
             if placed {
                 return Ok(());
             }
