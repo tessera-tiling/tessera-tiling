@@ -237,7 +237,6 @@ impl App {
 
     pub fn set_agent_activity(
         &mut self,
-        revision: u64,
         activity: tessera_core::mcp::activity::AgentActivity,
     ) -> bool {
         if self.mcp.activity == activity {

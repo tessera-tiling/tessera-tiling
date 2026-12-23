@@ -329,8 +329,7 @@ impl ServerHandler for TesseraServer {
         if !self.admitted(ToolClass::Read) {
             return Err(Self::rejected(RejectCode::RateLimited));
         }
-        if let Some(info) = context.peer.peer_info() {
-            let client = &info.client_info;
+        if let Some(client) = subscription.request_context().client_info() {
             self.connection
                 .join(client.title.as_deref().unwrap_or_default(), &client.name);
         }
