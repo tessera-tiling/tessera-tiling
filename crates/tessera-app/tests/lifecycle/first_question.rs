@@ -530,3 +530,5 @@ fn first_question_pending_fault_never_requests_welcome_at_login() {
     assert!(fx.session.welcome().is_some());
     still(&fx);
 }
+
+mod tray_welcome;
