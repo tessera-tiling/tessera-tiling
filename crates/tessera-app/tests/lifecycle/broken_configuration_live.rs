@@ -15,7 +15,7 @@ fn broken_configuration_live() {
     // The script gives up the session of a process that ended without a goodbye after 30 s.
     let connected = Instant::now() + Duration::from_secs(45);
     while registry.select(None).is_err() && Instant::now() < connected {
-        std::thread::sleep(Duration::from_millis(100));
+        tessera_app::platform::wait_for_integrations();
     }
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
