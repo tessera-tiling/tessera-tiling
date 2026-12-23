@@ -275,6 +275,7 @@ fn scenario() -> Result<(), String> {
     else {
         panic!("the session starts and registers its shortcuts");
     };
+    // On X11 the answer comes some ticks later; the log then names the program that holds a key.
     let taken: Vec<_> = collisions
         .iter()
         .filter(|c| matches!(c.binding.action, ShortcutAction::OpenSession(_)))
@@ -318,7 +319,23 @@ fn scenario() -> Result<(), String> {
         .snapshot()
         .expect("focus before cancellation")
         .active_window
-        .expect("one of the restored windows has the keyboard focus");
+        .expect("a window has the keyboard focus");
+    // On Linux the desktop and the panel are windows too.
+    #[cfg(target_os = "linux")]
+    {
+        let class = app
+            .backend()
+            .window_metadata(focus, None)
+            .expect("the focused window reads")
+            .expect("the focused window is open")
+            .class;
+        assert!(
+            expected
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case(&class)),
+            "{class} has the keyboard focus, not one of {expected:?}"
+        );
+    }
     press(&mut app, SHORTCUTS[2].1)?;
     until(&mut app, "the pending launch starts", |a| {
         a.restore_in_progress() && launcher.pending.get()

@@ -132,7 +132,7 @@ pub(super) fn fixtures(dir: &Path) -> Result<(Rc<dyn Launcher>, [String; 2]), St
     .unwrap();
     let apps = dir.join("applications");
     std::fs::create_dir(&apps).unwrap();
-    let names = ["First", "Second"].map(|name| format!("org.tessera.{name}{}", std::process::id()));
+    let names = ["first", "second"].map(|name| format!("org.tessera.{name}{}", std::process::id()));
     for name in &names {
         let exec = if gnome {
             format!("python3 \"{}\" {name}", script.display())
