@@ -53,6 +53,7 @@ fn page(
         outputs: vec![output_dto("DP-1")],
         active_workspace: 1,
         workspaces_count: 3,
+        workspace_keys: Vec::new(),
         focused_window: None,
     }
 }

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use super::ConfigStore;
+use std::collections::BTreeMap;
+
+use super::{ConfigStore, ProfileName};
 use tessera_config::ConfigOverrides;
 
 #[test]
@@ -251,4 +253,39 @@ fn a_failed_flush_after_the_rename_keeps_the_written_configuration() {
         store.file_text.as_deref(),
         Some(std::fs::read_to_string(&path).unwrap().as_str())
     );
+}
+
+/// An import changes what is saved; the active profile stays on top of it. An edit that the
+/// session did not read is never overwritten.
+#[test]
+fn an_import_writes_under_the_active_profile_and_never_over_an_edit() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("tessera.yml");
+    let text = "window-margin-size: 13\nprofiles:\n  - name: evening\n    when:\n      time: { days: [mon], from: \"18:00\", to: \"23:00\" }\n    set:\n      window-margin-size: 15\n";
+    std::fs::write(&path, text).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    store.set_profile(Some(ProfileName::parse("evening").unwrap()));
+    let gap = |value| {
+        BTreeMap::from([(
+            "window-margin-size".to_owned(),
+            Some(serde_json::from_value(serde_json::json!(value)).unwrap()),
+        )])
+    };
+
+    store.import_shared(&gap(20)).unwrap();
+
+    assert_eq!(store.config.window_margin_size, 15);
+    assert_eq!(store.saved().window_margin_size, 20);
+    store.set_profile(None);
+    assert_eq!(store.config.window_margin_size, 20);
+
+    assert!(!store.edited_outside().unwrap());
+    std::fs::write(&path, "window-margin-size: 9\n").unwrap();
+    assert!(store.import_shared(&gap(30)).is_err());
+    assert!(store.edited_outside().unwrap());
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "window-margin-size: 9\n"
+    );
+    assert_eq!(store.saved().window_margin_size, 20);
 }

@@ -27,8 +27,12 @@ mod refusal_per_monitor;
 mod refused_command;
 #[path = "size_limit_convergence/refused_size_per_monitor.rs"]
 mod refused_size_per_monitor;
+#[path = "size_limit_convergence/reorganize_per_monitor.rs"]
+mod reorganize_per_monitor;
 #[path = "size_limit_convergence/start_beside_a_full_monitor.rs"]
 mod start_beside_a_full_monitor;
+#[path = "size_limit_convergence/swap_or_flip.rs"]
+mod swap_or_flip;
 #[path = "size_limit_convergence/user_tiled.rs"]
 mod user_tiled;
 

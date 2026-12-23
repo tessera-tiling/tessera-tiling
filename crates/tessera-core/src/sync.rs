@@ -78,17 +78,21 @@ pub enum ConfigKey {
     McpAllowedTools,
     SmartGaps,
     WorkspaceAutoBackAndForth,
-    ShowSupportRequests,
     WindowSessionsLaunch,
     TesseraOutputLayouts,
     TesseraWorkspaceLayouts,
     WorkspaceAssignments,
     Presets,
+    Profiles,
     /// The machine's list of Shared keys pinned as Local.
     SyncLocalKeys,
     /// Any shortcut binding or modifier-group key.
     #[strum(disabled)]
     Binding,
+    LayoutSuggestions,
+    CenteredMaxWidthPercent,
+    AdaptiveColumnMinWidthMm,
+    IndependentLayoutsPerOutput,
 }
 
 impl ConfigKey {
@@ -103,7 +107,6 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
     use ConfigKey as K;
     match key {
         K::WindowMaxCount
-        | K::TilingEnabled
         | K::Layouts
         | K::WindowMargins
         | K::SmartWindowMargins
@@ -114,10 +117,6 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::FloatingIsBlacklist
         | K::FloatSmallWindows
         | K::SmallWindowSize
-        | K::ScreenPaddingTop
-        | K::ScreenPaddingRight
-        | K::ScreenPaddingBottom
-        | K::ScreenPaddingLeft
         | K::HudDurationMs
         | K::WindowResizeStep
         | K::MouseFollowsFocus
@@ -127,11 +126,13 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::EnablesLayoutHud
         | K::EnablesLayoutHudOnSpaceChange
         | K::EnablesWindowCountHud
+        | K::LayoutSuggestions
+        | K::CenteredMaxWidthPercent
+        | K::AdaptiveColumnMinWidthMm
         | K::NewWindowsToMain
         | K::FollowSpaceThrownWindows
         | K::FollowMonitorThrownWindows
         | K::Language
-        | K::UiStyle
         | K::Theme
         | K::AccentFollow
         | K::AccentColor
@@ -142,10 +143,12 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::PerWorkspaceLayouts
         | K::SmartGaps
         | K::WorkspaceAutoBackAndForth
+        | K::Profiles
         | K::Presets
         | K::Binding => SyncClass::Shared,
         K::DebugLayoutInfo
         | K::RestoreLayoutsOnLaunch
+        | K::IndependentLayoutsPerOutput
         | K::ActiveLayout
         | K::DisablePaddingOnBuiltinDisplay
         | K::HideMenuBarIcon
@@ -153,11 +156,16 @@ pub const fn class_of(key: &ConfigKey) -> SyncClass {
         | K::McpEnabled
         | K::McpMode
         | K::McpAllowedTools
-        | K::ShowSupportRequests
-        | K::WindowSessionsLaunch
         | K::TesseraOutputLayouts
+        | K::WindowSessionsLaunch
         | K::TesseraWorkspaceLayouts
         | K::WorkspaceAssignments
+        | K::ScreenPaddingTop
+        | K::ScreenPaddingBottom
+        | K::ScreenPaddingLeft
+        | K::ScreenPaddingRight
+        | K::TilingEnabled
+        | K::UiStyle
         | K::SyncLocalKeys => SyncClass::Local,
     }
 }

@@ -1775,6 +1775,9 @@ error-sync-folder-unwritable = 无法读取或写入同步文件夹
 error-sync-symlink = 同步文件夹中快照文件的位置是一个符号链接；Tessera 从不跟随它
 error-sync-file-too-large = 同步文件夹中的一个文件过大，无法读取，因此不会同步那台电脑
 error-sync-session-invalid = 同步文件夹中的一个会话文件不是有效的已保存会话，因此未采用
+error-sync-snapshot-invalid = 同步文件夹中有一台电脑的设置无法读取，因此不会同步那台电脑
+error-sync-file-unread = 此文件或文件夹无法读取、过大或不是文本，因此不会同步，其他电脑保留各自的版本
+error-sync-file-restored = 此文件或文件夹已丢失，因此 Tessera 恢复了上次同步的内容
 error-sync-conflict-not-found = 该键没有记录冲突
 
 ui-folder-chooser-title = 选择文件夹…

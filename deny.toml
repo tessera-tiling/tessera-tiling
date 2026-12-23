@@ -58,7 +58,6 @@ deny = [
   { crate = "serde_yaml", reason = "Use the maintained serde-saphyr YAML implementation instead." },
   { crate = "global-hotkey", reason = "Use platform-native hotkey integration instead of an unmaintained dependency." },
   { crate = "tessera-app", wrappers = [
-    "tessera-app",
     "tessera-app-test-support",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-backend", wrappers = [
@@ -124,6 +123,7 @@ deny = [
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-settings", wrappers = [
     "tessera-app",
+    "tessera-app-test-support",
     "tessera-config",
     "tessera-ui",
     "tessera-ui-adwaita",
@@ -173,7 +173,6 @@ deny = [
     "tessera-app",
     "tessera-app-test-support",
     "tessera-backend-macos",
-    "tessera-ui-macos",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-backend-bridge", wrappers = [
     "tessera-app",
@@ -184,7 +183,6 @@ deny = [
     "tessera-app",
  "tessera-app-test-support",
  "tessera-backend-gnome",
-    "tessera-ui-platform-freedesktop",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-backend-kwin", wrappers = [
     "tessera-app",
@@ -193,7 +191,6 @@ deny = [
   { crate = "tessera-backend-x11", wrappers = [
     "tessera-app",
     "tessera-backend-x11",
-    "tessera-ui-adwaita",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-ui-platform-freedesktop", wrappers = [
     "tessera-app",
@@ -205,7 +202,6 @@ deny = [
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-ui-adwaita", wrappers = [
     "tessera-app",
-    "tessera-ui-adwaita",
     "tessera-ui-linux-test-support",
     "tessera-ui-plugin-gtk",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
@@ -221,13 +217,11 @@ deny = [
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-ui-macos", wrappers = [
     "tessera-app",
-    "tessera-ui-macos",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-ui-platform-macos", wrappers = [
     "tessera-app",
     "tessera-ui-iced",
     "tessera-ui-macos",
-    "tessera-ui-platform-macos",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-backend-windows", wrappers = [
     "tessera-app",
@@ -236,12 +230,10 @@ deny = [
   { crate = "tessera-ui-platform-windows", wrappers = [
     "tessera-app",
     "tessera-ui-iced",
-    "tessera-ui-platform-windows",
     "tessera-ui-windows",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
   { crate = "tessera-ui-windows", wrappers = [
     "tessera-app",
-    "tessera-ui-windows",
   ], reason = "Workspace boundary: only these crates may depend on it (crate AGENTS.md charters)." },
 ]
 

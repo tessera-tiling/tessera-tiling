@@ -98,6 +98,7 @@ fn add_drag_modifier_header(page: &NodeId, groups: &mut [TreeNode], model: &Pref
         align: Align::Center,
         // The keys of the combination stand the key cap gap apart (`.keys`).
         gap: Some(Spacing::Keycap),
+        line_gap: Some(Spacing::Stacked),
         wrap: true,
         size: SizeRule::Fill,
         ..LayoutSpec::of(NodeKind::Group)
@@ -136,7 +137,6 @@ fn add_drag_modifier_header(page: &NodeId, groups: &mut [TreeNode], model: &Pref
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,
-            gap: Some(Spacing::Related),
             // The prototype keeps the link on the line of the keycaps at any width.
             compact: Compact::Keep,
             ..LayoutSpec::of(NodeKind::ListRow)
@@ -289,5 +289,7 @@ mod tests {
         let keys = drag_keys();
         assert_eq!(keys.layout.gap, Some(Spacing::Keycap));
         assert_eq!(keys.children[1].layout.lead, Some(Spacing::Tight));
+        // `.mouse-drag-head .copy { gap: 10px }`: the lines of a wrapped combination stand apart.
+        assert_eq!(keys.layout.line_gap, Some(Spacing::Stacked));
     }
 }

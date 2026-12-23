@@ -270,6 +270,7 @@ pub fn page(
         }],
         active_workspace: 1,
         workspaces_count: 3,
+        workspace_keys: Vec::new(),
         focused_window: Some(1001),
         pointer: Some(WirePoint { x: 1500, y: 300 }),
     }
