@@ -289,7 +289,20 @@ fn scenario() -> Result<(), String> {
     until(&mut app, "the first window opens", |a| {
         !open_apps(a, &seen).is_empty()
     });
-    press(&mut app, SHORTCUTS[0].1)?;
+    // On X11 Tessera takes its keys some ticks after the start, when a worker has read those of
+    // Xfce. Nothing public says when, so the first chord is pressed until it is heard.
+    let heard = |a: &App| a.restore_in_progress() || a.last_restore_report().is_some();
+    for attempt in 1..=10 {
+        press(&mut app, SHORTCUTS[0].1)?;
+        let again = Instant::now() + Duration::from_secs(3);
+        until(&mut app, "the first chord is heard", |a| {
+            heard(a) || Instant::now() >= again
+        });
+        if heard(&app) {
+            println!("the first chord was heard at press {attempt}");
+            break;
+        }
+    }
     until(&mut app, "both windows come back", |a| {
         a.last_restore_report().is_some()
     });
