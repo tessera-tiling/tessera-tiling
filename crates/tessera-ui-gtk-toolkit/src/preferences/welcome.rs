@@ -153,6 +153,9 @@ impl Host {
             peers.push(view);
         }
         let restore_focus = window.is_active();
+        // GTK can defer clearing its unowned default until after paint. Release it
+        // while the old footer still owns the button.
+        window.set_default_widget(gtk4::Widget::NONE);
         window.set_child(Some(&column));
         if raise {
             window.present();
