@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! An explicit install in the same compositor and controller session.
 use crate::common;
-use crate::kwin_script_absent_live::{announced, kwin};
+use crate::kwin_script_absent_live::{announced, kwin, try_kwin};
 use crate::live_harness::{Controller, tessera};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -44,34 +44,80 @@ fn install_refuses_a_foreign_session_before_touching_files() {
     }
 }
 
+// The private runner mounts fresh /tmp, /home and /run and starts a virtual
+// compositor under dbus-run-session. Never accept the VM login desktop.
+fn private_plasma() -> bool {
+    let expected = [
+        ("TESSERA_VM_SESSION", "1"),
+        ("HOME", "/tmp/home"),
+        ("XDG_CONFIG_HOME", "/tmp/home/xdg-config"),
+        ("XDG_DATA_HOME", "/tmp/home/xdg-data"),
+        ("XDG_RUNTIME_DIR", "/tmp/home/xdg-runtime"),
+        ("XDG_CURRENT_DESKTOP", "KDE"),
+        ("XDG_SESSION_TYPE", "wayland"),
+        ("WAYLAND_DISPLAY", "wayland-tessera"),
+    ];
+    expected
+        .iter()
+        .all(|&(key, value)| std::env::var(key).as_deref() == Ok(value))
+        && tessera_backend_test_support::live_session::throwaway_shell("kwin_script_install_live")
+        && std::fs::read_to_string("/proc/1/comm")
+            .is_ok_and(|name| name.trim() == "dbus-run-sessio" || name.trim() == "dbus-run-session")
+        && std::env::var("DBUS_SESSION_BUS_ADDRESS").is_ok_and(|address| {
+            !address.contains(';')
+                && (address.starts_with("unix:path=/tmp/")
+                    || address.starts_with("unix:abstract=/tmp/"))
+        })
+        && std::env::var("DISPLAY").is_ok_and(|display| display.starts_with(':'))
+        && script_loaded() == Some(true)
+}
+
+fn script_loaded() -> Option<bool> {
+    let reply = try_kwin(
+        "/Scripting",
+        "org.kde.kwin.Scripting.isScriptLoaded",
+        &[SCRIPT],
+    )
+    .ok()?;
+    if !reply.status.success() {
+        return None;
+    }
+    match reply.stdout.trim_ascii() {
+        b"(true,)" => Some(true),
+        b"(false,)" => Some(false),
+        _ => None,
+    }
+}
+
 struct Restore {
     config: PathBuf,
     package: PathBuf,
     backup: PathBuf,
-    loaded: bool,
 }
 
 impl Drop for Restore {
     fn drop(&mut self) {
-        kwin(
+        // Try every step even on unwind. The runner also discards the entire
+        // namespace if a process dies before destructors can run.
+        let unload = try_kwin(
             "/Scripting",
             "org.kde.kwin.Scripting.unloadScript",
             &[SCRIPT],
         );
-        if self.package.exists() {
-            std::fs::remove_dir_all(&self.package).unwrap();
-        }
-        if self.backup.exists() {
-            std::fs::rename(&self.backup, &self.package).unwrap();
-        }
-        if self.loaded {
-            let file = self.package.join("contents/code/main.js");
-            kwin(
-                "/Scripting",
-                "org.kde.kwin.Scripting.loadScript",
-                &[file.to_str().unwrap(), SCRIPT],
-            );
-            kwin("/Scripting", "org.kde.kwin.Scripting.start", &[]);
+        let removed = std::fs::remove_dir_all(&self.package).or_else(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Ok(())
+            } else {
+                Err(e)
+            }
+        });
+        let restored = std::fs::rename(&self.backup, &self.package);
+
+        // ScriptSetting outlives this guard and restores the key and reconfigures KWin.
+        if !std::thread::panicking() {
+            assert!(unload.unwrap().status.success());
+            removed.unwrap();
+            restored.unwrap();
         }
     }
 }
@@ -125,46 +171,42 @@ fn columns_accept_settled_frames_but_reject_floating_partial_or_overlapping_pair
 }
 
 #[test]
-#[ignore = "requires the KWin VM"]
+#[ignore = "requires a private Plasma VM session"]
 fn kwin_script_install_live() {
-    if !common::test_env::require_profile("kwin_script_install_live", &["kwin-wayland"]) {
-        return;
+    if !common::test_env::require_profile("kwin_script_install_live", &["kwin-wayland"])
+        || !private_plasma()
+    {
+        common::test_env::unrun(
+            "kwin_script_install_live",
+            "private Plasma",
+            "no isolated KWin session",
+        );
     }
-    assert_eq!(
-        std::env::var("TESSERA_VM_SESSION").as_deref(),
-        Ok("1"),
-        "requires a test VM"
-    );
     let config = PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap());
     let setting = tessera_backend_test_support::kwin_settings::ScriptSetting::live(&config);
     let config = config.join("kwinrc");
-    let package = PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap())
-        .join("kwin/scripts")
-        .join(SCRIPT);
-    let backup = package.with_extension(format!("saved-{}", std::process::id()));
-    assert!(!backup.exists());
-    let loaded = kwin(
-        "/Scripting",
-        "org.kde.kwin.Scripting.isScriptLoaded",
-        &[SCRIPT],
-    )
-    .contains("true");
-    if package.exists() {
-        std::fs::rename(&package, &backup).unwrap();
-    }
+    let data = PathBuf::from(std::env::var("XDG_DATA_HOME").unwrap());
+    let package = data.join("kwin/scripts").join(SCRIPT);
+    // Outside the script search path so a reconfigure cannot rediscover it.
+    let backup = data.join("saved-script");
+    assert!(!backup.try_exists().unwrap());
+    std::fs::rename(&package, &backup).unwrap();
     let restore = Restore {
         config,
         package,
         backup,
-        loaded,
     };
-    if loaded {
-        kwin(
+    assert!(
+        try_kwin(
             "/Scripting",
             "org.kde.kwin.Scripting.unloadScript",
             &[SCRIPT],
-        );
-    }
+        )
+        .unwrap()
+        .status
+        .success()
+    );
+    assert_eq!(script_loaded(), Some(false));
     let provider = integration_for(
         SessionFacts::default()
             .with_desktop(Some("KDE"))
@@ -201,6 +243,7 @@ floating:
         )
         .args(["--preferences", "--tiling-enabled"])
         .env("XDG_CURRENT_DESKTOP", "KDE")
+        .env("TESSERA_UI", "gtk")
         .spawn()
         .unwrap(),
     );
@@ -228,6 +271,17 @@ floating:
         next_sample();
     }
     assert!(announced(&bus).unwrap().is_empty());
+    let display = std::env::var("DISPLAY").unwrap();
+    let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
+    let root = conn.setup().roots[screen].root;
+    let windows = ["install-a", "install-b"]
+        .map(|title| common::x11_session::map_titled_window(&display, title).unwrap());
+    let read = || {
+        windows
+            .each_ref()
+            .map(|w| common::x11_session::read_visible_frame(&conn, root, w.id()).unwrap())
+    };
+    let before = read();
     assert_eq!(
         apply(IntegrationAction::Install),
         IntegrationOutcome::Enabled
@@ -250,16 +304,6 @@ floating:
         installed.elapsed(),
         hello.elapsed()
     );
-    let display = crate::kwin_drag_retile_live::xwayland_display();
-    let (conn, screen) = x11rb::connect(Some(&display)).unwrap();
-    let root = conn.setup().roots[screen].root;
-    let windows = ["install-a", "install-b"]
-        .map(|title| common::x11_session::map_titled_window(&display, title).unwrap());
-    let read = || {
-        windows
-            .each_ref()
-            .map(|w| common::x11_session::read_visible_frame(&conn, root, w.id()).unwrap())
-    };
     let socket =
         PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").unwrap()).join("tessera-control.sock");
     let tiling = || common::preferences_control::snapshot(&socket).tiling_enabled;
@@ -270,12 +314,17 @@ floating:
     let until = Instant::now() + Duration::from_secs(40);
     let mut frames = first;
     loop {
-        if areas.iter().any(|area| fills_columns(frames, *area)) && tiling() {
+        let changed = frames.iter().zip(before).all(|(after, prior)| {
+            (after.x(), after.y()) != (prior.x(), prior.y())
+                && after.width() > prior.width()
+                && after.height() > prior.height()
+        });
+        if changed && areas.iter().any(|area| fills_columns(frames, *area)) && tiling() {
             break;
         }
         assert!(
             Instant::now() < until,
-            "new windows were not tiled after Hello in the original daemon: frames={frames:?} work_areas={areas:?} tiling_enabled={}",
+            "pre-install windows did not move and resize from {before:?} to columns after Hello in the original daemon: frames={frames:?} work_areas={areas:?} tiling_enabled={}",
             tiling()
         );
         next_sample();
@@ -301,7 +350,7 @@ floating:
     }
     crate::integration_window::expect_window(
         daemon.0.id(),
-        // InspectOperations clears before the controller and Qt publish the new banner.
+        // InspectOperations clears before the controller and UI publish the new banner.
         Duration::from_secs(12),
         &["The KDE Plasma integration is off", "Turn on…"],
     );
@@ -316,6 +365,7 @@ floating:
             &dir.path().join("config"),
         )
         .env("XDG_CURRENT_DESKTOP", "KDE")
+        .env("TESSERA_UI", "gtk")
         .spawn()
         .unwrap(),
     );
@@ -337,15 +387,33 @@ floating:
         IntegrationOutcome::Enabled
     );
     assert_eq!(
+        std::fs::read(restore.package.join("contents/code/main.js")).unwrap(),
+        tessera_backend_kwin::package::main_js()
+    );
+    let mut wait_loaded = |expected: bool| {
+        let until = Instant::now() + Duration::from_secs(5);
+        while script_loaded() != Some(expected) {
+            assert!(Instant::now() < until, "expected script loaded={expected}");
+            next_sample();
+        }
+    };
+    wait_loaded(true);
+    assert_eq!(
         apply(IntegrationAction::Remove),
         IntegrationOutcome::Removed {
             cleanup_failures: Vec::new()
         }
     );
-    assert!(
-        !std::fs::read_to_string(&restore.config)
-            .unwrap_or_default()
-            .contains("tessera-kwin-waylandEnabled")
-    );
-    assert!(!restore.package.exists());
+    if restore.config.try_exists().unwrap() {
+        assert!(
+            !std::fs::read_to_string(&restore.config)
+                .unwrap()
+                .contains(SCRIPT)
+        );
+    }
+    assert!(!restore.package.try_exists().unwrap());
+    wait_loaded(false);
+    drop(restore);
+    drop(setting);
+    wait_loaded(true);
 }
