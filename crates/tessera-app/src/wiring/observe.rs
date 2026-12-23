@@ -389,7 +389,7 @@ impl App {
             if let Some(profile) = restored {
                 // Each workspace keeps its own ratio: only the one it was read from gets it back.
                 let active = self.state.layout_slot(None);
-                let mut slot = active.clone();
+                let mut slot = active;
                 slot.workspace = profile.workspace;
                 let known = slot == active || self.state.layouts().contains_key(&slot);
                 if slot.workspace.is_some() == active.workspace.is_some()

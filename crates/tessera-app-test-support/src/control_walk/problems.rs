@@ -83,7 +83,8 @@ fn the_button_of_a_problem_notice_opens_the_issues() {
     let Some(WindowCommand::Focus(issues)) = commands.last() else {
         panic!("the page takes the focus: {commands:?}");
     };
-    let title = bench.tree().get(&issues.child("heading"));
+    let tree = bench.tree();
+    let title = tree.get(&issues.child("heading"));
     let title = title.expect("the focused group starts with its title");
     let english = tessera_i18n::Localizer::with_locale("en");
     assert_eq!(title.text.as_ref().unwrap().resolve(&english), "Issues");

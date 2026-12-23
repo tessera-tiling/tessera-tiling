@@ -277,7 +277,8 @@ fn broken_configuration_walk_every_contributed_page() {
         let page = open();
         for node in page.tree().nodes().filter(|n| n.enabled) {
             for (input, _) in tessera_app_test_support::control_walk::inputs(node) {
-                for effect in open().handle_event(&node.id, input) {
+                let effects = open().handle_event(&node.id, input);
+                for effect in effects.into_iter().flatten() {
                     match effect {
                         PageEffect::Submit(change) => {
                             if contributed_of::<SyncChange>(&change, sync::SECTION)

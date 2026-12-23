@@ -19,7 +19,7 @@ use tessera_control::{
     ArrangementSnapshot, Expectation, MAX_MUTATE_BATCH, Request, Response, read_response,
 };
 use tessera_core::Session;
-use tessera_core::commands::{Command, Effect};
+use tessera_core::commands::Effect;
 use tessera_core::layout::WindowId;
 use tessera_core::mcp::{Basis, Outcome, RejectCode, UnconfirmedReason, reject_code};
 use tessera_core::model::OutputId;
