@@ -119,8 +119,11 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
     let open = open(look, id, None);
     let settings = gtk4::Settings::default().unwrap();
     let original = settings.is_gtk_application_prefer_dark_theme();
+    let theme = settings.gtk_theme_name();
     for dark in [false, true] {
         settings.set_gtk_application_prefer_dark_theme(dark);
+        // Greybird has no dark variant: only the name gives the plain window its light text.
+        settings.set_gtk_theme_name(Some(if dark { "Greybird-dark" } else { "Greybird" }));
         pump_for(Duration::from_millis(500));
         let selected = find_widget(&root(&open), &|w| {
             w.is_mapped()
@@ -153,6 +156,7 @@ pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
         }
     }
     settings.set_gtk_application_prefer_dark_theme(original);
+    settings.set_gtk_theme_name(theme.as_deref());
     for anchor in [FAKE_ANCHOR, FAKE_FOLDER_ANCHOR] {
         assert!(button(&open, anchor).is_mapped(), "{anchor} is on screen");
     }
