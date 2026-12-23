@@ -2028,9 +2028,3 @@ ui-welcome-tooltip = Tessera はウィンドウを整列する前に回答を待
 ui-welcome-unavailable = ログイン時の起動は利用できません。
 ui-welcome-relogin = ログアウトしてから再度ログインして有効にします。次に Tessera を開いてウィンドウを整列します。
 ui-welcome-open = ようこそ画面を開く
-
-
-cli-kwin-script-restart-note = KWin がスクリプトを読み込むには、ログアウトして再ログイン（または Plasma の再起動）してから、Tessera をもう一度起動してください。
-error-sync-file-restored = このファイルまたはフォルダーがなくなっていたため、Tessera は最後に同期した内容を元に戻しました
-ui-search-synonym-session = セッション モニター メインペイン
-ui-shortcuts-cheat-sheet-title = キーボードショートカット

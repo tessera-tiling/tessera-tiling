@@ -2028,9 +2028,3 @@ ui-welcome-tooltip = Tessera 正在等待您的答复以排列窗口
 ui-welcome-unavailable = 登录时启动不可用。
 ui-welcome-relogin = 注销并重新登录以启用集成。然后打开 Tessera 来排列窗口。
 ui-welcome-open = 打开欢迎窗口
-
-
-cli-kwin-script-restart-note = 注销并重新登录（或重启 Plasma）以使 KWin 加载该脚本，然后重新启动 Tessera。
-error-sync-file-restored = 此文件或文件夹已丢失，因此 Tessera 恢复了上次同步的内容
-ui-search-synonym-session = 会话 显示器 主窗格
-ui-shortcuts-cheat-sheet-title = 键盘快捷键

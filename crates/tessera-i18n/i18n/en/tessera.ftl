@@ -2085,9 +2085,3 @@ ui-welcome-tooltip = Tessera: waiting for your answer to arrange the windows
 ui-welcome-unavailable = Start at login is unavailable.
 ui-welcome-relogin = Log out and in again to turn it on. Then open Tessera to arrange your windows.
 ui-welcome-open = Open the welcome
-
-
-cli-kwin-script-restart-note = Log out and back in (or restart Plasma) so KWin loads the script, then start Tessera again.
-error-sync-file-restored = this file or folder was missing, so Tessera brought back what it last synced
-ui-search-synonym-session = session monitors main pane
-ui-shortcuts-cheat-sheet-title = Keyboard shortcuts

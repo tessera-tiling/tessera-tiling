@@ -2075,9 +2075,3 @@ ui-welcome-tooltip = Tessera espera tu respuesta para organizar las ventanas
 ui-welcome-unavailable = El inicio automático no está disponible.
 ui-welcome-relogin = Cierra la sesión y vuelve a entrar para activarlo. Luego abre Tessera para organizar las ventanas.
 ui-welcome-open = Abrir la bienvenida
-
-
-cli-kwin-script-restart-note = Cierra la sesión e iníciala de nuevo (o reinicia Plasma) para que KWin cargue el script, y luego inicia Tessera otra vez.
-error-sync-file-restored = este archivo o esta carpeta ya no existía, así que Tessera recuperó lo último que sincronizó
-ui-search-synonym-session = sesión monitores área principal
-ui-shortcuts-cheat-sheet-title = Atajos de teclado
