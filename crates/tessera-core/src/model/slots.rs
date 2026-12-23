@@ -170,6 +170,18 @@ impl SlotLayout {
         })
     }
 
+    /// Whether the user displaced the current profile on this slot.
+    pub fn picked_over_profile(&self) -> bool {
+        self.picked_over_profile
+    }
+
+    /// An explicit script pick has the same lifetime as an explicit built-in pick.
+    pub fn pick_custom(&mut self, key: String) {
+        let picked = self.shows_profile_layout() || self.picked_over_profile;
+        self.choose(LayoutChoice::Custom(key));
+        self.picked_over_profile = picked;
+    }
+
     /// Selects a script over the built-in layout of the user or returns to it.
     pub(super) fn choose(&mut self, choice: LayoutChoice) {
         if self.choice() == choice {

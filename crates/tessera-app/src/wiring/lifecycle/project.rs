@@ -134,6 +134,12 @@ impl App {
     ) -> Result<Vec<ConfigDiagnostic>, AppError> {
         self.state.reconcile_rules(&self.store.rule_set());
         // Every step below reads or writes what the user has; the profile comes on top at the end.
+        // A pick is restored from the file. Replaying its old script here would override
+        // an edit on reload or displace the next profile's shared layout on a switch.
+        let picked = self
+            .state
+            .effective(self.state.command_output())
+            .picked_over_profile();
         self.state.end_profile_layouts();
         let diagnostics = self.warn_unsupported_selectors();
         let was_global = self.state.policy.layout_memory == LayoutMemory::Global;
@@ -171,7 +177,8 @@ impl App {
         }
         self.follow_saved_arrangement(kept.is_none())?;
         self.refresh_custom_layouts();
-        if let Some(key) = stored_custom_key
+        if !picked
+            && let Some(key) = stored_custom_key
             && self.layouts.has_script(&key)
         {
             // The choice survives the selection above, suspended or not.
