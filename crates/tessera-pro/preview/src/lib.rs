@@ -122,6 +122,8 @@ pub fn reference(model: &mut PreferencesModel) {
                 .to_vec(),
             restoring: false,
             report: None,
+            windows: vec![(9, "Editor".into())],
+            ..Default::default()
         },
     );
     model.general.mcp_tools = tessera_pro::mcp::tool_rows().collect();
@@ -356,11 +358,12 @@ mod tests {
         for expected in [
             "Save your open applications and where each window is, and restore them later.",
             "See Tessera Pro",
-            "Lowercase letters, digits and hyphens.",
-            "Save",
+            "Open windows",
+            "Save what is open now…",
             "When restoring, opens installed applications that are not running.",
             "5 windows · saved 12/12 09:14",
-            "Restore",
+            "Open",
+            "Set shortcut",
             "Rename",
             "Delete",
             "2 windows · saved 10/12 18:40",

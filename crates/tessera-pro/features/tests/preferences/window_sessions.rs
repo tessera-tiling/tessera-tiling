@@ -313,7 +313,9 @@ fn save_sends_the_trimmed_name_and_restore_the_name() {
         .is_empty(),
         "an empty name saves nothing"
     );
-    sessions.handle_event(&window_sessions::choose_id(&page), Edit::Press).unwrap();
+    sessions
+        .handle_event(&window_sessions::choose_id(&page), Edit::Press)
+        .unwrap();
     sessions
         .handle_event(
             &window_sessions::name_field_id(&page),
@@ -326,7 +328,11 @@ fn save_sends_the_trimmed_name_and_restore_the_name() {
                 .handle_event(&window_sessions::save_id(&page), Edit::Press)
                 .expect("a bound control")
         ),
-        [change(WindowSessionChange::Save{name:"focus".into(), windows:vec![9],replace:false})]
+        [change(WindowSessionChange::Save {
+            name: "focus".into(),
+            windows: vec![9],
+            replace: false
+        })]
     );
     assert_eq!(
         changes(
@@ -662,7 +668,10 @@ fn working_set_sheet_and_shortcut_changes() {
     );
     assert!(node(s.tree(), &window_sessions::pick_id(&p, 9)).is_some());
     assert_eq!(
-        changes(s.handle_event(&window_sessions::save_id(&p), Edit::Press).unwrap_or_default()),
+        changes(
+            s.handle_event(&window_sessions::save_id(&p), Edit::Press)
+                .unwrap_or_default()
+        ),
         [change(WindowSessionChange::Save {
             name: "work".into(),
             windows: vec![9],
@@ -671,14 +680,22 @@ fn working_set_sheet_and_shortcut_changes() {
     );
     let key = window_sessions::key_id(&p, "work");
     assert_eq!(
-        changes(s.handle_event(&key, Edit::Text("<Control>F7".into())).unwrap_or_default()),
+        changes(
+            s.handle_event(&key, Edit::Text("<Control>F7".into()))
+                .unwrap_or_default()
+        ),
         [change(WindowSessionChange::Shortcut {
             name: "work".into(),
             keys: "<Control>F7".into()
         })]
     );
     assert!(
-        changes(state(locked()).handle_event(&key, Edit::Text("<Control>F7".into()))).is_empty(.unwrap_or_default())
+        changes(
+            state(locked())
+                .handle_event(&key, Edit::Text("<Control>F7".into()))
+                .unwrap_or_default()
+        )
+        .is_empty()
     );
 }
 
@@ -726,11 +743,17 @@ fn working_set_shows_refused_keys_and_can_cancel_or_remove() {
         &TextRef::new(pro_ids::UI_WORKING_REFUSED)
     ));
     assert_eq!(
-        changes(s.handle_event(&window_sessions::cancel_id(&page()), Edit::Press).unwrap_or_default()),
+        changes(
+            s.handle_event(&window_sessions::cancel_id(&page()), Edit::Press)
+                .unwrap_or_default()
+        ),
         [change(WindowSessionChange::Cancel)]
     );
     assert_eq!(
-        changes(s.handle_event(&window_sessions::remove_id(&page(), "work"), Edit::Press).unwrap_or_default()),
+        changes(
+            s.handle_event(&window_sessions::remove_id(&page(), "work"), Edit::Press)
+                .unwrap_or_default()
+        ),
         [change(WindowSessionChange::Shortcut {
             name: "work".into(),
             keys: String::new()

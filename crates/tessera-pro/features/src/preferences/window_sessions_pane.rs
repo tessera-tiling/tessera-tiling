@@ -11,6 +11,10 @@ use tessera_core::saved_session::RestoreOutcome;
 pub struct WindowSessionsPaneModel {
     pub sessions: Vec<WindowSessionRow>,
     pub restoring: bool,
+    pub windows: Vec<(u64, String)>,
+    pub shortcuts: std::collections::BTreeMap<String, String>,
+    pub refused: Vec<String>,
+    pub workspace_moves: bool,
     pub report: Option<WindowSessionReport>,
 }
 
@@ -35,7 +39,16 @@ pub struct WindowSessionReport {
 #[serde(rename_all = "kebab-case")]
 pub enum WindowSessionChange {
     /// Saves the open windows as the session of this name.
-    Save(String),
+    Save {
+        name: String,
+        windows: Vec<u64>,
+        replace: bool,
+    },
+    Shortcut {
+        name: String,
+        keys: String,
+    },
+    Cancel,
     /// Restores the saved session of this name.
     Restore(String),
     Rename {
@@ -70,6 +83,10 @@ pub fn pane(host: &dyn PageHost) -> Option<WindowSessionsPaneModel> {
             })
             .collect(),
         restoring: facts.restoring,
+        windows: facts.windows,
+        shortcuts: host.config().session_shortcuts(),
+        refused: facts.refused,
+        workspace_moves: facts.workspace_moves,
         report: facts
             .last_restore
             .map(|(name, entries)| WindowSessionReport { name, entries }),
@@ -84,7 +101,16 @@ pub fn pane(host: &dyn PageHost) -> Option<WindowSessionsPaneModel> {
 /// the change.
 pub fn apply(host: &mut dyn PageHost, change: WindowSessionChange) -> Result<(), AppError> {
     match change {
-        WindowSessionChange::Save(name) => host.save_session(&name),
+        WindowSessionChange::Save {
+            name,
+            windows,
+            replace,
+        } => host.save_session(&name, &windows, replace),
+        WindowSessionChange::Shortcut { name, keys } => host.bind_session(&name, &keys),
+        WindowSessionChange::Cancel => {
+            host.cancel_session();
+            Ok(())
+        }
         WindowSessionChange::Restore(name) => host.restore_session(&name),
         WindowSessionChange::Rename { from, to } => host.rename_session(&from, &to),
         WindowSessionChange::Delete(name) => host.delete_session(&name),

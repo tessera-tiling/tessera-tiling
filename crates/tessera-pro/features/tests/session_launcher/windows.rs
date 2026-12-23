@@ -57,5 +57,8 @@ fn windows_session_resolves_only_unique_installed_identities() {
 
 #[test]
 fn a_session_cannot_supply_a_command_line() {
-    assert!(matches!(WindowsLauncher(Fake).resolve(&key("editor.exe /open other")), Resolution::NotFound));
+    assert!(matches!(
+        WindowsLauncher(Fake).resolve(&key("editor.exe /open other")),
+        Resolution::NotFound
+    ));
 }
