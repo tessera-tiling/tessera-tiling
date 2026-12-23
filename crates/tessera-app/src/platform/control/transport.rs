@@ -22,7 +22,7 @@ use super::{
 
 #[cfg(unix)]
 const CONTROL_SOCKET_NAME: &str = "tessera-control.sock";
-#[cfg(any(not(unix), test))]
+#[cfg_attr(unix, allow(dead_code, reason = "a Unix system has a socket"))]
 pub(super) fn port_path(dir: &Path, session: u32) -> std::path::PathBuf {
     dir.join(format!("tessera-control-{session}.port"))
 }
@@ -103,7 +103,7 @@ pub(super) fn connect(runtime_dir: &Path) -> Result<(ControlStream, Secrets), Ap
     connect_tcp(runtime_dir, session_scope().map_err(failed)?)
 }
 
-#[cfg(any(not(unix), test))]
+#[cfg_attr(unix, allow(dead_code, reason = "a Unix system has a socket"))]
 pub(super) fn connect_tcp(
     dir: &Path,
     session: u32,
