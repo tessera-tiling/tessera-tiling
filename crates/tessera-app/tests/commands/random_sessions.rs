@@ -151,6 +151,48 @@ fn restart(fx: &mut Fixture, clock: &ManualClock, quit: bool, check: Check) {
     }
 }
 
+fn finish_step(fx: &mut Fixture, clock: &ManualClock) {
+    settle(&mut fx.session);
+    clock.advance(REMEMBERED_LAYOUT_SAVE_DELAY);
+    settle(&mut fx.session);
+}
+
+#[test]
+fn cancelling_main_count_restores_the_original_tiles_before_and_after_restart() {
+    let mut fx = fixture_with(
+        "layouts: [tall, wide, bsp, column]\nfloat-small-windows: false\n\
+         per-workspace-layouts: false\nindependent-layouts-per-output: true\n",
+        Some(inventory_with_window_four()),
+    );
+    *fx.shared.apply_frames.lock().unwrap() = true;
+    let clock = fx.manual_clock();
+    start(&mut fx);
+    let original = frames(&fx);
+    let a = output_id(&fx.session, "A");
+    for (key, count) in [("increase-main", 2), ("decrease-main", 1)] {
+        fx.push_event(BackendEvent::ShortcutTriggered(
+            ShortcutAction::from_key(key).unwrap(),
+        ));
+        finish_step(&mut fx, &clock);
+        let live = fx.session.state().effective(Some(a));
+        let (config, _) = tessera_config::load_config(&fx.config).unwrap();
+        let entries = config.output_layout_entries();
+        let saved = &entries["A"];
+        eprintln!(
+            "{key} live={:?} saved={saved:?} frames={:?}",
+            live.options,
+            frames(&fx)
+        );
+        assert_eq!(live.layout(), LayoutId::Tall);
+        assert_eq!(live.options.main_pane_count, count);
+        assert_eq!(saved.layout, live.layout());
+        assert_eq!(saved.main_pane_count.unwrap_or(1) as usize, count);
+    }
+    let before = frames(&fx);
+    restart(&mut fx, &clock, false, Check::Frames);
+    assert_eq!(before, original);
+}
+
 fn exercise(case: Case, sequence: &[Step], check: Check) {
     let config = format!(
         "layouts: [tall, wide, bsp, column]\nfloat-small-windows: false\n\
@@ -183,9 +225,7 @@ fn exercise(case: Case, sequence: &[Step], check: Check) {
             }
             Step::Restart => restart(&mut fx, &clock, case.quit, check),
         }
-        settle(&mut fx.session);
-        clock.advance(REMEMBERED_LAYOUT_SAVE_DELAY);
-        settle(&mut fx.session);
+        finish_step(&mut fx, &clock);
         if matches!(check, Check::Monitors) && !step.carries_windows() {
             assert_eq!(monitors(&fx), before, "after {step:?}");
         }
