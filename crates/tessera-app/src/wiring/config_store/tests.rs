@@ -486,3 +486,70 @@ fn a_broken_file_is_not_a_missing_one() {
     assert!(store.fault.is_some());
     assert!(!store.file_is_missing());
 }
+
+fn older_refusal(path: &std::path::Path) {
+    super::super::startup::first_start::remember(path, false).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(path.with_file_name("welcome-pending"))
+        .unwrap()
+        .set_modified(
+            std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000),
+        )
+        .unwrap();
+}
+
+#[test]
+fn first_question_fault_keeps_the_answer_until_recovery() {
+    for bytes in [b"tiling-enabled: [".as_slice(), b"\xff"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tessera.yml");
+        older_refusal(&path);
+        std::fs::write(&path, bytes).unwrap();
+        let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+        assert!(store.fault.is_some());
+        assert!(!store.file_is_missing());
+        assert!(!store.config.tiling_enabled);
+        assert_eq!(
+            std::fs::read(dir.path().join("welcome-pending")).unwrap(),
+            b"off"
+        );
+        std::fs::write(&path, "window-max-count: 2\n").unwrap();
+        store.reload().unwrap();
+        assert!(store.fault.is_none());
+        assert!(!store.config.tiling_enabled);
+    }
+}
+
+#[test]
+fn first_question_only_a_newer_explicit_switch_retires_the_answer() {
+    for (text, explicit) in [
+        ("", false),
+        ("# tiling-enabled: true\nwindow-max-count: 2\n", false),
+        ("{\"tiling-enabled\": true}", true),
+    ] {
+        for reload in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("tessera.yml");
+            older_refusal(&path);
+            let load = || {
+                ConfigStore::load(path.clone(), &ConfigOverrides::default())
+                    .unwrap()
+                    .0
+            };
+            let previous = reload.then(load);
+            std::fs::write(&path, text).unwrap();
+            let store = if let Some(mut store) = previous {
+                store.reload().unwrap();
+                store
+            } else {
+                load()
+            };
+            assert_eq!(
+                store.config.tiling_enabled, explicit,
+                "{text:?}, reload={reload}"
+            );
+            assert_eq!(dir.path().join("welcome-pending").exists(), !explicit);
+        }
+    }
+}
