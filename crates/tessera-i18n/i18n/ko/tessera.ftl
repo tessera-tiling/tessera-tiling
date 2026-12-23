@@ -140,14 +140,14 @@ error-app-unavailable-ewmh-atoms = EWMH 아톰을 읽을 수 없음
 error-app-unavailable-wm-check-absent = EWMH 창 관리자가 실행 중이지 않음
 error-app-unavailable-wrong-wm = 창 관리자가 { $expected }이(가) 아니라 { $found }임
 error-app-unavailable-wm-query-failed = 창 관리자 이름을 읽을 수 없음: { $detail }
-error-app-unavailable-gnome-extension = GNOME Shell Wayland 통합 확장 기능이 없거나 연결되지 않음; `tessera gnome-extension install`로 설치하고 로그아웃 후 다시 로그인한 다음 Tessera를 다시 시작하세요
+error-app-unavailable-gnome-extension = GNOME 연동 기능이 없습니다. `tessera gnome-extension install`(으)로 설치하세요. 그런 다음 로그아웃했다가 다시 로그인하세요
 error-app-unavailable-gnome-extension-incompatible = GNOME Shell Wayland 통합 확장 프로그램과 호환되지 않음: { $detail }
 error-app-unavailable-gnome-extension-unverified = GNOME Shell Wayland 통합 확장 프로그램을 확인할 수 없음: { $detail }
 error-app-gnome-extension-drifted = 설치된 GNOME Shell 확장 프로그램이 Tessera에 포함된 사본과 다름: { $detail }
 error-app-gnome-extension-missing = 설치된 GNOME Shell 확장 프로그램을 찾을 수 없어 포함된 사본과 비교할 수 없음: { $detail }
 error-app-gnome-extension-unreadable = 설치된 GNOME Shell 확장 프로그램을 읽을 수 없음: { $detail }
 error-app-unavailable-gnome-extension-refused-peer = GNOME Shell Wayland 통합 확장 프로그램이 이 프로세스를 컨트롤러로 거부함: { $detail }
-error-app-unavailable-kwin-script = KWin Wayland 통합 스크립트가 없거나 연결되지 않음; `tessera kwin-script install`로 설치하고 로그아웃 후 다시 로그인한 다음 Tessera를 다시 시작하세요
+error-app-unavailable-kwin-script = KDE Plasma 연동 기능이 없습니다. `tessera kwin-script install`(으)로 설치하세요
 error-app-unavailable-kwin-script-incompatible = KWin Wayland 통합 스크립트와 호환되지 않음: { $detail }
 error-app-unavailable-kwin-peer-unverified = KWin 통합 호출자가 KWin으로 확인되지 않음: { $detail }
 error-app-unavailable-missing-operation = 세션에 창 정리에 필요한 { $operation } 작업이 없음
@@ -392,7 +392,6 @@ ui-header-desc-application = Tessera가 보이는 방식: 언어, 시작, 아이
 ui-tab-session = 작업 공간과 창
 ui-header-desc-session = Tessera가 지금 정리하고 있는 것입니다. 작업 공간의 레이아웃을 바꾸거나 여기서 바로 창을 옮기세요.
 ui-header-desc-session-monitors = Tessera가 각 모니터에서 정리하는 것입니다. 레이아웃을 바꾸거나 여기서 바로 창을 옮기세요.
-ui-search-synonym-session = 세션 모니터 주 영역
 ui-tab-layouts = 레이아웃
 ui-tab-shortcuts = 단축키
 ui-tab-mouse = 마우스
@@ -1281,12 +1280,12 @@ ui-rule-editor-cancel = 취소
 
 # --- tessera gnome-extension: opt-in install/remove of the GNOME Shell extension ---
 
-cli-gnome-ext-consent-install = GNOME Shell용 Tessera 확장 기능을 { $path }에 설치할까요? 이 확장 기능으로 Tessera가 GNOME Wayland에서 창을 나열하고, 포커스하고, 이동하고, 크기를 조정할 수 있으며, GNOME에 활성화를 요청합니다. 그 외에는 아무것도 변경하지 않습니다. 계속할까요? [y/N]
+cli-gnome-ext-consent-install = GNOME Shell용 Tessera 확장 프로그램을 { $path }에 설치할까요? GNOME Wayland에서 Tessera가 창을 나열하고, 포커스를 주고, 이동하고, 크기를 바꿀 수 있게 됩니다. Tessera가 GNOME 확장 프로그램 목록(enabled-extensions)에서 이 확장 프로그램을 켭니다. 자동 배치가 켜져 있으면 작동하는 즉시 창이 정렬됩니다. 그 외에는 아무것도 바뀌지 않습니다. 계속할까요? [y/N]
 cli-gnome-ext-consent-remove = Tessera 확장 기능을 비활성화하고 { $path }을(를) 삭제할까요? Tessera가 GNOME Wayland에서 창을 더 이상 관리하지 않습니다. 계속할까요? [y/N]
 cli-gnome-ext-declined = 아무것도 변경되지 않았습니다.
 cli-gnome-ext-installed = Tessera 확장 기능을 { $path }에 설치했습니다.
-cli-gnome-ext-enabled = GNOME이 확장 기능을 활성화했습니다. 연결하려면 Tessera를 다시 시작하세요.
-cli-gnome-ext-enable-pending = GNOME이 아직 확장 기능을 불러오지 않았습니다 ({ $detail }). 로그아웃 후 다시 로그인한 다음 실행하세요: gnome-extensions enable { $uuid }
+cli-gnome-ext-enabled = 설치 및 활성화됨.
+cli-gnome-ext-enable-pending = GNOME이 켜지 않았습니다({ $detail }). GNOME의 확장 프로그램 설정에서 켜거나 다음을 실행하세요: gnome-extensions enable { $uuid }
 cli-gnome-ext-removed = { $path }에서 Tessera 확장 기능을 제거했습니다. 실행 중인 GNOME Shell에서 내리려면 로그아웃 후 다시 로그인하세요.
 cli-gnome-ext-not-installed = Tessera 확장 기능이 설치되어 있지 않습니다 ({ $path }).
 cli-gnome-ext-status-current = Tessera 확장 기능이 설치되어 있으며 이 Tessera 빌드와 일치합니다 ({ $path }).
@@ -1297,7 +1296,7 @@ error-app-gnome-extension-needs-consent = GNOME Shell 확장 기능을 변경하
 error-app-gnome-extension-failed = GNOME Shell 확장 기능을 변경할 수 없습니다
 
 # --- tessera kwin-script: opt-in install/remove of the KWin script ---
-cli-kwin-script-consent-install = Tessera KWin 스크립트를 { $path }에 설치하시겠습니까? 이 스크립트를 사용하면 Tessera가 KDE Plasma Wayland에서 창을 나열, 포커스, 이동 및 크기 조정할 수 있으며, 다음 로그인 시 Plasma가 로드합니다. 다른 것은 변경되지 않습니다. 계속하시겠습니까? [y/N]
+cli-kwin-script-consent-install = KWin용 Tessera 스크립트를 { $path }에 설치할까요? KDE Plasma Wayland에서 Tessera가 창을 나열하고, 포커스를 주고, 이동하고, 크기를 바꿀 수 있게 됩니다. Tessera가 KWin 설정(kwinrc)에서 이 스크립트를 켭니다. 자동 배치가 켜져 있으면 바로 이어서 창이 정렬됩니다. 그 외에는 아무것도 바뀌지 않습니다. 계속할까요? [y/N]
 cli-kwin-script-consent-remove = Tessera KWin 스크립트를 비활성화하고 { $path }를 삭제하시겠습니까? Tessera가 KDE Plasma Wayland에서 창을 관리하지 않게 됩니다. 계속하시겠습니까? [y/N]
 cli-kwin-script-declined = 변경된 내용이 없습니다.
 cli-kwin-script-installed = Tessera KWin 스크립트를 { $path }에 설치했습니다.
@@ -1314,7 +1313,7 @@ cli-layout-suggest-line = { $output } ({ $class }, { $width ->
        *[seen] 제안 없음, 모니터가 연결되거나 형태가 바뀔 때만 제안합니다
     }
 cli-layout-suggest-applied = { $output }에 { $layout }을(를) 적용했습니다
-cli-kwin-script-restart-note = KWin이 스크립트를 로드하도록 로그아웃 후 다시 로그인하거나(또는 Plasma를 다시 시작) Tessera를 다시 시작하십시오.
+cli-kwin-script-enabled = 설치 및 활성화됨.
 cli-kwin-script-removed = Tessera KWin 스크립트를 { $path }에서 제거했습니다.
 cli-kwin-script-not-installed = Tessera KWin 스크립트가 설치되어 있지 않습니다 ({ $path }).
 cli-kwin-script-status-current = Tessera KWin 스크립트가 설치되어 있으며 이 Tessera 빌드와 일치합니다 ({ $path }).
@@ -1328,29 +1327,32 @@ ui-section-integration = 창 관리자 연동
 ui-integration-gnome-title = GNOME Shell 확장 프로그램
 ui-integration-gnome-description = GNOME Wayland에서 Tessera가 창을 나열하고, 포커스를 주고, 이동하고, 크기를 바꿀 수 있게 합니다. 요청할 때만 설치됩니다.
 ui-integration-state-absent = 설치되지 않았습니다.
-ui-integration-state-installed = 설치되었습니다. GNOME Shell이 확장 프로그램을 불러오도록 로그아웃했다가 다시 로그인하세요.
+ui-integration-state-installed = 연동 기능이 꺼져 있습니다.
 ui-integration-state-outdated = 설치되었지만 다른 Tessera 버전의 것입니다. 다른 포트에 연결한 모니터로 창이 돌아가는 것과 같은 모든 기능을 쓰려면 업데이트하세요.
-ui-integration-state-unreadable = 설치된 확장 프로그램을 읽을 수 없습니다({ $detail }).
+ui-integration-state-unreadable = 설치된 연동 기능을 읽을 수 없습니다({ $detail }).
 ui-integration-state-connected = 설치되었으며 연결되었습니다.
-ui-integration-action-install = 확장 프로그램 설치…
-ui-integration-action-update = 확장 프로그램 업데이트…
-ui-integration-action-remove = 확장 프로그램 제거…
-ui-integration-consent-install = GNOME Shell용 Tessera 확장 프로그램을 { $path }에 설치할까요? GNOME Wayland에서 Tessera가 창을 나열하고, 포커스를 주고, 이동하고, 크기를 바꿀 수 있게 되며, GNOME에 활성화를 요청합니다. 그 외에는 아무것도 바뀌지 않습니다.
-ui-integration-consent-remove = Tessera 확장 프로그램을 비활성화하고 { $path }을(를) 삭제할까요? Tessera는 GNOME Wayland에서 창을 더 이상 관리하지 않습니다.
+ui-integration-action-install = 설치…
+ui-integration-action-update = 업데이트…
+ui-integration-action-remove = 제거…
+ui-integration-consent-install = GNOME Shell용 Tessera 확장 프로그램을 { $path }에 설치할까요? GNOME Wayland에서 Tessera가 창을 나열하고, 포커스를 주고, 이동하고, 크기를 바꿀 수 있게 됩니다. Tessera가 GNOME 확장 프로그램 목록(enabled-extensions)에서 이 확장 프로그램을 켭니다. 자동 배치가 켜져 있으면 작동하는 즉시 창이 정렬됩니다. 그 외에는 아무것도 바뀌지 않습니다.
+ui-integration-consent-remove = Tessera 확장 프로그램을 끄고 { $path }을(를) 삭제할까요? Tessera는 GNOME Wayland에서 창을 더 이상 정렬하지 않습니다.
 ui-integration-confirm-install = 설치
 ui-integration-confirm-remove = 제거
 ui-integration-cancel = 취소
 ui-integration-working = 변경을 적용하는 중…
-ui-control-unavailable-unreachable = Tessera가 아직 창 관리자에 연결할 수 없습니다. ‘정보 및 진단’ 페이지에서 확장 프로그램을 설치한 뒤 로그아웃했다가 다시 로그인하세요.
+ui-control-unavailable-unreachable = 이 세션에서는 Tessera가 창 관리자에 연결할 수 없습니다.
 ui-mouse-native-tiling-title = macOS 기본 창 정렬
 ui-mouse-native-tiling-warning = macOS 자체 창 정렬(시스템 설정 → 데스크탑 및 Dock → 윈도우: 가장자리 정렬, Option 드래그 정렬, 스테이지 매니저)을 끄세요. 그렇지 않으면 놓은 창의 크기를 시스템이 바꾸고 Tessera가 다시 제자리로 돌려놓습니다.
-ui-integration-result-installed = 확장 프로그램을 설치했습니다. GNOME Shell이 불러오도록 로그아웃했다가 다시 로그인하세요.
-ui-integration-result-installed-unenabled = 확장 프로그램을 설치했지만 GNOME이 아직 활성화하지 못했습니다({ $detail }). 로그아웃했다가 다시 로그인한 뒤 GNOME의 확장 프로그램 설정에서 활성화하세요.
-ui-integration-result-removed = 확장 프로그램을 제거했습니다. 실행 중인 GNOME Shell에서 해제하려면 로그아웃했다가 다시 로그인하세요.
-ui-integration-result-removed-warning = 확장 프로그램을 제거했지만 정리 단계 하나가 끝나지 않았습니다({ $detail }). GNOME의 확장 프로그램 설정을 확인한 뒤 로그아웃했다가 다시 로그인하세요.
-ui-integration-error-data-directory = 확장 프로그램을 변경할 수 없습니다. 데이터 디렉터리를 찾을 수 없습니다({ $detail }).
-ui-integration-error-files = 확장 프로그램 파일을 변경할 수 없습니다({ $detail }).
-ui-integration-error-interrupted = 변경이 끝나기 전에 중단되었습니다. 여기에 표시된 확장 프로그램 상태를 확인하세요.
+ui-integration-result-installed = 설치했습니다. 켜려면 로그아웃했다가 다시 로그인하세요.
+ui-integration-result-installed-unenabled = 설치했지만 GNOME이 켜지 않았습니다({ $detail }). GNOME의 확장 프로그램 설정에서 켜세요.
+ui-integration-script-result-unenabled = 설치했지만 KWin이 켜지 않았습니다({ $detail }). 시스템 설정의 ‘KWin 스크립트’ 페이지에서 켜세요.
+ui-integration-result-removed = 제거했습니다. 실행 중인 GNOME Shell에서 해제하려면 로그아웃했다가 다시 로그인하세요.
+ui-integration-script-result-removed = 제거했습니다. KWin이 더 이상 스크립트를 실행하지 않습니다.
+ui-integration-result-removed-warning = 제거했지만 정리 단계 하나가 끝나지 않았습니다({ $detail }). GNOME의 확장 프로그램 설정을 확인하세요.
+ui-integration-script-result-removed-warning = 제거했지만 정리 단계 하나가 끝나지 않았습니다({ $detail }). 시스템 설정의 ‘KWin 스크립트’ 페이지를 확인하세요.
+ui-integration-error-data-directory = 연동 기능을 변경할 수 없습니다. 데이터 디렉터리를 찾을 수 없습니다({ $detail }).
+ui-integration-error-files = 연동 기능 파일을 변경할 수 없습니다({ $detail }).
+ui-integration-error-interrupted = 변경이 끝나기 전에 중단되었습니다. 여기에 표시된 상태를 확인하세요.
 
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = 창 정리 켜짐
@@ -1727,9 +1729,8 @@ ui-layouts-cli-title = JS 스튜디오
 ui-layouts-cli-description = 터미널에서 레이아웃 스크립트를 만들고, 검증하고, 감시합니다.
 ui-layouts-cli-copied = 명령을 클립보드에 복사했습니다.
 ui-shortcuts-cheat-sheet = 단축키 안내
-ui-shortcuts-cheat-sheet-title = 키보드 단축키
 ui-shortcuts-cheat-sheet-copy = Markdown 복사
-ui-shortcuts-cheat-sheet-copied = 단축키 안내를 클립보드에 복사했습니다.
+ui-shortcuts-cheat-sheet-copied = 단축키를 클립보드에 복사했습니다.
 
 
 
@@ -1749,8 +1750,13 @@ ui-custom-layout-not-restored-without-pro = 사용자 지정 레이아웃을 복
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
 # --- layout suggestions per output ---
-ui-layouts-suggestion = { $output }에 제안하는 레이아웃: { $layout }
-ui-layouts-suggestion-apply = 적용
+ui-layouts-suggestion = { $output }에서 { $layout } 사용해 보기
+ui-layouts-suggestion-apply = 사용
+ui-layouts-reason-portrait = 모니터가 세로 방향입니다.
+ui-layouts-reason-ultrawide = 울트라와이드 모니터입니다.
+ui-layouts-reason-super-ultrawide = 슈퍼 울트라와이드 모니터입니다.
+ui-layouts-reason-large = 대형 모니터입니다({ $width } mm).
+ui-layouts-reason-estimated = 대형 모니터입니다(약 { $width } mm).
 ui-layouts-suggestion-dismiss = 닫기
 ui-layouts-suggestions-switch = 모니터마다 레이아웃 제안
 ui-layouts-suggestions-switch-help = 모니터가 연결되거나 모양이 바뀌면 알맞은 레이아웃을 제안합니다. 적용하기 전에는 아무것도 바뀌지 않습니다.
@@ -1844,3 +1850,157 @@ hud-windows-empty = 되돌릴 창이 없습니다. 창 정리가 꺼져 있습�
 hud-windows-unavailable = Tessera가 창을 읽을 수 없어 되돌리지 못했습니다. 창 정리가 꺼져 있습니다. 잠시 후 다시 시도하세요.
 ui-arrange-again = 다시 정렬
 hud-arrange-tray = 트레이에서 ‘{ $entry }’을 선택하세요.
+
+error-config-paused = 설정을 변경하려면 파일을 수정하세요
+error-window-stopped = Tessera가 배치를 중지했습니다: 창 시스템과의 연결이 끊겼습니다
+ui-config-back = 설정을 읽고 배치를 다시 시작했습니다. Tessera가 다시 시작하지 않고 수정된 파일을 읽었습니다.
+ui-config-off = 설정을 읽었습니다. 배치는 꺼져 있습니다. 파일에 “tiling-enabled: false”가 있습니다.
+ui-config-paused = 배치 일시 중지
+ui-config-line = 설정 파일 { $line }번째 줄에 오류가 있습니다
+ui-config-setting = 설정 파일의 { $setting } 값이 올바르지 않습니다
+ui-config-read = 설정 파일을 읽을 수 없습니다
+ui-config-paused-detail = 배치를 일시 중지했습니다.
+ui-config-unchanged = 파일을 변경하지 않았습니다.
+ui-config-open = 파일 열기
+ui-config-preferences = 설정 열기
+ui-config-unmoved = 창을 이동하거나 파일을 변경하지 않았습니다.
+ui-config-tray = 배치 일시 중지: { $line }번째 줄 오류
+ui-config-resumed = 창을 다시 배치합니다
+ui-config-restarted = Tessera가 다시 시작되었습니다
+ui-config-still = 창은 현재 위치에 유지됩니다.
+ui-config-retry = 파일을 다시 읽었지만 여전히 오류가 있습니다.
+ui-config-retry-line = 파일을 다시 읽었습니다. { $line }번째 줄의 오류가 남아 있습니다.
+ui-config-detail = Tessera가 이 줄을 이해하지 못합니다: { $detail }
+ui-config-lost = 창 시스템과 연결되지 않아 배치가 중지되었습니다. Tessera를 다시 시작하세요.
+ui-config-no-contact = 연결 없음
+ui-config-state-paused = 일시 중지됨
+ui-config-stopped = 배치 중지됨
+ui-config-tray-stopped = 배치 중지됨: 창 시스템과 연결되지 않음
+ui-config-login-read = 배치 일시 중지: Tessera가 설정 파일을 읽을 수 없습니다
+ui-config-login-setting = 배치 일시 중지: { $setting } 값이 올바르지 않습니다
+ui-config-login-line = 배치 일시 중지: 설정 파일 { $line }번째 줄에 오류가 있습니다
+
+
+hud-problem-sizes = 창 크기를 저장할 수 없습니다.
+hud-problem-disk = 디스크가 가득 찼거나 폴더에 쓸 수 없습니다.
+hud-problem-keys = 시스템이 단축키 { $count }개를 거부했습니다.
+hud-problem-held = 다른 프로그램에서 같은 키를 사용 중일 수 있습니다.
+hud-problem-settings = 파일의 설정 { $count }개를 무시했습니다.
+hud-problem-first = 첫 창 배치에 실패했습니다.
+hud-problem-start = 시작 시 알림 { $count }개
+hud-problem-held-count = 발표 중 알림 { $count }개
+hud-problem-count = 알림 { $count }개
+hud-problem-see = 정보 및 진단을 확인하세요.
+ui-problem-view = 문제 보기
+ui-problem-retry = 다시 시도
+ui-problem-file = 파일에서 보기
+ui-problem-arrange = 다시 배치
+ui-problem-log = Tessera 로그
+ui-problem-open = 로그 폴더 열기
+ui-problem-register = 다시 등록
+ui-problem-reread = 수정 완료, 다시 읽기
+ui-problem-saved = 크기와 레이아웃을 저장했습니다.
+ui-problem-failed = 여전히 저장할 수 없습니다.
+ui-problem-registered = 단축키를 등록했습니다.
+ui-problem-read = 오류 없이 파일을 다시 읽었습니다.
+ui-problem-arranged = 창을 배치했습니다.
+ui-problem-no-answer = 창 하나가 제때 응답하지 않았습니다. 창은 원래 위치에 있습니다.
+
+ui-integration-action-enable = 켜기…
+ui-integration-retry = 다시 시도…
+ui-integration-result-on = 설치 및 활성화됨.
+ui-integration-script-title = KWin 스크립트 (KDE Plasma)
+ui-integration-script-description = KDE Plasma Wayland에서 Tessera가 창을 나열하고, 포커스를 주고, 이동하고, 크기를 바꿀 수 있게 합니다. 요청할 때만 설치됩니다.
+ui-integration-script-missing = KDE Plasma 연동 기능이 없습니다
+ui-integration-script-question-install = KDE Plasma 연동 기능을 설치할까요?
+ui-integration-script-question-remove = KDE Plasma 연동 기능을 제거할까요?
+ui-integration-script-old = KDE Plasma 연동 기능이 이 Tessera 버전과 맞지 않습니다
+ui-integration-script-off = KDE Plasma 연동 기능이 꺼져 있습니다
+ui-integration-script-waiting = KWin 응답 대기 중입니다.
+ui-integration-script-consent-install = KWin용 Tessera 스크립트를 { $path }에 설치할까요? KDE Plasma Wayland에서 Tessera가 창을 나열하고, 포커스를 주고, 이동하고, 크기를 바꿀 수 있게 됩니다. Tessera가 KWin 설정(kwinrc)에서 이 스크립트를 켭니다. 자동 배치가 켜져 있으면 바로 이어서 창이 정렬됩니다. 그 외에는 아무것도 바뀌지 않습니다.
+ui-integration-shell-missing = GNOME 연동 기능이 없습니다
+ui-integration-shell-question-install = GNOME 연동 기능을 설치할까요?
+ui-integration-shell-question-remove = GNOME 연동 기능을 제거할까요?
+ui-integration-shell-old = GNOME 연동 기능이 이 Tessera 버전과 맞지 않습니다
+ui-integration-shell-off = GNOME 연동 기능이 꺼져 있습니다
+ui-integration-shell-waiting = GNOME Shell 응답 대기 중입니다.
+ui-integration-script-consent-remove = KWin용 Tessera 스크립트를 끄고 { $path }을(를) 삭제할까요? Tessera는 KDE Plasma Wayland에서 창을 더 이상 정렬하지 않습니다.
+cli-kwin-script-enable-failed = KWin이 켜지 않았습니다({ $detail }). 시스템 설정의 ‘KWin 스크립트’ 페이지에서 켜세요.
+cli-kwin-script-cleanup-warning = 정리 단계를 완료하지 못했습니다({ $detail }). 시스템 설정의 ‘KWin 스크립트’ 페이지를 확인하세요.
+cli-gnome-ext-next-login = 켜려면 로그아웃했다가 다시 로그인하세요.
+ui-control-unavailable-integration = Tessera가 아직 창 관리자에 연결할 수 없습니다. 무엇이 빠졌는지 ‘작업 공간과 창’ 페이지에서 확인하세요.
+ui-integration-paused = 창 정리가 일시 중지되었습니다.
+cli-kwin-script-next-login = 켜려면 로그아웃했다가 다시 로그인하세요.
+ui-integration-missing-detail = 연동 기능이 없으면 Tessera에서 창을 이동할 수 없습니다.
+ui-integration-old-detail = 설치된 버전에서는 Tessera에서 창을 이동할 수 없습니다.
+ui-integration-off-detail = 연동 기능이 꺼져 있어 Tessera에서 창을 이동할 수 없습니다.
+ui-integration-installing = 연동 기능 설치 중…
+ui-integration-updating = 연동 기능 업데이트 중…
+ui-integration-enabling = 연동 기능 켜는 중…
+ui-integration-install-failed = 연동 기능을 설치할 수 없습니다
+ui-integration-update-failed = 연동 기능을 업데이트할 수 없습니다
+ui-integration-enable-failed = 연동 기능을 켤 수 없습니다
+ui-integration-tray-install = 연동 기능 설치…
+ui-integration-tray-update = 연동 기능 업데이트…
+ui-integration-tray-enable = 연동 기능 켜기…
+ui-integration-confirm-update = 업데이트
+ui-integration-confirm-enable = 켜기
+
+ui-command-show-shortcuts = 화면에 단축키 표시
+ui-tray-shortcuts = 화면 단축키
+ui-panel-hold = 누른 채 입력
+ui-panel-toggle = 열기 및 닫기
+ui-panel-close = 닫기
+ui-panel-change = 단축키 변경…
+ui-panel-active = 사용 중
+ui-panel-title = 단축키
+ui-panel-layouts = 레이아웃
+ui-panel-windows = 창
+ui-panel-monitors = 모니터
+ui-panel-areas = 모니터 및 작업 공간
+ui-panel-line-size = 주 영역: 줄이기 · 넓히기
+ui-panel-line-count = 주 영역의 창: 늘리기 · 줄이기
+ui-panel-line-focus = 포커스: 이전 · 다음
+ui-panel-line-swap = 교환: 이전 · 다음
+ui-panel-line-focus-main = 주 창으로 포커스
+ui-panel-line-swap-main = 주 창과 교환
+ui-panel-line-float = 플로팅 또는 정리
+ui-panel-line-tiling = 자동 배치 켜기/끄기
+ui-panel-line-focus-side = 포커스: 이전 · 다음
+ui-panel-line-focus-number = { $count ->
+        [2] 모니터 { $first } 또는 { $last }(으)로 포커스
+       *[other] 모니터 { $first }~{ $last }(으)로 포커스
+    }
+ui-panel-line-move-side = 이동: 이전 · 다음
+ui-panel-line-move-number = { $count ->
+        [2] 모니터 { $first } 또는 { $last }(으)로 이동
+       *[other] 모니터 { $first }~{ $last }(으)로 이동
+    }
+ui-panel-line-area-side = 옆 작업 공간으로 이동
+ui-panel-line-area-number = { $count ->
+        [2] 작업 공간 { $first } 또는 { $last }(으)로 이동
+       *[other] 작업 공간 { $first }~{ $last }(으)로 이동
+    }
+
+
+
+ui-welcome-title = Tessera에 오신 것을 환영합니다
+ui-welcome-intro = Tessera는 열린 창이 서로 겹치지 않도록 정렬합니다.
+ui-welcome-five = 시작을 위한 단축키 다섯 가지
+ui-welcome-all = 모든 단축키
+ui-welcome-login = 로그인할 때 Tessera 열기
+ui-welcome-arrange = 내 창 정렬
+ui-welcome-later = 나중에
+ui-welcome-permission = 권한 부여…
+ui-welcome-missing = 손쉬운 사용 권한이 없습니다
+ui-welcome-connecting = 창 관리자의 응답을 기다리는 중입니다.
+ui-welcome-wait = 응답 대기 중
+ui-welcome-granted = 아직 이동한 창이 없습니다. Tessera가 응답을 기다리고 있습니다.
+hud-tiling-left-off = Tessera가 열려 있으며 창 정렬은 꺼져 있습니다
+hud-first-arrangement = 창을 정렬했습니다
+ui-welcome-tray = 트레이의 Tessera 메뉴
+ui-welcome-menu = 메뉴 막대의 Tessera 메뉴
+ui-welcome-tooltip = Tessera가 창을 정리하기 전에 응답을 기다리고 있습니다
+ui-welcome-unavailable = 로그인 시 시작을 사용할 수 없습니다.
+ui-welcome-relogin = 로그아웃한 후 다시 로그인하여 활성화하세요. 그런 다음 Tessera를 열어 창을 정리하세요.
+ui-welcome-open = 시작 화면 열기

@@ -23,6 +23,7 @@ pub use sheet::{NativeDialog, UnsupportedDialog};
 pub mod navigation;
 pub use navigation::NavigationShell;
 mod launcher;
+mod welcome;
 pub(crate) use launcher::PreferencesLauncher;
 #[doc(hidden)]
 pub mod style;

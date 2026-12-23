@@ -684,3 +684,30 @@ fn a_saved_base_combination_says_how_many_shortcuts_it_changed() {
         "the session of this page keeps its rows, so no shortcut moved"
     );
 }
+
+/// "Register again": the page still offers it while the answer is on its way, and says that the
+/// shortcuts work once the session has no refusal, also when that is one tick later.
+#[test]
+fn a_registration_that_ends_later_is_said_and_takes_the_button_away() {
+    let mut refused = model();
+    refused.shortcuts.collisions = vec![ShortcutCollisionRow {
+        command: FOCUS.into(),
+        accelerator: "<Alt>j".into(),
+        owner: OWNER.into(),
+    }];
+    let (mut state, asked, session) = page_over(refused, None);
+    let button = page_id(&content()).child("register-again");
+
+    state.on_event(&button, Edit::Press);
+    assert_eq!(*asked.borrow(), [PreferencesChange::RegisterShortcuts]);
+    assert!(!missing(state.tree(), &button));
+    assert_eq!(state.announcement(), None);
+
+    session.borrow_mut().shortcuts.collisions.clear();
+    state.session_changed();
+    assert!(missing(state.tree(), &button));
+    assert_eq!(
+        state.announcement().expect("the page says how it ended").id,
+        "ui-problem-registered"
+    );
+}

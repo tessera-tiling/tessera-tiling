@@ -25,6 +25,8 @@ use crate::picture::{Picture, PictureProgram};
 
 mod icon;
 pub(crate) use icon::TabIcon;
+mod notice;
+use notice::notice_ink;
 mod parts;
 use parts::{keycap, title_bar, words};
 mod plan;
@@ -150,8 +152,11 @@ impl Semantics {
 pub(crate) struct Style {
     pub(crate) scrolls: bool,
     pub(crate) ink: Option<Color>,
+    /// Surface against which a notice glyph must retain graphical contrast.
+    contrast_ground: Option<Color>,
     pub(crate) size: Option<f32>,
     pub(crate) bold: bool,
+    pub(crate) monospace: bool,
     pub(crate) placeholder: Option<String>,
     /// A button with no frame of its own: a bare glyph or text.
     pub(crate) flat: bool,
@@ -295,14 +300,19 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                     .height(Length::Fill)
                     .into();
             }
-            if item.style.bold {
+            if item.style.monospace {
+                label = label.font(iced::Font::MONOSPACE);
+            } else if item.style.bold {
                 label = label.font(iced::Font {
                     weight: iced::font::Weight::Bold,
                     ..FONT
                 });
             }
             if let Some(ink) = item.style.ink {
-                label = label.color(role(ink, dark));
+                label = label.color(match item.style.contrast_ground {
+                    Some(ground) => notice_ink(ink, ground, dark),
+                    None => role(ink, dark),
+                });
             }
             // A pill's text sits in the middle of its tint, inside the padding it was measured with.
             if item.style.ink == Some(Color::OnSelection) {

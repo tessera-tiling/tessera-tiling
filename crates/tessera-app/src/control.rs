@@ -19,7 +19,7 @@ use tessera_control::{
     ArrangementSnapshot, Expectation, MAX_MUTATE_BATCH, Request, Response, read_response,
 };
 use tessera_core::Session;
-use tessera_core::commands::{Command, Effect};
+use tessera_core::commands::Effect;
 use tessera_core::layout::WindowId;
 use tessera_core::mcp::{Basis, Outcome, RejectCode, UnconfirmedReason, reject_code};
 use tessera_core::model::OutputId;
@@ -29,7 +29,7 @@ use tokio::sync::oneshot;
 use crate::wiring::App;
 mod facts;
 mod replies;
-use facts::missing_operation;
+use facts::{Mutation, missing_operation};
 use replies::{
     failure, known_outputs, one_layout_for_all, refused, rejected, send_answer, send_outcome,
     session_answer, session_name, sync_reply, sync_result, unconfirmed,
@@ -98,12 +98,6 @@ impl Pending {
         windows.dedup();
         windows
     }
-}
-
-enum Mutation {
-    Commands(Vec<Command>),
-    Custom(String),
-    Restore,
 }
 
 /// The mutations waiting for an observation.
@@ -345,6 +339,11 @@ impl PendingOps {
     ) {
         if session.resync_required() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
+        }
+        if matches!(mutation, Mutation::Custom(_) | Mutation::Restore)
+            && let Err(error) = session.allow_arrangement()
+        {
+            return send_outcome(session, reply, refused(session, &error));
         }
         if session.end_monitor_wait().is_err() {
             return send_outcome(session, reply, rejected(RejectCode::ResyncRequired));
@@ -606,4 +605,21 @@ impl PendingOps {
             let _ = reply.send(Response::Refused(refusal.clone()));
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn shortcuts_panel_local_command_opens_without_a_window_operation() {
+    let (_dir, mut app) = crate::wiring::session_helpers::session_with_config("");
+    let (reply, mut result) = oneshot::channel();
+    let job = ControlJob {
+        request: Request::Local(tessera_control::LocalRequest::RunAction(
+            "show-shortcuts".into(),
+        )),
+        deadline: Duration::from_secs(1),
+        reply,
+    };
+    PendingOps::default().submit(&mut app, &|_| true, job, Instant::now());
+    assert!(matches!(result.try_recv(), Ok(Response::Json(value)) if value["ok"] == true));
+    assert!(app.panel_requested());
 }

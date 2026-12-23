@@ -182,9 +182,12 @@ impl App {
         let mut refreshed =
             self.refresh_windows(&snapshot, &outputs, fallback_output, &previous_order);
         self.hold_unsatisfied_outputs(&mut refreshed, &outputs);
-        let observed_active = snapshot
-            .active_window
-            .filter(|active| refreshed.iter().any(|window| window.id() == *active));
+        // A keyboard grab by the guide can leave the desktop without an active
+        // client. Keep the former target only while the session still holds it.
+        let listed = |active: &WindowId| refreshed.iter().any(|window| window.id() == *active);
+        let observed_active = self
+            .guide_focus(snapshot.active_window.filter(listed))
+            .filter(listed);
 
         if self.observed_once {
             let old_map: HashMap<_, _> = self
@@ -297,6 +300,9 @@ impl App {
         if self.state.resolve_scope(None).ok() != target_before {
             self.record_preferences_change(SessionChange::Values);
         }
+        if self.output_layouts_unseeded && !self.translator.output_keys().is_empty() {
+            self.restore_output_layouts();
+        }
         if self.workspace_layouts_unseeded && self.state.workspace_count().is_some() {
             self.seed_workspace_layouts()?;
             self.resume_custom_layouts();
@@ -383,7 +389,7 @@ impl App {
             if let Some(profile) = restored {
                 // Each workspace keeps its own ratio: only the one it was read from gets it back.
                 let active = self.state.layout_slot(None);
-                let mut slot = active.clone();
+                let mut slot = active;
                 slot.workspace = profile.workspace;
                 let known = slot == active || self.state.layouts().contains_key(&slot);
                 if slot.workspace.is_some() == active.workspace.is_some()

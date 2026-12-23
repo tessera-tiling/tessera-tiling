@@ -106,6 +106,7 @@ fn start_daemon(dir: &Path, desktop: &str) -> (Controller, std::path::PathBuf) {
         .arg("--autostart")
         .env("NO_COLOR", "1")
         .env("XDG_CONFIG_HOME", dir.join("config"))
+        .env("XDG_STATE_HOME", dir.join("state"))
         .env("XDG_CURRENT_DESKTOP", desktop)
         .env("XDG_SESSION_TYPE", "wayland")
         .env("TESSERA_UI_PLUGIN_DIR", &plugins)
@@ -249,6 +250,7 @@ impl GnomeExtensionGuard {
         let out = Command::new(env!("CARGO_BIN_EXE_tessera"))
             .args(["gnome-extension", "install", "--yes"])
             .env("XDG_CONFIG_HOME", dir.join("config"))
+            .env("XDG_STATE_HOME", dir.join("state"))
             .env("TESSERA_LANG", "en")
             .output()
             .expect("run tessera gnome-extension install");

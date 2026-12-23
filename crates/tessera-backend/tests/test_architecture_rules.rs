@@ -20,6 +20,14 @@ const FORBIDDEN_FEATURES: [&str; 4] = [
 /// Test-authoring crates the workspace rejects: fakes replace `mockall` and removed shared state
 /// replaces `serial_test`. An exception is an allow-list entry with a design note.
 const FORBIDDEN_DEV_DEPENDENCIES: [&str; 2] = ["serial_test", "mockall"];
+/// The macOS calls that send an event to the session or move its pointer. A test that calls one
+/// can act on a window of the person at the computer; it sends its events to its own window.
+const SESSION_EVENTS: [&str; 4] = [
+    "CGEvent::post",
+    "CGEventPost",
+    "CGWarpMouseCursorPosition",
+    "CGDisplayMoveCursorToPoint",
+];
 
 /// The crate directory at run time: Nextest remaps it to the guest checkout, so a
 /// relocated replay reads the guest instead of the build host path.
@@ -204,6 +212,11 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
                 }
             }
         }
+        if rel.contains("/tests/") || is_support_crate(&rel) {
+            for _ in lines.iter().filter(|line| sends_session_event(line)) {
+                bump(&mut out, &format!("session-event:{rel}"));
+            }
+        }
         if rel.contains("/tests/") {
             if rel
                 .rsplit('/')
@@ -262,6 +275,23 @@ fn is_support_crate(rel: &str) -> bool {
     rel.split('/')
         .nth(1)
         .is_some_and(|name| name.ends_with("-test-support"))
+}
+
+/// Whether a line of code, not a comment, calls one of [`SESSION_EVENTS`].
+fn sends_session_event(line: &str) -> bool {
+    !line.trim_start().starts_with("//") && SESSION_EVENTS.iter().any(|call| line.contains(call))
+}
+
+#[test]
+fn a_call_that_sends_an_event_to_the_session_is_found_outside_comments() {
+    assert!(sends_session_event("    CGEvent::post(tap, Some(&event));"));
+    assert!(sends_session_event(
+        "unsafe { CGWarpMouseCursorPosition(at) };"
+    ));
+    assert!(!sends_session_event(
+        "//! `CGEventPost`, which would need a grant"
+    ));
+    assert!(!sends_session_event("window.sendEvent(&event);"));
 }
 
 /// A `conformance`, `test_support` or `contract*` module declared without a `#[cfg(..)]` gate.

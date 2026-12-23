@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Operate only the welcome window of the controller started by this test."""
+import sys
+import time
+
+import gi
+
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi, GLib
+
+pid, step = sys.argv[1:]
+Atspi.init()
+
+
+def children(node):
+    for index in range(node.get_child_count()):
+        child = node.get_child_at_index(index)
+        if child:
+            yield child
+
+
+def descendants(node):
+    yield node
+    for child in children(node):
+        yield from descendants(child)
+
+
+def click(node):
+    actions = node.get_action_iface()
+    assert actions and actions.get_n_actions(), node.get_name()
+    assert actions.do_action(0), node.get_name()
+
+
+def check():
+    windows = [
+        window
+        for app in children(Atspi.get_desktop(0))
+        if app.get_process_id() == int(pid)
+        for window in children(app)
+        if window.get_state_set().contains(Atspi.StateType.SHOWING)
+    ]
+    welcome = [w for w in windows if w.get_name() == "Welcome to Tessera"]
+    if step == "absent":
+        return not welcome
+    assert len(welcome) <= 1
+    if not welcome:
+        return False
+    assert not any("Preferences" in w.get_name() for w in windows)
+    controls = {node.get_name(): node for node in descendants(welcome[0]) if node.get_name()}
+    if step in ("Install…", "Install", "Cancel"):
+        candidates = {node.get_name(): node for win in windows for node in descendants(win)
+                      if node.get_state_set().contains(Atspi.StateType.SHOWING)}
+        if step not in candidates:
+            return False
+        click(candidates[step])
+        return True
+    if step in ("gnome", "kwin"):
+        button = controls.get("Arrange my windows")
+        if not button:
+            return False
+        enabled = button.get_state_set().contains(Atspi.StateType.ENABLED)
+        if step == "gnome":
+            return not enabled and any("Log out and in again" in label for label in controls)
+        return enabled
+    if not all(name in controls for name in ("Open Tessera when I log in", "Not now", "Arrange my windows")):
+        return False
+    if step == "close":
+        if not welcome[0].get_state_set().contains(Atspi.StateType.ACTIVE):
+            return False
+        assert Atspi.generate_keyboard_event(0xff1b, "", Atspi.KeySynthType.SYM)
+        return True
+    if step == "show":
+        for label in ("Cycle layout forward", "Focus next window", "Swap with main window",
+                      "Float or organize the window", "Enable or disable window organization"):
+            if not any(name.startswith(label) and name[len(label):].strip() for name in controls):
+                return False
+        return True
+    toggle = controls["Open Tessera when I log in"]
+    if step in ("off", "on"):
+        if toggle.get_state_set().contains(Atspi.StateType.CHECKED) != (step == "on"):
+            click(toggle)
+            time.sleep(0.25)
+            return False
+    else:
+        click(controls[step])
+    return True
+
+
+deadline = time.monotonic() + 20
+while True:
+    try:
+        if check():
+            break
+    except GLib.Error:
+        # A child may disappear while the window refreshes.
+        pass
+    assert time.monotonic() < deadline, step
+    time.sleep(0.1)

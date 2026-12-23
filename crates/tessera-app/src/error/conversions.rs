@@ -37,7 +37,7 @@ impl AppError {
             | tessera_config::ConfigError::SavedUnsynced { path, source, .. } => {
                 Some(with_location(location(path), source.to_string()))
             }
-            tessera_config::ConfigError::Parse { path, message } => {
+            tessera_config::ConfigError::Parse { path, message, .. } => {
                 Some(with_location(location(path), message.clone()))
             }
             tessera_config::ConfigError::Serialize { message } => Some(message.clone()),
@@ -54,6 +54,7 @@ impl AppError {
             message_id: error.message_id(),
             detail,
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
             context: if args.is_empty() {
                 ErrorContext::None
@@ -85,6 +86,7 @@ impl AppError {
             },
             detail: forwarded.detail,
             is_config_save: true,
+            write_refused: matches!(error, tessera_config::ConfigError::Save { .. }),
             exit_status: None,
             context: if own_words {
                 forwarded.context
@@ -145,6 +147,7 @@ impl AppError {
             message_id: message_ids::BACKEND,
             detail: Some(error_chain(error)),
             is_config_save: false,
+            write_refused: false,
             exit_status: None,
             context: if reasons.is_empty() {
                 ErrorContext::None
@@ -169,11 +172,14 @@ impl AppError {
         error: impl std::borrow::Borrow<tessera_backend::BackendError>,
     ) -> Self {
         let error = error.borrow();
-        if matches!(
-            error,
-            tessera_backend::BackendError::PermissionRequired { .. }
-        ) {
-            return Self::new(Self::operation_diagnostic_message_id(error.code()));
+        if let tessera_backend::BackendError::PermissionRequired { operation } = error {
+            return Self {
+                context: ErrorContext::Unsupported(
+                    *operation,
+                    tessera_backend::UnsupportedReason::PermissionRequired,
+                ),
+                ..Self::new(Self::operation_diagnostic_message_id(error.code()))
+            };
         }
         Self::backend_operation_with_detail(error, error_chain(error))
     }

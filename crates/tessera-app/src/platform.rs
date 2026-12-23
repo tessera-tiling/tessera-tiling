@@ -38,8 +38,8 @@ pub(crate) use control::request_open_preferences;
 pub use control::{ControlReply, send_control_request, send_control_request_in};
 pub use desktop::{autostart_provider, tray_backend};
 pub use files::{flush_directory, open_regular_file};
-pub use relaunch::{relaunch, relaunch_target};
-pub use service_manager::{notify_service_manager, service_watchdog_interval};
+pub use relaunch::{relaunch, relaunch_marked, relaunch_target, restarted_after_loss};
+pub use service_manager::{notify_service_manager, service_watchdog_interval, supervised};
 pub use signals::SignalSource;
 pub(crate) use sync_folder::{computer_name, sync_system};
 pub use sync_folder::{machine_id_bits, validate_sync_folder};
@@ -326,6 +326,23 @@ trait NativePlatform {
         out: &mut dyn std::io::Write,
     ) -> Option<Result<(), crate::AppError>>;
 }
+/// Allow a background launch to acquire the first inventory before selection.
+pub fn wait_for_integrations() {
+    #[cfg(target_os = "linux")]
+    native::wait_for_integrations();
+}
+
+pub(crate) fn integration_deadline() -> Option<std::time::Instant> {
+    #[cfg(target_os = "linux")]
+    {
+        native::integration_deadline()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
 #[cfg(test)]
 mod permission_tests {
     use std::cell::RefCell;

@@ -11,6 +11,8 @@ pub mod actions;
 mod bench;
 mod desk;
 mod inputs;
+#[cfg(test)]
+mod problems;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -31,7 +33,8 @@ use crate::harness::execute_confirmed;
 pub use bench::Bench;
 use bench::leaves_the_process;
 pub use desk::Desk;
-use inputs::{Step, inputs, shown};
+pub use inputs::inputs;
+use inputs::{Step, shown};
 
 /// How a control fails the reader.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]

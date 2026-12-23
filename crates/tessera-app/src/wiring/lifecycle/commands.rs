@@ -15,6 +15,7 @@ impl App {
 
     /// Refuses `command`, before any effect, when this build or the licence does not run it.
     pub(crate) fn admit(&self, command: &Command) -> Result<(), AppError> {
+        self.check_paused(command)?;
         if self.extensions.lacks_handler(command) {
             return Err(AppError::new(crate::message_ids::COMMAND_UNAVAILABLE));
         }
@@ -65,6 +66,15 @@ impl App {
     }
 
     fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {
+        if self.stopped() {
+            if matches!(command, Command::Relaunch) {
+                self.process_requests.insert(ProcessRequest::Relaunch);
+                return Ok(());
+            }
+            return Err(EffectFailure::Transient(AppError::new(
+                tessera_i18n::ids::ERROR_WINDOW_STOPPED,
+            )));
+        }
         self.observe_pointer_output();
         let target = match &command {
             Command::OnOutput { output, .. } => Some(*output),
@@ -107,7 +117,7 @@ impl App {
             | Command::FlipBspSplit => self.state.active_window(),
             _ => None,
         };
-        let restoring = super::super::monitor_return::is_restore(&command);
+        let restoring = is_restore(&command);
         let before = self.state.policy.clone();
         let ran = self.extensions.run_command(&mut self.state, command);
         if let Err(CoreError::Layout(error)) = &ran
@@ -178,11 +188,6 @@ impl App {
                     u32::try_from(policy.window_max_count).unwrap_or(u32::MAX);
                 self.schedule_save();
             }
-            if before.tiling_enabled != policy.tiling_enabled {
-                self.store.config.tiling_enabled = policy.tiling_enabled;
-                let saved = self.save();
-                self.report_failed_save(saved);
-            }
             if (before.focus_follows_mouse != policy.focus_follows_mouse
                 || before.new_windows_to_main != policy.new_windows_to_main)
                 && self.store.config.preferences().is_ok()
@@ -248,7 +253,7 @@ impl App {
     pub(in crate::wiring) fn flush_scheduled_save(&mut self, now: bool) {
         self.recovery.flush(&self.state, self.clock.now(), now);
         let saved = self.store.flush_scheduled_save(self.clock.now(), now);
-        self.report_failed_save(saved);
+        self.report_scheduled_save(saved);
     }
 
     /// Applies one command and executes every effect it produced.
@@ -333,45 +338,6 @@ impl App {
         tessera_core::actions::action_command_for(id, focused_output)
             .ok_or_else(|| AppError::with_detail(message_ids::USAGE, id))
     }
-
-    /// Re-reads the configuration without ending the session (`SIGHUP`).
-    ///
-    /// An unreadable or invalid file leaves the running configuration and the
-    /// tiled windows untouched and returns the error for the caller to report.
-    /// A binding that loads but cannot be registered is another matter: the
-    /// new file is already in force, so, as at the start, the failure is
-    /// reported and the reload goes on with the observation and the layout
-    /// pass, and returns the file's diagnostics.
-    ///
-    /// The remembered per-output layouts obey the
-    /// `restore-layouts-on-launch` preference here too: the file carries both
-    /// the preference and the remembered layouts, so a reload must not bring
-    /// back what the user asked not to restore.
-    pub(crate) fn reload_config(&mut self) -> Result<Vec<ConfigDiagnostic>, AppError> {
-        self.reload_license();
-        // A layout change still waiting for its save goes into the file first,
-        // or the reload would bring back the older entry.
-        self.flush_scheduled_save(true);
-        let mut diagnostics = self.store.reload()?;
-        // The file is in force from here, so its language is too, whatever the steps below answer.
-        self.process_requests.insert(ProcessRequest::FollowLanguage);
-        let mut commands = Vec::new();
-        let (mut ctx, components) = self.components(&mut commands);
-        for component in components {
-            component.on_config_changed(&mut ctx);
-        }
-        match self.project(ProjectionCause::Reload) {
-            Ok(projected) => diagnostics.extend(projected),
-            Err(error) => {
-                // The error takes the place of the answer that carries them.
-                for diagnostic in &diagnostics {
-                    report_diagnostic(&self.localizer, diagnostic);
-                }
-                return Err(error);
-            }
-        }
-        Ok(diagnostics)
-    }
 }
 
 /// Whether a command changed nothing because its monitor is outside the tiling scope.
@@ -404,3 +370,13 @@ fn shortcut_card(command: &Command, state: &Session) -> Option<HudMessage<'stati
 
 #[cfg(test)]
 mod tests;
+
+/// Whether `command` puts the windows back where a saved arrangement had them.
+fn is_restore(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::RestoreSlot { .. }
+            | Command::RestoreSlotOptions { .. }
+            | Command::RestoreArrangement(_)
+    )
+}

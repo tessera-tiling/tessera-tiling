@@ -34,6 +34,7 @@ use tessera_ui::preferences::window_controller::WindowInput;
 
 mod preferences;
 mod services;
+mod welcome;
 pub use preferences::*;
 
 /// The actions and activation listeners; shared with the closure that serves the bus.
@@ -133,6 +134,7 @@ impl QtRuntime {
         bridge::set_no_window_locale(Some(localizer.locale()));
         let failures = Failures::default();
         let preferences = Rc::new(Preferences {
+            welcome: Rc::default(),
             services: RefCell::new(None),
             root: Cell::new(None),
             language_rebuild: Cell::new(false),

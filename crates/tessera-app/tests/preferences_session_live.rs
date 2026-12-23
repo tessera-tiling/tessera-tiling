@@ -80,7 +80,8 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
     let config_home = dir.path().join("config");
     let config = config_home.join("tessera");
     std::fs::create_dir_all(&config).expect("a config directory");
-    std::fs::write(config.join("tessera.yml"), "tiling-enabled: false\n").expect("a config");
+    let original = "tiling-enabled: false\nnot-a-setting: 1\n";
+    std::fs::write(config.join("tessera.yml"), original).expect("a config");
     // An empty plugin directory is the session with no UI provider (the window is a client).
     let plugins = dir.path().join("no-plugins");
     std::fs::create_dir(&plugins).expect("a plugin directory");
@@ -95,6 +96,8 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
             .env("TESSERA_UI_PLUGIN_DIR", &plugins)
             .env("XDG_CURRENT_DESKTOP", "KDE")
             .env("XDG_SESSION_TYPE", "wayland")
+            .env("HOME", dir.path())
+            .env("XDG_STATE_HOME", dir.path().join("state"))
             .env("XDG_CONFIG_HOME", &config_home)
             .env("XDG_RUNTIME_DIR", &runtime)
             .env("RUST_LOG", "debug")
@@ -118,7 +121,7 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
             "the controller ended early; log {}",
             logged()
         );
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::yield_now();
     }
     let mode = std::fs::metadata(&socket)
         .expect("the socket")
@@ -133,6 +136,31 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
     let ServerMessage::Model(initial) = listener.server() else {
         panic!("a subscription is answered with the model");
     };
+    assert!(
+        initial
+            .debug
+            .file_warnings
+            .iter()
+            .any(|w| w.contains("not-a-setting"))
+    );
+    assert_eq!(
+        std::fs::read_to_string(config.join("tessera.yml")).unwrap(),
+        original
+    );
+    let file = config.join("tessera.yml");
+    let mut repair = Window::connect(&socket);
+    for (text, accepted) in [("layouts: [tall", false), ("tiling-enabled: false\n", true)] {
+        std::fs::write(&file, text).unwrap();
+        repair.send(&ClientMessage::Apply(
+            PreferencesChange::ReloadConfiguration,
+        ));
+        let ServerMessage::Applied { result, model } = repair.server() else {
+            panic!("expected a reload answer")
+        };
+        assert_eq!(result.is_ok(), accepted);
+        assert_eq!(model.debug.file_warnings.is_empty(), accepted);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    }
     let target = if initial.main_pane_count == 2 { 3 } else { 2 };
 
     // The first window changes a setting through the real change path.
@@ -159,7 +187,7 @@ fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
             "the change never reached the configuration file: {saved}; log {}",
             logged()
         );
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::yield_now();
     }
 
     // The other window hears it.

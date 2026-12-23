@@ -35,8 +35,11 @@ pub fn key(action: &TrayAction) -> Option<&'static str> {
         TrayAction::RestoreWindowPositions => RESTORE_WINDOW_POSITIONS,
         TrayAction::ArrangeAgain => ENABLE_TILING,
         TrayAction::Relaunch => RELAUNCH_CONTROLLER,
+        TrayAction::ShowShortcuts => SHOW_SHORTCUTS,
         TrayAction::SelectCustomLayout(_)
+        | TrayAction::OpenConfigFile
         | TrayAction::OpenPreferences
+        | TrayAction::OpenWelcome
         | TrayAction::OpenPage(_)
         | TrayAction::OpenPermissions
         | TrayAction::CopyReport

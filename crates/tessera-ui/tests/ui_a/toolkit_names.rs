@@ -154,7 +154,7 @@ fn measure_index(name: Measure) -> usize {
         Measure::PageColumnMaxWidth => 40,
         Measure::Hairline => 41,
         Measure::ParagraphMaxWidth => 42,
-        Measure::BannerBar => 43,
+        Measure::HealthBar => 43,
         Measure::DropLine => 69,
         Measure::NumberBoxWidth => 70,
         Measure::IconSide => 44,
