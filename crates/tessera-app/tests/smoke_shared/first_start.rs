@@ -37,6 +37,21 @@ fn until(step: &str, mut ready: impl FnMut() -> bool) {
     }
 }
 
+/// Presses a key with the virtual keyboard of Mutter.
+const KEYPRESS: &str =
+    include_str!("../../../../.github/workflows/containers/gnome-session/keypress.py");
+
+/// The desktop as its session names it: the interface takes its form from this name.
+fn desktop() -> &'static str {
+    let profile = std::env::var("TESSERA_TEST_ENV").unwrap_or_default();
+    match profile.split(':').next() {
+        Some("gnome-wayland") => "GNOME",
+        Some("kwin-wayland") => "KDE",
+        Some("x11") => "XFCE",
+        _ => panic!("no desktop for the test profile {profile:?}"),
+    }
+}
+
 impl Running {
     fn ui(&mut self, step: &str) {
         assert!(self.0.try_wait().unwrap().is_none());
@@ -48,6 +63,7 @@ impl Running {
                     &self.0.id().to_string(),
                     step
                 ])
+                .env("TESSERA_KEYPRESS", KEYPRESS)
                 .status()
                 .unwrap()
                 .success(),
@@ -100,6 +116,7 @@ pub(super) fn check(dir: &Path, scenario: &str, frames: impl Fn() -> [Rect; 2]) 
             let mut cmd = Command::new(env!("CARGO_BIN_EXE_tessera"));
             cmd.env("XDG_CONFIG_HOME", &home)
                 .env("XDG_STATE_HOME", folder.join("state"))
+                .env("XDG_CURRENT_DESKTOP", desktop())
                 .env("TESSERA_LANG", "en")
                 .env("QT_LINUX_ACCESSIBILITY_ALWAYS_ON", "1");
             #[cfg(feature = "ui-plugins")]

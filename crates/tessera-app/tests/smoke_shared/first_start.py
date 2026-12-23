@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Operate only the welcome window of the controller started by this test."""
+import os
 from pathlib import Path
+import subprocess
 import sys
 import time
 
@@ -48,6 +50,26 @@ def click(node):
     assert actions.do_action(0), node.get_name()
 
 
+TAB, SPACE, ESCAPE = (0xff09, 15), (0x20, 57), (0xff1b, 1)
+
+
+def press_key(key):
+    """Press one key, given as its keysym and its evdev code.
+
+    A key of AT-SPI reaches X11 windows only. On Wayland the compositor has to send it.
+    """
+    keysym, code = key
+    profile = os.environ.get("TESSERA_TEST_ENV", "").split(":")[0]
+    if profile == "gnome-wayland":
+        command = [sys.executable, "-c", os.environ["TESSERA_KEYPRESS"], hex(keysym)]
+    elif profile == "kwin-wayland":
+        command = ["ydotool", "key", f"{code}:1", f"{code}:0"]
+    else:
+        assert Atspi.generate_keyboard_event(keysym, "", Atspi.KeySynthType.SYM)
+        return
+    subprocess.run(command, check=True)
+
+
 def toggle_box(window, node):
     """Do one step to press the box. The caller reads its state again and repeats."""
     actions = node.get_action_iface()
@@ -57,8 +79,7 @@ def toggle_box(window, node):
     # GTK 4 gives a check box no action and refuses grab_focus: use Tab and Space, as a person does.
     if window.get_state_set().contains(Atspi.StateType.ACTIVE):
         focused = node.get_state_set().contains(Atspi.StateType.FOCUSED)
-        key = 0x20 if focused else 0xff09
-        assert Atspi.generate_keyboard_event(key, "", Atspi.KeySynthType.SYM)
+        press_key(SPACE if focused else TAB)
 
 
 def belongs_to_controller(candidate):
@@ -114,7 +135,7 @@ def check():
     if step == "close":
         if not welcome[0].get_state_set().contains(Atspi.StateType.ACTIVE):
             return False
-        assert Atspi.generate_keyboard_event(0xff1b, "", Atspi.KeySynthType.SYM)
+        press_key(ESCAPE)
         return True
     if step == "show":
         for label in ("Cycle layout forward", "Focus next window", "Swap with main window",
