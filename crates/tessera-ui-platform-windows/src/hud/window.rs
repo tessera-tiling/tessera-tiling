@@ -192,24 +192,25 @@ fn card_window(title: &str) -> Option<windows::Win32::Foundation::HWND> {
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible,
     };
-    struct Search<'a> {
-        title: &'a str,
+    struct Search {
+        title: Vec<u16>,
         found: Option<HWND>,
     }
     unsafe extern "system" fn visit(hwnd: HWND, param: LPARAM) -> BOOL {
         // SAFETY: `param` carries the `Search` of `card_window`, alive through the call.
-        let search = unsafe { &mut *(param.0 as *mut Search<'_>) };
+        let search = unsafe { &mut *(param.0 as *mut Search) };
         // SAFETY: plain queries about the window being enumerated.
         let matches = unsafe {
             let mut process = 0u32;
             GetWindowThreadProcessId(hwnd, Some(&raw mut process));
-            let mut text = [0u16; 512];
+            // The closing zero, and one unit more: a longer title is not cut to an equal one.
+            let mut text = vec![0u16; search.title.len() + 2];
             // Read without a message: `GetWindowTextW` waits on the thread of a window of this
             // process, which may itself be waiting on this one.
             let len = InternalGetWindowText(hwnd, &mut text).max(0) as usize;
             process == GetCurrentProcessId()
                 && IsWindowVisible(hwnd).as_bool()
-                && String::from_utf16_lossy(&text[..len]) == search.title
+                && text[..len] == search.title[..]
         };
         if matches {
             search.found = Some(hwnd);
@@ -221,7 +222,10 @@ fn card_window(title: &str) -> Option<windows::Win32::Foundation::HWND> {
     if title.is_empty() {
         return None;
     }
-    let mut search = Search { title, found: None };
+    let mut search = Search {
+        title: title.encode_utf16().collect(),
+        found: None,
+    };
     // SAFETY: `visit` only touches the `Search` behind `lparam`, which outlives the enumeration.
     unsafe {
         let _ = EnumWindows(Some(visit), LPARAM((&raw mut search) as isize));
