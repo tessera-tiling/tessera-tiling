@@ -4,7 +4,7 @@ use tessera_ui::working_set::Card;
 #[test]
 fn card_actions_are_distinct() {
     use tessera_ui::working_set::CardEvent;
-    assert_ne!(CardEvent::Change, CardEvent::Close);
+    assert_ne!(CardEvent::Cancel, CardEvent::Close);
 }
 
 #[test]

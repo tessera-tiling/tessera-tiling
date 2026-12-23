@@ -384,6 +384,25 @@ pub fn assert_notice_press(
     assert_eq!(rx.try_recv(), Ok(TrayAction::OpenPreferences));
     assert!(!shown(), "the pressed card stays away");
     assert!(!target.activate());
+
+    // Exercise the same native press and focus checks on session progress.
+    use tessera_ui::working_set::{Card, CardEvent};
+    let progress = Card {
+        title: "Work — 1 of 2 in place".into(),
+        placed: 1,
+        total: 2,
+        lines: vec!["Opening Editor".into()],
+        action: Some("Cancel".into()),
+        close: None,
+        speak: true,
+    };
+    surface.show(&progress.tree());
+    frames();
+    assert!(shown());
+    press();
+    frames();
+    assert_eq!(rx.try_recv(), Ok(TrayAction::SessionCard(CardEvent::Cancel)));
+    assert!(!shown());
     surface.show(&Hud::tree(&action));
     let stale = input.current();
     surface.show(&Hud::tree(&plain));

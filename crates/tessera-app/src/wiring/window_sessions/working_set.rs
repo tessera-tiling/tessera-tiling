@@ -64,7 +64,7 @@ fn working_set_shortcut_obeys_license_and_cancels_once_per_run() {
         match via {
             0 => app.press_session(0),
             1 => app.cancel_session(),
-            _ => app.card_input(tessera_ui::working_set::CardEvent::Change),
+            _ => app.card_input(tessera_ui::working_set::CardEvent::Cancel),
         }
         assert_eq!(
             app.last_restore_report().unwrap().outcomes,
