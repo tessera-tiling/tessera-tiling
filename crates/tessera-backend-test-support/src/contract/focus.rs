@@ -8,6 +8,7 @@ use tessera_backend::registry::BackendError;
 use tessera_backend::{FocusOutcome, WindowId};
 
 use super::fakes::FacetDriver;
+use super::model::focus_noop_violations_on;
 use super::session::{Timeline, settle};
 
 /// The focus read names the window the platform focuses.
@@ -54,6 +55,19 @@ pub(super) fn focus_case(subject: &ContractSubject<'_>, fixture: &ContractFixtur
         }
     }
     found
+}
+
+/// Focusing the focused window is reported as a no-op.
+pub(super) fn focus_noop_case(
+    subject: &ContractSubject<'_>,
+    fixture: &ContractFixture,
+) -> Vec<String> {
+    match (subject.window_focus_request, subject.window_focus_read) {
+        (Some(request), Some(read)) => {
+            focus_noop_violations_on(subject.timeline(), request, read, fixture)
+        }
+        _ => vec!["focus.noop.focus-not-observed: no focus read".to_owned()],
+    }
 }
 
 /// Focusing must become observable, and an unmanaged window must never be

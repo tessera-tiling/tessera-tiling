@@ -1160,6 +1160,7 @@ const FAULT_CASES: &[(Fault, &str)] = &[
     ),
     (Fault::FocusReadMisreported, "focus.read-misreported"),
     (Fault::FocusNotObserved, "focus.focus-not-observed"),
+    (Fault::FocusNotObserved, "focus.noop.reported-executed"),
     (Fault::PointerMisreported, "outputs.pointer-misreported"),
     (
         Fault::SizeLimitsMisreported,
