@@ -12,14 +12,11 @@ pub use clock::{WallClock, next_change_after};
 
 pub use select::{
     ConnectedOutput, ContextFacts, Explanation, FOCUSED_APP_HOLD, Fact, LocalTime, NetworkFacts,
-    NetworkSource, ProfileRule, Reason, Selection, SelectionState, Trigger, UnknownReason, Verdict,
-    select, verdicts,
+    NetworkSource, ProfileRule, Reason, Selection, SelectionState, Trigger, UnknownReason, select,
 };
 
 /// A profile name: 1 to [`ProfileName::MAX_LEN`] characters of `[a-z0-9-]`.
-#[derive(
-    Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize, serde::Deserialize,
-)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ProfileName(String);
 
 impl ProfileName {
@@ -85,8 +82,6 @@ pub struct TimeCondition {
 }
 
 #[derive(
-    serde::Serialize,
-    serde::Deserialize,
     Clone,
     Copy,
     Debug,
@@ -122,9 +117,7 @@ impl Weekday {
 }
 
 /// A local wall time with minute precision.
-#[derive(
-    serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd,
-)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct LocalMinute(u16);
 
 impl LocalMinute {

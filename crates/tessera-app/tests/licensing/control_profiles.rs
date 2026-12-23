@@ -87,10 +87,9 @@ fn reading_lists_the_profiles_and_why_none_is_active() {
         read,
         json!({
             "profiles": [
-                { "name": "evening", "priority": 3, "verdict":{"Failed":[["Time",null]]} },
-                { "name": "travel", "priority": 0, "verdict":{"Failed":[["Network","Unsupported"]]} },
+                { "name": "evening", "priority": 3 },
+                { "name": "travel", "priority": 0 },
             ],
-            "facts":{"outputs":true,"focused-app":true,"time":true,"network":false},
             "active": null,
             "manual": null,
             "reason": "NoMatch",
