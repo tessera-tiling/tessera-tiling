@@ -387,6 +387,22 @@ ui-mcp-no-subject = 代理不能访问“{ $subject }”。
 ui-mcp-see-subject = 代理可以查看“{ $subject }”。
 ui-mcp-change-subject = 代理可以更改“{ $subject }”。
 
+ui-working-open = 打开
+ui-working-set = 设置快捷键
+ui-working-change = 更改
+ui-working-remove = 移除
+ui-working-choose = 保存当前打开的窗口…
+ui-working-windows = 打开的窗口
+ui-working-none = 没有可保存的窗口
+ui-working-pick = 选择窗口
+ui-working-one = 保存 1 个窗口
+ui-working-save = 保存 { $count } 个窗口
+ui-working-replace = 保存会替换窗口并保留快捷键。
+ui-working-space = 会话使用当前工作区。
+ui-working-refused = 系统拒绝了此快捷键。
+
+
+
 ui-pe-new = 新建配置…
 ui-pe-edit = 编辑配置
 ui-pe-fix = 修复…

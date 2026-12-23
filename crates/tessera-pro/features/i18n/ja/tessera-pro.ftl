@@ -387,6 +387,22 @@ ui-mcp-no-subject = エージェントは「{ $subject }」にアクセスでき
 ui-mcp-see-subject = エージェントは「{ $subject }」を表示できます。
 ui-mcp-change-subject = エージェントは「{ $subject }」を変更できます。
 
+ui-working-open = 開く
+ui-working-set = ショートカットを設定
+ui-working-change = 変更
+ui-working-remove = 削除
+ui-working-choose = 開いているウィンドウを保存…
+ui-working-windows = 開いているウィンドウ
+ui-working-none = 保存できるウィンドウがありません
+ui-working-pick = ウィンドウを選択
+ui-working-one = 1 個保存
+ui-working-save = { $count } 個保存
+ui-working-replace = ウィンドウを置き換え、ショートカットを残します。
+ui-working-space = 現在のワークスペースを使用します。
+ui-working-refused = システムが拒否しました。
+
+
+
 ui-pe-new = 新規プロファイル…
 ui-pe-edit = プロファイルを編集
 ui-pe-fix = 修正…

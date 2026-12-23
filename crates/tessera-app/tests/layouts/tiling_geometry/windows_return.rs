@@ -523,8 +523,11 @@ fn a_session_restore_step_does_not_release_held_frames() {
         entries: vec![],
     };
     let launcher = f.session.session_launcher();
+    f.session.with_feature_access(tessera_app::uniform_state(
+        tessera_app::FeatureGate::Available,
+    ));
     f.session
-        .start_restore(saved, launcher.as_ref(), false)
+        .start_restore(saved, launcher.clone(), false)
         .unwrap();
     f.tick();
     assert!(f.session.restore_in_progress());

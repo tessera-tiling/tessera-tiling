@@ -399,6 +399,22 @@ ui-mcp-no-subject = Gli agenti non possono accedere a { $subject }.
 ui-mcp-see-subject = Gli agenti possono vedere { $subject }.
 ui-mcp-change-subject = Gli agenti possono modificare { $subject }.
 
+ui-working-open = Apri
+ui-working-set = Imposta scorciatoia
+ui-working-change = Modifica
+ui-working-remove = Rimuovi
+ui-working-choose = Salva finestre aperte…
+ui-working-windows = Finestre aperte
+ui-working-none = Nessuna finestra da salvare
+ui-working-pick = Scegli una finestra
+ui-working-one = Salva 1 finestra
+ui-working-save = Salva { $count } finestre
+ui-working-replace = Il salvataggio sostituisce le finestre e mantiene la scorciatoia.
+ui-working-space = Le sessioni usano lo spazio corrente.
+ui-working-refused = Il sistema ha rifiutato questa scorciatoia.
+
+
+
 ui-pe-new = Nuovo profilo…
 ui-pe-edit = Modifica profilo
 ui-pe-fix = Correggi…

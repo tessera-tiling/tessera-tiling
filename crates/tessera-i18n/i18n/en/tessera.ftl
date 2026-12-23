@@ -1864,6 +1864,7 @@ error-session-corrupt = the session file { $path } cannot be read, so it was lef
 error-session-version = the session file { $path } was saved by a newer version of Tessera
 error-session-too-large = the session file { $path } is too large to read
 error-session-busy = another session is being restored; wait for it to finish
+error-session-selection = Choose at least one window.
 error-session-name = a session name uses lowercase letters, digits and hyphens, up to 64 characters
 error-session-write = the session file { $path } could not be saved; the previous file was kept
 error-session-partial = the session { $name } was restored only in part
@@ -1901,6 +1902,26 @@ hud-windows-empty = There is no window to put back. Tiling is off.
 hud-windows-unavailable = Tessera cannot read the windows now, so they were not put back. Tiling is off. Try again in a moment.
 ui-arrange-again = Arrange again
 hud-arrange-tray = In the tray, choose “{ $entry }”.
+
+ui-working-progress = { $name } — { $placed } of { $total } in place
+ui-working-moving = Moving { $app }
+ui-working-opening = Opening { $app }
+ui-working-checking = Checking what is missing
+ui-working-cancel = Cancel
+ui-working-done = Everything is in place.
+ui-working-stopped = Canceled. Windows already moved stay where they are.
+ui-working-monitor = Monitor disconnected. Using the primary monitor.
+ui-working-closed = Closed and launching missing applications is off.
+ui-working-missing = The application is not installed.
+ui-working-timeout = No window appeared in time.
+ui-working-workspace = Workspace unavailable.
+ui-working-failed = Could not open or place the window.
+ui-working-canceled = Canceled before this window.
+ui-working-retry = Try again
+ui-working-license = Opening a session requires Tessera Pro. No window changed. Your session is still saved.
+ui-working-close = Close
+
+
 
 ui-section-application-updates = Updates
 ui-label-notify-new-version = Tell me about new versions

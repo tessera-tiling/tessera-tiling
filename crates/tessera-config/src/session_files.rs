@@ -145,17 +145,30 @@ pub fn rename_session(
     from: &SessionName,
     to: &SessionName,
 ) -> Result<(), SessionFileError> {
+    copy_session(dir, from, to)?;
+    let source = session_path(dir, from);
+    std::fs::remove_file(&source).map_err(|source_error| SessionFileError::Io {
+        path: source,
+        source: source_error,
+    })
+}
+
+/// Stages a rename without removing the source, preserving unknown fields.
+///
+/// # Errors
+/// Returns the source read error or the exclusive destination write error.
+pub fn copy_session(
+    dir: &Path,
+    from: &SessionName,
+    to: &SessionName,
+) -> Result<(), SessionFileError> {
     let source = session_path(dir, from);
     let mut raw = read_raw(&source)?;
     decode(&source, raw.clone())?;
     if let Value::Object(fields) = &mut raw {
         fields.insert("name".into(), Value::String(to.as_str().to_owned()));
     }
-    write_raw(&session_path(dir, to), &raw, false)?;
-    std::fs::remove_file(&source).map_err(|source_error| SessionFileError::Io {
-        path: source,
-        source: source_error,
-    })
+    write_raw(&session_path(dir, to), &raw, false)
 }
 
 /// Deletes a session file; a file that cannot be read is deleted only with `force`.

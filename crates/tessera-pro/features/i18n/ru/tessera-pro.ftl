@@ -407,6 +407,22 @@ ui-mcp-no-subject = Агентам недоступен раздел «{ $subjec
 ui-mcp-see-subject = Агенты могут просматривать раздел «{ $subject }».
 ui-mcp-change-subject = Агенты могут менять данные в разделе «{ $subject }».
 
+ui-working-open = Открыть
+ui-working-set = Задать сочетание
+ui-working-change = Изменить
+ui-working-remove = Удалить
+ui-working-choose = Сохранить открытые окна…
+ui-working-windows = Открытые окна
+ui-working-none = Нет окон для сохранения
+ui-working-pick = Выберите окно
+ui-working-one = Сохранить 1 окно
+ui-working-save = Сохранить окна ({ $count })
+ui-working-replace = Окна будут заменены, сочетание сохранится.
+ui-working-space = Сеансы используют текущий рабочий стол.
+ui-working-refused = Система отклонила сочетание.
+
+
+
 ui-pe-new = Новый профиль…
 ui-pe-edit = Изменить профиль
 ui-pe-fix = Исправить…

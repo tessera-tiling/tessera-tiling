@@ -134,7 +134,8 @@ fn session(dir: &Path, rig: &Rig, config: &str) -> (App, Arc<Shared>) {
     };
     let launcher =
         FakeLauncher::default().with_app(gimp, LaunchHandle::Command(vec!["gimp".into()]));
-    app.start_restore(work, &launcher, true).unwrap();
+    app.start_restore(work, std::rc::Rc::new(launcher), true)
+        .unwrap();
     settle(&mut app);
     app.drain_feedback();
     shared.take();

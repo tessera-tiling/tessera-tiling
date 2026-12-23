@@ -564,6 +564,7 @@ pub use sync::SyncError;
 mod problem_notices;
 mod wakeup;
 
+mod session_keys;
 mod window_sessions;
 
 mod workspace;

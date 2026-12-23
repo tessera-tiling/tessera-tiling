@@ -400,6 +400,22 @@ ui-mcp-no-subject = Os agentes não têm acesso a { $subject }.
 ui-mcp-see-subject = Os agentes podem ver { $subject }.
 ui-mcp-change-subject = Os agentes podem alterar { $subject }.
 
+ui-working-open = Abrir
+ui-working-set = Definir atalho
+ui-working-change = Alterar
+ui-working-remove = Remover
+ui-working-choose = Salvar o que está aberto agora…
+ui-working-windows = Janelas abertas
+ui-working-none = Nenhuma janela para salvar
+ui-working-pick = Escolha uma janela
+ui-working-one = Salvar 1 janela
+ui-working-save = Salvar { $count } janelas
+ui-working-replace = Salvar troca as janelas desta sessão e mantém o atalho.
+ui-working-space = As sessões usam a área de trabalho atual neste sistema.
+ui-working-refused = O sistema recusou este atalho.
+
+
+
 ui-pe-new = Novo perfil…
 ui-pe-edit = Editar perfil
 ui-pe-fix = Corrigir…

@@ -359,6 +359,10 @@ impl App {
             TrayAction::UseProfile(name) => self
                 .choose_profile(name.as_deref())
                 .map(|()| Reply::Applied),
+            TrayAction::SessionCard(event) => {
+                self.card_input(event);
+                Ok(Reply::Applied)
+            }
             TrayAction::RestoreSession(name) => {
                 self.restore_session_named(&name).map(|()| Reply::Applied)
             }

@@ -387,6 +387,22 @@ ui-mcp-no-subject = 에이전트는 { $subject } 항목에 접근할 수 없습�
 ui-mcp-see-subject = 에이전트는 { $subject } 항목을 볼 수 있습니다.
 ui-mcp-change-subject = 에이전트는 { $subject } 항목을 변경할 수 있습니다.
 
+ui-working-open = 열기
+ui-working-set = 단축키 설정
+ui-working-change = 변경
+ui-working-remove = 제거
+ui-working-choose = 열린 창 저장…
+ui-working-windows = 열린 창
+ui-working-none = 저장할 창 없음
+ui-working-pick = 창 선택
+ui-working-one = 창 1개 저장
+ui-working-save = 창 { $count } 개 저장
+ui-working-replace = 창을 교체하고 단축키는 유지합니다.
+ui-working-space = 현재 작업 공간을 사용합니다.
+ui-working-refused = 시스템이 단축키를 거부했습니다.
+
+
+
 ui-pe-new = 새 프로필…
 ui-pe-edit = 프로필 편집
 ui-pe-fix = 수정…

@@ -61,10 +61,7 @@ pub enum ShortcutAction {
     DisableTiling,
     /// `reevaluate-windows`.
     ReevaluateWindows,
-    /// `restore-window-positions`.
-    RestoreWindowPositions,
-    /// `show-shortcuts`.
-    ShowShortcuts,
+    OpenSession(u8),
     /// `toggle-focus-follows-mouse`.
     ToggleFocusFollowsMouse,
     /// `toggle-new-windows-to-main`.
@@ -119,6 +116,10 @@ pub enum ShortcutAction {
     SelectLayout(LayoutId),
     /// `command1`..`command4` (custom layout commands).
     CustomCommand(CustomCommand),
+    /// `restore-window-positions`.
+    RestoreWindowPositions,
+    /// `show-shortcuts`.
+    ShowShortcuts,
 }
 
 impl ShortcutAction {
@@ -158,6 +159,7 @@ impl ShortcutAction {
     /// numbered action it is the id of its family with the index appended.
     pub fn as_str(self) -> String {
         match self {
+            Self::OpenSession(index) => format!("open-session-{index}"),
             Self::FocusOutput(index) => format!("focus-screen-{index}"),
             Self::SwapOutput(index) => format!("swap-screen-{index}"),
             Self::ThrowToWorkspace(index) => format!("throw-space-{index}"),

@@ -211,9 +211,21 @@ fn the_pro_pages_follow_the_prototype() {
     let sessions = window_sessions::page_id(&content);
     let rows = carded(&contributed(&model, window_sessions::SECTION));
     for id in [
+        window_sessions::choose_id(&sessions),
+        window_sessions::launch_id(&sessions),
+    ] {
+        assert!(rows.contains(&id), "{id:?} is not in a card row");
+    }
+    // The name and Save join the card once the reader chooses the windows.
+    let choosing = window_sessions::SessionsDraft {
+        picks: Some(Vec::new()),
+        ..Default::default()
+    };
+    let page = window_sessions::page(&content, &model, &choosing);
+    let rows = carded(&Tree::new(page).expect("the page builds"));
+    for id in [
         window_sessions::name_field_id(&sessions),
         window_sessions::save_id(&sessions),
-        window_sessions::launch_id(&sessions),
     ] {
         assert!(rows.contains(&id), "{id:?} is not in a card row");
     }

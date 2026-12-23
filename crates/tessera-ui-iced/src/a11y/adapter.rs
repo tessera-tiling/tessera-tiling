@@ -139,15 +139,42 @@ pub(crate) fn attach_surface(id: window::Id, tree: TreeUpdate, shared: Arc<Share
     });
 }
 
+// HUD trees put the window first, followed by primary and secondary buttons.
+// Keep a complete snapshot for a reader activating between progress steps.
+fn card_update(latest: &mut TreeUpdate, mut tree: TreeUpdate) -> TreeUpdate {
+    if tree.nodes.len() > 1 && latest.nodes.get(1..) == tree.nodes.get(1..) {
+        tree.nodes.truncate(1);
+        latest.nodes[0].clone_from(&tree.nodes[0]);
+    } else {
+        tree.clone_into(latest);
+    }
+    tree
+}
+
+pub(crate) fn update_card(id: window::Id, tree: TreeUpdate) {
+    publish(id, tree, card_update);
+}
+
 /// Serves the repainted tree of window `id`, if an assistive technology listens.
 pub(crate) fn update(id: window::Id, tree: TreeUpdate) {
+    publish(id, tree, |latest, tree| {
+        tree.clone_into(latest);
+        tree
+    });
+}
+
+fn publish(
+    id: window::Id,
+    tree: TreeUpdate,
+    snapshot: fn(&mut TreeUpdate, TreeUpdate) -> TreeUpdate,
+) {
     #[cfg(not(target_os = "linux"))]
     let mut raised = None;
     ADAPTERS.with_borrow_mut(|adapters| {
         let Some(attached) = adapters.get_mut(&id) else {
             return;
         };
-        tree.clone_into(&mut attached.latest.0.lock().expect("tree"));
+        let tree = snapshot(&mut attached.latest.0.lock().expect("tree"), tree);
         let Some(adapter) = &mut attached.adapter else {
             return;
         };
@@ -199,6 +226,23 @@ mod tests {
 
     use super::*;
     use crate::shell::Queued;
+
+    #[test]
+    fn progress_only_publishes_the_changed_root_but_keeps_a_complete_initial_tree() {
+        let mut latest = crate::a11y::tree(&[], "Starting", false, None);
+        let button = NodeId(1);
+        latest.nodes[0].1.set_children(vec![button]);
+        latest
+            .nodes
+            .push((button, accesskit::Node::new(accesskit::Role::Button)));
+        let mut next = latest.clone();
+        next.nodes[0].1.set_label("One of two");
+        let delta = card_update(&mut latest, next.clone());
+        assert_eq!(delta.nodes, next.nodes[..1]);
+        assert_eq!(latest, next);
+        next.nodes[1].1.set_label("Try again");
+        assert_eq!(card_update(&mut latest, next.clone()), next);
+    }
 
     /// A window that is repainted while the system makes it is read as it is painted last.
     #[test]

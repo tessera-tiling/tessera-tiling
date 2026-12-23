@@ -297,11 +297,13 @@ mod session {
             assert!(status.expect("xdotool runs").success(), "xdotool {args:?}");
             std::thread::sleep(std::time::Duration::from_millis(400));
         };
+        let card_style = tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.hud;
+        let inset = card_style.padding_bottom + card_style.title_font_size + 6;
         let focus = || conn.get_input_focus().unwrap().reply().unwrap().focus;
         xdotool(&[
             "mousemove",
             &(i32::from(origin.dst_x) + i32::from(size.width) / 2).to_string(),
-            &(i32::from(origin.dst_y) + i32::from(size.height) / 2).to_string(),
+            &(i32::from(origin.dst_y) + i32::from(size.height) - inset as i32).to_string(),
         ]);
         xdotool(&["mousedown", "1"]);
         let held = focus();

@@ -52,6 +52,8 @@ pub(super) fn pane() -> WindowSessionsPaneModel {
         misnamed_files: Vec::new(),
         restoring: false,
         report: None,
+        windows: vec![(9, "Editor".into())],
+        ..Default::default()
     }
 }
 
@@ -148,7 +150,11 @@ fn search_finds_save_and_restore_only_when_the_section_is_offered() {
             .collect()
     };
     let shown = anchors(&pro());
-    for anchor in ["window-sessions.save", "window-sessions.restore"] {
+    for anchor in [
+        "window-sessions.save",
+        "window-sessions.restore",
+        "window-sessions.shortcut",
+    ] {
         assert!(shown.iter().any(|a| a == anchor), "{anchor} in {shown:?}");
     }
     assert!(anchors(&model(FeatureAccess::unknown_platform(), Some(pane()))).is_empty());
@@ -187,14 +193,18 @@ fn each_saved_session_is_a_row_with_its_entries_date_and_actions() {
             );
         }
     }
-    assert!(node(&tree, &window_sessions::name_field_id(&page)).is_some());
+    assert!(node(&tree, &window_sessions::choose_id(&page)).is_some());
     assert_eq!(
         node(&tree, &window_sessions::launch_id(&page)).map(|n| n.state),
         Some(NodeState::Checked(true)),
         "launching missing applications is on until the reader turns it off"
     );
     let anchored: Vec<_> = tree.nodes().filter_map(|n| n.anchor.clone()).collect();
-    for anchor in ["window-sessions.save", "window-sessions.restore"] {
+    for anchor in [
+        "window-sessions.save",
+        "window-sessions.restore",
+        "window-sessions.shortcut",
+    ] {
         assert!(anchored.iter().any(|a| a == anchor), "{anchor} on the page");
     }
     assert!(node(&tree, &page.child("locked")).is_none());
@@ -209,7 +219,7 @@ fn the_buttons_of_a_saved_session_go_under_its_name_in_the_narrow_window() {
     let [_, buttons] = row.children.as_slice() else {
         panic!("the row is its text and one group of buttons: {row:?}");
     };
-    assert_eq!(buttons.children.len(), 3);
+    assert_eq!(buttons.children.len(), 4);
     assert_eq!(buttons.layout.axis, Axis::Horizontal);
     assert!(buttons.layout.wrap);
 }
@@ -277,6 +287,9 @@ fn save_sends_the_trimmed_name_and_restore_the_name() {
         "an empty name saves nothing"
     );
     sessions
+        .handle_event(&window_sessions::choose_id(&page), Edit::Press)
+        .unwrap();
+    sessions
         .handle_event(
             &window_sessions::name_field_id(&page),
             Edit::Text(" focus \n".into()),
@@ -288,7 +301,11 @@ fn save_sends_the_trimmed_name_and_restore_the_name() {
                 .handle_event(&window_sessions::save_id(&page), Edit::Press)
                 .expect("a bound control")
         ),
-        [change(WindowSessionChange::Save("focus".into()))]
+        [change(WindowSessionChange::Save {
+            name: "focus".into(),
+            windows: vec![9],
+            replace: false
+        })]
     );
     assert_eq!(
         changes(
@@ -442,7 +459,11 @@ fn delete_asks_for_confirmation_and_rename_takes_the_new_name() {
 fn a_refused_change_shows_why_until_the_next_one_succeeds() {
     let page = page();
     let mut sessions = state(pro());
-    let save = change(WindowSessionChange::Save("focus".into()));
+    let save = change(WindowSessionChange::Save {
+        name: "focus".into(),
+        windows: vec![9],
+        replace: false,
+    });
     sessions.change_answered(
         &save,
         Err("a saved session named focus already exists".into()),
@@ -482,7 +503,9 @@ fn the_saved_sessions_sit_under_their_heading_and_the_name_field_has_its_title()
         Some(TextRef::new(pro_ids::UI_WINDOW_SESSIONS_SAVED_HEADING)),
         "the saved sessions are a card under their own heading"
     );
-    let name_row = innermost(&tree, &window_sessions::name_field_id(&page), |n| {
+    let mut s = state(pro());
+    s.handle_event(&window_sessions::choose_id(&page), Edit::Press);
+    let name_row = innermost(s.tree(), &window_sessions::name_field_id(&page), |n| {
         n.kind == NodeKind::ListRow
     });
     let name = TextRef::new(pro_ids::UI_WINDOW_SESSIONS_NAME);
@@ -563,4 +586,108 @@ fn escape_closes_the_rename_field_or_the_delete_confirmation_first() {
         assert!(node(sessions.tree(), &shown).is_none());
         assert_eq!(sessions.handle_escape(), [PageEffect::PassEscape]);
     }
+}
+
+#[test]
+fn working_set_sheet_and_shortcut_changes() {
+    let mut s = state(pro());
+    let p = page();
+    s.handle_event(&window_sessions::choose_id(&p), Edit::Press);
+    s.handle_event(
+        &window_sessions::name_field_id(&p),
+        Edit::Text("work".into()),
+    );
+    assert!(node(s.tree(), &window_sessions::pick_id(&p, 9)).is_some());
+    assert_eq!(
+        changes(
+            s.handle_event(&window_sessions::save_id(&p), Edit::Press)
+                .unwrap_or_default()
+        ),
+        [change(WindowSessionChange::Save {
+            name: "work".into(),
+            windows: vec![9],
+            replace: true
+        })]
+    );
+    let key = window_sessions::key_id(&p, "work");
+    assert_eq!(
+        changes(
+            s.handle_event(&key, Edit::Text("<Control>F7".into()))
+                .unwrap_or_default()
+        ),
+        [change(WindowSessionChange::Shortcut {
+            name: "work".into(),
+            keys: "<Control>F7".into()
+        })]
+    );
+    assert!(
+        changes(
+            state(locked())
+                .handle_event(&key, Edit::Text("<Control>F7".into()))
+                .unwrap_or_default()
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn working_set_no_selection_and_no_windows_disable_saving() {
+    let p = page();
+    let mut sessions = state(pro());
+    sessions.handle_event(&window_sessions::choose_id(&p), Edit::Press);
+    assert!(has_text(
+        sessions.tree(),
+        &TextRef::new(pro_ids::UI_WORKING_ONE)
+    ));
+    sessions.handle_event(&window_sessions::pick_id(&p, 9), Edit::Toggle(false));
+    assert!(has_text(
+        sessions.tree(),
+        &TextRef::new(pro_ids::UI_WORKING_PICK)
+    ));
+    assert!(
+        !node(sessions.tree(), &window_sessions::save_id(&p))
+            .unwrap()
+            .enabled
+    );
+    let mut empty = pro();
+    set_page_state(&mut empty, SECTION, &WindowSessionsPaneModel::default());
+    let tree = tree_of(&empty);
+    assert!(has_text(&tree, &TextRef::new(pro_ids::UI_WORKING_NONE)));
+    assert!(
+        !node(&tree, &window_sessions::choose_id(&p))
+            .unwrap()
+            .enabled
+    );
+}
+
+#[test]
+fn working_set_shows_refused_keys_and_can_cancel_or_remove() {
+    let mut model = pro();
+    let mut data = pane();
+    data.restoring = true;
+    data.shortcuts.insert("work".into(), "<Control>F9".into());
+    data.refused.push("work".into());
+    set_page_state(&mut model, SECTION, &data);
+    let mut s = state(model);
+    assert!(has_text(
+        s.tree(),
+        &TextRef::new(pro_ids::UI_WORKING_REFUSED)
+    ));
+    assert_eq!(
+        changes(
+            s.handle_event(&window_sessions::cancel_id(&page()), Edit::Press)
+                .unwrap_or_default()
+        ),
+        [change(WindowSessionChange::Cancel)]
+    );
+    assert_eq!(
+        changes(
+            s.handle_event(&window_sessions::remove_id(&page(), "work"), Edit::Press)
+                .unwrap_or_default()
+        ),
+        [change(WindowSessionChange::Shortcut {
+            name: "work".into(),
+            keys: String::new()
+        })]
+    );
 }

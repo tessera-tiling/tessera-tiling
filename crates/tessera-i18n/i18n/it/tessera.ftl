@@ -1854,6 +1854,7 @@ error-session-corrupt = il file di sessione { $path } non è leggibile, quindi n
 error-session-version = il file di sessione { $path } è stato salvato da una versione più recente di Tessera
 error-session-too-large = il file di sessione { $path } è troppo grande per essere letto
 error-session-busy = è in corso il ripristino di un’altra sessione; attendi che finisca
+error-session-selection = Seleziona almeno una finestra.
 error-session-name = il nome di una sessione usa lettere minuscole, cifre e trattini, fino a 64 caratteri
 error-session-write = impossibile salvare il file di sessione { $path }; il file precedente è stato mantenuto
 error-session-partial = la sessione { $name } è stata ripristinata solo in parte
@@ -1891,6 +1892,26 @@ hud-windows-empty = Nessuna finestra da riposizionare. La disposizione è disatt
 hud-windows-unavailable = Tessera non riesce a leggere le finestre e non le ha riposizionate. La disposizione è disattivata. Riprova tra poco.
 ui-arrange-again = Disponi di nuovo
 hud-arrange-tray = Nell’area di notifica scegli «{ $entry }».
+
+ui-working-progress = { $name } — { $placed } di { $total } al loro posto
+ui-working-moving = Spostamento di { $app }
+ui-working-opening = Apertura di { $app }
+ui-working-checking = Verifica delle finestre mancanti
+ui-working-cancel = Annulla
+ui-working-done = Tutto al suo posto.
+ui-working-stopped = Annullato. Le finestre spostate restano dove sono.
+ui-working-monitor = Monitor scollegato. Uso del principale.
+ui-working-closed = Chiusa e avvio disattivato.
+ui-working-missing = Applicazione non installata.
+ui-working-timeout = Nessuna finestra in tempo.
+ui-working-workspace = Spazio non disponibile.
+ui-working-failed = Impossibile aprire o spostare la finestra.
+ui-working-canceled = Annullato prima di questa finestra.
+ui-working-retry = Riprova
+ui-working-license = Per aprire serve Tessera Pro. Nessuna finestra spostata. La sessione resta salvata.
+ui-working-close = Chiudi
+
+
 
 ui-section-application-updates = Aggiornamenti
 ui-label-notify-new-version = Avvisami delle nuove versioni

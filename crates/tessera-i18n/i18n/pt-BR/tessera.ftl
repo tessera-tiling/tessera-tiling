@@ -1871,6 +1871,7 @@ error-session-corrupt = o arquivo de sessão { $path } não pode ser lido, por i
 error-session-version = o arquivo de sessão { $path } foi salvo por uma versão mais nova do Tessera
 error-session-too-large = o arquivo de sessão { $path } é grande demais para ser lido
 error-session-busy = outra sessão está sendo restaurada; aguarde o fim
+error-session-selection = Escolha pelo menos uma janela.
 error-session-name = o nome da sessão usa letras minúsculas, dígitos e hifens, com até 64 caracteres
 error-session-write = o arquivo de sessão { $path } não pôde ser salvo; o arquivo anterior foi mantido
 error-session-partial = a sessão { $name } foi restaurada só em parte
@@ -1908,6 +1909,26 @@ hud-windows-empty = Não há janela para devolver. A organização está desativ
 hud-windows-unavailable = O Tessera não consegue ler as janelas agora e não as devolveu ao lugar. A organização está desativada. Tente de novo em instantes.
 ui-arrange-again = Organizar de novo
 hud-arrange-tray = Na bandeja, escolha “{ $entry }”.
+
+ui-working-progress = { $name } — { $placed } de { $total } no lugar
+ui-working-moving = Movendo { $app }
+ui-working-opening = Abrindo { $app }
+ui-working-checking = Verificando o que falta
+ui-working-cancel = Cancelar
+ui-working-done = Tudo no lugar.
+ui-working-stopped = Cancelado. As janelas já movidas ficam onde estão.
+ui-working-monitor = Monitor desligado. Usando o principal.
+ui-working-closed = Está fechado e “Abrir aplicativos que faltam” está desativado.
+ui-working-missing = O aplicativo não está instalado.
+ui-working-timeout = Nenhuma janela apareceu a tempo.
+ui-working-workspace = Área de trabalho indisponível.
+ui-working-failed = Não foi possível abrir ou mover a janela.
+ui-working-canceled = Cancelado antes de chegar a esta janela.
+ui-working-retry = Tentar de novo
+ui-working-license = Abrir uma sessão requer o Tessera Pro. Nenhuma janela mudou. Sua sessão continua salva.
+ui-working-close = Fechar
+
+
 
 ui-section-application-updates = Atualizações
 ui-label-notify-new-version = Avisar quando houver versão nova

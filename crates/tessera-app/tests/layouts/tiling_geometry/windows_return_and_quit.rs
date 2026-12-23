@@ -618,12 +618,17 @@ fn a_window_that_a_saved_session_placed_does_not_return_later() {
         assert!(on(&f, 3, "A"), "a minimized window waits");
         if restored {
             let name = SessionName::new("desk").unwrap();
-            let mut saved = SavedSession::capture(f.session.state(), name, 0, false);
+            let mut saved = SavedSession::capture(f.session.state(), name, 0, false, None);
             saved.entries.retain(|entry| entry.app.value == "App3");
             assert_eq!(saved.entries.len(), 1);
             saved.entries[0].slot = SlotPlacement::Tiled { order: 0 };
             let launcher = tessera_app_test_support::launcher::FakeLauncher::default();
-            f.session.start_restore(saved, &launcher, false).unwrap();
+            f.session.with_feature_access(tessera_app::uniform_state(
+                tessera_app::FeatureGate::Available,
+            ));
+            f.session
+                .start_restore(saved, std::rc::Rc::new(launcher), false)
+                .unwrap();
         }
         f.shared.take();
         change(&mut f, |s| minimize(s, false));

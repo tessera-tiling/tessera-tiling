@@ -1813,6 +1813,7 @@ error-session-corrupt = 세션 파일 { $path }을(를) 읽을 수 없어 그대
 error-session-version = 세션 파일 { $path }은(는) 더 새로운 버전의 Tessera로 저장되었습니다
 error-session-too-large = 세션 파일 { $path }이(가) 너무 커서 읽을 수 없습니다
 error-session-busy = 다른 세션을 복원하는 중입니다. 끝날 때까지 기다리세요
+error-session-selection = 창을 하나 이상 선택하세요.
 error-session-name = 세션 이름에는 소문자, 숫자, 하이픈을 최대 64자까지 쓸 수 있습니다
 error-session-write = 세션 파일 { $path }을(를) 저장하지 못했습니다. 이전 파일은 유지되었습니다
 error-session-partial = 세션 { $name }이(가) 일부만 복원되었습니다
@@ -1850,6 +1851,26 @@ hud-windows-empty = 되돌릴 창이 없습니다. 창 정리가 꺼져 있습�
 hud-windows-unavailable = Tessera가 창을 읽을 수 없어 되돌리지 못했습니다. 창 정리가 꺼져 있습니다. 잠시 후 다시 시도하세요.
 ui-arrange-again = 다시 정렬
 hud-arrange-tray = 트레이에서 ‘{ $entry }’을 선택하세요.
+
+ui-working-progress = { $name } — { $total } 개 중 { $placed } 개 배치됨
+ui-working-moving = { $app } 이동 중
+ui-working-opening = { $app } 여는 중
+ui-working-checking = 누락된 창 확인 중
+ui-working-cancel = 취소
+ui-working-done = 모두 배치했습니다.
+ui-working-stopped = 취소했습니다. 이동한 창은 그대로 유지됩니다.
+ui-working-monitor = 모니터 연결 끊김. 기본 모니터 사용.
+ui-working-closed = 닫혀 있고 실행이 꺼져 있습니다.
+ui-working-missing = 앱이 설치되지 않았습니다.
+ui-working-timeout = 시간 내에 창이 나타나지 않았습니다.
+ui-working-workspace = 작업 공간을 사용할 수 없습니다.
+ui-working-failed = 창을 열거나 이동할 수 없습니다.
+ui-working-canceled = 이 창 전에 취소했습니다.
+ui-working-retry = 다시 시도
+ui-working-license = 열려면 Tessera Pro가 필요합니다. 창이 변경되지 않았으며 세션은 저장되어 있습니다.
+ui-working-close = 닫기
+
+
 
 ui-section-application-updates = 업데이트
 ui-label-notify-new-version = 새 버전 알림 받기

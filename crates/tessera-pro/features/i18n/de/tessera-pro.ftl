@@ -399,6 +399,22 @@ ui-mcp-no-subject = Agenten haben keinen Zugriff auf { $subject }.
 ui-mcp-see-subject = Agenten können { $subject } ansehen.
 ui-mcp-change-subject = Agenten können { $subject } ändern.
 
+ui-working-open = Öffnen
+ui-working-set = Tastenkürzel festlegen
+ui-working-change = Ändern
+ui-working-remove = Entfernen
+ui-working-choose = Offene Fenster speichern…
+ui-working-windows = Offene Fenster
+ui-working-none = Keine Fenster zum Speichern
+ui-working-pick = Fenster wählen
+ui-working-one = 1 Fenster speichern
+ui-working-save = { $count } Fenster speichern
+ui-working-replace = Speichern ersetzt die Fenster und behält das Kürzel.
+ui-working-space = Sitzungen verwenden die aktuelle Arbeitsfläche.
+ui-working-refused = Das System hat das Kürzel abgelehnt.
+
+
+
 ui-pe-new = Neues Profil…
 ui-pe-edit = Profil bearbeiten
 ui-pe-fix = Korrigieren…

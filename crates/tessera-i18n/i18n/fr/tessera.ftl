@@ -1857,6 +1857,7 @@ error-session-corrupt = le fichier de session { $path } est illisible ; il n’a
 error-session-version = le fichier de session { $path } a été enregistré par une version plus récente de Tessera
 error-session-too-large = le fichier de session { $path } est trop volumineux pour être lu
 error-session-busy = une autre session est en cours de restauration ; attendez qu’elle se termine
+error-session-selection = Sélectionnez au moins une fenêtre.
 error-session-name = un nom de session utilise des minuscules, des chiffres et des traits d’union, 64 caractères au plus
 error-session-write = le fichier de session { $path } n’a pas pu être enregistré ; le fichier précédent a été conservé
 error-session-partial = la session { $name } n’a été restaurée qu’en partie
@@ -1894,6 +1895,26 @@ hud-windows-empty = Aucune fenêtre à remettre en place. La disposition automat
 hud-windows-unavailable = Tessera ne peut pas lire les fenêtres et ne les a pas remises en place. La disposition automatique est désactivée. Réessayez dans un instant.
 ui-arrange-again = Réorganiser
 hud-arrange-tray = Dans la zone de notification, choisissez « { $entry } ».
+
+ui-working-progress = { $name } — { $placed } sur { $total } en place
+ui-working-moving = Déplacement de { $app }
+ui-working-opening = Ouverture de { $app }
+ui-working-checking = Recherche des fenêtres manquantes
+ui-working-cancel = Annuler
+ui-working-done = Tout est en place.
+ui-working-stopped = Annulé. Les fenêtres déplacées restent en place.
+ui-working-monitor = Écran déconnecté. Utilisation de l’écran principal.
+ui-working-closed = Fermée et lancement désactivé.
+ui-working-missing = Application non installée.
+ui-working-timeout = Aucune fenêtre à temps.
+ui-working-workspace = Espace indisponible.
+ui-working-failed = Impossible d’ouvrir ou de déplacer la fenêtre.
+ui-working-canceled = Annulé avant cette fenêtre.
+ui-working-retry = Réessayer
+ui-working-license = Tessera Pro est nécessaire. Aucune fenêtre déplacée. La session reste enregistrée.
+ui-working-close = Fermer
+
+
 
 ui-section-application-updates = Mises à jour
 ui-label-notify-new-version = Me prévenir des nouvelles versions
