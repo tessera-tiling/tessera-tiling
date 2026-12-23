@@ -33,6 +33,7 @@ pub(crate) const TICK: Duration = Duration::from_millis(30);
 /// What a HUD card draws, owned so the poller thread can hand it over.
 #[derive(Clone, Debug)]
 pub(crate) struct HudView {
+    pub(crate) reduced_motion: bool,
     pub(crate) press: tessera_ui::hud::HudPress,
     pub(crate) title: String,
     pub(crate) detail: Option<String>,

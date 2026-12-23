@@ -14,6 +14,26 @@ tessera_ui_linux_test_support::hud_capture_tests!();
 struct SessionBackground(TracedSession);
 
 impl WindowBackground for SessionBackground {
+    fn set_background_image(
+        &self,
+        window: WindowId,
+        width: u16,
+        height: u16,
+        pixels: &[u8],
+    ) -> BackgroundOutcome {
+        let facet = self.0.driver().window_background().expect("X11 background");
+        assert!(matches!(
+            facet
+                .set_background_image(window, width, height, pixels)
+                .expect("install card"),
+            OperationResult::Partial {
+                detail: DiagnosticCode::IncompleteObservation,
+                ..
+            }
+        ));
+        BackgroundOutcome::Unobserved
+    }
+
     fn set_opaque_background(&self, window: Option<WindowId>, rgb: [u8; 3]) -> BackgroundOutcome {
         let Some(window) = window else {
             return BackgroundOutcome::Unsupported;

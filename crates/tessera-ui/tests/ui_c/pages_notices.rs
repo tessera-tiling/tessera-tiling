@@ -627,3 +627,44 @@ fn notice_ground_and_outline_follow_the_design() {
         assert_eq!(drawn.banner.radius, drawn.card.radius);
     }
 }
+
+#[test]
+fn a_save_alert_speaks_once_per_changed_failure() {
+    use tessera_ui::toolkit::component::Live;
+
+    let mut realizer = Realizer::new(RecordingFactory::default());
+    let localizer = Localizer::with_locale("en");
+    let mut draw = |tree: &Tree| {
+        realizer
+            .realize(
+                tree,
+                &DrawnValues::DEFAULT,
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("the page realizes");
+        realizer.factory().take_told()
+    };
+    assert!(draw(&tree_of([], vec![])).is_empty());
+    for reason in ["Disk full", "Read only"] {
+        let band = failure_band(
+            &content(),
+            &Failure {
+                title: Some(TextRef::verbatim("Save failed".to_owned())),
+                lines: vec![TextRef::verbatim(reason.to_owned())],
+                retry: text(tessera_i18n::ids::UI_FEEDBACK_RETRY),
+            },
+        );
+        let id = band.id.clone();
+        let page = tree_of([band], vec![]);
+        let heard = draw(&page);
+        assert_eq!(heard.len(), 1, "{heard:?}");
+        let (source, words, live) = &heard[0];
+        assert_eq!(source, &id);
+        assert_eq!(*live, Live::Assertive);
+        for part in ["Save failed", reason] {
+            assert_eq!(words.matches(part).count(), 1, "{words}");
+        }
+        assert!(draw(&page).is_empty(), "refresh repeated {reason}");
+    }
+}

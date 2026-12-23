@@ -10,6 +10,7 @@ impl App {
     /// Applies one core command, keeping its effects for the reconciler.
     pub(crate) fn apply(&mut self, command: Command) -> Result<(), AppError> {
         self.apply_classified(command)
+            .map(|_| ())
             .map_err(EffectFailure::into_app_error)
     }
 
@@ -65,11 +66,12 @@ impl App {
         result
     }
 
-    fn apply_classified(&mut self, command: Command) -> Result<(), EffectFailure> {
+    /// Returns whether the command rearranged windows within a layout.
+    fn apply_classified(&mut self, command: Command) -> Result<bool, EffectFailure> {
         if self.stopped() {
             if matches!(command, Command::Relaunch) {
                 self.process_requests.insert(ProcessRequest::Relaunch);
-                return Ok(());
+                return Ok(false);
             }
             return Err(EffectFailure::Transient(AppError::new(
                 tessera_i18n::ids::ERROR_WINDOW_STOPPED,
@@ -91,6 +93,11 @@ impl App {
         if self.state.turns_tiling_on(&command)
             && let Some(&operation) = self.missing_tiling_operations().first()
         {
+            if self.backend.awaits_component() {
+                return Err(EffectFailure::Transient(AppError::new(
+                    crate::message_ids::AWAITING_DESKTOP,
+                )));
+            }
             let capabilities = self.backend.capabilities();
             let reason = capabilities.unavailable_reason(operation);
             return Err(EffectFailure::Transient(AppError::missing_operation(
@@ -183,7 +190,7 @@ impl App {
         self.queue_command_effects(effects.effects, cause);
         // Configuration projection must not write a partially restored workspace back.
         if restoring {
-            return Ok(());
+            return Ok(false);
         }
         let changed = effects.changed;
         if changed.policy {
@@ -241,7 +248,7 @@ impl App {
             self.store.config.set_presets(&self.state.presets);
             self.schedule_save();
         }
-        Ok(())
+        Ok(changed.rearranged)
     }
 
     /// Writes the configuration back atomically ([`ConfigStore::save`]). The session keeps a
@@ -324,25 +331,35 @@ impl App {
         let command = self.action_command(id).map_err(EffectFailure::Fatal)?;
         let switched = command.clone();
         let queued = self.effects.len();
-        if let Err(error) = self.apply_classified(command) {
-            if let EffectFailure::Transient(reason) = &error
-                && [
-                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW,
-                    tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES,
-                ]
-                .contains(&reason.message_id())
-            {
-                // The core has one answer for "no focus" and "no window in the scratchpad".
-                let notice = if switched == Command::ToggleScratchpad {
-                    HudNotice::new(HudMessage::ScratchpadEmpty, &self.localizer)
-                } else {
-                    reason.render(&self.localizer).into()
+        let previous_focus = self.state.active_window();
+        let rearranged = self.apply_classified(command).inspect_err(|error| {
+            if let EffectFailure::Transient(reason) = error {
+                let notice = match reason.message_id() {
+                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_TILED_WINDOW
+                        if matches!(switched, Command::SwapCardinal(_))
+                            && !self.state.policy.tiling_enabled =>
+                    {
+                        HudNotice::new(HudMessage::TilingSwitched(false), &self.localizer)
+                    }
+                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+                        if switched == Command::ToggleScratchpad =>
+                    {
+                        HudNotice::new(HudMessage::ScratchpadEmpty, &self.localizer)
+                    }
+                    tessera_i18n::ids::ERROR_APP_COMMAND_NO_WINDOW
+                    | tessera_i18n::ids::ERROR_APP_COMMAND_MONITOR_WITHOUT_WORKSPACES => {
+                        reason.render(&self.localizer).into()
+                    }
+                    _ => return,
                 };
                 self.push_feedback(notice);
             }
-            return Err(error);
-        }
-        if only_left_alone(&self.effects[queued..]) {
+        })?;
+        let effects = &self.effects[queued..];
+        let deferred = rearranged
+            && self.state.active_window() == previous_focus
+            && self.only_rearranged_while_paused(effects);
+        if only_left_alone(effects) {
             self.push_feedback(HudNotice::new(
                 HudMessage::MonitorOutsideScope,
                 &self.localizer,
@@ -359,7 +376,8 @@ impl App {
         let card = scratchpad
             .as_deref()
             .map(|app| HudMessage::ScratchpadAssigned { app })
-            .or_else(|| shortcut_card(&switched, &self.state));
+            .or_else(|| shortcut_card(&switched, &self.state))
+            .or_else(|| deferred.then_some(HudMessage::TilingSwitched(false)));
         if let Some(message) = card {
             let notice = HudNotice::new(message, &self.localizer);
             if matches!(message, HudMessage::PresentationModeChanged(_)) {
@@ -370,6 +388,19 @@ impl App {
             }
         }
         flushed
+    }
+
+    // Reasserting the same focus and offering an absent custom layout a command
+    // do not show the user the new order. All other effects get their usual response.
+    fn only_rearranged_while_paused(&self, effects: &[Effect]) -> bool {
+        !self.state.policy.tiling_enabled
+            && effects.iter().all(|effect| match effect {
+                Effect::FocusWindow { window } => self.state.active_window() == Some(*window),
+                Effect::ForwardToCustomLayout { output, .. } => {
+                    self.custom_layout_of(Some(*output)).is_none()
+                }
+                _ => false,
+            })
     }
 
     /// Resolves an action id to its command.

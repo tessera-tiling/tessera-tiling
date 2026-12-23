@@ -104,6 +104,32 @@ impl App {
 }
 
 impl WindowBackground for SessionStacking {
+    fn set_background_image(
+        &self,
+        window: WindowId,
+        width: u16,
+        height: u16,
+        pixels: &[u8],
+    ) -> BackgroundOutcome {
+        let Ok(session) = self.session.try_borrow() else {
+            return BackgroundOutcome::Failed;
+        };
+        match session
+            .backend
+            .window_background()
+            .and_then(|facet| facet.set_background_image(window, width, height, pixels))
+        {
+            Ok(OperationResult::Applied { .. }) => BackgroundOutcome::Applied,
+            Ok(OperationResult::Partial {
+                detail: tessera_backend::DiagnosticCode::IncompleteObservation,
+                ..
+            }) => BackgroundOutcome::Unobserved,
+            Ok(OperationResult::Unsupported { .. })
+            | Err(BackendError::UnsupportedOperation { .. }) => BackgroundOutcome::Unsupported,
+            Ok(_) | Err(_) => BackgroundOutcome::Failed,
+        }
+    }
+
     fn set_opaque_background(&self, window: Option<WindowId>, rgb: [u8; 3]) -> BackgroundOutcome {
         match window {
             None => BackgroundOutcome::Unsupported,

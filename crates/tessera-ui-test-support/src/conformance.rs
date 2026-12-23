@@ -476,3 +476,10 @@ mod guide_tests {
         assert_eq!(peer.closed.get(), 3);
     }
 }
+
+#[cfg(any(target_os = "linux", windows))]
+mod notice_events;
+#[cfg(any(target_os = "linux", windows))]
+pub use notice_events::NoticeEvents;
+mod reader;
+pub use reader::{ReaderControl, ReaderState, assert_reader_conforms, assert_shortcut_states};

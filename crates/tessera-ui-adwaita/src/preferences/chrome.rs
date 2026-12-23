@@ -202,11 +202,17 @@ fn bind_header(
         .build();
     // In a narrow window the title may end in an ellipsis; the tooltip keeps the whole text.
     let title_widget: gtk4::Widget = object(builder, "title");
+    title_widget.set_accessible_role(gtk4::AccessibleRole::Heading);
+    title_widget.update_property(&[
+        gtk4::accessible::Property::Level(1),
+        gtk4::accessible::Property::Label(&parts.section_title.label()),
+    ]);
     title_widget.set_tooltip_text(Some(parts.section_title.label().as_str()));
     parts.section_title.connect_label_notify({
         let title = title_widget.downgrade();
         move |label| {
             if let Some(title) = title.upgrade() {
+                title.update_property(&[gtk4::accessible::Property::Label(&label.label())]);
                 title.set_tooltip_text(Some(label.label().as_str()));
             }
         }

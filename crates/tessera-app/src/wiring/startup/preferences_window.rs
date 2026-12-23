@@ -21,7 +21,7 @@ use tessera_ui::preferences::{
 use tessera_ui::{ActionBus, ApplicationHandle, ChangeFailure};
 
 use crate::platform::control::{
-    PreferencesLink, connect_preferences_link, connect_preferences_session,
+    PreferencesLink, START_WAIT, connect_preferences_link, connect_preferences_session,
 };
 use crate::wiring::PREFERENCES_ACTION;
 use crate::{AppError, message_ids};
@@ -104,8 +104,17 @@ fn connect(runtime_dir: &Path) -> Result<RemoteSession<PreferencesLink>, AppErro
     loop {
         match connect_preferences_session(runtime_dir) {
             Ok(session) => return Ok(session),
-            Err(error) if started.elapsed() >= CONNECT_WAIT => return Err(error),
-            Err(_) => std::thread::sleep(CONNECT_RETRY),
+            Err(error) => {
+                let wait = if error.message_id() == message_ids::STARTING {
+                    START_WAIT
+                } else {
+                    CONNECT_WAIT
+                };
+                if started.elapsed() >= wait {
+                    return Err(error);
+                }
+                std::thread::sleep(CONNECT_RETRY);
+            }
         }
     }
 }

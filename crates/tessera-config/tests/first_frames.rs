@@ -9,6 +9,7 @@ fn first_frames_private_bounded_round_trip() {
     let row = Entry {
         class: "Editor".into(),
         last,
+        before_order: Some(Rect::new(5, 6, 7, 8).unwrap()),
         first: InitialFrame {
             frame: last,
             extents: None,
@@ -20,6 +21,7 @@ fn first_frames_private_bounded_round_trip() {
     assert_eq!(load(&path).unwrap().as_slice(), std::slice::from_ref(&row));
     // An entry of a version that saved neither the choice of the user nor the size.
     let old = Entry {
+        before_order: None,
         user_float: None,
         own_size: None,
         ..row.clone()
@@ -62,6 +64,34 @@ fn monitor_arrangements_are_private_and_corruption_is_detected() {
     assert!(monitor_arrangements::load(&path).is_err());
     monitor_arrangements::clear(&path).unwrap();
     assert!(!path.exists());
+}
+
+#[test]
+fn reads_a_record_from_before_relaunch_kept_two_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("frames");
+    std::fs::write(
+        &path,
+        r#"[{
+        "class":"Editor",
+        "last":{"x":1,"y":2,"width":300,"height":200},
+        "first":{"frame":{"x":3,"y":4,"width":600,"height":500},"extents":null},
+        "user_float":false,
+        "own_size":[600,500]
+    }]"#,
+    )
+    .unwrap();
+    let rows = load(&path).unwrap();
+    assert_eq!(rows[0].before_order, None);
+    assert_eq!(rows[0].last, Rect::new(1, 2, 300, 200).unwrap());
+    assert_eq!(rows[0].user_float, Some(false));
+    assert_eq!(rows[0].own_size, Some((600, 500)));
+    save(&path, &rows).unwrap();
+    assert!(
+        !std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("before_order")
+    );
 }
 
 #[test]

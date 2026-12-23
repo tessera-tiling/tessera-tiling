@@ -121,3 +121,66 @@ fn without_a_screen_the_hud_is_not_shown_and_the_delivery_fails() {
     );
     assert_eq!(shown.get(), 0);
 }
+
+type Reports = Rc<RefCell<Vec<Box<dyn FnOnce()>>>>;
+
+struct Delayed {
+    reports: Reports,
+    width: Cell<u32>,
+}
+
+impl HudSurface for Delayed {
+    fn show(&self, _: &tessera_ui::toolkit::component::Tree) {
+        self.width.set(self.width.get() + 1);
+    }
+    fn destroy(&self) {}
+    fn set_timeout(&self, _: Duration) {}
+    fn place_within(&self, _: Rect) {}
+    fn placement(&self) -> HudPlacement {
+        HudPlacement::WindowManager(NativeWindow {
+            width: self.width.get(),
+            ..WINDOW
+        })
+    }
+    fn after_map(&self, place: Box<dyn FnOnce()>) {
+        self.reports.borrow_mut().push(place);
+    }
+}
+
+#[test]
+fn only_the_latest_notice_places_the_window_in_either_map_report_order() {
+    for reverse in [false, true] {
+        let reports = Reports::default();
+        let surface = Delayed {
+            reports: reports.clone(),
+            width: Cell::new(WINDOW.width),
+        };
+        let hud = Rc::new(RefCell::new(Some(Hud::from_surface(Box::new(surface)))));
+        let moves = Rc::new(RefCell::new(Vec::new()));
+        let strategy = HudNotificationStrategy::new(hud, || Rect::new(0, 0, 1000, 800))
+            .with_placer({
+                let moves = moves.clone();
+                move |window| moves.borrow_mut().push(window)
+            });
+        for text in ["Wide", "Medium"] {
+            strategy
+                .try_deliver("Tessera", &HudNotice::from(text.to_owned()))
+                .unwrap();
+        }
+        assert!(moves.borrow().is_empty());
+        let mut pending = reports.take();
+        if reverse {
+            pending.reverse();
+        }
+        for report in pending {
+            report();
+        }
+        assert_eq!(
+            *moves.borrow(),
+            [NativeWindow {
+                width: WINDOW.width + 2,
+                ..WINDOW
+            }]
+        );
+    }
+}

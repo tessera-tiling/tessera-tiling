@@ -167,16 +167,35 @@ impl Question {
                 .or_else(|| self.realizer.borrow().native(&root.child("cancel")))
         });
         let default = default.and_then(|id| self.realizer.borrow().native(&id));
+        let focus = focus.or(default.clone());
+        let speech = (root_node.kind == NodeKind::Question).then(|| {
+            let words = std::iter::once(&root_node)
+                .chain(
+                    root_node
+                        .children
+                        .iter()
+                        .filter(|node| node.id == escape_target),
+                )
+                .filter_map(|node| node.text.as_ref())
+                .map(|text| text.resolve(&spoken).to_string())
+                .collect::<Vec<_>>()
+                .join(" ");
+            move |target: &gtk4::Widget| crate::platform::announce(target, &words)
+        });
+        let mounted = || {
+            self.realizer.borrow_mut().mounted();
+        };
         if let Some(native) = native {
             self.wire_native(&native);
             if let Some(default) = &default {
                 native.set_default_widget(default);
             }
-            native.present(&parent_widget);
-            self.realizer.borrow_mut().mounted();
-            if let Some(focus) = focus.or(default) {
-                focus.grab_focus();
-            }
+            present_dialog(
+                || native.present(&parent_widget),
+                mounted,
+                focus.as_ref(),
+                speech,
+            );
             return;
         }
         let (Some(window), Some(parent)) = (window, parent) else {
@@ -187,11 +206,7 @@ impl Question {
         window.set_transient_for(Some(parent));
         self.wire(&window);
         window.set_default_widget(default.as_ref());
-        window.present();
-        self.realizer.borrow_mut().mounted();
-        if let Some(focus) = focus.or(default) {
-            focus.grab_focus();
-        }
+        present_dialog(|| window.present(), mounted, focus.as_ref(), speech);
     }
 
     /// The question ends without a reader's answer (nothing to show it on): the cancel button is
@@ -260,6 +275,24 @@ impl Question {
         let window = self.wired.borrow().upgrade();
         if let Some(window) = window {
             window.set_visible(false);
+        }
+    }
+}
+
+/// Both looks present first and keep the same initial focus. The focused
+/// button can join the accessibility tree later, during the native map.
+pub(super) fn present_dialog(
+    present: impl FnOnce(),
+    mounted: impl FnOnce(),
+    focus: Option<&gtk4::Widget>,
+    speech: Option<impl FnOnce(&gtk4::Widget) + 'static>,
+) {
+    present();
+    mounted();
+    if let Some(target) = focus {
+        target.grab_focus();
+        if let Some(speak) = speech {
+            crate::platform::when_mapped(target, speak);
         }
     }
 }

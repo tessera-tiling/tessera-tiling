@@ -52,7 +52,7 @@ impl ConfigStore {
 
     /// Schedules a save while the session holds a change that the file lacks.
     pub(in crate::wiring) fn save_what_differs(&mut self, now: Instant) {
-        if self.config != self.layered(&self.base()) {
+        if self.unsaved_base.is_some() || self.config != self.layered(&self.base()) {
             self.save_due.get_or_insert(now + SAVE_RETRY_DELAY);
         }
     }

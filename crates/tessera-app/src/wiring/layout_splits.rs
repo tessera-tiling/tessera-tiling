@@ -66,7 +66,7 @@ impl App {
     /// stores nothing. Returns whether the configuration changed.
     pub(super) fn persist_splits(&mut self) -> bool {
         let per_workspace = self.per_workspace_layouts_enabled();
-        let shared = self.state.effective(None).layout();
+        let shared = self.state.effective(None).user().layout();
         let mut changed = false;
         for ((workspace, output), area) in &self.state.areas {
             let Some(names) = self.translator.output_keys().get(output) else {

@@ -11,7 +11,6 @@ impl PreferencesWindow {
         let Some((body, footer)) = super::super::welcome_parts(model) else {
             return StackPanel::new().into();
         };
-        context.window_title(localizer.text(tessera_i18n::ids::UI_WELCOME_TITLE));
         let room = (self.width <= 460, self.width);
         let content = render_with_focus(&body, &localizer, context, room, None, None);
         let target = self.page_item.clone();

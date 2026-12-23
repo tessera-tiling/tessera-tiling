@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Value, json};
 use tessera_control::{Request, Response};
@@ -34,6 +34,9 @@ use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::remote::{PreferencesService, RemoteSession};
 
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long a command waits for a controller that is still starting: longer than the start waits
+/// for the KWin script.
+pub(crate) const START_WAIT: Duration = Duration::from_secs(15);
 /// The commands that wait for the main loop at once, and the most that one turn of it answers.
 const QUEUE_CAPACITY: usize = 64;
 
@@ -86,6 +89,20 @@ impl ControlReply {
             error: Some("daemon busy".to_owned()),
             ..Self::default()
         }
+    }
+
+    /// The answer while no main loop runs yet.
+    fn starting() -> Self {
+        let id = message_ids::STARTING.as_str().to_owned();
+        Self {
+            error: Some(id.clone()),
+            error_id: Some(id),
+            ..Self::default()
+        }
+    }
+
+    fn is_starting(&self) -> bool {
+        self.error_id.as_deref() == Some(message_ids::STARTING.as_str())
     }
 
     pub(crate) fn to_json_value(&self) -> Value {
@@ -169,6 +186,8 @@ type Listening = (JoinHandle<()>, PathBuf, Box<dyn Fn() + Send>);
 pub(crate) struct ControlPort {
     receiver: Option<Receiver<ControlJob>>,
     stop: Arc<AtomicBool>,
+    /// Whether the main loop has not taken its first turn yet.
+    starting: Arc<AtomicBool>,
     /// Set by an `open_preferences` request: a second start asked this instance to show Preferences.
     preferences: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -176,11 +195,18 @@ pub(crate) struct ControlPort {
     hub: Option<PreferencesHub>,
     /// Unblocks the listener thread's `accept` so it sees `stop` (no polling while idle).
     wake_listener: Option<Box<dyn Fn() + Send>>,
-    cleanup_path: Option<PathBuf>,
+    /// The socket or port file, and when this port wrote it.
+    cleanup_path: Option<(PathBuf, Option<SystemTime>)>,
+}
+
+/// When the file at `path` was last written; `None` when it is gone.
+fn written(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).ok()?.modified().ok()
 }
 
 impl ControlPort {
     /// Starts the local control port listener if a runtime directory and loop waker are available.
+    /// Until the main loop takes its first turn, the port answers that the controller is starting.
     pub(crate) fn start(waker: Result<LoopWaker, WakeUnavailable>) -> Self {
         let Ok(waker) = waker else {
             return Self::disabled();
@@ -191,10 +217,17 @@ impl ControlPort {
         let Ok(runtime_dir) = dirs.runtime_dir() else {
             return Self::disabled();
         };
-        Self::start_in(runtime_dir, waker)
+        Self::open(runtime_dir, waker, true)
     }
 
+    /// A port whose main loop runs already.
+    #[cfg(test)]
     pub(crate) fn start_in(runtime_dir: &Path, waker: LoopWaker) -> Self {
+        Self::open(runtime_dir, waker, false)
+    }
+
+    fn open(runtime_dir: &Path, waker: LoopWaker, starting: bool) -> Self {
+        let starting = Arc::new(AtomicBool::new(starting));
         let (sender, receiver) = sync_channel(QUEUE_CAPACITY);
         let stop = Arc::new(AtomicBool::new(false));
         let preferences = Arc::new(AtomicBool::new(false));
@@ -204,17 +237,19 @@ impl ControlPort {
             sender,
             waker,
             Arc::clone(&stop),
+            Arc::clone(&starting),
             Arc::clone(&preferences),
             feed,
         ) {
             Ok((thread, cleanup_path, wake_listener)) => Self {
                 receiver: Some(receiver),
                 stop,
+                starting,
                 preferences,
                 thread: Some(thread),
                 hub: Some(hub),
                 wake_listener: Some(wake_listener),
-                cleanup_path: Some(cleanup_path),
+                cleanup_path: Some((cleanup_path.clone(), written(&cleanup_path))),
             },
             Err(error) => {
                 tracing::warn!(error = %error, "failed to start local control port");
@@ -227,6 +262,7 @@ impl ControlPort {
         Self {
             receiver: None,
             stop: Arc::new(AtomicBool::new(true)),
+            starting: Arc::default(),
             preferences: Arc::new(AtomicBool::new(false)),
             thread: None,
             hub: None,
@@ -265,6 +301,7 @@ impl ControlPort {
 
     /// Drains queued control commands into `pending`.
     pub(crate) fn run_jobs(&self, session: &RefCell<App>, pending: &RefCell<PendingOps>) {
+        self.starting.store(false, Ordering::Relaxed);
         let Some(receiver) = &self.receiver else {
             return;
         };
@@ -288,7 +325,10 @@ impl ControlPort {
         if let Some(wake) = self.wake_listener.take() {
             wake();
         }
-        if let Some(path) = self.cleanup_path.take() {
+        // A controller that started since may have opened its own port at the same place.
+        if let Some((path, opened)) = self.cleanup_path.take()
+            && written(&path) == opened
+        {
             let _ = std::fs::remove_file(path);
         }
         self.thread.take()
@@ -334,6 +374,7 @@ fn handle_client_line(
     expected_token: Option<&str>,
     sender: &SyncSender<ControlJob>,
     waker: &LoopWaker,
+    starting: &AtomicBool,
     preferences: &AtomicBool,
 ) -> ControlReply {
     if !admitted(line, expected_token) {
@@ -409,6 +450,9 @@ fn handle_client_line(
             Request::Local(tessera_control::LocalRequest::RenameSession { from, to })
         }
     };
+    if starting.load(Ordering::Relaxed) {
+        return ControlReply::starting();
+    }
     let (reply_tx, reply_rx) = oneshot::channel();
     if sender
         .try_send(ControlJob {

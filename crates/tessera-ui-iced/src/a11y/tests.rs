@@ -44,7 +44,7 @@ fn root() -> CoreId {
 }
 
 /// The painted items of the preferences surface for `nodes`.
-fn items(nodes: &[TreeNode]) -> Vec<Item> {
+pub(super) fn items(nodes: &[TreeNode]) -> Vec<Item> {
     let store = MirrorStore::new();
     for node in nodes {
         put(&store, node);
@@ -349,10 +349,10 @@ fn a_control_that_is_off_says_why() {
     let localizer = Localizer::with_locale("en");
     let store = MirrorStore::new();
     let mut realizer = Realizer::new(crate::IcedFactory::new(store.clone()));
-    assert_disabled_reason_conforms::<crate::IcedProfile>(tessera_ui::Platform::Linux, |step| {
+    let mut draw = |page: &tessera_ui::toolkit::component::Tree| {
         crate::view::draw(
             &mut realizer,
-            &step.tree,
+            page,
             &tessera_ui_tables::iced::IcedTable,
             Viewport {
                 size: Size {
@@ -367,7 +367,10 @@ fn a_control_that_is_off_says_why() {
             |node, room| crate::preferences::measure(node, room, &localizer),
         )
         .expect("the page realizes");
-        let update = tree(&plan(&store, Surface::Preferences), "", false, None);
+        tree(&plan(&store, Surface::Preferences), "", false, None)
+    };
+    assert_disabled_reason_conforms::<crate::IcedProfile>(tessera_ui::Platform::Linux, |step| {
+        let update = draw(&step.tree);
         let said = |id: &CoreId| {
             let id = node_id(id);
             update
@@ -388,4 +391,88 @@ fn a_control_that_is_off_says_why() {
             })
             .collect()
     });
+    use tessera_ui_test_support::conformance::{
+        ReaderControl, ReaderState, assert_reader_conforms,
+    };
+    assert_reader_conforms::<crate::IcedProfile, _, _>(
+        tessera_ui::Platform::Linux,
+        |control| match control.kind {
+            NodeKind::Switch
+                if matches!(control.look, Look::Checkbox | Look::CaptionedCheckbox) =>
+            {
+                Role::CheckBox
+            }
+            NodeKind::Number => Role::Slider,
+            _ => super::role(control.role, &Widget::Container),
+        },
+        |page| {
+            let update = draw(page);
+            move |id: &CoreId| {
+                let key = node_id(id);
+                let (_, peer) = update.nodes.iter().find(|(id, _)| *id == key)?;
+                Some(ReaderControl {
+                    role: peer.role(),
+                    name: peer.label().unwrap_or_default().to_owned(),
+                    description: peer.description().unwrap_or_default().to_owned(),
+                    enabled: !peer.is_disabled(),
+                    state: ReaderState {
+                        checked: peer.toggled().map(|value| value == Toggled::True),
+                        expanded: peer.is_expanded(),
+                        selected: peer.is_selected(),
+                    },
+                })
+            }
+        },
+    );
+}
+
+#[test]
+fn failure_live_region_changes_only_with_its_reason() {
+    use tessera_ui::preferences::pages::notices::{Failure, failure_band};
+    let mut previous = None;
+    for (reason, changed) in [
+        ("Disk full", true),
+        ("Disk full", false),
+        ("Volume read only", true),
+    ] {
+        let band = failure_band(
+            &root(),
+            &Failure {
+                title: Some(TextRef::verbatim("Not saved")),
+                lines: vec![TextRef::verbatim(reason)],
+                retry: TextRef::verbatim("Retry"),
+            },
+        );
+        let update = tree(&items(&[band]), "Preferences", false, None);
+        let live: Vec<_> = update
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.live() == Some(accesskit::Live::Assertive))
+            .collect();
+        assert_eq!(live.len(), 1);
+        let (id, n) = live[0];
+        let label = n.label().or_else(|| n.value()).expect("spoken reason");
+        assert!(label.contains(reason));
+        let current = (*id, label.to_owned());
+        assert_eq!(previous.as_ref() != Some(&current), changed);
+        previous = Some(current);
+    }
+}
+#[test]
+fn folds_and_chips_expose_both_states_on_the_same_node() {
+    let fold = root().child("fold");
+    let chip = root().child("chip");
+    for on in [false, true, false] {
+        let update = tree(
+            &items(&[
+                TreeNode::new(fold.clone(), NodeKind::Fold).with_state(NodeState::Checked(on)),
+                TreeNode::new(chip.clone(), NodeKind::Chip).with_state(NodeState::Checked(on)),
+            ]),
+            "",
+            false,
+            None,
+        );
+        assert_eq!(node(&update, &fold).is_expanded(), Some(on));
+        assert_eq!(node(&update, &chip).is_selected(), Some(on));
+    }
 }

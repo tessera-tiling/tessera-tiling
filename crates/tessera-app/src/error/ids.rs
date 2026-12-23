@@ -170,6 +170,12 @@ pub mod message_ids {
     pub const ALREADY_RUNNING: Message = ids::ERROR_APP_ALREADY_RUNNING;
     /// `tessera service reload` found no running controller to signal.
     pub const SERVICE_NOT_RUNNING: Message = ids::ERROR_APP_SERVICE_NOT_RUNNING;
+    /// The command line found no running controller to answer it.
+    pub const NOT_RUNNING: Message = ids::ERROR_APP_NOT_RUNNING;
+    /// The running controller is still starting, so it answers no command yet.
+    pub const STARTING: Message = ids::ERROR_APP_STARTING;
+    /// The controller runs, but the compositor's side of the connection is not there yet.
+    pub const AWAITING_DESKTOP: Message = ids::ERROR_APP_AWAITING_DESKTOP;
     /// A second launch handed Preferences to the instance already running.
     pub const REOPEN_FORWARDED: Message = ids::UI_APP_REOPEN_FORWARDED;
     /// Command-line arguments were not understood.

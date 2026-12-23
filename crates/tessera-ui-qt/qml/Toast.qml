@@ -55,7 +55,7 @@ QQC2.Control {
         if (alreadyHeld && root.held && root.pageId < 0 && notice.undoId)
             Bus.history("hold", notice.undoId, true);
         // The notice never takes the focus, so a screen reader hears it only when it is announced.
-        Accessible.announce(root.message, root.error ? Accessible.Assertive : Accessible.Polite);
+        Accessible.announce(notice.spoken || root.message, root.error ? Accessible.Assertive : Accessible.Polite);
     }
 
     function hideWindowToast() {

@@ -44,6 +44,12 @@ fn bar_title(
         .as_ref()
         .and_then(|bar| bar.title_widget())
         .and_downcast::<gtk4::Label>();
+    let heading = bar_label.as_ref().expect("title");
+    assert_eq!(heading.accessible_role(), gtk4::AccessibleRole::Heading);
+    assert!(gtk4::test_accessible_has_property(
+        heading,
+        gtk4::AccessibleProperty::Level
+    ));
     let named = match &bar_label {
         Some(label) => (
             label.text().to_string(),

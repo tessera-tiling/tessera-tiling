@@ -472,7 +472,7 @@ QQC2.ApplicationWindow {
 
         function onToast(message, error) {
             const info = JSON.parse(Bus.history("read", "", false) || "{}");
- window.say({ text: message, undo: info.undo || "", failure: error, undoId: info.undoId || "" },
+ window.say({ text: message, spoken: info.spoken, undo: info.undo || "", failure: error, undoId: info.undoId || "" },
                        () => Bus.history("press", info.undoId, false));
         }
 

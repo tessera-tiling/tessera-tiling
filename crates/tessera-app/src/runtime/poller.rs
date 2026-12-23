@@ -95,6 +95,8 @@ pub(crate) struct PollContext {
     /// The wake-up handle the MCP listener needs; without one the listener
     /// cannot start and the wake channel's error is what gets reported.
     pub(crate) mcp_waker: Result<crate::platform::LoopWaker, super::wakeup::WakeUnavailable>,
+    /// The control port, open since the controller claimed its name.
+    pub(crate) control: crate::platform::ControlPort,
     /// Woken by the tray and signal threads after they queued an input.
     pub(crate) wakes: Option<crate::platform::WakeReceiver>,
     /// Pushes a fresh tray menu to the running tray item, when one exists.
@@ -272,6 +274,7 @@ pub(crate) fn install(context: PollContext) {
         readiness,
         tray_requests,
         mcp_waker,
+        control,
         wakes,
         mirror_tray,
         reconcile_tray,
@@ -344,7 +347,7 @@ pub(crate) fn install(context: PollContext) {
         notifier,
         readiness,
         tray_requests,
-        control: crate::platform::ControlPort::start(mcp_waker.clone()),
+        control,
         prefs_service,
         mcp,
         pending_mcp,

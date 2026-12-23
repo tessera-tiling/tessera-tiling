@@ -175,16 +175,29 @@ fn push_identity_lines(lines: &mut Vec<String>, report: &DebugInfoReport, locali
     }
 }
 
+fn capability_codes<'a>(
+    report: &'a DebugInfoReport,
+    localizer: &'a Localizer,
+) -> impl Iterator<Item = (String, String)> + 'a {
+    let (name, code) =
+        tessera_ui::preferences::BackendFacts::mouse_resize_capability(report.reports_mouse_resize);
+    BackendOperation::ALL
+        .into_iter()
+        .map(move |operation| {
+            (
+                operation.to_string(),
+                availability_text(localizer, report.capabilities.availability(operation)),
+            )
+        })
+        .chain(std::iter::once((name, code.to_owned())))
+}
+
 fn push_capability_lines(lines: &mut Vec<String>, report: &DebugInfoReport, localizer: &Localizer) {
     lines.push(format!(
         "capabilities: {}",
         single_line(
-            &BackendOperation::ALL
-                .into_iter()
-                .map(|operation| format!(
-                    "{operation}={}",
-                    availability_text(localizer, report.capabilities.availability(operation))
-                ))
+            &capability_codes(report, localizer)
+                .map(|(name, code)| format!("{name}={code}"))
                 .collect::<Vec<_>>()
                 .join(" ")
         )
@@ -361,8 +374,8 @@ fn debug_info_json(report: &DebugInfoReport) -> Value {
         "display": report.display,
         "backend_experimental": report.backend_experimental,
         "ui": ui_json(&localizer, &report.ui),
-        "capabilities": BackendOperation::ALL.into_iter()
-            .map(|operation| (operation.to_string(), Value::String(availability_text(&localizer, report.capabilities.availability(operation)))))
+        "capabilities": capability_codes(report, &localizer)
+            .map(|(name, code)| (name, Value::String(code)))
             .collect::<serde_json::Map<String, Value>>(),
         "unavailable_operations": report.capabilities.unavailable().iter().map(ToString::to_string).collect::<Vec<_>>(),
         "unavailable_reasons": unavailable_reason_texts(&localizer, &report.capabilities)

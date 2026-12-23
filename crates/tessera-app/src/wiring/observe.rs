@@ -374,13 +374,11 @@ impl App {
             && let Some(prev_key) = self.current_topology_key.clone()
             && prev_key != new_topology_key
         {
-            let active_profile = tessera_core::model::TopologyProfile {
-                layout_memory: self.state.policy.layout_memory,
-                workspace: self.state.layout_slot(None).workspace,
-                main_pane_ratio: Some(self.state.effective(None).options.main_pane_ratio),
-                gap: self.store.config.window_margin_size,
-                scope: self.state.policy.scope,
-            };
+            // The values of the user: a context profile sets its own again on every set of monitors.
+            let active_profile = tessera_core::model::TopologyProfile::capture(
+                &self.state,
+                self.store.profile_base().window_margin_size,
+            );
             self.adopt_topology_profile(&new_topology_key);
             let mut restored = self.topology_profiles.on_outputs_changed(
                 &prev_key,
@@ -394,33 +392,49 @@ impl App {
                 });
                 if profile.workspace.is_none() {
                     profile.workspace = self.workspace_of_an_old_ratio(profile.main_pane_ratio);
+                    if let Some(workspace) = profile.workspace {
+                        profile.workspace_ratios.remove(&workspace);
+                    }
                     self.topology_profiles
                         .save(new_topology_key.clone(), profile.clone());
                 }
             }
             self.persist_topology_profiles();
             if let Some(profile) = restored {
-                // Each workspace keeps its own ratio: only the one it was read from gets it back.
                 let active = self.state.layout_slot(None);
-                let mut slot = active;
-                slot.workspace = profile.workspace;
-                let known = slot == active || self.state.layouts().contains_key(&slot);
-                if slot.workspace.is_some() == active.workspace.is_some()
-                    && known
-                    && let Some(ratio) = profile.main_pane_ratio
-                {
-                    let entry = self.state.layouts().get(&slot).cloned();
-                    let mut options = entry.unwrap_or_default().options;
+                let single_size = profile.workspace_ratios.is_empty();
+                let primary = profile
+                    .main_pane_ratio
+                    .map(|ratio| (profile.workspace, ratio));
+                let others = profile
+                    .workspace_ratios
+                    .into_iter()
+                    .map(|(id, ratio)| (Some(id), ratio));
+                for (workspace, ratio) in primary.into_iter().chain(others) {
+                    let mut slot = active;
+                    slot.workspace = workspace;
+                    if workspace.is_some() != active.workspace.is_some() {
+                        continue;
+                    }
+                    let entry = self.state.layouts().get(&slot);
+                    // Only the original single size can seed a missing active slot.
+                    if entry.is_none() && !(single_size && slot == active) {
+                        continue;
+                    }
+                    let mut options = entry.cloned().unwrap_or_default().options;
                     options.main_pane_ratio = tessera_core::commands::clamp_main_ratio(ratio);
                     self.apply(Command::RestoreSlotOptions {
-                        workspace: slot.workspace,
+                        workspace,
                         output: slot.output,
                         options,
                     })?;
                 }
-                self.store.config.window_margin_size = profile.gap;
-                self.state
-                    .update_policy(|policy| policy.window_frame_margins.size = profile.gap);
+                let overlay = self.store.overlay();
+                if overlay.is_none_or(|overlay| overlay.window_margin_size.is_none()) {
+                    self.store.config.window_margin_size = profile.gap;
+                    self.state
+                        .update_policy(|policy| policy.window_frame_margins.size = profile.gap);
+                }
                 self.frames.owe(RelayoutCause::OutputGeometry);
             }
         }
@@ -477,6 +491,18 @@ impl App {
             if let Some(workspace) = profile.workspace {
                 let number = tessera_config::RawValue::Unsigned(workspace.raw().into());
                 fields.insert("workspace".to_owned(), number);
+            }
+            if !profile.workspace_ratios.is_empty() {
+                let ratios = profile.workspace_ratios.iter().map(|(id, ratio)| {
+                    (
+                        id.raw().to_string(),
+                        tessera_config::RawValue::Float(*ratio),
+                    )
+                });
+                fields.insert(
+                    "workspace-ratios".to_owned(),
+                    tessera_config::RawValue::Mapping(ratios.collect()),
+                );
             }
             map.insert(
                 key.as_storage_id(),
