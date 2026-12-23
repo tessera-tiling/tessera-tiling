@@ -5,7 +5,7 @@
 
 ## Responsibility
 
-`tessera-pro` is the closed extension of the Tessera core. `extensions()` returns the `tessera_app::Extensions` of the official build: the Pro licence, the `license`, `layout`, `mcp`, `profile`, `session` and `sync` subcommands, the custom-layout engine, the MCP listener, the context-profile follower and the window-session launcher of each session, the configuration sync folder on disk, the named layout presets, and the MCP tools the preferences offer.
+`tessera-pro` is the paid extension of the Tessera core. Its source, with the inner crates of this folder, is under the Elastic License 2.0 (`LICENSE`, the official text: never change a character); the official packages ship `EULA.txt`. Each manifest says `license = "Elastic-2.0"` and each source file starts with that SPDX line. `extensions()` returns the `tessera_app::Extensions` of the official build: the Pro licence, the `license`, `layout`, `mcp`, `profile`, `session` and `sync` subcommands, the custom-layout engine, the MCP listener, the context-profile follower and the window-session launcher of each session, the configuration sync folder on disk, the named layout presets, and the MCP tools the preferences offer.
 
 ## Main files
 
