@@ -381,9 +381,11 @@ pub fn change_for(
         }
         (Some(K::Theme), Edit::Choice(index)) => Ok(C::SetTheme(*THEME_CHOICES.get(index)?)),
         (Some(K::AccentFollow), Edit::Toggle(on)) => Ok(C::SetAccentFollow(on)),
-        (Some(K::AccentColor), Edit::Text(text)) => Ok(C::SetAccentColor(crate::accent::to_hex(
-            crate::accent::parse_hex_rgb(&text)?,
-        ))),
+        (Some(K::AccentColor), Edit::Text(text)) => crate::accent::parse_hex_rgb(&text)
+            .map(|rgb| C::SetAccentColor(crate::accent::to_hex(rgb)))
+            .ok_or(FieldError::new(
+                tessera_i18n::ids::ERROR_UI_ACCENT_COLOR_INVALID,
+            )),
         (Some(K::UiStyle), Edit::Choice(index)) => Ok(C::SetUiStyle(
             prefs.general.ui_styles.get(index)?.style.clone(),
         )),

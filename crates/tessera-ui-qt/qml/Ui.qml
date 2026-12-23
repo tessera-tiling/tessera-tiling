@@ -20,6 +20,44 @@ QtObject {
         return !!item.nodeId && (item.placesItself === true || item.flow === false);
     }
 
+    // The visible item under `item` whose object name is `name`, `null` when there is none.
+    function named(item, name) {
+        if (item.objectName === name && item.visible)
+            return item;
+        for (const child of item.children) {
+            const found = named(child, name);
+            if (found)
+                return found;
+        }
+        return null;
+    }
+
+    // Draws `page` again with `draw`, which can replace its controls. When the control that had the
+    // focus is replaced, Qt leaves the focus on what held it: the new control of the same name takes
+    // it. The page asks before it draws, so a control that the core names afterwards wins.
+    function redraw(page, draw) {
+        const active = page.Window.window ? page.Window.window.activeFocusItem : null;
+        let had = active;
+        while (had && had !== page && had.objectName === "")
+            had = had.parent;
+        let holder = had;
+        while (holder && holder !== page)
+            holder = holder.parent;
+        if (holder && had !== page) {
+            const name = had.objectName;
+            const reason = active.focusReason ?? Qt.OtherFocusReason;
+            Qt.callLater(() => {
+                const control = named(page, name);
+                const now = page.Window.window ? page.Window.window.activeFocusItem : null;
+                for (let at = control ? control.parent : null; at; at = at.parent) {
+                    if (at === now || !now)
+                        return control.forceActiveFocus(reason);
+                }
+            });
+        }
+        draw();
+    }
+
     // KDE palette: every colour below is the live Plasma theme's own role, read through
     // `Translation` — no pinned light/dark literal anywhere. The two names only say which
     // role a surface follows, so both resolve to the same theme value.

@@ -624,8 +624,7 @@ crate::support::qt_tests! {
         let (root, changes) = open_at(&probe.url, model, windows(), &[2]);
 
         // The check boxes of the two rows, from the keyboard. The rows redraw when the model
-        // turns over, so the focus after a selection sits on the window list they draw in —
-        // the spot the reader's Tab continues from.
+        // turns over; the box the reader pressed keeps the focus.
         assert!(
             root.invoke_text("tabTo", "areas-window-1", 0),
             "the first check box is not in the tab chain; focus chain was: {}",
@@ -644,8 +643,8 @@ crate::support::qt_tests! {
         );
         assert_eq!(
             root.text("wrapper", "focused"),
-            "areas-list",
-            "the focus after selection is not where the reader's Tab continues"
+            "areas-window-1",
+            "the box lost the focus when the rows were drawn again"
         );
         assert!(
             root.invoke_text("tabTo", "areas-window-2", 0),
@@ -701,6 +700,27 @@ crate::support::qt_tests! {
         assert_eq!(listed(root), vec![1, 2]);
     }
 
+    /// With one other monitor the arrows of the closed box have nowhere to go: the open list
+    /// takes the window to it.
+    fn the_open_list_of_the_move_box_reaches_the_only_destination() {
+        let probe = keyboard();
+        let (root, changes) = open_at(&probe.url, monitors_model, on_monitors(), &[]);
+        select(root, 1);
+        assert_eq!(options(root, "/selection/move").0.len(), 1);
+        assert!(root.invoke_text("tabTo", "areas-bar-move", 0));
+        assert!(root.invoke("keySpace"));
+        support::settle();
+        assert!(root.invoke("keyReturn"));
+        support::settle();
+        assert_eq!(
+            changes.borrow().as_slice(),
+            [PreferencesChange::MoveWindowToMonitor {
+                window: tessera_core::layout::WindowId::new(1),
+                output: 9
+            }]
+        );
+    }
+
     fn a_session_that_cannot_list_windows_says_so() {
         let (root, _) = open(OpenWindows::Unsupported, &[]);
         assert_eq!(
@@ -750,6 +770,11 @@ crate::support::qt_tests! {
             Localizer::with_locale("en")
                 .text(PreferencesChange::SetFollowSpaceThrownWindows(target).not_saved_toast_id().as_str())
         );
+        assert_eq!(
+            root.text(&follow(ControlId::FollowThrown), "checked"),
+            target.to_string(),
+            "the page keeps the value that waits for its retry"
+        );
     }
 
     fn a_card_layout_is_a_change_of_that_area() {
@@ -767,7 +792,12 @@ crate::support::qt_tests! {
             "{:?}",
             changes.borrow()
         );
-        assert!(!options(root, "/board/card:1/layout").0.is_empty());
+        assert_eq!(options(root, "/board/card:1/layout").1, Some(1));
+        assert_eq!(
+            root.text("areas-card-layout-1", "currentIndex"),
+            "1",
+            "the page keeps the value that waits for its retry"
+        );
         assert_eq!(
             plain(&root.text("toast-message", "text")),
             Localizer::with_locale("en").text(

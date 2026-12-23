@@ -249,7 +249,6 @@ Rectangle {
             displayText: Ui.text(line.move)
             Accessible.name: line.move ? (line.move.accessibleName || displayText) : ""
             model: line.move ? line.move.options.map(option => option.text) : []
-            currentIndex: -1
             onActivated: index => line.controller.choose(line.move.id, index)
         }
         QQC2.ToolButton {

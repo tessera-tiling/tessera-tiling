@@ -63,7 +63,7 @@ QQC2.Frame {
             // Blank until a window is offered; it has the name of the node.
             Accessible.name: choice && choice.accessibleName ? choice.accessibleName : Ui.text(choice)
             model: choice ? choice.options.map(option => option.text) : []
-            currentIndex: choice ? (choice.selected ?? -1) : -1
+            selected: choice ? (choice.selected ?? -1) : -1
             onActivated: index => tester.controller.choose(choice.id, index)
         }
         // What the rules do to the window: what happens, and why.

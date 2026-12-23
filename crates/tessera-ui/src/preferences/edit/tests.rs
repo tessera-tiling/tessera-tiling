@@ -112,7 +112,9 @@ fn the_accent_rows_edit_follow_and_a_picked_hex_colour() {
     );
     assert_eq!(
         change("application.accent-color", Edit::Text("blue".into())),
-        None
+        Some(Err(FieldError::new(
+            tessera_i18n::ids::ERROR_UI_ACCENT_COLOR_INVALID
+        )))
     );
 }
 

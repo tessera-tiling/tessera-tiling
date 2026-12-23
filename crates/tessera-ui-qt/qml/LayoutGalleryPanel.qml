@@ -300,7 +300,7 @@ QQC2.ScrollView {
         onDataChanged: {
             const next = JSON.parse(data);
             const heard = next.heard.seq !== root.model.heard.seq ? next.heard : null;
-            root.model = next;
+            Ui.redraw(body, () => { root.model = next; });
             if (heard)
                 root.hear(heard);
         }
@@ -389,6 +389,8 @@ QQC2.ScrollView {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: Ui.measure(modelData.size)
                                 Layout.preferredWidth: 1
+                                // ItemDelegate takes no Tab focus on its own.
+                                focusPolicy: Qt.StrongFocus
                                 onClicked: sheet.pressed(card.modelData.id)
                                 Accessible.name: card.modelData.text
 
@@ -1451,11 +1453,7 @@ QQC2.ScrollView {
                                         displayText: modelData.text
                                         Accessible.name: modelData.accessibleName || displayText
                                         model: modelData.options ? modelData.options.map(option => option.text) : []
-                                        currentIndex: -1
-                                        onActivated: index => {
-                                            layouts.choose(nodeId, index);
-                                            currentIndex = -1;
-                                        }
+                                        onActivated: index => layouts.choose(nodeId, index)
                                     }
                                 }
                             }
@@ -1696,7 +1694,10 @@ QQC2.ScrollView {
                                                 }
                                                 Accessible.name: text
                                                 Accessible.checked: checked
-                                                onClicked: root.press(modelData.id)
+                                                onClicked: {
+                                                    checked = Qt.binding(() => modelData.checked === true);
+                                                    root.press(modelData.id);
+                                                }
                                             }
                                         }
                                     }
