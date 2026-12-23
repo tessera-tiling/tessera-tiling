@@ -25,6 +25,7 @@ use tessera_ui::extension::set_page_state;
 use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::driver::{Follow, PageEffect, PreferencesPage};
+use tessera_ui::preferences::pages::unsaved::TakenBack;
 use tessera_ui::preferences::{
     ChangeFailure, McpListenerState, McpToolRow, PreferencesChange, PreferencesModel,
 };
@@ -280,7 +281,15 @@ fn escape_drops_a_value_that_could_not_be_saved() {
     let effects = state.handle_escape();
     assert_eq!(
         effects,
-        [PageEffect::Realize, PageEffect::RefreshControl(switch)]
+        [
+            PageEffect::Realize,
+            PageEffect::RefreshControl(switch),
+            // The window does not ask for it again.
+            PageEffect::TakenBack(TakenBack {
+                change: PreferencesChange::SetMcpEnabled(false),
+                left: None,
+            }),
+        ]
     );
     assert!(mcp_switch(state.tree()).1);
 }
