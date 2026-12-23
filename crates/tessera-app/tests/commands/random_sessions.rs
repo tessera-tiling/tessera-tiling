@@ -154,7 +154,8 @@ fn settled_frames(fx: &mut Fixture, clock: &ManualClock) -> Vec<(i32, i32, u32, 
     };
     let mut previous = observe(fx);
     for _ in 0..MAX_ROUNDS {
-        clock.advance(std::time::Duration::from_millis(16));
+        // As long as the wait after which an unanswered request goes out again.
+        clock.advance(std::time::Duration::from_millis(500));
         settle(&mut fx.session);
         let current = observe(fx);
         if current == previous {
