@@ -359,7 +359,10 @@ mod tests {
             );
             reference.advance(frame);
         }
-        assert_eq!(card_alpha(HUD_CARD, Duration::from_secs(30)), 1.0);
+        assert_eq!(
+            card_alpha(&view("Layout", None), Duration::from_secs(30)),
+            1.0
+        );
     }
 
     /// The card sits inside the work area the session hands it, and the core's
