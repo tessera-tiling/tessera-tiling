@@ -55,10 +55,14 @@ fn undo_after_removal(removed: bool) {
     for area in [1, 2] {
         change(&mut f, |s| inventory(s, &["a", "b", "c"], area));
         run(&mut f, &clock, 6);
-        // Different inverses expose an accidental pop of the older step.
-        if area == 1 {
-            apply_change(&mut f.session, C::SelectLayout(LayoutId::Maximized)).unwrap();
-        }
+        // Different inverses expose an accidental pop of the older step. The third workspace
+        // would start with the layout of the second one, and its change would be none.
+        let start = if area == 1 {
+            LayoutId::Maximized
+        } else {
+            LayoutId::Tall
+        };
+        apply_change(&mut f.session, C::SelectLayout(start)).unwrap();
         *model.borrow_mut() = delivered(&f);
         assert_eq!(model.borrow().active_workspace, area);
         let edit = C::SelectLayout(LayoutId::Wide);

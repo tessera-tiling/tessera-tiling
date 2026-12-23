@@ -375,7 +375,13 @@ fn unsaved_faults(
         // A restart takes the look from the file, so the page offers it only for a saved look.
         offered.retain(|id| id.key("row") != Some(ControlId::UiStyleRelaunch.id()));
     }
-    let kept = controls(&bench);
+    let mut kept = controls(&bench);
+    if step.0.key("row") == Some(ControlId::NotifyNewVersion.id()) {
+        // The switch starts a check, and its button waits for the answer of another thread.
+        for page in [&mut offered, &mut kept] {
+            page.retain(|id| id.key("row") != Some(ControlId::CheckNewVersion.id()));
+        }
+    }
     if kept != offered {
         eprintln!(
             "{}: missing {:?}, not expected {:?}",

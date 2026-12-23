@@ -26,6 +26,8 @@ mod tray_tooltip_locale;
 mod winui_about;
 #[path = "smoke_winui/winui_areas_window_row.rs"]
 mod winui_areas_window_row;
+#[path = "smoke_winui/winui_contrast_theme.rs"]
+mod winui_contrast_theme;
 #[path = "smoke_winui/winui_headings.rs"]
 mod winui_headings;
 #[path = "smoke_winui/winui_layouts_main_size.rs"]
