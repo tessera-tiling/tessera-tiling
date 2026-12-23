@@ -1622,8 +1622,8 @@ mod with_pages {
             fn resolve(&self, _: SectionId) -> SectionId {
                 super::OPENING_PAGE
             }
-            fn open(&self, _: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
-                Ok(Box::new(Spy(Default::default())))
+            fn open(&self, section: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
+                SpyPages(Default::default()).open(section)
             }
             fn set_localizer(&self, _: Rc<Localizer>) {}
         }
