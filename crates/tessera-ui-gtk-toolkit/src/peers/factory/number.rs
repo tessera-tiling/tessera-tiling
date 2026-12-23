@@ -240,6 +240,11 @@ impl GtkFactory {
         if let Some(id) = node.id.key("row") {
             knob.set_widget_name(&format!("{id}-slider"));
         }
+        // The node enables its field; the slider beside it follows.
+        field
+            .bind_property("sensitive", &knob, "sensitive")
+            .sync_create()
+            .build();
         let following = Rc::new(Cell::new(false));
         knob.connect_value_changed({
             let (field, following, quiet, send) = (
@@ -308,7 +313,10 @@ impl GtkFactory {
             root.append(&knob);
             Built::new(&root, TextSink::Row(title, field.clone().upcast())).controlled_by(&field)
         } else {
-            let pair = gtk4::Box::new(gtk4::Orientation::Horizontal, row_gap());
+            let pair = gtk4::Box::new(
+                gtk4::Orientation::Horizontal,
+                px(self.table.spacing(Spacing::OptionColumn)),
+            );
             pair.append(&knob);
             pair.append(&field);
             if let Some(unit_label) = &unit_label {

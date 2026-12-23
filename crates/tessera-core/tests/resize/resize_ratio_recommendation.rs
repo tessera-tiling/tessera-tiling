@@ -30,14 +30,18 @@ fn set_ratio(state: &mut Session, ratio: f64) {
         options.main_pane_ratio = ratio;
         tessera_core::commands::apply_command(
             state,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
+            tessera_core::commands::Command::RestoreSlotOptions {
+                workspace: slot.workspace,
+                output: slot.output,
+                options,
+            },
         )
         .unwrap();
     }
 }
 
 fn ratio(state: &Session) -> f64 {
-    state.shared_layout().options.main_pane_ratio
+    state.effective(None).options.main_pane_ratio
 }
 
 /// `count` windows tiled by `layout` in a 2000x1000 area at ratio 0.5.
@@ -128,7 +132,11 @@ fn column_main_pane_count_resize_scales_group() {
         options.main_pane_count = 2;
         tessera_core::commands::apply_command(
             &mut state,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
+            tessera_core::commands::Command::RestoreSlotOptions {
+                workspace: slot.workspace,
+                output: slot.output,
+                options,
+            },
         )
         .unwrap();
     }
@@ -205,7 +213,7 @@ fn four_column_resize_preserves_layout() {
 #[test]
 fn bsp_has_no_main_pane_ratio_but_its_splits_take_the_resize() {
     let mut state = state(LayoutId::Bsp, 3);
-    let target = rect(200, 0, 800, 1000);
+    let target = rect(200, 0, 900, 1000);
     assert_eq!(
         state.recommend_main_pane_ratio(WindowId::new(1), target),
         None,
@@ -253,7 +261,7 @@ fn floating_window_resize_is_ignored() {
         .window_mut(WindowId::new(1))
         .unwrap()
         .model
-        .floating_by_user = Some(true);
+        .set_user_float(true);
     assert_eq!(
         state.recommend_main_pane_ratio(WindowId::new(1), rect(1000, 0, 1000, 1000)),
         None
@@ -284,16 +292,26 @@ fn a_resize_on_the_fixed_axis_is_ignored() {
     }
 }
 
+/// A window that took the whole work area (a zoom) is a frame no ratio gives: the
+/// nearest one, 0.95 or 0.05, would leave the other windows a strip.
 #[test]
-fn unachievable_resize_uses_nearest_clamped_ratio() {
-    let mut state = state(LayoutId::Column, 2);
-    let target = rect(0, 0, 2000, 1000);
-    let ratio = state
-        .recommend_main_pane_ratio(WindowId::new(0), target)
-        .expect("adjustable main pane should recommend its closest ratio");
-    assert!((ratio - 0.95).abs() < f64::EPSILON);
-    set_ratio(&mut state, ratio);
-    assert_eq!(frame_of(&state, 0).width(), 1900);
+fn a_window_as_large_as_the_work_area_recommends_no_ratio() {
+    for (layout, count) in [
+        (LayoutId::Column, 2),
+        (LayoutId::Tall, 3),
+        (LayoutId::Wide, 3),
+        (LayoutId::ThreeColumnRight, 3),
+        (LayoutId::WidescreenTall, 3),
+    ] {
+        let state = tiled(layout, count, 0.5);
+        for id in 0..count as u64 {
+            assert_eq!(
+                state.recommend_main_pane_ratio(WindowId::new(id), rect(0, 0, 2000, 1000)),
+                None,
+                "{layout:?} window {id}"
+            );
+        }
+    }
 }
 
 #[test]

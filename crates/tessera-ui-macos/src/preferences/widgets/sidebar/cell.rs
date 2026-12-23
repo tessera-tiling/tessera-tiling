@@ -44,33 +44,42 @@ pub(super) fn caption_box_height() -> f64 {
 }
 
 /// The line that sets the untitled last group of the source list apart: the system separator
-/// box, out of the accessibility tree, across the row inset the captions keep. The row is the
-/// line alone: the gap of the list stands it apart, as the core places it.
+/// box, out of the accessibility tree, across the row inset the captions keep. A source list
+/// puts its rows flush, so the row itself holds the space the core names above and below the line.
 pub(crate) fn separator_cell(mtm: MainThreadMarker) -> Retained<NSTableCellView> {
+    let sep = DrawnValues::for_design(Design::MacOs).sidebar_separator;
+    let above = f64::from(sep.gap_above);
+    let below = f64::from(sep.gap_below);
+    let thickness = f64::from(sep.thickness);
     let cell = NSTableCellView::new(mtm);
     cell.setAccessibilityElement(false);
     let line = NSBox::new(mtm);
     line.setBoxType(NSBoxType::Separator);
     line.setAccessibilityElement(false);
     line.setTranslatesAutoresizingMaskIntoConstraints(false);
+    // The box hugs its own width harder than the table holds the cell to the width of the row.
+    line.setContentHuggingPriority_forOrientation(1.0, NSLayoutConstraintOrientation::Horizontal);
     cell.addSubview(&line);
     activate(&[
         line.leadingAnchor()
             .constraintEqualToAnchor_constant(&cell.leadingAnchor(), heading_indent()),
         line.trailingAnchor()
             .constraintEqualToAnchor_constant(&cell.trailingAnchor(), -heading_indent()),
-        line.topAnchor().constraintEqualToAnchor(&cell.topAnchor()),
-        line.bottomAnchor()
-            .constraintEqualToAnchor(&cell.bottomAnchor()),
+        line.topAnchor()
+            .constraintEqualToAnchor_constant(&cell.topAnchor(), above),
+        line.heightAnchor().constraintEqualToConstant(thickness),
+        cell.heightAnchor()
+            .constraintEqualToConstant(above + thickness + below),
     ]);
     cell
 }
 
-/// A cell of the source list: the SF Symbol (pages only) and the name.
+/// A cell of the source list: the SF Symbol (pages only), the name and the badge (pages only).
 pub(crate) fn sidebar_cell(
     mtm: MainThreadMarker,
     title: &str,
     symbol: Option<&str>,
+    badge: Option<(&str, Level)>,
     accessible: Option<&str>,
 ) -> Retained<NSTableCellView> {
     let cell = NSTableCellView::new(mtm);
@@ -157,5 +166,20 @@ pub(crate) fn sidebar_cell(
         name.bottomAnchor()
             .constraintLessThanOrEqualToAnchor_constant(&cell.bottomAnchor(), -tight),
     ]);
+    if let Some((text, level)) = badge {
+        // `.nav-badge { margin-left: auto }`: the pill ends the row, the name gives way to it.
+        let pill =
+            crate::peers::nav_badge(mtm, &DrawnValues::for_design(Design::MacOs), level, text);
+        pill.setTranslatesAutoresizingMaskIntoConstraints(false);
+        cell.addSubview(&pill);
+        activate(&[
+            pill.trailingAnchor()
+                .constraintEqualToAnchor_constant(&cell.trailingAnchor(), -heading_indent()),
+            pill.centerYAnchor()
+                .constraintEqualToAnchor(&cell.centerYAnchor()),
+            name.trailingAnchor()
+                .constraintLessThanOrEqualToAnchor_constant(&pill.leadingAnchor(), -tight),
+        ]);
+    }
     cell
 }

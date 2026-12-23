@@ -7,8 +7,8 @@ use std::fmt::Debug;
 use crate::hud::HudCard;
 use crate::toolkit::drawn::{
     BadgeValues, CardFill, CardValues, DiagramValues, DrawnValues, FieldValues, KeycapValues,
-    Padding, PictureValues, PreviewValues, ScreenValues, SmallValues, TagValues, ThumbnailValues,
-    TitleBarValues, ToastValues, WellValues, WindowBarValues, WindowStyleValues,
+    NavBadgeValues, Padding, PictureValues, PreviewValues, ScreenValues, SmallValues, TagValues,
+    ThumbnailValues, TitleBarValues, ToastValues, WellValues, WindowBarValues, WindowStyleValues,
 };
 use crate::toolkit::names::{Color, ControlSize, Measure, Spacing, Text};
 
@@ -81,6 +81,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
         field,
         well,
         sidebar_item: _,
+        sidebar_separator: _,
         areas: _,
         layouts: _,
         rules: _,
@@ -114,6 +115,7 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
         sidebar_caption_weight: _,
         sidebar_caption_percent: _,
         sidebar_keycap,
+        nav_badge,
         control_radius: _,
         checkbox_radius: _,
         dark: _,
@@ -361,6 +363,19 @@ fn chrome_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, String)>) {
             padding_inline,
             border_width
         } = sidebar_keycap.shape
+    );
+    leaves!(out, "nav_badge", NavBadgeValues { fill_alpha_percent, info_fill_alpha_percent; skip pill } = nav_badge);
+    leaves!(
+        out,
+        "nav_badge.pill",
+        TagValues {
+            radius,
+            padding_block,
+            padding_inline,
+            border_width,
+            text_percent,
+            text_weight
+        } = nav_badge.pill
     );
     leaves!(out, "field", FieldValues { border_width; skip padding } = field);
     leaves!(

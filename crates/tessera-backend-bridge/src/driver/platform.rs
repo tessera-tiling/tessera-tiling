@@ -108,13 +108,6 @@ pub trait CompositorPlatform: Send + Sync + Sized + 'static {
         core: &BridgeSessionCore<Self::Client>,
     ) -> Result<OperationResult<HotkeyUnregisterOutcome>, BackendError>;
 
-    /// The outcome of a grab made again on a new connection, once, if there is one.
-    fn poll_reregister_keymap(
-        &self,
-    ) -> Result<Option<OperationResult<HotkeyRegisterOutcome>>, BackendError> {
-        Ok(None)
-    }
-
     /// The window picker, when the compositor serves one.
     fn picker(&self) -> Option<&dyn PickerFacet> {
         None

@@ -82,6 +82,9 @@ pub(super) struct Solver<'a, T, M> {
     pub(super) table: &'a T,
     pub(super) drawn: &'a DrawnValues,
     pub(super) measure: &'a M,
+    /// The last line a wrapping text node takes at a width, as the library breaks it: what a
+    /// child that runs on in it ([`LayoutSpec::inline_run`]) stands after. None where unknown.
+    pub(super) last_line: &'a dyn Fn(&TreeNode, u32) -> Option<Size>,
     pub(super) compact: bool,
     /// The one row turned vertical at its width ([`stack_width`]); only compared, never read.
     pub(super) turned: Option<*const TreeNode>,

@@ -7,8 +7,18 @@ use std::collections::{BTreeSet, HashSet};
 use super::{OutputId, Session, WorkspaceId};
 use crate::error::CoreError;
 use crate::layout::WindowId;
+use crate::layout::bsp::BspTree;
 use crate::observed::{Intent, Observed, Window, WindowMembership};
 use crate::rules::{PlacementVerdict, WindowPlacementClass, placement_verdict};
+
+/// Where a window was when a pointer drag began.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DragOrigin {
+    pub window: WindowId,
+    pub output: OutputId,
+    workspace: WorkspaceId,
+    tree: Option<BspTree>,
+}
 
 impl Session {
     /// Connected outputs in observed order (or the fallback output 0 when none).
@@ -220,6 +230,40 @@ impl Session {
         target_rank.push(window);
         self.areas.entry((ws, output)).or_default().rank = target_rank;
         Ok(())
+    }
+
+    /// The place `window` has now, for [`Self::return_to_origin`] when a pointer drag ends.
+    pub fn drag_origin(&self, window: WindowId) -> Option<DragOrigin> {
+        let output = self.window(window)?.output();
+        let area = self.areas.get(&(self.workspace, output));
+        Some(DragOrigin {
+            window,
+            output,
+            workspace: self.workspace,
+            tree: area.and_then(|area| area.bsp.clone()),
+        })
+    }
+
+    /// Counts the window as on the output its drag began on again, after an observation during
+    /// the drag listed it elsewhere. Its place in the tiling order waited for it; its leaf of
+    /// the BSP tree did not, so the tree of that moment is back too.
+    pub fn return_to_origin(&mut self, origin: DragOrigin) {
+        let issued_after = self.observed_seq;
+        let Some(window) = self.windows.get_mut(&origin.window) else {
+            return;
+        };
+        if window.output() != origin.output {
+            window.intent.output = Some(Intent {
+                value: origin.output,
+                issued_after,
+            });
+        }
+        if let Some(area) = self.areas.get_mut(&(origin.workspace, origin.output))
+            && let (Some(now), Some(then)) = (&mut area.bsp, origin.tree)
+            && now.windows() != then.windows()
+        {
+            *now = then;
+        }
     }
 
     /// Moves a window to another workspace and leaves retiling to the caller.

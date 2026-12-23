@@ -158,6 +158,10 @@ QQC2.ScrollView {
         readonly property var change: Ui.part(controlsNode, "change")
         readonly property var cancel: Ui.part(controlsNode, "cancel")
         readonly property var conflict: Ui.part(modelData, "conflict")
+        // Another command of the page holds the same combination.
+        readonly property var collision: Ui.part(modelData, "internal-collision")
+        readonly property var duplicate: Ui.part(collision, "duplicate")
+        readonly property var swap: Ui.part(collision, "swap")
         readonly property var refusal: Ui.part(modelData, "refusal")
         objectName: "shortcuts-row-" + modelData.key
         Layout.fillWidth: true
@@ -211,6 +215,43 @@ QQC2.ScrollView {
                     text: Ui.text(row.conflict)
                     Accessible.name: text
                     Accessible.role: Accessible.AlertMessage
+                }
+                Flow {
+                    readonly property string nodeId: row.collision ? row.collision.id : ""
+                    Layout.fillWidth: true
+                    visible: row.collision !== null
+                    spacing: Ui.space(row.collision ? row.collision.gap : null)
+                    RowLayout {
+                        width: Math.min(implicitWidth, parent.width)
+                        height: Math.max(implicitHeight, swapButton.height)
+                        spacing: Translation.spacingTight
+                        Kirigami.Icon {
+                            source: Ui.symbol(row.duplicate ? row.duplicate.symbol : "")
+                            isMask: true
+                            color: Kirigami.Theme.neutralTextColor
+                            Layout.preferredWidth: Translation.iconSmall
+                            Layout.preferredHeight: Translation.iconSmall
+                            Accessible.ignored: true
+                        }
+                        QQC2.Label {
+                            objectName: "shortcuts-duplicate-" + row.modelData.key
+                            readonly property string nodeId: row.duplicate ? row.duplicate.id : ""
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            color: Kirigami.Theme.neutralTextColor
+                            text: Ui.text(row.duplicate)
+                            Accessible.name: text
+                            Accessible.role: Accessible.StaticText
+                        }
+                    }
+                    QQC2.Button {
+                        id: swapButton
+                        objectName: "shortcuts-swap-" + row.modelData.key
+                        readonly property string nodeId: row.swap ? row.swap.id : ""
+                        text: Ui.text(row.swap)
+                        Accessible.name: text
+                        onClicked: root.press(row.swap.id)
+                    }
                 }
                 QQC2.Label {
                     objectName: "shortcuts-refusal-" + row.modelData.key
@@ -294,13 +335,13 @@ QQC2.ScrollView {
                                 helper = findHelper();
                                 keySequence = desiredSequence;
                             }
-                            // The press a recording hears means what the core's grammar says, not
-                            // KDE's: the shim hands each press here before KDE's own filter, and
-                            // KDE keeps only the drawing and the keyboard grab.
-                            function captureKey(key, modifiers) {
+                            // The press or release a recording hears means what the core's grammar
+                            // says, not KDE's: the shim hands each press and release here before
+                            // KDE's own filter, and KDE keeps only the drawing and the keyboard grab.
+                            function captureKey(key, modifiers, pressed) {
                                 if (!recording)
                                     return false;
-                                const next = shortcuts.capture(nodeId, key, modifiers);
+                                const next = shortcuts.capture(nodeId, key, modifiers, pressed);
                                 if (next === "listen")
                                     return true;
                                 let button = null;
@@ -381,7 +422,9 @@ QQC2.ScrollView {
                             spacing: Translation.spacingTight
                             readonly property var keys: root.keycapsOf(portable.portableText)
                             Repeater {
-                                model: keycapsRow.keys
+                                // A keycap is made with the core's keycap values: none until
+                                // `row.cap` holds them (the list's first data creates the row first).
+                                model: row.cap ? keycapsRow.keys : []
                                 Row {
                                     required property int index
                                     required property string modelData

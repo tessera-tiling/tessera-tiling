@@ -12,6 +12,9 @@ impl Painter<'_, '_> {
                     ToggleSwitch::new()
                         .is_on(matches!(node.state, NodeState::Checked(true)))
                         .is_enabled(node.enabled)
+                        // WinUI keeps 154 px for the "On"/"Off" text, which leaves the switch
+                        // away from the end of its row.
+                        .min_width(0.0)
                         // The row names the switch: no "On"/"Off" beside it.
                         .on_content(TextBlock::new().text(""))
                         .off_content(TextBlock::new().text(""))
@@ -132,6 +135,14 @@ impl Painter<'_, '_> {
                 let number_box = match &node.description {
                     Some(text) => number_box.automation_help_text(text.resolve(self.localizer)),
                     None => number_box,
+                };
+                // `.stepper`: the buttons that take one off and add one stand beside the value.
+                let number_box = if node.stepper {
+                    number_box
+                        .small_change(f64::from(number.step))
+                        .spin_button_placement_mode(NumberBoxSpinButtonPlacementMode::Inline)
+                } else {
+                    number_box
                 };
                 let unit = || {
                     node.unit.as_ref().map(|unit| {
@@ -358,7 +369,7 @@ impl Painter<'_, '_> {
                     .border_thickness(Thickness::uniform(f64::from(keycap.shape.border_width)))
                     .border_brush(ThemeBrush::CardStroke)
                     .background(ThemeBrush::CardBackground)
-                    .content(TextBlock::new().text(key)),
+                    .content(super::labels::key_label(key)),
             )])
         });
         button

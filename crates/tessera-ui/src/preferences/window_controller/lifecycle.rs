@@ -17,6 +17,9 @@ impl WindowController {
         }
         if let Some(slug) = page {
             self.shell.open_page(slug);
+        } else if fresh {
+            // Opens only while it is listed: nothing works until the reader has seen it.
+            self.shell.open_page(crate::PERMISSIONS_PAGE);
         }
         host.apply(WindowCommand::Present);
         if fresh || page.is_some() {

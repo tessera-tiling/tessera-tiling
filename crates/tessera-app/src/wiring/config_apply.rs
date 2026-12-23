@@ -4,7 +4,9 @@
 use std::sync::Arc;
 
 use tessera_config::{AppConfig, CoreSettings};
-use tessera_core::{Command, Effect, Policy, Session, apply_command};
+use tessera_core::geometry::Insets;
+use tessera_core::layout::{LayoutId, LayoutOptions};
+use tessera_core::{Command, Policy, Session, apply_command};
 
 use crate::AppError;
 
@@ -46,6 +48,7 @@ pub(super) fn settings_policy(
     policy.new_windows_to_main = settings.new_windows_to_main;
     policy.follow_space_thrown_windows = settings.follow_space_thrown_windows;
     policy.follow_monitor_thrown_windows = settings.follow_monitor_thrown_windows;
+    policy.screen_padding.insets = settings.options.margins;
     policy.screen_padding.disabled_on_builtin = settings.disable_padding_on_builtin_display;
     policy.focus_follows_mouse = settings.focus_follows_mouse;
     policy.layout_hud = settings.layout_hud;
@@ -68,76 +71,74 @@ pub(super) fn settings_policy(
 
 /// Writes the projected configuration settings into the core state.
 fn apply_settings(state: &mut Session, settings: CoreSettings) -> Result<(), AppError> {
+    let policy = settings_policy(&state.policy, &settings)?;
     let slot = state.layout_slot(None);
+    // The policy holds the screen padding: a slot stores no copy of it.
+    let options = LayoutOptions {
+        margins: Insets::default(),
+        ..settings.options
+    };
     apply_command(
         state,
         Command::RestoreSlotOptions {
-            slot,
-            options: settings.options,
+            workspace: slot.workspace,
+            output: slot.output,
+            options,
         },
     )
     .map_err(|error| AppError::command(&error))?;
-    state.policy = Arc::new(settings_policy(&state.policy, &settings)?);
+    state.policy = Arc::new(policy);
     state.presets = settings.presets;
     Ok(())
+}
+
+/// The layout a start selects: the one in use when the configuration names one this build
+/// knows (inside the cycle or not), the first configured layout otherwise.
+pub(super) fn initial_layout(config: &AppConfig) -> Option<LayoutId> {
+    config
+        .active_layout()
+        .or_else(|| config.layouts.first().copied())
 }
 
 /// Projects a decoded configuration onto the core state and selects the
 /// layout in use (`active-layout`, else the first configured layout).
 ///
 /// Start, reload, profile switch and layout reset all go through it, so they
-/// can never disagree. Returns the effects of the selection, without the
-/// layout HUD: a restored selection is not announced. Without `can_tile`
-/// (diagnostic mode) tiling stays off whatever the file asks, before the
-/// selection computes its frames. At [`ProjectionCause::Start`] a layout
-/// whose floors exceed the work area is selected untiled and the second
-/// value is `true`: the windows are tiled once the area grows.
+/// can never disagree. The selection plans no frame and is not announced: the
+/// caller arranges the windows once every layout is in force. It is no request
+/// of the user either, so a layout without room for the windows is selected
+/// too. Without `can_tile` (diagnostic mode) tiling stays off whatever the file
+/// asks.
 pub(super) fn apply_config(
     state: &mut Session,
     config: &AppConfig,
     can_tile: bool,
-    cause: ProjectionCause,
-) -> Result<(Vec<Effect>, bool), AppError> {
+) -> Result<(), AppError> {
     let settings = config
         .project()
         .map_err(|error| AppError::config_error(&error))?;
     apply_settings(state, settings)?;
     state.update_policy(|policy| policy.tiling_enabled &= can_tile);
 
-    // The layout in use when the configuration names one this build knows
-    // (inside the cycle or not), the first configured layout otherwise.
-    let Some(initial) = config
-        .active_layout()
-        .or_else(|| config.layouts.first().copied())
-    else {
+    let Some(initial) = initial_layout(config) else {
         // An empty cycle stays at the core defaults rather than aborting; the
         // configuration crate already reported the empty key.
-        return Ok((Vec::new(), false));
+        return Ok(());
     };
 
-    let (effects, deferred) = match apply_command(state, Command::SelectLayout(initial)) {
-        Ok(effects) => (effects, false),
-        Err(tessera_core::CoreError::Layout(
-            tessera_core::layout::LayoutError::FloorsExceedArea,
-        )) if cause == ProjectionCause::Start => {
-            state.update_policy(|policy| policy.tiling_enabled = false);
-            let result = apply_command(state, Command::SelectLayout(initial));
-            state.update_policy(|policy| policy.tiling_enabled = true);
-            (result.map_err(|error| AppError::command(&error))?, true)
-        }
-        Err(error) => return Err(AppError::command(&error)),
-    };
-    let effects = effects
-        .into_iter()
-        .filter(|effect| *effect != Effect::ShowLayoutHud)
-        .collect();
-    Ok((effects, deferred))
+    let tiling = state.policy.tiling_enabled;
+    state.update_policy(|policy| policy.tiling_enabled = false);
+    let selected = apply_command(state, Command::SelectLayout(initial));
+    state.update_policy(|policy| policy.tiling_enabled = tiling);
+    selected
+        .map(drop)
+        .map_err(|error| AppError::command(&error))
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
-    fn initial_layout_defers_unfit_windows_until_work_area_grows() {
+    fn a_first_layout_without_room_is_selected_and_tiles_once_the_area_grows() {
         use tessera_core::layout::{LayoutError, LayoutId, WindowId};
         use tessera_core::model::WorkspaceId;
         use tessera_core::observed::Window;
@@ -162,11 +163,9 @@ mod tests {
             ..AppConfig::default()
         };
 
-        let (_, deferred) =
-            apply_config(&mut state, &config, true, ProjectionCause::Start).unwrap();
-        assert!(deferred);
+        apply_config(&mut state, &config, true).unwrap();
         assert!(state.policy.tiling_enabled);
-        assert_eq!(state.shared_layout().layout, LayoutId::Tall);
+        assert_eq!(state.effective(None).layout(), LayoutId::Tall);
         assert!(matches!(
             state.placements_for_output(output),
             Err(tessera_core::CoreError::Layout(
@@ -205,9 +204,9 @@ mod tests {
         preferences.focus_follows_mouse = true;
         preferences.centered_max_width_percent = 45;
         config.set_preferences(&preferences).unwrap();
-        apply_config(&mut state, &config, true, ProjectionCause::Reload).unwrap();
+        apply_config(&mut state, &config, true).unwrap();
         assert_eq!(
-            state.shared_layout().layout,
+            state.effective(None).layout(),
             tessera_core::layout::LayoutId::Wide
         );
         assert!(!state.policy.tiling_enabled);
@@ -228,7 +227,7 @@ mod tests {
         preferences.disable_padding_on_builtin_display = true;
         config.set_preferences(&preferences).unwrap();
 
-        apply_config(&mut state, &config, true, ProjectionCause::Reload).unwrap();
+        apply_config(&mut state, &config, true).unwrap();
 
         assert!(state.policy.screen_padding.disabled_on_builtin);
         // The backend identifies the built-in output; the projection never guesses.

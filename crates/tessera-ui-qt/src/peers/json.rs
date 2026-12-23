@@ -5,13 +5,14 @@ use super::factory::QtFactory;
 use tessera_ui::preferences::pages::dialogs;
 use tessera_ui::preferences::pages::previews::picture_plan_settled;
 use tessera_ui::preview::{
-    PaletteRole, PicturePlan, PreviewPalette, RoundRect, extent, spacing_rects,
+    Badge, PaletteRole, PicturePlan, PreviewPalette, RoundRect, extent, spacing_rects,
 };
 use tessera_ui::toolkit::component::{
     CardPosition, GroupFrame, HeadingLevel, Level, Look, Miniature, MiniaturePiece,
-    MonitorTopologySelector, NodeKind as Kind, NodeState, PreviewSpacing, Symbol, TreeNode,
+    MonitorTopologySelector, NodeKind as Kind, NodeState, PreviewSpacing, Symbol, TagTone,
+    TreeNode,
 };
-use tessera_ui::toolkit::drawn::DrawnValues;
+use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Anchor, Compact, SizeRule, child_form, container_form};
 use tessera_ui::toolkit::names::ControlSize;
@@ -102,6 +103,9 @@ pub fn node_json(factory: &QtFactory, node: &TreeNode) -> Option<serde_json::Val
         "boxed": node.look == Look::Boxed,
         // A text the core draws as the key cap of a key it names (`Look::Keycap`).
         "keycap": node.look == Look::Keycap,
+        // A fact the core draws as a tag (`Look::Tag`): the pill QML draws from the core's
+        // measures; null for any other look, so an error keeps its muted label.
+        "tag": tag_json(&record.drawn, node.look),
         // Whether the core draws this node as the call to action of its surface: QML
         // highlights the control instead of deciding the emphasis itself.
         "prominent": node.prominent,
@@ -322,6 +326,8 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
             "paddingBlock": chip.padding_block,
             "paddingInline": chip.padding_inline,
         },
+        // A ratio preset of the layout card (`.chip-btn`), drawn as a pill.
+        "pill": { "radius": drawn.pill.radius },
         // The card of the identity on the About page (`.about`).
         "identity": {
             "paddingBlock": drawn.identity.padding_block,
@@ -386,10 +392,49 @@ pub(crate) fn drawn_json(drawn: &DrawnValues) -> serde_json::Value {
     })
 }
 
+/// The pill of a fact the core draws as a tag (`.tag`) of `look`: its shape and text from the
+/// core's drawn values; null for any other look. The Layouts custom-script rows are the only
+/// QML readers, so only a valid custom-script status draws a pill; an error status keeps the
+/// muted label the row already draws.
+pub(crate) fn tag_json(drawn: &DrawnValues, look: Look) -> serde_json::Value {
+    if !matches!(look, Look::Tag(TagTone::Brand)) {
+        return serde_json::Value::Null;
+    }
+    let tag = drawn.areas.tag;
+    serde_json::json!({
+        "radius": tag.radius,
+        "paddingBlock": tag.padding_block,
+        "paddingInline": tag.padding_inline,
+        "borderWidth": tag.border_width,
+        "textPercent": tag.text_percent,
+        "weight": tag.text_weight.css(),
+    })
+}
+
+/// The pill at the end of a sidebar row (`.nav-badge`) of `level`: its shape and text, the colour
+/// role of its text and fill (`NavBadgeValues::ink`) and the opacity of its fill, in percent.
+pub(crate) fn nav_badge_json(drawn: &DrawnValues, level: Level) -> serde_json::Value {
+    let badge = drawn.nav_badge;
+    let own_ink = |dark| (level == Level::Warning).then(|| NavBadgeValues::warning_ink(dark).hex());
+    serde_json::json!({
+        "radius": badge.pill.radius,
+        "paddingBlock": badge.pill.padding_block,
+        "paddingInline": badge.pill.padding_inline,
+        "borderWidth": badge.pill.border_width,
+        "textPercent": badge.pill.text_percent,
+        "weight": badge.pill.text_weight.css(),
+        "ink": format!("{:?}", NavBadgeValues::ink(level)).to_lowercase(),
+        // The core's own ink per scheme, in place of the theme's; null for the levels without one.
+        "inkLight": own_ink(false),
+        "inkDark": own_ink(true),
+        "fillAlphaPercent": badge.fill(level).alpha,
+    })
+}
+
 /// The colors of one scheme's picture, one per role the core names: the screen behind the
 /// windows and its outline, the body, outline and title bar of a plain window and of the one
 /// the layout puts first.
-fn palette_json(palette: &PreviewPalette) -> serde_json::Value {
+pub(crate) fn palette_json(palette: &PreviewPalette) -> serde_json::Value {
     use serde_json::json;
 
     let hex = |role| palette.color(role).hex();

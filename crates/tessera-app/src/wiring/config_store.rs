@@ -3,13 +3,15 @@
 //! configuration in effect, and when the next write is due.
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use tessera_config::persistence::{SavedSession, SessionSave};
+use tessera_config::persistence::{SaveRequest, SavedSession, SessionSave, save_with};
+use tessera_config::sync::apply_shared;
 use tessera_config::{
-    AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MalformedExtension,
+    AppConfig, ConfigDiagnostic, ConfigError, ConfigOverrides, MalformedExtension, RawValue,
 };
 use tessera_core::profiles::ProfileName;
 use tessera_core::rules::WindowRuleSet;
@@ -17,9 +19,6 @@ use tessera_i18n::Localizer;
 use tessera_settings::{ProfileOverlay, RemovedFloatingRule};
 
 use crate::{AppError, message_ids};
-
-const LOG_CONFIG_STORE_PERSIST_LAYOUTS_FAILED: &str =
-    "log-warning-config-store-persist-layouts-failed";
 
 /// The configuration file and the configuration in effect.
 ///
@@ -47,6 +46,7 @@ pub(super) struct ConfigStore {
     /// The malformed layout value was already logged for this reading of the
     /// file, so a stream of layout changes logs it once.
     malformed_reported: bool,
+    pub(super) last_write_failure: Option<String>,
     successful_saves: Cell<u64>,
     /// What the last save reported about its durability, until the session
     /// takes it ([`Self::take_unsynced`]): the file was replaced but the
@@ -79,6 +79,7 @@ impl ConfigStore {
             save_due: None,
             overrides: overrides.clone(),
             malformed_reported: false,
+            last_write_failure: None,
             successful_saves: Cell::new(0),
             unsynced: None,
             flush_directory: crate::platform::flush_directory,
@@ -133,6 +134,53 @@ impl ConfigStore {
     pub(super) fn set_profile(&mut self, profile: Option<ProfileName>) {
         self.profile = profile;
         self.config = self.layered(&self.file_config);
+    }
+
+    /// The settings the user saved: the file's, without the active profile and the overrides.
+    pub(super) fn saved(&self) -> &AppConfig {
+        &self.file_config
+    }
+
+    /// Whether there was no file when the session last read it.
+    pub(super) fn file_is_missing(&self) -> bool {
+        self.file_text.is_none()
+    }
+
+    /// Whether somebody edited the file since the session read or wrote it. A file that is
+    /// gone is no edit: the next write brings it back whole.
+    pub(super) fn edited_outside(&mut self) -> std::io::Result<bool> {
+        let text = read_file_text(&self.path)?;
+        if text.is_none() {
+            self.file_text = None;
+        }
+        Ok(text != self.file_text)
+    }
+
+    /// Writes the Shared keys another machine changed into the file. The active profile and
+    /// the overrides stay on top of them. A file that is no longer the one this session read
+    /// is left as it is, with [`ConfigError::ChangedDuringSave`]. Unsaved changes are lost, so
+    /// the caller writes a scheduled save first.
+    pub(super) fn import_shared(
+        &mut self,
+        changes: &BTreeMap<String, Option<RawValue>>,
+    ) -> Result<(), ConfigError> {
+        let document = apply_shared(&self.path, &self.file_config, changes)?;
+        let request = SaveRequest::new(self.file_text.as_deref(), &self.flush_directory);
+        let (text, unsynced) = match save_with(&self.path, &document, &request) {
+            Ok(text) => (text, None),
+            Err(error) => match error.written_text().map(str::to_owned) {
+                Some(text) => (text, Some(error)),
+                None => return Err(error),
+            },
+        };
+        self.adopt_saved(SavedSession {
+            document,
+            adopted: None,
+            text,
+            unsynced,
+        });
+        self.config = self.layered(&self.file_config);
+        Ok(())
     }
 
     /// The configuration file.
@@ -227,6 +275,7 @@ impl ConfigStore {
 
     /// Records that the file now holds the text `saved` wrote.
     fn adopt_saved(&mut self, saved: SavedSession) {
+        self.last_write_failure = None;
         self.file_config = saved.document;
         if let Some(config) = saved.adopted {
             // shortcut: a profiled value the session changed is lost when an
@@ -307,26 +356,17 @@ impl ConfigStore {
             .get_or_insert(now + tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);
     }
 
-    /// Writes a scheduled save whose time came by `now`, or any scheduled
-    /// save when `force` is set (shutdown, reload). Persistence is best effort
-    /// here: a failed write must not undo a layout the user already sees, so
-    /// it is logged and dropped.
+    /// The session reports a failed save without rolling back the visible layout.
     pub(super) fn flush_scheduled_save(
         &mut self,
         now: Instant,
         force: bool,
-        localizer: &Localizer,
-    ) {
-        let Some(due) = self.save_due else {
-            return;
-        };
-        if !force && due > now {
-            return;
+    ) -> Result<(), AppError> {
+        if self.save_due.is_none_or(|due| !force && due > now) {
+            return Ok(());
         }
         self.save_due = None;
-        if let Err(error) = self.save() {
-            tracing::warn!(%error, "{}", localizer.text(LOG_CONFIG_STORE_PERSIST_LAYOUTS_FAILED));
-        }
+        self.save()
     }
 
     /// Applies a layout setter to the configuration in effect and reports

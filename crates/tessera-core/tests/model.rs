@@ -60,7 +60,7 @@ mod session_model {
     use tessera_core::geometry::Rect;
     use tessera_core::handle::SessionEpoch;
     use tessera_core::layout::{LayoutId, WindowId};
-    use tessera_core::model::{IdentityField, LayoutSlot, OutputId, Session, WorkspaceId};
+    use tessera_core::model::{IdentityField, OutputId, Session, WorkspaceId};
     use tessera_core::observed::{
         ObservedChange, ObservedSnapshot, Window, WindowMembership, WindowTitle,
     };
@@ -109,7 +109,10 @@ mod session_model {
         )
         .unwrap();
 
-        assert_eq!(state.output_layout(OUT_A).unwrap().layout, LayoutId::Wide);
+        assert_eq!(
+            state.layouts()[&state.layout_slot(Some(OUT_A))].layout(),
+            LayoutId::Wide
+        );
         assert!(
             state
                 .layouts()
@@ -124,7 +127,10 @@ mod session_model {
     fn per_workspace_switch_inherits_layout_for_missing_slot() {
         let mut state = two_output_session();
         apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
-        assert_eq!(state.output_layout(OUT_A).unwrap().layout, LayoutId::Wide);
+        assert_eq!(
+            state.layouts()[&state.layout_slot(Some(OUT_A))].layout(),
+            LayoutId::Wide
+        );
 
         // Switching to workspace 1 (which has no slot yet) inherits from workspace 0.
         super::commands_support::apply_and_confirm(
@@ -133,15 +139,16 @@ mod session_model {
         )
         .unwrap();
 
-        let slot_ws1 = LayoutSlot {
-            workspace: Some(WorkspaceId::new(1)),
-            output: None,
-        };
         assert_eq!(
-            state.layouts().get(&slot_ws1).map(|s| s.layout),
+            state
+                .stored_layout(Some(WorkspaceId::new(1)), None)
+                .map(|s| s.layout()),
             Some(LayoutId::Wide)
         );
-        assert_eq!(state.output_layout(OUT_A).unwrap().layout, LayoutId::Wide);
+        assert_eq!(
+            state.layouts()[&state.layout_slot(Some(OUT_A))].layout(),
+            LayoutId::Wide
+        );
     }
 
     #[test]
@@ -149,7 +156,10 @@ mod session_model {
         let mut state = two_output_session();
         // On workspace 0, toggle Wide (previous on shared/output is Tall).
         apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
-        assert_eq!(state.output_layout(OUT_A).unwrap().layout, LayoutId::Wide);
+        assert_eq!(
+            state.layouts()[&state.layout_slot(Some(OUT_A))].layout(),
+            LayoutId::Wide
+        );
 
         // Switch to workspace 1 (inherits Wide) and toggle Wide: toggles back to Tall.
         super::commands_support::apply_and_confirm(
@@ -158,7 +168,10 @@ mod session_model {
         )
         .unwrap();
         apply_command(&mut state, Command::ToggleLayout(LayoutId::Wide)).unwrap();
-        assert_eq!(state.output_layout(OUT_A).unwrap().layout, LayoutId::Tall);
+        assert_eq!(
+            state.layouts()[&state.layout_slot(Some(OUT_A))].layout(),
+            LayoutId::Tall
+        );
     }
 
     #[test]

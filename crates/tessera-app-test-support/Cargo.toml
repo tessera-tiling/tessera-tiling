@@ -10,12 +10,13 @@ publish = false
 pretty_assertions.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
-tessera-app.workspace = true
+tessera-app = { workspace = true, features = ["ui-plugins"] }
 tessera-control.workspace = true
 tessera-backend.workspace = true
 tessera-backend-test-support.workspace = true
 tessera-core.workspace = true
 tessera-i18n.workspace = true
+tessera-settings.workspace = true
 tessera-ui.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

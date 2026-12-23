@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the fake backend observed and what it will report next.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 #[cfg(unix)]
 use std::io::Read;
 #[cfg(unix)]
@@ -51,6 +51,13 @@ pub struct Shared {
     /// The output the fake backend reports as the display built into the
     /// machine.
     pub builtin_output: Mutex<Option<OutputId>>,
+    /// The key each output has in files, when it is not the name the session shows, as the
+    /// display UUID of macOS. An output without an entry is keyed by its name.
+    pub storage_keys: Mutex<HashMap<OutputId, String>>,
+    /// Whether the system names its workspaces and numbers none, as Windows does.
+    pub names_workspaces: Mutex<bool>,
+    /// The ids the session restored, and the first one for a new workspace.
+    pub restored_workspaces: Mutex<Option<(BTreeMap<String, WorkspaceId>, WorkspaceId)>>,
     /// The coordinate space the fake backend declares: `Root`, like the X11
     /// adapter, unless a test changes it.
     pub screen_space: Mutex<ScreenSpace>,
@@ -119,6 +126,9 @@ impl Default for Shared {
             active_workspace: Mutex::new(WorkspaceId::new(0)),
             metadata: Mutex::new(std::collections::HashMap::new()),
             builtin_output: Mutex::new(None),
+            storage_keys: Mutex::new(HashMap::new()),
+            names_workspaces: Mutex::new(false),
+            restored_workspaces: Mutex::new(None),
             screen_space: Mutex::new(ScreenSpace::Root),
             #[cfg(unix)]
             socket: std::sync::OnceLock::new(),

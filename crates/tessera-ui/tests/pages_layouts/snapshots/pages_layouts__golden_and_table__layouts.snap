@@ -26,7 +26,7 @@ preferences/window/content/page:layouts Group Group
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall/preview:tall Preview Image ui-layout-tall
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy Group Group 
             preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/name Info Label ui-layout-tall
-            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="every workspace")
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="all workspaces")
         preferences/window/content/page:layouts/split/cycle/gallery/card:wide ListRow ListItem  (spoken: ui-layouts-row-label(position=2, name=ui-layout-wide)) = Checked(false)
           preferences/window/content/page:layouts/split/cycle/gallery/card:wide/grip Diagram Image 
           preferences/window/content/page:layouts/split/cycle/gallery/card:wide/preview:wide Preview Image ui-layout-wide
@@ -55,7 +55,7 @@ preferences/window/content/page:layouts Group Group
       preferences/window/content/page:layouts/split/detail/main-area Group Group 
         preferences/window/content/page:layouts/split/detail/main-area/heading Info Label ui-layouts-main-area
         preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
-        preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 1, high: 99, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
         preferences/window/content/page:layouts/split/detail/main-area/ratio-presets Group Group 
           preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
           preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:50 Chip Button ui-verbatim(value="50%") = Checked(true)
@@ -116,7 +116,7 @@ preferences/window/content/page:layouts Group Group
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall/preview:tall Preview Image ui-layout-tall
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy Group Group 
             preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/name Info Label ui-layout-tall
-            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="every workspace")
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="all workspaces")
         preferences/window/content/page:layouts/split/cycle/gallery/card:wide ListRow ListItem  (spoken: ui-layouts-row-label(position=2, name=ui-layout-wide)) = Checked(true)
           preferences/window/content/page:layouts/split/cycle/gallery/card:wide/grip Diagram Image 
           preferences/window/content/page:layouts/split/cycle/gallery/card:wide/preview:wide Preview Image ui-layout-wide
@@ -145,13 +145,14 @@ preferences/window/content/page:layouts Group Group
           preferences/window/content/page:layouts/split/detail/head/use-row/use Button Button ui-layouts-use-in(place=ui-layouts-all-areas)
       preferences/window/content/page:layouts/split/detail/main-area Group Group 
         preferences/window/content/page:layouts/split/detail/main-area/heading Info Label ui-layouts-main-area
-        preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
-        preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 1, high: 99, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None }) (off)
+        preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None }) (off)
         preferences/window/content/page:layouts/split/detail/main-area/ratio-presets Group Group 
-          preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
-          preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:50 Chip Button ui-verbatim(value="50%") = Checked(true)
-          preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:60 Chip Button ui-verbatim(value="60%") = Checked(false)
-          preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:67 Chip Button ui-verbatim(value="67%") = Checked(false)
+          preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false) (off)
+          preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:50 Chip Button ui-verbatim(value="50%") = Checked(true) (off)
+          preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:60 Chip Button ui-verbatim(value="60%") = Checked(false) (off)
+          preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:67 Chip Button ui-verbatim(value="67%") = Checked(false) (off)
+        preferences/window/content/page:layouts/split/detail/main-area/main-pane-not-in-use Note Label ui-layouts-main-pane-not-in-use
       preferences/window/content/page:layouts/split/detail/actions Group Group 
         preferences/window/content/page:layouts/split/detail/actions/tools Group Group 
           preferences/window/content/page:layouts/split/detail/actions/tools/move MenuButton Button ui-layouts-move (spoken: ui-label-move-layout(name=ui-layout-wide)) [4 options, selected None]
@@ -237,7 +238,7 @@ preferences/window/content/page:layouts Group Group
       preferences/window/content/page:layouts/split/detail/main-area Group Group 
         preferences/window/content/page:layouts/split/detail/main-area/heading Info Label ui-layouts-main-area
         preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
-        preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 1, high: 99, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
         preferences/window/content/page:layouts/split/detail/main-area/ratio-presets Group Group 
           preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
           preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:50 Chip Button ui-verbatim(value="50%") = Checked(true)
@@ -333,7 +334,7 @@ preferences/window/content/page:layouts Group Group
       preferences/window/content/page:layouts/split/detail/main-area Group Group 
         preferences/window/content/page:layouts/split/detail/main-area/heading Info Label ui-layouts-main-area
         preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
-        preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 1, high: 99, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
         preferences/window/content/page:layouts/split/detail/main-area/ratio-presets Group Group 
           preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
           preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:50 Chip Button ui-verbatim(value="50%") = Checked(true)
@@ -414,7 +415,7 @@ preferences/window/content/page:layouts Group Group
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall/preview:tall Preview Image ui-layout-tall
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy Group Group 
             preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/name Info Label ui-layout-tall
-            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="every workspace")
+            preferences/window/content/page:layouts/split/cycle/gallery/card:tall/copy/in-use Info Label ui-layouts-in-use-in(areas="all workspaces")
         preferences/window/content/page:layouts/split/cycle/gallery/card:tall-right ListRow ListItem  (spoken: ui-layouts-row-label(position=2, name=ui-layout-tall-right)) = Checked(false)
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall-right/grip Diagram Image 
           preferences/window/content/page:layouts/split/cycle/gallery/card:tall-right/preview:tall-right Preview Image ui-layout-tall-right
@@ -523,7 +524,7 @@ preferences/window/content/page:layouts Group Group
       preferences/window/content/page:layouts/split/detail/main-area Group Group 
         preferences/window/content/page:layouts/split/detail/main-area/heading Info Label ui-layouts-main-area
         preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-count Number SpinButton ui-label-main-pane-count = Number(NumberState { value: 1, low: 1, high: 32, step: 1, draft: None })
-        preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 1, high: 99, step: 1, draft: None })
+        preferences/window/content/page:layouts/split/detail/main-area/row:session.main-pane-ratio Number SpinButton ui-label-main-pane-ratio = Number(NumberState { value: 50, low: 5, high: 95, step: 1, draft: None })
         preferences/window/content/page:layouts/split/detail/main-area/ratio-presets Group Group 
           preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:33 Chip Button ui-verbatim(value="33%") = Checked(false)
           preferences/window/content/page:layouts/split/detail/main-area/ratio-presets/chip:50 Chip Button ui-verbatim(value="50%") = Checked(true)

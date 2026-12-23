@@ -230,6 +230,23 @@ fn check_sidebar_groups_follow_the_table(app: &gtk4::Application) {
         if let Some(header) = row.header() {
             if header.is::<gtk4::Separator>() {
                 assert!(!header.is_focusable(), "the line takes no focus");
+                // The line carries both core gaps, and the row under it keeps the content
+                // margin of every other row, so its name is as tall as theirs.
+                let rule =
+                    tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::Design::Gnome)
+                        .sidebar_separator;
+                assert_eq!(
+                    (header.margin_top(), header.margin_bottom()),
+                    (rule.gap_above as i32, rule.gap_below as i32),
+                    "the line keeps the core gaps to the rows around it",
+                );
+                let content_top = |row: &gtk4::ListBoxRow| row.child().map(|c| c.margin_top());
+                let first = list.row_at_index(0).expect("a first row");
+                assert_eq!(
+                    content_top(&row),
+                    content_top(&first),
+                    "the row below the line keeps the content margin of the others",
+                );
                 realized.push(RealizedNavRow::Separator);
             } else if let Some(label) = support::find_typed::<gtk4::Label>(&header) {
                 realized.push(RealizedNavRow::Caption(label.text().to_string()));

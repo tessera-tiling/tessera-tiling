@@ -10,8 +10,12 @@ pub enum Measure {
     HeaderGap,
     /// The least height of a row.
     MinRowHeight,
+    /// The least height of a row that carries a description note under its title: the title's
+    /// line and the description's line, with the row's insets. The core measures such a row
+    /// from the content it resolved, so a note of more lines raises the row above this.
+    DescribedRowHeight,
     /// The least height of a row with no description under its title: one line of text, where
-    /// [`Self::MinRowHeight`] holds the title and the description.
+    /// [`Self::DescribedRowHeight`] holds the title and the description.
     SingleRowHeight,
     /// The side of the square tile that holds the icon of an application.
     AppTileSize,
@@ -173,6 +177,7 @@ impl Measure {
     pub const fn axis(self) -> Option<Axis> {
         match self {
             Self::MinRowHeight
+            | Self::DescribedRowHeight
             | Self::SingleRowHeight
             | Self::RuleRowMinHeight
             | Self::FooterHeight
@@ -338,5 +343,6 @@ impl Measure {
         Self::SwatchWidth,
         Self::DropLine,
         Self::NumberBoxWidth,
+        Self::DescribedRowHeight,
     ];
 }

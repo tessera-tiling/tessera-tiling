@@ -48,7 +48,7 @@ Integration tests of the GTK toolkit shared by the plain GTK and libadwaita prov
 ### Testing Requirements
 - Whole crate: `xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-ui-gtk-toolkit`.
 - One target: `xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-ui-gtk-toolkit --test <dir> --test-threads 1`.
-- Layout and parity: `--test probe --test preferences_search`. A missing tool (exit 3) means the test did not run, not that it passed.
+- Layout and parity: `--test probe --test preferences_search` under the live-session harness, whose screen holds the swept viewports: `TESSERA_TEST_ENV=x11-bare:$$ xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session -- cargo nextest run --locked -p tessera-ui-gtk-toolkit --test probe --run-ignored only`. Without the harness, or on a screen smaller than a swept viewport, the `probe` sweeps print `UNRUN` and exit 3. A missing tool (exit 3) means the test did not run, not that it passed.
 
 ### Common Patterns
 - `#[path = "../support/mod.rs"] mod support;` at the top of each target.

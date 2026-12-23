@@ -130,7 +130,7 @@ DelegateChooser {
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
             card: chooser.cards || rowInFold
             leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, rowInFold ? Translation.measureSingleRowHeight : Translation.measureMinRowHeight)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
             Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
 
@@ -196,7 +196,7 @@ DelegateChooser {
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
             card: rowInFold
             leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, rowInFold ? Translation.measureSingleRowHeight : Translation.measureMinRowHeight)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             textRole: "text"
             model: rowOptions.map(option => ({ text: option }))
             Accessible.name: rowTitle
@@ -275,7 +275,7 @@ DelegateChooser {
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
             card: rowInFold
             leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, rowInFold ? Translation.measureSingleRowHeight : Translation.measureMinRowHeight)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
             statusMessage: rowError
             Accessible.name: rowTitle
@@ -324,7 +324,7 @@ DelegateChooser {
             QQC2.ToolTip.visible: hovered && !rowActive && rowDisabledReason !== ""
             card: rowInFold
             leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, rowInFold ? Translation.measureSingleRowHeight : Translation.measureMinRowHeight)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
             Accessible.description: rowDescription
             value: rowValue
@@ -363,7 +363,7 @@ DelegateChooser {
             card: rowInFold
             plain: rowInFold
             leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, rowInFold ? Translation.measureSingleRowHeight : Translation.measureMinRowHeight)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             from: rowFrom
             to: rowTo
             status: rowError !== "" ? Kirigami.MessageType.Error : Kirigami.MessageType.Information
@@ -424,7 +424,7 @@ DelegateChooser {
             card: chooser.cards || rowInFold
             leftPadding: rightPadding + (rowInFold ? Translation.spacingSection : 0)
             topPadding: verticalPadding + gap
-            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, rowInFold ? Translation.measureSingleRowHeight : Translation.measureMinRowHeight)
+            implicitHeight: Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.rowFloor(rowDescription !== "", rowInFold))
             Accessible.name: rowTitle
             Accessible.description: rowActive || rowDisabledReason === "" ? rowDescription : rowDisabledReason
 

@@ -403,12 +403,17 @@ fn build_menu_items(
                 label,
                 enabled,
                 icon,
+                accelerator,
             } => {
                 let item = native::MenuFlyoutItem::new()?;
                 item.SetText(label)?;
                 item.cast::<native::IControl>()?.SetIsEnabled(*enabled)?;
                 if let Some(uri) = icon {
                     set_menu_icon(&item.cast::<native::IMenuFlyoutItem>()?, uri)?;
+                }
+                if let Some(text) = accelerator {
+                    item.cast::<native::IMenuFlyoutItem>()?
+                        .SetKeyboardAcceleratorTextOverride(text)?;
                 }
                 let clicked_key = key.clone();
                 let clicked_queue = Rc::clone(event_queue);
@@ -433,6 +438,7 @@ fn build_menu_items(
                 enabled,
                 checked,
                 icon,
+                accelerator,
             } => {
                 let item = native::ToggleMenuFlyoutItem::new()?;
                 item.cast::<native::IMenuFlyoutItem>()?.SetText(label)?;
@@ -440,6 +446,10 @@ fn build_menu_items(
                 item.cast::<native::IControl>()?.SetIsEnabled(*enabled)?;
                 if let Some(uri) = icon {
                     set_menu_icon(&item.cast::<native::IMenuFlyoutItem>()?, uri)?;
+                }
+                if let Some(text) = accelerator {
+                    item.cast::<native::IMenuFlyoutItem>()?
+                        .SetKeyboardAcceleratorTextOverride(text)?;
                 }
                 let clicked_key = key.clone();
                 let clicked_queue = Rc::clone(event_queue);
@@ -467,6 +477,7 @@ fn build_menu_items(
                 checked,
                 group,
                 icon,
+                accelerator,
             } => {
                 let item = native::RadioMenuFlyoutItem::new()?;
                 item.cast::<native::IMenuFlyoutItem>()?.SetText(label)?;
@@ -475,6 +486,10 @@ fn build_menu_items(
                 item.cast::<native::IControl>()?.SetIsEnabled(*enabled)?;
                 if let Some(uri) = icon {
                     set_menu_icon(&item.cast::<native::IMenuFlyoutItem>()?, uri)?;
+                }
+                if let Some(text) = accelerator {
+                    item.cast::<native::IMenuFlyoutItem>()?
+                        .SetKeyboardAcceleratorTextOverride(text)?;
                 }
                 let clicked_key = key.clone();
                 let clicked_queue = Rc::clone(event_queue);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Moving windows between areas: the selection bar, the move and its toast.
 
+use super::super::rows::{LINE_ROW, group_card};
 use super::*;
 
 /// The bar of the selection: how many windows are selected, where to move them, and the
@@ -105,7 +106,7 @@ pub(super) fn on_move_id(page: &NodeId) -> NodeId {
 }
 
 /// What a move does beside moving: whether the view follows the window to the area it went
-/// to, as any page row holds a switch, with the line under it that says what it does now. The
+/// to, as any page row holds a switch, with the line under it that says what it does when off. The
 /// group exists only while windows move between areas and the session can follow them: with no
 /// area to go to there is nothing to follow.
 pub(super) fn on_move(page: &NodeId, model: &PreferencesModel) -> Option<TreeNode> {
@@ -115,38 +116,35 @@ pub(super) fn on_move(page: &NodeId, model: &PreferencesModel) -> Option<TreeNod
         return None;
     }
     let group = on_move_id(page);
-    let row = group.keyed("row", control.id());
+    let card = group.child("card");
+    let row = card.keyed("row", control.id());
     let title = TextRef::new(control.label_id());
     let on = general.follow_space_thrown_windows;
-    let mut node = TreeNode::new(group.clone(), NodeKind::Group)
-        .with_text(TextRef::new(tessera_i18n::ids::UI_SECTION_AREAS_ON_MOVE))
-        .with_heading(HeadingLevel::Two)
-        .with_layout(LayoutSpec {
-            lead: Some(Spacing::Section),
-            ..LayoutSpec::of(NodeKind::Group)
-        })
-        .with_child(
-            TreeNode::new(row.clone(), NodeKind::ListRow)
-                .with_text(title.clone())
-                .with_child(
-                    TreeNode::new(row.child("description"), NodeKind::Note)
-                        .with_text(TextRef::new(follow_caption_id(on))),
-                )
-                .with_child(
-                    TreeNode::new(row.child("control"), NodeKind::Switch)
-                        .with_text(title)
-                        .with_state(NodeState::Checked(on))
-                        .with_anchor(control.id())
-                        .with_described_by([row.child("description")]),
-                ),
-        );
+    let mut rows = vec![
+        TreeNode::new(row.clone(), NodeKind::ListRow)
+            .with_layout(LINE_ROW)
+            .with_text(title.clone())
+            .with_child(
+                TreeNode::new(row.child("description"), NodeKind::Note).with_text(TextRef::new(
+                    tessera_i18n::ids::UI_TOOLTIP_FOLLOW_SPACE_THROWN_WINDOWS,
+                )),
+            )
+            .with_child(
+                TreeNode::new(row.child("control"), NodeKind::Switch)
+                    .with_text(title)
+                    .with_state(NodeState::Checked(on))
+                    .with_anchor(control.id())
+                    .with_described_by([row.child("description")]),
+            ),
+    ];
     let back_control = ControlId::WorkspaceAutoBackAndForth;
     if general.control_offered(back_control.id()) {
-        let back_row = group.keyed("row", back_control.id());
+        let back_row = card.keyed("row", back_control.id());
         let back_title = TextRef::new(back_control.label_id());
         let back_on = general.workspace_auto_back_and_forth;
-        node = node.with_child(
+        rows.push(
             TreeNode::new(back_row.clone(), NodeKind::ListRow)
+                .with_layout(LINE_ROW)
                 .with_text(back_title.clone())
                 .with_child(
                     TreeNode::new(back_row.child("description"), NodeKind::Note).with_text(
@@ -164,7 +162,13 @@ pub(super) fn on_move(page: &NodeId, model: &PreferencesModel) -> Option<TreeNod
                 ),
         );
     }
-    Some(node)
+    let title = TextRef::new(tessera_i18n::ids::UI_SECTION_AREAS_ON_MOVE);
+    Some(
+        group_card(group, Some(title), rows).with_layout(LayoutSpec {
+            lead: Some(Spacing::Section),
+            ..LayoutSpec::of(NodeKind::Group)
+        }),
+    )
 }
 
 /// The follow control a switch `node` of the page changes, `None` for any other node.

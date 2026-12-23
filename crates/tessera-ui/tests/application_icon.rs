@@ -10,8 +10,12 @@ const STAND_IN: &str =
     include_str!("../assets/icons/app.tesseratiling.Tessera-layouts-symbolic.svg");
 
 fn window_svg() -> String {
+    // The runtime directory first: a test binary replayed from an archive on another
+    // host must read the guest checkout, not the build host path.
+    let manifest = std::env::var("CARGO_MANIFEST_DIR")
+        .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
     fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        std::path::Path::new(&manifest)
             .join("assets/icons")
             .join(format!("{WINDOW_ICON_NAME}.svg")),
     )

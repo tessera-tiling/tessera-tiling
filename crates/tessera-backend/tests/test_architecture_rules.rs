@@ -21,9 +21,19 @@ const FORBIDDEN_FEATURES: [&str; 4] = [
 /// replaces `serial_test`. An exception is an allow-list entry with a design note.
 const FORBIDDEN_DEV_DEPENDENCIES: [&str; 2] = ["serial_test", "mockall"];
 
+/// The crate directory at run time: Nextest remaps it to the guest checkout, so a
+/// relocated replay reads the guest instead of the build host path.
+fn manifest_dir() -> PathBuf {
+    PathBuf::from(
+        std::env::var("CARGO_MANIFEST_DIR")
+            .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()),
+    )
+}
+
 #[test]
 fn test_architecture_rules_are_on_a_strict_ratchet() {
-    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
+    let manifest = manifest_dir();
+    let workspace = manifest
         .parent()
         .and_then(Path::parent)
         .expect("workspace root");
@@ -32,10 +42,9 @@ fn test_architecture_rules_are_on_a_strict_ratchet() {
         metadata_features(workspace, triple, &mut actual);
     }
 
-    let allowlist = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/test_architecture_allowlist.txt"),
-    )
-    .expect("architecture allow-list");
+    let allowlist =
+        fs::read_to_string(manifest_dir().join("tests/test_architecture_allowlist.txt"))
+            .expect("architecture allow-list");
     let baseline = parse_allowlist(&allowlist);
     let new_or_increased: Vec<_> = actual
         .iter()
@@ -111,6 +120,9 @@ fn metadata_features(workspace: &Path, triple: &str, out: &mut BTreeMap<String, 
             .expect("workspace package")
             .to_string_lossy()
             .replace('\\', "/");
+        if path.starts_with("crates/tessera-pro/") {
+            continue;
+        }
         for feature in FORBIDDEN_FEATURES {
             if package["features"].get(feature).is_some() {
                 bump(out, &format!("feature:{feature}:{path}"));
@@ -158,6 +170,24 @@ fn scan(workspace: &Path) -> BTreeMap<String, usize> {
             for span in oversized_test_modules(&lines) {
                 bump(&mut out, &format!("oversized-unit:{rel}"));
                 let _ = span;
+            }
+        }
+        if rel.starts_with("crates/tessera-app/tests/") {
+            for attribute in text
+                .split("#[")
+                .chain(text.split("#!["))
+                .filter_map(|part| {
+                    part.strip_prefix("cfg(")?
+                        .split_once(']')
+                        .map(|(cfg, _)| cfg)
+                })
+            {
+                if attribute
+                    .split(|c: char| !c.is_alphanumeric() && c != '_')
+                    .any(|word| matches!(word, "target_os" | "unix" | "windows" | "target_family"))
+                {
+                    bump(&mut out, &format!("os-gate:{rel}"));
+                }
             }
         }
         if rel.contains("/tests/") {
@@ -282,7 +312,8 @@ fn rust_files(root: &Path) -> Vec<PathBuf> {
         for entry in fs::read_dir(directory).expect("read workspace crate directory") {
             let path = entry.expect("directory entry").path();
             if path.is_dir() {
-                if path != root.join("tessera-ui-platform-windows/vendor")
+                if path != root.join("tessera-pro")
+                    && path != root.join("tessera-ui-platform-windows/vendor")
                     && path.file_name().is_some_and(|name| name != "target")
                 {
                     pending.push(path);

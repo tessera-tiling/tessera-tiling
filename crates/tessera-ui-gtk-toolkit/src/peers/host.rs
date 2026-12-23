@@ -30,6 +30,9 @@ pub(super) struct Host {
     pub(super) board_margin: Cell<u32>,
     /// The columns of a wrapping grid: their least width and their most, as the core declares them.
     pub(super) grid: Cell<Option<(Measure, u32)>>,
+    /// The least width of one grid column, as the core measures the cards
+    /// ([`tessera_ui::toolkit::layout::grid_track`]); 0 until the cards are measured.
+    pub(super) track: Rc<Cell<u32>>,
     /// Whether the container is a segmented strip: every segment keeps one line, so the strip
     /// holds as many children per line as the core declares, never a provider guess.
     pub(super) segmented: Cell<bool>,
@@ -60,6 +63,7 @@ impl Host {
             folded: Cell::new(false),
             board_margin: Cell::new(0),
             grid: Cell::new(None),
+            track: Rc::new(Cell::new(0)),
             segmented: Cell::new(false),
             surface,
             fraction_flow: RefCell::new(None),
@@ -139,6 +143,7 @@ impl Host {
             line.append(widget);
             return;
         }
+        mark_inline_run(widget, hint.inline_run);
         let slot = placed.then(|| {
             self.slots
                 .slot_for(hint.region, node.kind, hint.before_title)
@@ -275,11 +280,22 @@ impl Host {
         let mut entries = self.entries.borrow_mut();
         if let Some(at) = entries.iter().position(|entry| entry.id == node.id) {
             entries[at].hint = hint;
+            mark_inline_run(&entries[at].widget, hint.inline_run);
             entries[at].own_line = child_form(&node.layout, true).own_line;
             entries[at].indent = Self::indent_name(node, &entries[at].hint);
             self.ensure_fraction_flow(&entries);
             self.arrange(&entries, at);
         }
+    }
+}
+
+/// Marks `widget` as an inline run of the text before it when its hint declares one
+/// ([`ChildHint::inline_run`]), so the wrapping layout runs it on in that text's last line.
+fn mark_inline_run(widget: &gtk4::Widget, inline_run: bool) {
+    if inline_run {
+        widget.add_css_class(inline_flow::INLINE_RUN);
+    } else {
+        widget.remove_css_class(inline_flow::INLINE_RUN);
     }
 }
 

@@ -12,6 +12,7 @@ import argparse
 import os
 import re
 import subprocess
+import tomllib
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -24,19 +25,10 @@ DESCRIBE_SUFFIX = re.compile(r"-\d+-g[0-9a-f]+\Z")
 # Cargo and cargo-deny need that version to equal the package version, so a
 # release rewrites it together with `[workspace.package].version`.
 INTERNAL_DEPENDENCY = r'^(tessera-[\w-]+\s*=\s*\{\s*version\s*=\s*")[^"]+(")'
-# `pro/` reaches its own crates at `crates/` and the public ones at `core/crates/`.
-INTERNAL_PATH_DEPENDENCY = r'^tessera-[\w-]+\s*=.*\bpath\s*=\s*"(?:\.\./|core/)?crates/'
+INTERNAL_PATH_DEPENDENCY = r'^tessera-[\w-]+\s*=.*\bpath\s*=\s*"crates/'
 # `Cargo.lock` records the version of every path crate (no `source` line);
 # `--locked` fails once the manifests move and the lock does not.
 LOCK_ENTRY = r'^(name = "(tessera-[\w-]+)"\nversion = ")[^"]+("\n(?!source = ))'
-# Each Cargo workspace the release builds: the public root and the closed `pro/`
-# workspace, which has its own manifest and lock and depends on `core/crates` by path.
-# The official build stamps the product version into `pro/` too: its manifest pins
-# the public crates at the release version, and its MCP server reports that version.
-WORKSPACES = ("", "pro")
-# In the official tree `pro/core` is a second checkout of this tree (a submodule
-# clone, see release/prepare-official-tree.sh); Pro builds the public crates from it.
-PRO_CORE = "pro/core"
 
 
 def normalize_version(raw_version: str) -> str:
@@ -129,11 +121,6 @@ def synchronize(
         version = normalize_version(raw_tag)
     else:
         version = normalize_version(version)
-    core = root / PRO_CORE
-    # Same tree, same version: Pro's pins and `tessera --version` read this copy.
-    if (core / "Cargo.toml").is_file() and core.resolve() != root.resolve():
-        synchronize(core, version, when)
-
     pkgver = pacman_version(version)
     native = tilde_version(version)
     # A rerun meets the tilde form a previous run wrote.
@@ -179,48 +166,41 @@ def synchronize(
         source = contents.get(path, path.read_text(encoding="utf-8"))
         contents[path] = _replace_once(path, source, pattern, replacement, history)
 
-    # A lock records its own members and, for `pro/`, the public crates it reaches by path.
+    crates = root / "crates"
+    members = list(crates.glob("*/Cargo.toml"))
+    members.extend(crates.glob("tessera-pro/*/Cargo.toml"))
     path_crates = {
-        manifest.parent.name
-        for workspace in WORKSPACES
-        for manifest in (root / workspace / "crates").glob("*/Cargo.toml")
+        tomllib.loads(manifest.read_text(encoding="utf-8"))["package"]["name"] for manifest in members
     }
-    for workspace in WORKSPACES:
-        base = root / workspace
-        if not (base / "Cargo.toml").is_file():
-            continue
-        # Every member inherits [workspace.package].version, so one edit covers all
-        # crates; a literal version would silently skip the release.
-        members = sorted((base / "crates").glob("*/Cargo.toml"))
-        for manifest in members:
-            if "version.workspace = true" not in manifest.read_text(encoding="utf-8").splitlines():
-                raise ValueError(f"{manifest} must use version.workspace = true")
-        path = base / "Cargo.toml"
-        source = _replace_once(
-            path,
-            path.read_text(encoding="utf-8"),
-            r'^(version\s*=\s*")[^"]+(")',
-            rf"\g<1>{version}\g<2>",
-            False,
+    for manifest in members:
+        if "version.workspace = true" not in manifest.read_text(encoding="utf-8").splitlines():
+            raise ValueError(f"{manifest} must use version.workspace = true")
+    path = root / "Cargo.toml"
+    source = _replace_once(
+        path,
+        path.read_text(encoding="utf-8"),
+        r'^(version\s*=\s*")[^"]+(")',
+        rf"\g<1>{version}\g<2>",
+        False,
+    )
+    contents[path] = _replace_counted(
+        path,
+        source,
+        INTERNAL_DEPENDENCY,
+        rf"\g<1>{version}\g<2>",
+        len(re.findall(INTERNAL_PATH_DEPENDENCY, source, flags=re.MULTILINE)),
+    )
+    lock = root / "Cargo.lock"
+    if lock.is_file():
+        source = lock.read_text(encoding="utf-8")
+        recorded = {m.group(2) for m in re.finditer(LOCK_ENTRY, source, flags=re.MULTILINE)}
+        unknown = sorted(recorded - path_crates)
+        missing = sorted(path_crates - recorded)
+        if unknown or missing:
+            raise ValueError(f"{lock}: unknown path crates {unknown}, missing members {missing}")
+        contents[lock] = _replace_counted(
+            lock, source, LOCK_ENTRY, rf"\g<1>{version}\g<3>", len(recorded)
         )
-        contents[path] = _replace_counted(
-            path,
-            source,
-            INTERNAL_DEPENDENCY,
-            rf"\g<1>{version}\g<2>",
-            len(re.findall(INTERNAL_PATH_DEPENDENCY, source, flags=re.MULTILINE)),
-        )
-        lock = base / "Cargo.lock"
-        if lock.is_file():
-            source = lock.read_text(encoding="utf-8")
-            recorded = {m.group(2) for m in re.finditer(LOCK_ENTRY, source, flags=re.MULTILINE)}
-            unknown = sorted(recorded - path_crates)
-            missing = sorted({m.parent.name for m in members} - recorded)
-            if unknown or missing:
-                raise ValueError(f"{lock}: unknown path crates {unknown}, missing members {missing}")
-            contents[lock] = _replace_counted(
-                lock, source, LOCK_ENTRY, rf"\g<1>{version}\g<3>", len(recorded)
-            )
     # Stage every replacement before touching any source file. Atomic replace
     # prevents a failed write from leaving a truncated manifest behind.
     staged = {}

@@ -62,7 +62,7 @@ fn set_active_window_validates_and_emits_focus() {
     assert_eq!(state.active_window(), Some(WindowId::new(1)));
     assert_eq!(
         apply_command(&mut state, Command::SetActiveWindow(None)).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
     assert_eq!(state.active_window(), None);
 }

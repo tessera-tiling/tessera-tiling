@@ -196,6 +196,7 @@ pub fn assert_window_conforms<H: WindowHarness>(window: &mut WindowController, h
             h.toast_shown()
                 && !h.armed().is_empty()
                 && h.toast_lifetime() == Some(crate::preferences::pages::notices::TOAST_LIFETIME)
+                && h.sidebar_order() == offered_sections()
         },
     );
     let timer = *host.armed().last().expect("a toast timer");

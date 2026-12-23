@@ -6,9 +6,9 @@ use crate::hud::HudCard;
 use crate::preferences::diagram::LineEnds;
 use crate::toolkit::drawn::{
     AreasValues, BadgeValues, DiagramValues, DrawnValues, FieldValues, KeycapValues, LayoutsValues,
-    LookBox, MenuValues, NoticeValues, Padding, PictureValues, PreviewValues, RulesValues,
-    ScreenValues, SidebarItemValues, SidebarSelectionValues, ThumbnailValues, TitleBarValues,
-    ToastValues, WellValues, WindowBarValues, WindowStyleValues,
+    LookBox, MenuValues, NavBadgeValues, NoticeValues, Padding, PictureValues, PreviewValues,
+    RulesValues, ScreenValues, SidebarItemValues, SidebarSelectionValues, SidebarSeparatorValues,
+    ThumbnailValues, TitleBarValues, ToastValues, WellValues, WindowBarValues, WindowStyleValues,
 };
 use crate::toolkit::layout::Weight;
 use crate::toolkit::names::Color;
@@ -184,6 +184,11 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         caption_width: 662,
         caption_height: 663,
     },
+    nav_badge: NavBadgeValues {
+        pill: probe_tag(9790),
+        fill_alpha_percent: 197,
+        info_fill_alpha_percent: 198,
+    },
     sidebar_keycap: KeycapValues {
         shape: probe_small(771),
         bottom_border_width: 775,
@@ -220,6 +225,11 @@ pub const DRAWN_PROBE: DrawnValues = DrawnValues {
         },
         gap: 354,
         radius: 355,
+    },
+    sidebar_separator: SidebarSeparatorValues {
+        thickness: 961,
+        gap_above: 962,
+        gap_below: 963,
     },
     areas: AreasValues {
         card_padding: 300,

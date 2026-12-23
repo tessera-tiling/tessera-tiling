@@ -458,7 +458,7 @@ fn shell_badges_paused_banner_and_enriched_search() {
     use std::collections::BTreeMap;
     use tessera_ui::preferences::navigation::{NavigationSearch, SearchEntry, SearchIndex};
     use tessera_ui::preferences::pages::shell::{NavBadge, ShellOptions, ShellSearch, shell_with};
-    use tessera_ui::toolkit::component::{Level, Look, Symbol, TagTone, TextRef};
+    use tessera_ui::toolkit::component::{Level, Look, Symbol, TextRef};
     use tessera_ui::tray::TrayShortcut;
 
     let mut badges = BTreeMap::new();
@@ -466,7 +466,7 @@ fn shell_badges_paused_banner_and_enriched_search() {
         SectionId::Shortcuts,
         NavBadge {
             text: TextRef::verbatim("2"),
-            tone: TagTone::Brand,
+            level: Level::Warning,
         },
     );
     let entries: Vec<SearchEntry> = (0..12)
@@ -512,7 +512,7 @@ fn shell_badges_paused_banner_and_enriched_search() {
             .child("badge")
     })
     .expect("shortcuts nav badge");
-    assert_eq!(badge.look, Look::Tag(TagTone::Brand));
+    assert_eq!(badge.look, Look::NavBadge(Level::Warning));
 
     let more = find_node(root, &|n| n.id.to_string().ends_with("popup/more"))
         .expect("showing 8 of N footer");
@@ -537,12 +537,12 @@ fn layouts_custom_studio_error_banner_scripts_and_cli_helper() {
         CustomLayoutRow {
             id: "grid-plus".to_owned(),
             name: "Grid Plus".to_owned(),
-            error: None,
+            status: tessera_ui::preferences::CustomLayoutStatus::Loads,
         },
         CustomLayoutRow {
             id: "broken".to_owned(),
             name: "Broken".to_owned(),
-            error: Some("SyntaxError".to_owned()),
+            status: tessera_ui::preferences::CustomLayoutStatus::Fails("SyntaxError".to_owned()),
         },
     ];
     let cycle = CycleState::new(&model, &localizer);
@@ -565,6 +565,28 @@ fn layouts_custom_studio_error_banner_scripts_and_cli_helper() {
         find_node(&page, &|n| n.id.to_string().ends_with("card/custom")).expect("custom group");
     assert_eq!(custom_group.kind, NodeKind::Group);
     assert!(custom_group.summary.is_none());
+
+    // The scripts, then the folder they live in, then the studio.
+    let card = find_node(custom_group, &|n| n.kind == NodeKind::Card).expect("the card of rows");
+    let rows: Vec<_> = card
+        .children
+        .iter()
+        .map(|row| {
+            row.id
+                .key("script")
+                .or_else(|| row.id.key("row"))
+                .unwrap_or("cli")
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "grid-plus",
+            "broken",
+            "layouts.custom-layouts-folder",
+            "cli"
+        ]
+    );
 
     let valid_tag = find_node(&page, &|n| {
         n.id.to_string().ends_with("script:grid-plus/status")
@@ -654,4 +676,41 @@ fn the_shortcuts_row_badge_counts_the_conflicts_the_page_shows() {
     assert_eq!(badges.len(), 1);
     let badge = &badges[&SectionId::Shortcuts];
     assert_eq!(badge.text, TextRef::verbatim("1"));
+    // `.nav-badge.warn`: a conflict is a warning, as the prototype marks it.
+    assert_eq!(badge.level, tessera_ui::toolkit::component::Level::Warning);
+}
+
+/// `.nav-badge`: `padding: 1px 6px`, `border-radius: 99px`, `font-size: .74em`,
+/// `font-weight: 600`, no border; `.warn` fills with the warning colour at 18% and writes in
+/// it, the brand fills at 16%.
+#[test]
+fn the_nav_badge_is_the_filled_pill_of_the_prototype() {
+    use tessera_ui::toolkit::component::Level;
+    use tessera_ui::toolkit::drawn::NavBadgeValues;
+    use tessera_ui::toolkit::names::{Color, ColorSpec};
+
+    for &design in tessera_ui::provider::Design::ALL {
+        let badge = DrawnValues::for_design(design).nav_badge;
+        assert_eq!(badge.pill.radius, 99, "{design:?}: a full pill");
+        assert_eq!(
+            (badge.pill.padding_block, badge.pill.padding_inline),
+            (1, 6),
+            "{design:?}"
+        );
+        assert_eq!(badge.pill.border_width, 0, "{design:?}: no outline");
+        assert_eq!(badge.pill.text_percent, 74, "{design:?}");
+        assert_eq!(badge.pill.text_weight, Weight::Semibold, "{design:?}");
+        assert_eq!(
+            badge.fill(Level::Warning),
+            ColorSpec {
+                role: Color::Warning,
+                alpha: 18,
+                mix: None
+            },
+            "{design:?}"
+        );
+        assert_eq!(badge.fill(Level::Failure).role, Color::Danger);
+        assert_eq!(badge.fill(Level::Info).alpha, 16);
+        assert_eq!(NavBadgeValues::ink(Level::Warning), Color::Warning);
+    }
 }

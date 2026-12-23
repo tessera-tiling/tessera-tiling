@@ -801,6 +801,11 @@
       },
       "description": "Increase the number of windows placed in the main pane."
     },
+    "independent-layouts-per-output": {
+      "default": false,
+      "description": "Whether each output has a layout of its own; false shows one layout on every output.",
+      "type": "boolean"
+    },
     "language": {
       "default": "auto",
       "description": "Interface language: TESSERA_LANG, then the language preference, then the system's preferred languages, then English; an unknown preference is reported, kept, and read as auto.",
@@ -1376,7 +1381,7 @@
       "default": 500,
       "description": "Size threshold in pixels for float-small-windows; 0 reads as the default 500.",
       "maximum": 4096,
-      "minimum": 0,
+      "minimum": 1,
       "type": "integer"
     },
     "smart-gaps": {
@@ -1699,6 +1704,21 @@
       },
       "description": "Move active window to the clockwise screen."
     },
+    "sync-local-keys": {
+      "description": "Synced keys this machine keeps to itself: neither exported to nor imported from the sync folder.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "tessera-desktops": {
+      "additionalProperties": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "description": "Map of desktop identifiers to workspace numbers, written by Tessera on Windows. It belongs to this computer and is never synced.",
+      "type": "object"
+    },
     "tessera-layout-suggestions": {
       "additionalProperties": {
         "description": "Output classes whose layout suggestion was dismissed for this output",
@@ -1717,17 +1737,60 @@
       "description": "Map of output storage keys to the output classes whose layout suggestion was dismissed.",
       "type": "object"
     },
-    "sync-local-keys": {
-      "description": "Synced keys this machine keeps to itself: neither exported to nor imported from the sync folder.",
-      "items": {
-        "type": "string"
-      },
-      "type": "array"
-    },
     "tessera-output-layouts": {
       "additionalProperties": {
-        "description": "Layout key identifier assigned to an output",
-        "type": "string"
+        "description": "Layout of an output: a layout key, or a mapping that also carries its layout options. The entry `*` is the one of every output",
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "additionalProperties": true,
+            "properties": {
+              "bsp-flipped": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "type": "array"
+                },
+                "description": "In the entry `*`: which BSP splits are flipped, keyed like `bsp-splits`",
+                "type": "object"
+              },
+              "bsp-splits": {
+                "additionalProperties": {
+                  "items": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                },
+                "description": "In the entry `*`: remembered split positions per workspace index and output connector name, as in `0/DP-1`",
+                "type": "object"
+              },
+              "custom-layout": {
+                "description": "Custom layout in force; `layout` is used without it",
+                "type": "string"
+              },
+              "layout": {
+                "type": "string"
+              },
+              "main-pane-count": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "main-pane-ratio": {
+                "maximum": 0.95,
+                "minimum": 0.05,
+                "type": "number"
+              }
+            },
+            "required": [
+              "layout"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "description": "Map of output connector names to layout keys for persistent assignments.",
       "type": "object"
@@ -1742,6 +1805,16 @@
           {
             "additionalProperties": true,
             "properties": {
+              "bsp-flipped": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "boolean"
+                  },
+                  "type": "array"
+                },
+                "description": "Which BSP splits are flipped, per output connector name, one flag for each split in the order of `bsp-splits`",
+                "type": "object"
+              },
               "bsp-splits": {
                 "additionalProperties": {
                   "items": {
@@ -1752,6 +1825,10 @@
                 },
                 "description": "Remembered BSP split positions per output connector name, in thousandths, pre-order",
                 "type": "object"
+              },
+              "custom-layout": {
+                "description": "Custom layout in force; `layout` is used without it",
+                "type": "string"
               },
               "layout": {
                 "type": "string"
@@ -1775,6 +1852,10 @@
                     {
                       "additionalProperties": true,
                       "properties": {
+                        "custom-layout": {
+                          "description": "Custom layout in force; `layout` is used without it",
+                          "type": "string"
+                        },
                         "layout": {
                           "type": "string"
                         },
@@ -2526,6 +2607,11 @@
       "maximum": 100.0,
       "minimum": 1.0,
       "type": "number"
+    },
+    "window-sessions-launch": {
+      "default": true,
+      "description": "Whether restoring a window session starts the installed applications that are not running.",
+      "type": "boolean"
     },
     "workspace-assignments": {
       "description": "Ordered window rules assigning newly observed windows to workspaces.",

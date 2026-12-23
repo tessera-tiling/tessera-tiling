@@ -265,6 +265,9 @@ pub enum AxNotification {
     WindowStateChanged(WindowId, AxWindowState),
     /// `kAXTitleChangedNotification`: window rules may now match differently.
     WindowMetadataChanged(WindowId),
+    /// An application started or ended, or the observer attached to one: a window it opened
+    /// before the observer attached sent no notification, so the inventory must be read.
+    ApplicationsChanged,
     /// `NSWorkspaceActiveSpaceDidChangeNotification`: the visible windows changed.
     SpaceChanged,
     /// `NSWorkspaceDidWake` or `ScreensDidWake`: displays and windows may have changed.

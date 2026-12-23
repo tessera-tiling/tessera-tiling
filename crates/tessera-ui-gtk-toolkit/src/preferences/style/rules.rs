@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The CSS of one scheme of the preferences window.
 
+use tessera_ui::Design;
 use tessera_ui::preview::PreviewColor;
 use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues};
 use tessera_ui::toolkit::layout::TranslationTable;
@@ -9,7 +10,10 @@ use tessera_ui::toolkit::names::{AREA_SEGMENT_STYLE, Color, ControlSize, Measure
 use super::palette::Palette;
 use super::{SYSTEM_ACCENT_CLASS, WINDOW_CLASS, XFCE_CLASS, XFCE_TOOLBAR_CLASS};
 use tessera_ui_tables::gtk::chrome::*;
-use tessera_ui_tables::gtk::{DARK_CLASS, GnomeHig, SECONDARY_CLASS, XfceGreybird, xfce::*};
+use tessera_ui_tables::gtk::{
+    CARD_TITLE_CLASS, DARK_CLASS, GnomeHig, SECONDARY_CLASS, SMALL_MUTED_LIGHT, XfceGreybird,
+    xfce::*,
+};
 
 /// A row description is 0.9 em of the body text in the prototype (`.copy>p`).
 pub const XFCE_DESCRIPTION_FONT: &str = "90%";
@@ -54,6 +58,8 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
     let fold_height = format!("{}px", GnomeHig.metric(Measure::MinRowHeight));
     let drop_line = format!("{}px", GnomeHig.metric(Measure::DropLine));
     let areas = &drawn.areas;
+    // The wider border of the chosen card grows outwards: its content stays on the lines of the
+    // cards beside it.
     let card_border = areas.selected_border_width;
     let bulk_shadow = drop_shadow(
         areas.bar_shadow_offset_y,
@@ -95,10 +101,10 @@ pub fn rules(scope: &str, window: &str, scheme: &SchemeValues, drawn: &DrawnValu
 {plain_rows}:selected {{ background-color: {active}; color: {ink}; font-weight: {WEIGHT_SEMIBOLD}; \
  box-shadow: none; }}
 {plain_rows}:selected image {{ color: {muted}; }}
-{plain_rows}:selected label {{ color: {ink}; }}
+{plain_rows}:selected label:not(.tessera-nav-badge) {{ color: {ink}; }}
 {scope}.tessera-group-title {{ color: {muted}; font-size: {TEXT_GROUP_TITLE}; \
  font-weight: {WEIGHT_BOLD}; padding: {GROUP_TITLE_PADDING}; }}
-{scope}.tessera-kbd {{ color: {muted}; border: {hairline} solid {line}; border-radius: {RADIUS_KEY}; \
+{scope}.tessera-kbd {{ color: {muted}; background-color: alpha(@window_fg_color, {TINT}); border: {hairline} solid {line}; border-radius: {RADIUS_KEY}; \
  padding: {KBD_PADDING}; font-size: {TEXT_KBD}; }}
 {window} .tessera-banner {{ background-color: {surface}; background-image: none; color: {ink}; \
  border: {hairline} solid {line}; border-radius: {RADIUS_BOX}; \
@@ -200,7 +206,7 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 {window} .tessera-identity {{ border-radius: {card_radius}; }}
 {window} .tessera-area-card {{ border: {hairline} solid {outline}; border-radius: {card_radius}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-area-card.tessera-area-current \
-{{ border: {card_border}px solid @theme_selected_bg_color; }}
+{{ border: {card_border}px solid @theme_selected_bg_color; margin: -{card_border_extra}px; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-drawn-card {{ background-color: {card_fill}; }}
 {window} .tessera-mon-scope {{ padding: {NO_PADDING}; border: {hairline} solid {line}; border-radius: {card_radius}; }}
 {window} .tessera-mon-scope > box {{ padding: {NO_PADDING}; }}
@@ -220,6 +226,7 @@ padding: {TOAST_PADDING}; box-shadow: {toast_shadow}; }}
 ",
         card_fill = card_fill,
         card_border = card_border,
+        card_border_extra = card_border - drawn.card.border_width,
         outline = outline,
         surface = p.surface,
         ink = p.ink,
@@ -264,12 +271,17 @@ pub fn alpha_css(percent: u8) -> String {
     }
 }
 
+/// The sidebar of the XFCE design, the tint of its selected row and the two ends of the shine laid
+/// over that tint at half strength: the conflict badge is read on them (`badge_ink`).
+pub(super) const XFCE_SIDEBAR: &str = "shade(@theme_bg_color, 1.07)";
+pub(super) const XFCE_SELECTED_TINT: &str = "alpha(@theme_selected_bg_color, 0.25)";
+pub(super) const XFCE_RAISE: &str = "shade(@theme_bg_color, 1.04)";
+pub(super) const XFCE_SINK: &str = "shade(@theme_bg_color, 0.96)";
+
 /// The measures of the XFCE design over the rules above: a window that carries
 /// [`XFCE_CLASS`] takes the Greybird radius and row heights, and wins by its extra class.
 pub fn xfce_rules() -> String {
     let table = XfceGreybird;
-    let dark_card = XfceGreybird::dark_css(Color::Card);
-    let dark_text = XfceGreybird::dark_css(Color::Text);
     let window = format!("window.{WINDOW_CLASS}.{XFCE_CLASS}");
     // Every colour is a named colour of the GTK theme (Greybird names them `@theme_*` and
     // `@borders`) or a shade of one: a theme switch repaints the window with no rebuild.
@@ -278,10 +290,10 @@ pub fn xfce_rules() -> String {
     let dim = "alpha(@theme_fg_color, 0.6)";
     let line = "@borders";
     let field = "@theme_base_color";
-    let tint = "alpha(@theme_selected_bg_color, 0.25)";
-    let raise = "shade(@theme_bg_color, 1.04)";
-    let sink = "shade(@theme_bg_color, 0.96)";
-    let sidebar = "shade(@theme_bg_color, 1.07)";
+    let tint = XFCE_SELECTED_TINT;
+    let raise = XFCE_RAISE;
+    let sink = XFCE_SINK;
+    let sidebar = XFCE_SIDEBAR;
     let hi = "alpha(shade(@theme_bg_color, 1.9), 0.6)";
     let shade = "alpha(shade(@theme_bg_color, 0.3), 0.4)";
     let button =
@@ -290,6 +302,10 @@ pub fn xfce_rules() -> String {
         "linear-gradient(to bottom, shade(@theme_bg_color, 1.16), shade(@theme_bg_color, 1.06))";
     let pressed =
         "linear-gradient(to bottom, shade(@theme_bg_color, 0.9), shade(@theme_bg_color, 0.82))";
+    // The primary button of the prototype. Greybird compiles its own gradient, which is darker than
+    // this one in the dark scheme.
+    let primary = "linear-gradient(to bottom, shade(@theme_selected_bg_color, 1.07), shade(@theme_selected_bg_color, 0.99))";
+    let primary_hover = "linear-gradient(to bottom, shade(@theme_selected_bg_color, 1.13), shade(@theme_selected_bg_color, 1.05))";
     let radius = format!("{}px", table.metric(Measure::CardRadius));
     let nav_row = format!("{}px", table.metric(Measure::NavRowHeight));
     // GTK adds the hairline of the XFCE row to its content height: the row itself keeps the
@@ -304,6 +320,7 @@ pub fn xfce_rules() -> String {
     // The compact rule line shrinks the block margin of the row pad: the offset follows the
     // two margins, it is not a number of its own.
     let row_pad_shrink = format!("-{}px", XFCE_ROW_PAD_BLOCK - XFCE_COMPACT_ROW_PAD_BLOCK);
+    let chip_radius = DrawnValues::for_design(Design::Xfce).chip.radius;
     let btn_height = format!("{}px", table.control_size(ControlSize::Regular));
     let row_height = format!("{}px", table.metric(Measure::MinRowHeight));
     let entry_w = format!("{}px", table.metric(Measure::EntryMinWidth));
@@ -316,7 +333,9 @@ pub fn xfce_rules() -> String {
         "\
 {window} {{ font-size: {body_px}; background-color: {bg}; color: {fg}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar {{ background-color: {sidebar}; background-image: none; }}
+{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-compact-nav {{ background-color: {sidebar}; background-image: none; }}
 {window} .heading {{ color: {fg}; font-size: {body_px}; }}
+{window} .heading.{CARD_TITLE_CLASS} {{ font-size: {XFCE_CARD_TITLE_FONT}; }}
 {window} .tessera-search-bar {{ padding: {XFCE_SEARCH_BAR_PADDING}; }}
 {window} .tessera-search-bar entry, {window} .tessera-search-bar entry > text {{ min-width: {NO_MIN_SIZE}; padding-right: {NO_PADDING}; }}
 {window} .tessera-sidebar .navigation-sidebar row {{ min-height: {nav_row}; min-width: {NO_MIN_SIZE}; margin: {XFCE_NAV_ROW_MARGIN}; font-size: {body_px}; }}
@@ -327,6 +346,13 @@ pub fn xfce_rules() -> String {
 {window} switch {{ min-width: {XFCE_SWITCH_WIDTH}; min-height: {XFCE_SWITCH_HEIGHT}; }}
 {window} switch > slider {{ min-width: {XFCE_SWITCH_SLIDER_SIZE}; min-height: {XFCE_SWITCH_SLIDER_SIZE}; }}
 {window} button:not(.tessera-icon-button), {window} button.text-button:not(.tessera-icon-button) {{ min-height: {btn_height}; padding: {XFCE_BUTTON_PADDING}; border-radius: {radius}; font-size: {body_px}; }}
+{window} button.tessera-drawn-chip:not(.tessera-icon-button) {{ border-radius: {chip_radius}px; }}
+{window} .tessera-mon-nodes button.tessera-drawn-chip {{ border-radius: {radius}; }}
+{window} .tessera-stepper {{ border: {hairline} solid {line}; border-radius: {radius}; background-image: {button}; box-shadow: {INSET_HIGHLIGHT} {hi}; }}
+{window} .tessera-stepper > button.tessera-stepper-button {{ border: none; border-radius: {SQUARE_RADIUS}; background: none; box-shadow: none; }}
+{window} .tessera-stepper > button.tessera-stepper-button:not(:first-child) {{ border-left: {hairline} solid {line}; }}
+{window} .tessera-stepper > button.tessera-stepper-button:hover {{ background-image: {hover}; }}
+{window} .tessera-stepper > button.tessera-stepper-button:active {{ background-image: {pressed}; }}
 {window} dropdown > button {{ min-height: {btn_height}; padding: {XFCE_DROPDOWN_PADDING}; }}
 {window} dropdown arrow, {window} menubutton arrow {{ min-width: {XFCE_ARROW_SIZE}; min-height: {XFCE_ARROW_SIZE}; color: {fg}; background: none; \
  -gtk-icon-source: -gtk-icontheme(\"pan-down-symbolic\"); }}
@@ -358,7 +384,8 @@ pub fn xfce_rules() -> String {
  border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; background-color: {field}; box-shadow: none; }}
 {window} .tessera-search-bar entry > text {{ margin: {NO_MARGIN}; padding: {XFCE_FIELD_PADDING}; }}
 {window} .tessera-kbd {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_FIELD_PADDING}; \
- background-image: {button}; color: {fg}; font-family: inherit; }}
+ background-image: {button}; color: {SMALL_MUTED_LIGHT}; font-family: inherit; }}
+{window}.{DARK_CLASS} .tessera-kbd {{ color: {dim}; }}
 {window} .keycap {{ border: {hairline} solid {line}; border-radius: {XFCE_RADIUS}; padding: {XFCE_KEYCAP_PADDING}; min-height: {NO_MIN_SIZE}; \
  background-image: {button}; background-color: transparent; \
  box-shadow: {INSET_HIGHLIGHT} {hi}; color: {fg}; font-weight: {WEIGHT_REGULAR}; }}
@@ -372,8 +399,6 @@ pub fn xfce_rules() -> String {
 {window} {plain_card} {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
 {window} frame.tessera-group-frame {plain_card} {{ background-color: transparent; border: none; }}
 {window} list.tessera-window-list {{ background-color: {field}; border: {hairline} solid {line}; border-radius: {SQUARE_RADIUS}; }}
-{window}.{DARK_CLASS} frame.tessera-group-frame, {window}.{DARK_CLASS} list.tessera-window-list {{ \
- background-color: {dark_card}; color: {dark_text}; }}
 {window} list.tessera-window-list > row {{ box-shadow: none; }}
 {window} .tessera-drawn-card.tessera-card-bare > box > box:not(:first-child) {{ box-shadow: {RULE_ABOVE} {line}; }}
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame .tessera-drawn-card > box > box:not(:first-child) {{ box-shadow: {RULE_ABOVE} {line}; }}
@@ -385,6 +410,8 @@ pub fn xfce_rules() -> String {
  background-image: {hover}; }}
 {window} button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row):active, {window} dropdown > button:active {{ \
  background-image: {pressed}; box-shadow: {PRESSED_INSET} {shade}; }}
+{window} button.suggested-action:not(:disabled):not(:active) {{ background-image: {primary}; }}
+{window} button.suggested-action:hover:not(:disabled):not(:active) {{ background-image: {primary_hover}; }}
 {window} .tessera-toast button.tessera-plain-button:not(.flat):not(.suggested-action):not(.tessera-add-row) {{ background-image: none; border: none; box-shadow: none; color: inherit; }}
 {window} .tessera-banner {{ background-color: {field}; border-radius: {SQUARE_RADIUS}; }}
 {window} .tessera-banner.tessera-banner-info {{ border-color: {line}; border-left-color: {dim}; }}
@@ -395,21 +422,32 @@ pub fn xfce_rules() -> String {
 {window}:not(.{SYSTEM_ACCENT_CLASS}) frame.tessera-group-frame {{ border-radius: {radius}; }}
 {window} .tessera-cycle-row.tessera-area-current {{ background-color: {tint}; box-shadow: none; }}
 {window} button.tessera-plain-button.flat:not(.tessera-icon-button) {{ padding: {XFCE_FLAT_BUTTON_PADDING}; font-weight: {WEIGHT_MEDIUM}; }}
-{window} {{ background-color: #cecece; }}
-{window}.{DARK_CLASS} {{ background-color: #3b3e3f; }}
-{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar, {window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-compact-nav {{ background-color: #dae0e6; }}
-{window}.{DARK_CLASS}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar, {window}.{DARK_CLASS}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-compact-nav {{ background-color: #222222; }}
-{window} frame.tessera-group-frame, {window} {plain_card}, {window} list.tessera-window-list {{ background-color: #fcfcfc; }}
-{window}.{DARK_CLASS} frame.tessera-group-frame, {window}.{DARK_CLASS} {plain_card}, {window}.{DARK_CLASS} list.tessera-window-list {{ background-color: #2d2e30; }}
-{window}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:selected {{ background-color: #b1b7bd; background-image: linear-gradient(to bottom, #b1b7bd, #b8bdc1); }}
-{window}.{DARK_CLASS}:not(.{SYSTEM_ACCENT_CLASS}) .tessera-sidebar .navigation-sidebar row:selected {{ background-color: #5f5f5f; background-image: none; }}
-{window} .tessera-search-bar entry, {window} .tessera-search-bar entry > text {{ color: #3c3c3c; }}
-{window}.{DARK_CLASS} .tessera-search-bar entry, {window}.{DARK_CLASS} .tessera-search-bar entry > text {{ color: #eeeeec; }}
-{window} .tessera-sidebar .navigation-sidebar row image {{ color: #3c3c3c; }}
-{window}.{DARK_CLASS} .tessera-sidebar .navigation-sidebar row image {{ color: #eeeeec; }}
 {window} .tessera-sidebar list > label.tessera-group-title {{ font-size: 10px; letter-spacing: 0.08em; }}
 "
     )
+}
+
+#[cfg(test)]
+mod detail_card_title_size {
+    use super::xfce_rules;
+    use tessera_ui_tables::gtk::{CARD_TITLE_CLASS, xfce::XFCE_CARD_TITLE_FONT};
+
+    /// `.detail h3` reads at 1.15 em of the body text (15.33 px), not at the body size of
+    /// every other heading.
+    #[test]
+    fn detail_card_titles_read_at_card_title_size_not_body_size() {
+        let css = xfce_rules();
+        assert!(
+            css.contains(&format!(
+                ".heading.{CARD_TITLE_CLASS} {{ font-size: {XFCE_CARD_TITLE_FONT}; }}"
+            )),
+            "the card-title heading keeps its own size"
+        );
+        assert!(
+            css.contains("font-size: 15.33px"),
+            "the card-title size is the prototype 15.3295 px rounded"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -441,5 +479,36 @@ mod drop_shadow_format {
             ),
             TOAST_SHADOW_DEFAULT
         );
+    }
+}
+
+#[cfg(test)]
+mod xfce_theme_tokens {
+    use super::xfce_rules;
+
+    /// The XFCE sheet follows the active GTK theme: the generated CSS resolves
+    /// themed surfaces from symbolic tokens, never from frozen Greybird hexes.
+    #[test]
+    fn xfce_rules_use_theme_tokens_not_greybird_hex() {
+        let css = xfce_rules();
+        for token in [
+            "@theme_bg_color",
+            "@theme_fg_color",
+            "@theme_base_color",
+            "@theme_selected_bg_color",
+            "@borders",
+        ] {
+            assert!(css.contains(token), "missing GTK theme token {token}");
+        }
+        let lower = css.to_lowercase();
+        for hex in [
+            "#cecece", "#3b3e3f", "#dae0e6", "#222222", "#fcfcfc", "#2d2e30", "#b1b7bd", "#b8bdc1",
+            "#5f5f5f", "#3c3c3c", "#eeeeec",
+        ] {
+            assert!(
+                !lower.contains(hex),
+                "frozen Greybird hex {hex} in generated CSS"
+            );
+        }
     }
 }

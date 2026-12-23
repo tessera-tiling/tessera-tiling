@@ -37,7 +37,7 @@ use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
 use tessera_core::WorkspaceId;
-use tessera_core::backoff::{BackoffPolicy, MAX_COOLDOWN};
+
 use tessera_core::geometry::Rect;
 use tessera_core::rules::ManageabilityFacts;
 
@@ -169,6 +169,7 @@ fn scripted_shell(
                         outputs: outputs.clone(),
                         active_workspace: 0,
                         workspaces_count: 2,
+                        workspace_keys: Vec::new(),
                         focused_window: None,
                     })
                 }
@@ -250,11 +251,6 @@ impl ConformanceHarness for GnomeHarness {
 
     fn timings(&self) -> BackendTimings {
         BackendTimings::DEFAULT
-    }
-
-    // The connector paces a refused dial at one constant delay.
-    fn backoff(&self) -> BackoffPolicy {
-        BackoffPolicy::fixed(MAX_COOLDOWN)
     }
 
     // The Shell lists one titled normal window of `test.app`.

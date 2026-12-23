@@ -377,13 +377,21 @@ impl HudSurface for HudWindow {
     }
 }
 
-/// The HUD tree realized by the factory of this crate, and the panel it filled.
+/// The HUD tree realized by the factory of this crate, and the panel it filled. Dropping it
+/// hides the panel: the run-loop timers of a fade still hold the driver and would order the
+/// panel front again.
 pub struct Realized {
     realizer: RefCell<Realizer<AppKitFactory>>,
     driver: HudDriver<NativeHud>,
     localizer: Rc<Localizer>,
     drawn: DrawnValues,
     mtm: MainThreadMarker,
+}
+
+impl Drop for Realized {
+    fn drop(&mut self) {
+        self.driver.hide();
+    }
 }
 
 impl Realized {

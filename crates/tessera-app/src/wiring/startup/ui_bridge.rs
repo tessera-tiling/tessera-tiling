@@ -3,43 +3,17 @@
 
 use super::*;
 
-/// Re-reads the configuration (`SIGHUP`) and puts the language it now selects
-/// in force, as [`apply_configured_language`] does at startup.
-///
-/// After a successful [`Input::Reload`], [`crate::configured_locale`] answers
-/// again against the new file. When the answer is not the language in force,
-/// the session switches through [`Input::Language`] and the controller through
-/// `switch_language`, whose listeners follow it: the HUD, the running tray
-/// menu and an open preferences window. That switch happens after the session
-/// borrow is released, because those listeners borrow the session again. A
-/// refused reload keeps the running configuration and its language.
+/// Re-reads the configuration (`SIGHUP`) and puts the language it now selects in force
+/// ([`follow_configured_language`](super::language::follow_configured_language)). A refused
+/// reload keeps the running configuration and its language.
 pub fn reload_configuration(
     session: &Rc<RefCell<App>>,
-    hud: Option<&Rc<RefCell<Option<Hud>>>>,
     links: &tessera_i18n::LocaleEnv,
 ) -> Handled {
-    let (mut handled, switched) = {
-        let mut session = session.borrow_mut();
-        let handled = session.handle(Input::Reload);
-        let locale = handled
-            .result
-            .is_ok()
-            .then(|| crate::configured_locale(session.config(), links))
-            .filter(|locale| *locale != session.localizer().locale());
-        let switched = locale.map(|locale| {
-            let feedback = session.handle(Input::Language(locale.to_owned())).feedback;
-            (locale, feedback)
-        });
-        (handled, switched)
-    };
-    if handled.result.is_ok()
-        && let Some(hud_cell) = hud
-    {
-        super::language::apply_hud_timeout(session, hud_cell);
-    }
-    if let Some((locale, feedback)) = switched {
+    let mut handled = session.borrow_mut().handle(Input::Reload);
+    if handled.result.is_ok() {
+        let feedback = super::language::follow_configured_language(session, links);
         handled.feedback.extend(feedback);
-        let _ = super::language::switch_language(locale);
     }
     handled
 }
@@ -133,30 +107,10 @@ fn change_failure(
         };
         return ChangeFailure::Rejected(reason.unwrap_or_else(|| error.render(localizer)));
     }
-    // `CONFIG_SAVE` carries the system error as its detail; the other write
-    // failures carry the reason in their id, so the report needs the rendered
-    // sentence (reason and detail, when there is one), not an empty detail.
-    let detail = if error.message_id() == message_ids::CONFIG_SAVE {
-        error.detail().unwrap_or_default().to_owned()
-    } else {
-        error.render(localizer)
-    };
-    session.borrow_mut().last_write_failure = Some(detail.clone());
-
+    let detail = session.borrow_mut().report_write_failure(error);
     ChangeFailure::NotSaved {
         message: localizer.text(message_ids::CHANGE_NOT_SAVED),
         detail,
-    }
-}
-
-/// Drops the kept system error of a failed save once a change really wrote the
-/// configuration since `saves_before`. A change that writes nothing (the
-/// session-only rows) answers `Ok` without saying anything about the file, so
-/// it leaves the failure for the diagnostic report.
-fn forget_write_failure_if_saved(session: &Rc<RefCell<App>>, saves_before: u64) {
-    let mut session = session.borrow_mut();
-    if session.store.successful_saves() != saves_before {
-        session.last_write_failure = None;
     }
 }
 
@@ -173,6 +127,7 @@ fn forget_write_failure_if_saved(session: &Rc<RefCell<App>>, saves_before: u64) 
 /// Errors render in `active_locale`, the language in force.
 pub fn preferences_on_change(
     session: Rc<RefCell<App>>,
+    hud: Rc<RefCell<Option<Hud>>>,
     notifier: Rc<RefCell<Notifier>>,
     active_locale: Rc<std::cell::Cell<&'static str>>,
     links: tessera_i18n::LocaleEnv,
@@ -182,42 +137,33 @@ pub fn preferences_on_change(
         // A language choice saves first and then switches the running
         // language, outside the session borrow taken below.
         if let PreferencesChange::SetLanguage(choice) = change {
-            let saves_before = session.borrow().store.successful_saves();
             let Handled { result, feedback } = apply_language(&session, choice, &links);
             // The switch changed the language in force: its feedback speaks it.
             let switched = Localizer::with_locale(active_locale.get());
             show_feedback(&notifier.borrow(), &switched, feedback);
             return match result {
-                Ok(_) => {
-                    forget_write_failure_if_saved(&session, saves_before);
-                    Ok(())
-                }
+                Ok(_) => Ok(()),
                 Err(error) => {
-                    report(&localizer, &error);
-                    Err(change_failure(&session, &localizer, &error, false))
+                    if !error.is_config_save() {
+                        report(&localizer, &error);
+                    }
+                    let failure = change_failure(&session, &localizer, &error, false);
+                    show_feedback(
+                        &notifier.borrow(),
+                        &localizer,
+                        std::mem::take(&mut session.borrow_mut().feedback),
+                    );
+                    Err(failure)
                 }
             };
         }
         let mut active_session = session.borrow_mut();
-        let saves_before = active_session.store.successful_saves();
         let shortcut = matches!(
             change,
             PreferencesChange::SetShortcut { .. }
                 | PreferencesChange::SetCommandShortcut { .. }
                 | PreferencesChange::SetModifierGroup { .. }
         );
-        let style = match &change {
-            PreferencesChange::SetNotificationStyle(style) => Some(*style),
-            _ => None,
-        };
-        let accent_changed = matches!(
-            change,
-            PreferencesChange::SetAccentFollow(_) | PreferencesChange::SetAccentColor(_)
-        );
-        let theme = match &change {
-            PreferencesChange::SetTheme(theme) => Some(*theme),
-            _ => None,
-        };
         let Handled { result, feedback } = active_session.handle(Input::Preferences(change));
         drop(active_session);
 
@@ -228,39 +174,23 @@ pub fn preferences_on_change(
                 &session.borrow(),
                 announcement,
             ),
-            // A new notification style already shows the queued messages.
-            Ok(_) => {
-                if let Some(style) = style {
-                    notifier.borrow_mut().set_style(style);
-                }
-            }
+            Ok(_) => {}
             Err(error) => {
-                report(&localizer, &error);
-                show_feedback(&notifier.borrow(), &localizer, feedback);
-                return Err(change_failure(&session, &localizer, &error, shortcut));
+                if !error.is_config_save() {
+                    report(&localizer, &error);
+                }
+                let failure = change_failure(&session, &localizer, &error, shortcut);
+                let mut messages = feedback;
+                messages.append(&mut session.borrow_mut().feedback);
+                show_feedback(&notifier.borrow(), &localizer, messages);
+                return Err(failure);
             }
         }
-        // A saved theme is the scheme in force now: plugins and in-process listeners follow it.
-        if let Some(theme) = theme {
-            publish_scheme(tessera_ui::color_scheme::SchemeChoice::from(theme));
-        }
-        // A saved accent is the accent in force now: providers and plugins repaint with it.
-        if accent_changed {
-            crate::platform::publish_accent(crate::platform::configured_accent(
-                &session.borrow().store.config,
-            ));
-        }
-        forget_write_failure_if_saved(&session, saves_before);
+        // A new notification style already shows the queued messages.
+        apply_live_settings(&session, &hud, &notifier);
         show_feedback(&notifier.borrow(), &localizer, feedback);
         Ok(())
     }
-}
-
-/// Puts the colour scheme in force in this binary's in-process listeners and in every UI plugin it loaded.
-fn publish_scheme(choice: tessera_ui::color_scheme::SchemeChoice) {
-    tessera_ui::plugin::notify_scheme(choice);
-    #[cfg(all(target_os = "linux", feature = "ui-plugins"))]
-    crate::platform::ui_plugin::broadcast_scheme(choice);
 }
 
 /// The startup log about the UI provider: the provider in use (`info`), and,

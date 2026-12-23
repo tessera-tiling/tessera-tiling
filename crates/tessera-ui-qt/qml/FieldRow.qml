@@ -72,6 +72,7 @@ FormCard.AbstractFormDelegate {
         when: (root.flow || root.formRow) && !root.ownCard
     }
 
+    // A Plasma form row has no least height (`.list.form>.row { min-height: 0 }`).
     implicitHeight: root.formRow || root.card ? contentItem.implicitHeight + topPadding + bottomPadding : Math.max(contentItem.implicitHeight + topPadding + bottomPadding, Translation.measureEntryRowMinHeight)
     font.pointSize: Translation.fontPointSizeBody
 

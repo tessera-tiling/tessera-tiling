@@ -84,6 +84,10 @@ QQC2.ItemDelegate {
             Layout.fillWidth: true
             // The canvas is the screen plus the padding the core names on every side.
             readonly property real pad: card.drawn.canvasPadding ?? 0
+            // The picture keeps the shape the core gives it, as tall as its area and in its middle.
+            readonly property real aspect: card.thumbnail && card.thumbnail.miniature ? card.thumbnail.miniature.pictureAspect ?? 0 : 0
+            readonly property real pictureWidth: aspect > 0 ? Math.min(width, height / aspect) : width
+            readonly property real pictureLeft: (width - pictureWidth) / 2
             Layout.preferredHeight: card.drawn && card.drawn.areas ? width * card.drawn.areas.thumbnailAspect : 0
             Accessible.ignored: true
             readonly property color cell: card.scheme ? card.scheme.window.stroke : "transparent"
@@ -101,7 +105,8 @@ QQC2.ItemDelegate {
                 if (!miniature || !card.scheme) {
                     return;
                 }
-                const kx = width / (card.drawn.area[0] + 2 * pad);
+                ctx.translate(pictureLeft, 0);
+                const kx = pictureWidth / (card.drawn.area[0] + 2 * pad);
                 const ky = height / (card.drawn.area[1] + 2 * pad);
                 const k = Math.min(kx, ky);
                 const r = (card.drawn.windowRadius ?? card.drawn.card.radius) * k;
@@ -121,7 +126,7 @@ QQC2.ItemDelegate {
                 // The grey canvas the windows lie on.
                 ctx.fillStyle = Qt.alpha(Ui.textColor, Translation.opacityHover).toString();
                 ctx.beginPath();
-                ctx.roundedRect(0, 0, width, height, (card.drawn.canvasRadius ?? 0) * k, (card.drawn.canvasRadius ?? 0) * k);
+                ctx.roundedRect(0, 0, pictureWidth, height, (card.drawn.canvasRadius ?? 0) * k, (card.drawn.canvasRadius ?? 0) * k);
                 ctx.fill();
                 ctx.font = "600 " + Math.round(Translation.measureAreaGlyphSize) + "px sans-serif";
                 ctx.textAlign = "center";
@@ -155,29 +160,30 @@ QQC2.ItemDelegate {
                     centre(piece);
                 });
             }
+
+            // The count of the windows the layout covers lies over the picture, as far from its
+            // lower right corner as the core says.
+            HiddenBadge {
+                objectName: "areas-card-badge-" + card.modelData.key
+                badge: card.thumbnail && card.thumbnail.miniature ? card.thumbnail.miniature.badge : null
+                palette: card.scheme ? card.scheme.palette : null
+                x: badge ? canvas.pictureLeft + canvas.pictureWidth - badge.right - width : 0
+                y: badge ? canvas.height - badge.bottom - height : 0
+            }
         }
-        GridLayout {
+        RowLayout {
             objectName: "areas-card-head-" + card.modelData.key
             Layout.fillWidth: true
-            // The mark moves under the name when the longest word of the name does not fit
-            // beside it, so the name never breaks inside a word.
-            columns: !headMark.visible || width >= longestWord() + columnSpacing + headMark.implicitWidth ? 2 : 1
-            columnSpacing: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.gap)
-            rowSpacing: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.gap)
+            // As tall with the mark as without it: the cards of a row keep their lines level.
+            Layout.preferredHeight: Math.max(Ui.groupTitleLine, headMark.implicitHeight)
+            spacing: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.gap)
             Layout.topMargin: card.drawn && card.drawn.areas ? card.drawn.areas.cardGap : Ui.space(card.head.lead)
-            function longestWord() {
-                return Math.max(0, ...headName.text.split(/\s+/).map(word => nameMetrics.advanceWidth(word)));
-            }
-            FontMetrics {
-                id: nameMetrics
-                font: headName.font
-            }
             QQC2.Label {
                 id: headName
                 objectName: "areas-card-name-" + card.modelData.key
                 Layout.fillWidth: true
-                // `.nm` does not clip: a name that does not fit beside the mark wraps.
-                wrapMode: Text.Wrap
+                // The name stays on its line; the card speaks it whole.
+                elide: Text.ElideRight
                 font.pointSize: Translation.fontPointSizeBody
                 font.weight: Font.DemiBold
                 lineHeightMode: Text.FixedHeight
@@ -197,6 +203,9 @@ QQC2.ItemDelegate {
         QQC2.Label {
             objectName: "areas-card-caption-" + card.modelData.key
             Layout.fillWidth: true
+            // The caption takes what a taller card of the row leaves: the selectors stand level.
+            Layout.fillHeight: true
+            verticalAlignment: Text.AlignTop
             visible: card.caption !== null
             wrapMode: Text.Wrap
             text: Ui.text(card.caption)

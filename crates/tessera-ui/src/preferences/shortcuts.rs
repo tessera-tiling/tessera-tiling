@@ -4,7 +4,8 @@
 pub mod chord;
 mod keycaps;
 
-pub(crate) use keycaps::{base_key_text, modifier_label};
+pub(crate) use keycaps::base_key_text;
+pub use keycaps::modifier_label;
 pub use keycaps::{keycap_titles, keycap_titles_on};
 
 use tessera_core::actions::chord::ModifierGroup;

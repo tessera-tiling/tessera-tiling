@@ -54,7 +54,7 @@ impl App {
         });
 
         let header = PageHeader::build(initial, &localizer);
-        let shell = Rc::new(NavigationShell::build(
+        let shell = Rc::new(NavigationShell::build_for(
             Rc::clone(&localizer),
             build_search_index(&localizer).offered(&model),
             initial,
@@ -82,6 +82,7 @@ impl App {
                     }
                 }
             },
+            look.design(),
         ));
         shell.search.connect_search_changed({
             let post = Rc::clone(&post);
@@ -189,12 +190,7 @@ impl App {
             shown: Cell::new(None),
         });
         // A window that was narrow before it was built again stays so until the width says.
-        for (_, view) in &ui.views {
-            view.set_compact(self.narrow.get());
-        }
-        if let Some(toasts) = &ui.toasts {
-            toasts.set_narrow(self.narrow.get());
-        }
+        ui.show_form(self.narrow.get());
         let me = self.me.clone();
         *ui.tick.borrow_mut() = Some(glib::timeout_add_local(
             Duration::from_millis(1000),
@@ -265,12 +261,7 @@ impl App {
     pub(super) fn form(&self, narrow: bool) {
         self.narrow.set(narrow);
         let Some(ui) = self.ui() else { return };
-        for (_, view) in &ui.views {
-            view.set_compact(narrow);
-        }
-        if let Some(toasts) = &ui.toasts {
-            toasts.set_narrow(narrow);
-        }
+        ui.show_form(narrow);
         for fit in ui.fitters.borrow().iter() {
             fit(narrow);
         }
@@ -306,7 +297,7 @@ impl App {
         };
         let Some(window) = self.window() else { return };
         // The new window adds its own chrome to the height it is given.
-        let height = window.default_height() - crate::preferences::chrome::default_chrome(&window);
+        let height = crate::preferences::chrome::asked_height(&window);
         let carried = self.controller.borrow().carried();
         self.drop_ui();
         self.build_window(&*look, Some(height));

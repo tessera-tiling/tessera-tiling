@@ -129,6 +129,13 @@ pub(super) const PREFERENCES: &[ConfigKey] = &[
         doc: "Whether last-used layout assignments per output are restored at startup.",
     },
     ConfigKey {
+        key: "independent-layouts-per-output",
+        kind: KeyKind::Preference,
+        value: ValueType::Bool,
+        default: Some("false"),
+        doc: "Whether each output has a layout of its own; false shows one layout on every output.",
+    },
+    ConfigKey {
         key: "layout-suggestions",
         kind: KeyKind::Preference,
         value: ValueType::Bool,
@@ -253,6 +260,13 @@ pub(super) const PREFERENCES: &[ConfigKey] = &[
         value: ValueType::Bool,
         default: Some("true"),
         doc: "Whether each global workspace remembers its selected layout.",
+    },
+    ConfigKey {
+        key: "window-sessions-launch",
+        kind: KeyKind::Preference,
+        value: ValueType::Bool,
+        default: Some("true"),
+        doc: "Whether restoring a window session starts the installed applications that are not running.",
     },
     ConfigKey {
         key: "mcp-enabled",

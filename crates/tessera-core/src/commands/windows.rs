@@ -8,7 +8,7 @@ pub(super) fn add_window(
     window: crate::observed::Window,
 ) -> Result<Vec<Effect>, CoreError> {
     if state.window(window.id()).is_some() {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let output = window.output();
     let window_id = window.id();
@@ -53,7 +53,7 @@ pub(super) fn add_window(
     if eligible && state.scope_contains(output) {
         frame_effects(state, &[output])
     } else {
-        Ok(vec![Effect::Noop])
+        Ok(Vec::new())
     }
 }
 
@@ -94,10 +94,9 @@ pub(super) fn remove_window(
         state.clear_active_window();
     }
     if removed.observed.membership.contains(state.workspace) && state.scope_contains(output) {
-        crate::overflow::reclaim_overflow_windows(state, output);
         frame_effects(state, &[output])
     } else {
-        Ok(vec![Effect::Noop])
+        Ok(Vec::new())
     }
 }
 
@@ -111,7 +110,7 @@ pub(super) fn set_active_window(
         return Err(CoreError::UnknownWindow(window));
     }
     if state.active_window == window && (window.is_some() || state.focus_choice.is_none()) {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let unzoomed_output = if state.zoomed_window.is_some() && state.zoomed_window != window {
         let out = state
@@ -135,8 +134,6 @@ pub(super) fn set_active_window(
     }
     if let Some(window) = window {
         effects.push(Effect::FocusWindow { window });
-    } else if effects.is_empty() {
-        effects.push(Effect::Noop);
     }
     Ok(effects)
 }
@@ -175,24 +172,22 @@ pub(super) fn set_window_floating(
         return Ok(effects);
     }
     if current == floating {
-        if floating && snapshot.model.floating_by_overflow {
-            let model = &mut state
+        if floating && snapshot.model.overflow_float().is_some() {
+            let window = state
                 .window_mut(window)
-                .ok_or(CoreError::UnknownWindow(window))?
-                .model;
-            model.floating_by_user = Some(true);
-            model.floating_by_overflow = false;
+                .ok_or(CoreError::UnknownWindow(window))?;
+            window.model.set_user_float(true);
         }
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
-    let model = &mut state
+    state
         .window_mut(window)
         .ok_or(CoreError::UnknownWindow(window))?
-        .model;
-    model.floating_by_user = Some(floating);
-    model.floating_by_overflow = false;
-    if floating {
-        crate::overflow::reclaim_overflow_windows(state, output);
+        .model
+        .set_user_float(floating);
+    if !floating && state.policy.tiling_enabled {
+        // The user asks for a tile there is no room for: the window keeps floating.
+        state.placements_for_output(output)?;
     }
     frame_effects(state, &[output])
 }
@@ -227,7 +222,7 @@ pub(super) fn set_window_sticky(
         return Ok(effects);
     }
     if current == target {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let snapshot = state
         .window_mut(window)

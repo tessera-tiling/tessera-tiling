@@ -13,7 +13,7 @@ use crate::hud::HudColor;
 use crate::toolkit::component::{Look, NodeKind, TagTone};
 use crate::toolkit::names::{Color, ColorScheme, ThemePalette};
 use crate::toolkit::profile::Profile;
-use crate::wcag::contrast_ratio;
+use crate::wcag::{AA_NORMAL_TEXT_RATIO, contrast_ratio};
 
 /// Minimum contrast of the accent against the surfaces it is drawn on (WCAG 2 non-text, 3:1).
 const ACCENT_MIN_CONTRAST: f64 = 3.0;
@@ -76,24 +76,42 @@ pub fn painted_accent(system: [u8; 3], dark: bool) -> [u8; 3] {
 thread_local! {
     /// The platform accent the provider reports on this thread; `None` until it does.
     static SYSTEM_ACCENT: std::cell::Cell<Option<[u8; 3]>> = const { std::cell::Cell::new(None) };
+    /// The shades of the platform accent the platform fills a control with, light then dark;
+    /// `None` where it fills with the accent itself.
+    static SYSTEM_SHADES: std::cell::Cell<Option<[[u8; 3]; 2]>> =
+        const { std::cell::Cell::new(None) };
 }
 
 /// A provider reports the platform accent it reads, as an input of the core: the page shows the
 /// swatch of the accent in force from it ([`swatch_hex`]).
 pub fn report_system_accent(accent: [u8; 3]) {
+    report_system_shades(accent, None);
+}
+
+/// [`report_system_accent`] with the shade the platform fills a control with in each scheme.
+pub(crate) fn report_system_shades(accent: [u8; 3], shades: Option<[[u8; 3]; 2]>) {
     SYSTEM_ACCENT.with(|cell| cell.set(Some(accent)));
+    SYSTEM_SHADES.with(|cell| cell.set(shades));
 }
 
 /// Forgets the platform accent: no provider on this thread reports one any more.
 pub(crate) fn forget_system_accent() {
     SYSTEM_ACCENT.with(|cell| cell.set(None));
+    SYSTEM_SHADES.with(|cell| cell.set(None));
 }
 
 /// The accent in force as painted in `dark` or light ([`painted_accent`]): the user accent while
-/// one is set, else the platform accent the provider reported; `None` before either is known.
+/// one is set, else the platform accent the provider reported, in the shade the platform fills a
+/// control with in that scheme; `None` before either is known.
 #[must_use]
 pub fn accent_in_force(dark: bool) -> Option<[u8; 3]> {
-    let base = user_accent().or_else(|| SYSTEM_ACCENT.with(std::cell::Cell::get))?;
+    let system = || {
+        SYSTEM_SHADES
+            .with(std::cell::Cell::get)
+            .map(|shades| shades[usize::from(dark)])
+            .or_else(|| SYSTEM_ACCENT.with(std::cell::Cell::get))
+    };
+    let base = user_accent().or_else(system)?;
     Some(painted_accent(base, dark))
 }
 
@@ -147,15 +165,27 @@ pub fn on_accent(accent: [u8; 3]) -> [u8; 3] {
     if white >= black { [255; 3] } else { [0; 3] }
 }
 
-/// `accent` moved toward the text extreme of `scheme` (black on light, white on dark), in the
-/// fewest 5% steps that give it [`ACCENT_MIN_CONTRAST`] against every surface; unchanged when
-/// it already has it.
+/// `accent` moved toward the text extreme of `scheme` until it holds [`ACCENT_MIN_CONTRAST`]
+/// against every surface; unchanged when it already does ([`legible`]).
 #[must_use]
 pub fn legible_accent(accent: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme) -> [u8; 3] {
+    legible(accent, surfaces, scheme, ACCENT_MIN_CONTRAST)
+}
+
+/// `ink`, the colour of small text, moved toward the text extreme of `scheme` until it holds
+/// [`AA_NORMAL_TEXT_RATIO`] against every fill it is read on; unchanged when it already does.
+#[must_use]
+pub fn legible_text(ink: [u8; 3], fills: &[[u8; 3]], scheme: ColorScheme) -> [u8; 3] {
+    legible(ink, fills, scheme, AA_NORMAL_TEXT_RATIO)
+}
+
+/// `color` moved toward the text extreme of `scheme` (black on light, white on dark), in the
+/// fewest 5% steps that give it `ratio` against every surface; unchanged when it already has it.
+fn legible(color: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme, ratio: f64) -> [u8; 3] {
     let target: u32 = if scheme.is_dark() { 255 } else { 0 };
     (0..=20u32)
         .map(|step| {
-            accent.map(|c| {
+            color.map(|c| {
                 let (c, share) = (u32::from(c), step * 5);
                 ((c * (100 - share) + target * share + 50) / 100) as u8
             })
@@ -163,9 +193,9 @@ pub fn legible_accent(accent: [u8; 3], surfaces: &[[u8; 3]], scheme: ColorScheme
         .find(|candidate| {
             surfaces
                 .iter()
-                .all(|surface| contrast_ratio(f(*candidate), f(*surface)) >= ACCENT_MIN_CONTRAST)
+                .all(|surface| contrast_ratio(f(*candidate), f(*surface)) >= ratio)
         })
-        // At 100% the accent is the text extreme, which contrasts with any surface the scheme
+        // At 100% the colour is the text extreme, which contrasts with any surface the scheme
         // draws; a surface that does not is the palette's own fault, so the extreme still stands.
         .unwrap_or([target as u8; 3])
 }
@@ -326,129 +356,4 @@ impl ThemePalette for AccentPalette<'_> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::toolkit::names::DefaultThemePalette;
-
-    #[rstest::rstest]
-    #[case::switch(NodeKind::Switch, Look::Plain, false, Some(AccentPart::Switch))]
-    #[case::choice(NodeKind::Choice, Look::Plain, false, Some(AccentPart::Choice))]
-    #[case::radio(NodeKind::Radio, Look::Plain, false, Some(AccentPart::Radio))]
-    #[case::number(NodeKind::Number, Look::Plain, false, Some(AccentPart::Number))]
-    #[case::primary_button(NodeKind::Button, Look::Plain, true, Some(AccentPart::PrimaryButton))]
-    #[case::plain_button(NodeKind::Button, Look::Plain, false, None)]
-    #[case::nav_item(
-        NodeKind::NavItem,
-        Look::Plain,
-        false,
-        Some(AccentPart::SelectedNavItem)
-    )]
-    #[case::link(NodeKind::Link, Look::Plain, false, Some(AccentPart::Link))]
-    #[case::entry(NodeKind::Entry, Look::Plain, false, Some(AccentPart::TextFocus))]
-    #[case::text_field(NodeKind::TextField, Look::Plain, false, Some(AccentPart::TextFocus))]
-    #[case::recorder(
-        NodeKind::ShortcutRecorder,
-        Look::Plain,
-        false,
-        Some(AccentPart::ShortcutRecorder)
-    )]
-    #[case::brand_chip(
-        NodeKind::Chip,
-        Look::Tag(TagTone::Brand),
-        false,
-        Some(AccentPart::AccentChip)
-    )]
-    #[case::muted_chip(NodeKind::Chip, Look::Tag(TagTone::Muted), false, None)]
-    #[case::card(NodeKind::Card, Look::Plain, false, None)]
-    fn a_node_shows_the_accent_part_of_its_kind_and_look(
-        #[case] kind: NodeKind,
-        #[case] look: Look,
-        #[case] prominent: bool,
-        #[case] part: Option<AccentPart>,
-    ) {
-        assert_eq!(AccentPart::of(kind, look, prominent), part);
-    }
-
-    struct EveryPartLeftToTheSystem;
-
-    impl Profile for EveryPartLeftToTheSystem {
-        type Role = NodeKind;
-
-        fn role(kind: NodeKind) -> NodeKind {
-            kind
-        }
-
-        fn sidebar_role() -> NodeKind {
-            NodeKind::Sidebar
-        }
-
-        fn accent_uptake(part: AccentPart) -> AccentUptake {
-            if part == AccentPart::Link {
-                AccentUptake::Tinted
-            } else {
-                AccentUptake::SystemAccent
-            }
-        }
-    }
-
-    #[test]
-    fn the_system_accent_answers_count_every_part_left_to_the_system() {
-        assert_eq!(system_accent_answers::<EveryPartLeftToTheSystem>(), 9);
-    }
-
-    #[test]
-    fn the_accent_in_force_is_the_user_accent_else_the_reported_one() {
-        assert_eq!(accent_in_force(false), None, "nothing known yet");
-        report_system_accent([0xff, 0x95, 0x00]);
-        assert_eq!(
-            accent_in_force(true),
-            Some(painted_accent([0xff, 0x95, 0x00], true))
-        );
-        set_user_accent(Some([0x33, 0x66, 0x99]));
-        assert_eq!(
-            accent_in_force(false),
-            Some(painted_accent([0x33, 0x66, 0x99], false))
-        );
-        set_user_accent(None);
-    }
-
-    /// Every colour role is painted from the accent, laid over the accent, or left to the
-    /// theme, as its class says.
-    #[test]
-    fn every_colour_role_is_painted_as_its_class_says() {
-        let palette = AccentPalette::new(&DefaultThemePalette, [0x33, 0x66, 0x99]);
-        for scheme in [ColorScheme::Light, ColorScheme::Dark] {
-            for &role in Color::ALL {
-                let expected = match role_class(role) {
-                    RoleClass::Accent => palette.accent_for(scheme),
-                    RoleClass::OnAccent => on_accent(palette.accent_for(scheme)),
-                    RoleClass::Theme => palette.surface(role, scheme),
-                };
-                let painted = palette.color(role, scheme);
-                assert_eq!(
-                    [painted.red, painted.green, painted.blue],
-                    expected,
-                    "{role:?} in {scheme:?}"
-                );
-            }
-        }
-    }
-
-    /// The stock GNOME blue as the system accent: its ring on the selected sidebar row holds 3:1
-    /// (it measured 2.42:1 light and 2.23:1 dark before the row was a surface of the check).
-    #[test]
-    fn the_focus_ring_holds_three_to_one_on_the_selected_row() {
-        let palette = AccentPalette::new(&DefaultThemePalette, [0x35, 0x84, 0xe4]);
-        for scheme in [ColorScheme::Light, ColorScheme::Dark] {
-            let ring = palette.color(Color::Focus, scheme);
-            let ratio = contrast_ratio(
-                f([ring.red, ring.green, ring.blue]),
-                f(palette.selected_row(scheme)),
-            );
-            assert!(
-                ratio >= 3.0,
-                "{scheme:?} ring on the selected row {ratio:.2}:1"
-            );
-        }
-    }
-}
+mod tests;

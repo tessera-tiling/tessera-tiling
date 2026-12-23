@@ -134,9 +134,20 @@ fn the_toast_is_the_overlay_in_both_schemes() {
 fn the_card_and_the_toast_keep_their_corners_round() {
     let values = DrawnValues::DEFAULT;
     assert!(values.toast.pill_radius > values.card.radius);
-    assert!(values.card.radius > values.chip.radius);
+    assert!(values.card.radius > values.control_radius);
     assert!(values.card.border_width > 0);
 }
+
+/// `.chip-btn` rounds at 99 px on every platform; the design's `--r-ctl` is the control radius.
+#[test]
+fn a_chip_is_a_pill_in_every_design() {
+    for &design in Design::ALL {
+        let values = DrawnValues::for_design(design);
+        assert_eq!(values.chip.radius, values.pill.radius, "{design:?}");
+        assert!(values.control_radius < values.chip.radius, "{design:?}");
+    }
+}
+
 /// The constants a preview painter used to keep for itself: the windows of the spacing picture,
 /// the stroke of the ring of the screen frame and the colour of a floating window's shadow.
 #[test]

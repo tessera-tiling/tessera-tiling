@@ -29,7 +29,7 @@ const SCRIPTS: [&str; 7] = [
 ];
 
 fn manifest() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    crate::support::manifest_dir()
 }
 
 /// Runs `script` under node with the wire version of this build.
@@ -60,6 +60,7 @@ fn every_command() -> Vec<GnomeCommand> {
             epoch: 1,
             page_index: 0,
             include_titles: false,
+            include_workspace_keys: true,
         },
         GnomeCommand::MoveResizeWindow {
             epoch: 1,

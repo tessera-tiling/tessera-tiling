@@ -12,6 +12,67 @@ fn dark_pill_rules_are_well_formed_selectors() {
     assert!(!css.contains(".."));
 }
 
+/// The dim label of the theme reads too faint for a text as small as a tag on a light card.
+#[test]
+fn a_muted_tag_is_stronger_in_the_light_scheme() {
+    let css = pill_rules(&DrawnValues::DEFAULT);
+    for (class, ink) in [
+        (".tessera-pill-muted", "alpha(@window_fg_color, 0.8)"),
+        (
+            ".tessera-dark .tessera-pill-muted",
+            "alpha(@window_fg_color, 0.66)",
+        ),
+    ] {
+        let rule = css
+            .lines()
+            .rfind(|line| line.starts_with(&format!("{class} {{")))
+            .expect("the rule of the tag");
+        assert!(rule.ends_with(&format!("color: {ink}; }}")), "{rule}");
+    }
+}
+
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn only_a_tag_that_asks_for_it_takes_the_text_ink() {
+    gtk4::test_synced(|| {
+        gtk4::init().expect("GTK display is available");
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let root = NodeId::root(TreeSurface::Preferences);
+        let tag = |name: &'static str, ink| {
+            TreeNode::new(root.child(name), NodeKind::Info)
+                .with_text(TextRef::verbatim(name))
+                .with_look(Look::Tag(TagTone::Muted))
+                .with_layout(LayoutSpec {
+                    ink,
+                    ..LayoutSpec::of(NodeKind::Info)
+                })
+        };
+        let tree = Tree::new(
+            TreeNode::new(root.clone(), NodeKind::Group)
+                .with_child(tag("muted", None))
+                .with_child(tag("status", Some(Color::Text))),
+        )
+        .expect("unique ids");
+        let mut realizer = Realizer::new(GtkFactory::new(
+            &test_app(),
+            Rc::clone(&localizer),
+            Rc::new(|_| {}),
+        ));
+        realizer
+            .realize(
+                &tree,
+                &DrawnValues::for_design(tessera_ui::Design::Xfce),
+                &localizer,
+                Placement::Containers,
+            )
+            .expect("realize succeeds");
+        for (name, asks) in [("muted", false), ("status", true)] {
+            let label = realizer.factory().native(&root.child(name)).expect("a tag");
+            assert_eq!(label.has_css_class("tessera-pill-ink"), asks, "{name}");
+        }
+    });
+}
+
 #[test]
 fn the_desktop_button_layout_loses_only_its_icon_button() {
     assert_eq!(

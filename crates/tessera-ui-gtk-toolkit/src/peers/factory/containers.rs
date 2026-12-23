@@ -81,15 +81,16 @@ impl GtkFactory {
     }
 
     /// The line between rows of the sidebar's list: a `GtkSeparator` in a row the list never
-    /// selects, activates or focuses, out of the accessibility tree. The row is what the list
-    /// holds; the line is the control, the component the profile names, and the native widget
-    /// placed at the frame the core solves: centred in the row, which has no padding of its own
-    /// (`ROW_CLASS`), the list's gap around it.
+    /// selects, activates or focuses, out of the accessibility tree. The row is only as tall as
+    /// the line. The gap above it and the gap under it are the look's sidebar rule, written as
+    /// margins when the list lays the row out — not the list's own gap.
     pub(super) fn realize_separator(&mut self, node: &ResolvedNode) -> GtkControl {
-        let built = self.adopted_or(node, || {
+        let thickness = px(self.table.sidebar_separator().1);
+        let built = self.adopted_or(node, move || {
             let line = gtk4::Separator::new(gtk4::Orientation::Horizontal);
             line.set_accessible_role(gtk4::AccessibleRole::Presentation);
             line.set_valign(gtk4::Align::Center);
+            line.set_size_request(-1, thickness);
             let row = gtk4::ListBoxRow::builder()
                 .activatable(false)
                 .selectable(false)
@@ -175,7 +176,19 @@ impl GtkFactory {
                 .controlled_by(&rows)
                 .hosting(Slots::Rows(rows), None)
         } else if let Some((least, columns)) = container(node).grid {
-            grid_group(least, columns, titled.then_some(node.heading))
+            let (built, wrap, track) = grid_group(least, columns, titled.then_some(node.heading));
+            self.grids.borrow_mut().insert(
+                node.id.clone(),
+                Gridded {
+                    wrap: wrap.downgrade(),
+                    track,
+                    least,
+                    columns,
+                    drawn: Rc::clone(&node.drawn),
+                    compact: node.compact,
+                },
+            );
+            built
         } else if container(node).wrap && titled {
             let built = titled_wrapping_group(node.heading);
             if node.look == Look::FormHeading {
@@ -194,6 +207,9 @@ impl GtkFactory {
             && container(node).axis == Axis::Vertical
         {
             let built = titled_card_group(node.heading);
+            if let (Look::FormRow, TextSink::Label(title)) = (node.look, &built.text) {
+                title.add_css_class(ROW_TITLE_CLASS);
+            }
             if let (None, TextSink::Label(title)) = (node.heading, &built.text) {
                 // A plain title over its options, as a legend: it starts where they start,
                 // past the start pad of the group, and reads in the weight of a group heading.
@@ -220,10 +236,11 @@ impl GtkFactory {
             }
             built
         } else {
+            // A name the core keeps on one line ends in an ellipsis: nothing drops under it.
             let built = bare_group_with_name(
                 node.heading,
                 node.text.as_deref(),
-                orientation == gtk4::Orientation::Horizontal,
+                orientation == gtk4::Orientation::Horizontal && child(node).lines.is_none(),
             );
             if let Some(content) = built.root.downcast_ref::<gtk4::Box>() {
                 content.set_orientation(orientation);
@@ -256,6 +273,9 @@ impl GtkFactory {
                 )),
             );
         }
+        if let TextSink::Label(heading) = &built.text {
+            limit_lines(heading, node);
+        }
         if let Some(name) = node
             .accessible_name
             .as_deref()
@@ -272,12 +292,13 @@ impl GtkFactory {
             built.root.add_css_class("tessera-verdict");
             set_verdict_role_class(&built.root, node);
         }
-        // The rule above a group that sets itself apart (`.knobs`, `.detail .actions`).
+        // The rule above a group that sets itself apart (`.knobs`, `.detail .actions`), or above
+        // one that is a row of a card and pads itself (`.row.stack`).
         if child(node).ruled {
-            built.root.add_css_class(if node.look == Look::Knobs {
-                "tessera-knobs-divided"
-            } else {
-                "tessera-actions-divided"
+            built.root.add_css_class(match node.look {
+                Look::Knobs => "tessera-knobs-divided",
+                Look::FormRow => DIVIDED_CLASS,
+                _ => "tessera-actions-divided",
             });
         }
         if node.look == Look::Segmented {

@@ -41,9 +41,6 @@ pub(super) fn model_check(
             ),
             _ => vec!["focus.noop.focus-not-observed: no focus read".to_owned()],
         },
-        Check::SessionReconnect => {
-            contract::session_reconnect_violations(&harness.clock(), harness.backoff())
-        }
         Check::Confirm => contract::confirm_violations(&harness.clock(), harness.timings()),
         Check::ConfirmationBinding => {
             contract::confirmation_violations(subject, &session.fixture, &session.declared)
@@ -142,11 +139,7 @@ pub(super) fn population_check(
     let driver = session.subject.driver;
     match before {
         Some(Ok(snapshot)) => match check {
-            Check::Population => fixture_violations(
-                &session.population,
-                snapshot,
-                &inspected(session.subject.inspection),
-            ),
+            Check::Population => fixture_violations(&session.population, snapshot),
             Check::StateFacts => state_violations(
                 &session.population,
                 snapshot,

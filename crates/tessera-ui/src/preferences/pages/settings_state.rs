@@ -24,7 +24,8 @@ use super::mouse;
 use super::previews;
 use super::rows::RowsError;
 use super::spacing;
-use super::state::{Drafts, Escape, EscapeError, Snapshot, place_typed};
+use super::state::{Drafts, Escape, EscapeError, Snapshot};
+use super::unsaved::UnsavedInputs;
 use crate::preferences::edit::{self, Edit, action_of};
 use crate::preferences::navigation::SectionId;
 use crate::preferences::{ChangeFailure, PreferencesChange};
@@ -68,8 +69,8 @@ pub struct SettingsState<P: Profile> {
     look_saved: bool,
     /// The text of the refusal under the row of each control id.
     refusals: BTreeMap<String, TextRef>,
-    /// The text typed into each entry or number row and not confirmed yet, by row id.
-    typed: BTreeMap<String, String>,
+    /// The input the user gave each control and the session has not taken yet.
+    unsaved: UnsavedInputs,
     /// The controls that hold a draft, for Escape.
     drafts: Drafts,
     /// The change the state sent to the session and the answer of the session, for the window
@@ -119,7 +120,7 @@ impl<P: Profile> SettingsState<P> {
             folds: FoldState::default(),
             look_saved: false,
             refusals: BTreeMap::new(),
-            typed: BTreeMap::new(),
+            unsaved: UnsavedInputs::default(),
             drafts: Drafts::default(),
             sent: None,
             profile: PhantomData,
@@ -145,8 +146,8 @@ impl<P: Profile> SettingsState<P> {
     /// typed stays in the control) and asks the session nothing. A valid input asks the
     /// session, and the tree shows its confirmed model once it answers. A session that refuses
     /// the change keeps the failure under the row that asked for it, so the page shows it and
-    /// no library shows it a second time. A value the session could not write keeps the value
-    /// the reader typed, for the retry the window's band offers.
+    /// no library shows it a second time. A value the session could not write stays in its
+    /// control, for the retry the window's band offers.
     pub fn on_event(&mut self, node: &NodeId, input: Edit) -> Result<Vec<PageEffect>, RowsError> {
         let asked = self.dispatch(node, input);
         self.settled(node)?;
@@ -155,7 +156,8 @@ impl<P: Profile> SettingsState<P> {
         Ok(effects)
     }
 
-    /// The session answered a change this page asked for: the page shows what it came to.
+    /// The session answered a change: one this page asked for, or the retry of one it could not
+    /// write. The page shows what it came to.
     pub fn change_answered(
         &mut self,
         change: &PreferencesChange,
@@ -163,17 +165,23 @@ impl<P: Profile> SettingsState<P> {
     ) -> Vec<PageEffect> {
         match self.awaiting.answered(change) {
             Some(then) => then(self, outcome.clone()),
-            None => Vec::new(),
+            None => match self.unsaved.retried(change) {
+                Some(node) => self.settle(change, &node, outcome.clone()),
+                None => Vec::new(),
+            },
         }
     }
 
-    /// The session changed on its own: the tree follows its confirmed model.
+    /// The session changed on its own: the tree follows its confirmed model. A value the session
+    /// could not write gives way when its setting is no longer the one it was asked over.
     pub fn session_changed(&mut self) -> Result<(), RowsError> {
-        self.draft = (self.snapshot)();
+        let before = std::mem::replace(&mut self.draft, (self.snapshot)());
+        self.unsaved
+            .follow(self.section, &self.localizer, &before, &self.draft);
         self.rebuild()
     }
 
-    /// Speaks the new language: the tree is drawn again in `localizer`; the typed values, the
+    /// Speaks the new language: the tree is drawn again in `localizer`; the unsaved values, the
     /// refusals and the folds stay.
     pub fn set_localizer(&mut self, localizer: Rc<Localizer>) -> Result<(), RowsError> {
         self.localizer = localizer;
@@ -211,7 +219,7 @@ impl<P: Profile> SettingsState<P> {
         let Some(id) = node.key("row") else {
             return Ok(None);
         };
-        let dropped = self.typed.remove(id).is_some() | self.refusals.remove(id).is_some();
+        let dropped = self.unsaved.remove(node) | self.refusals.remove(id).is_some();
         if !dropped {
             return Ok(None);
         }
@@ -246,7 +254,7 @@ impl<P: Profile> SettingsState<P> {
         };
         let mut node =
             super::shell::headed(node, self.section, &self.draft.model.preferences, None);
-        place_typed(&mut node, &self.typed);
+        self.unsaved.place(&mut node);
         super::state::place_refusals(&mut node, &self.refusals, &|reason| reason.clone());
         self.tree = Tree::new(node).expect("the nodes of the page are unique and nested under it");
         Ok(())

@@ -385,12 +385,19 @@ fn pixels_in(window: HWND, areas: &[windows::Win32::Foundation::RECT]) -> Vec<[u
     out
 }
 
+/// The live window's DPI.
+fn raw_cycle_dpi(window: HWND) -> u32 {
+    // SAFETY: reads the DPI of this process's own live window.
+    unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(window) }
+}
+
 /// The cycle rows of the live window: per list item, its widest picture in logical pixels and
-/// the texts it shows, with the item's screen rectangle.
+/// the texts it shows, with the item's screen rectangle and that picture's.
 fn cycle_rows(
     window: HWND,
 ) -> Vec<(
     tessera_ui_test_support::conformance::RealizedCycleRow,
+    [i32; 4],
     [i32; 4],
 )> {
     use windows::Win32::UI::Accessibility::{
@@ -411,6 +418,7 @@ fn cycle_rows(
                 }
                 let inside = item.FindAll(TreeScope_Descendants, &all)?;
                 let mut picture = [0.0_f64; 2];
+                let mut widest = [0_i32; 4];
                 let mut shown = Vec::new();
                 for at in 0..inside.Length()? {
                     let element = inside.GetElement(at)?;
@@ -420,6 +428,7 @@ fn cycle_rows(
                         let width = f64::from(rect.right - rect.left) / scale;
                         if width > picture[0] {
                             picture = [width, f64::from(rect.bottom - rect.top) / scale];
+                            widest = [rect.left, rect.top, rect.right, rect.bottom];
                         }
                     } else if kind == UIA_TextControlTypeId {
                         let text = element.CurrentName()?.display().to_string();
@@ -434,6 +443,7 @@ fn cycle_rows(
                     rows.push((
                         tessera_ui_test_support::conformance::RealizedCycleRow { picture, shown },
                         [place.left, place.top, place.right, place.bottom],
+                        widest,
                     ));
                 }
             }
@@ -469,11 +479,22 @@ fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
         let rows = cycle_rows(open.1);
         let drawn: Vec<_> = rows
             .iter()
-            .map(|(row, place)| (row.picture, *place))
+            .map(|(row, place, _)| (row.picture, *place))
             .collect();
         let settled = rows.len() == 3 && drawn == last;
         last = drawn;
-        settled.then(|| rows.into_iter().map(|(row, _)| row).collect::<Vec<_>>())
+        settled.then(|| {
+            // A width that misses the core box shows here whether the DPI, the picture or its
+            // row is off.
+            eprintln!(
+                "cycle-row raw: dpi {:?}, rows {:?}",
+                raw_cycle_dpi(open.1),
+                rows.iter()
+                    .map(|(row, place, widest)| (row.picture, *place, *widest))
+                    .collect::<Vec<_>>()
+            );
+            rows.into_iter().map(|(row, _, _)| row).collect::<Vec<_>>()
+        })
     })
     .expect("the page shows the three cycle rows with their pictures");
     destroy_live(Some(open));
@@ -673,7 +694,8 @@ impl tessera_ui_test_support::conformance::NativeKeyboard for LiveKeyboard {
             open_live(tessera_ui::preferences::pages::shell_state::OPENING_PAGE);
         assert!(
             common::uia::bring_to_foreground(window),
-            "the window comes to the foreground"
+            "the window comes to the foreground; the focus is on {}",
+            focus_report(window)
         );
         self.open = Some((adapter, window));
         wait_until(APPEAR, || self.focused_id().filter(|id| !id.is_empty())).unwrap_or_else(|| {
@@ -745,7 +767,8 @@ impl tessera_ui_test_support::conformance::NativeKeyboard for LiveKeyboard {
         if let Some(window) = self.window() {
             assert!(
                 common::uia::bring_to_foreground(window),
-                "the window is in front for the key press"
+                "the window is in front for the key press; the focus is on {}",
+                focus_report(window)
             );
         }
         let event = |flags| INPUT {
@@ -880,32 +903,6 @@ fn window_opacity(window: HWND) -> f64 {
     }
 }
 
-/// The work area of the primary monitor, as the root hands it to the HUD.
-fn primary_work_area() -> tessera_core::geometry::Rect {
-    use windows::Win32::Foundation::RECT;
-    use windows::Win32::UI::WindowsAndMessaging::{
-        SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
-    };
-    let mut area = RECT::default();
-    // SAFETY: `SPI_GETWORKAREA` writes one `RECT` through the pointer, alive through the call.
-    unsafe {
-        SystemParametersInfoW(
-            SPI_GETWORKAREA,
-            0,
-            Some((&raw mut area).cast()),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        )
-    }
-    .expect("the work area is readable");
-    tessera_core::geometry::Rect::new(
-        area.left,
-        area.top,
-        u32::try_from(area.right - area.left).expect("a work area has width"),
-        u32::try_from(area.bottom - area.top).expect("a work area has height"),
-    )
-    .expect("a work area")
-}
-
 /// The production HUD surface, placed on the primary work area, its card held a minute.
 fn live_hud(localizer: &std::sync::Arc<Localizer>) -> tessera_ui_platform_windows::Win32HudSurface {
     use tessera_ui::HudSurface as _;
@@ -915,7 +912,7 @@ fn live_hud(localizer: &std::sync::Arc<Localizer>) -> tessera_ui_platform_window
         std::sync::Arc::clone(localizer),
         tessera_ui::toolkit::drawn::DrawnValues::DEFAULT,
     );
-    surface.place_within(primary_work_area());
+    surface.place_within(common::work_area::primary_work_area());
     surface
 }
 

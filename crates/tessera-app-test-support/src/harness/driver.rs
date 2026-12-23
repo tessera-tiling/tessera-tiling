@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The fake window manager backend.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 #[cfg(unix)]
 use std::os::fd::{AsFd, BorrowedFd};
 use std::sync::Arc;
@@ -71,8 +71,29 @@ impl SessionDriver for Driver {
         Ok(events)
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn builtin_output(&self) -> Option<OutputId> {
         *self.0.builtin_output.lock().unwrap()
+    }
+
+    fn output_storage_key(&self, output: OutputId) -> Option<tessera_backend::OutputStorageKey> {
+        let key = self.0.storage_keys.lock().unwrap().get(&output).cloned()?;
+        Some(tessera_backend::OutputStorageKey {
+            key,
+            legacy: Vec::new(),
+        })
+    }
+
+    fn restore_workspace_ids(
+        &self,
+        known: &BTreeMap<String, WorkspaceId>,
+        next: WorkspaceId,
+    ) -> bool {
+        *self.0.restored_workspaces.lock().unwrap() = Some((known.clone(), next));
+        *self.0.names_workspaces.lock().unwrap()
     }
 
     fn screen_space(&self) -> ScreenSpace {

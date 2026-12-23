@@ -42,6 +42,7 @@ fn spacing_index(name: Spacing) -> usize {
         Spacing::OptionColumn => 31,
         Spacing::RowDescription => 32,
         Spacing::Keycap => 33,
+        Spacing::RowCompact => 34,
     }
 }
 
@@ -174,6 +175,7 @@ fn measure_index(name: Measure) -> usize {
         Measure::AppTileSize => 63,
         Measure::IdentityCardMinHeight => 66,
         Measure::LicenseSummaryMinHeight => 67,
+        Measure::DescribedRowHeight => 71,
     }
 }
 

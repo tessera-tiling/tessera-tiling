@@ -14,6 +14,7 @@ use super::encode::{parse_document, parse_raw, validate_extensions};
 use super::retired::{migrate_retired, stored_layout};
 use super::wire::FloatingWire;
 use crate::error::InvalidReason;
+use crate::layouts::workspace_layouts::drop_strip_weights;
 use crate::persistence::WireConfig;
 use crate::schema::is_known_key;
 use crate::{AppConfig, ConfigDiagnostic, ConfigError, RawValue};
@@ -122,6 +123,7 @@ pub fn decode_config(
     let wire: WireConfig = parse_document(text, path)?;
     let mut raw = parse_raw(text, path)?;
     migrate_retired(&mut raw);
+    drop_strip_weights(&mut raw);
     reject_null_known_keys(&raw, path)?;
     validate_extensions(&raw, path)?;
 

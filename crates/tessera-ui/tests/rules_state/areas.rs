@@ -135,12 +135,14 @@ fn the_order_hint_is_text_and_keys_in_reading_order() {
             Segment::Key(_),
             Segment::Text(_),
             Segment::Key(_),
+            Segment::Text(_),
         ]
     ));
     assert_eq!(hint[0], text(localizer.text("ui-rules-area-hint")));
     assert_eq!(hint[2], key(&localizer.text("ui-key-alt")));
     assert_eq!(hint[3], text("+".to_owned()));
     assert_eq!(hint[5], text(" or ".to_owned()));
+    assert_eq!(hint[7], text(" while focused.".to_owned()));
 }
 
 /// The order hint names the Alt key the way the session names its modifiers: the Option glyph

@@ -302,20 +302,6 @@ fn the_agents_rows_are_unavailable_on_windows_only() {
     }
 }
 
-/// Only an unsupported desktop overrides the observed listener state.
-#[test]
-fn windows_mcp_status_overrides_the_observed_listener() {
-    use tessera_ui::preferences::McpListenerState;
-
-    for observed in [McpListenerState::Stopped, McpListenerState::Running] {
-        assert_eq!(
-            super::mcp_listener_for_desktop(true, observed),
-            McpListenerState::Unsupported,
-        );
-        assert_eq!(super::mcp_listener_for_desktop(false, observed), observed);
-    }
-}
-
 /// About names why Windows has no MCP bridge; where MCP is licensed its switch is offered.
 #[test]
 fn about_names_the_missing_windows_bridge_and_licensed_mcp_offers_its_switch() {
@@ -325,7 +311,6 @@ fn about_names_the_missing_windows_bridge_and_licensed_mcp_offers_its_switch() {
     let mut model = preferences_model(&session);
     model.general.unavailable =
         unavailable_controls(&session.backend, &en, false, Some(Platform::Windows));
-    model.general.mcp_listener = super::mcp_listener_for_desktop(true, session.mcp.listener);
     let rows = tessera_ui::preferences::hidden_controls(&model, &en);
     let row = rows
         .iter()
@@ -334,7 +319,6 @@ fn about_names_the_missing_windows_bridge_and_licensed_mcp_offers_its_switch() {
     assert!(row.reason.contains("tessera mcp"), "{}", row.reason);
     model.general.unavailable =
         unavailable_controls(&session.backend, &en, false, Some(Platform::Linux));
-    model.general.mcp_listener = super::mcp_listener_for_desktop(false, session.mcp.listener);
     model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
     assert!(model.general.control_offered("application.mcp-enabled"));
 }

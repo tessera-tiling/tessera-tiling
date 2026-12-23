@@ -71,6 +71,9 @@ esac || {
 }
 
 # `-c safe.directory`: the container runs as root while the checkout may belong to another uid.
+if ! git -C "$root" rev-parse --verify -q HEAD >/dev/null; then
+    SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(stat -c %Y "$root/Cargo.toml")}
+fi
 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -c safe.directory="$root" -C "$root" log -1 --format=%ct)}
 export SOURCE_DATE_EPOCH
 export CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}
@@ -97,26 +100,20 @@ rm -rf "$work"
 mkdir -p "$work"
 touch "$work/.tessera-package-linux"
 cargo fetch --locked
-# The official build's Pro workspace (release/prepare-official-tree.sh); the core build has none.
-if [ -f pro/packaging.env ]; then cargo fetch --locked --manifest-path pro/Cargo.toml; fi
 
-# The working tree's files (deleted-but-tracked ones skipped), as one NUL-separated list.
-# The recipes build Pro from pro/ and its `core` submodule (release/prepare-official-tree.sh),
-# separate checkouts the core repository's ls-files never lists, so each adds its own files.
+# Release stamping modifies tracked files in place.
 tree_files() {
-    local repo prefix file
-    for repo in . pro pro/core; do
-        [ "$repo" = . ] || [ -e "$root/$repo/.git" ] || continue
-        prefix=${repo#.}
-        prefix=${prefix:+$prefix/}
-        git -c safe.directory='*' -C "$root/$repo" ls-files -z --cached --others --exclude-standard |
-            while IFS= read -r -d '' file; do
-                file=$prefix$file
-                # A submodule's gitlink is a directory: its files come from its own pass.
-                if [ -d "$root/$file" ] && [ ! -L "$root/$file" ]; then continue; fi
-                if [ -e "$root/$file" ] || [ -L "$root/$file" ]; then printf '%s\0' "$file"; fi
-            done
-    done
+    if [ ! -e "$root/.git" ]; then
+        find . -name target -prune -o -name .vmsnap -prune -o \
+            \( -type f -o -type l \) -print0
+        return
+    fi
+    git -c safe.directory="$root" -C "$root" ls-files -z --cached --others --exclude-standard |
+        while IFS= read -r -d '' file; do
+            if [ -f "$root/$file" ] || [ -L "$root/$file" ]; then
+                printf '%s\0' "$file"
+            fi
+        done
 }
 
 stage_tree() {
@@ -142,9 +139,14 @@ rpm)
     tree_files | LC_ALL=C tar -C "$root" --null -T - -cf - --transform "s,^,tessera-$native/," \
         --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner --mode=go-w |
         gzip -n >"$sources/tessera-$native.tar.gz"
-    # [profile.release] strips the binaries, so the debugsource list is empty and rpm 4.20 fails on
-    # it ("Empty %files file debugsourcefiles.list", seen on x86_64 Fedora 43): no debugsource package.
-    rpmbuild -bb --nodeps --undefine=_debugsource_packages --define "_topdir $work/rpmbuild" "$root/packages/rpm/tessera-source.spec"
+    # The layout worker ships only with crates/tessera-pro/packaging.env staged; an empty -f list
+    # fails rpmbuild, so the spec gates it behind the `worker` bcond (same known-empty
+    # precedent as _debugsource_packages above). The flag is what selects the branch:
+    # rpm 6 (Fedora 43) leaves the bcond default out of the `with` macro, so the flag
+    # must always be passed.
+    worker_flag=(--without worker)
+    if [ -f crates/tessera-pro/packaging.env ]; then worker_flag=(--with worker); fi
+    rpmbuild -bb --nodeps "${worker_flag[@]}" --undefine=_debugsource_packages --define "_topdir $work/rpmbuild" "$root/packages/rpm/tessera-source.spec"
     rm -rf "$out_dir"
     mkdir -p "$out_dir"
     find "$work/rpmbuild/RPMS" -name '*.rpm' -exec cp {} "$out_dir" \;

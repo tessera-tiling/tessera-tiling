@@ -6,7 +6,7 @@
 
 use crate::support;
 use crate::support::fixtures::{
-    ALT, KEY_DOWN, KEY_UP, OpenWindow, Probe, QmlProbe, logged_on_stderr,
+    ALT, KEY_DOWN, KEY_UP, OpenWindow, Probe, QmlProbe, keep_both_schemes, logged_on_stderr,
 };
 use tessera_ui::preferences::{OpenWindows, PreferencesChange, RuleCondition, RuleEffect};
 use tessera_ui_qt::platform::bridge;
@@ -702,6 +702,32 @@ crate::support::qt_tests! {
             "the editor shows the expression and keeps it"
         );
     }
+
+    /// The rule that decides the verdict: the page draws the way from the window to the
+    /// outcome over the lines, and its button opens that rule in the editor.
+    fn the_rule_tester_chain_is_drawn_and_its_button_opens_the_rule() {
+        let page = firefox_session(&["org.mozilla.firefox"]).open();
+        let trail = "rules-verdict-trail";
+        assert_eq!(page.text(trail, "visible"), "true");
+        assert_eq!(
+            plain(&page.text(trail, "text")),
+            page.node_text("/test/verdict/lines/chain/trail")
+        );
+        let edit = "rules-verdict-edit-rule";
+        assert_eq!(page.text(edit, "visible"), "true");
+        assert_eq!(page.text(edit, "text"), page.state.text("ui-rules-verdict-edit"));
+        keep_both_schemes(page.root, "rules-verdict-chain");
+        page.click(edit);
+        assert!(page.visible("rules-editor"), "the button opens the rule");
+
+        let without = firefox_session(&[]).open();
+        assert_eq!(
+            without.text(trail, "visible"),
+            "false",
+            "no rule decides, so there is no way to show"
+        );
+    }
+
     fn a_failure_verdict_keeps_the_accent_soft_fill_and_takes_the_danger_role_on_its_glyph() {
         let failure_role = match tessera_ui::toolkit::component::Level::Failure {
             tessera_ui::toolkit::component::Level::Success => "success",

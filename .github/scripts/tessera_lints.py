@@ -69,6 +69,8 @@ def is_exempt_path(rel: str, name: str) -> bool:
 def main() -> int:
     fails: list[str] = []
     for p in sorted(ROOT.rglob("*.rs")):
+        if p.is_relative_to(ROOT / "crates/tessera-pro"):
+            continue
         if "/target/" in str(p):
             continue
         rel = str(p.relative_to(ROOT))

@@ -14,6 +14,7 @@ language-direction = ltr
 ui-tray-state-on = Организация окон включена
 ui-tray-state-off = Организация окон выключена
 ui-tray-organize = Организовать окна
+ui-tray-give-permission = Дать разрешение…
 ui-tray-layout = Раскладка: { $layout }
 ui-tray-layout-in = Раскладка на { $where }
 ui-tray-profile = Профиль
@@ -77,6 +78,7 @@ error-config-layout-shape = сохранённая запись раскладк
 error-config-layout-outputs-shape = раскладки рабочего пространства по дисплеям должны сопоставлять имена дисплеев раскладкам, найдено: { $got }
 error-config-layout-splits-shape = позиции разделения рабочего пространства должны сопоставлять имена дисплеев спискам, найдено: { $got }
 error-config-layout-splits-range = позиции разделения должны быть целыми числами от { $low } до { $high }, найдено: { $got }
+error-config-layout-flips-shape = перевёрнутые разделения рабочего пространства должны сопоставлять имена дисплеев спискам из true и false, найдено: { $got }
 error-config-legacy-glob-window-title = шаблоны заголовков окон требуют регулярных выражений. Обновите устаревшие шаблоны glob вручную
 error-config-unknown-language = в конфигурации указан язык, которого нет в этой сборке. Используется язык системы
 error-config-unknown-preference-value = в конфигурации для параметра задано неизвестное этой сборке значение. Используется значение по умолчанию
@@ -122,6 +124,7 @@ log-warning-app-config-path-check-failed = не удалось проверит�
 error-app-backend = не удалось инициализировать бэкенд управления окнами
 error-app-backend-runtime = бэкенд управления окнами не смог завершить операцию
 error-app-backend-unsupported = бэкенд управления окнами не поддерживает эту операцию
+error-app-output-without-window = на этом мониторе нет окна, на которое можно перевести фокус
 error-app-backend-unsupported-picker = выбор окна
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -261,7 +264,6 @@ cli-mcp-disabled = сервер MCP отключён. Задайте mcp-enabled
 cli-mcp-daemon-not-running = демон Tessera не запущен или его MCP-слушатель не стартовал, подключаться не к чему
 cli-mcp-daemon-closed = демон Tessera закрыл соединение, не ответив. Возможно, он уже обслуживает максимальное число агентов MCP
 cli-mcp-daemon-untrusted = сокету MCP Tessera нельзя доверять: его папка или сам сокет не является личным для вашего пользователя (владелец или права доступа), либо ответил процесс другого пользователя. Ничего не передано
-cli-mcp-unsupported-profile = серверу MCP нужен бэкенд оконного менеджера, обслуживающий этот сеанс
 cli-mcp-unsupported-platform = мост MCP пока недоступен в этой операционной системе
 error-service-exit-status = команда службы завершилась с кодом ошибки
 error-service-terminated = команда службы была прервана до завершения
@@ -340,7 +342,7 @@ ui-action-arrangement-independent = Независимая раскладка д
 error-ui-margin-invalid = Поля принимают целые числа от 0 до 4294967295.
 error-ui-padding-invalid = Отступ от краёв экрана принимает целые числа от 0 до 4294967295.
 error-ui-main-pane-count-invalid = Главная область принимает от 1 до 32 окон.
-error-ui-main-pane-ratio-invalid = Доля главной области принимает целые числа от 1 до 99.
+error-ui-main-pane-ratio-invalid = Доля главной области принимает целые числа от { $min } до { $max }.
 error-ui-small-window-threshold-invalid = Порог для маленьких окон принимает целые числа от { $min } до { $max }.
 error-ui-shortcut-accelerator-invalid = Сочетание клавиш должно содержать клавишу-модификатор и клавишу, например <Alt>space.
 error-ui-window-rule-invalid = Правила для окон — непустые шаблоны через запятую.
@@ -418,7 +420,6 @@ ui-label-new-windows-to-main = Открывать новые окна в гла�
 ui-tooltip-new-windows-to-main = Новое окно попадает в главную область раскладки.
 ui-label-follow-space-thrown-windows = Переходить вместе с окном в рабочее пространство назначения
 ui-tooltip-follow-space-thrown-windows = Выключено: вы остаётесь на месте, окно перемещается само.
-ui-tooltip-follow-space-thrown-windows-on = Включено: вы переходите вместе с окном в рабочее пространство назначения.
 ui-tooltip-independent-per-output = Выключено: на всех дисплеях одна и та же раскладка.
 ui-tooltip-independent-per-output-on = Включено: на каждом дисплее своя раскладка.
 ui-label-disable-padding-on-builtin-display = Убирать отступы на встроенном экране
@@ -437,7 +438,6 @@ ui-label-ignore-menu-bar-plasma = Использовать область, за�
 ui-label-ignore-menu-bar-xfce = Использовать область, занятую панелями Xfce
 ui-label-ignore-menu-bar-windows = Использовать область, занятую панелями Windows
 ui-tooltip-ignore-menu-bar = Окна могут оказаться под системными панелями и полосами.
-ui-tooltip-ignore-taskbar = Окна могут оказаться под панелью задач.
 ui-tooltip-ignore-menu-bar-macos = Может размещать окна под строкой меню и Dock.
 ui-label-enables-layout-hud = При смене раскладки
 ui-tooltip-enables-layout-hud = Показывает название и схему выбранной раскладки.
@@ -730,6 +730,9 @@ ui-permission-state-granted = Выдано
 ui-permission-state-denied = Не выдано
 ui-permission-state-revoked = Отозвано
 ui-permission-state-unknown = Неизвестно
+ui-permission-granted = Разрешение выдано
+ui-permission-granted-tiling-on = Tessera упорядочивает ваши окна.
+ui-permission-granted-tiling-off = Упорядочение окон выключено. Чтобы включить его, используйте переключатель в строке заголовка.
 ui-permission-revoked-hint = Доступ отозван в Системных настройках. Управление окнами приостановлено, пока доступ не будет выдан снова.
 ui-permission-denied-hint = Если вы уже разрешили Tessera, а доступ по-прежнему не выдан, в разделе «Конфиденциальность и безопасность» > «Универсальный доступ» удалите Tessera и добавьте её снова.
 ui-permission-denied-hint-override = Если вы уже разрешили Tessera, а доступ по-прежнему не выдан, в разделе «Конфиденциальность и безопасность» > «Обход защиты системы и приложений» удалите Tessera и добавьте её снова.
@@ -792,8 +795,8 @@ ui-layout-three-column-right-description = Главное окно в право
 ui-layout-four-column-left-description = Четыре колонки, главное окно слева.
 ui-layout-four-column-right-description = Четыре колонки, главное окно справа.
 ui-layout-maximized-description = Одно окно за раз занимает весь экран.
-ui-layout-column-description = Окна рядом друг с другом, в равных колонках.
-ui-layout-row-description = Окна друг над другом, в равных рядах.
+ui-layout-column-description = Окна рядом друг с другом; главная область задаёт ширину первых.
+ui-layout-row-description = Окна друг над другом; главная область задаёт высоту первых.
 ui-layout-floating-description = В этой раскладке Tessera не размещает окна.
 ui-layout-widescreen-tall-description = Главные окна колонками во всю высоту слева, остальные выстроены справа.
 ui-layout-widescreen-tall-right-description = Главные окна колонками во всю высоту справа, остальные выстроены слева.
@@ -947,7 +950,19 @@ ui-overflow-policy-help = Что делать с лишними окнами.
 ui-overflow-hud-warning-help = Показывает уведомление при применении.
 hud-overflow-applied = Достигнут предел числа окон: { $policy } для окна { $window }
 hud-size-limit-floated = Окно { $window } не помещается в свои пределы размера и теперь плавающее
+hud-windows-do-not-fit = Окна дисплея { $output } не помещаются
+hud-minimum-size-does-not-fit = Минимальный размер окна из настроек не помещается на дисплее { $output }
 hud-resize-clamped = Окно { $window } достигло предела размера
+hud-reorganized = { $count ->
+    [one] { $count } окно на месте
+    [few] { $count } окна на месте
+    [many] { $count } окон на месте
+   *[other] { $count } окна на месте
+}
+hud-reorganized-nothing = Окна уже на своих местах
+hud-reorganized-returned = Снова в раскладке: { $windows }
+hud-reorganized-waiting = Нет места в раскладке: { $windows }
+hud-reorganized-blocked = Дисплей { $output } не упорядочен: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1068,7 +1083,6 @@ log-warning-decorations-restore-failed = не удалось восстанов�
 log-warning-decorations-restore-no-frame = рамка окна не появилась вовремя. Сохранённые подсказки остаются для последующего восстановления
 log-warning-preferences-create-dir-failed = не удалось создать папку раскладок
 log-warning-preferences-open-folder-failed = не удалось открыть папку в файловом менеджере
-log-warning-config-store-persist-layouts-failed = не удалось сохранить запомненные раскладки
 log-warning-diagnostics-observation-failed = не удалось получить наблюдаемое состояние
 log-warning-effects-transient-tiling-failed = не удался временный эффект организации
 log-warning-events-shortcut-names-no-command = сочетание клавиш не указывает команду
@@ -1275,6 +1289,7 @@ ui-rules-badge-float = Плавающее
 ui-rules-dialog-new = Новое правило
 ui-rules-dialog-pick = Выбрать открытое окно…
 ui-rules-edit = Изменить правило
+ui-rules-verdict-edit = Правка
 ui-rules-edit-title = Текст заголовка
 ui-rules-edit-for = Изменить правило для { $app }
 ui-rules-remove-for = Удалить правило для { $app }
@@ -1385,10 +1400,12 @@ ui-integration-error-interrupted = Изменение прервано до за
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Окна упорядочены
 ui-header-tiling-off = Окна не упорядочены
+ui-header-tiling-paused = Упорядочение приостановлено
 ui-header-window-lists-unreadable = Окна недоступны
 ui-header-window-lists-unreadable-hint = У Tessera есть разрешение «Универсальный доступ», но окна ни одного другого приложения прочитать не удалось, поэтому ничего не упорядочено. Удалите Tessera в Системных настройках в разделе «Конфиденциальность и безопасность» > «Универсальный доступ», откройте Tessera снова и выдайте разрешение ещё раз.
 ui-header-window-lists-unreadable-hint-override = У Tessera есть разрешение «Универсальный доступ», но окна ни одного другого приложения прочитать не удалось, поэтому ничего не упорядочено. Удалите Tessera в Системных настройках в разделе «Конфиденциальность и безопасность» > «Обход защиты системы и приложений», откройте Tessera снова и выдайте разрешение ещё раз.
 ui-header-tiling-switch = Упорядочивать окна
+ui-header-tiling-switch-permission = Упорядочивать окна: нет разрешения «Универсальный доступ»
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Рабочее пространство
@@ -1524,6 +1541,21 @@ hud-shortcut-needs-accessibility = Tessera нужен «Универсальны
 hud-permission-granted = Организация окон возобновлена: разрешение «Универсальный доступ» выдано
 hud-focus-follows-mouse-on = Фокус следует за указателем: вкл.
 hud-focus-follows-mouse-off = Фокус следует за указателем: выкл.
+hud-tiling-off = Организация окон приостановлена
+hud-tiling-on = Организация окон возобновлена
+hud-new-windows-to-main-on = Новые окна в главной области: вкл.
+hud-new-windows-to-main-off = Новые окна в главной области: выкл.
+hud-presentation-mode-on = Режим презентации: вкл.
+hud-presentation-mode-off = Режим презентации: выкл.
+hud-rule-saved = Правило для { $app } сохранено
+hud-rule-not-saved = Правило не сохранено: у этого окна нет имени приложения
+hud-monitor-outside-scope = Ничего не изменено: дисплей вне области действия организации
+hud-scratchpad-empty = Быстрое окно не назначено
+hud-window-maximum = { $count ->
+    [0] Максимальное число окон: без ограничений
+   *[other] Максимальное число окон: { $count }
+}
+hud-scratchpad-assigned = Быстрое окно: { $app }
 error-ui-freedesktop-tray-stopped = служба StatusNotifierItem остановлена
 ui-macos-translocated-title = Переместите Tessera в папку «Программы»
 ui-macos-translocated-message = Tessera запущена с образа диска или из карантинного расположения, где она доступна только для чтения и временна. Закройте её, перетащите Tessera.app в папку «Программы», откройте оттуда и затем разрешите доступ в разделе «Конфиденциальность и безопасность» > «Универсальный доступ».
@@ -1644,6 +1676,7 @@ ui-layouts-use-in = Использовать на: { $place }
 ui-layouts-used-notice = { $layout } используется на { $place }. Порядок цикла не изменился.
 ui-layouts-sample-windows = Примеры окон
 ui-layouts-no-main-pane = В этой раскладке нет главной области: её количество и размер здесь ничего не меняют.
+ui-layouts-main-pane-not-in-use = Используйте эту раскладку, чтобы изменить её главную область.
 ui-layouts-position-changed = { $layout } теперь на позиции { $position } из { $count }.
 ui-layouts-change-refused = Изменение не применено. { $reason }
 ui-layouts-add-title = Добавить в цикл
@@ -1808,6 +1841,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = Для этой функции нужен Tessera Pro. Активируйте лицензионный ключ, чтобы ею пользоваться.
 error-access-platform-unavailable = Tessera Pro недоступен на этой платформе.
 ui-feature-gate-custom-layout-suspended = Пользовательская раскладка приостановлена: для неё нужен Tessera Pro
+ui-custom-layout-not-restored = Пользовательская раскладка не восстановлена, скрипт отсутствует или не читается: { $names }
+ui-custom-layout-not-restored-without-pro = Пользовательская раскладка не восстановлена, для неё нужен Tessera Pro: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
@@ -1848,6 +1883,11 @@ error-sync-folder-invalid = папка синхронизации должна �
 error-sync-folder-inside-tessera = папка синхронизации не может находиться в папке конфигурации или состояния Tessera
 error-sync-folder-unwritable = папку синхронизации невозможно прочитать или записать
 error-sync-symlink = в папке синхронизации вместо файла снимка находится символическая ссылка; по ней никогда не переходят
+error-sync-file-too-large = файл в папке синхронизации слишком велик для чтения, поэтому тот компьютер не синхронизируется
+error-sync-session-invalid = файл сеанса в папке синхронизации не является сохранённым сеансом, поэтому он не использован
+error-sync-snapshot-invalid = у одного из компьютеров в папке синхронизации настройки невозможно прочитать, поэтому он не синхронизируется
+error-sync-file-unread = этот файл или эту папку невозможно прочитать, размер слишком велик или это не текст, поэтому синхронизации нет, а другие компьютеры сохраняют свою версию
+error-sync-file-restored = этот файл или эта папка отсутствовали, поэтому Tessera вернула то, что синхронизировала в последний раз
 error-sync-conflict-not-found = для этого ключа конфликт не записан
 
 ui-folder-chooser-title = Выбрать папку…
@@ -1856,6 +1896,7 @@ ui-folder-chooser-failed = Не удалось выбрать папку син�
 
 ui-window-sessions-save = Сохранить
 ui-window-sessions-restore = Восстановить
+ui-window-sessions-launch-missing = Запускать недостающие приложения
 ui-window-sessions-rename = Переименовать
 ui-window-sessions-delete = Удалить
 ui-window-sessions-restored = Сеанс восстановлен: { $name }

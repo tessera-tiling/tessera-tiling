@@ -224,7 +224,9 @@ fn placement_of(
     Some(tessera_ui::preferences::WindowPlacement {
         output: output.map(|output| output.raw()),
         state: match window.placement {
-            _ if info.is_some_and(|info| info.state.fullscreen.is_known_true()) => {
+            _ if info.is_some_and(|info| info.state.fullscreen.is_known_true())
+                || window.fullscreen.is_known_true() =>
+            {
                 PlacementState::FullScreen
             }
             WindowPlacementClass::Tiled => PlacementState::Tiled,
@@ -243,12 +245,12 @@ fn is_main_pane(state: &tessera_core::model::Session, id: WindowId) -> bool {
         return false;
     };
     let output = window.output();
-    let layout = state.output_layout(output).unwrap_or_default().layout;
+    let layout = state.effective(Some(output)).layout();
     layout.is_paned()
         && state
             .tiled_window_ids(output)
             .iter()
-            .take(state.output_options(output).main_pane_count)
+            .take(state.effective(Some(output)).options.main_pane_count)
             .any(|member| *member == id)
 }
 
@@ -329,6 +331,9 @@ mod tests {
             is_managed: verdict.is_managed(),
             unmanaged_reason: verdict.unmanaged_reason(),
             placement: tessera_core::rules::WindowPlacementClass::Tiled,
+            fullscreen: tessera_core::observed::Observed::Unknown(
+                tessera_core::observed::Unobserved::Unread,
+            ),
             pid: None,
         }
     }
@@ -407,5 +412,24 @@ mod tests {
             [untracked.state, tracked.state],
             [PlacementState::FullScreen; 2]
         );
+    }
+
+    /// A fullscreen window on another Space classifies as OtherSpace; when the
+    /// fresh snapshot is silent about it, the inspection fact must still keep
+    /// it out of the floating bucket: it is fullscreen, never Floating.
+    #[test]
+    fn off_space_fullscreen_with_silent_snapshot_is_fullscreen_not_floating() {
+        let (_dir, session) = session_with_config("");
+        let mut window = unobserved_window();
+        window.placement = WindowPlacementClass::OtherSpace;
+        window.fullscreen = tessera_core::observed::Observed::Known(true);
+        let snapshot = session.backend.snapshot().unwrap();
+        assert!(
+            snapshot.window(WindowId::new(window.id)).is_none(),
+            "the fresh snapshot is silent about the window"
+        );
+        let placement = placement_of(&session, &window, Some(&snapshot))
+            .expect("single-area stand-in places the window");
+        assert_eq!(placement.state, PlacementState::FullScreen);
     }
 }

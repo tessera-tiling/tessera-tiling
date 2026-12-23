@@ -13,10 +13,10 @@ impl AppKitPeer {
         let scene = self.scene.borrow();
         let parent = self.parent.as_ref();
         // The segmented control keeps the width of its segments and a button in a column its
-        // own width, as the core frames them.
+        // own width, as the core frames them, unless its node spans the column.
         let column = stack.orientation() == NSUserInterfaceLayoutOrientation::Vertical;
         let across = parent.is_some_and(|parent| scene.fills.contains(parent))
-            && !(column && self.kind == NodeKind::Button)
+            && !(column && self.kind == NodeKind::Button && !self.spans)
             && view
                 .downcast_ref::<super::super::segmented::Segments>()
                 .is_none();

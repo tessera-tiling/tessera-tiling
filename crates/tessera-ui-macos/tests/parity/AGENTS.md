@@ -10,6 +10,7 @@ Realized pages compared with the core's declaration.
 | File | Description |
 |---|---|
 | `preferences_about_parity.rs, preferences_areas_parity.rs, preferences_areas_parity_support.rs, preferences_layouts_parity.rs, preferences_mouse_parity.rs, preferences_radio_slider_parity.rs, preferences_rules_parity.rs, preferences_shell_parity.rs, preferences_shell_parity_support.rs, preferences_shortcuts_parity.rs, preferences_spacing_parity.rs` | Per-page structure, weights, sizes and fonts match the core's tree. |
+| `preview_dump.rs` | The preview dump reports the segments of a segmented control; opens no window. |
 
 ## For AI Agents
 

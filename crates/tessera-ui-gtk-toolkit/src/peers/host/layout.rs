@@ -60,13 +60,9 @@ impl Host {
             // Only a row with a title trails its parts after it; a row without one leads with
             // its parts, in the column of the parts of its titled siblings.
             let titled = self.titled.get();
-            // The tight gap parts a title from the controls; read from the node on every pass,
-            // so a patched row has the gap a fresh one has.
-            line.set_spacing(if titled {
-                px(table.spacing(Spacing::Tight))
-            } else {
-                0
-            });
+            // The gap of the row parts a title from the controls; read from the node on every
+            // pass, so a patched row has the gap a fresh one has.
+            line.set_spacing(if titled { px(gap) } else { 0 });
             let stretch = hint.align == Align::Stretch || fills;
             // The texts box is the title's and description's parent: a leading diagram is the
             // line's first child and keeps the size the core gave it.
@@ -88,7 +84,10 @@ impl Host {
         if let Some(flow) = self.slots.flow() {
             // A group that wraps in the compact form lays its children on lines.
             if hint.wrap && matches!(self.slots, Slots::Flow(_) | Slots::Row { .. }) {
-                inline_flow::InlineFlow::ensure_row(flow);
+                inline_flow::InlineFlow::ensure_row(
+                    flow,
+                    hint.line_gap.map_or(0, |gap| px(table.spacing(gap))),
+                );
             }
             for entry in self.entries.borrow().iter() {
                 self.mark_flow(entry, &hint);
@@ -145,7 +144,14 @@ impl Host {
                 // The top and the start of the node's own widget are the parent's `arrange`: a
                 // write here after it would leave the group padded as a patch left it only.
                 if !self.own_flow.get() {
-                    flow.set_margin_top(block);
+                    // The title of a group that is a row stands inside the pad, over its lines.
+                    let title = flow
+                        .prev_sibling()
+                        .filter(|title| title.has_css_class(factory::ROW_TITLE_CLASS));
+                    if let Some(title) = &title {
+                        title.set_margin_top(block);
+                    }
+                    flow.set_margin_top(if title.is_some() { 0 } else { block });
                     flow.set_margin_start(start);
                 }
                 flow.set_margin_bottom(if matches!(self.slots, Slots::Alert { .. }) {
@@ -175,9 +181,8 @@ impl Host {
         let entries = self.entries.borrow();
         if let Slots::Wrap(wrap) = &self.slots {
             if let Some((least, max)) = self.grid.get() {
-                // A grid reflows with the room it is given: as many cards on a line as fit,
-                // each at least as wide as the widest card's minimum.
-                factory::lay_out_grid(wrap, least, max);
+                // A grid reflows with the room it is given, by the core's column rule.
+                factory::lay_out_grid(wrap, least, self.track.get(), max);
             } else if !wrap.has_css_class(factory::BOARD_CLASS) {
                 // The area board keeps the cards a line holds by the core's board rule.
                 let most = entries.len();
@@ -309,12 +314,22 @@ impl Host {
         let axis = self.slots.axis(slot, hint);
         if self.slots.flow().is_some() || matches!(self.slots, Slots::Rows(_)) {
             let space = |name| px(self.table().spacing(name));
+            let rule = self.table().sidebar_separator();
+            let follows_rule = at > 0 && entries[at - 1].kind == NodeKind::Separator;
             // The drawn gap of the look box first, as `solve` reads it: the spacing
             // name is the fallback where the look box draws no gap of its own.
-            let before = match (first, entry.hint.lead) {
-                (false, Some(name)) => space(name),
-                (false, None) => hint.drawn_gap.map_or_else(|| hint.gap.map_or(0, space), px),
-                _ => 0,
+            // A sidebar rule keeps the prototype's gaps, not the list gap: `gap_above`
+            // over the line and `gap_below` under it.
+            let before = if entry.kind == NodeKind::Separator && !first {
+                px(rule.0)
+            } else if follows_rule {
+                px(rule.2)
+            } else {
+                match (first, entry.hint.lead) {
+                    (false, Some(name)) => space(name),
+                    (false, None) => hint.drawn_gap.map_or_else(|| hint.gap.map_or(0, space), px),
+                    _ => 0,
+                }
             };
             let (start, top) = match axis {
                 Axis::Horizontal => (before, 0),
@@ -431,14 +446,21 @@ impl Host {
                 };
             }
             // A row of a list holds its parts in by the side pad and the row pad, unless a look
-            // gives it a box of its own: the core's hint carries the pads of a look's box, but
+            // gives it a box of its own. The core's hint carries the pads of a look's box, but
             // the row pads come from the table, which the hint does not see, so the row takes
-            // them from the table by the core's names.
-            if node.kind == NodeKind::ListRow && hint.pad.is_none() {
+            // them from the table by the core's names. A form row's look box carries the card's
+            // block pad; the prototype's row pad is taller. The inline pad stays the look box's:
+            // the table's 12px inline pad shifts an end-aligned control past the alignment tolerance.
+            if node.look == Look::FormRow || (node.kind == NodeKind::ListRow && hint.pad.is_none())
+            {
                 let table = self.table();
+                let inline = match hint.pad {
+                    Some(Inset::Drawn { inline, .. }) => inline,
+                    _ => table.spacing(Spacing::RowPadH),
+                };
                 return ContainerHint {
                     pad: Some(Inset::Drawn {
-                        inline: table.spacing(Spacing::RowPadH),
+                        inline,
                         block: table.spacing(Spacing::RowPadV),
                         top: 0,
                     }),

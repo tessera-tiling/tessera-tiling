@@ -9,15 +9,19 @@
 use super::*;
 use crate::wiring::frame_conciliation::trace::RelayoutCause;
 use tessera_backend::facets::WorkAreaSource;
+use tessera_core::rules::FloatReason;
 
 fn should_float_with_instance_identity(
     window: &Window,
     rules: &tessera_core::rules::WindowRuleSet,
     title: &str,
     size: (u32, u32),
-) -> bool {
-    should_float_with_title_and_size(window, rules, Some(title), size).floats()
-        || instance_identity_floats(window, rules, title)
+) -> FloatReason {
+    let reason = should_float_with_title_and_size(window, rules, Some(title), size);
+    if !reason.floats() && instance_identity_floats(window, rules, title) {
+        return FloatReason::ConfiguredFloating;
+    }
+    reason
 }
 
 pub(super) fn instance_identity_floats(
@@ -45,6 +49,9 @@ impl App {
     /// A session without an inventory (an unreachable backend) observes nothing: the
     /// state stays as it is and claims no window, output or workspace.
     pub(super) fn observe_backend(&mut self) -> Result<(), AppError> {
+        if !self.observed_once {
+            self.restore_workspace_numbers();
+        }
         let snapshot = match self.backend.snapshot() {
             Ok(snapshot) => snapshot,
             Err(tessera_backend::BackendError::NoInventory) => return Ok(()),
@@ -74,6 +81,12 @@ impl App {
         &mut self,
         snapshot: tessera_backend::Snapshot,
     ) -> Result<(), AppError> {
+        let unseen: Vec<_> = snapshot
+            .outputs
+            .iter()
+            .map(|output| output.output)
+            .filter(|output| self.translator.output_id(*output).is_none())
+            .collect();
         let (outputs, labels_changed) = self
             .translator
             .translate_outputs(
@@ -250,7 +263,7 @@ impl App {
             &self.backend,
             &snapshot,
             outputs,
-            workspaces,
+            workspaces.clone(),
             count_known,
             refreshed,
             observed_active,
@@ -261,9 +274,28 @@ impl App {
             .iter()
             .map(|(id, window)| (*id, window.observed.output))
             .collect();
+        let target_before = self.state.resolve_scope(None).ok();
+        let custom_layouts = self.state.custom_layout_keys();
+        let moved = self.translator.renumbered_workspaces(&snapshot);
+        self.follow_renumbered_workspaces(&moved);
+        self.remember_workspace_numbers();
+        self.restore_late_workspaces(&workspaces)?;
         let delta = self.state.observe(change);
+        // An open Layouts page shows the layout its controls change, which follows the focus.
+        if self.state.resolve_scope(None).ok() != target_before {
+            self.record_preferences_change(SessionChange::Values);
+        }
         if self.workspace_layouts_unseeded && self.state.workspace_count().is_some() {
             self.seed_workspace_layouts()?;
+            self.resume_custom_layouts();
+        }
+        let late = unseen
+            .into_iter()
+            .filter_map(|output| self.translator.output_id(output))
+            .collect();
+        self.restore_late_monitors(&late)?;
+        if self.state.custom_layout_keys() != custom_layouts {
+            self.resume_custom_layouts();
         }
         if delta.outputs_changed {
             self.record_preferences_change(SessionChange::Geometry);
@@ -287,9 +319,10 @@ impl App {
                 && self.state.policy.layout_hud_on_space_change
                 && !silenced
             {
-                self.push_feedback(
-                    self.layout_notice(self.state.focused_layout().layout, &self.localizer),
-                );
+                self.push_feedback(self.layout_notice(
+                    self.state.effective(self.state.command_output()).layout(),
+                    &self.localizer,
+                ));
             }
         }
         self.prune_gone_windows(&previous_order);
@@ -302,7 +335,7 @@ impl App {
         {
             let active_profile = tessera_core::model::TopologyProfile {
                 layout_memory: self.state.policy.layout_memory,
-                main_pane_ratio: self.state.shared_layout().options.main_pane_ratio,
+                main_pane_ratio: self.state.effective(None).options.main_pane_ratio,
                 gap: self.store.config.window_margin_size,
                 scope: self.state.policy.scope,
             };
@@ -327,7 +360,11 @@ impl App {
                     .options;
                 options.main_pane_ratio =
                     tessera_core::commands::clamp_main_ratio(profile.main_pane_ratio);
-                self.apply(Command::RestoreSlotOptions { slot, options })?;
+                self.apply(Command::RestoreSlotOptions {
+                    workspace: slot.workspace,
+                    output: slot.output,
+                    options,
+                })?;
                 self.store.config.window_margin_size = profile.gap;
                 self.state
                     .update_policy(|policy| policy.window_frame_margins.size = profile.gap);

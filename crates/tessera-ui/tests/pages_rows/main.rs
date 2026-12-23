@@ -14,7 +14,7 @@ use tessera_ui::toolkit::component::{Level, NodeKind, NodeState, TextRef, Tree, 
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::layout::{
-    Direction, Frame, Rect, Size, TranslationTable, Viewport, solve,
+    Axis, Compact, Direction, Frame, Rect, Size, TranslationTable, Viewport, solve,
 };
 use tessera_ui::toolkit::names::{ControlSize, Measure, Spacing, Text};
 use tessera_ui::toolkit::profile::Profile;

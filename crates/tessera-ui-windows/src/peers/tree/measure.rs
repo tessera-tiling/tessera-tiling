@@ -39,6 +39,24 @@ pub(super) fn chip_width(text: &str) -> u32 {
     ) + drawn.chip_padding
 }
 
+/// The width `node` asks for on one line of a flow, `text` being what it shows: a sentence and a
+/// heading take their text, a key cap its frame too, and any other part stands as a chip.
+pub(super) fn asked_width(node: &TreeNode, text: &str, table: &WinUiTranslation) -> u32 {
+    let drawn = DrawnValues::for_design(Design::Windows);
+    let measured =
+        |weight: Weight| text::text_width(text, Win32Translation::FONT_PIXELS, weight.css().into());
+    match (node.kind, node.look) {
+        (NodeKind::Info, Look::Keycap) => {
+            let shape = drawn.keycap.shape;
+            measured(Weight::Regular) + 2 * (shape.padding_inline + shape.border_width)
+        }
+        (NodeKind::Info | NodeKind::Note, Look::Help) => measured(Weight::Regular),
+        (NodeKind::Group, Look::Headed) => measured(drawn.group_heading_weight),
+        (NodeKind::Radio, _) => chip_width(text) + table.metric(Measure::RadioTitleInset),
+        _ => chip_width(text),
+    }
+}
+
 /// Whether `node` is a titled group whose rows are cards: the core frames it, it runs down
 /// the page and no card already frames it.
 pub(super) fn frames_rows(node: &TreeNode, in_card: bool, axis: Axis) -> bool {
@@ -56,25 +74,26 @@ pub(super) fn is_row_list(node: &TreeNode) -> bool {
     node.kind == NodeKind::Card
         && container_hints(node, false, &DrawnValues::for_design(Design::Windows)).flush
         && !node.children.is_empty()
-        && node.children.iter().all(|child| is_row_card(child.kind))
+        && node.children.iter().all(is_row_card)
 }
 
-/// The rows a framed group draws as a card each; lists, notices, notes and nested groups
-/// bring their own frame or none.
-pub(super) fn is_row_card(kind: NodeKind) -> bool {
-    matches!(
-        kind,
-        NodeKind::Switch
-            | NodeKind::Choice
-            | NodeKind::Radio
-            | NodeKind::Entry
-            | NodeKind::TextField
-            | NodeKind::Number
-            | NodeKind::Color
-            | NodeKind::ListRow
-            | NodeKind::Fold
-            | NodeKind::ShortcutRecorder
-    )
+/// The rows a list draws as a card each: what the core marks as a row of settings, and the
+/// kinds that are rows; lists, notices, notes and nested groups bring their own frame or none.
+pub(super) fn is_row_card(node: &TreeNode) -> bool {
+    node.look == Look::FormRow
+        || matches!(
+            node.kind,
+            NodeKind::Switch
+                | NodeKind::Choice
+                | NodeKind::Radio
+                | NodeKind::Entry
+                | NodeKind::TextField
+                | NodeKind::Number
+                | NodeKind::Color
+                | NodeKind::ListRow
+                | NodeKind::Fold
+                | NodeKind::ShortcutRecorder
+        )
 }
 
 pub(super) fn spacing(table: &WinUiTranslation, name: Option<Spacing>) -> f64 {
@@ -83,6 +102,14 @@ pub(super) fn spacing(table: &WinUiTranslation, name: Option<Spacing>) -> f64 {
 
 pub(super) fn row_description_gap(table: &WinUiTranslation) -> f64 {
     f64::from(table.spacing(Spacing::RowDescription))
+}
+
+/// The controls at the end of a row (`.ctl`), the related gap apart.
+pub(super) fn control_cluster(table: &WinUiTranslation, controls: Vec<KeyedView>) -> StackPanel {
+    StackPanel::new()
+        .orientation(Orientation::Horizontal)
+        .spacing(spacing(table, Some(Spacing::Related)))
+        .keyed_children(controls)
 }
 
 /// The title and the lines under it, the core's row-description gap apart.

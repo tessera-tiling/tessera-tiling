@@ -352,12 +352,7 @@ pub(crate) mod imp {
         if is_sheet {
             driver::settle_rounds(10, std::time::Duration::from_millis(50));
         }
-        let in_window_sheet = is_sheet
-            && find_widget(window.upcast_ref(), &|w| {
-                w.widget_name() == tessera_ui_gtk_toolkit::preferences::widgets::SHEET_LAYER_NAME
-                    && w.is_mapped()
-            })
-            .is_some();
+        let in_window_sheet = is_sheet && driver::has_mapped_sheet_layer(window.upcast_ref());
         let shown: gtk4::Window = if is_sheet && !in_window_sheet {
             driver::open_sheet(window.upcast_ref())
                 .or_else(|| {
@@ -409,8 +404,14 @@ pub(crate) mod imp {
             }
         }
         render_png(&shown, shot_width, shot_height, &out);
+        if let Some(interaction) = cfg.get("TESSERA_PREVIEW_MEASURE_INTERACTION") {
+            driver::prepare_interaction(shown.upcast_ref(), &localizer, interaction);
+        }
         if let Some(path) = cfg.measure() {
             super::preferences_measure::dump(shown.upcast_ref(), &path);
+            // The dump writer lives in the GTK toolkit crate, which this change may not edit, so
+            // the icon load state is joined onto its output here.
+            annotate_icon_load(shown.upcast_ref(), &path);
         }
         eprintln!("preferences_preview: wrote {}", out.display());
         if cfg.editor() {
@@ -547,7 +548,7 @@ pub(crate) mod imp {
         model.workspace_assignment_rows = vec![
             WorkspaceAssignmentRow {
                 id: "org.mozilla.firefox".to_owned(),
-                window_titles: vec!["Caixa de entrada".to_owned()],
+                window_titles: vec![tr(lang, "Caixa de entrada")],
                 workspace: 2,
                 enabled: true,
             },
@@ -568,7 +569,7 @@ pub(crate) mod imp {
         model.floating.add_application("org.gimp.GIMP");
         let _ = model
             .floating
-            .set_rule_titles(1, vec!["^Caixa de ferramentas".to_owned()]);
+            .set_rule_titles(1, vec![tr(lang, "^Caixa de ferramentas")]);
         model.shortcuts.registration = tessera_ui::ShortcutRegistration::Registered;
         // The window-manager adapter hides decorations, so the page offers the title bars.
         model.general.decorations_support =
@@ -591,6 +592,7 @@ pub(crate) mod imp {
             window_manager: WindowManagerId::GnomeShell,
             language: tessera_i18n::language_name(localizer.locale()),
         };
+        model.fill_desktop_copy(tessera_ui::Desktop::named_by("GNOME"));
         model.debug.diagnostic_summary = Some(DiagnosticSummary {
             outputs: model.outputs.clone(),
             window_count: 9,
@@ -613,6 +615,8 @@ pub(crate) mod imp {
             (true, "Preferências — desenho") => "Preferences — design",
             (true, "Calculadora") => "Calculator",
             (true, "Arquivos") => "Files",
+            (true, "Caixa de entrada") => "Inbox",
+            (true, "^Caixa de ferramentas") => "^Toolbox",
             _ => pt,
         }
         .to_owned()
@@ -621,7 +625,7 @@ pub(crate) mod imp {
     fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
         let row = |app: &str, name: &str, title: &str, window: u64, area: u32, floating: bool| {
             OpenWindowRow {
-                identity: Default::default(),
+                identity: tessera_core::model::ApplicationIdentity::from_wm_class(app),
                 app_name: Some(tr(lang, name)),
                 size: None,
                 app: app.to_owned(),
@@ -634,6 +638,9 @@ pub(crate) mod imp {
                     } else {
                         tessera_ui::preferences::PlacementState::Tiled
                     },
+                    scratchpad: title == "Calculadora",
+                    sticky: title == "Downloads",
+                    zoomed: title == "Caixa de entrada",
                     ..WindowPlacement::new(tessera_core::layout::WindowId::new(window), area)
                 }),
                 workspace: Some(area),
@@ -781,5 +788,92 @@ pub(crate) mod imp {
             child = node.next_sibling();
         }
         None
+    }
+    /// The widgets under `root` in the order the dump writer emits them, so each load state joins
+    /// the entry of the same widget.
+    fn widget_order(root: &gtk4::Widget) -> Vec<gtk4::Widget> {
+        let mut stack = vec![root.clone()];
+        let mut order = Vec::new();
+        while let Some(widget) = stack.pop() {
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                child = next.next_sibling();
+                stack.push(next);
+            }
+            order.push(widget);
+        }
+        order
+    }
+
+    /// `Some(true)` when the image resolved an icon, `Some(false)` when it holds none or a name
+    /// the theme lacks, `None` for a widget that is not an image. A named icon the theme lacks is
+    /// how GTK draws the missing-image fallback the icon rule rejects.
+    fn icon_load_state(widget: &gtk4::Widget) -> Option<bool> {
+        let image = widget.downcast_ref::<gtk4::Image>()?;
+        Some(match image.storage_type() {
+            gtk4::ImageType::IconName => image
+                .icon_name()
+                .is_some_and(|name| gtk4::IconTheme::for_display(&image.display()).has_icon(&name)),
+            gtk4::ImageType::Paintable | gtk4::ImageType::Gicon => true,
+            _ => false,
+        })
+    }
+
+    fn annotate_icon_load(root: &gtk4::Widget, path: &std::path::Path) {
+        let loaded: Vec<Option<bool>> = widget_order(root).iter().map(icon_load_state).collect();
+        let dump = std::fs::read_to_string(path).expect("the measure file is readable");
+        std::fs::write(path, super::annotate_dump(&dump, &loaded))
+            .expect("the measure file is written");
+    }
+}
+
+/// Joins the icon load state onto a measure dump. `loaded[i]` describes the widget at dump index
+/// `i`: `Some` for an image, `None` for anything else. The dump writer emits one JSON object per
+/// line in that same order and nothing else; a dump of any other shape is refused rather than
+/// mislabelled.
+#[cfg(any(target_os = "linux", test))]
+fn annotate_dump(dump: &str, loaded: &[Option<bool>]) -> String {
+    let entries: Vec<&str> = dump
+        .lines()
+        .filter(|line| line.starts_with('{'))
+        .map(|line| line.strip_suffix(',').unwrap_or(line))
+        .collect();
+    assert_eq!(
+        entries.len(),
+        loaded.len(),
+        "the measure dump has {} entries but the widget tree has {}",
+        entries.len(),
+        loaded.len(),
+    );
+    let entries: Vec<String> = entries
+        .iter()
+        .zip(loaded)
+        .map(|(entry, state)| match state {
+            Some(resolved) => {
+                let mut body = entry.to_string();
+                assert!(body.ends_with('}'), "a measure entry is one JSON object");
+                body.pop();
+                body.push_str(&format!(",\"icon_loaded\":{resolved}}}"));
+                body
+            }
+            None => entry.to_string(),
+        })
+        .collect();
+    format!("[\n{}\n]\n", entries.join(",\n"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::annotate_dump;
+
+    /// An image gains the boolean the icon rule reads; a widget that is not an image is unchanged.
+    #[test]
+    fn the_icon_load_state_is_joined_onto_image_widgets_only() {
+        let dump = "[\n{\"scroll\":null},\n{\"scroll\":1.0},\n{\"scroll\":null}\n]\n";
+        let annotated = annotate_dump(dump, &[None, Some(true), Some(false)]);
+        assert_eq!(
+            annotated,
+            "[\n{\"scroll\":null},\n{\"scroll\":1.0,\"icon_loaded\":true},\n{\"scroll\":null,\"icon_loaded\":false}\n]\n",
+        );
     }
 }

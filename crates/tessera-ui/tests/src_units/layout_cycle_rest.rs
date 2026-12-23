@@ -180,3 +180,10 @@ fn the_line_under_a_layout_names_every_area_inside_the_sentence() {
     let line = state.in_use_text(state.active()).unwrap();
     assert_eq!(line.resolve(&localizer), "Em uso em todas as áreas");
 }
+
+#[test]
+fn layout_use_copy_matches_the_prototype() {
+    let (_, localizer) = state();
+    let line = CycleState::in_use_places_text(&["Work"]).unwrap();
+    assert_eq!(line.resolve(&localizer), "Active in Work");
+}

@@ -55,11 +55,17 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         // `flex: 1 0 100%`: a child that spans the compact line takes one of its own. Only a
         // compact flow has full lines, and `flow_frames` runs the wide solver over cards whose
         // layout already says the form: the span is read as the compact one either way.
+        // A child that runs on in the last line of the text before it takes no room of the
+        // line: it stays on the text's line, inside the text.
+        let runs = self.runs(children, sizes, flow.gap);
         let widths: Vec<u32> = sizes
             .iter()
             .zip(children)
-            .map(|(size, child)| {
-                if flow.full_lines && child_form(&child.layout, true).own_line {
+            .zip(&runs)
+            .map(|((size, child), run)| {
+                if run.is_some() {
+                    0
+                } else if flow.full_lines && child_form(&child.layout, true).own_line {
                     width
                 } else {
                     size.width
@@ -69,9 +75,51 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
         flow_lines(
             &widths,
             width,
-            |index| self.lead(children[index], flow.gap),
-            |index| children[index].layout.keeps_with_previous,
+            |index| {
+                if runs[index].is_some() {
+                    0
+                } else {
+                    self.lead(children[index], flow.gap)
+                }
+            },
+            |index| runs[index].is_some() || children[index].layout.keeps_with_previous,
         )
+    }
+
+    /// Where the child at `index`, `child` big, runs on in the last line of the text before
+    /// it, `text` big ([`LayoutSpec::inline_run`]): its offset from the start of that text's
+    /// frame ([`inline_run`]). None when it flows as any other child.
+    pub(in crate::toolkit::layout) fn run_on(
+        &self,
+        children: &[&TreeNode],
+        index: usize,
+        text: Size,
+        child: Size,
+        gap: u32,
+    ) -> Option<(u32, u32)> {
+        let node = children[index];
+        let before = children[..index]
+            .last()
+            .filter(|_| node.layout.inline_run)?;
+        before.text.as_ref()?;
+        let last = (self.last_line)(before, text.width)?;
+        inline_run(text, last, self.lead(node, gap), child)
+    }
+
+    /// [`Self::run_on`] of every child of a flow at the sizes it takes.
+    pub(in crate::toolkit::layout) fn runs(
+        &self,
+        children: &[&TreeNode],
+        sizes: &[Size],
+        gap: u32,
+    ) -> Vec<Option<(u32, u32)>> {
+        (0..children.len())
+            .map(|index| {
+                index.checked_sub(1).and_then(|before| {
+                    self.run_on(children, index, sizes[before], sizes[index], gap)
+                })
+            })
+            .collect()
     }
 
     /// The lines of a stacked flow: a child is a line of its own, unless it keeps with the
@@ -114,14 +162,22 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 width: 0,
                 height: 0,
             };
+            let runs = self.runs(children, &sizes, gap);
             for (number, line) in self
                 .lines(children, &sizes, flow, width)
                 .into_iter()
                 .enumerate()
             {
                 let run = &sizes[line.clone()];
-                let along = run.iter().map(|size| size.width).sum::<u32>()
-                    + self.gaps(&children[line], gap);
+                // A child that runs on in the text before it adds nothing along the line.
+                let inline = line
+                    .clone()
+                    .filter(|index| runs[*index].is_some())
+                    .map(|index| sizes[index].width + self.lead(children[index], gap))
+                    .sum::<u32>();
+                let along = (run.iter().map(|size| size.width).sum::<u32>()
+                    + self.gaps(&children[line], gap))
+                .saturating_sub(inline);
                 block.width = block.width.max(along);
                 block.height += run.iter().map(|size| size.height).max().unwrap_or(0)
                     + if number > 0 { flow.line_gap } else { 0 };

@@ -71,6 +71,57 @@ fn attach_preferences_window() {
     };
     remove_maximize_box(window);
     apply_preferences_size(window, false);
+    move_into_work_area(window);
+}
+
+/// Moves the window so that its visible frame stands inside the work area of its monitor. Windows
+/// cascades a new window, and on a short screen its foot would open under the taskbar.
+fn move_into_work_area(hwnd: HWND) {
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let (mut outer, mut frame) = (RECT::default(), RECT::default());
+    // SAFETY: plain queries about the live window into valid out-structures of the sizes given.
+    let read = unsafe {
+        GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut info).as_bool()
+            && GetWindowRect(hwnd, &mut outer).is_ok()
+            && DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                (&raw mut frame).cast(),
+                std::mem::size_of::<RECT>() as u32,
+            )
+            .is_ok()
+    };
+    if !read {
+        return;
+    }
+    let work = info.rcWork;
+    let by = (
+        inward((frame.left, frame.right), (work.left, work.right)),
+        inward((frame.top, frame.bottom), (work.top, work.bottom)),
+    );
+    if by == (0, 0) {
+        return;
+    }
+    // SAFETY: the flags keep the size and the stacking of the live window.
+    let _ = unsafe {
+        SetWindowPos(
+            hwnd,
+            None,
+            outer.left + by.0,
+            outer.top + by.1,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+    };
+}
+
+/// How far the span `(start, end)` moves to stand inside `room`; its start wins when it is longer.
+fn inward(span: (i32, i32), room: (i32, i32)) -> i32 {
+    (room.1 - span.1).min(0).max(room.0 - span.0)
 }
 
 /// The top-level window of this process: the preferences window the reactor just published.
@@ -336,6 +387,19 @@ mod tests {
         WS_OVERLAPPED,
     };
     use windows::core::w;
+
+    #[test]
+    fn a_window_past_an_edge_moves_just_inside_the_room() {
+        for (span, moved) in [
+            ((49, 1317), -49),
+            ((0, 1268), 0),
+            ((100, 900), 0),
+            ((-20, 900), 20),
+            ((49, 1400), -49),
+        ] {
+            assert_eq!(super::inward(span, (0, 1268)), moved, "{span:?}");
+        }
+    }
 
     #[test]
     fn finding_the_window_waits_on_no_thread_of_this_process() {

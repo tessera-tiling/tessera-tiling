@@ -169,7 +169,7 @@ Rectangle {
                     anchors.rightMargin: Translation.spacingComfortable
                     anchors.verticalCenter: parent.verticalCenter
                     text: Ui.tr("ui-nav-search-shortcut")
-                    color: Ui.mutedText
+                    color: StyleCatalog.keyHintInk(Ui.dark)
                     font.pointSize: Translation.fontPointSizeKey
                     leftPadding: Translation.measureKeyHintInlineInset
                     rightPadding: Translation.measureKeyHintInlineInset
@@ -178,9 +178,11 @@ Rectangle {
                     Accessible.ignored: true
                     background: Rectangle {
                         radius: Translation.measureKeyHintRadius
-                        color: "transparent"
+                        Kirigami.Theme.colorSet: Kirigami.Theme.View
+                        Kirigami.Theme.inherit: false
+                        color: Kirigami.Theme.backgroundColor
                         border.width: Translation.measureCardBorder
-                        border.color: Qt.alpha(Kirigami.Theme.textColor, Translation.opacityHint)
+                        border.color: Qt.alpha(Ui.textColor, Translation.opacityHint)
                     }
                 }
             }
@@ -334,8 +336,8 @@ Rectangle {
             }
         }
 
-        // The first row of each group carries its caption; the untitled last group has a line
-        // over it instead, when a group comes before it.
+        // The first row of each titled group carries its caption and rule; the untitled last group
+        // has a line instead, when a group comes before it.
         section.property: "group"
 
         delegate: QQC2.ItemDelegate {
@@ -352,7 +354,7 @@ Rectangle {
             readonly property string group: item.ListView.section
             readonly property bool opensGroup: item.group !== "" && item.group !== item.ListView.previousSection
             readonly property bool opensUntitled: item.group === "" && item.ListView.previousSection !== ""
-            readonly property real captionHeight: item.opensGroup ? caption.implicitHeight : (item.opensUntitled ? rule.height + 2 * Translation.spacingRelated : 0)
+            readonly property real captionHeight: item.opensGroup ? caption.implicitHeight : (item.opensUntitled ? Translation.spacingSidebarSepAbove + Translation.measureSidebarSep + Translation.spacingSidebarSepBelow : 0)
             implicitHeight: Math.max(Translation.measureNavRowHeight + item.captionHeight, contentItem.implicitHeight + topPadding + bottomPadding)
             topPadding: item.captionHeight + item.verticalPadding
             // The control puts its background below this inset. A style sets the place and size
@@ -361,7 +363,6 @@ Rectangle {
             highlighted: item.model.section === root.current
             icon.name: item.model.icon
             onPressed: list.byMouse = true
-
 
             text: item.model.title
             Accessible.role: Accessible.PageTab
@@ -377,7 +378,7 @@ Rectangle {
                 border.color: Kirigami.Theme.highlightColor
             }
 
-            // The caption is written as the catalog does: no capitals, no rule.
+            // The caption follows the catalog's case and carries the KDE rule above it.
             QQC2.Label {
                 id: caption
 
@@ -400,20 +401,20 @@ Rectangle {
                 Accessible.ignored: !item.opensGroup
             }
 
-            // The line that sets the untitled last group apart: decorative, never focused or read.
+            // A group caption or the untitled last group gets a decorative, inaccessible line.
             Kirigami.Separator {
                 id: rule
 
-                objectName: item.opensUntitled ? "group-separator" : ""
-                visible: item.opensUntitled
-                x: Translation.spacingRelated
-                y: Translation.spacingRelated
+                objectName: item.opensGroup ? "group-rule-" + item.index : (item.opensUntitled ? "group-separator" : "")
+                visible: item.opensGroup || item.opensUntitled
+                y: Translation.spacingSidebarSepAbove
+                height: Translation.measureSidebarSep
                 width: item.width - 2 * Translation.spacingRelated
                 activeFocusOnTab: false
                 Accessible.ignored: true
             }
-
             contentItem: RowLayout {
+                objectName: "section-" + item.index + "-content"
                 spacing: Translation.spacingTight
 
                 Kirigami.Icon {
@@ -454,11 +455,37 @@ Rectangle {
                     }
                 }
 
-                // The badge the core declares for the row (shortcut collisions), in the brand tone.
-                Pill {
+                // The badge the core declares for the row (shortcut collisions): a filled pill
+                // at the row's end, its shape, text and level colour the core's (`.nav-badge`).
+                QQC2.Label {
+                    id: badge
+
+                    readonly property var look: item.model.badgeLook !== "" ? JSON.parse(item.model.badgeLook) : null
+                    readonly property color ink: !look ? Ui.accentColor
+                        : look.inkLight ? (Ui.dark ? look.inkDark : look.inkLight)
+                        : look.ink === "danger" ? Translation.colorDanger
+                        : look.ink === "success" ? Translation.colorSuccess
+                        : Translation.colorAccent
+
                     objectName: "section-" + item.index + "-badge"
-                    visible: item.model.badge !== ""
+                    visible: item.model.badge !== "" && look !== null
                     text: item.model.badge
+                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                    topPadding: look ? look.paddingBlock : 0
+                    bottomPadding: look ? look.paddingBlock : 0
+                    leftPadding: look ? look.paddingInline : 0
+                    rightPadding: look ? look.paddingInline : 0
+                    font.pointSize: Kirigami.Theme.defaultFont.pointSize * (look ? look.textPercent : 100) / 100
+                    font.weight: look ? look.weight : Font.Normal
+                    color: ink
+                    background: Rectangle {
+                        objectName: "section-" + item.index + "-badge-fill"
+                        // Qt caps the radius at half the height: the core's 99 draws a full pill.
+                        radius: badge.look ? badge.look.radius : 0
+                        color: Qt.alpha(badge.ink, badge.look ? badge.look.fillAlphaPercent / 100 : 0)
+                        border.width: badge.look ? badge.look.borderWidth : 0
+                        border.color: badge.ink
+                    }
                 }
             }
 

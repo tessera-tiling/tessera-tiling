@@ -2,14 +2,16 @@
 use std::collections::BTreeMap;
 
 use tessera_core::sync::snapshot::{
-    FILE_CAP, FileDigest, MAX_FILES, Manifest, SHARED_CAP, SnapshotError, next_generation,
+    FILE_CAP, FileDigest, MAX_FILES, MAX_GENERATION, Manifest, SHARED_CAP, SnapshotError,
+    next_generation,
 };
 
 const LAYOUT: &[u8] = b"export default () => [];";
 
 fn manifest(files: &[(&str, &[u8])]) -> Manifest {
     Manifest {
-        format: 1,
+        format: 2,
+        system: None,
         machine: "a1".to_owned(),
         label: "desk".to_owned(),
         generation: 3,
@@ -19,6 +21,8 @@ fn manifest(files: &[(&str, &[u8])]) -> Manifest {
             .iter()
             .map(|(path, bytes)| ((*path).to_owned(), FileDigest::of(bytes)))
             .collect(),
+        edits: None,
+        before_update: BTreeMap::new(),
     }
 }
 
@@ -90,10 +94,10 @@ fn a_file_with_another_digest_or_size_is_incomplete() {
 #[test]
 fn an_unknown_format_is_refused() {
     let mut snapshot = manifest(&[]);
-    snapshot.format = 2;
+    snapshot.format = 3;
     assert_eq!(
         snapshot.verify(reader(&[])),
-        Err(SnapshotError::UnsupportedFormat(2))
+        Err(SnapshotError::UnsupportedFormat(3))
     );
 }
 
@@ -108,6 +112,8 @@ fn only_snapshot_paths_are_accepted() {
         "layouts/.js",
         "layouts/sub/a.js",
         "sessions/a.js",
+        "sessions/../x.json",
+        "sessions/My Work.json",
         "/etc/passwd",
         "manifest.json",
     ] {
@@ -164,4 +170,37 @@ fn caps_refuse_large_snapshots() {
         snapshot.verify(reader(&[])),
         Err(SnapshotError::TooManyFiles(MAX_FILES + 1))
     );
+}
+
+#[test]
+fn a_generation_over_the_limit_is_refused_wherever_it_is() {
+    let over = MAX_GENERATION + 1;
+    let clock = BTreeMap::from([("b2".to_owned(), over)]);
+    let own = Manifest {
+        generation: over,
+        ..manifest(&[])
+    };
+    let base = Manifest {
+        base: clock.clone(),
+        ..manifest(&[])
+    };
+    let before_update = Manifest {
+        before_update: clock.clone(),
+        ..manifest(&[])
+    };
+    let edits = Manifest {
+        edits: Some(BTreeMap::from([("theme".to_owned(), clock)])),
+        ..manifest(&[])
+    };
+    for snapshot in [own, base, before_update, edits] {
+        assert_eq!(
+            snapshot.verify(reader(&[])),
+            Err(SnapshotError::GenerationOutOfRange)
+        );
+    }
+    let highest = Manifest {
+        generation: MAX_GENERATION,
+        ..manifest(&[])
+    };
+    assert_eq!(highest.verify(reader(&[])), Ok(()));
 }

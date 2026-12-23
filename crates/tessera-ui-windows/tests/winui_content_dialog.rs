@@ -28,7 +28,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, IsWindowEnabled, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
     VK_ESCAPE,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 const APPEAR: Duration = Duration::from_secs(30);
 
@@ -66,6 +66,28 @@ fn dialog_has_focus(window: windows::Win32::Foundation::HWND) -> bool {
         let id = unsafe { automation.GetFocusedElement()?.CurrentAutomationId()? };
         Ok(["PrimaryButton", "SecondaryButton", "CloseButton"]
             .contains(&String::from_utf16_lossy(&id).as_str()))
+    })
+    .unwrap_or(false)
+}
+
+/// Whether the keyboard focus is inside the sheet: an element under the popup named `title`.
+fn sheet_has_focus(window: windows::Win32::Foundation::HWND, title: &str) -> bool {
+    with_uia(window, |automation, _| {
+        // SAFETY: UI Automation reads the live focus element and walks up its ancestors.
+        unsafe {
+            let walker = automation.RawViewWalker()?;
+            let mut element = automation.GetFocusedElement()?;
+            for _ in 0..64 {
+                if String::from_utf16_lossy(&element.CurrentName()?) == title {
+                    return Ok(true);
+                }
+                match walker.GetParentElement(&element) {
+                    Ok(parent) => element = parent,
+                    Err(_) => break,
+                }
+            }
+            Ok(false)
+        }
     })
     .unwrap_or(false)
 }
@@ -195,10 +217,14 @@ fn the_add_to_cycle_sheet_is_an_in_window_content_dialog() {
         "the window stays enabled under the in-window sheet"
     );
 
-    // SAFETY: brings `window` to the foreground, then sends Escape to dismiss the sheet.
-    unsafe {
-        let _ = SetForegroundWindow(window);
-    }
+    // Escape reaches the sheet only as keyboard input: the window must be in front (Windows'
+    // foreground lock may refuse a bare raise while another window holds the foreground) and
+    // the focus inside the sheet, which it takes only once the dialog has opened.
+    assert!(
+        bring_to_foreground(window)
+            && wait_until(APPEAR, || sheet_has_focus(window, &title).then_some(())).is_some(),
+        "the sheet holds the keyboard focus in the window in front"
+    );
     assert!(press_escape(), "the Escape key is sent");
     wait_until(Duration::from_secs(3), || {
         matches!(dialog_snapshot(&title), Some(None)).then_some(())

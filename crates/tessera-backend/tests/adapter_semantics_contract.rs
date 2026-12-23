@@ -47,6 +47,7 @@ fn snapshot(windows: Vec<WindowInfo>) -> Snapshot {
         workspace: WorkspaceId::new(0),
         workspaces: vec![WorkspaceId::new(0)],
         workspace_names: vec![String::new()],
+        workspace_keys: Vec::new(),
         outputs: Vec::new(),
     }
 }
@@ -66,6 +67,10 @@ impl SessionDriver for Fixed {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(self.events.clone())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> ScreenSpace {

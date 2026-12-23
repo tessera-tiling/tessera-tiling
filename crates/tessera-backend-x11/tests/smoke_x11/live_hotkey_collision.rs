@@ -206,6 +206,7 @@ fn a_binding_that_cannot_be_resolved_is_reported_per_binding() {
 /// registered chord and the session reports it as a triggered shortcut. A letter is used: the X
 /// server itself consumes Ctrl+Alt+F<n> as a virtual-terminal switch before any grab sees it.
 #[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_real_key_press_triggers_the_registered_chord() {
     if !common::require_profile(
         "a_real_key_press_triggers_the_registered_chord",

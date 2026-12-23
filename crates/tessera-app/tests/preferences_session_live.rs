@@ -71,6 +71,7 @@ impl Window {
 }
 
 #[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
 fn a_real_controller_serves_changes_pushes_and_ends_the_session_with_itself() {
     if !common::test_env::require_profile("preferences_session_live", &["kwin-wayland"]) {
         return;

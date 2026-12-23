@@ -55,11 +55,10 @@ pub(super) fn inspection_case(
             ));
         }
     }
+    // The inventory lists every observed window, managed or not (a modal the dump
+    // shows unmanaged is still listed); only a window the dump lacks entirely is missing.
     for info in &inventory.windows {
-        if !dump
-            .iter()
-            .any(|window| window.is_managed && window.id == info.window.raw())
-        {
+        if !dump.iter().any(|window| window.id == info.window.raw()) {
             found.push(format!(
                 "inspection.inventory-window-missing: {}",
                 info.window.raw()
@@ -315,6 +314,7 @@ impl InspectionFacet for FacetDriver {
                     is_managed: verdict.is_managed(),
                     unmanaged_reason: verdict.unmanaged_reason(),
                     placement: tessera_core::rules::WindowPlacementClass::Tiled,
+                    fullscreen: info.state.fullscreen,
                     pid: None,
                 };
                 window.apply_redaction(request.titles.is_redacted());

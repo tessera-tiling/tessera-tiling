@@ -29,6 +29,12 @@ pub use failure::*;
 pub enum PreferencesChange {
     OpenPreferences,
     SelectLayout(LayoutId),
+    /// A layout or main pane `change` for the monitor `output`, the one whose values the page
+    /// showed ([`PreferencesModel::layout_output`]): the focus may be elsewhere by now.
+    OnOutput {
+        output: u32,
+        change: Box<Self>,
+    },
     CycleLayout {
         forward: bool,
     },
@@ -217,6 +223,8 @@ pub enum PreferencesChange {
     SetNotificationStyle(tessera_settings::NotificationStyle),
     SetOverflowPolicy(OverflowPolicy),
     SetOverflowHudWarning(bool),
+    /// Whether restoring a window session starts the applications that are not running.
+    SetWindowSessionsLaunch(bool),
     /// The `layout-suggestions` preference: whether a layout is offered per output.
     SetLayoutSuggestions(bool),
     /// The share of the output width the Centered layout uses, in percent.
@@ -345,6 +353,7 @@ impl PreferencesChange {
             // A move acts on a window and has its own toast (with Undo): no setting is written.
             | Self::MoveWindowToArea { .. }
             | Self::MoveWindowToMonitor { .. } => false,
+            Self::OnOutput { change, .. } => change.writes_preference(),
             Self::OpenPreferences
             | Self::SelectLayout(_)
             | Self::CycleLayout { .. }
@@ -402,6 +411,7 @@ impl PreferencesChange {
             | Self::SetNotificationStyle(_)
             | Self::SetOverflowPolicy(_)
             | Self::SetOverflowHudWarning(_)
+            | Self::SetWindowSessionsLaunch(_)
             | Self::SetLayoutSuggestions(_)
             | Self::SetCenteredMaxWidth(_)
             | Self::SetAdaptiveColumnMinWidth(_)

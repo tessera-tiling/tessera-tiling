@@ -14,6 +14,7 @@ language-direction = ltr
 ui-tray-state-on = Organización activa
 ui-tray-state-off = Organización desactivada
 ui-tray-organize = Organizar ventanas
+ui-tray-give-permission = Dar permiso…
 ui-tray-layout = Disposición: { $layout }
 ui-tray-layout-in = Disposición en { $where }
 ui-tray-profile = Perfil
@@ -77,6 +78,7 @@ error-config-layout-shape = una entrada de disposición de espacio de trabajo al
 error-config-layout-outputs-shape = las disposiciones por pantalla de un espacio de trabajo deben asociar nombres de pantalla con disposiciones, se encontró { $got }
 error-config-layout-splits-shape = las posiciones de división de un espacio de trabajo deben asociar nombres de pantalla con listas, se encontró { $got }
 error-config-layout-splits-range = las posiciones de división deben ser números enteros de { $low } a { $high }, se encontró { $got }
+error-config-layout-flips-shape = las divisiones invertidas de un espacio de trabajo deben asociar nombres de pantalla con listas de true y false, se encontró { $got }
 error-config-legacy-glob-window-title = los patrones de título de ventana requieren expresiones regulares; actualiza manualmente los patrones glob heredados
 error-config-unknown-language = la configuración indica un idioma que esta compilación no incluye; se usará el idioma del sistema
 error-config-unknown-preference-value = la configuración da a un ajuste un valor que esta compilación no conoce; se usará el predeterminado
@@ -122,6 +124,7 @@ log-warning-app-config-path-check-failed = no se pudo comprobar la ubicación de
 error-app-backend = no se pudo inicializar el backend de gestión de ventanas
 error-app-backend-runtime = el backend de gestión de ventanas no pudo completar la operación
 error-app-backend-unsupported = el backend de gestión de ventanas no admite esta operación
+error-app-output-without-window = esa pantalla no tiene ninguna ventana que enfocar
 error-app-backend-unsupported-picker = selector de ventanas
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -259,7 +262,6 @@ cli-mcp-disabled = el servidor MCP está desactivado; establece mcp-enabled: tru
 cli-mcp-daemon-not-running = el demonio de Tessera no se está ejecutando o su oyente MCP no pudo iniciarse, así que no hay nada a lo que conectarse
 cli-mcp-daemon-closed = el demonio de Tessera cerró la conexión sin responder; puede que ya atienda el número máximo de agentes MCP
 cli-mcp-daemon-untrusted = no se confía en el socket MCP de Tessera: su carpeta o el socket no es privado de tu usuario (propietario o permisos), o respondió el proceso de otro usuario; no se retransmitió nada
-cli-mcp-unsupported-profile = el servidor MCP necesita un backend de gestor de ventanas que atienda esta sesión
 cli-mcp-unsupported-platform = el puente MCP aún no está disponible en este sistema operativo
 error-service-exit-status = el comando del servicio terminó con un estado de error
 error-service-terminated = el comando del servicio se terminó antes de finalizar
@@ -338,7 +340,7 @@ ui-action-arrangement-independent = Disposición independiente por pantalla
 error-ui-margin-invalid = Los márgenes aceptan números enteros de 0 a 4294967295.
 error-ui-padding-invalid = La distancia a los bordes de la pantalla acepta números enteros de 0 a 4294967295.
 error-ui-main-pane-count-invalid = El panel principal acepta de 1 a 32 ventanas.
-error-ui-main-pane-ratio-invalid = El tamaño del panel principal acepta números enteros de 1 a 99.
+error-ui-main-pane-ratio-invalid = El tamaño del panel principal acepta números enteros de { $min } a { $max }.
 error-ui-small-window-threshold-invalid = El umbral de ventanas pequeñas acepta números enteros de { $min } a { $max }.
 error-ui-shortcut-accelerator-invalid = Los atajos necesitan un modificador y una tecla, como <Alt>space.
 error-ui-window-rule-invalid = Las reglas de ventanas son patrones no vacíos separados por comas.
@@ -414,7 +416,6 @@ ui-label-new-windows-to-main = Abrir ventanas nuevas en el panel principal
 ui-tooltip-new-windows-to-main = La ventana nueva entra en el panel principal de la disposición.
 ui-label-follow-space-thrown-windows = Ir con la ventana al espacio de trabajo de destino
 ui-tooltip-follow-space-thrown-windows = Desactivado, te quedas donde estás y la ventana se mueve sola.
-ui-tooltip-follow-space-thrown-windows-on = Activado, vas con la ventana al espacio de trabajo de destino.
 ui-tooltip-independent-per-output = Desactivado, todas las pantallas usan la misma disposición.
 ui-tooltip-independent-per-output-on = Activado, cada pantalla tiene su propia disposición.
 ui-label-disable-padding-on-builtin-display = Quitar bordes en la pantalla integrada
@@ -433,7 +434,6 @@ ui-label-ignore-menu-bar-plasma = Usar el área reservada por los paneles de Pla
 ui-label-ignore-menu-bar-xfce = Usar el área reservada por los paneles de XFCE
 ui-label-ignore-menu-bar-windows = Usar el área reservada por los paneles de Windows
 ui-tooltip-ignore-menu-bar = Las ventanas pueden quedar bajo los paneles y barras del sistema.
-ui-tooltip-ignore-taskbar = Las ventanas pueden quedar bajo la barra de tareas.
 ui-tooltip-ignore-menu-bar-macos = Puede colocar ventanas bajo la barra de menús y el Dock.
 ui-label-enables-layout-hud = Al cambiar de disposición
 ui-tooltip-enables-layout-hud = Muestra el nombre y el dibujo de la disposición elegida.
@@ -713,6 +713,9 @@ ui-permission-state-granted = Concedido
 ui-permission-state-denied = No concedido
 ui-permission-state-revoked = Revocado
 ui-permission-state-unknown = Desconocido
+ui-permission-granted = Permiso concedido
+ui-permission-granted-tiling-on = Tessera está organizando tus ventanas.
+ui-permission-granted-tiling-off = La organización de ventanas está desactivada. Para activarla, usa el interruptor de la barra de título.
 ui-permission-revoked-hint = El acceso se retiró en Ajustes del Sistema. La gestión de ventanas queda en pausa hasta que se conceda de nuevo.
 ui-permission-denied-hint = Si ya permitiste Tessera y el acceso sigue sin concederse, en Privacidad y seguridad > Accesibilidad quita Tessera y vuelve a añadirlo.
 ui-permission-denied-hint-override = Si ya permitiste Tessera y el acceso sigue sin concederse, en Privacidad y seguridad > Anulación de las protecciones del sistema y las apps quita Tessera y vuelve a añadirlo.
@@ -775,8 +778,8 @@ ui-layout-three-column-right-description = Ventana principal en la columna derec
 ui-layout-four-column-left-description = Cuatro columnas, con la ventana principal a la izquierda.
 ui-layout-four-column-right-description = Cuatro columnas, con la ventana principal a la derecha.
 ui-layout-maximized-description = Una ventana a la vez ocupa toda la pantalla.
-ui-layout-column-description = Ventanas una junto a otra, en columnas iguales.
-ui-layout-row-description = Ventanas apiladas, en filas iguales.
+ui-layout-column-description = Ventanas una junto a otra; el área principal define el ancho de las primeras.
+ui-layout-row-description = Ventanas apiladas; el área principal define el alto de las primeras.
 ui-layout-floating-description = Tessera no coloca las ventanas en esta disposición.
 ui-layout-widescreen-tall-description = Ventanas principales como columnas de altura completa a la izquierda y las demás apiladas a la derecha.
 ui-layout-widescreen-tall-right-description = Ventanas principales como columnas de altura completa a la derecha y las demás apiladas a la izquierda.
@@ -922,7 +925,17 @@ ui-overflow-policy-help = Qué hacer con las ventanas sobrantes.
 ui-overflow-hud-warning-help = Muestra un aviso al aplicar este comportamiento.
 hud-overflow-applied = Límite de ventanas alcanzado: { $policy } aplicado a { $window }
 hud-size-limit-floated = La ventana { $window } no cabe en sus límites de tamaño y ahora flota
+hud-windows-do-not-fit = Las ventanas de la pantalla { $output } no caben
+hud-minimum-size-does-not-fit = El tamaño mínimo de ventana de las preferencias no cabe en la pantalla { $output }
 hud-resize-clamped = La ventana { $window } alcanzó su límite de tamaño
+hud-reorganized = { $count ->
+    [one] { $count } ventana en su lugar
+   *[other] { $count } ventanas en su lugar
+}
+hud-reorganized-nothing = Las ventanas ya están en su lugar
+hud-reorganized-returned = De vuelta en la disposición: { $windows }
+hud-reorganized-waiting = Sin espacio en la disposición: { $windows }
+hud-reorganized-blocked = Pantalla { $output } sin organizar: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1041,7 +1054,6 @@ log-warning-decorations-restore-failed = no se pudieron restaurar las decoracion
 log-warning-decorations-restore-no-frame = no apareció ningún marco en una ventana a tiempo; las indicaciones guardadas quedan para una restauración posterior
 log-warning-preferences-create-dir-failed = no se pudo crear la carpeta de disposiciones
 log-warning-preferences-open-folder-failed = no se pudo abrir la carpeta en el gestor de archivos
-log-warning-config-store-persist-layouts-failed = no se pudieron guardar las disposiciones recordadas
 log-warning-diagnostics-observation-failed = falló la observación
 log-warning-effects-transient-tiling-failed = falló el efecto transitorio de organización
 log-warning-events-shortcut-names-no-command = el atajo no indica ningún comando
@@ -1243,6 +1255,7 @@ ui-rules-badge-float = Flotar
 ui-rules-dialog-new = Nueva regla
 ui-rules-dialog-pick = Elegir una ventana abierta…
 ui-rules-edit = Editar regla
+ui-rules-verdict-edit = Edición
 ui-rules-edit-title = Texto del título
 ui-rules-edit-for = Editar la regla de { $app }
 ui-rules-remove-for = Eliminar la regla de { $app }
@@ -1351,10 +1364,12 @@ ui-integration-error-interrupted = El cambio se interrumpió antes de terminar. 
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Organización activa
 ui-header-tiling-off = Organización desactivada
+ui-header-tiling-paused = Organización en pausa
 ui-header-window-lists-unreadable = Ventanas no legibles
 ui-header-window-lists-unreadable-hint = Tessera tiene acceso a Accesibilidad pero no pudo leer las ventanas de ninguna otra app, así que no se organiza nada. Quita Tessera en Ajustes del Sistema > Privacidad y seguridad > Accesibilidad, vuelve a abrir Tessera y concede el acceso de nuevo.
 ui-header-window-lists-unreadable-hint-override = Tessera tiene acceso a Accesibilidad pero no pudo leer las ventanas de ninguna otra app, así que no se organiza nada. Quita Tessera en Ajustes del Sistema > Privacidad y seguridad > Anulación de las protecciones del sistema y las apps, vuelve a abrir Tessera y concede el acceso de nuevo.
 ui-header-tiling-switch = Organizar ventanas
+ui-header-tiling-switch-permission = Organizar ventanas: falta el permiso de Accesibilidad
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Espacio de trabajo
@@ -1469,6 +1484,21 @@ hud-shortcut-needs-accessibility = Tessera necesita Accesibilidad: { $path }
 hud-permission-granted = Organización reanudada: permiso de Accesibilidad concedido
 hud-focus-follows-mouse-on = Foco con el puntero: activado
 hud-focus-follows-mouse-off = Foco con el puntero: desactivado
+hud-tiling-off = Organización en pausa
+hud-tiling-on = Organización reanudada
+hud-new-windows-to-main-on = Ventanas nuevas en el panel principal: activado
+hud-new-windows-to-main-off = Ventanas nuevas en el panel principal: desactivado
+hud-presentation-mode-on = Modo de presentación: activado
+hud-presentation-mode-off = Modo de presentación: desactivado
+hud-rule-saved = Regla guardada para { $app }
+hud-rule-not-saved = No se guardó ninguna regla: esta ventana no tiene nombre de aplicación
+hud-monitor-outside-scope = Sin cambios: la pantalla está fuera del ámbito de la organización
+hud-scratchpad-empty = No hay ninguna ventana en el bloc rápido
+hud-window-maximum = { $count ->
+    [0] Número máximo de ventanas: sin límite
+   *[other] Número máximo de ventanas: { $count }
+}
+hud-scratchpad-assigned = Ventana del bloc rápido: { $app }
 error-ui-freedesktop-tray-stopped = el servicio StatusNotifierItem se detuvo
 ui-macos-translocated-title = Mueve Tessera a la carpeta Aplicaciones
 ui-macos-translocated-message = Tessera se está ejecutando desde una imagen de disco o una ubicación en cuarentena, de solo lectura y temporal. Ciérralo, arrastra Tessera.app a la carpeta Aplicaciones, ábrelo desde allí y permítelo en Privacidad y seguridad > Accesibilidad.
@@ -1581,6 +1611,7 @@ ui-layouts-use-in = Usar en { $place }
 ui-layouts-used-notice = { $layout } en uso en { $place }. El orden del ciclo no cambió.
 ui-layouts-sample-windows = Ventanas de ejemplo
 ui-layouts-no-main-pane = Esta disposición no tiene área principal: su cantidad y tamaño no cambian nada aquí.
+ui-layouts-main-pane-not-in-use = Usa esta disposición para cambiar su área principal.
 ui-layouts-position-changed = { $layout } pasó a la posición { $position } de { $count }.
 ui-layouts-change-refused = No se aplicó el cambio. { $reason }
 ui-layouts-add-title = Añadir al ciclo
@@ -1741,6 +1772,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = Esta función requiere Tessera Pro. Activa una clave de licencia para usarla.
 error-access-platform-unavailable = Tessera Pro no está disponible en esta plataforma.
 ui-feature-gate-custom-layout-suspended = Disposición personalizada suspendida: requiere Tessera Pro
+ui-custom-layout-not-restored = Disposición personalizada no restaurada, el script no existe o no se puede leer: { $names }
+ui-custom-layout-not-restored-without-pro = Disposición personalizada no restaurada, requiere Tessera Pro: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
@@ -1781,6 +1814,11 @@ error-sync-folder-invalid = la carpeta de sincronización debe ser una carpeta e
 error-sync-folder-inside-tessera = la carpeta de sincronización no puede estar dentro de la carpeta de configuración o de estado de Tessera
 error-sync-folder-unwritable = no se puede leer ni escribir en la carpeta de sincronización
 error-sync-symlink = la carpeta de sincronización contiene un enlace simbólico donde va un archivo de la instantánea; nunca se sigue
+error-sync-file-too-large = un archivo de la carpeta de sincronización es demasiado grande para leerlo, así que ese equipo no se sincroniza
+error-sync-session-invalid = un archivo de sesión de la carpeta de sincronización no es una sesión guardada válida, así que no se usó
+error-sync-snapshot-invalid = un equipo de la carpeta de sincronización tiene ajustes que no se pueden leer, así que no se sincroniza
+error-sync-file-unread = este archivo o esta carpeta no se puede leer, es demasiado grande o no es texto, así que no se sincroniza y los otros equipos conservan su versión
+error-sync-file-restored = este archivo o esta carpeta ya no existía, así que Tessera recuperó lo último que sincronizó
 error-sync-conflict-not-found = no hay ningún conflicto registrado para esa clave
 
 ui-folder-chooser-title = Elegir carpeta…
@@ -1789,6 +1827,7 @@ ui-folder-chooser-failed = No se pudo elegir una carpeta de sincronización.
 
 ui-window-sessions-save = Guardar
 ui-window-sessions-restore = Restaurar
+ui-window-sessions-launch-missing = Abrir las aplicaciones que falten
 ui-window-sessions-rename = Cambiar nombre
 ui-window-sessions-delete = Eliminar
 ui-window-sessions-restored = Sesión restaurada: { $name }

@@ -32,6 +32,16 @@ impl qobject::StyleCatalog {
     pub fn number_box_width(&self) -> u32 {
         DesignValues::metric(Measure::NumberBoxWidth).expect("number box width is core-owned")
     }
+    /// The core height of a row that carries a description note.
+    pub fn described_row_height(&self) -> u32 {
+        DesignValues::metric(Measure::DescribedRowHeight)
+            .expect("described row height is core-owned")
+    }
+
+    /// The ink of the key hint in the search field, as `#rrggbb`.
+    pub fn key_hint_ink(&self, dark: bool) -> QString {
+        QString::from(DrawnValues::kde_key_hint_ink(dark).hex().as_str())
+    }
 
     /// The measures and colours of the HUD card as a JSON object `HudCard.qml` is
     /// dressed with.

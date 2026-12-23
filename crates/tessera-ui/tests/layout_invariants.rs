@@ -7,10 +7,14 @@ use std::collections::HashMap;
 
 use rstest::rstest;
 use tessera_i18n::Localizer;
-use tessera_ui::toolkit::component::{NodeKind, Tree, TreeNode};
+use tessera_ui::preferences::pages::rows::LINE_ROW;
+use tessera_ui::toolkit::component::{NodeKind, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::drawn::DrawnValues;
-use tessera_ui::toolkit::id::NodeId;
-use tessera_ui::toolkit::layout::{Direction, Rect, Size, TranslationTable, Viewport, solve};
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::toolkit::layout::{
+    Direction, LayoutSpec, Rect, Size, TranslationTable, Viewport, WindowSpec,
+    solve_with_last_lines,
+};
 use tessera_ui::toolkit::names::Measure;
 use tessera_ui::toolkit::profile::Profile;
 use tessera_ui::{Design, Platform};
@@ -130,9 +134,21 @@ impl PeerInventory for Resolved<'_> {
     fn tolerance(&self) -> u32 {
         1
     }
+    fn last_line(&self, node: &TreeNode, width: u32) -> Option<Size> {
+        last_line(node, width, &self.localizer)
+    }
     fn localizer(&self) -> Localizer {
         Localizer::with_locale("en")
     }
+}
+
+/// The last line of `node`'s text in a room `width` wide, as [`measure`] breaks it; `None` for a
+/// node that shows no text.
+fn last_line(node: &TreeNode, width: u32, localizer: &Localizer) -> Option<Size> {
+    (measure(node, u32::MAX, 0, localizer).width > 0).then(|| Size {
+        width: last_line_width(node, width, localizer),
+        height: 20,
+    })
 }
 
 fn resolved<'a>(
@@ -143,13 +159,14 @@ fn resolved<'a>(
 ) -> Resolved<'a> {
     let localizer = Localizer::with_locale("en");
     let least = table.metric(Measure::MinTarget);
-    let rects = solve(
+    let rects = solve_with_last_lines(
         tree,
         table,
         viewport,
         Direction::Ltr,
         drawn,
         |node, width| measure(node, width, least, &localizer),
+        &|node, width| last_line(node, width, &localizer),
     )
     .into_iter()
     .map(|frame| (frame.id, frame.rect))
@@ -249,4 +266,143 @@ fn no_heading_stands_directly_over_a_heading_of_its_rank() {
         .into_iter()
         .collect();
     assert_eq!(stacked, Vec::<String>::new());
+}
+
+/// The width of the last line `node` wraps to in a room `width` wide, as [`measure`] breaks it.
+fn last_line_width(node: &TreeNode, width: u32, localizer: &Localizer) -> u32 {
+    let width = width.max(1);
+    let run = measure(node, u32::MAX, 0, localizer).width;
+    let lines = run.div_ceil(width).max(1);
+    // Past the lines the node allows, the last one is full and ends with an ellipsis.
+    match node.layout.lines {
+        Some(cap) if lines > u32::from(cap.get()) => width,
+        _ => run - (lines - 1) * width,
+    }
+}
+
+/// The inline phrases that run on in the last line of the sentence before them, in every swept
+/// page: how many were checked, and each one that stands elsewhere when it fits there.
+fn run_ons(table: &impl TranslationTable, drawn: &DrawnValues) -> (usize, Vec<String>) {
+    let localizer = Localizer::with_locale("en");
+    let mut checked = 0;
+    let mut wrong = Vec::new();
+    for platform in [Platform::Linux, Platform::MacOs, Platform::Windows] {
+        for page in sweep::<Kinds>(platform) {
+            let inventory = resolved(&page.tree, table, page.viewport, drawn);
+            for node in page.tree.nodes() {
+                for pair in node.children.windows(2) {
+                    let [text, phrase] = pair else { continue };
+                    if !matches!(
+                        (text.id.name(), phrase.id.name()),
+                        (Some("before-alt"), Some("alt")) | (Some("sentence"), Some("more"))
+                    ) {
+                        continue;
+                    }
+                    let (Some(t), Some(p)) = (
+                        inventory.rects.get(&text.id),
+                        inventory.rects.get(&phrase.id),
+                    ) else {
+                        continue;
+                    };
+                    let last = last_line_width(text, t.width, &localizer);
+                    if t.height <= 20 || last + p.width > t.width {
+                        continue;
+                    }
+                    checked += 1;
+                    let inside = p.x >= t.x + last
+                        && p.x + p.width <= t.x + t.width
+                        && p.y + 20 >= t.y + t.height
+                        && p.y + p.height <= t.y + t.height;
+                    if !inside {
+                        wrong.push(format!(
+                            "{platform:?} {:?} at {}: {} at {p:?} is not in the last line of {} at {t:?}",
+                            page.section, page.viewport.size.width, phrase.id, text.id
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    (checked, wrong)
+}
+
+/// A phrase declared to run on in a wrapping sentence stands in the sentence's last line,
+/// right of its text, whenever it fits there: it never takes a line of its own.
+#[rstest]
+#[case::libadwaita(|| run_ons(&Libadwaita, &DrawnValues::for_design(Design::Gnome)))]
+#[case::xfce_greybird(|| run_ons(&XfceGreybird, &DrawnValues::for_design(Design::Xfce)))]
+fn an_inline_phrase_runs_on_in_the_last_line_of_its_sentence(
+    #[case] swept: fn() -> (usize, Vec<String>),
+) {
+    let (checked, wrong) = swept();
+    assert_eq!(wrong, Vec::<String>::new());
+    assert!(
+        checked > 0,
+        "no swept sentence wraps before a phrase that fits its last line"
+    );
+}
+
+/// Every text and button of a row with a long name, a long description and a button that leaves
+/// the row, touches the button or has no room, at each window width from 360 to 1200: in a row
+/// that stacks in the narrow form and in one that keeps its line.
+fn cut_row_texts(table: &impl TranslationTable, drawn: &DrawnValues) -> Vec<String> {
+    let mut wrong = Vec::new();
+    for (form, layout) in [
+        ("stacks", LayoutSpec::of(NodeKind::ListRow)),
+        ("keeps", LINE_ROW),
+    ] {
+        let id = NodeId::root(Surface::Preferences).child("row");
+        let text = TreeNode::new(id.child("description"), NodeKind::Note).with_text(
+            TextRef::verbatim("priority 10 · Changes window-margins, window-margin-size"),
+        );
+        let button = TreeNode::new(id.child("use"), NodeKind::Button)
+            .with_text(TextRef::verbatim("Use now"));
+        let row = TreeNode::new(id.clone(), NodeKind::ListRow)
+            .with_layout(layout)
+            .with_text(TextRef::verbatim("docked at the desk in the office"))
+            .with_children([text.clone(), button.clone()]);
+        let root = TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Group);
+        let tree = Tree::new(root.with_child(row)).expect("the row builds");
+        for width in 360..=1200 {
+            let size = Size { width, height: 800 };
+            let viewport = Viewport {
+                size,
+                compact: WindowSpec::PREFERENCES.viewport(size).compact,
+            };
+            let solved = resolved(&tree, table, viewport, drawn);
+            let [row, text, button] = [&id, &text.id, &button.id].map(|id| solved.rects[id]);
+            let stacked = button.y >= text.y + text.height;
+            let holds = |part: Rect| {
+                part.x >= row.x
+                    && part.x + part.width <= row.x + row.width
+                    && part.y + part.height <= row.y + row.height
+            };
+            // The name stands over the description, in the same column.
+            let whole = button.width >= 49 && text.width >= 49 && text.y >= row.y + 20;
+            let apart = stacked || text.x + text.width <= button.x;
+            let turned = stacked == (viewport.compact && form == "stacks");
+            if !(holds(text) && holds(button) && whole && apart && turned) {
+                wrong.push(format!(
+                    "{form} at {width}: row {row:?}, text {text:?}, button {button:?}"
+                ));
+            }
+        }
+    }
+    wrong
+}
+
+/// A row that carries its description shows its name, its description and its whole button at
+/// every width, and turns into a column in the narrow form unless it declares that it keeps its
+/// line.
+#[rstest]
+#[case::gnome_hig(|| cut_row_texts(&GnomeHig, &DrawnValues::for_design(Design::Gnome)))]
+#[case::libadwaita(|| cut_row_texts(&Libadwaita, &DrawnValues::for_design(Design::Gnome)))]
+#[case::xfce_greybird(|| cut_row_texts(&XfceGreybird, &DrawnValues::for_design(Design::Xfce)))]
+#[case::appkit(|| cut_row_texts(&AppKitTable, &DrawnValues::for_design(Design::MacOs)))]
+#[case::win32(|| cut_row_texts(&Win32Translation, &DrawnValues::for_design(Design::Windows)))]
+#[case::iced(|| cut_row_texts(&IcedTable, &DrawnValues::DEFAULT))]
+fn a_row_shows_its_name_its_description_and_its_button_at_every_width(
+    #[case] cut: fn() -> Vec<String>,
+) {
+    assert_eq!(cut(), Vec::<String>::new());
 }

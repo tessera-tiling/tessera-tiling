@@ -35,8 +35,9 @@ use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSAccessibility, NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
-    NSColorPanel, NSColorWell, NSControl, NSControlStateValueOff, NSControlStateValueOn,
-    NSPopUpButton, NSScrollView, NSSegmentedControl, NSSwitch, NSTextField, NSView, NSWindow,
+    NSButton, NSColorPanel, NSColorSpace, NSColorWell, NSControl, NSControlStateValueOff,
+    NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSPopUpButton, NSScrollView,
+    NSSegmentedControl, NSSwitch, NSTextField, NSView, NSWindow,
 };
 use objc2_foundation::{NSObjectProtocol, NSSize, NSString};
 
@@ -562,6 +563,69 @@ fn open_color_panel(view: &NSView, mtm: MainThreadMarker) -> Result<(), String> 
     std::fs::write(path, format!("{}\n", panel.windowNumber())).map_err(|error| error.to_string())
 }
 
+/// The color AppKit paints on the face of `button` now, as `[red, green, blue, alpha]` in sRGB: one
+/// point of its middle line, between its edge and its title.
+fn painted_face(button: &NSButton) -> Result<[u8; 4], String> {
+    const FROM_EDGE: f64 = 6.0;
+    let bounds = button.bounds();
+    let bitmap = button
+        .bitmapImageRepForCachingDisplayInRect(bounds)
+        .ok_or("the button gives no bitmap")?;
+    button.cacheDisplayInRect_toBitmapImageRep(bounds, &bitmap);
+    let scale = bitmap.pixelsWide() as f64 / bounds.size.width;
+    let color = bitmap
+        .colorAtX_y((FROM_EDGE * scale) as isize, bitmap.pixelsHigh() / 2)
+        .and_then(|color| color.colorUsingColorSpace(&NSColorSpace::sRGBColorSpace()))
+        .ok_or("the button painted no color")?;
+    Ok([
+        color.redComponent(),
+        color.greenComponent(),
+        color.blueComponent(),
+        color.alphaComponent(),
+    ]
+    .map(|part| (part * 255.0).round() as u8))
+}
+
+/// `TESSERA_PREVIEW_MEASURE_INTERACTION=hover|pressed`: puts the "New rule" button in that state
+/// and returns the face AppKit paints at rest and in it, as the prototype parity gate reads them.
+fn measure_interaction(interaction: &str) -> Result<String, String> {
+    let locale =
+        std::env::var("TESSERA_LANG").unwrap_or_else(|_| tessera_i18n::FALLBACK_LOCALE.to_owned());
+    let needle = Text::Id("ui-rules-new").needle(&Localizer::with_locale(&locale));
+    let view = nth_view(None, 0, |view| {
+        view.downcast_ref::<NSButton>()
+            .is_some_and(|button| needle.matches(&button.title().to_string(), false))
+    })?;
+    let button = view.downcast_ref::<NSButton>().ok_or("not a button")?;
+    let rest = painted_face(button)?;
+    match interaction {
+        "pressed" => button.highlight(true),
+        // The message AppKit sends a view when the pointer comes over it.
+        "hover" => {
+            let window = button.window().ok_or("the button is in no window")?;
+            // SAFETY: an event with no tracking area and no user data, on the main thread.
+            let entered = unsafe {
+                NSEvent::enterExitEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_trackingNumber_userData(
+                    NSEventType::MouseEntered,
+                    button.convertPoint_toView(button.bounds().origin, None),
+                    NSEventModifierFlags::empty(),
+                    0.0,
+                    window.windowNumber(),
+                    None,
+                    0,
+                    0,
+                    std::ptr::null_mut(),
+                )
+            }
+            .ok_or("AppKit built no pointer event")?;
+            button.mouseEntered(&entered);
+        }
+        other => return Err(format!("unknown interaction {other}")),
+    }
+    let face = painted_face(button)?;
+    Ok(format!("{{\"rest\":{rest:?},\"face\":{face:?}}}\n"))
+}
+
 /// Readies the window `window_of(sheet)` finds for the capture and writes its window number
 /// and the pid to `TESSERA_PREVIEW_WID`, where the capture script waits for them.
 fn hand_over(sheet: Option<&str>) -> Result<(), String> {
@@ -607,7 +671,15 @@ fn hand_over(sheet: Option<&str>) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
     }
     if let Some(path) = std::env::var_os("TESSERA_PREVIEW_DUMP") {
-        crate::dump::write(&content, std::path::Path::new(&path))?;
+        let path = std::path::Path::new(&path);
+        if let Ok(interaction) = std::env::var("TESSERA_PREVIEW_MEASURE_INTERACTION") {
+            std::fs::write(
+                path.with_extension("state.json"),
+                measure_interaction(&interaction)?,
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        crate::dump::write_window(&window, &content, path)?;
     }
     window.display();
     let path = std::env::var_os("TESSERA_PREVIEW_WID").ok_or("TESSERA_PREVIEW_WID is not set")?;
@@ -657,15 +729,17 @@ fn hand_over_or_exit(what: &str, sheet: Option<&str>) {
 /// the sample data a moment after it starts, as the reader's click would.
 struct ScriptedPicker {
     runtime: std::rc::Weak<AppKitRuntimeAdapter>,
+    lang: String,
 }
 
 impl WindowPicker for ScriptedPicker {
     fn begin(&self, done: Box<dyn FnOnce(ClickPickOutcome)>) -> Result<(), PickStartError> {
         let runtime = self.runtime.upgrade().ok_or(PickStartError::Unsupported)?;
+        let lang = self.lang.clone();
         runtime.once_after(
             Duration::from_millis(300),
             Box::new(move || {
-                let outcome = sample_windows()
+                let outcome = sample_windows(&lang)
                     .into_iter()
                     .find(|row| row.app == "com.apple.Terminal")
                     .map_or(ClickPickOutcome::Cancelled, |row| {
@@ -680,7 +754,22 @@ impl WindowPicker for ScriptedPicker {
     fn cancel(&self) {}
 }
 
-fn sample_windows() -> Vec<OpenWindowRow> {
+/// The reference captures are English: the fixture's own names follow `TESSERA_LANG`.
+fn tr(lang: &str, pt: &str) -> String {
+    let en = lang.starts_with("en");
+    match (en, pt) {
+        (true, "Documentação do projeto") => "Project documentation",
+        (true, "tessera — desenvolvimento") => "tessera — development",
+        (true, "Preferências — desenho") => "Preferences — design",
+        (true, "Calculadora") => "Calculator",
+        (true, "Arquivos") => "Files",
+        (true, "Caixa de entrada") => "Inbox",
+        _ => pt,
+    }
+    .to_owned()
+}
+
+fn sample_windows(lang: &str) -> Vec<OpenWindowRow> {
     let row = |bundle_id: &str,
                name: &str,
                title: Option<&str>,
@@ -692,11 +781,11 @@ fn sample_windows() -> Vec<OpenWindowRow> {
             bundle_id: Some(bundle_id.to_owned()),
             ..Default::default()
         },
-        app_name: Some(name.to_owned()),
+        app_name: Some(tr(lang, name).to_owned()),
         size: None,
         app: bundle_id.to_owned(),
         instance: bundle_id.to_lowercase(),
-        title: title.map(str::to_owned),
+        title: title.map(|t| tr(lang, t)),
         placement: Some(WindowPlacement {
             output: Some(output),
             state: if floating {
@@ -704,11 +793,24 @@ fn sample_windows() -> Vec<OpenWindowRow> {
             } else {
                 tessera_ui::preferences::PlacementState::Tiled
             },
+            scratchpad: title == Some("Calculadora"),
+            sticky: title == Some("Downloads"),
+            zoomed: title == Some("Caixa de entrada"),
             ..WindowPlacement::new(tessera_core::layout::WindowId::new(window), 0)
         }),
         workspace: Some(0),
     };
     vec![
+        // The window the tester opens on (the first): it matches an exception,
+        // so the verdict shows the winning rule and its Edit button.
+        row(
+            "com.apple.calculator",
+            "Calculadora",
+            Some("Calculadora"),
+            4,
+            1,
+            true,
+        ),
         row(
             "org.mozilla.firefox",
             "Firefox",
@@ -732,14 +834,6 @@ fn sample_windows() -> Vec<OpenWindowRow> {
             3,
             1,
             false,
-        ),
-        row(
-            "com.apple.calculator",
-            "Calculadora",
-            Some("Calculadora"),
-            4,
-            1,
-            true,
         ),
         row(
             "com.apple.TextEdit",
@@ -830,6 +924,7 @@ pub(crate) fn main(extension: PreviewExtension) {
     )];
     model.layouts.active_cycle = tessera_core::layout::LayoutId::DEFAULT_CYCLE.to_vec();
     model.about.ui_provider = "AppKit".to_owned();
+    model.about.session = tessera_ui::preferences::SessionKind::MacosAqua { major: 27 };
     // The reference captures of the Spacing page have margins on: 10 pt between windows,
     // 12 pt from the screen edges.
     model.general.window_margins = true;
@@ -842,9 +937,14 @@ pub(crate) fn main(extension: PreviewExtension) {
     };
     model.about.language = tessera_i18n::language_name(locale);
     // Rules that float, which a Mac keeps: the app by its bundle id, with or without a title.
+    let toolbox = if tag.starts_with("en") {
+        "^Toolbox"
+    } else {
+        "^Caixa de ferramentas"
+    };
     model.floating.applications = [
         ("com.apple.calculator", Vec::new()),
-        ("Gimp", vec!["^Caixa de ferramentas".to_owned()]),
+        ("Gimp", vec![toolbox.to_owned()]),
     ]
     .into_iter()
     .map(
@@ -884,17 +984,12 @@ pub(crate) fn main(extension: PreviewExtension) {
     }
     tessera_ui::preferences::capture::reference(&mut model);
     (extension.reference)(&mut model);
-    // The Layouts page chip names the focused monitor the way the reference does.
-    model.monitors = vec![
-        (1, "Primary (DP-2)".to_owned()),
-        (2, "Vertical (DP-0)".to_owned()),
-    ];
     if let Some(state) = state {
         (state.prepare)(&mut model);
     }
     let preferences = Rc::new(RefCell::new(model));
     let initial = preferences.borrow().clone();
-    let windows = Rc::new(RefCell::new(sample_windows()));
+    let windows = Rc::new(RefCell::new(sample_windows(&tag)));
     let runtime = Rc::new(AppKitRuntimeAdapter::new());
     if let Some(width) = std::env::var("TESSERA_PREVIEW_WORK_AREA_WIDTH")
         .ok()
@@ -915,6 +1010,7 @@ pub(crate) fn main(extension: PreviewExtension) {
         }),
         Some(Rc::new(ScriptedPicker {
             runtime: Rc::downgrade(&runtime),
+            lang: tag.clone(),
         })),
         Rc::new(move |change| match (change, mode) {
             (PreferencesChange::SetLanguage(choice), _) => {

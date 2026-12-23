@@ -12,8 +12,10 @@ Layouts remembered per output and per global workspace, stored in an extension o
 | `../workspace_layouts.rs` | Module root; `MalformedExtension`, `LayoutReason`, `LayoutProblem` error types. |
 | `entries.rs` | Layout and layout options remembered per global workspace and per output. |
 | `output.rs` | Layouts remembered per output, outside any workspace. |
-| `bsp.rs` | BSP split positions and line weights remembered per output. |
+| `bsp.rs` | BSP split positions, their flips and line weights remembered per output. |
 | `decode.rs` | Reads stored layout entries and their options. |
+| `desktops.rs` | The workspace number of each desktop, for a system that names its desktops (Windows). |
+| `renumber.rs` | Moves what is stored for a workspace whose number changes. |
 | `encode.rs` | Writes layout entries back and the one descent every in-place edit uses. |
 | `validate.rs` | Judges stored entries for the load diagnostic. |
 
@@ -21,7 +23,7 @@ Layouts remembered per output and per global workspace, stored in an extension o
 
 ### Working In This Directory
 - A malformed extension is reported and left in the file; edits go through `encode.rs` so unknown content is preserved.
-- Extension keys are constants in `lib.rs` (`WORKSPACE_LAYOUTS_KEY`, `OUTPUT_LAYOUTS_KEY`).
+- Extension keys are constants in `lib.rs` (`WORKSPACE_LAYOUTS_KEY`, `OUTPUT_LAYOUTS_KEY`, `DESKTOPS_KEY`).
 
 ### Testing Requirements
 `cargo nextest run --locked -p tessera-config --test workspaces` (`workspace_layouts.rs`, `output_layouts.rs`, `bsp_splits_persistence.rs`) and `--test persistence` (`malformed_layout.rs`).

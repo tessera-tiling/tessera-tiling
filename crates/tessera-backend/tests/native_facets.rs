@@ -45,6 +45,7 @@ fn make_test_snapshot() -> Snapshot {
         workspace: TEST_WS,
         workspaces: vec![TEST_WS],
         workspace_names: vec!["Workspace 1".to_owned()],
+        workspace_keys: Vec::new(),
         outputs: vec![OutputInfo {
             physical_size: tessera_core::PhysicalSize::Unknown(
                 tessera_core::PhysicalUnknown::Unsupported,
@@ -453,6 +454,10 @@ impl SessionDriver for TruthfulSubsetDriver {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> ScreenSpace {

@@ -15,7 +15,7 @@ use tessera_ui::preferences::{
     ChangeFailure, OpenWindowRow, OpenWindows, PreferencesChange, PreferencesModel,
     WindowPlacement, WorkspaceLayoutRow, layout_entry,
 };
-use tessera_ui::toolkit::component::{NodeKind, NodeState, Tree, TreeNode};
+use tessera_ui::toolkit::component::{Look, NodeKind, NodeState, Tree, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui_test_support::test_support::session::Rig;
 
@@ -491,8 +491,37 @@ fn an_untitled_window_asks_for_the_rule_editor_with_an_empty_title() {
 fn follow_switch(control: &str) -> NodeId {
     page_id()
         .child("on-move")
+        .child("card")
         .keyed("row", control)
         .child("control")
+}
+
+/// In the narrow window the switch stays at the end of its row and the text wraps beside it.
+#[test]
+fn the_follow_rows_keep_their_switch_beside_the_text_when_narrow() {
+    let (state, _) = page(model(), rows());
+    let row = page_id()
+        .child("on-move")
+        .child("card")
+        .keyed("row", "workspaces.follow-thrown");
+    let layout = &state.tree().get(&row).expect("the follow row").layout;
+
+    assert_eq!(layout.compact, tessera_ui::toolkit::layout::Compact::Keep);
+}
+
+/// The rows stand in a card that adds no padding to theirs, as those of the settings pages do.
+#[test]
+fn the_follow_rows_fill_a_flush_card_and_a_line_parts_them() {
+    let (state, _) = page(model(), rows());
+    let card = node(state.tree(), &page_id().child("on-move").child("card"));
+    let rows: Vec<_> = card
+        .children
+        .iter()
+        .map(|row| (row.look, row.layout.divider))
+        .collect();
+
+    assert!(card.layout.flush && card.layout.pad.is_none());
+    assert_eq!(rows, [(Look::FormRow, false), (Look::FormRow, true)]);
 }
 
 #[test]

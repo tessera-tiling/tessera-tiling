@@ -30,7 +30,6 @@ use tessera_backend_windows::types::{
 };
 use tessera_backend_windows::{WindowsUser32Factory, WindowsUser32Session};
 use tessera_core::WorkspaceId;
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::geometry::Rect;
 
 /// Whether the session's wake event is signaled right now (it auto-resets, so the probe
@@ -238,12 +237,6 @@ impl ConformanceHarness for WindowsHarness {
 
     fn timings(&self) -> BackendTimings {
         BackendTimings::DEFAULT
-    }
-
-    // The adapter talks to User32 in process: no link of its own to back off, so the shared
-    // default policy.
-    fn backoff(&self) -> BackoffPolicy {
-        BackoffPolicy::default()
     }
 
     // The fixture lists one visible, titled, unowned application window.

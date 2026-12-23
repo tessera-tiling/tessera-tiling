@@ -150,6 +150,9 @@ pub struct PreferencesModel {
     pub monitor_connectors: BTreeMap<u32, Option<String>>,
     /// The output the session's focus is on: the monitor of the focused window.
     pub focused_output: Option<u32>,
+    /// The monitor whose layout and main pane `selected_layout`, `main_pane_count` and
+    /// `main_pane_ratio_percent` are, or `None` while every monitor shares them.
+    pub layout_output: Option<u32>,
     pub scope: ScopeChoice,
     pub arrangement: ArrangementChoice,
     pub main_pane_count: u32,
@@ -463,6 +466,7 @@ impl PreferencesModel {
             accent_color: prefs.accent_color.clone(),
             overflow_policy: prefs.overflow_policy,
             overflow_hud_warning: prefs.overflow_hud_warning,
+            window_sessions_launch: prefs.window_sessions_launch,
             language: LanguagePreference::from_value(&prefs.language).locale(),
             window_decorations: prefs.window_decorations,
             smart_gaps: prefs.smart_gaps,
@@ -473,6 +477,7 @@ impl PreferencesModel {
             mcp_tools: Vec::new(),
             mcp_allowed_tools: prefs.mcp_allowed_tools.clone().into(),
             mcp_listener: McpListenerState::default(),
+            mcp_listener_failure: None,
             mcp_undo_count: 0,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),
@@ -564,6 +569,7 @@ impl PreferencesModel {
             monitor_sizes: BTreeMap::new(),
             monitor_connectors: BTreeMap::new(),
             focused_output: None,
+            layout_output: None,
             scope: ScopeChoice::AllOutputs,
             arrangement: ArrangementChoice::Shared,
             main_pane_count: 1,

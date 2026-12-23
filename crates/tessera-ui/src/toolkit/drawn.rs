@@ -53,6 +53,8 @@ pub struct DrawnValues {
     pub card: CardValues,
     /// A row of a sidebar.
     pub sidebar_item: SidebarItemValues,
+    /// The line before the untitled last group of a sidebar (`.nav-sep`).
+    pub sidebar_separator: SidebarSeparatorValues,
     /// The selected row of a sidebar.
     pub sidebar_selection: SidebarSelectionValues,
     /// The toast.
@@ -84,9 +86,10 @@ pub struct DrawnValues {
     pub chip_padding: u32,
     /// Opacity of the success or warning banner border, in percent.
     pub banner_status_border_alpha_percent: u8,
-    /// A pill button (`.btn.pill`).
+    /// A pill button (`.btn.pill`), and a ratio preset of the layout card (`.chip-btn`).
     pub pill: SmallValues,
-    /// A chip (`.check.chip`).
+    /// A chip that stands alone (`.chip-btn`): a pill. A segment and a monitor of the map are
+    /// chips in the tree too, and round by [`Self::control_radius`].
     pub chip: SmallValues,
     /// The title bar of the window, when the library draws it.
     pub window_bar: WindowBarValues,
@@ -164,6 +167,8 @@ pub struct DrawnValues {
     pub sidebar_caption_percent: u32,
     /// The key cap of the navigation: the hint that focuses the search box (`.sidebar kbd`).
     pub sidebar_keycap: KeycapValues,
+    /// The pill at the end of a sidebar row ([`Look::NavBadge`], `.nav-badge`).
+    pub nav_badge: NavBadgeValues,
     /// Corner radius of a control, in logical pixels (`--r-ctl`): a field, a well and the
     /// verdict of the rules test.
     pub control_radius: u32,
@@ -475,5 +480,17 @@ mod tests {
         assert_eq!(bar.padding_inline, drawn.areas.bar_padding_start);
         assert_eq!(bar.padding_block, drawn.areas.bar_padding_block);
         assert_eq!(bar.gap, Some(drawn.areas.bar_gap));
+    }
+
+    #[test]
+    fn the_sidebar_separator_keeps_the_prototype_gap() {
+        let macos = DrawnValues::for_design(Design::MacOs).sidebar_separator;
+        assert_eq!(macos.thickness, 1);
+        assert_eq!(macos.gap_above, 10);
+        assert_eq!(macos.gap_below, 4);
+        let xfce = DrawnValues::for_design(Design::Xfce).sidebar_separator;
+        assert_eq!(xfce.thickness, 1);
+        assert_eq!(xfce.gap_above, 8);
+        assert_eq!(xfce.gap_below, 2);
     }
 }

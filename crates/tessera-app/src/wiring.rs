@@ -25,7 +25,7 @@ use tessera_core::conciliation::{
     Correction, Order, Reconciliation, SettleOutcome, SettleStatus, StateOrder,
 };
 use tessera_core::geometry::Rect;
-use tessera_core::layout::{LayoutError, LayoutId, Placement, WindowId};
+use tessera_core::layout::{LayoutId, Placement, WindowId};
 use tessera_core::observed::Window;
 use tessera_core::rules::should_float_with_title_and_size;
 use tessera_core::{
@@ -63,6 +63,11 @@ enum ProcessRequest {
     Quit,
     /// Set by the agents page's undo button; the poll loop restores the last arrangement.
     UndoAgentAction,
+    /// Set by a reload; the poll loop puts the language of the configuration in force, outside
+    /// the borrow of the session, because the language listeners read it.
+    FollowLanguage,
+    /// Set by the MCP switch turned on after a start that failed; the listener tries again.
+    RetryMcp,
 }
 
 /// The MCP side of the session the preferences show.
@@ -70,8 +75,18 @@ enum ProcessRequest {
 struct McpFacts {
     /// What the MCP listener was last observed to do.
     listener: tessera_ui::preferences::McpListenerState,
+    /// Why the listener failed to start, worded; `None` unless it failed.
+    failure: Option<String>,
     /// How many agent changes the agents page can undo; the MCP control ops keep the count.
     undo_count: usize,
+}
+
+/// The session's values an open preferences window shows.
+struct PreferencesSeen {
+    workspace: CoreWorkspaceId,
+    policy: Arc<tessera_core::Policy>,
+    layouts: BTreeMap<tessera_core::model::LayoutAddress, tessera_core::model::SlotLayout>,
+    config: AppConfig,
 }
 
 /// The controller session: configuration, core state, backend and UI bindings, owned by the main loop.
@@ -115,6 +130,8 @@ pub struct App {
     /// What changed in the session since an open preferences window last asked; `tessera-ui`
     /// decides what the window does about it.
     preferences_changes: SessionChanges,
+    /// The values the preferences show, as of the last call that took the changes.
+    preferences_seen: Option<PreferencesSeen>,
     /// Kept alive for the whole run: dropping the session closes the window
     /// manager connection and the controller stops observing windows.
     backend: BackendSession,
@@ -126,6 +143,11 @@ pub struct App {
     backends: BackendRegistry,
     /// The custom layouts and their evaluations.
     layouts: Box<dyn crate::CustomLayoutPort>,
+    /// The scripts of the last discovery and whether each one loads, `None` until the engine
+    /// answers: a page snapshot reads no file and runs no script.
+    discovered_layouts: Vec<(String, Option<Result<(), AppError>>)>,
+    /// The outputs whose latest custom-layout evaluation failed, with its report.
+    failed_layouts: BTreeMap<OutputId, String>,
     /// What the session asked of the process; the poll loop honours each.
     process_requests: BTreeSet<ProcessRequest>,
     /// What the platform last verified about start-at-login, kept so the poll does
@@ -152,15 +174,15 @@ pub struct App {
     access: crate::extensions::LicenseState,
     /// What the extensions of this build add to the core.
     extensions: crate::Extensions,
-    /// The technical reason the last preferences change could not be
-    /// written; cleared by the next change that is written. Only the
-    /// diagnostic report may carry it, never the feedback line.
-    last_write_failure: Option<String>,
     /// The window whose pointer resize last ran into a size limit, and when the
     /// drag last reported: events within one second of each other are one gesture.
     resize_notice: Option<(WindowId, std::time::Instant)>,
+    /// The same for the last drag no layout value could keep, which the log reports.
+    resize_loss: Option<(WindowId, std::time::Instant)>,
     /// A drop held back while the system's own drag tiling places the window.
     drop_hold: tessera_backend::events::drop_hold::DropHold,
+    /// The window the pointer drags and its place when the drag began.
+    drag_origin: Option<tessera_core::model::DragOrigin>,
     /// Saved arrangement profiles keyed by connected monitor topology.
     topology_profiles: tessera_core::model::TopologyProfileStore,
     /// Most recently observed connected monitor topology key.
@@ -169,6 +191,8 @@ pub struct App {
     sync: sync::SyncFollower,
     /// The layout offered for each output and what keeps new offers away.
     layout_suggestions: layout_suggestions::LayoutSuggestions,
+    /// What the parts outside the session were last given ([`apply_live_settings`]).
+    live_settings: live_settings::LiveSettings,
     /// The context-profile follower of this build.
     profiles: Box<dyn crate::ContextProfilePort>,
     /// The window session restore in progress and the report of the last one.
@@ -187,9 +211,18 @@ impl App {
         self.ui = ui;
     }
 
-    /// Records what the MCP listener was observed to do (the tick follows it).
-    pub fn set_mcp_listener(&mut self, state: tessera_ui::preferences::McpListenerState) {
-        self.mcp.listener = state;
+    /// Records what the MCP listener was observed to do (the tick follows it) and, for a start
+    /// that failed, why. An open preferences window reads a new observation.
+    pub fn set_mcp_listener(
+        &mut self,
+        state: tessera_ui::preferences::McpListenerState,
+        failure: Option<String>,
+    ) {
+        if self.mcp.listener != state || self.mcp.failure != failure {
+            self.mcp.listener = state;
+            self.mcp.failure = failure;
+            self.record_preferences_change(SessionChange::Values);
+        }
     }
 
     /// Records how many agent changes the agents page can undo.
@@ -394,12 +427,15 @@ mod input;
 pub use input::{Handled, Input, Reply};
 
 mod language;
+pub(crate) use language::follow_configured_language;
 pub use language::{
-    apply_configured_language, apply_hud_timeout, apply_language, apply_language_switch,
-    configured_hud_timeout, relocalize_tray,
+    apply_configured_language, apply_language, apply_language_switch, configured_hud_timeout,
+    relocalize_tray,
 };
 
 mod layout_memory;
+mod layout_splits;
+mod layout_workspaces;
 
 mod layout_suggestions;
 
@@ -412,6 +448,9 @@ mod lifecycle;
 pub use lifecycle::{OperationTraceSpec, StartupEnv};
 
 mod license;
+
+mod live_settings;
+pub(crate) use live_settings::apply_live_settings;
 
 mod observe;
 

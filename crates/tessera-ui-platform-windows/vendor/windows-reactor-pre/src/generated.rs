@@ -1650,6 +1650,11 @@ pub fn property_contract(kind: ObjectType, id: PropertyId) -> Option<PropertyCon
             id,
             value: ValueType::Bool,
         }),
+        // Tessera patch: see `NavigationView::resource_overrides`.
+        (ObjectType::NavigationView, PropertyId::Resources) => Some(PropertyContract {
+            id,
+            value: ValueType::ResourceOverrides,
+        }),
         (ObjectType::NavigationViewItem, PropertyId::IsSelected) => Some(PropertyContract {
             id,
             value: ValueType::Bool,
@@ -2599,6 +2604,7 @@ pub(crate) fn property_order(kind: ObjectType, id: PropertyId) -> usize {
         (ObjectType::NavigationView, PropertyId::OpenPaneLength) => 37,
         (ObjectType::NavigationView, PropertyId::IsPaneOpen) => 38,
         (ObjectType::NavigationView, PropertyId::IsEnabled) => 39,
+        (ObjectType::NavigationView, PropertyId::Resources) => 40,
         (ObjectType::NavigationViewItem, PropertyId::IsSelected) => 29,
         (ObjectType::NavigationViewItem, PropertyId::SelectsOnInvoked) => 30,
         (ObjectType::NavigationViewItem, PropertyId::IsExpanded) => 31,

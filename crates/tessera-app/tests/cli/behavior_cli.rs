@@ -8,7 +8,7 @@ use assert_cmd::Command;
 use predicates::prelude::*;
 
 fn tessera_cmd(temp_home: &std::path::Path) -> Command {
-    let mut cmd = Command::new(assert_cmd::cargo::cargo_bin!("tessera"));
+    let mut cmd = Command::new(tessera_app_test_support::harness::cli::cli_test_binary());
     cmd.env("HOME", temp_home)
         .env("XDG_CONFIG_HOME", temp_home.join("config"))
         .env("XDG_DATA_HOME", temp_home.join("data"))
@@ -110,7 +110,6 @@ fn config_doctor_json_exits_nonzero_on_malformed_yaml() {
         .stderr(predicate::str::is_empty().not());
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn layout_commands_without_a_licence_are_unavailable_and_write_nothing() {
     let home = tempfile::tempdir().expect("tempdir");
@@ -133,7 +132,6 @@ fn layout_commands_without_a_licence_are_unavailable_and_write_nothing() {
     assert!(!isolated_config_dir(home.path()).join("layouts").exists());
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn the_core_build_refuses_the_profile_and_session_commands() {
     let home = tempfile::tempdir().expect("tempdir");
@@ -156,7 +154,6 @@ fn the_core_build_refuses_the_profile_and_session_commands() {
 #[path = "behavior_cli/sync.rs"]
 mod sync;
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn the_core_build_has_no_licence_command() {
     let home = tempfile::tempdir().expect("tempdir");

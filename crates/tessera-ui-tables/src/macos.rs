@@ -35,6 +35,17 @@ fn body_size() -> f64 {
 pub struct AppKitTable;
 
 impl AppKitTable {
+    /// The ink of a muted tag (`--muted`), which reads at 4.5:1 on a card. The secondary label of
+    /// the system is half the strength of the label in the light scheme and does not.
+    #[must_use]
+    pub const fn muted(dark: bool) -> [u8; 3] {
+        if dark {
+            [0xa9, 0xa9, 0xae]
+        } else {
+            [0x5c, 0x5c, 0x61]
+        }
+    }
+
     /// The line height of a text role, in points, as CSS leads a line: the body at the system
     /// size is 18.85, the fraction [`TranslationTable::text`] rounds up for the core. A
     /// paragraph draws this value, so its lines never grow by the rounding.
@@ -131,7 +142,7 @@ impl TranslationTable for AppKitTable {
             Spacing::Banner => 16,
             Spacing::Group => 22,
             Spacing::Heading => 8,
-            Spacing::Row => 16,
+            Spacing::Row | Spacing::RowCompact => DesignValues::spacing(name),
             // The title line to its description: `.copy>p { margin-top: 2px }`,
             // now that both lines hold the 1.45 line height the core declares.
             Spacing::Help => 2,
@@ -192,6 +203,9 @@ impl TranslationTable for AppKitTable {
             Measure::HeaderGap => 20,
             // The row of the app is as tall as a plain row.
             Measure::MinRowHeight => 50,
+            // A row that holds a description under its title is as tall as the row of a
+            // single line: the description's line stands inside the row's own insets.
+            Measure::DescribedRowHeight => 50,
             Measure::SingleRowHeight => 50,
             Measure::AppTileSize => 32,
             // A rule row is as tall as a rule card row.

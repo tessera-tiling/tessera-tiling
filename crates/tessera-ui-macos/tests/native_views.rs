@@ -39,12 +39,19 @@ mod areas_floating_tag;
 #[path = "areas/areas_live_refresh.rs"]
 mod areas_live_refresh;
 #[cfg(target_os = "macos")]
+#[path = "areas/areas_portrait_picture.rs"]
+mod areas_portrait_picture;
+#[cfg(target_os = "macos")]
 #[path = "areas/areas_resolution_refresh.rs"]
 mod areas_resolution_refresh;
 
 #[cfg(target_os = "macos")]
 #[path = "appearance/chip_fill_appearance.rs"]
 mod chip_fill_appearance;
+
+#[cfg(target_os = "macos")]
+#[path = "appearance/chip_radius_and_tag_ink.rs"]
+mod chip_radius_and_tag_ink;
 
 #[cfg(target_os = "macos")]
 #[path = "pages/chips_wrap.rs"]
@@ -108,6 +115,10 @@ mod layouts_cycle_row_cjk;
 #[cfg(target_os = "macos")]
 #[path = "layouts/layouts_cycle_row_columns.rs"]
 mod layouts_cycle_row_columns;
+
+#[cfg(target_os = "macos")]
+#[path = "layouts/layouts_detail_press.rs"]
+mod layouts_detail_press;
 
 #[cfg(target_os = "macos")]
 #[path = "layouts/layouts_frames_solve.rs"]
@@ -337,6 +348,15 @@ mod prefs_rules_window_pick;
 mod prefs_single_window;
 
 #[cfg(target_os = "macos")]
+#[allow(dead_code, unused_imports, clippy::items_after_test_module)]
+#[path = "../examples/preferences_preview/dump.rs"]
+mod dump;
+
+#[cfg(target_os = "macos")]
+#[path = "parity/preview_dump.rs"]
+mod preview_dump;
+
+#[cfg(target_os = "macos")]
 #[path = "layouts/preview_plan.rs"]
 mod preview_plan;
 
@@ -389,6 +409,14 @@ mod sidebar_selected_line;
 mod sidebar_selection_fits;
 
 #[cfg(target_os = "macos")]
+#[path = "sidebar/sidebar_nav_badge.rs"]
+mod sidebar_nav_badge;
+
+#[cfg(target_os = "macos")]
+#[path = "sidebar/sidebar_separator_width.rs"]
+mod sidebar_separator_width;
+
+#[cfg(target_os = "macos")]
 #[path = "sidebar/sidebar_single_line.rs"]
 mod sidebar_single_line;
 
@@ -425,9 +453,11 @@ fn main() -> std::process::ExitCode {
             ("accent_well_click", accent_well_click::run),
             ("areas_card_alignment", areas_card_alignment::run),
             ("areas_floating_tag", areas_floating_tag::run),
+            ("areas_portrait_picture", areas_portrait_picture::run),
             ("areas_resolution_refresh", areas_resolution_refresh::run),
             ("areas_live_refresh", areas_live_refresh::run),
             ("chip_fill_appearance", chip_fill_appearance::run),
+            ("chip_radius_and_tag_ink", chip_radius_and_tag_ink::run),
             ("chips_wrap", chips_wrap::run),
             ("choice_width_from_core", choice_width_from_core::run),
             ("contributed_page", contributed_page::run),
@@ -444,6 +474,7 @@ fn main() -> std::process::ExitCode {
             ("layouts_cycle_drag", layouts_cycle_drag::run),
             ("layouts_cycle_row_cjk", layouts_cycle_row_cjk::run),
             ("layouts_cycle_row_columns", layouts_cycle_row_columns::run),
+            ("layouts_detail_press", layouts_detail_press::run),
             ("layouts_frames_solve", layouts_frames_solve::run),
             ("layouts_matrix_popups", layouts_matrix_popups::run),
             ("menu_accelerator", menu_accelerator::run),
@@ -550,6 +581,7 @@ fn main() -> std::process::ExitCode {
             ("prefs_rules_window_pick", prefs_rules_window_pick::run),
             ("prefs_single_window", prefs_single_window::run),
             ("preview_accent", preview_accent::run),
+            ("preview_dump", preview_dump::run),
             ("preview_plan", preview_plan::run),
             ("probe", probe::run),
             ("radio_group_ax", radio_group_ax::run),
@@ -559,9 +591,11 @@ fn main() -> std::process::ExitCode {
             ("shell_from_core_tree", shell_from_core_tree::run),
             ("shortcut_chip_ax", shortcut_chip_ax::run),
             ("sidebar_language_switch", sidebar_language_switch::run),
+            ("sidebar_nav_badge", sidebar_nav_badge::run),
             ("sidebar_no_focus_ring", sidebar_no_focus_ring::run),
             ("sidebar_selected_line", sidebar_selected_line::run),
             ("sidebar_selection_fits", sidebar_selection_fits::run),
+            ("sidebar_separator_width", sidebar_separator_width::run),
             ("sidebar_single_line", sidebar_single_line::run),
             ("spacing_rects", spacing_rects::run),
             ("spacing_units_fit", spacing_units_fit::run),

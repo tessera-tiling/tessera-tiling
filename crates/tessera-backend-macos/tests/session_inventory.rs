@@ -511,3 +511,54 @@ fn inventory_reports_fullscreen_known_and_maximized_unsupported() {
         Observed::Unknown(Unobserved::Unsupported)
     );
 }
+
+/// Listing is observation, not a managed-verdict projection: a modal window the core
+/// verdict leaves unmanaged is still listed, with its observed modal state.
+#[test]
+fn inventory_lists_a_modal_window_the_verdict_leaves_unmanaged() {
+    let client = Arc::new(MockAxClient::default());
+    client.add_window(AxWindowSnapshot {
+        modal: true,
+        ..window(1)
+    });
+    client.add_window(window(2));
+    let session = MacOsAxSession::new(client.clone());
+    let snapshot = session.snapshot().expect("inventory");
+    let ids: Vec<_> = snapshot.windows.iter().map(|w| w.window).collect();
+    assert!(ids.contains(&WindowId::new(1)), "{ids:?}");
+    assert!(ids.contains(&WindowId::new(2)), "{ids:?}");
+}
+
+/// The inspection carries the OS fullscreen fact to the Windows list: a listed
+/// fullscreen window reports it, so the badge reads fullscreen, never floating.
+#[test]
+fn inspection_carries_the_fullscreen_fact_of_a_listed_window() {
+    use tessera_core::observed::Observed;
+
+    let client = Arc::new(MockAxClient::default());
+    client.add_window(AxWindowSnapshot {
+        fullscreen: true,
+        ..window(1)
+    });
+    client.add_window(window(2));
+    let session = MacOsAxSession::new(client.clone());
+    let inspection = session.inspection().expect("inspection");
+    let windows = inspection
+        .windows(
+            InspectionRequest {
+                scope: InspectionScope::All,
+                titles: TitleVisibility::Visible,
+            },
+            &WindowRuleSet::default(),
+        )
+        .expect("read");
+    let fact_of = |id| {
+        windows
+            .iter()
+            .find(|w| w.id == id)
+            .expect("listed")
+            .fullscreen
+    };
+    assert_eq!(fact_of(1), Observed::Known(true));
+    assert_eq!(fact_of(2), Observed::Known(false));
+}

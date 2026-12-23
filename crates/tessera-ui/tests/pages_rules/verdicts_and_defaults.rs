@@ -146,13 +146,21 @@ fn the_small_window_rule_is_a_row_with_its_help_then_the_limit_its_unit_and_the_
                 .collect::<Vec<_>>(),
             ["description", "threshold", "unit", "switch"].map(|part| line.child(part))
         );
-        assert_eq!(row.layout.compact, Compact::Stack);
+        assert_eq!(row.layout.compact, Compact::Keep);
         assert_eq!(
             node_of(&tree, &line.child("description")).text,
             Some(TextRef::new(
                 tessera_i18n::ids::UI_TOOLTIP_FLOAT_SMALL_WINDOWS
             ))
         );
+        // `.ctl { gap: 8px }` parts the limit, its unit and the switch.
+        for part in ["unit", "switch"] {
+            assert_eq!(
+                node_of(&tree, &line.child(part)).layout.lead,
+                Some(tessera_ui::toolkit::names::Spacing::OptionColumn),
+                "{part}"
+            );
+        }
         assert_eq!(switch.kind, NodeKind::Switch);
         assert_eq!(
             switch.text.as_ref().map(|text| text.id.as_str()),

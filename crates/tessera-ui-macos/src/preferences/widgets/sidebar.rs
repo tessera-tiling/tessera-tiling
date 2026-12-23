@@ -23,6 +23,7 @@ use objc2_foundation::{
     NSString,
 };
 
+use tessera_ui::toolkit::component::Level;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{Measure, Spacing};
 
@@ -54,8 +55,8 @@ pub enum SidebarRow {
         title: String,
         symbol: &'static str,
         page: usize,
-        /// The shared badge the row carries, if any.
-        badge: Option<String>,
+        /// The shared badge the row carries, if any: its text and its level.
+        badge: Option<(String, Level)>,
         /// The shared accessible name of the row, if any.
         accessible: Option<String>,
     },
@@ -189,14 +190,21 @@ define_class!(
                 return std::ptr::null_mut();
             };
             let cell = match row {
-                SidebarRow::Group(title) => sidebar_cell(mtm, title, None, None),
+                SidebarRow::Group(title) => sidebar_cell(mtm, title, None, None, None),
                 SidebarRow::Separator => separator_cell(mtm),
                 SidebarRow::Page {
                     title,
                     symbol,
+                    badge,
                     accessible,
                     ..
-                } => sidebar_cell(mtm, title, Some(symbol), accessible.as_deref()),
+                } => sidebar_cell(
+                    mtm,
+                    title,
+                    Some(symbol),
+                    badge.as_ref().map(|(text, level)| (text.as_str(), *level)),
+                    accessible.as_deref(),
+                ),
             };
             // The caller owns nothing: hand the view over autoreleased.
             Retained::autorelease_return(Retained::into_super(cell))
@@ -486,18 +494,19 @@ impl Sidebar {
         }
     }
 
-    /// Words the rows and the label of the list again in another language: the same rows in the
-    /// same order, so the page selected stays selected.
+    /// Words the rows and the label of the list again. The page selected stays selected, also
+    /// when a row above it came or went.
     pub fn speak(&self, label: &str, rows: Vec<SidebarRow>) {
-        let selected = usize::try_from(self.table.selectedRow()).ok();
+        let selected = usize::try_from(self.table.selectedRow())
+            .ok()
+            .and_then(|row| self.row_of_page.borrow().iter().position(|at| *at == row));
         self.table
             .setAccessibilityLabel(Some(&NSString::from_str(label)));
         *self.row_of_page.borrow_mut() = rows_of_pages(&rows);
         *self._source.ivars().rows.borrow_mut() = rows;
         self.table.reloadData();
-        if let Some(row) = selected {
-            self.table
-                .selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
+        if let Some(page) = selected {
+            self.select_page(page);
         }
     }
 }

@@ -10,6 +10,7 @@
 //! [`DrawnValues`]; this table only turns it into CSS.
 
 use tessera_ui::toolkit::component::Look;
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::{ShellFrame, TranslationTable};
 use tessera_ui::toolkit::names::{Color, ColorSpec, ControlSize, Measure, Spacing, Text};
@@ -26,6 +27,9 @@ pub const PREVIEW_ACCENT_CLASS: &str = "tessera-preview-accent";
 pub const TOAST_CLASS: &str = "tessera-drawn-toast";
 /// The class of a line of secondary text.
 pub const SECONDARY_CLASS: &str = "tessera-secondary";
+/// The class of the title of a detail card (`.detail h3`): it reads at 1.15 em of the body
+/// text, not at the body size of every other heading.
+pub const CARD_TITLE_CLASS: &str = "tessera-card-title";
 /// The GTK value that clears a default window size, so the window takes its natural one.
 pub const UNSET_SIZE: i32 = -1;
 /// The height of a viewport that only its width matters for.
@@ -39,6 +43,10 @@ pub const DARK_CLASS: &str = "tessera-dark";
 
 /// How much of the text colour a secondary text keeps (`.dim-label` of the Adwaita theme).
 const SECONDARY_OPACITY: &str = "0.66";
+
+/// The ink of a small muted text of the light scheme: a tag and the key cap of the Xfce search
+/// (`--muted`). At [`SECONDARY_OPACITY`] a text this small reads too faint on a light card.
+pub const SMALL_MUTED_LIGHT: &str = "alpha(@window_fg_color, 0.8)";
 
 /// How much of the text colour a divider keeps.
 const SEPARATOR_OPACITY: &str = "0.15";
@@ -58,8 +66,9 @@ impl TranslationTable for GnomeHig {
             Spacing::Head | Spacing::Group => 24,
             // What follows a banner (`.banner { margin-bottom: 16px }`).
             Spacing::Banner => 16,
-            // A heading, a row and the side padding of a row read as one group.
-            Spacing::Heading | Spacing::Row | Spacing::RowPadH | Spacing::RuleRowPadH => 12,
+            Spacing::Row | Spacing::RowCompact => DesignValues::spacing(name),
+            // A heading and the side padding of a row read as one group.
+            Spacing::Heading | Spacing::RowPadH | Spacing::RuleRowPadH => 12,
             // The padding above and below a row's parts (`padding: 10px 12px`), which the core
             // adds to every list row.
             Spacing::RowPadV => 10,
@@ -118,6 +127,9 @@ impl TranslationTable for GnomeHig {
         match name {
             Measure::HeaderGap => 0,
             Measure::MinRowHeight => 50,
+            // A row that carries a description under its title: the description's line makes
+            // the row taller than the one line of a row without it.
+            Measure::DescribedRowHeight => 50,
             Measure::SingleRowHeight => 50,
             Measure::AppTileSize => 32,
             // A rule row is as tall as a row.
@@ -305,6 +317,7 @@ impl TranslationTable for XfceGreybird {
             Measure::NavRowHeight => 36,
             Measure::MinRowHeight => 55,
             // A row is `min-height: 50px`; only a row with a description reaches 55.
+            Measure::DescribedRowHeight => 55,
             Measure::SingleRowHeight => 50,
             Measure::AppTileSize => 32,
             Measure::RuleRowMinHeight => 58,

@@ -20,8 +20,7 @@ use tessera_ui_windows::Win32RuntimeAdapter;
 use tessera_ui_windows::platform;
 use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::Accessibility::{TreeScope_Descendants, UIA_TextControlTypeId};
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, GetWindowTextW};
 
 const APPEAR: Duration = Duration::from_secs(30);
 
@@ -80,19 +79,46 @@ fn the_organization_switch_is_in_the_title_bar_and_the_search_carries_the_shortc
 
     let mut frame = RECT::default();
     // SAFETY: window is the live Preferences HWND, and frame is writable.
-    let dpi = unsafe {
-        GetWindowRect(window, &mut frame).expect("preferences window bounds");
-        GetDpiForWindow(window)
-    };
-    let pane_limit = i32::try_from(250 * dpi / 96).expect("pane width fits in screen coordinates");
+    unsafe { GetWindowRect(window, &mut frame) }.expect("preferences window bounds");
     assert!(
-        item.right - frame.left <= pane_limit + 8,
+        common::uia::dip(window, item.right - frame.left) <= 250.0 + 8.0,
         "the wide pane exceeds 250 logical pixels: frame={frame:?} item={item:?}"
     );
 
     assert!(
         switch.bottom <= item.top,
         "the switch is in the title bar, above the navigation: switch={switch:?} item={item:?}"
+    );
+    // The title bar control has the same name, and it is as wide as the window: read its text.
+    let name = localizer.text("ui-nav-brand");
+    let brand = with_uia(window, |automation, root| {
+        // SAFETY: plain queries over the live UI Automation tree.
+        unsafe {
+            let named = root.FindAll(
+                TreeScope_Descendants,
+                &common::uia::named_condition(automation, &name)?,
+            )?;
+            for index in 0..named.Length()? {
+                let element = named.GetElement(index)?;
+                if element.CurrentControlType()? == UIA_TextControlTypeId {
+                    return element.CurrentBoundingRectangle();
+                }
+            }
+        }
+        Err(windows::core::Error::empty())
+    })
+    .expect("the title bar names the application");
+    assert!(
+        brand.bottom <= item.top && brand.right <= switch.left,
+        "the name of the application is in the title bar: brand={brand:?} item={item:?}"
+    );
+    let mut title = [0_u16; 128];
+    // SAFETY: the window is live and the buffer writable.
+    let length = unsafe { GetWindowTextW(window, &mut title) };
+    assert_eq!(
+        String::from_utf16_lossy(&title[..usize::try_from(length).unwrap_or(0)]),
+        localizer.text("ui-preferences-title"),
+        "the taskbar and assistive technology read the title of the window"
     );
     assert!(
         capsule.top >= switch.bottom && capsule.right <= item.right,

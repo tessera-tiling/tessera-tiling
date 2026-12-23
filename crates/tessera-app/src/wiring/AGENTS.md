@@ -16,6 +16,8 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 | `config_apply.rs, config_store.rs` | Project a decoded configuration onto core state; hold the file, the configuration in effect and the next write time. |
 | `custom_layouts.rs` | The session side of the custom-layout port: selection, licence checks, arbitration and applying the geometry the engine returns. |
 | `layout_memory.rs` | Layouts remembered per output and workspace. |
+| `layout_splits.rs` | BSP splits and line weights remembered per area. |
+| `layout_workspaces.rs` | Saved layouts of a workspace that appears, or changes its number, while the session runs. |
 | `layout_suggestions.rs` | Layout offered per output by its shape class: triggers, explicit-choice protection, accept, stored dismissals and the per-output report. |
 | `observe.rs, events.rs` | Seed core state from a backend snapshot; drain and reconcile backend events. |
 | `effects.rs, frame_conciliation.rs` | Effect execution against backend facets; frame plan and conciliator bookkeeping. |
@@ -24,6 +26,7 @@ Session assembly: the `App` controller that connects the neutral crates (core st
 | `license.rs` | The session side of the licence port: the access in force, `require`, licence reloads and the seat poll the extension follows. |
 | `shortcuts.rs` | Shortcut registration with the backend and the preferences path that rewrites bindings. |
 | `decorations.rs, overflow.rs, placement.rs, workspace.rs` | Window decorations policy glue, overflow handling, HUD and open-window placement, workspace assignment and return. |
+| `live_settings.rs` | `apply_live_settings`: gives the HUD, the notifier and the look the time on screen, the channel, the theme and the accent in force. |
 | `language.rs, tray.rs, stacking.rs, pick.rs` | Language switching, tray menu projection, HUD stacking, pick by click. |
 | `diagnostics.rs, operation_trace.rs` | Observation and restore diagnostics for the Debug tab; NDJSON operation trace and latency CSV. |
 | `wakeup.rs` | What the controller loop sleeps on. |

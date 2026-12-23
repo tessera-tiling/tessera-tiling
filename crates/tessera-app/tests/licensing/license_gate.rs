@@ -12,7 +12,11 @@ use tessera_app_test_support::assert_eq;
 /// `file::enclosing fn` of every production line containing `needle`,
 /// definitions (`fn needle`) left out.
 fn sites(needle: &str) -> BTreeSet<String> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    // The runtime directory first: a test binary replayed from an archive on another
+    // host must read the guest checkout, not the build host path.
+    let manifest = std::env::var("CARGO_MANIFEST_DIR")
+        .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
+    let root = Path::new(&manifest).join("src");
     let mut found = BTreeSet::new();
     for file in production_files(&root) {
         let text = std::fs::read_to_string(&file).expect("source file");
@@ -124,18 +128,28 @@ fn the_reducer_is_reached_only_from_known_call_sites() {
     assert_eq!(
         sites("apply_command("),
         set(&[
-            "control.rs::mutate",
-            "control.rs::mutate_batch",
+            "extensions.rs::run_command",
             "wiring/config_apply.rs::apply_config",
             "wiring/config_apply.rs::apply_settings",
+            "wiring/layout_memory.rs::follow_saved_arrangement",
             "wiring/layout_memory.rs::sync_layout_memory",
+        ])
+    );
+    assert_eq!(
+        sites("extensions.run_command("),
+        set(&[
             "wiring/lifecycle/commands.rs::apply_classified",
+            "wiring/lifecycle/commands.rs::run_command",
         ])
     );
     // The MCP dry runs apply to a scratch copy, never to the session.
     assert_eq!(
-        sites("apply_command(&mut scratch"),
-        set(&["control.rs::mutate", "control.rs::mutate_batch"])
+        sites(".run_command(&mut scratch"),
+        set(&["control.rs::commit"])
+    );
+    assert_eq!(
+        sites("session.run_command("),
+        sites(".run_command(&mut scratch")
     );
 }
 
@@ -145,7 +159,7 @@ fn the_sync_folder_is_written_only_by_the_follower() {
     assert_eq!(sites("(self.folders)("), set(&["wiring/sync.rs::connect"]));
     assert_eq!(
         sites("folder.publish("),
-        set(&["wiring/sync.rs::sync_export"])
+        set(&["wiring/sync/export.rs::sync_export"])
     );
 }
 
@@ -155,14 +169,25 @@ fn the_exported_files_come_only_from_the_classification() {
     assert_eq!(
         sites("shared_keys("),
         set(&[
-            "wiring/sync.rs::local_sync_files",
-            "wiring/sync.rs::sync_import",
+            "wiring/sync/base.rs::commit",
+            "wiring/sync/import.rs::sync_import",
+            "wiring/sync/local.rs::restore_lost",
+            "wiring/sync/local.rs::shared_text",
         ])
     );
-    assert_eq!(sites("cap_of("), set(&["wiring/sync.rs::local_sync_files"]));
+    assert_eq!(
+        sites("cap_of("),
+        set(&["wiring/sync/local.rs::local_sync_files"])
+    );
     assert_eq!(
         sites("local_sync_files("),
-        set(&["wiring/sync.rs::sync_export", "wiring/sync.rs::sync_import"])
+        set(&[
+            "wiring/sync.rs::resolve_sync_conflict",
+            "wiring/sync/export.rs::sync_export",
+            "wiring/sync/import.rs::sync_import",
+            "wiring/sync/local.rs::restore_lost",
+            "wiring/sync/pane.rs::sync_conflicts",
+        ])
     );
 }
 

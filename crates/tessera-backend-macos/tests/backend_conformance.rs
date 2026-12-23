@@ -27,7 +27,6 @@ use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
 };
 use tessera_core::WorkspaceId;
-use tessera_core::backoff::BackoffPolicy;
 use tessera_core::geometry::{Point, RationalScale, Rect, Rotation};
 
 /// The session the harness opened last, which the faults are performed on and drained from.
@@ -237,15 +236,6 @@ impl ConformanceHarness for MacOsHarness {
 
     fn timings(&self) -> BackendTimings {
         BackendTimings::DEFAULT
-    }
-
-    // The policy a busy application's reads back off by; the system client exists only on macOS.
-    fn backoff(&self) -> BackoffPolicy {
-        #[cfg(target_os = "macos")]
-        let policy = tessera_backend_macos::client::AX_APP_READ_POLICY;
-        #[cfg(not(target_os = "macos"))]
-        let policy = BackoffPolicy::default();
-        policy
     }
 
     // The fixture lists one visible, titled standard window.

@@ -45,7 +45,7 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
          {w} .tessera-sidebar .navigation-sidebar row:selected {{ \
           background-color: %SIDEBAR_SELECTED_TINT%; background-image: none; \
           color: @window_fg_color; }}\n\
-         {w} .tessera-sidebar .navigation-sidebar row:selected label {{ \
+         {w} .tessera-sidebar .navigation-sidebar row:selected label:not(.tessera-nav-badge) {{ \
           color: @window_fg_color; font-weight: 600; }}\n\
          {focus}\n\
          {w} .tessera-compact-nav, {w} .tessera-sidebar .tessera-search-bar \
@@ -56,7 +56,7 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
          {w} .tessera-drawn-card, {w} .tessera-area-card, {w} .tessera-catalog-card, \
          {w} .tessera-catalog, {w} .tessera-identity, {w} .tessera-area-bulk, \
          {w} list.boxed-list {{ border-radius: %CARD_RADIUS%; border-color: {separator}; box-shadow: none; }}\n\
-         {w} .tessera-drawn-card:not(.tessera-card-bare):not(.tessera-identity) {{ padding: {card_block}px {card_inline}px; }}\n\
+         {w} .tessera-drawn-card:not(.tessera-card-bare):not(.tessera-identity):not(.tessera-health-card) {{ padding: {card_block}px {card_inline}px; }}\n\
          {w} .tessera-area-card {{ padding: %AREA_CARD_PAD%; }}\n\
          {w} .tessera-area-card dropdown > button \
          {{ font-size: %BODY_FONT%; font-weight: normal; min-height: %BUTTON_SIDE%; }}\n\
@@ -73,7 +73,7 @@ pub(super) fn parity_css(drawn: &DrawnValues) -> String {
          {w} row.tessera-rule-row, {w} .tessera-rule-row {{ min-height: {rule_row}px; }}\n\
          {w} .tessera-drawn-chip, {w} .tessera-check-chip, \
          {w} .tessera-rule-row .tessera-tag {{ border-radius: %CONTROL_RADIUS%; }}\n\
-         {w} spinbutton {{ min-width: %ENTRY_WIDTH%; min-height: %ENTRY_HEIGHT%; border-radius: %ENTRY_RADIUS%; }}\n\
+         {w} spinbutton {{ min-width: %NUMBER_WIDTH%; min-height: %ENTRY_HEIGHT%; border-radius: %ENTRY_RADIUS%; }}\n\
          {w} scale {{ min-width: %SLIDER_WIDTH%; min-height: %SLIDER_HEIGHT%; }}\n\
          {w} .tessera-strip, {w} .tessera-status-banner \
          {{ border-left: %BANNER_BAR% solid @accent_color; border-radius: %CARD_RADIUS%; }}\n\
@@ -151,7 +151,7 @@ mod band_tests {
         .map(DrawnValues::for_design);
         for drawn in designs.into_iter().chain([DrawnValues::DEFAULT, custom]) {
             let rule = format!(
-                ".tessera-drawn-card:not(.tessera-card-bare):not(.tessera-identity) {{ padding: {}px {}px; }}",
+                ".tessera-drawn-card:not(.tessera-card-bare):not(.tessera-identity):not(.tessera-health-card) {{ padding: {}px {}px; }}",
                 drawn.card.padding_block, drawn.card.padding_inline
             );
             assert!(parity_css(&drawn).contains(&rule), "{rule}");

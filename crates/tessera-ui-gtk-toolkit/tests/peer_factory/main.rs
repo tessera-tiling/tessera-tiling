@@ -14,6 +14,9 @@ mod test_env;
 
 mod app_glyph;
 mod box_only_number;
+mod button_one_line;
+mod form_row_group;
+mod help_limit;
 mod overlays;
 mod own_app_icon;
 mod owner_hide;
@@ -1176,8 +1179,8 @@ fn a_row_without_a_title_leads_with_its_controls() {
                 .expect("the controls sit in the line of the row")
                 .spacing()
         };
-        let tight = i32::try_from(GnomeHig.spacing(Spacing::Tight)).expect("the gap fits");
-        assert_eq!(gap_before(&titled), tight, "the title stands apart");
+        let gap = i32::try_from(GnomeHig.spacing(Spacing::Row)).expect("the gap fits");
+        assert_eq!(gap_before(&titled), gap, "the title stands apart");
         assert_eq!(gap_before(&bare), 0, "the controls start the row");
         assert_eq!(
             controls(&titled).halign(),
@@ -1192,7 +1195,7 @@ fn a_row_without_a_title_leads_with_its_controls() {
     });
 }
 
-/// A row that gets its title through a patch parts it from its controls by the tight gap, as a
+/// A row that gets its title through a patch parts it from its controls by the row gap, as a
 /// row built with its title does.
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
@@ -1231,8 +1234,8 @@ fn a_row_titled_by_a_patch_parts_its_title_as_a_fresh_one() {
         realize(&mut patched, &tree(true), "en");
         let mut fresh = realizer(&app);
         realize(&mut fresh, &tree(true), "en");
-        let tight = i32::try_from(GnomeHig.spacing(Spacing::Tight)).expect("the gap fits");
-        assert_eq!(gap_before(&fresh), tight, "a fresh title stands apart");
+        let gap = i32::try_from(GnomeHig.spacing(Spacing::Row)).expect("the gap fits");
+        assert_eq!(gap_before(&fresh), gap, "a fresh title stands apart");
         assert_eq!(
             gap_before(&patched),
             gap_before(&fresh),

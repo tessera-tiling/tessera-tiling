@@ -111,7 +111,7 @@ fn collect_debug_info_with_session(
 pub fn read_conciliator(runtime_dir: &Path) -> Option<serde_json::Value> {
     let mut view = crate::platform::send_control_request_in(
         runtime_dir,
-        tessera_control::Request::ReadReconciliation,
+        tessera_control::Request::Read(tessera_control::ReadRequest::ReadReconciliation),
     )
     .ok()?
     .body?;

@@ -72,13 +72,14 @@ fn the_plain_layout_id_form_still_loads_and_round_trips() {
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
     assert_eq!(config.workspace_layouts().get(&1), Some(&LayoutId::Tall));
     assert_eq!(config.workspace_layouts().get(&2), Some(&LayoutId::Wide));
-    let entry = config.workspace_layout_entries()[&1];
+    let entry = &config.workspace_layout_entries()[&1];
     assert_eq!(
-        entry,
+        *entry,
         WorkspaceLayoutEntry {
             layout: LayoutId::Tall,
             main_pane_ratio: None,
             main_pane_count: None,
+            custom: None,
         }
     );
     // Saving untouched entries keeps the plain form.
@@ -103,9 +104,10 @@ fn layout_options_round_trip_in_the_mapping_form() {
         layout: LayoutId::Wide,
         main_pane_ratio: Some(0.65),
         main_pane_count: Some(3),
+        custom: None,
     };
-    assert!(config.set_workspace_layout_entry(4, tuned).unwrap());
-    assert!(!config.set_workspace_layout_entry(4, tuned).unwrap());
+    assert!(config.set_workspace_layout_entry(4, tuned.clone()).unwrap());
+    assert!(!config.set_workspace_layout_entry(4, tuned.clone()).unwrap());
     // Default options collapse to the plain layout id.
     assert!(
         config
@@ -115,6 +117,7 @@ fn layout_options_round_trip_in_the_mapping_form() {
                     layout: LayoutId::Column,
                     main_pane_ratio: Some(0.5),
                     main_pane_count: Some(1),
+                    custom: None,
                 }
             )
             .unwrap()
@@ -147,8 +150,9 @@ fn an_edited_layout_entry_equals_the_config_reloaded_from_the_saved_file() {
         layout: LayoutId::Wide,
         main_pane_ratio: Some(0.65),
         main_pane_count: Some(3),
+        custom: None,
     };
-    assert!(config.set_workspace_layout_entry(4, tuned).unwrap());
+    assert!(config.set_workspace_layout_entry(4, tuned.clone()).unwrap());
     save_config(&path, &config).unwrap();
 
     let (mut loaded, _) = load_config(&path).unwrap();
@@ -167,6 +171,7 @@ fn changing_only_the_layout_keeps_the_stored_options() {
                 layout: LayoutId::Tall,
                 main_pane_ratio: Some(0.7),
                 main_pane_count: Some(2),
+                custom: None,
             },
         )
         .unwrap();
@@ -177,6 +182,7 @@ fn changing_only_the_layout_keeps_the_stored_options() {
             layout: LayoutId::Wide,
             main_pane_ratio: Some(0.7),
             main_pane_count: Some(2),
+            custom: None,
         }
     );
 }
@@ -191,7 +197,7 @@ fn out_of_range_options_are_reported_and_ignored() {
     )
     .unwrap();
     let (config, diagnostics) = load_config(&path).unwrap();
-    let entry = config.workspace_layout_entries()[&1];
+    let entry = &config.workspace_layout_entries()[&1];
     assert_eq!(entry.layout, LayoutId::Tall);
     assert_eq!(entry.main_pane_ratio, None);
     assert_eq!(entry.main_pane_count, None);
@@ -250,6 +256,7 @@ fn per_output_entries_round_trip_next_to_both_older_forms() {
             layout: LayoutId::Column,
             main_pane_ratio: None,
             main_pane_count: None,
+            custom: None,
         }
     );
     assert_eq!(
@@ -258,6 +265,7 @@ fn per_output_entries_round_trip_next_to_both_older_forms() {
             layout: LayoutId::Wide,
             main_pane_ratio: Some(0.7),
             main_pane_count: Some(2),
+            custom: None,
         }
     );
 
@@ -296,24 +304,25 @@ fn recording_an_output_layout_keeps_the_workspace_and_other_outputs() {
         layout: LayoutId::Column,
         main_pane_ratio: Some(0.65),
         main_pane_count: Some(3),
+        custom: None,
     };
 
     // The plain form grows into a mapping that still names the layout.
     assert!(
         config
-            .set_workspace_output_layout_entry(0, "HDMI-1", tuned)
+            .set_workspace_output_layout_entry(0, "HDMI-1", tuned.clone())
             .unwrap()
     );
     assert!(
         !config
-            .set_workspace_output_layout_entry(0, "HDMI-1", tuned)
+            .set_workspace_output_layout_entry(0, "HDMI-1", tuned.clone())
             .unwrap()
     );
     assert_eq!(config.workspace_layout_entries()[&0].layout, LayoutId::Tall);
     // Another output of a workspace that already has outputs is added beside them.
     assert!(
         config
-            .set_workspace_output_layout_entry(2, "eDP-1", tuned)
+            .set_workspace_output_layout_entry(2, "eDP-1", tuned.clone())
             .unwrap()
     );
     // Rewriting the workspace's own layout keeps its outputs.
@@ -321,7 +330,7 @@ fn recording_an_output_layout_keeps_the_workspace_and_other_outputs() {
     // A workspace without an entry has no layout to hang outputs on.
     assert!(
         !config
-            .set_workspace_output_layout_entry(7, "HDMI-1", tuned)
+            .set_workspace_output_layout_entry(7, "HDMI-1", tuned.clone())
             .unwrap()
     );
     assert!(!config.workspace_layout_entries().contains_key(&7));
@@ -415,13 +424,14 @@ fn a_malformed_outputs_field_is_reported_kept_and_not_replaced() {
         layout: LayoutId::Wide,
         main_pane_ratio: None,
         main_pane_count: None,
+        custom: None,
     };
     for malformed in ["wide", "[wide, tall]", "7"] {
         let text = format!(
             "tessera-workspace-layouts:\n  \"1\":\n    layout: tall\n    outputs: {malformed}\n"
         );
         let (changed, diagnostics, before, after) = through_setter(&text, |config| {
-            config.set_workspace_output_layout_entry(1, "HDMI-1", tuned)
+            config.set_workspace_output_layout_entry(1, "HDMI-1", tuned.clone())
         });
         assert!(
             diagnostics
@@ -483,13 +493,14 @@ fn a_malformed_workspace_value_is_reported_by_every_setter_and_kept() {
         layout: LayoutId::Wide,
         main_pane_ratio: None,
         main_pane_count: None,
+        custom: None,
     };
     for text in [
         "tessera-workspace-layouts: wide\n",
         "tessera-workspace-layouts:\n  \"1\": [wide]\n",
     ] {
         let (changed, _, before, after) = through_setter(text, |config| {
-            config.set_workspace_output_layout_entry(1, "HDMI-1", tuned)
+            config.set_workspace_output_layout_entry(1, "HDMI-1", tuned.clone())
         });
         assert_eq!(changed, Err(WORKSPACE_MALFORMED), "{text}");
         assert_eq!(after, before, "{text}");
@@ -521,6 +532,7 @@ fn an_absent_workspace_value_is_no_change_not_an_error() {
                 layout: LayoutId::Wide,
                 main_pane_ratio: None,
                 main_pane_count: None,
+                custom: None,
             }
         ),
         Ok(false)
@@ -537,6 +549,7 @@ fn the_setters_refuse_an_unreadable_workspace_and_keep_it_byte_for_byte() {
         layout: LayoutId::Wide,
         main_pane_ratio: None,
         main_pane_count: None,
+        custom: None,
     };
     for (stored, expected) in [
         (
@@ -575,7 +588,7 @@ fn the_setters_refuse_an_unreadable_workspace_and_keep_it_byte_for_byte() {
         .unwrap();
         let (mut config, _) = load_config(&path).unwrap();
         assert_eq!(
-            config.set_workspace_layout_entry(1, replacement),
+            config.set_workspace_layout_entry(1, replacement.clone()),
             Err(WORKSPACE_MALFORMED),
             "{stored}"
         );
@@ -585,7 +598,11 @@ fn the_setters_refuse_an_unreadable_workspace_and_keep_it_byte_for_byte() {
             "{stored}"
         );
         // A neighbouring workspace is still edited normally.
-        assert!(config.set_workspace_layout_entry(2, replacement).unwrap());
+        assert!(
+            config
+                .set_workspace_layout_entry(2, replacement.clone())
+                .unwrap()
+        );
         save_config(&path, &config).unwrap();
 
         let text = std::fs::read_to_string(&path).unwrap();
@@ -605,6 +622,7 @@ fn the_setters_refuse_an_unreadable_workspace_output_and_keep_it_byte_for_byte()
         layout: LayoutId::Column,
         main_pane_ratio: None,
         main_pane_count: None,
+        custom: None,
     };
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
@@ -615,13 +633,13 @@ fn the_setters_refuse_an_unreadable_workspace_output_and_keep_it_byte_for_byte()
     .unwrap();
     let (mut config, _) = load_config(&path).unwrap();
     assert_eq!(
-        config.set_workspace_output_layout_entry(1, "B", replacement),
+        config.set_workspace_output_layout_entry(1, "B", replacement.clone()),
         Err(WORKSPACE_MALFORMED)
     );
     // A neighbouring output is still edited normally.
     assert!(
         config
-            .set_workspace_output_layout_entry(1, "A", replacement)
+            .set_workspace_output_layout_entry(1, "A", replacement.clone())
             .unwrap()
     );
     save_config(&path, &config).unwrap();
@@ -671,4 +689,106 @@ fn retired_layouts_remembered_per_workspace_read_as_maximized() {
         outputs.get("DP-2").map(|entry| entry.layout),
         Some(LayoutId::Maximized)
     );
+}
+
+#[test]
+fn a_custom_layout_is_stored_beside_the_layout_and_a_file_without_it_reads_as_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(
+        &path,
+        "tessera-workspace-layouts:\n  \"0\": tall\n  \"1\": {layout: wide, custom-layout: spiral}\n  \"2\": {layout: wide, custom-layout: [spiral]}\n",
+    )
+    .unwrap();
+    let (mut config, diagnostics) = load_config(&path).unwrap();
+    assert_eq!(
+        diagnostics.len(),
+        1,
+        "only entry 2 is refused: {diagnostics:?}"
+    );
+    let entries = config.workspace_layout_entries();
+    assert_eq!(entries[&0], WorkspaceLayoutEntry::plain(LayoutId::Tall));
+    let spiral = WorkspaceLayoutEntry {
+        custom: Some("spiral".into()),
+        ..WorkspaceLayoutEntry::plain(LayoutId::Wide)
+    };
+    assert_eq!(entries[&1], spiral);
+
+    config
+        .set_workspace_layout_entry(0, spiral.clone())
+        .unwrap();
+    config
+        .set_workspace_layout_entry(1, WorkspaceLayoutEntry::plain(LayoutId::Wide))
+        .unwrap();
+    save_config(&path, &config).unwrap();
+    let (saved, _) = load_config(&path).unwrap();
+    assert_eq!(saved.workspace_layout_entries()[&0], spiral);
+    assert_eq!(
+        saved.workspace_layout_entries()[&1],
+        WorkspaceLayoutEntry::plain(LayoutId::Wide)
+    );
+}
+
+#[test]
+fn entries_follow_their_workspace_and_a_removed_one_leaves_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tessera-workspace-layouts:\n  \"0\": tall\n  \"1\": wide\n  \"2\": column\n  \"9\": grid\ntessera-output-layouts:\n  \"*\":\n    layout: bsp\n    bsp-splits:\n      0/A: [600]\n      1/A: [700]\n      2/A: [800]\n").unwrap();
+    let (mut config, _) = load_config(&path).unwrap();
+    assert!(config.renumber_workspaces(&std::collections::BTreeMap::from([(2, 1)])));
+    let layouts: Vec<_> = config
+        .workspace_layouts()
+        .into_iter()
+        .map(|(workspace, layout)| (workspace, layout.key()))
+        .collect();
+    assert_eq!(layouts, [(0, "tall"), (1, "column"), (9, "grid")]);
+    assert_eq!(
+        config.every_output_splits(),
+        [
+            (0, "A".to_owned(), vec![600]),
+            (1, "A".to_owned(), vec![800])
+        ]
+    );
+    assert!(!config.renumber_workspaces(&std::collections::BTreeMap::new()));
+}
+
+#[test]
+fn the_oldest_absent_desktop_goes_over_the_limit_and_takes_its_layouts_along() {
+    let mut config = AppConfig::default();
+    let limit = u32::try_from(tessera_config::MAX_DESKTOPS).unwrap();
+    let desktop = |number: u32| (format!("desktop-{number}"), number);
+    for number in 1..=limit {
+        config.set_workspace_layout(number, LayoutId::Wide).unwrap();
+        assert!(config.remember_desktops(&[desktop(number)].into()));
+    }
+    // Desktop 1 is in use, so desktop 2 is the oldest that can go.
+    assert!(config.remember_desktops(&[desktop(1), desktop(limit + 1)].into()));
+    let known: Vec<u32> = config.desktop_numbers().into_values().collect();
+    assert_eq!(known.len(), tessera_config::MAX_DESKTOPS);
+    assert!(known.contains(&1) && !known.contains(&2) && known.contains(&(limit + 1)));
+    let layouts = config.workspace_layouts();
+    assert!(layouts.contains_key(&1) && !layouts.contains_key(&2) && layouts.contains_key(&3));
+    assert!(
+        !config.remember_desktops(&[desktop(1)].into()),
+        "nothing new"
+    );
+}
+
+/// The identifiers name desktops of this computer only.
+#[test]
+fn the_desktops_of_a_computer_never_reach_the_shared_folder() {
+    let path = std::path::Path::new("tessera.yml");
+    let mut config = AppConfig::default();
+    config.remember_desktops(&[("desktop-a".to_owned(), 1)].into());
+    config.set_workspace_layout(1, LayoutId::Wide).unwrap();
+    let shared = tessera_config::sync::shared_keys(path, &config).unwrap();
+    for key in [tessera_config::DESKTOPS_KEY, WORKSPACE_LAYOUTS_KEY] {
+        assert!(!shared.contains_key(key), "{key}");
+    }
+    let sent = "tessera-desktops: {desktop-b: 1}\ntessera-workspace-layouts: {\"1\": tall}\n";
+    let read = tessera_config::sync::decode_shared(sent, path).unwrap();
+    assert!(read.is_empty(), "{read:?}");
+    let changes = [(tessera_config::DESKTOPS_KEY.to_owned(), None)].into();
+    let applied = tessera_config::sync::apply_shared(path, &config, &changes).unwrap();
+    assert_eq!(applied.desktop_numbers(), config.desktop_numbers());
 }

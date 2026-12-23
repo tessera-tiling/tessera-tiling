@@ -111,7 +111,13 @@ pub(super) fn list(
             flow(hint.clone(), Spacing::Tight)
                 .with_child(node(hint.child("sentence"), NodeKind::Note, listing.hint))
                 .with_child(
-                    TreeNode::new(hint.child("more"), NodeKind::Note).with_text(listing.more),
+                    TreeNode::new(hint.child("more"), NodeKind::Note)
+                        .with_text(listing.more)
+                        // It continues the sentence before it, in that sentence's last line.
+                        .with_layout(LayoutSpec {
+                            inline_run: true,
+                            ..LayoutSpec::of(NodeKind::Note)
+                        }),
                 )
         })
         .with_child(body)

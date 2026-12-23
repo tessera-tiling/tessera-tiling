@@ -44,7 +44,7 @@ mod capture {
         let mut transient = window(4, "XTerm", 0);
         transient.observed.parent = ParentRelation::Parent(WindowId::new(1));
         let mut floating = window(6, "Gimp", 1);
-        floating.model.floating_by_user = Some(true);
+        floating.model.set_user_float(true);
         floating.observed.frame = Rect::new(1100, 80, 500, 400);
         floating.observed.membership = WindowMembership::One(WorkspaceId::new(1));
         let mut sticky = window(7, "Clock", 1);
@@ -469,7 +469,7 @@ mod planner {
         );
         let mut floating = desktop();
         let window = floating.windows.get_mut(&WindowId::new(1)).unwrap();
-        window.model.floating_by_user = Some(true);
+        window.model.set_user_float(true);
         window.observed.output = OutputId::new(1);
         window.observed.frame = Rect::new(1200, 200, 1000, 400);
         assert_eq!(
@@ -496,7 +496,7 @@ mod planner {
             .get_mut(&WindowId::new(2))
             .unwrap()
             .model
-            .floating_by_user = Some(true);
+            .set_user_float(true);
         let saved = entry("output-0", None, SlotPlacement::Tiled { order: 1 });
         assert_eq!(
             plan(&session, 2, &saved, true).steps,
@@ -554,7 +554,7 @@ mod planner {
         let mut saved = entry("output-0", None, SlotPlacement::Floating { frame: None });
         saved.state.maximized = Some(true);
         let window = session.windows.get_mut(&WindowId::new(1)).unwrap();
-        window.model.floating_by_user = Some(true);
+        window.model.set_user_float(true);
         window.observed.maximized = Observed::Unknown(Unobserved::Unread);
         assert_eq!(
             plan(&session, 1, &saved, true).outcome,
@@ -579,7 +579,7 @@ mod planner {
             sticky: true,
         };
         let window = session.windows.get_mut(&WindowId::new(1)).unwrap();
-        window.model.floating_by_user = Some(true);
+        window.model.set_user_float(true);
         assert_eq!(
             plan(&session, 1, &saved, true).steps,
             [PlacementStep::SetState(saved.state)]

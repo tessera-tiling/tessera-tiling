@@ -13,6 +13,7 @@ use super::widgets::announce_on_window;
 use super::widgets::common::set_description;
 use gtk4::prelude::*;
 use tessera_i18n::Localizer;
+use tessera_ui::Design;
 use tessera_ui::preferences::navigation::{
     NavRow, NavigationSearch, SearchEntry, SearchIndex, SearchMatch, SectionId, navigation_rows,
 };
@@ -74,6 +75,26 @@ impl NavigationShell {
         on_section: impl Fn(SectionId) + 'static,
         on_result: impl Fn(&SearchEntry) + 'static,
     ) -> Self {
+        Self::build_for(
+            localizer,
+            index,
+            initial,
+            on_section,
+            on_result,
+            Design::Gnome,
+        )
+    }
+
+    /// [`build`] for a look. XFCE draws the narrower rule (8 above, 2 below); every other look
+    /// draws the GNOME rule (10 above, 4 below).
+    pub fn build_for(
+        localizer: Rc<Localizer>,
+        index: SearchIndex,
+        initial: SectionId,
+        on_section: impl Fn(SectionId) + 'static,
+        on_result: impl Fn(&SearchEntry) + 'static,
+        design: Design,
+    ) -> Self {
         let root = gtk4::Box::new(gtk4::Orientation::Vertical, gap(Spacing::Related));
         // The window names the product in its own header, so the list starts at the first
         // section: the sidebar has no title row of its own. The sidebar column of the shell
@@ -114,7 +135,7 @@ impl NavigationShell {
             .show_separators(false)
             .build();
         list.add_css_class("navigation-sidebar");
-        install_group_headers(&list, &localizer);
+        install_group_headers(&list, &localizer, design);
         // The entry controls the results it fills and leaves the sections alone
         // (WCAG 1.3.1).
         search.update_relation(&[gtk4::accessible::Relation::Controls(
@@ -287,6 +308,10 @@ impl NavigationShell {
                 Some(badge) => {
                     let text = badge.text.resolve(localizer);
                     pill.set_label(&text);
+                    for class in crate::peers::factory::nav_badge_classes() {
+                        pill.remove_css_class(class);
+                    }
+                    pill.add_css_class(crate::peers::factory::nav_badge_class(badge.level));
                     // The count is read with the name of the row.
                     row.update_property(&[gtk4::accessible::Property::Description(&text)]);
                     pill.set_visible(true);

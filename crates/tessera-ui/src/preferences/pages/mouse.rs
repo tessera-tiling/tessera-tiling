@@ -41,7 +41,6 @@ pub fn page<P: Profile>(
         note.look = Look::Help;
         note.layout.text = Some(Text::Body);
     }
-    groups.iter_mut().for_each(space_pictures);
     Ok(TreeNode::new(id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
             gap: Some(Spacing::Section),
@@ -99,6 +98,7 @@ fn add_drag_modifier_header(page: &NodeId, groups: &mut [TreeNode], model: &Pref
         align: Align::Center,
         // The keys of the combination stand the key cap gap apart (`.keys`).
         gap: Some(Spacing::Keycap),
+        line_gap: Some(Spacing::Stacked),
         wrap: true,
         size: SizeRule::Fill,
         ..LayoutSpec::of(NodeKind::Group)
@@ -137,7 +137,6 @@ fn add_drag_modifier_header(page: &NodeId, groups: &mut [TreeNode], model: &Pref
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,
             align: Align::Center,
-            gap: Some(Spacing::Related),
             // The prototype keeps the link on the line of the keycaps at any width.
             compact: Compact::Keep,
             ..LayoutSpec::of(NodeKind::ListRow)
@@ -161,19 +160,6 @@ fn modifier_text(key: &str, terms: crate::preferences::SessionTerms) -> TextRef 
         Some((_, id)) => base_key_text(*id, terms.modifier_names),
         None => TextRef::verbatim(key),
     }
-}
-
-/// The picture of an option stands one row gap ([`Spacing::Row`]) from its title.
-fn space_pictures(node: &mut TreeNode) {
-    if node.kind == NodeKind::ListRow
-        && node
-            .children
-            .iter()
-            .any(|child| child.kind == NodeKind::Diagram)
-    {
-        node.layout.gap = Some(Spacing::Row);
-    }
-    node.children.iter_mut().for_each(space_pictures);
 }
 
 #[cfg(test)]
@@ -303,5 +289,7 @@ mod tests {
         let keys = drag_keys();
         assert_eq!(keys.layout.gap, Some(Spacing::Keycap));
         assert_eq!(keys.children[1].layout.lead, Some(Spacing::Tight));
+        // `.mouse-drag-head .copy { gap: 10px }`: the lines of a wrapped combination stand apart.
+        assert_eq!(keys.layout.line_gap, Some(Spacing::Stacked));
     }
 }

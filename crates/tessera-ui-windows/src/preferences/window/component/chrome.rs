@@ -9,7 +9,7 @@ impl PreferencesWindow {
         let localizer = self.app.localizer();
         let compact = self.app.host().narrow();
         let title = self.app.window_title();
-        context.window_title(title.clone());
+        context.window_title(title);
         context.window_visuals(
             WindowVisuals::new()
                 .backdrop(WindowBackdrop::Mica)
@@ -129,10 +129,12 @@ impl PreferencesWindow {
             });
             let row = match badge {
                 None => row.content(entry.label.clone()),
+                // The badge stands at the right end of the row (`margin-left: auto`).
                 Some(badge) => row.content(
-                    StackPanel::new()
-                        .orientation(Orientation::Horizontal)
-                        .spacing(8.0)
+                    Grid::new()
+                        .columns([GridLength::STAR, GridLength::Auto])
+                        .column_spacing(8.0)
+                        .horizontal_alignment(HorizontalAlignment::Stretch)
                         .keyed_children([
                             KeyedView::new(
                                 "label",
@@ -143,6 +145,7 @@ impl PreferencesWindow {
                             KeyedView::new(
                                 "badge",
                                 Border::new()
+                                    .grid_column(1)
                                     .vertical_alignment(VerticalAlignment::Center)
                                     .content(render(badge, &localizer, context, compact)),
                             ),
@@ -159,12 +162,20 @@ impl PreferencesWindow {
             );
             KeyedView::new(
                 format!("group-{}", group.message_id().map_or("", |id| id.as_str())),
-                TextBlock::new()
-                    .text(group.title(&localizer))
-                    .font_size(11.0)
-                    .font_weight(FontWeight::SEMI_BOLD)
-                    .padding(Thickness::new(10.0, 12.0, 10.0, 4.0))
-                    .foreground(Color::rgb(bgr as u8, (bgr >> 8) as u8, (bgr >> 16) as u8)),
+                {
+                    let title = group.title(&localizer);
+                    TextBlock::new()
+                        .text(title.as_str())
+                        .automation_name(title.as_str())
+                }
+                .font_size(11.0)
+                .font_weight(FontWeight::SEMI_BOLD)
+                .padding(Thickness::new(10.0, 12.0, 10.0, 4.0))
+                .foreground(Color::rgb(
+                    bgr as u8,
+                    (bgr >> 8) as u8,
+                    (bgr >> 16) as u8,
+                )),
             )
         };
         let (menu_slots, footer_entries) = pages::navigation_panes(&sections);
@@ -175,6 +186,21 @@ impl PreferencesWindow {
                 pages::NavSlot::Entry(entry) => item(entry),
             })
             .collect();
+        // Decorative, so it stays out of the menu items: WinUI would wrap it in a focusable item.
+        let rule = (!footer_entries.is_empty()).then(|| {
+            let rule = pages::pane_rule(&DrawnValues::for_design(Design::Windows), dark);
+            let [left, top, right, bottom] = rule.margin;
+            let (alpha, ink) = rule.fill;
+            Border::new()
+                .height(rule.height)
+                .margin(Thickness::new(left, top, right, bottom))
+                .background(Color::argb(
+                    alpha,
+                    ink as u8,
+                    (ink >> 8) as u8,
+                    (ink >> 16) as u8,
+                ))
+        });
         let footer: Vec<KeyedView> = footer_entries.into_iter().map(&item).collect();
         let page_view = Border::new()
             .is_tab_stop(false)
@@ -188,16 +214,32 @@ impl PreferencesWindow {
             .content(self.page(context, page.as_ref(), &localizer, compact));
 
         let mut children = Vec::new();
+        // The bar names the application, as the prototype's does; the window keeps its own title
+        // for the taskbar and assistive technology. The `Title` of the control would replace that
+        // title, so the name stands in its header. Narrow, the name would push the header under
+        // the caption buttons.
+        let mark = title_bar_mark_icon();
         let title_bar = TitleBar::new()
             .preferred_height(WindowTitleBarHeight::Standard)
-            .grid_row(0)
-            .left_header(title_bar_mark_icon());
-        // Narrow, the title would push the header under the caption buttons; the window
-        // keeps its title for the taskbar and assistive technology.
+            .grid_row(0);
         let title_bar = if compact {
-            title_bar
+            title_bar.left_header(mark)
         } else {
-            title_bar.title(title.as_str())
+            title_bar.left_header(
+                StackPanel::new()
+                    .orientation(windows_reactor::Orientation::Horizontal)
+                    .spacing(14.0)
+                    .keyed_children([
+                        KeyedView::new("mark", mark),
+                        KeyedView::new(
+                            "name",
+                            TextBlock::new()
+                                .text(ShellText::Brand.text(&localizer, 0))
+                                .font_size(12.0)
+                                .vertical_alignment(VerticalAlignment::Center),
+                        ),
+                    ]),
+            )
         };
         let title_bar = match tree.nodes().find(|node| node.kind == NodeKind::Header) {
             Some(header) => title_bar.right_header(render(header, &localizer, context, compact)),
@@ -246,6 +288,17 @@ impl PreferencesWindow {
                 .keyed_footer_menu_items(footer)
                 .content(page_view)
                 .pane_custom_content(self.search_box(context, &announcer));
+            let navigation =
+                match rule {
+                    // WinUI shows a line of its own there once the items overflow the pane.
+                    Some(rule) => navigation.pane_footer(rule).resource_overrides(
+                        ResourceOverrides::new().set(
+                            "NavigationViewItemSeparatorForeground",
+                            Color::argb(0, 0, 0, 0),
+                        ),
+                    ),
+                    None => navigation,
+                };
             children.push(KeyedView::new(
                 "navigation-wide",
                 Border::new().grid_row(2).content(navigation),
@@ -417,18 +470,18 @@ impl PreferencesWindow {
         };
         let drawn = DrawnValues::for_design(Design::Windows);
         let foot = f64::from(page_foot(tree));
-        let return_ref: ElementRef = ElementRef::new();
+        let room = crate::preferences::paint::page_room(self.width, compact, &drawn);
         let host = self.app.host();
         let focus_button = if let Some(target) = host.focused()
             && contains_node(tree, target)
         {
             let seq = host.focus_seq();
-            let effect_ref = return_ref.clone();
+            let effect_ref = self.page_item.clone();
             context.use_effect("dialog-focus-return", seq, move || {
                 let _ = effect_ref.request_focus();
                 None
             });
-            Some((target.clone(), &return_ref))
+            Some((target.clone(), &self.page_item))
         } else {
             None
         };
@@ -436,7 +489,14 @@ impl PreferencesWindow {
         // The page tree heads itself with its title; the window adds none.
         let children = vec![KeyedView::new(
             "controls",
-            render_with_focus(tree, localizer, context, compact, None, focus_button),
+            render_with_focus(
+                tree,
+                localizer,
+                context,
+                (compact, room),
+                None,
+                focus_button,
+            ),
         )];
         let side = f64::from(if compact {
             drawn.page_padding_compact

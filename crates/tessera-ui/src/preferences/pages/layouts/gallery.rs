@@ -6,9 +6,24 @@ use super::*;
 /// Quick main-pane ratio percentage presets shown under the ratio slider.
 pub const RATIO_PRESETS: [u32; 4] = [33, 50, 60, 67];
 
+/// The main pane the card of `shown` draws and its controls show: the one in force for the
+/// layout in use, and for another layout the one it starts with, which keeps the count.
+pub(super) fn main_pane_of(shown: LayoutId, model: &PreferencesModel) -> PreviewSpacing {
+    let in_force = previews::spacing_of(model);
+    if shown == model.selected_layout {
+        return in_force;
+    }
+    PreviewSpacing {
+        main_pane_ratio_percent: PreviewSpacing::default().main_pane_ratio_percent,
+        ..in_force
+    }
+}
+
 /// The heading of the main pane and its two controls, in the card of the layout shown: its
 /// count and its size, the size with its unit. A layout with no main pane has the line that
-/// says so instead of the controls.
+/// says so instead of the controls, and the size is offered only where the layout uses it. The
+/// controls change the layout in use: on the card of another layout they are disabled, and the
+/// line under them says why.
 pub(super) fn main_pane(
     knobs: &NodeId,
     shown: LayoutId,
@@ -31,6 +46,15 @@ pub(super) fn main_pane(
                 .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_NO_MAIN_PANE)),
         ];
     }
+    let in_use = shown == model.selected_layout;
+    let main = main_pane_of(shown, model);
+    let percent = main.main_pane_ratio_percent;
+    let reason = (!in_use).then(|| {
+        TreeNode::new(knobs.child("main-pane-not-in-use"), NodeKind::Note).with_text(TextRef::new(
+            tessera_i18n::ids::UI_LAYOUTS_MAIN_PANE_NOT_IN_USE,
+        ))
+    });
+    let described: Vec<NodeId> = reason.iter().map(|line| line.id.clone()).collect();
     // Keyed like the row of any page, so the one rule that reads a number reads these.
     let number = |control: ControlId, value: u32| {
         let state = slider_bounds(control.id()).map_or(NodeState::None, |(low, high)| {
@@ -46,37 +70,49 @@ pub(super) fn main_pane(
             .with_text(TextRef::new(control.label_id()))
             .with_state(state)
             .with_anchor(control.id())
+            .with_enabled(in_use)
+            .with_described_by(described.clone())
     };
-    vec![
+    let mut parts = vec![
         heading,
-        number(ControlId::MainPaneCount, model.main_pane_count)
+        number(ControlId::MainPaneCount, main.main_pane_count)
             .with_stepper()
             .with_look(Look::Knob),
-        number(ControlId::MainPaneRatio, model.main_pane_ratio_percent)
-            .with_unit(TextRef::new(tessera_i18n::ids::UI_UNIT_PERCENT))
-            .with_look(Look::KnobLine)
-            .with_layout(LayoutSpec {
-                span: Span::Full,
-                ..LayoutSpec::of(NodeKind::Number)
-            }),
-        TreeNode::new(knobs.child("ratio-presets"), NodeKind::Group)
-            .with_layout(LayoutSpec {
-                axis: Axis::Horizontal,
-                gap: Some(Spacing::Tight),
-                wrap: true,
-                ..LayoutSpec::of(NodeKind::Group)
-            })
-            .with_children(RATIO_PRESETS.into_iter().map(|preset| {
-                TreeNode::new(
-                    knobs
-                        .child("ratio-presets")
-                        .keyed("chip", preset.to_string()),
-                    NodeKind::Chip,
-                )
-                .with_text(TextRef::verbatim(format!("{preset}%")))
-                .with_state(NodeState::Checked(model.main_pane_ratio_percent == preset))
-            })),
-    ]
+    ];
+    if shown.uses_main_pane_ratio() {
+        parts.push(
+            number(ControlId::MainPaneRatio, percent)
+                .with_unit(TextRef::new(tessera_i18n::ids::UI_UNIT_PERCENT))
+                .with_look(Look::KnobLine)
+                .with_layout(LayoutSpec {
+                    span: Span::Full,
+                    ..LayoutSpec::of(NodeKind::Number)
+                }),
+        );
+        parts.push(
+            TreeNode::new(knobs.child("ratio-presets"), NodeKind::Group)
+                .with_layout(LayoutSpec {
+                    axis: Axis::Horizontal,
+                    gap: Some(Spacing::Tight),
+                    wrap: true,
+                    ..LayoutSpec::of(NodeKind::Group)
+                })
+                .with_children(RATIO_PRESETS.into_iter().map(|preset| {
+                    TreeNode::new(
+                        knobs
+                            .child("ratio-presets")
+                            .keyed("chip", preset.to_string()),
+                        NodeKind::Chip,
+                    )
+                    .with_text(TextRef::verbatim(format!("{preset}%")))
+                    .with_state(NodeState::Checked(percent == preset))
+                    .with_enabled(in_use)
+                    .with_described_by(described.clone())
+                })),
+        );
+    }
+    parts.extend(reason);
+    parts
 }
 
 /// One row of the cycle: the layout at `place`, the handle it is dragged by, its picture, its name and, while it
@@ -217,7 +253,11 @@ fn reorder_hint(id: NodeId, model: &PreferencesModel) -> TreeNode {
         )
         .with_children([
             prose("before-alt", UI_LAYOUTS_REORDER_HINT_BEFORE_ALT),
-            keycap("alt", alt),
+            // The keycap is a word of the sentence before it: it runs on in its last line.
+            keycap("alt", alt).with_layout(LayoutSpec {
+                inline_run: true,
+                ..LayoutSpec::of(NodeKind::Info)
+            }),
             TreeNode::new(id.child("plus"), NodeKind::Info)
                 .with_text(TextRef::verbatim(" + "))
                 .with_look(Look::Help),
@@ -281,6 +321,8 @@ pub(super) fn gallery(page: &NodeId, state: &CycleState, model: &PreferencesMode
                 .with_layout(LayoutSpec {
                     sticky: true,
                     divider: true,
+                    // The line over it spans the list, as the lines between the rows do.
+                    span: Span::Full,
                     ..LayoutSpec::of(NodeKind::Button)
                 }),
         )

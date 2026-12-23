@@ -134,7 +134,11 @@ fn translation_tables_are_unique_and_inside_their_provider_crate() {
 
 #[test]
 fn every_translation_table_file_exists() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // The runtime directory first: a test binary replayed from an archive on another
+    // host must read the guest checkout, not the build host path.
+    let manifest = std::env::var("CARGO_MANIFEST_DIR")
+        .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
+    let root = std::path::Path::new(&manifest).join("../..");
     for table in TRANSLATION_TABLES {
         assert!(
             root.join(table.path).is_file(),

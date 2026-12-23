@@ -14,6 +14,7 @@ language-direction = ltr
 ui-tray-state-on = Organizzazione attiva
 ui-tray-state-off = Organizzazione disattivata
 ui-tray-organize = Organizza finestre
+ui-tray-give-permission = Concedi l’autorizzazione…
 ui-tray-layout = Layout: { $layout }
 ui-tray-layout-in = Layout su { $where }
 ui-tray-profile = Profilo
@@ -77,6 +78,7 @@ error-config-layout-shape = una voce di layout di spazio di lavoro memorizzata d
 error-config-layout-outputs-shape = i layout per schermo di uno spazio di lavoro devono associare nomi di schermo a layout, trovato { $got }
 error-config-layout-splits-shape = le posizioni di divisione di uno spazio di lavoro devono associare nomi di schermo a elenchi, trovato { $got }
 error-config-layout-splits-range = le posizioni di divisione devono essere numeri interi da { $low } a { $high }, trovato { $got }
+error-config-layout-flips-shape = le divisioni invertite di uno spazio di lavoro devono associare nomi di schermo a elenchi di true e false, trovato { $got }
 error-config-legacy-glob-window-title = i pattern del titolo della finestra richiedono espressioni regolari. Aggiorna manualmente i pattern glob legacy
 error-config-unknown-language = la configurazione indica una lingua che questa versione non include. Viene seguita la lingua del sistema
 error-config-unknown-preference-value = la configurazione assegna a un'impostazione un valore che questa versione non conosce. Viene usato il valore predefinito
@@ -122,6 +124,7 @@ log-warning-app-config-path-check-failed = impossibile verificare la posizione d
 error-app-backend = impossibile inizializzare il backend di gestione delle finestre
 error-app-backend-runtime = il backend di gestione delle finestre non è riuscito a completare l'operazione
 error-app-backend-unsupported = il backend di gestione delle finestre non supporta questa operazione
+error-app-output-without-window = quello schermo non ha finestre da attivare
 error-app-backend-unsupported-picker = selettore di finestre
 # The operation the backend could not serve. The sentences below take no
 # arguments on purpose: the operation is named by the caller, in the detail.
@@ -259,7 +262,6 @@ cli-mcp-disabled = il server MCP è disattivato. Imposta mcp-enabled: true nella
 cli-mcp-daemon-not-running = il demone di Tessera non è in esecuzione o il suo listener MCP non è partito, quindi non c'è nulla a cui connettersi
 cli-mcp-daemon-closed = il demone di Tessera ha chiuso la connessione senza rispondere. Potrebbe già servire il numero massimo di agenti MCP
 cli-mcp-daemon-untrusted = il socket MCP di Tessera non è attendibile: la sua cartella o il socket non è privato per il tuo utente (proprietario o permessi), oppure ha risposto il processo di un altro utente. Non è stato inoltrato nulla
-cli-mcp-unsupported-profile = il server MCP richiede un backend del gestore di finestre che serva questa sessione
 cli-mcp-unsupported-platform = il bridge MCP non è ancora disponibile su questo sistema operativo
 error-service-exit-status = il comando del servizio è terminato con uno stato di errore
 error-service-terminated = il comando del servizio è stato terminato prima della fine
@@ -338,7 +340,7 @@ ui-action-arrangement-independent = Layout indipendente per schermo
 error-ui-margin-invalid = I margini accettano numeri interi da 0 a 4294967295.
 error-ui-padding-invalid = La distanza dai bordi dello schermo accetta numeri interi da 0 a 4294967295.
 error-ui-main-pane-count-invalid = Il riquadro principale accetta da 1 a 32 finestre.
-error-ui-main-pane-ratio-invalid = La dimensione del riquadro principale accetta numeri interi da 1 a 99.
+error-ui-main-pane-ratio-invalid = La dimensione del riquadro principale accetta numeri interi da { $min } a { $max }.
 error-ui-small-window-threshold-invalid = La soglia per le finestre piccole accetta numeri interi da { $min } a { $max }.
 error-ui-shortcut-accelerator-invalid = Le scorciatoie richiedono un modificatore e un tasto, come <Alt>space.
 error-ui-window-rule-invalid = Le regole per le finestre sono pattern non vuoti separati da virgole.
@@ -414,7 +416,6 @@ ui-label-new-windows-to-main = Apri le nuove finestre nel riquadro principale
 ui-tooltip-new-windows-to-main = La nuova finestra entra nel riquadro principale del layout.
 ui-label-follow-space-thrown-windows = Segui la finestra nello spazio di lavoro di destinazione
 ui-tooltip-follow-space-thrown-windows = Disattivato: resti dove sei e la finestra si sposta da sola.
-ui-tooltip-follow-space-thrown-windows-on = Attivato: segui la finestra nello spazio di lavoro di destinazione.
 ui-tooltip-independent-per-output = Disattivato: tutti gli schermi usano lo stesso layout.
 ui-tooltip-independent-per-output-on = Attivato: ogni schermo ha il proprio layout.
 ui-label-disable-padding-on-builtin-display = Rimuovi i bordi sullo schermo integrato
@@ -433,7 +434,6 @@ ui-label-ignore-menu-bar-plasma = Usa l’area riservata dai pannelli di Plasma
 ui-label-ignore-menu-bar-xfce = Usa l’area riservata dai pannelli di Xfce
 ui-label-ignore-menu-bar-windows = Usa l’area riservata dai pannelli di Windows
 ui-tooltip-ignore-menu-bar = Le finestre possono stare sotto i pannelli e le barre di sistema.
-ui-tooltip-ignore-taskbar = Le finestre possono stare sotto la barra delle applicazioni.
 ui-tooltip-ignore-menu-bar-macos = Può posizionare le finestre sotto la barra dei menu e il Dock.
 ui-label-enables-layout-hud = Al cambio di layout
 ui-tooltip-enables-layout-hud = Mostra il nome e il disegno del layout scelto.
@@ -713,6 +713,9 @@ ui-permission-state-granted = Concesso
 ui-permission-state-denied = Non concesso
 ui-permission-state-revoked = Revocato
 ui-permission-state-unknown = Sconosciuto
+ui-permission-granted = Autorizzazione concessa
+ui-permission-granted-tiling-on = Tessera sta organizzando le tue finestre.
+ui-permission-granted-tiling-off = L’organizzazione delle finestre è disattivata. Per attivarla, usa l’interruttore nella barra del titolo.
 ui-permission-revoked-hint = L’accesso è stato ritirato in Impostazioni di Sistema. La gestione delle finestre resta in pausa finché non viene concesso di nuovo.
 ui-permission-denied-hint = Se hai già consentito Tessera e l’accesso risulta ancora non concesso, in Privacy e sicurezza > Accessibilità rimuovi Tessera e aggiungilo di nuovo.
 ui-permission-denied-hint-override = Se hai già consentito Tessera e l’accesso risulta ancora non concesso, in Privacy e sicurezza > Ignora protezioni di sistema e app rimuovi Tessera e aggiungilo di nuovo.
@@ -775,8 +778,8 @@ ui-layout-three-column-right-description = Finestra principale nella colonna di 
 ui-layout-four-column-left-description = Quattro colonne, con la finestra principale a sinistra.
 ui-layout-four-column-right-description = Quattro colonne, con la finestra principale a destra.
 ui-layout-maximized-description = Una finestra alla volta occupa tutto lo schermo.
-ui-layout-column-description = Finestre affiancate, in colonne uguali.
-ui-layout-row-description = Finestre impilate, in righe uguali.
+ui-layout-column-description = Finestre affiancate; il riquadro principale imposta la larghezza delle prime.
+ui-layout-row-description = Finestre impilate; il riquadro principale imposta l’altezza delle prime.
 ui-layout-floating-description = Tessera non posiziona le finestre in questo layout.
 ui-layout-widescreen-tall-description = Finestre principali come colonne a tutta altezza a sinistra, le altre impilate a destra.
 ui-layout-widescreen-tall-right-description = Finestre principali come colonne a tutta altezza a destra, le altre impilate a sinistra.
@@ -922,7 +925,17 @@ ui-overflow-policy-help = Cosa fare con le finestre in eccesso.
 ui-overflow-hud-warning-help = Mostra un avviso quando viene applicato.
 hud-overflow-applied = Limite di finestre raggiunto: { $policy } applicato a { $window }
 hud-size-limit-floated = La finestra { $window } non rientra nei suoi limiti di dimensione e ora è mobile
+hud-windows-do-not-fit = Le finestre dello schermo { $output } non ci stanno
+hud-minimum-size-does-not-fit = La dimensione minima delle finestre nelle preferenze non sta nello schermo { $output }
 hud-resize-clamped = La finestra { $window } ha raggiunto il suo limite di dimensione
+hud-reorganized = { $count ->
+    [one] { $count } finestra al suo posto
+   *[other] { $count } finestre al loro posto
+}
+hud-reorganized-nothing = Le finestre sono già al loro posto
+hud-reorganized-returned = Di nuovo nel layout: { $windows }
+hud-reorganized-waiting = Nessuno spazio nel layout: { $windows }
+hud-reorganized-blocked = Schermo { $output } non organizzato: { $reason }
 
 # --- Window picker: open windows as rule targets ---
 
@@ -1041,7 +1054,6 @@ log-warning-decorations-restore-failed = impossibile ripristinare le decorazioni
 log-warning-decorations-restore-no-frame = nessun frame è comparso su una finestra in tempo. I suggerimenti salvati restano per un ripristino successivo
 log-warning-preferences-create-dir-failed = impossibile creare la cartella dei layout
 log-warning-preferences-open-folder-failed = impossibile aprire la cartella nel gestore di file
-log-warning-config-store-persist-layouts-failed = impossibile salvare i layout memorizzati
 log-warning-diagnostics-observation-failed = osservazione non riuscita
 log-warning-effects-transient-tiling-failed = effetto transitorio dell'organizzazione non riuscito
 log-warning-events-shortcut-names-no-command = la scorciatoia non indica alcun comando
@@ -1243,6 +1255,7 @@ ui-rules-badge-float = Flottante
 ui-rules-dialog-new = Nuova regola
 ui-rules-dialog-pick = Scegli una finestra aperta…
 ui-rules-edit = Modifica regola
+ui-rules-verdict-edit = Modifica
 ui-rules-edit-title = Testo del titolo
 ui-rules-edit-for = Modifica la regola di { $app }
 ui-rules-remove-for = Rimuovi la regola di { $app }
@@ -1351,10 +1364,12 @@ ui-integration-error-interrupted = La modifica è stata interrotta prima di fini
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Finestre organizzate
 ui-header-tiling-off = Finestre non organizzate
+ui-header-tiling-paused = Organizzazione in pausa
 ui-header-window-lists-unreadable = Finestre illeggibili
 ui-header-window-lists-unreadable-hint = Tessera ha l’accesso a Accessibilità ma non ha potuto leggere le finestre di nessun’altra app, quindi nulla viene organizzato. Rimuovi Tessera in Impostazioni di Sistema > Privacy e sicurezza > Accessibilità, riapri Tessera e concedi di nuovo l’accesso.
 ui-header-window-lists-unreadable-hint-override = Tessera ha l’accesso a Accessibilità ma non ha potuto leggere le finestre di nessun’altra app, quindi nulla viene organizzato. Rimuovi Tessera in Impostazioni di Sistema > Privacy e sicurezza > Ignora protezioni di sistema e app, riapri Tessera e concedi di nuovo l’accesso.
 ui-header-tiling-switch = Organizza le finestre
+ui-header-tiling-switch-permission = Organizza le finestre: manca l’autorizzazione Accessibilità
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Spazio di lavoro
@@ -1469,6 +1484,21 @@ hud-shortcut-needs-accessibility = Tessera ha bisogno di Accessibilità: { $path
 hud-permission-granted = Organizzazione ripresa: permesso di Accessibilità concesso
 hud-focus-follows-mouse-on = Focus con il puntatore: attivo
 hud-focus-follows-mouse-off = Focus con il puntatore: disattivo
+hud-tiling-off = Organizzazione in pausa
+hud-tiling-on = Organizzazione ripresa
+hud-new-windows-to-main-on = Nuove finestre nel riquadro principale: attivo
+hud-new-windows-to-main-off = Nuove finestre nel riquadro principale: disattivo
+hud-presentation-mode-on = Modalità presentazione: attiva
+hud-presentation-mode-off = Modalità presentazione: disattiva
+hud-rule-saved = Regola salvata per { $app }
+hud-rule-not-saved = Nessuna regola salvata: questa finestra non ha un nome di applicazione
+hud-monitor-outside-scope = Nessuna modifica: lo schermo è fuori dall'ambito dell'organizzazione
+hud-scratchpad-empty = Nessuna finestra nel blocco rapido
+hud-window-maximum = { $count ->
+    [0] Numero massimo di finestre: nessun limite
+   *[other] Numero massimo di finestre: { $count }
+}
+hud-scratchpad-assigned = Finestra del blocco rapido: { $app }
 error-ui-freedesktop-tray-stopped = il servizio StatusNotifierItem si è arrestato
 ui-macos-translocated-title = Sposta Tessera nella cartella Applicazioni
 ui-macos-translocated-message = Tessera è in esecuzione da un’immagine disco o da una posizione in quarantena, in sola lettura e temporanea. Chiudilo, trascina Tessera.app nella cartella Applicazioni, aprilo da lì e poi consentilo in Privacy e sicurezza > Accessibilità.
@@ -1581,6 +1611,7 @@ ui-layouts-use-in = Usa su { $place }
 ui-layouts-used-notice = { $layout } in uso su { $place }. L’ordine del ciclo non è cambiato.
 ui-layouts-sample-windows = Finestre di esempio
 ui-layouts-no-main-pane = Questo layout non ha un riquadro principale: numero e dimensione non cambiano nulla qui.
+ui-layouts-main-pane-not-in-use = Usa questo layout per modificarne il riquadro principale.
 ui-layouts-position-changed = { $layout } è ora in posizione { $position } di { $count }.
 ui-layouts-change-refused = La modifica non è stata applicata. { $reason }
 ui-layouts-add-title = Aggiungi al ciclo
@@ -1741,6 +1772,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = Questa funzione richiede Tessera Pro. Attiva una chiave di licenza per usarla.
 error-access-platform-unavailable = Tessera Pro non è disponibile su questa piattaforma.
 ui-feature-gate-custom-layout-suspended = Layout personalizzato sospeso: richiede Tessera Pro
+ui-custom-layout-not-restored = Layout personalizzato non ripristinato, lo script manca o non è leggibile: { $names }
+ui-custom-layout-not-restored-without-pro = Layout personalizzato non ripristinato, richiede Tessera Pro: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
@@ -1781,6 +1814,11 @@ error-sync-folder-invalid = la cartella di sincronizzazione deve essere una cart
 error-sync-folder-inside-tessera = la cartella di sincronizzazione non può trovarsi nella cartella di configurazione o di stato di Tessera
 error-sync-folder-unwritable = la cartella di sincronizzazione non può essere letta o scritta
 error-sync-symlink = la cartella di sincronizzazione contiene un collegamento simbolico al posto di un file dello snapshot; non viene mai seguito
+error-sync-file-too-large = un file nella cartella di sincronizzazione è troppo grande per essere letto, quindi quel computer non viene sincronizzato
+error-sync-session-invalid = un file di sessione nella cartella di sincronizzazione non è una sessione salvata valida, quindi non è stato usato
+error-sync-snapshot-invalid = un computer nella cartella di sincronizzazione ha impostazioni che non si possono leggere, quindi non viene sincronizzato
+error-sync-file-unread = questo file o questa cartella non si può leggere, è troppo grande o non è testo, quindi non viene sincronizzato e gli altri computer mantengono la loro versione
+error-sync-file-restored = questo file o questa cartella non c’era più, quindi Tessera ha ripristinato ciò che aveva sincronizzato per ultimo
 error-sync-conflict-not-found = nessun conflitto registrato per questa chiave
 
 ui-folder-chooser-title = Scegli cartella…
@@ -1789,6 +1827,7 @@ ui-folder-chooser-failed = Impossibile scegliere una cartella di sincronizzazion
 
 ui-window-sessions-save = Salva
 ui-window-sessions-restore = Ripristina
+ui-window-sessions-launch-missing = Avvia le applicazioni mancanti
 ui-window-sessions-rename = Rinomina
 ui-window-sessions-delete = Elimina
 ui-window-sessions-restored = Sessione ripristinata: { $name }

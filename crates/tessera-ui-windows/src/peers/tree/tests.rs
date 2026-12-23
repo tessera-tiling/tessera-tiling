@@ -50,6 +50,19 @@ fn a_titled_group_frames_its_rows_unless_a_card_holds_it() {
 }
 
 #[test]
+fn a_card_that_holds_only_settings_rows_is_a_list_of_cards() {
+    let id = NodeId::root(Surface::Preferences).child("card");
+    let mut card = TreeNode::new(id.clone(), NodeKind::Card)
+        .with_child(TreeNode::new(id.child("row"), NodeKind::ListRow))
+        // The rules page marks a group of controls as a row (`Unmatched windows`).
+        .with_child(TreeNode::new(id.child("mode"), NodeKind::Group).with_look(Look::FormRow));
+    card.layout.flush = true;
+    assert!(is_row_list(&card));
+    let picture = card.with_child(TreeNode::new(id.child("picture"), NodeKind::Preview));
+    assert!(!is_row_list(&picture));
+}
+
+#[test]
 fn a_text_role_scales_the_body_font_by_its_em() {
     let mut node = TreeNode::new(
         NodeId::root(Surface::Preferences).child("title"),
@@ -64,10 +77,16 @@ fn a_text_role_scales_the_body_font_by_its_em() {
 
 #[test]
 fn a_switch_row_is_a_card_and_a_list_is_not() {
-    assert!(is_row_card(NodeKind::Switch));
-    assert!(is_row_card(NodeKind::Fold));
-    assert!(!is_row_card(NodeKind::List));
-    assert!(!is_row_card(NodeKind::Banner));
+    let is_card = |kind| {
+        is_row_card(&TreeNode::new(
+            NodeId::root(Surface::Preferences).child("row"),
+            kind,
+        ))
+    };
+    assert!(is_card(NodeKind::Switch));
+    assert!(is_card(NodeKind::Fold));
+    assert!(!is_card(NodeKind::List));
+    assert!(!is_card(NodeKind::Banner));
 }
 
 #[test]
@@ -102,6 +121,24 @@ fn a_row_description_stands_the_row_description_gap_under_its_title() {
     assert_eq!(
         column, expected,
         "the description stands 2 px under the title"
+    );
+}
+
+#[test]
+fn the_controls_of_a_row_stand_the_related_gap_apart() {
+    let controls = || {
+        vec![
+            KeyedView::new("value", TextBlock::new().text("8")),
+            KeyedView::new("unit", TextBlock::new().text("px")),
+        ]
+    };
+    assert_eq!(
+        control_cluster(&WinUiTranslation::default(), controls()),
+        StackPanel::new()
+            .orientation(Orientation::Horizontal)
+            .spacing(8.0)
+            .keyed_children(controls()),
+        "the controls stand 8 px apart, not the 16 px of the row"
     );
 }
 
@@ -255,6 +292,30 @@ fn the_float_pill_takes_the_soft_accent_and_no_border_while_the_outlined_pills_t
         assert_eq!(tag.fill, None);
         assert_eq!(tag_paint(Look::Here, dark).fill, None);
     }
+}
+
+#[test]
+fn a_key_reads_in_the_ink_the_core_declares() {
+    assert_eq!(
+        super::labels::key_label("Alt".to_owned()),
+        TextBlock::new().text("Alt").foreground(role(Role::Text))
+    );
+}
+
+#[test]
+fn a_heading_reads_in_the_text_ink_and_a_help_line_in_the_muted_one() {
+    let note = || TreeNode::new(NodeId::root(Surface::Preferences), NodeKind::Note);
+    let mut heading = note();
+    heading.heading = Some(HeadingLevel::Two);
+    assert_eq!(super::labels::note_ink(&heading), Role::Text);
+    assert_eq!(
+        super::labels::note_ink(&note().with_look(Look::Help)),
+        Role::SecondaryText
+    );
+    assert_eq!(
+        super::labels::note_ink(&note().with_level(Level::Success)),
+        Role::Success
+    );
 }
 
 #[test]

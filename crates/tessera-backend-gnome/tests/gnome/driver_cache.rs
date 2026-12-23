@@ -38,6 +38,7 @@ fn output_geometry_reads_cached_outputs_from_snapshot_before_fetching() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(peer, &serde_json::to_vec(&page).unwrap()).unwrap();
@@ -94,6 +95,7 @@ fn drained_output_change_forces_output_queries_to_fetch_a_new_snapshot_page() {
                 outputs: vec![output],
                 active_workspace: 1,
                 workspaces_count: 1,
+                workspace_keys: Vec::new(),
                 focused_window: None,
             });
             write_frame(peer, &serde_json::to_vec(&page).unwrap()).unwrap();
@@ -157,6 +159,7 @@ fn driver_tick_uses_snapshot_cache_and_mutation_clears_it() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: None,
         });
         write_frame(peer, &serde_json::to_vec(&page).unwrap()).unwrap();
@@ -193,6 +196,7 @@ fn driver_tick_uses_snapshot_cache_and_mutation_clears_it() {
             outputs: vec![contract_output()],
             active_workspace: 1,
             workspaces_count: 1,
+            workspace_keys: Vec::new(),
             focused_window: Some(42),
         });
         write_frame(peer, &serde_json::to_vec(&page2).unwrap()).unwrap();
@@ -227,6 +231,7 @@ fn cache_probe_page(epoch: u64, windows: Vec<GnomeWindowDto>) -> Vec<u8> {
         outputs: vec![contract_output()],
         active_workspace: 1,
         workspaces_count: 1,
+        workspace_keys: Vec::new(),
         focused_window: None,
     }))
     .unwrap()
@@ -465,6 +470,15 @@ fn driver_tick_with_an_inventory_event_rereads_the_snapshot() {
 /// drop at the pointer.
 #[test]
 fn gnome_holds_a_window_under_pointer_drag() {
+    drag(false);
+}
+
+#[test]
+fn sequence_gap_releases_the_held_window() {
+    drag(true);
+}
+
+fn drag(gap: bool) {
     use std::collections::HashSet;
     use tessera_backend::DropTarget;
     let (client, server) = ScriptedPeer::echoing().connect(move |peer, _| {
@@ -491,7 +505,11 @@ fn gnome_holds_a_window_under_pointer_drag() {
             else {
                 panic!("a page request expected");
             };
-            write_frame(peer, &serde_json::to_vec(&build(epoch)).unwrap()).unwrap();
+            let mut event = build(epoch);
+            if gap && let GnomeEvent::WindowDragEnded { seq, .. } = &mut event {
+                *seq += 1;
+            }
+            write_frame(peer, &serde_json::to_vec(&event).unwrap()).unwrap();
             write_frame(peer, &cache_probe_page(epoch, vec![window_dto(7)])).unwrap();
         }
         // Stay connected until the driver hangs up: a dropped link is an event of its own.
@@ -510,13 +528,23 @@ fn gnome_holds_a_window_under_pointer_drag() {
 
     driver.snapshot().expect("second page");
     let ended = driver.events().expect("events");
-    assert_eq!(
-        ended,
-        vec![BackendEvent::WindowDropped {
-            window: id,
-            target: DropTarget::Position { x: 50, y: 60 },
-        }]
-    );
+    if gap {
+        assert!(matches!(
+            ended.as_slice(),
+            [BackendEvent::SessionInvalidated {
+                reason: tessera_backend::SessionInvalidation::EventLoss,
+                ..
+            }]
+        ));
+    } else {
+        assert_eq!(
+            ended,
+            vec![BackendEvent::WindowDropped {
+                window: id,
+                target: DropTarget::Position { x: 50, y: 60 },
+            }]
+        );
+    }
     assert!(driver.held_windows().is_empty());
 
     drop(driver);

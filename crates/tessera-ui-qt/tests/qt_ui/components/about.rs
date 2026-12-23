@@ -458,7 +458,9 @@ crate::support::qt_tests! {
     }
 
     fn the_report_is_closed_until_asked_for_and_copy_puts_exactly_the_report_on_the_clipboard() {
-        let panel = open_panel(ABOUT_URL, UiModel::for_locale("en").preferences);
+        // In a real window so the client owns a surface and `Ui.host` exists: the clipboard
+        // offer then carries a real input serial instead of serial 0, which KWin refuses.
+        let (_probe, panel) = open_about_in_window();
         let report = panel.state.diagnostics().report();
         assert!(report.len() > 100, "{report}");
 
@@ -545,7 +547,7 @@ crate::support::qt_tests! {
         let private_kwin = std::env::var("QT_QPA_PLATFORM").is_ok_and(|platform| platform == "wayland")
             && std::env::var("TESSERA_TEST_ENV")
                 .is_ok_and(|env| env.starts_with("kwin-wayland:"));
-        if private_kwin && !support::input::inject_serial() {
+        if private_kwin && !support::input::inject_serial_for(panel.root) {
             support::unrun::Unrun::Profile(
                 "ydotool does not send a key on this session, so the Wayland clipboard gets no input serial".into(),
             )

@@ -40,6 +40,8 @@ QQC2.ScrollView {
 
     readonly property var page: model.tree
     readonly property var drawn: model.drawn
+    // The layout suggested for a monitor; it exists only until the reader answers it.
+    readonly property var suggestion: Ui.parts(Ui.part(page, "page-head"), "banner").find(band => band.key === "layout-suggestion") ?? null
     // The top of the page: the column of the cycle beside the card of the layout shown.
     readonly property var split: Ui.part(page, "split")
     // The column of the cycle: its header and list.
@@ -389,6 +391,21 @@ QQC2.ScrollView {
         }
     }
 
+    // A button of the suggestion: the part of the band called `part`, as an item that names its
+    // node.
+    component SuggestionAction: Kirigami.Action {
+        id: answer
+        required property string part
+        readonly property var node: Ui.part(root.suggestion, part)
+        text: Ui.text(node)
+        onTriggered: root.press(node.id)
+        displayComponent: QQC2.Button {
+            objectName: "layouts-suggestion-" + answer.part
+            readonly property string nodeId: answer.node ? answer.node.id : ""
+            action: answer
+        }
+    }
+
     ColumnLayout {
         id: body
 
@@ -407,11 +424,29 @@ QQC2.ScrollView {
             Accessible.name: text
         }
 
+        Kirigami.InlineMessage {
+            objectName: "layouts-suggestion"
+            readonly property string nodeId: root.suggestion ? root.suggestion.id : ""
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            visible: root.suggestion !== null
+            type: Kirigami.MessageType.Information
+            text: root.suggestion ? (root.suggestion.accessibleName ?? "") : ""
+            Accessible.role: Accessible.StatusBar
+            Accessible.name: text
+            actions: [
+                SuggestionAction { part: "action" },
+                SuggestionAction { part: "dismiss" }
+            ]
+        }
+
         // The cycle: a title, the list of the cycle in one column and the card of the layout
         // shown in the other; in the compact window the card stacks under the list.
         ColumnLayout {
             objectName: "layouts-cycle"
             Layout.fillWidth: true
+            // Under the band the tree names another gap than the one between the parts.
+            Layout.topMargin: root.suggestion ? Ui.lead(root.split, root.page.gap) : 0
             visible: root.cycle !== null
             spacing: Ui.space(root.cycle ? root.cycle.gap : null)
 
@@ -717,25 +752,12 @@ QQC2.ScrollView {
                                         source: row.picture ? root.previewSource(row.picture.key, root.model, root.dark) : ""
                                         Accessible.ignored: true
 
-                                        Rectangle {
-                                            readonly property var palette: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"] : null
-                                            visible: thumb.badge !== null && palette !== null
-                                            width: thumb.badge ? badgeText.implicitWidth + 2 * thumb.badge.padding * thumb.unit : 0
-                                            height: thumb.badge ? thumb.badge.height * thumb.unit : 0
+                                        HiddenBadge {
+                                            badge: thumb.badge
+                                            palette: root.drawn ? root.drawn.palette[root.dark ? "dark" : "light"] : null
+                                            unit: thumb.unit
                                             x: thumb.badge ? thumb.plan.fit.left * thumb.ratio + thumb.badge.corner[0] * thumb.unit - width : 0
                                             y: thumb.badge ? thumb.plan.fit.top * thumb.ratio + thumb.badge.corner[1] * thumb.unit - height : 0
-                                            radius: thumb.badge ? thumb.badge.radius * thumb.unit : 0
-                                            color: palette ? palette.canvas : "transparent"
-
-                                            Text {
-                                                id: badgeText
-
-                                                anchors.centerIn: parent
-                                                text: thumb.badge ? thumb.badge.label : ""
-                                                font.pixelSize: thumb.badge ? Math.max(1, thumb.badge.textSize * thumb.unit) : 1
-                                                font.weight: Font.DemiBold
-                                                color: parent.palette ? parent.palette.windowStroke : "transparent"
-                                            }
                                         }
                                     }
 
@@ -944,7 +966,7 @@ QQC2.ScrollView {
                                     // A longer name wraps to the next line instead of being cut,
                                     // as the prototype's title does; the tag stays beside it.
                                     wrapMode: Text.WordWrap
-                                    font.pointSize: Math.round(Kirigami.Theme.defaultFont.pointSize * Translation.textSheetTitle / Translation.textBody)
+                                    font.pointSize: Translation.fontPointSizeCardTitle
                                     font.weight: Font.Bold
                                     color: Kirigami.Theme.textColor
                                     text: Ui.text(Ui.part(Ui.part(detail.head, "heading"), "title"))
@@ -1116,14 +1138,15 @@ QQC2.ScrollView {
                             QQC2.Label {
                                 objectName: "layout-no-main-pane"
                                 Layout.fillWidth: true
-                                visible: Ui.part(detail.knobs, "no-main-pane") !== null
+                                readonly property var reason: Ui.part(detail.knobs, "no-main-pane") ?? Ui.part(detail.knobs, "main-pane-not-in-use")
+                                visible: reason !== null
                                 wrapMode: Text.Wrap
-                                text: Ui.text(Ui.part(detail.knobs, "no-main-pane"))
+                                text: Ui.text(reason)
                                 font: Kirigami.Theme.smallFont
                                 color: Ui.mutedText
                             }
 
-                            // Presets of the ratio: the core's checked chip, a press sets the percent through the slider's route.
+                            // Presets of the ratio: the core's checked chip, and the core sets the size on a press.
                             Flow {
                                 objectName: "layout-ratio-presets"
                                 Layout.fillWidth: true
@@ -1131,9 +1154,11 @@ QQC2.ScrollView {
                                 visible: knobsColumn.ratioNode !== null
                                 Repeater {
                                     model: knobsColumn.ratioNode ? Ui.parts(Ui.part(detail.knobs, "ratio-presets"), "chip") : []
-                                    QQC2.Button {
+                                    OutlineButton {
                                         id: presetChip
                                         required property var modelData
+                                        radius: root.drawn ? root.drawn.pill.radius : height / 2
+                                        face: Kirigami.Theme.backgroundColor
                                         objectName: "layout-ratio-preset-" + modelData.key
                                         implicitWidth: implicitContentWidth + 2 * Translation.spacingRelated
                                         readonly property bool selected: modelData.checked === true
@@ -1143,7 +1168,8 @@ QQC2.ScrollView {
                                         checked: selected
                                         Accessible.name: modelData.text
                                         Accessible.checked: selected
-                                        onClicked: root.number(knobsColumn.ratioNode.id, parseInt(modelData.text))
+                                        enabled: modelData.enabled
+                                        onClicked: root.press(modelData.id)
                                     }
                                 }
                             }
@@ -1324,13 +1350,109 @@ QQC2.ScrollView {
 
                 InfoRow {
                     required property var modelData
+                    readonly property var statusNode: Ui.part(modelData, "status")
                     objectName: "layouts-custom-script-" + (modelData.key ?? "")
                     Layout.fillWidth: true
                     enabled: modelData.enabled
                     text: Ui.text(modelData)
-                    body: Ui.text(Ui.part(modelData, "error")) || Ui.text(Ui.part(modelData, "status"))
+                    body: Ui.text(Ui.part(modelData, "error")) || Ui.text(statusNode)
+                    // The valid status draws the core's tag pill; an error keeps the muted label.
+                    tagPill: statusNode && statusNode.tag ? statusNode.tag : null
                     Accessible.name: text
                     Accessible.description: body
+                }
+            }
+
+            // The JS Studio helper: its title and line, the segmented tabs of the command, then
+            // the command and the button that copies it. Each press goes to the core, which
+            // answers with the command of the tab, or with the text to copy.
+            FieldRow {
+                id: cliRow
+                readonly property var cli: Ui.part(Ui.part(root.customFold, "card"), "cli")
+                readonly property var tabs: Ui.part(cli, "tabs") ? Ui.part(cli, "tabs").children.filter(child => child.kind === "Chip") : []
+                readonly property var command: Ui.part(Ui.part(cli, "row"), "command")
+                readonly property var copy: Ui.part(Ui.part(cli, "row"), "copy")
+                objectName: "layouts-cli"
+                visible: cli !== null
+                Layout.fillWidth: true
+                card: true
+                stacked: true
+                fillField: true
+                label: Ui.text(cli)
+                description: Ui.text(Ui.part(cli, "description"))
+                focusPolicy: Qt.NoFocus
+                Accessible.name: label
+                Accessible.description: description
+
+                ColumnLayout {
+                    parent: cliRow.fieldHost
+                    Layout.fillWidth: true
+                    spacing: Translation.spacingTight
+
+                    Rectangle {
+                        objectName: "layouts-cli-tabs"
+                        Layout.fillWidth: true
+                        implicitHeight: cliTabs.implicitHeight + 2 * Translation.measureControlBorder
+                        color: Ui.surfaceBackground
+                        radius: Translation.measureControlRadius
+                        border.width: Translation.measureControlBorder
+                        border.color: Ui.borderColor
+                        Accessible.role: Accessible.Grouping
+
+                        RowLayout {
+                            id: cliTabs
+                            anchors.fill: parent
+                            anchors.margins: Translation.measureControlBorder
+                            spacing: Translation.spacingNone
+
+                            Repeater {
+                                model: cliRow.tabs
+
+                                QQC2.Button {
+                                    required property var modelData
+                                    objectName: "layouts-cli-tab-" + (modelData.key ?? "")
+                                    Layout.fillWidth: true
+                                    flat: true
+                                    checkable: true
+                                    checked: modelData.checked === true
+                                    text: Ui.text(modelData)
+                                    background: Rectangle {
+                                        radius: Translation.measureControlRadius
+                                        color: parent.checked ? Qt.alpha(Ui.accentColor, Translation.opacityChipOnFill) : "transparent"
+                                        border.width: parent.checked ? Translation.measureControlBorder : 0
+                                        border.color: Ui.accentColor
+                                    }
+                                    Accessible.name: text
+                                    Accessible.checked: checked
+                                    onClicked: root.press(modelData.id)
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Translation.spacingTight
+
+                        QQC2.TextField {
+                            objectName: "layouts-cli-command"
+                            Layout.fillWidth: true
+                            readOnly: true
+                            selectByMouse: true
+                            text: Ui.text(cliRow.command)
+                            font: Kirigami.Theme.fixedWidthFont
+                            Accessible.name: text
+                        }
+
+                        QQC2.Button {
+                            objectName: "layouts-cli-copy"
+                            visible: cliRow.copy !== null
+                            icon.name: cliRow.copy ? Ui.symbol(cliRow.copy.symbol) : ""
+                            text: Ui.text(cliRow.copy)
+                            Accessible.name: text
+                            onClicked: root.press(cliRow.copy.id)
+                        }
+                    }
                 }
             }
 

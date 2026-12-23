@@ -142,4 +142,132 @@ crate::support::qt_tests! {
         assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 
+    /// The design leaves a form list unpainted (`.list.form`: transparent, no shadow).
+    fn the_application_lists_paint_no_card() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Application);
+        support::settle();
+        let nodes = nodes(open.root);
+        let is_block = |node: &Node| node.name.starts_with("settings-block-");
+        assert!(nodes.iter().any(is_block), "the page shows no list");
+        let painted = (0..nodes.len())
+            .filter(|&i| nodes[i].class.starts_with("CardSegment"))
+            .filter(|&i| ancestors(&nodes, i).any(|parent| is_block(&nodes[parent])))
+            .count();
+        assert_eq!(painted, 0, "lists that paint a card");
+    }
+
+    fn tree_dump_reports_a_rendered_font_size_for_text() {
+        let open = shown(SectionId::Rules, "RulesPagePanel");
+        let dump = open.root.tree_dump().expect("the window's tree");
+        let mut labels = 0;
+        let mut missing = Vec::new();
+        for line in dump.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            assert!(fields.len() == 15, "the dump is 15 columns (radius 13, iconLoaded 14)");
+            let is_text = fields
+                .get(1)
+                .is_some_and(|class| class.contains("Label") || class.contains("Text"));
+            if !is_text || fields.get(7).unwrap_or(&"").trim_end_matches(':').is_empty() {
+                continue;
+            }
+            labels += 1;
+            if fields.get(10).unwrap_or(&"").parse::<f64>().unwrap_or(0.0) <= 0.0 && missing.len() < 5 {
+                missing.push(format!("{} {}", fields[1], fields[2]));
+            }
+        }
+        assert!(labels > 0, "the Rules page shows no label text");
+        assert!(missing.is_empty(), "the dump names no font size for {}", missing.join(", "));
+    }
+    fn tree_dump_reports_foreground_and_fill_as_rgba() {
+        let open = shown(SectionId::Rules, "RulesPagePanel");
+        let dump = open.root.tree_dump().expect("the window's tree");
+        let rgba = |field: &str| {
+            field
+                .split(',')
+                .map(|c| c.parse::<f64>())
+                .collect::<Result<Vec<_>, _>>()
+                .is_ok_and(|channels| {
+                    channels.len() == 4 && channels.iter().all(|c| (0.0..=255.0).contains(c))
+                })
+        };
+        let mut labels = 0;
+        let mut fills = 0;
+        let mut accents = 0;
+        let mut bad = Vec::new();
+        for line in dump.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            for (index, name) in [(11, "foreground"), (12, "fill")] {
+                if fields.get(index).is_some_and(|f| !f.is_empty())
+                    && !fields.get(index).is_some_and(|f| rgba(f))
+                    && bad.len() < 5
+                {
+                    bad.push(format!("{} {} names no {name} rgba", fields[1], fields[2]));
+                }
+            }
+            if fields
+                .get(1)
+                .is_some_and(|class| class.contains("Text"))
+                && !fields.get(7).unwrap_or(&"").trim_end_matches(':').is_empty()
+            {
+                labels += 1;
+                if !fields.get(11).is_some_and(|f| rgba(f)) && bad.len() < 5 {
+                    bad.push(format!("text {} {} names no foreground", fields[1], fields[2]));
+                }
+            }
+            if fields.get(1).is_some_and(|class| class.contains("Rectangle"))
+                && fields.get(12).is_some_and(|f| rgba(f))
+            {
+                fills += 1;
+            }
+            // The accent button paints through its background rectangle, which the gate
+            // never matches on its own: the button row itself must carry the fill.
+            if fields.get(2).is_some_and(|name| *name == "rules-new") {
+                if fields.get(12).is_some_and(|f| rgba(f)) {
+                    accents += 1;
+                } else if bad.len() < 5 {
+                    bad.push(format!("accent button {} {} names no fill", fields[1], fields[2]));
+                }
+            }
+        }
+        assert!(labels > 0, "the Rules page shows no label text");
+        assert!(fills > 0, "the Rules page paints no rectangle fill");
+        assert!(accents > 0, "the Rules page accent button paints no fill");
+        assert!(bad.is_empty(), "{}", bad.join(", "));
+    }
+    fn tree_dump_reports_a_corner_radius_for_rounded_items() {
+        let open = shown(SectionId::Rules, "RulesPagePanel");
+        let dump = open.root.tree_dump().expect("the window's tree");
+        let radius = |field: &str| field.parse::<f64>().is_ok_and(|r| r >= 0.0);
+        let mut rounded = 0;
+        let mut accents = 0;
+        let mut bad = Vec::new();
+        for line in dump.lines() {
+            let fields: Vec<&str> = line.split('\t').collect();
+            if fields.get(13).is_some_and(|f| !f.is_empty())
+                && !fields.get(13).is_some_and(|f| radius(f))
+                && bad.len() < 5
+            {
+                bad.push(format!("{} {} names no radius", fields[1], fields[2]));
+            }
+            if fields.get(1).is_some_and(|class| class.contains("Rectangle"))
+                && fields.get(13).is_some_and(|f| radius(f))
+            {
+                rounded += 1;
+            }
+            // The accent button paints through its background rectangle, which the gate
+            // never matches on its own: the button row itself must carry the radius.
+            if fields.get(2).is_some_and(|name| *name == "rules-new") {
+                if fields.get(13).is_some_and(|f| radius(f)) {
+                    accents += 1;
+                } else if bad.len() < 5 {
+                    bad.push(format!("accent button {} {} names no radius", fields[1], fields[2]));
+                }
+            }
+        }
+        assert!(rounded > 0, "the Rules page rounds no rectangle");
+        assert!(accents > 0, "the Rules page accent button rounds no corner");
+        assert!(bad.is_empty(), "{}", bad.join(", "));
+    }
+
 }

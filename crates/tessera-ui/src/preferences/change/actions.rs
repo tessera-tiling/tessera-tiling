@@ -14,6 +14,7 @@ pub fn preference_control_id(
 ) -> tessera_i18n::Message {
     match change {
         PreferencesChange::OpenPreferences => tessera_i18n::ids::UI_PREFERENCES_TITLE,
+        PreferencesChange::OnOutput { change, .. } => preference_control_id(change, terms),
         PreferencesChange::SelectLayout(_) | PreferencesChange::SetLayoutCycle(_) => {
             tessera_i18n::ids::UI_LABEL_INITIAL_LAYOUT
         }
@@ -137,6 +138,9 @@ pub fn preference_control_id(
         PreferencesChange::SetOverflowPolicy(_) => tessera_i18n::ids::UI_OVERFLOW_POLICY_LABEL,
         PreferencesChange::SetOverflowHudWarning(_) => {
             tessera_i18n::ids::UI_OVERFLOW_HUD_WARNING_LABEL
+        }
+        PreferencesChange::SetWindowSessionsLaunch(_) => {
+            tessera_i18n::ids::UI_WINDOW_SESSIONS_LAUNCH_MISSING
         }
         PreferencesChange::SetLayoutSuggestions(_) => {
             tessera_i18n::ids::UI_LAYOUTS_SUGGESTIONS_SWITCH

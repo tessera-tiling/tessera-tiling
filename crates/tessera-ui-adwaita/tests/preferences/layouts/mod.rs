@@ -181,9 +181,23 @@ fn open_page(
         Rc::new({
             let changes = Rc::clone(&changes);
             move |change| {
-                match &change {
+                // With a layout per monitor the page names the monitor it shows.
+                let asked = match &change {
+                    PreferencesChange::OnOutput { change, .. } => change,
+                    other => other,
+                };
+                match asked {
                     PreferencesChange::SelectLayout(layout) => {
                         session.borrow_mut().selected_layout = *layout;
+                    }
+                    PreferencesChange::SetMainPaneCount(count) => {
+                        session.borrow_mut().main_pane_count = *count;
+                    }
+                    PreferencesChange::SetMainPaneRatio(ratio) => {
+                        session.borrow_mut().main_pane_ratio_percent = *ratio;
+                    }
+                    PreferencesChange::SetWindowResizeStep(step) => {
+                        session.borrow_mut().layouts.window_resize_step = *step;
                     }
                     PreferencesChange::SetLayoutCycle(cycle) => {
                         session.borrow_mut().layouts.active_cycle.clone_from(cycle);

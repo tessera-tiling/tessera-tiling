@@ -47,6 +47,10 @@ impl tessera_backend::SessionDriver for MovingDriver {
         self.inner.events()
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn window_metadata(
         &self,
         window: WindowId,
@@ -118,7 +122,7 @@ fn applying_workspace_rule_releases_only_matching_deferred_floating_windows() {
         .window_mut(WindowId::new(3))
         .unwrap()
         .model
-        .floating_by_user = Some(true);
+        .set_user_float(true);
     replace_rule(
         &mut session,
         RuleSource::Floating { index: 0 },

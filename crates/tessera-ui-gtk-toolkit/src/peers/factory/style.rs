@@ -2,6 +2,7 @@
 //! The CSS of the GTK peers: the classes the factory sets and the rules it loads from the core's drawn values.
 
 use super::*;
+use tessera_ui_tables::gtk::SMALL_MUTED_LIGHT;
 
 /// The class of the tinted column of the sidebar (`style.rs`).
 pub(super) const SIDEBAR_CLASS: &str = "tessera-sidebar";
@@ -17,6 +18,8 @@ pub(in crate::peers) const BOARD_CLASS: &str = "tessera-board";
 
 /// The class of a row with the rule above it the core declares (`.list > .row + .row`).
 pub(in crate::peers) const DIVIDED_CLASS: &str = "tessera-divided";
+/// The title of a group that is a row of a card: it stands inside the pad of the row.
+pub(in crate::peers) const ROW_TITLE_CLASS: &str = "tessera-row-title";
 
 /// The reason line of a dialog footer. A sentence wraps to two lines in the width the buttons
 /// leave, so the line keeps room for both and the card keeps its height as the reason comes and
@@ -33,6 +36,17 @@ pub(super) const FOOTER_REASON_CLASS: &str = "tessera-footer-reason";
 /// and the selector matches the specificity of the card fill in the stylesheet of the look, which
 /// the two providers (same priority) would otherwise leave on top.
 pub(super) fn peer_rules(drawn: &DrawnValues) -> String {
+    // A health card holds the box of its look: the padding and, between its glyph and its
+    // text, the gap the core reserves (`Solver::pad`).
+    let status = drawn.look_box(Look::StatusBanner).map_or_else(String::new, |status| {
+        format!(
+            "window.tessera-preferences .{CARD_CLASS}.tessera-health-card {{ padding: {}px {}px; \
+             border-spacing: {}px; }}\n",
+            status.padding_block,
+            status.padding_inline,
+            status.gap.unwrap_or_default(),
+        )
+    });
     format!(
         ".{ROW_CLASS} {{ padding: {NO_PADDING}; }}\n\
          frame.tessera-group-frame {{ border: {NO_BORDER}; outline: {width}px solid {border}; outline-offset: -{width}px; }}\n\
@@ -67,7 +81,8 @@ pub(super) fn peer_rules(drawn: &DrawnValues) -> String {
         identity_block = drawn.identity.padding_block,
         identity_inline = drawn.identity.padding_inline,
         row_least = drawn.shortcut_row.min_height.unwrap_or(0),
-    ) + &pill_rules(drawn)
+    ) + &status
+        + &pill_rules(drawn)
 }
 
 /// The class a pill look is drawn in (`None` for a look that is no pill).
@@ -82,10 +97,30 @@ pub(in crate::peers) fn pill_class(look: Look) -> Option<&'static str> {
         Look::Effect => "tessera-pill-effect",
         Look::Code => "tessera-pill-code",
         Look::Command => "tessera-pill-command",
+        Look::NavBadge(level) => nav_badge_class(level),
         // A key cap is drawn as the recorder draws its caps.
         Look::Keycap => "keycap",
         _ => return None,
     })
+}
+
+/// Every level a sidebar badge is drawn in.
+const NAV_BADGE_LEVELS: [Level; 4] = [Level::Info, Level::Success, Level::Warning, Level::Failure];
+
+/// The class of the sidebar badge (`.nav-badge`) of `level`: the pill of `DrawnValues::nav_badge`
+/// filled and inked in the colour of the level.
+pub(crate) const fn nav_badge_class(level: Level) -> &'static str {
+    match level {
+        Level::Info => "tessera-nav-badge-info",
+        Level::Success => "tessera-nav-badge-success",
+        Level::Warning => "tessera-nav-badge-warning",
+        Level::Failure => "tessera-nav-badge-failure",
+    }
+}
+
+/// Every class `nav_badge_class` gives, so a badge that changes level drops the one it had.
+pub(crate) fn nav_badge_classes() -> impl Iterator<Item = &'static str> {
+    NAV_BADGE_LEVELS.into_iter().map(nav_badge_class)
 }
 
 /// The pills the core declares (`.tag`, `.here`, `.fx`, `code`, `.codeline code`): the shape,
@@ -121,6 +156,17 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
     css += &shape("tessera-pill-effect", &drawn.rules.effect, false);
     css += &shape("tessera-pill-code", &drawn.rules.code, true);
     css += &shape("tessera-pill-command", &drawn.well.code, true);
+    // The theme's named colours, so the warning and the failure follow the theme in force.
+    for level in NAV_BADGE_LEVELS {
+        let class = nav_badge_class(level);
+        css += &shape(class, &drawn.nav_badge.pill, false);
+        css += &ink(
+            class,
+            "transparent",
+            &GnomeHig::spec_theme_css(drawn.nav_badge.fill(level)),
+            &GnomeHig::spec_theme_css(ColorSpec::role(NavBadgeValues::ink(level))),
+        );
+    }
     for (scope, dark) in [("", false), ("tessera-dark .", true)] {
         let accent = ColorSpec::role(Color::Accent);
         let brand = GnomeHig::spec_css(accent, dark);
@@ -132,8 +178,9 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
             &line("tessera-pill-muted"),
             &separator,
             "transparent",
-            &secondary,
+            if dark { &secondary } else { SMALL_MUTED_LIGHT },
         );
+        css += &format!(".{} {{ color: {text}; }}\n", line("tessera-pill-ink"));
         css += &ink(&line("tessera-pill-brand"), &brand, "transparent", &brand);
         css += &ink(&line("tessera-pill-here"), &brand, "transparent", &brand);
         css += &ink(&line("tessera-pill-effect"), &brand, &soft, &brand);

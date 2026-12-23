@@ -55,6 +55,7 @@ pub fn spaced_layout_preview(
             spacing: None,
             layout_spacing,
             windows: None,
+            options: None,
         })
 }
 
@@ -76,8 +77,8 @@ pub fn thumbnail_preview(
 }
 
 /// The large picture of `layout` of the Layouts page: it takes the
-/// width of the card that holds it, opens `windows` sample windows and keeps the gap and the
-/// screen edges `layout_spacing` names.
+/// width of the card that holds it, opens `windows` sample windows, keeps the gap and the
+/// screen edges `layout_spacing` names and arranges the windows with the main pane of `options`.
 pub fn sample_preview(
     parent: &NodeId,
     key: &str,
@@ -85,11 +86,13 @@ pub fn sample_preview(
     drawn: &DrawnValues,
     layout_spacing: Option<LayoutSpacing>,
     windows: u32,
+    options: Option<LayoutOptions>,
 ) -> TreeNode {
     let mut picture = spaced_layout_preview(parent, key, layout, drawn, layout_spacing);
     if let Some(frame) = &mut picture.preview {
         frame.cap_width = None;
         frame.windows = Some(windows);
+        frame.options = options;
     }
     picture
 }
@@ -162,6 +165,7 @@ pub fn spacing_preview(parent: &NodeId, spacing: PreviewSpacing, drawn: &DrawnVa
             spacing: Some(spacing),
             layout_spacing: None,
             windows: None,
+            options: None,
         })
 }
 
@@ -207,7 +211,7 @@ fn frame_plan(
             let windows = frame.windows.map_or(SAMPLE_WINDOWS, u64::from);
             let scene = build_scene_in(
                 layout,
-                &LayoutOptions::default(),
+                &frame.options.unwrap_or_default(),
                 windows,
                 drawn.preview.area,
             )?

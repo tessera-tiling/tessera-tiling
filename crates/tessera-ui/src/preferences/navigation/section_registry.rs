@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The core section order and the extension section registry.
 
 use std::sync::OnceLock;

@@ -13,7 +13,7 @@ mod common;
 use std::rc::Rc;
 use std::time::Duration;
 
-use common::uia::{named_element, process_window, wait_until, with_uia};
+use common::uia::{named_element, process_window, wait_until};
 use tessera_i18n::Localizer;
 use tessera_ui::autostart::{AutostartError, AutostartState};
 use tessera_ui::notification::NotificationAccess;
@@ -139,19 +139,22 @@ fn a_banner_button_is_accent_filled_and_ends_the_bar_unstretched() {
             "the core ends the button of `{}` across the bar",
             banner.line
         );
-        let seen = wait_until(APPEAR, || {
-            with_uia(window, |automation, root| {
-                // The page is taller than the window: a banner below the fold has no geometry
-                // until the reader scrolls to it.
-                common::uia::scroll_to_end(automation, root)?;
-                // SAFETY: plain queries over the live UI Automation tree; once scrolled, the
-                // focus brings the button into view.
-                unsafe { named_element(automation, root, &banner.button)?.SetFocus()? };
-                measure(automation, root, banner)
-            })
-            .flatten()
-        })
-        .unwrap_or_else(|| panic!("the banner of `{}` is on screen", banner.line));
+        // The button is laid out a frame or more before its accent fill reaches the screen, so
+        // the wait holds out for the fill; the last frame seen answers when it never comes.
+        let mut last = None;
+        let painted = common::uia::scroll_until(window, APPEAR, |automation, root| {
+            let seen =
+                measure(automation, root, banner)?.ok_or_else(windows::core::Error::empty)?;
+            last = Some(seen);
+            if seen.accent_distance <= FILL_TOLERANCE {
+                Ok(seen)
+            } else {
+                Err(windows::core::Error::empty())
+            }
+        });
+        let seen = painted
+            .or(last)
+            .unwrap_or_else(|| panic!("the banner of `{}` is on screen", banner.line));
 
         let (bar, button) = (seen.bar, seen.button);
         assert!(
@@ -177,6 +180,7 @@ fn a_banner_button_is_accent_filled_and_ends_the_bar_unstretched() {
 }
 
 /// What the live window shows of one banner.
+#[derive(Clone, Copy)]
 struct Seen {
     bar: RECT,
     button: RECT,

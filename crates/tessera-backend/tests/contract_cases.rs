@@ -267,6 +267,7 @@ impl ReferenceSession {
             is_managed: managed,
             unmanaged_reason: (!managed).then_some(UnmanagedReason::NonTileableType),
             placement: tessera_core::rules::WindowPlacementClass::Tiled,
+            fullscreen: tessera_core::observed::Observed::Known(false),
             pid: None,
         }
     }
@@ -303,6 +304,7 @@ impl SessionDriver for ReferenceSession {
             workspace: WorkspaceId::new(0),
             workspaces: vec![WorkspaceId::new(0)],
             workspace_names: vec![String::new()],
+            workspace_keys: Vec::new(),
             outputs: Vec::new(),
         })
     }
@@ -316,6 +318,10 @@ impl SessionDriver for ReferenceSession {
             self.end_pick();
         }
         Ok(std::mem::take(&mut *self.staged.borrow_mut()))
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> tessera_backend::ScreenSpace {
@@ -808,6 +814,10 @@ impl SessionDriver for SocketSession {
         let mut byte = [0_u8; 64];
         while std::io::Read::read(&mut &self.wake.0, &mut byte).is_ok_and(|read| read > 0) {}
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> tessera_backend::ScreenSpace {

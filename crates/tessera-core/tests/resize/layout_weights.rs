@@ -11,6 +11,7 @@ use tessera_core::geometry::Rect;
 use tessera_core::layout::{
     LayoutId, LayoutOptions, LayoutRequest, WindowFrameMargins, WindowId, WindowMinimumSize,
     WindowTile, compute_layout_with_floors, compute_layout_with_weights, weight_slot_count,
+    weights_are_usable,
 };
 use tessera_core::model::{OutputId, Session, WorkspaceId};
 use tessera_core::observed::Window;
@@ -103,7 +104,7 @@ const DRAGS: [(LayoutId, u64, u64, Frame); 11] = [
     (LayoutId::FourColumnLeft, 4, 3, (1700, 0, 300, 1000)),
     (LayoutId::FourColumnRight, 4, 2, (1300, 0, 700, 1000)),
     // Eight windows: window 1 sits in a column of three stacked panes.
-    (LayoutId::FourColumnLeft, 8, 1, (1000, 0, 500, 800)),
+    (LayoutId::FourColumnLeft, 8, 1, (1000, 0, 500, 550)),
     // A 2x2 grid: the column edge, then the row edge of one column.
     (LayoutId::Grid, 4, 0, (0, 0, 1200, 500)),
     (LayoutId::Grid, 4, 1, (0, 300, 1000, 700)),
@@ -185,6 +186,176 @@ fn the_release_of_a_drag_keeps_the_grabbed_border() {
     assert!(!state.resize_line_weights(WindowId::new(1), steps[2]));
     assert_eq!(frames(&state), before);
     assert!(close_enough(before[1], steps[2]), "{:?}", before[1]);
+}
+
+/// The stored weights of `layout`, `None` when no drag left any.
+fn weights(state: &Session, layout: LayoutId) -> Option<&Vec<u16>> {
+    state
+        .areas
+        .values()
+        .find_map(|area| area.weights.get(&layout))
+}
+
+/// A window that took the whole work area (a zoom) is a frame no weight gives:
+/// storing the nearest one would leave its neighbours a strip.
+#[test]
+fn a_window_as_large_as_the_work_area_moves_no_weight() {
+    let area = rect(0, 25, 1920, 1055);
+    for (layout, count, id) in [
+        (LayoutId::Column, 3, 1),
+        (LayoutId::Row, 3, 1),
+        (LayoutId::Grid, 2, 0),
+        (LayoutId::Grid, 4, 3),
+        (LayoutId::FourColumnLeft, 5, 0),
+    ] {
+        let mut state = state(layout, count);
+        state.set_work_area(OUTPUT, area);
+        let before = frames(&state);
+        let moved = state.resize_line_weights(WindowId::new(id), area);
+        assert_eq!(weights(&state, layout), None, "{layout:?} x{count}/{id}");
+        assert!(!moved, "{layout:?} x{count}/{id}");
+        assert_eq!(frames(&state), before, "{layout:?} x{count}/{id}");
+    }
+}
+
+/// The edge between two windows of one line belongs to those two: the windows
+/// of the other lines stay where they are.
+#[test]
+fn a_drag_inside_one_line_leaves_the_other_lines_alone() {
+    // (layout, windows, dragged window, its bottom edge moves by, windows that may move)
+    let cases: [(LayoutId, u64, usize, i32, &[usize]); 5] = [
+        // Columns 0 1 | 2 3.
+        (LayoutId::Grid, 4, 0, 120, &[0, 1]),
+        (LayoutId::Grid, 4, 2, 120, &[2, 3]),
+        (LayoutId::Grid, 4, 2, -120, &[2, 3]),
+        // Columns 0 1 | 2 3 4 | 5 6 7.
+        (LayoutId::Grid, 8, 2, 90, &[2, 3]),
+        (LayoutId::Grid, 8, 5, -90, &[5, 6]),
+    ];
+    for (layout, count, id, delta, may_move) in cases {
+        let mut state = state(layout, count);
+        let before = frames(&state);
+        let start = before[id];
+        let target = rect(
+            start.x(),
+            start.y(),
+            start.width(),
+            start.height().saturating_add_signed(delta),
+        );
+        assert!(state.resize_line_weights(WindowId::new(id as u64), target));
+        let after = frames(&state);
+        assert!(close_enough(after[id], target), "{:?}", after[id]);
+        for other in (0..before.len()).filter(|other| !may_move.contains(other)) {
+            assert_eq!(
+                after[other], before[other],
+                "{layout:?} x{count}: a drag of {id} by {delta} moved {other}"
+            );
+        }
+    }
+}
+
+/// Whatever the pointer does, no line ends under a fifth of an equal one, and
+/// what one line gains its neighbour gives.
+#[test]
+fn no_sequence_of_resizes_leaves_a_strip() {
+    for layout in WEIGHTED {
+        for count in [3_u64, 4] {
+            let mut state = state(layout, count);
+            let mut moves = 0;
+            for step in 0..12_u64 {
+                let id = step * 7 % count;
+                let before = frames(&state)[usize::try_from(id).unwrap()];
+                let delta = [-90, 60, -700, 900, 140, -30][(step % 6) as usize];
+                let grown = |length: u32| length.saturating_add_signed(delta).max(1);
+                let target = if step % 2 == 0 {
+                    rect(
+                        before.x(),
+                        before.y(),
+                        grown(before.width()),
+                        before.height(),
+                    )
+                } else {
+                    rect(
+                        before.x(),
+                        before.y(),
+                        before.width(),
+                        grown(before.height()),
+                    )
+                };
+                moves += u32::from(state.resize_line_weights(WindowId::new(id), target));
+                let Some(weights) = weights(&state, layout) else {
+                    continue;
+                };
+                let sum: usize = weights.iter().map(|weight| usize::from(*weight)).sum();
+                assert_eq!(sum, 500 * weights.len(), "{layout:?} x{count}: {weights:?}");
+                assert!(
+                    weights.iter().all(|weight| *weight >= 100),
+                    "{layout:?} x{count}: {weights:?}"
+                );
+            }
+            assert!(
+                moves > 1,
+                "{layout:?} x{count}: {moves} drags moved a weight"
+            );
+        }
+    }
+}
+
+/// A list an earlier version saved can hold more than an equal share per line;
+/// a drag on it must follow the pointer and must not store a list the next
+/// load drops or refuses.
+#[test]
+fn a_drag_on_a_heavier_stored_list_follows_the_pointer() {
+    for list in [vec![500, 1166, 500], vec![10_000; 3]] {
+        let mut state = state(LayoutId::Column, 3);
+        let area = state
+            .areas
+            .entry((WorkspaceId::new(0), OUTPUT))
+            .or_default();
+        area.weights.insert(LayoutId::Column, list);
+        for width in (200..=800).step_by(40) {
+            let target = rect(1000, 0, width, 1000);
+            assert!(state.resize_line_weights(WindowId::new(1), target));
+            let frame = frames(&state)[1];
+            assert!(close_enough(frame, target), "{frame:?}, not {target:?}");
+            let weights = weights(&state, LayoutId::Column).unwrap();
+            assert!(weights_are_usable(weights), "{width}: {weights:?}");
+            assert!(
+                weights.iter().all(|weight| (100..=10_000).contains(weight)),
+                "{width}: {weights:?}"
+            );
+        }
+    }
+}
+
+/// A corner drag asks for two edges: the one the layout can move follows, the
+/// screen edge stays.
+#[test]
+fn a_corner_drag_keeps_the_edge_the_layout_can_move() {
+    let mut state = state(LayoutId::Grid, 4);
+    let start = frames(&state)[1];
+    assert_eq!(start, rect(0, 500, 1000, 500));
+    assert!(state.resize_line_weights(WindowId::new(1), rect(0, 500, 1300, 400)));
+    let after = frames(&state)[1];
+    assert!(after.width().abs_diff(1300) <= 2, "{after:?}");
+    assert_eq!((after.y(), after.height()), (500, 500));
+}
+
+/// One unit of weight is several pixels on a very wide screen: a drag between
+/// two of those steps is still a drag the layout can show.
+#[test]
+fn a_drag_on_a_very_wide_screen_follows_the_pointer() {
+    for x in 0..12 {
+        let mut state = state(LayoutId::Grid, 2);
+        state.set_work_area(OUTPUT, rect(0, 0, 7680, 2000));
+        let target = rect(0, 0, 4200 + x, 2000);
+        assert!(state.resize_line_weights(WindowId::new(0), target), "{x}");
+        let width = frames(&state)[0].width();
+        assert!(
+            width.abs_diff(target.width()) <= 8,
+            "{width} for {target:?}"
+        );
+    }
 }
 
 /// Dragging the edge a main pane ratio owns (between the main and the

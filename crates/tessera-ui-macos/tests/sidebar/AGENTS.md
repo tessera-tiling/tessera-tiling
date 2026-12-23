@@ -11,6 +11,8 @@ The Preferences sidebar.
 |---|---|
 | `sidebar_language_switch.rs` | Follows a language picked inside the window. |
 | `sidebar_selected_line.rs, sidebar_selection_fits.rs` | Selected row label stays inside the pill. |
+| `sidebar_nav_badge.rs` | The conflict count is a filled warn pill at the end of its row. |
+| `sidebar_separator_width.rs` | The line before the last group runs across its row; opens no window. |
 | `sidebar_single_line.rs` | Every row is one line in every locale. |
 
 ## For AI Agents

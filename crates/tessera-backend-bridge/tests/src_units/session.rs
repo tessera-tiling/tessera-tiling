@@ -97,6 +97,7 @@ impl CompositorBridgeClient for FakeBridgeClient {
             workspace: WorkspaceId::new(0),
             workspaces: vec![WorkspaceId::new(0)],
             workspace_names: vec!["1".to_owned()],
+            workspace_keys: Vec::new(),
             outputs: Vec::new(),
         })
     }
@@ -253,6 +254,9 @@ fn inspection_facet_delegates_windows_apps_and_environment() {
         is_managed: true,
         unmanaged_reason: None,
         placement: tessera_core::rules::WindowPlacementClass::Tiled,
+        fullscreen: tessera_core::observed::Observed::Unknown(
+            tessera_core::observed::Unobserved::Unread,
+        ),
         pid: Some(123),
     }];
     let core = BridgeSessionCore::new(client);

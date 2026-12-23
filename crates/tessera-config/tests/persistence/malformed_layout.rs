@@ -42,7 +42,7 @@ fn a_malformed_output_layouts_value_refuses_every_layout_change_and_stays_in_the
 
     let saved = saved_by_a_session(OUTPUT_FILE, |config| {
         for layout in LAYOUT_CHANGES {
-            assert_eq!(config.set_output_layout("DP-1", layout), refused);
+            assert_eq!(config.set_output_layout("DP-1", layout, None), refused);
         }
     });
 

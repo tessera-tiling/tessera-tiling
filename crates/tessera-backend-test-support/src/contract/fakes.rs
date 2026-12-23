@@ -59,6 +59,7 @@ pub fn required_operations() -> FacetDriver {
             workspace: WorkspaceId::new(0),
             workspaces: vec![WorkspaceId::new(0)],
             workspace_names: vec![String::new()],
+            workspace_keys: Vec::new(),
             outputs: Vec::new(),
         },
     )
@@ -274,6 +275,10 @@ impl SessionDriver for FacetDriver {
         Ok(self.pipeline.drain())
     }
 
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
+    }
+
     fn session_operations(&self) -> OperationSet {
         // The session contract serves the inventory, the window geometry and the
         // window changes; it is one group, so it is exposed whole or not at all.
@@ -391,6 +396,7 @@ pub fn snapshot() -> Snapshot {
         workspace: STUB_WORKSPACE,
         workspaces: vec![STUB_WORKSPACE],
         workspace_names: vec!["Workspace 1".to_owned()],
+        workspace_keys: Vec::new(),
         outputs: vec![OutputInfo {
             physical_size: tessera_core::PhysicalSize::Unknown(
                 tessera_core::PhysicalUnknown::Unsupported,
@@ -480,6 +486,10 @@ impl SessionDriver for RemovableDriver {
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(Vec::new())
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn session_operations(&self) -> OperationSet {

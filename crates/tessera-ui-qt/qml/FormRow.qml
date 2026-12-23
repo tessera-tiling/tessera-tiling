@@ -10,7 +10,7 @@
 // control at the end. A row inside a fold (`rowInFold`) takes the same card row, indented.
 //
 // A `flow` row is the row `tessera_ui` declares (`ListRow`): one horizontal line, centred, the
-// text block (title over help), the picture, the controls and their unit, `Spacing::Related`
+// text block (title over help), the picture and the controls, `Spacing::Row`
 // apart, no padding of its own (the card around the rows pads) and never under the least row
 // height. Only the compact window leaves it for the column above.
 //
@@ -59,13 +59,15 @@ GridLayout {
     readonly property bool compactInline: !wide && !stacked && !card && !flowing && !!(parent && parent.checkable)
     readonly property bool helpBeside: sideHelp && wide && description !== ""
     readonly property bool hasLabel: label !== ""
+    // What parts the text of a card row from its picture and its controls (`Spacing::Row`).
+    readonly property real rowGap: compactWindow ? Translation.spacingRowCompact : Translation.spacingRow
     readonly property real labelWidth: Math.floor(width * Translation.measureFormLabelPercent / 100)
 
     columns: flowing ? 4 : card ? 3 : helpBeside ? 3 : (wide || compactInline) ? 2 : 1
     // The flow spaces its children by their own margins, so the filler at its end adds no gap.
-    columnSpacing: flowing ? 0 : Translation.spacingRelated
-    // The flow's title and help are one block of text, the help right under the title's line.
-    rowSpacing: flowing || card ? Translation.spacingRowDescription : Translation.spacingHelp
+    columnSpacing: flowing ? 0 : card ? rowGap : Translation.spacingRelated
+    // The title and the help are one block of text, the help right under the title's line.
+    rowSpacing: Translation.spacingRowDescription
     Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window
 
     RowLayout {
@@ -76,7 +78,7 @@ GridLayout {
         Layout.column: 0
         Layout.rowSpan: root.flowing && root.description === "" ? 1 : 2
         Layout.alignment: Qt.AlignVCenter
-        Layout.rightMargin: root.flowing && childrenRect.width > 0 ? Translation.spacingRelated : 0
+        Layout.rightMargin: root.flowing && childrenRect.width > 0 ? root.rowGap : 0
         // A nested layout fills by default; in the flow it takes what its picture takes.
         Layout.fillWidth: !root.flowing
     }
@@ -99,13 +101,13 @@ GridLayout {
         visible: root.flowing && root.hasLabel
         Layout.row: 0
         Layout.column: 1
-        Layout.minimumWidth: Translation.measureMinTextWidth - Translation.spacingRelated
+        Layout.minimumWidth: Translation.measureMinTextWidth - root.rowGap
         Layout.preferredWidth: Math.max(implicitWidth, Layout.minimumWidth)
         Layout.maximumWidth: Number.POSITIVE_INFINITY
         // With a help line under it, the title sits at the foot of its row: any height the
         // picture adds is shared by the two rows, so the block of text stays centred.
         Layout.alignment: root.description !== "" ? Qt.AlignBottom : Qt.AlignVCenter
-        Layout.rightMargin: Translation.spacingRelated
+        Layout.rightMargin: root.rowGap
         text: root.label
         font.weight: root.stacked ? Font.DemiBold : root.card ? Font.Medium : Font.Normal
         wrapMode: Text.Wrap
@@ -126,7 +128,7 @@ GridLayout {
         Layout.columnSpan: 2
         Layout.alignment: Qt.AlignTop
         Layout.fillWidth: true
-        Layout.rightMargin: Translation.spacingRelated
+        Layout.rightMargin: root.rowGap
         text: root.description
         font: root.card ? Kirigami.Theme.defaultFont : Kirigami.Theme.smallFont
         wrapMode: Text.Wrap
@@ -145,6 +147,12 @@ GridLayout {
         Layout.alignment: root.card && root.description !== "" ? Qt.AlignBottom : Qt.AlignVCenter
         horizontalAlignment: root.wide ? Text.AlignRight : Text.AlignLeft
         // `Bus.revision` is read so a language switch re-evaluates the catalog text.
+        // Qt keeps the font's own height for one line whatever `lineHeight` says.
+        Layout.preferredHeight: lineCount * lineHeight
+        lineHeight: Translation.textLineHeight(font.pointSize)
+        lineHeightMode: Text.FixedHeight
+        verticalAlignment: Text.AlignVCenter
+        font.pointSize: Translation.fontPointSizeBody
         text: root.stacked || root.card ? root.label : (Bus.revision, TextCatalog.trFormLabel(root.label))
         font.weight: root.stacked ? Font.DemiBold : root.card ? Font.Medium : Font.Normal
         wrapMode: Text.Wrap
@@ -159,6 +167,8 @@ GridLayout {
         spacing: root.flowing ? Translation.spacingRelated : Translation.spacingTight
         Layout.row: root.flowing || root.card || root.wide || root.compactInline || !root.hasLabel ? 0 : root.description !== "" ? 2 : 1
         Layout.column: root.flowing ? 3 : root.card ? 2 : (root.wide || root.compactInline) ? 1 : 0
+        // Under the text, the controls stand one help gap below it.
+        Layout.topMargin: Layout.row > 0 ? Translation.spacingHelp - root.rowSpacing : 0
         Layout.rowSpan: root.card || ((root.flowing || root.compactInline) && root.description !== "") ? 2 : 1
         Layout.fillWidth: !root.card && !root.flowing && !root.compactInline && !root.helpBeside
         // Whole cell: a layout takes the sum of its children's maximums, and a cell wider than that
@@ -177,7 +187,11 @@ GridLayout {
         Layout.fillWidth: true
         Layout.alignment: root.card ? Qt.AlignTop : Qt.AlignVCenter
         text: root.description
-        font: root.card || root.helpBeside ? Kirigami.Theme.defaultFont : Kirigami.Theme.smallFont
+        Layout.preferredHeight: lineCount * lineHeight
+        lineHeight: Translation.textLineHeight(font.pointSize)
+        lineHeightMode: Text.FixedHeight
+        verticalAlignment: Text.AlignVCenter
+        font.pointSize: root.card ? Kirigami.Theme.defaultFont.pointSize : Translation.fontPointSizeCaption
         wrapMode: Text.Wrap
         color: Ui.mutedText
         Accessible.ignored: true

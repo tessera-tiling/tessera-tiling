@@ -11,8 +11,7 @@ use tessera_ui::toolkit::layout::TranslationTable as _;
 use tessera_ui::toolkit::names::{Measure, Spacing};
 
 pub(crate) fn host(sink: Rc<RefCell<Vec<Item>>>) -> Host {
-    let localizer = Localizer::with_locale("en");
-    let mut model = PreferencesModel::new(&localizer);
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
     model.per_workspace_layouts = true;
     model.shortcuts.registration = tessera_ui::preferences::ShortcutRegistration::Registered;
     model.workspace_layout_rows = [(0, "Main"), (1, "Code"), (2, "Chat")]
@@ -23,6 +22,29 @@ pub(crate) fn host(sink: Rc<RefCell<Vec<Item>>>) -> Host {
             layout: LayoutId::Floating,
         })
         .collect();
+    host_of(model, sink)
+}
+
+/// The name of the portrait monitor of [`monitors`], longer than the line of its card.
+pub(crate) const LONG: &str = "A portrait monitor with a name longer than its line";
+
+/// The session of a landscape monitor, the one the user is on, and a portrait one.
+pub(crate) fn monitors() -> PreferencesModel {
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.monitors = vec![(1, "Left".into()), (2, LONG.into())];
+    model.monitor_move_targets = model.monitors.clone();
+    model.monitor_sizes = [(1, (2560, 1440)), (2, (1080, 1920))].into();
+    model.focused_output = Some(1);
+    model
+        .general
+        .unavailable
+        .insert("workspaces.assignments".into(), "monitors".into());
+    model
+}
+
+/// A window over the session of `model`, whose drawn items land in `sink`.
+pub(crate) fn host_of(model: PreferencesModel, sink: Rc<RefCell<Vec<Item>>>) -> Host {
+    let localizer = Localizer::with_locale("en");
     let windows = OpenWindows::Listed(
         [
             (1, "firefox", "Docs", 0),
@@ -628,4 +650,206 @@ fn a_system_accent_change_repaints_the_open_page() {
         source,
         move || platform.change(Some([0xff, 0x80, 0x00])),
     );
+}
+
+/// The mark of the card the user is on and a name longer than its line move nothing: the names,
+/// the captions and the selectors of both cards start at one height, the long name ends in an
+/// ellipsis before the end of its card, and a reader still hears it whole.
+#[test]
+fn the_cards_of_a_portrait_and_a_landscape_monitor_line_up() {
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host_of(monitors(), Rc::clone(&sink));
+    host.handle_input(WindowInput::Open { page: None });
+    host.open(SectionId::Session);
+    host.resized(1120, 780);
+    let items = sink.take();
+    let part = |card: u32, part: &str| {
+        let end = format!("/board/card:{card}/{part}");
+        items
+            .iter()
+            .find(|item| item.id.to_string().ends_with(&end))
+            .unwrap_or_else(|| panic!("no {end}"))
+    };
+    part(1, "head/here");
+    for name in ["thumbnail", "head", "caption", "layout"] {
+        assert_eq!(part(1, name).frame.1, part(2, name).frame.1, "{name}");
+    }
+    let name = part(2, "head");
+    let Widget::Group { title, .. } = &name.widget else {
+        panic!("{:?}", name.widget);
+    };
+    assert!(title.ends_with('…') && title.len() < LONG.len(), "{title}");
+    let shown = super::measure::shaped(title, f32::INFINITY, surface_draw::HEADING_TWO, true);
+    assert!(
+        shown.width <= name.frame.2 as f32,
+        "{title} runs past its card"
+    );
+    assert_eq!(name.semantics.name, LONG);
+}
+
+/// A captioned check box is as wide as its box, the gap and its caption, and a caption wider than
+/// the room wraps beside the box.
+#[test]
+fn a_captioned_checkbox_is_measured_with_its_caption() {
+    let localizer = Localizer::with_locale("en");
+    let caption = "Only windows whose title matches the text above";
+    let check = TreeNode::new(window_id().child("check"), NodeKind::Switch)
+        .with_look(Look::CaptionedCheckbox)
+        .with_text(TextRef::verbatim(caption));
+    let text = |room| super::measure::shaped(caption, room, surface_draw::BODY, false);
+    let chrome = surface_draw::CHECK_SIDE + surface_draw::CHECK_GAP;
+    let wide = measure(&check, 1000, &localizer);
+    assert_eq!(wide.width, text(1000.0).width.ceil() as u32 + chrome);
+    let narrow = measure(&check, 200, &localizer);
+    assert!(narrow.width <= 200, "{narrow:?}");
+    assert_eq!(
+        narrow.height,
+        text((200 - chrome) as f32).height.ceil() as u32
+    );
+    assert!(narrow.height > wide.height, "the caption wraps: {narrow:?}");
+}
+
+/// A radio button and a pop-up have the room of their text and of the parts iced draws with it.
+#[test]
+fn a_radio_and_a_pop_up_are_measured_with_their_own_parts() {
+    let localizer = Localizer::with_locale("en");
+    let text = "All windows from this application";
+    let width = |kind| {
+        let node =
+            TreeNode::new(window_id().child("control"), kind).with_text(TextRef::verbatim(text));
+        measure(&node, 1000, &localizer).width
+    };
+    let bare = super::measure::shaped(text, 1000.0, surface_draw::BODY, false).width;
+    // The circle and its gap; the two paddings, the arrow and the gap before it.
+    assert_eq!(width(NodeKind::Radio), bare.ceil() as u32 + 24);
+    assert_eq!(width(NodeKind::Choice), bare.ceil() as u32 + 46);
+}
+
+/// Each section draws its own page: the ids of a page hang under the content column of the shell.
+#[test]
+fn every_section_draws_its_page() {
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let mut host = host(Rc::clone(&sink));
+    for section in host.sections() {
+        host.open(section);
+        let page = content_id().keyed("page", section.id());
+        assert!(
+            sink.borrow().iter().any(|item| item.id == page),
+            "{section:?} is not drawn"
+        );
+    }
+}
+
+/// The window after the session answered a change with `failure`, so the failure band is on the
+/// page. The session takes the next change. Every change sent and every timer armed is recorded.
+struct FailureBand {
+    host: Host,
+    sink: Rc<RefCell<Vec<Item>>>,
+    sent: Rc<RefCell<Vec<PreferencesChange>>>,
+    timers: Rc<RefCell<Vec<std::time::Duration>>>,
+}
+
+impl FailureBand {
+    const CHANGE: PreferencesChange = PreferencesChange::SetTilingEnabled(false);
+
+    fn after(failure: tessera_ui::ChangeFailure) -> Self {
+        let sink = Rc::new(RefCell::new(Vec::new()));
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let timers = Rc::new(RefCell::new(Vec::new()));
+        let localizer = Localizer::with_locale("en");
+        let model = PreferencesModel::new(&localizer);
+        let answers = RefCell::new(vec![failure]);
+        let session = WindowSession::new(
+            Rc::new(localizer),
+            {
+                let sent = Rc::clone(&sent);
+                Rc::new(move |change| {
+                    sent.borrow_mut().push(change);
+                    answers.borrow_mut().pop().map_or(Ok(()), Err)
+                })
+            },
+            Rc::new(move || model.clone()),
+            NoticesState::new(window_id(), content_id(), true, true),
+        );
+        let mut host = Host::new(
+            session,
+            DrawnValues::DEFAULT,
+            {
+                let sink = Rc::clone(&sink);
+                Box::new(move |items, _, _| *sink.borrow_mut() = items)
+            },
+            Box::new(|| {}),
+            Services {
+                copy: Box::new(|_| {}),
+                run: Box::new(|_| {}),
+                paint_dialog: Rc::new(|_, _| {}),
+                after: {
+                    let timers = Rc::clone(&timers);
+                    Box::new(move |after, _| timers.borrow_mut().push(after))
+                },
+            },
+        );
+        host.controller.set_permission_listed(true);
+        host.handle_input(WindowInput::Open { page: None });
+        host.open(SectionId::Spacing);
+        host.handle_input(WindowInput::Submit(Self::CHANGE));
+        timers.borrow_mut().clear();
+        Self {
+            host,
+            sink,
+            sent,
+            timers,
+        }
+    }
+
+    /// The band's only button, as the window paints it.
+    fn button(&self) -> Option<NodeId> {
+        let items = self.sink.borrow();
+        items
+            .iter()
+            .find(|item| {
+                item.id.key("banner") == Some("save-failed")
+                    && matches!(item.widget, Widget::Button { .. })
+            })
+            .map(|item| item.id.clone())
+    }
+
+    fn press(&mut self) {
+        let node = self.button().expect("the band paints its button");
+        self.host.event(UiEvent::Control {
+            node,
+            input: Edit::Press,
+        });
+    }
+}
+
+#[test]
+fn failure_band_try_again_sends_the_change_and_waits_for_its_answer() {
+    use tessera_ui::preferences::change_port::ANSWER_TIMEOUT;
+    let mut band = FailureBand::after(tessera_ui::ChangeFailure::NotSaved {
+        message: "The file is read-only".into(),
+        detail: String::new(),
+    });
+    band.press();
+    assert_eq!(
+        *band.sent.borrow(),
+        [FailureBand::CHANGE, FailureBand::CHANGE]
+    );
+    assert!(
+        band.timers.borrow().contains(&ANSWER_TIMEOUT),
+        "the wait is not timed: {:?}",
+        band.timers.borrow()
+    );
+    assert_eq!(band.button(), None, "the saved change takes the band away");
+}
+
+#[test]
+fn failure_band_permissions_button_opens_the_permissions_page() {
+    let mut band = FailureBand::after(tessera_ui::ChangeFailure::NeedsPermission(
+        "Tessera has no access".into(),
+    ));
+    assert_eq!(band.host.state.section(), Some(SectionId::Spacing));
+    band.press();
+    assert_eq!(band.host.state.section(), None);
+    assert_eq!(*band.sent.borrow(), [FailureBand::CHANGE]);
 }

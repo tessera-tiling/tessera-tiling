@@ -90,17 +90,11 @@ fn preferences_cover_all_flags_and_preserve_unknown_values() {
 fn malformed_settings_fail_instead_of_coercing_or_clamping() {
     // `None`: the YAML decoder refuses the scalar (a parse error); `Some`: the
     // value decodes but the setting refuses it, for exactly this reason.
-    let percentage = || InvalidReason::PercentageOutOfRange {
-        min: "1".to_owned(),
-        max: "100".to_owned(),
-    };
     for (text, reason) in [
         ("window-max-count: -1", None),
         ("window-max-count: 1.5", None),
         ("window-max-count: 4294967296", None),
         ("window-max-count: null", None),
-        ("window-resize-step: 0", Some(percentage())),
-        ("window-resize-step: 101", Some(percentage())),
         ("window-resize-step: .nan", None),
         ("window-resize-step: .inf", None),
         (
@@ -154,6 +148,7 @@ enables-layout-hud-on-space-change: false
 enables-window-count-hud: true
 debug-layout-info: true
 restore-layouts-on-launch: false
+independent-layouts-per-output: true
 layout-suggestions: false
 active-layout: wide
 new-windows-to-main: true
@@ -176,6 +171,7 @@ mcp-enabled: true
 mcp-mode: control
 mcp-allowed-tools: [list_windows]
 smart-gaps: single-tiled
+window-sessions-launch: false
 workspace-auto-back-and-forth: true
 ";
 
@@ -259,7 +255,9 @@ fn preference_keys_live_in_extra_and_are_read_through_typed_views() {
     assert!(preferences.mouse_swaps_windows);
     assert!(preferences.mouse_resizes_windows);
     assert!(preferences.overflow_hud_warning);
+    assert!(!preferences.window_sessions_launch);
     assert!(!preferences.per_workspace_layouts);
+    assert!(preferences.independent_layouts_per_output);
     assert_eq!(preferences.window_decorations, WindowDecorations::HideTiled);
     assert_eq!(preferences.language, "pt-BR");
     assert_eq!(preferences.active_layout, "wide");

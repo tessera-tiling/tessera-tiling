@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use tessera_i18n::ids;
 use tessera_ui::extension::FeatureGate;
+use tessera_ui::preferences::SessionChange;
 
 use super::App;
 use crate::error::AppError;
@@ -24,6 +25,10 @@ impl LicenseHost for App {
 
     fn report(&self, error: &AppError) {
         report(&self.localizer, error);
+    }
+
+    fn text(&self, error: &AppError) -> String {
+        error.render(&self.localizer)
     }
 }
 
@@ -53,12 +58,12 @@ impl App {
         self.apply_feature_access(access);
     }
 
-    /// Verifies `text`, stores it as the licence and resolves the access again.
+    /// Verifies `text` and starts its activation; the access tells how it ends.
     pub fn activate_license(&mut self, text: &str) -> Result<(), AppError> {
         self.change_license(LicenseChange::Activate(text))
     }
 
-    /// Releases this installation's seat and resolves the access again.
+    /// Starts the release of this installation's seat; the access tells how it ends.
     pub fn deactivate_seat(&mut self) -> Result<(), AppError> {
         self.change_license(LicenseChange::Deactivate)
     }
@@ -107,16 +112,27 @@ impl App {
         self.extensions.license.require(&self.access, feature)
     }
 
+    /// Tells the core whether a custom layout arranges the outputs that name one.
+    pub(super) fn project_custom_layout_access(&mut self) {
+        let allowed = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
+        self.state
+            .update_policy(|policy| policy.custom_layouts = allowed);
+    }
+
     /// Puts `access` in force. Losing custom layouts suspends a custom choice:
     /// the slot keeps it, the windows go back to the native layout and nothing
-    /// is evaluated. Regaining them resumes it, or clears it when its script
-    /// is gone. A change of context-profile access follows the profiles again:
+    /// is evaluated. Regaining them resumes it, or clears it with a notice when
+    /// its script is gone. A change of context-profile access follows the profiles again:
     /// losing it leaves the active profile, regaining it resumes the selection.
     fn apply_feature_access(&mut self, access: LicenseState) {
         let had_custom_layouts = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
         let had_window_sessions = self.require(Feature::WINDOW_SESSIONS).is_ok();
         let had_profiles = self.feature_gate(Feature::CONTEXT_PROFILES);
+        if self.access != access {
+            self.record_preferences_change(SessionChange::Values);
+        }
         self.access = access;
+        self.project_custom_layout_access();
         if had_window_sessions && self.require(Feature::WINDOW_SESSIONS).is_err() {
             self.cancel_restore();
         }
@@ -126,12 +142,16 @@ impl App {
             report(&self.localizer, &error);
         }
         let has_custom_layouts = self.require(Feature::CUSTOM_LAYOUTS).is_ok();
-        let Some(key) = self.stored_custom_key() else {
+        if has_custom_layouts != had_custom_layouts {
+            self.check_custom_layouts();
+            self.record_preferences_change(tessera_ui::preferences::SessionChange::Values);
+        }
+        if self.state.custom_layout_keys().is_empty() {
             if had_custom_layouts && !has_custom_layouts {
                 self.layouts.clear_pending();
             }
             return;
-        };
+        }
         let retiled = match (had_custom_layouts, has_custom_layouts) {
             (true, false) => {
                 // An evaluation already sent must not land custom geometry after the lock.
@@ -142,15 +162,40 @@ impl App {
                 self.push_feedback(notice);
                 self.retile_all(RelayoutCause::CustomLayout)
             }
-            (false, true) if self.layouts.has_script(&key) => self.select_custom_layout(&key),
             (false, true) => {
-                self.clear_custom_layout(None);
+                self.resume_custom_layouts();
                 self.retile_all(RelayoutCause::CustomLayout)
             }
             _ => Ok(()),
         };
         if let Err(error) = retiled {
             report(&self.localizer, &error);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tessera_ui::preferences::SessionChange;
+
+    use crate::extensions::uniform_state;
+    use crate::wiring::session_helpers::session_with_config;
+
+    /// The answer of a licence server arrives with the access, long after the change that
+    /// asked: an open preferences window reads the session again.
+    #[test]
+    fn a_new_access_tells_an_open_preferences_window_and_the_same_one_does_not() {
+        let (_dir, mut session) = session_with_config("");
+        session.take_preferences_changes();
+        let access = uniform_state(tessera_ui::extension::FeatureGate::Available);
+        for told in [true, false] {
+            session.with_feature_access(access.clone());
+            assert_eq!(
+                session
+                    .take_preferences_changes()
+                    .contains(SessionChange::Values),
+                told
+            );
         }
     }
 }

@@ -4,7 +4,7 @@
 use std::io::Write;
 use std::path::Path;
 
-use tessera_config::{AppConfig, CONFIG_KEYS, ConfigDiagnostic, load_config};
+use tessera_config::{AppConfig, ConfigDiagnostic, ConfigError, load_config};
 use tessera_control::Request;
 
 use crate::{AppError, message_ids};
@@ -65,7 +65,8 @@ pub fn run_diff(json: bool, out: &mut dyn Write) -> Result<(), AppError> {
 pub fn run_diff_at(path: &Path, json: bool, out: &mut dyn Write) -> Result<(), AppError> {
     let (config, _diagnostics) =
         load_config(path).map_err(|error| AppError::config_error(&error))?;
-    let diffs = config_differences(&config, &AppConfig::default());
+    let diffs =
+        config_differences(&config, path).map_err(|error| AppError::config_error(&error))?;
     let io_result = if json {
         let diff_json: Vec<serde_json::Value> = diffs
             .iter()
@@ -102,17 +103,18 @@ pub struct ConfigDiffEntry {
     pub current: serde_json::Value,
 }
 
-/// Computes keys whose current configuration value differs from `AppConfig::default()`.
-#[must_use]
-pub fn config_differences(current: &AppConfig, defaults: &AppConfig) -> Vec<ConfigDiffEntry> {
+/// The keys of the configuration read from `path` whose value differs from its default.
+pub fn config_differences(
+    current: &AppConfig,
+    path: &Path,
+) -> Result<Vec<ConfigDiffEntry>, ConfigError> {
+    let defaults = AppConfig::default();
     let mut diffs = Vec::new();
-    let cur_layouts = serde_json::json!(current.layout_keys());
-    let def_layouts = serde_json::json!(defaults.layout_keys());
-    if cur_layouts != def_layouts {
+    if current.layout_keys() != defaults.layout_keys() {
         diffs.push(ConfigDiffEntry {
             key: "layouts".to_owned(),
-            default: def_layouts,
-            current: cur_layouts,
+            default: serde_json::json!(defaults.layout_keys()),
+            current: serde_json::json!(current.layout_keys()),
         });
     }
     if current.floating != defaults.floating {
@@ -122,36 +124,23 @@ pub fn config_differences(current: &AppConfig, defaults: &AppConfig) -> Vec<Conf
             current: serde_json::json!(current.floating.len()),
         });
     }
-    for entry in CONFIG_KEYS {
-        let key = entry.key;
-        if matches!(key, "layouts" | "floating") {
-            continue;
-        }
-        let cur_val = current
-            .extra
-            .get(key)
-            .and_then(|raw| serde_json::to_value(raw).ok());
-        let def_val = defaults
-            .extra
-            .get(key)
-            .and_then(|raw| serde_json::to_value(raw).ok())
-            .or_else(|| entry.default.and_then(|d| serde_json::from_str(d).ok()));
-        if let Some(cur) = cur_val
-            && def_val.as_ref() != Some(&cur)
-        {
-            diffs.push(ConfigDiffEntry {
-                key: key.to_owned(),
-                default: def_val.unwrap_or(serde_json::Value::Null),
-                current: cur,
-            });
-        }
-    }
-    diffs
+    let changed = current.stored_keys(path)?.into_iter().filter(|stored| {
+        !matches!(stored.key, "layouts" | "floating")
+            && stored.default.as_ref() != Some(&stored.value)
+    });
+    diffs.extend(changed.map(|stored| ConfigDiffEntry {
+        key: stored.key.to_owned(),
+        default: serde_json::json!(stored.default),
+        current: serde_json::json!(stored.value),
+    }));
+    Ok(diffs)
 }
 
 /// Runs `tessera do <action> [--json]` by forwarding the action over the local daemon control port.
 pub fn run_do(action: &str, json: bool, out: &mut dyn Write) -> Result<(), AppError> {
-    let reply = crate::platform::send_control_request(Request::RunAction(action.to_owned()))?;
+    let reply = crate::platform::send_control_request(Request::Local(
+        tessera_control::LocalRequest::RunAction(action.to_owned()),
+    ))?;
     if json {
         let report = serde_json::json!({
             "ok": reply.ok,
@@ -174,6 +163,7 @@ pub fn run_do(action: &str, json: bool, out: &mut dyn Write) -> Result<(), AppEr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tessera_config::{CONFIG_KEYS, KeyKind};
 
     #[test]
     fn doctor_and_diff_run_on_temp_config() {
@@ -190,5 +180,66 @@ mod tests {
         run_diff_at(&path, true, &mut diff_out).unwrap();
         let diff_json: serde_json::Value = serde_json::from_slice(&diff_out).unwrap();
         assert!(diff_json["differences"].is_array());
+    }
+
+    /// The keys `tessera config diff` lists for a file that holds `text` alone.
+    fn listed(text: &str) -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tessera.yml");
+        std::fs::write(&path, text).unwrap();
+        let mut out = Vec::new();
+        run_diff_at(&path, true, &mut out).unwrap_or_else(|error| panic!("{text}: {error}"));
+        let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        let differences = report["differences"].as_array().unwrap();
+        differences
+            .iter()
+            .map(|difference| difference["key"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// YAML text of a value the setting `entry` accepts and that is not its default.
+    fn another_value(entry: &tessera_config::ConfigKey) -> String {
+        use tessera_config::ValueType;
+        match entry.value {
+            ValueType::Bool => (entry.default != Some("true")).to_string(),
+            ValueType::UnsignedInt { .. } => {
+                let default: u64 = entry.default.unwrap().parse().unwrap();
+                (default + 1).to_string()
+            }
+            ValueType::Float { .. } => "6.5".to_owned(),
+            ValueType::Enum(variants) => {
+                let other = variants.iter().find(|name| Some(**name) != entry.default);
+                format!("\"{}\"", other.unwrap())
+            }
+            ValueType::Str => "\"wide\"".to_owned(),
+            ValueType::List => "[wide]".to_owned(),
+            ValueType::Map => unreachable!("no user setting is a map"),
+        }
+    }
+
+    #[test]
+    fn config_diff_lists_every_changed_setting_and_no_other() {
+        let settings = CONFIG_KEYS.iter().filter(|entry| {
+            matches!(entry.kind, KeyKind::Setting | KeyKind::Preference) || entry.key == "layouts"
+        });
+        let wrong: Vec<_> = settings
+            .map(|entry| format!("{}: {}\n", entry.key, another_value(entry)))
+            .filter(|text| listed(text) != [text.split(':').next().unwrap()])
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    #[test]
+    fn config_diff_lists_no_default_written_out() {
+        let wrong: Vec<_> = CONFIG_KEYS
+            .iter()
+            .filter_map(|entry| Some(format!("{}: {}\n", entry.key, entry.default?)))
+            .chain([
+                "window-resize-step: 5\n".to_owned(),
+                "smart-gaps: \"off\"\n".to_owned(),
+            ])
+            .filter(|text| !listed(text).is_empty())
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 }

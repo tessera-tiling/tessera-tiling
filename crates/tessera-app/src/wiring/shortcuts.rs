@@ -370,13 +370,13 @@ fn change_and_register(
     change: impl FnOnce(&mut App) -> Result<(), AppError>,
 ) -> Result<(), AppError> {
     let confirmed_config = session.store.config.clone();
+    // The integration is reconnecting: the change is saved now and registered with every
+    // other binding once it is back.
+    if session.shortcuts.disconnected {
+        change(session)?;
+        return session.store.save_or_restore(confirmed_config);
+    }
     if session.backend.hotkey_register().is_err() {
-        // The integration is reconnecting: the change is saved now and registered with every
-        // other binding once it is back.
-        if session.shortcuts.disconnected {
-            change(session)?;
-            return session.store.save_or_restore(confirmed_config);
-        }
         // No facet, no registration: one sentence, nothing to save or roll back.
         return Err(AppError::with_cause(
             message_ids::PREFERENCES_CHANGE,

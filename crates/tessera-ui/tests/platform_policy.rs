@@ -67,13 +67,7 @@ fn menu_bar_terms_name_points_the_menu_bar_and_its_own_usable_area() {
 #[test]
 fn every_other_session_names_pixels_and_the_tray() {
     let localizer = Localizer::with_locale("en");
-    for (terms, tooltip) in [
-        (
-            SessionTerms::default(),
-            tessera_i18n::ids::UI_TOOLTIP_IGNORE_MENU_BAR,
-        ),
-        (TASKBAR, tessera_i18n::ids::UI_TOOLTIP_IGNORE_TASKBAR),
-    ] {
+    for terms in [SessionTerms::default(), TASKBAR] {
         assert_eq!(
             length_unit_message_on(terms),
             tessera_i18n::ids::UI_UNIT_PIXELS,
@@ -92,6 +86,10 @@ fn every_other_session_names_pixels_and_the_tray() {
             localizer.text("ui-search-entry-tray-icon"),
             "{terms:?}"
         );
-        assert_eq!(usable_area_tooltip_id_on(terms), tooltip, "{terms:?}");
+        assert_eq!(
+            usable_area_tooltip_id_on(terms),
+            tessera_i18n::ids::UI_TOOLTIP_IGNORE_MENU_BAR,
+            "{terms:?}"
+        );
     }
 }

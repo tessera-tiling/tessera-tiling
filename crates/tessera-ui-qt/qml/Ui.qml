@@ -79,6 +79,7 @@ QtObject {
         case "group": return Translation.spacingGroup;
         case "heading": return Translation.spacingHeading;
         case "row": return Translation.spacingRow;
+        case "rowcompact": return Translation.spacingRowCompact;
         case "help": return Translation.spacingHelp;
         case "headingindent": return Translation.spacingHeadingIndent;
         case "rowpadh": return Translation.spacingRowPadH;
@@ -123,6 +124,7 @@ QtObject {
         switch (name) {
         case "headergap": return Translation.measureHeaderGap;
         case "minrowheight": return Translation.measureMinRowHeight;
+        case "describedrowheight": return Translation.measureDescribedRowHeight;
         case "singlerowheight": return Translation.measureSingleRowHeight;
         case "apptilesize": return Translation.measureAppTileSize;
         case "rulerowminheight": return Translation.measureRuleRowMinHeight;

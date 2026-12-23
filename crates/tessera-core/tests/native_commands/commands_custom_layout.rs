@@ -21,7 +21,9 @@ fn custom_layout_commands_forward_to_the_active_output_and_workspace() {
         .expect("focus a known window");
     for number in 1..=4 {
         let command = format!("command{number}").parse::<CustomCommand>().unwrap();
-        let effects = apply_command(&mut state, Command::CustomLayoutCommand(command)).unwrap();
+        let effects = apply_command(&mut state, Command::CustomLayoutCommand(command))
+            .unwrap()
+            .effects;
         assert_eq!(
             effects,
             vec![Effect::ForwardToCustomLayout {
@@ -55,7 +57,8 @@ fn custom_layout_command_uses_the_remembered_focused_output_when_unfocused() {
             &mut state,
             Command::CustomLayoutCommand(CustomCommand::Command2)
         )
-        .unwrap(),
+        .unwrap()
+        .effects,
         vec![Effect::ForwardToCustomLayout {
             command: CustomCommand::Command2.into(),
             output: B,
@@ -73,7 +76,8 @@ fn custom_layout_command_on_an_excluded_output_is_left_untouched() {
             &mut state,
             Command::CustomLayoutCommand(CustomCommand::Command1)
         )
-        .unwrap(),
+        .unwrap()
+        .effects,
         vec![Effect::LeaveUntouched { output: A }]
     );
 }
@@ -98,7 +102,7 @@ fn main_pane_commands_also_delegate_to_the_active_custom_layout() {
             MainPaneCommand::DecreaseMain,
         ),
     ] {
-        let effects = apply_command(&mut state, command).unwrap();
+        let effects = apply_command(&mut state, command).unwrap().effects;
         assert_eq!(
             effects.last(),
             Some(&Effect::ForwardToCustomLayout {
@@ -112,8 +116,8 @@ fn main_pane_commands_also_delegate_to_the_active_custom_layout() {
     }
     // The native ratio and count still changed, so built-in layouts keep the
     // exact same behavior.
-    assert!((state.shared_layout().options.main_pane_ratio - 0.5).abs() < 1e-9);
-    assert_eq!(state.shared_layout().options.main_pane_count, 1);
+    assert!((state.effective(None).options.main_pane_ratio - 0.5).abs() < 1e-9);
+    assert_eq!(state.effective(None).options.main_pane_count, 1);
 }
 
 #[test]
@@ -128,8 +132,83 @@ fn main_pane_commands_outside_the_scope_do_not_delegate() {
         Command::DecreaseMainPaneCount,
     ] {
         assert_eq!(
-            apply_command(&mut state, command).unwrap(),
+            apply_command(&mut state, command).unwrap().effects,
             vec![Effect::LeaveUntouched { output: A }]
         );
     }
+}
+
+#[test]
+fn pointer_target_agrees_with_scope_slot_and_forwarding() {
+    use tessera_core::{
+        ArrangementMode,
+        layout::LayoutId,
+        observed::{Observed, ObservedChange},
+    };
+    for command in [
+        Command::ExpandMain,
+        Command::IncreaseMainPaneCount,
+        Command::EqualizeSplits,
+        Command::SelectLayout(LayoutId::Wide),
+    ] {
+        let mut session = state();
+        session.update_policy(|p| {
+            p.arrangement = ArrangementMode::IndependentPerOutput;
+            p.focus_follows_mouse = true;
+            p.scope = TilingScope::Output(B);
+        });
+        session.record_focus(Some(WindowId::new(1))).unwrap();
+        session.observe(ObservedChange::PointerOutput(Observed::Known(B)));
+        session.slot_mut(Some(B)).options.main_pane_ratio = 0.6;
+        let a = session.effective(Some(A));
+        let b = session.effective(Some(B));
+        let forwards = matches!(
+            command,
+            Command::ExpandMain | Command::IncreaseMainPaneCount
+        );
+        let effects = apply_command(&mut session, command).unwrap().effects;
+        assert_eq!(session.effective(Some(A)), a);
+        assert_ne!(session.effective(Some(B)), b);
+        let outputs: Vec<_> = effects
+            .iter()
+            .filter_map(|effect| match effect {
+                Effect::ForwardToCustomLayout { output, .. } => Some(*output),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(outputs, if forwards { vec![B] } else { vec![] });
+    }
+}
+
+#[test]
+fn explicit_target_expands_only_b() {
+    let mut session = state();
+    session.update_policy(|p| p.arrangement = tessera_core::ArrangementMode::IndependentPerOutput);
+    let a = session.effective(Some(A));
+    let b = session.effective(Some(B));
+    apply_command(
+        &mut session,
+        Command::OnOutput {
+            output: B,
+            command: Box::new(Command::ExpandMain),
+        },
+    )
+    .unwrap();
+    assert_eq!(session.effective(Some(A)), a);
+    assert!(session.effective(Some(B)).options.main_pane_ratio > b.options.main_pane_ratio);
+}
+
+#[test]
+fn a_named_monitor_cannot_redirect_a_session_command() {
+    let mut session = state();
+    let before = session.clone();
+    let command = Command::OnOutput {
+        output: B,
+        command: Box::new(Command::ToggleTiling),
+    };
+    assert_eq!(
+        apply_command(&mut session, command),
+        Err(CoreError::Unhandled)
+    );
+    assert_eq!(session, before);
 }

@@ -36,7 +36,6 @@ impl DesignValues {
             Spacing::Page => 28,
             Spacing::Section | Spacing::Banner | Spacing::Group => 22,
             Spacing::Related
-            | Spacing::Row
             | Spacing::RowPadH
             | Spacing::RowPadV
             | Spacing::RuleRowPadH
@@ -51,7 +50,8 @@ impl DesignValues {
             | Spacing::Symbol
             | Spacing::InlineOptionLine => 6,
             Spacing::Head => 18,
-            Spacing::ControlPadV | Spacing::PanelInset => 10,
+            Spacing::Row => 16,
+            Spacing::ControlPadV | Spacing::PanelInset | Spacing::RowCompact => 10,
             Spacing::ControlPadH => 12,
             Spacing::TextInset => 9,
             Spacing::Float | Spacing::BelowPagePicture | Spacing::FilterRow => 14,
@@ -86,6 +86,11 @@ impl DesignValues {
     pub const fn metric(name: Measure) -> Option<u32> {
         Some(match name {
             Measure::MinRowHeight => 69,
+            // The height of a row that carries a description note under its title: the title's
+            // line (22), the gap under it (2), the description's line (16) and the row's own
+            // insets (20). The core measures the row from the content it resolved; this is the
+            // height of that content, so the rule never overrides it.
+            Measure::DescribedRowHeight => 60,
             Measure::SingleRowHeight => 50,
             Measure::AppTileSize => 32,
             Measure::RuleRowMinHeight => 71,

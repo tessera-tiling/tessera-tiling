@@ -6,7 +6,7 @@ use crate::preview::WindowColors;
 use crate::toolkit::drawn::{
     AreasValues, ColorPair, ControlFace, DrawnValues, LayoutsValues, LookBox, MenuValues,
     NoticeValues, Padding, PictureColors, RulesValues, SchemeValues, SidebarItemValues,
-    SidebarSelectionValues, TagValues, ToastColors,
+    SidebarSelectionValues, SidebarSeparatorValues, TagValues, ToastColors,
 };
 
 /// The leaves of the controls, the sidebar, the areas, the menus and the two schemes.
@@ -40,6 +40,7 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         field: _,
         well: _,
         sidebar_item,
+        sidebar_separator,
         areas,
         layouts,
         rules,
@@ -73,6 +74,7 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         sidebar_caption_weight,
         sidebar_caption_percent,
         sidebar_keycap: _,
+        nav_badge: _,
         control_radius,
         checkbox_radius,
         dark,
@@ -83,6 +85,15 @@ pub(super) fn control_leaves(values: &DrawnValues, out: &mut Vec<(&'static str, 
         out,
         "sidebar_item.padding",
         Padding { block, inline } = sidebar_item.padding
+    );
+    leaves!(
+        out,
+        "sidebar_separator",
+        SidebarSeparatorValues {
+            thickness,
+            gap_above,
+            gap_below
+        } = sidebar_separator
     );
     leaves!(
         out,

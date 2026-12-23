@@ -7,7 +7,7 @@ use tessera_core::commands::{CoreError, ScreenTarget, WorkspaceTarget};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
 use tessera_core::layout::{LayoutError, LayoutId};
-use tessera_core::model::{OutputId, Session, WorkspaceId};
+use tessera_core::model::{LayoutChoice, OutputId, Session, WorkspaceId};
 
 use crate::model::commands_support::{assert_atomic, assert_no_write};
 use crate::model::windows::window_on;
@@ -129,7 +129,7 @@ fn throw_screen_has_platform_effect_and_both_reflows_even_for_floating() {
         .window_mut(WindowId::new(2))
         .unwrap()
         .model
-        .floating_by_user = Some(true);
+        .set_user_float(true);
     let effects = apply_command(&mut state, Command::ThrowScreen(ScreenTarget::Next)).unwrap();
     assert_eq!(
         effects[0],
@@ -166,31 +166,213 @@ fn throw_screen_has_platform_effect_and_both_reflows_even_for_floating() {
     );
 }
 
+/// The output that refuses its windows is left to the session, which applies the overflow
+/// policy to it; the other output gets its frames from the same command.
 #[test]
-fn throw_reflows_rollback_atomically_if_destination_geometry_fails() {
+fn a_throw_to_an_output_that_refuses_its_windows_still_places_the_source() {
     let mut state = state();
     state.set_work_area(OutputId::new(1), Rect::new(1000, 0, 1, 1).unwrap());
+    let effects = apply_command(&mut state, Command::ThrowScreen(ScreenTarget::Next)).unwrap();
+    let source = OutputId::new(0);
+    assert!(
+        matches!(&effects[1], Effect::ApplyFrames { output, .. } if *output == source),
+        "{effects:?}"
+    );
+    let output = OutputId::new(1);
+    assert_eq!(effects.last(), Some(&Effect::Retile { output }));
+    assert!(!state.tiled_window_ids(output).is_empty());
+}
+
+/// A desk whose second output is too small for any window.
+fn state_with_an_output_that_refuses() -> (Session, OutputId) {
+    let mut state = state();
+    let refuses = OutputId::new(1);
+    state.set_work_area(refuses, Rect::new(1000, 0, 1, 1).unwrap());
+    (state, refuses)
+}
+
+fn size_commands() -> Vec<Command> {
+    vec![
+        Command::ExpandMain,
+        Command::SetMainPaneRatio(0.7),
+        Command::IncreaseMainPaneCount,
+        Command::SetMainPaneCount(2),
+    ]
+}
+
+fn layout_commands() -> Vec<Command> {
+    vec![
+        Command::SelectLayout(LayoutId::Column),
+        Command::ToggleLayout(LayoutId::Column),
+    ]
+}
+
+#[test]
+fn a_layout_command_is_refused_where_its_own_output_refuses_the_windows() {
+    let (mut state, _) = state_with_an_output_that_refuses();
+    state
+        .record_focus(Some(WindowId::new(3)))
+        .expect("focus a known window");
+    for command in layout_commands() {
+        assert_atomic(
+            &mut state,
+            command,
+            CoreError::Layout(LayoutError::DegenerateGeometry),
+        );
+    }
+}
+
+/// The step that is not enough alone counts, and the overflow policy, which a retile would
+/// call, takes no window out of the output for it.
+#[test]
+fn a_size_command_goes_through_where_its_own_output_already_refused_the_windows() {
+    let focused_there = || {
+        let (mut state, own) = state_with_an_output_that_refuses();
+        state
+            .record_focus(Some(WindowId::new(3)))
+            .expect("focus a known window");
+        (state, own)
+    };
+    for command in size_commands() {
+        let (mut state, own) = focused_there();
+        let before = state.effective(None);
+        let effects = apply_command(&mut state, command.clone()).unwrap();
+        assert_ne!(state.effective(None), before, "{command:?}");
+        assert!(!effects.contains(&Effect::Retile { output: own }));
+        let framed = |effect: &Effect| matches!(effect, Effect::ApplyFrames { .. });
+        assert!(effects.iter().any(framed), "the other output: {effects:?}");
+    }
+
+    let (mut state, own) = state_with_an_output_that_refuses();
+    let named = Command::OnOutput {
+        output: own,
+        command: Box::new(Command::SetMainPaneRatio(0.7)),
+    };
+    let effects = apply_command(&mut state, named).unwrap();
+    assert!(!effects.contains(&Effect::Retile { output: own }));
+
+    let (mut state, own) = focused_there();
+    apply_command(&mut state, Command::ExpandMain).unwrap();
+    let effects = apply_command(&mut state, Command::EqualizeSplits).unwrap();
+    assert!(!effects.contains(&Effect::Retile { output: own }));
+    let default = tessera_core::layout::LayoutOptions::default().main_pane_ratio;
+    assert_eq!(state.effective(None).options.main_pane_ratio, default);
+}
+
+/// The new order counts at once, and no retile lets the overflow policy take a window out.
+#[test]
+fn a_swap_goes_through_where_its_own_output_already_refused_the_windows() {
+    let (left, right) = (WindowId::new(3), WindowId::new(4));
+    for command in [
+        Command::SwapMain,
+        Command::Swap(Direction::Clockwise),
+        Command::SwapWindows { left, right },
+    ] {
+        let (mut state, own) = state_with_an_output_that_refuses();
+        state
+            .record_focus(Some(right))
+            .expect("focus a known window");
+        assert_eq!(state.tiled_window_ids(own), [left, right], "the setup");
+        let effects = apply_command(&mut state, command.clone()).unwrap();
+        assert_eq!(state.tiled_window_ids(own), [right, left], "{command:?}");
+        assert!(!effects.contains(&Effect::Retile { output: own }));
+    }
+}
+
+#[test]
+fn a_size_or_layout_command_goes_through_where_another_output_refuses_the_windows() {
+    let cycle = Command::CycleLayout { forward: true };
+    let layouts = layout_commands().into_iter().chain([cycle]);
+    for command in size_commands().into_iter().chain(layouts) {
+        let (mut state, output) = state_with_an_output_that_refuses();
+        let before = state.effective(None);
+        let effects = apply_command(&mut state, command.clone()).unwrap();
+        assert!(effects.contains(&Effect::Retile { output }), "{command:?}");
+        assert_ne!(state.effective(None), before, "{command:?}");
+    }
+}
+
+/// The focused output shows `wide` and has room for its two windows only one above the other.
+fn state_with_room_for_rows_only(configured: &[LayoutId]) -> Session {
+    let mut state = state();
+    let minimum = tessera_core::overflow::LearnedMinimum {
+        width: 600,
+        height: 100,
+    };
+    for id in [1, 2] {
+        state.record_learned_minimum(WindowId::new(id), minimum);
+    }
+    apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
+    state.set_configured_layouts(configured.to_vec()).unwrap();
+    state
+}
+
+#[test]
+fn the_layout_cycle_skips_the_layouts_without_room_and_remembers_nothing_of_them() {
+    use LayoutId::{Column, Row, Tall, Wide};
+    for forward in [true, false] {
+        let cycle = Command::CycleLayout { forward };
+        let mut skips = state_with_room_for_rows_only(&[Wide, Column, Row, Tall]);
+        let mut plain = state_with_room_for_rows_only(&[Wide, Row]);
+        for shown in [Row, Wide, Row] {
+            let effects = apply_command(&mut skips, cycle.clone()).unwrap();
+            assert_eq!(effects, apply_command(&mut plain, cycle.clone()).unwrap());
+            assert_eq!(skips.effective(None).layout(), shown, "forward: {forward}");
+        }
+        skips.set_configured_layouts(vec![Wide, Row]).unwrap();
+        assert_eq!(skips, plain);
+    }
+}
+
+#[test]
+fn the_layout_cycle_is_refused_where_no_other_layout_has_room() {
+    use LayoutId::{Column, Tall, Wide};
+    let mut state = state_with_room_for_rows_only(&[Wide, Column, Tall]);
+    for forward in [true, false] {
+        assert_atomic(
+            &mut state,
+            Command::CycleLayout { forward },
+            CoreError::Layout(LayoutError::FloorsExceedArea),
+        );
+    }
+}
+
+#[test]
+fn a_command_on_a_named_output_is_judged_by_that_output() {
+    let (mut state, output) = state_with_an_output_that_refuses();
+    let command = Box::new(Command::SelectLayout(LayoutId::Column));
     assert_atomic(
         &mut state,
-        Command::ThrowScreen(ScreenTarget::Next),
+        Command::OnOutput { output, command },
         CoreError::Layout(LayoutError::DegenerateGeometry),
     );
 }
 
+/// A custom layout makes its own frames: what the native layout needs says nothing.
 #[test]
-fn minimum_size_geometry_failure_during_reflow_rolls_back_state() {
-    let mut state = state();
-    state.update_policy(|policy| {
-        policy.window_minimum_size = tessera_core::layout::WindowMinimumSize {
-            width: 1200,
-            height: 900,
-        }
-    });
-    assert_atomic(
-        &mut state,
-        Command::ExpandMain,
-        CoreError::Layout(LayoutError::DegenerateGeometry),
-    );
+fn a_size_command_reaches_a_custom_layout_where_the_native_one_has_no_room() {
+    let (mut state, output) = state_with_an_output_that_refuses();
+    state
+        .record_focus(Some(WindowId::new(3)))
+        .expect("focus a known window");
+    state.set_layout_choice(Some(output), LayoutChoice::Custom("spiral".to_owned()));
+    let effects = apply_command(&mut state, Command::ExpandMain).unwrap();
+    let forwarded = |effect: &Effect| matches!(effect, Effect::ForwardToCustomLayout { .. });
+    assert!(effects.iter().any(forwarded), "{effects:?}");
+}
+
+/// A suspended custom layout arranges nothing: the native layout decides.
+#[test]
+fn only_a_custom_layout_in_force_is_free_of_the_refusal() {
+    let mut state = state_with_room_for_rows_only(&[LayoutId::Wide]);
+    state.set_layout_choice(None, LayoutChoice::Custom("spiral".to_owned()));
+    // Two main panes of `wide` stand side by side.
+    let command = Command::IncreaseMainPaneCount;
+    apply_command(&mut state.clone(), command.clone()).unwrap();
+
+    state.update_policy(|policy| policy.custom_layouts = false);
+    let refusal = CoreError::Layout(LayoutError::FloorsExceedArea);
+    assert_atomic(&mut state, command, refusal);
 }
 
 #[test]
@@ -212,7 +394,7 @@ fn transition_to_floating_layout_ignores_minimum_size_and_preserves_frames() {
         .collect();
 
     apply_command(&mut state, Command::SelectLayout(LayoutId::Floating)).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Floating);
+    assert_eq!(state.effective(None).layout(), LayoutId::Floating);
     for (window, frame) in state.windows.values().zip(frames) {
         assert_eq!(window.observed.frame, frame);
     }
@@ -334,7 +516,7 @@ fn workspace_throw_is_global_bounded_and_does_not_switch_workspace() {
     crate::model::commands_support::set_workspaces(&mut state, 2);
     assert_eq!(
         apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Left)).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
     let effects =
         apply_command(&mut state, Command::ThrowWorkspace(WorkspaceTarget::Right)).unwrap();
@@ -390,7 +572,7 @@ fn swap_main_remembers_previous_main_not_previous_focus() {
         .expect("focus a known window");
     assert_eq!(
         apply_command(&mut state, Command::SwapMain).unwrap(),
-        vec![Effect::Noop]
+        Vec::<Effect>::new()
     );
     apply_command(&mut state, Command::SetActiveWindow(Some(WindowId::new(2)))).unwrap();
     apply_command(&mut state, Command::SwapMain).unwrap();
@@ -470,12 +652,12 @@ fn resize_step_is_configurable_validated_and_layout_options_survive_switching() 
     let mut state = state();
     state.set_resize_step(0.12).unwrap();
     apply_command(&mut state, Command::ExpandMain).unwrap();
-    assert!((state.shared_layout().options.main_pane_ratio - 0.62).abs() < 1e-9);
+    assert!((state.effective(None).options.main_pane_ratio - 0.62).abs() < 1e-9);
     apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
     apply_command(&mut state, Command::ShrinkMain).unwrap();
     apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
-    assert!((state.shared_layout().options.main_pane_ratio - 0.62).abs() < 1e-9);
-    for step in [f64::NAN, f64::INFINITY, -0.1, 0.0, 1.0] {
+    assert!((state.effective(None).options.main_pane_ratio - 0.62).abs() < 1e-9);
+    for step in [f64::NAN, f64::INFINITY, -0.1, 0.0, 1.01] {
         assert_eq!(
             state.set_resize_step(step),
             Err(CoreError::InvalidResizeStep)
@@ -491,8 +673,8 @@ fn workspace_layout_and_options_survive_round_trip() {
     apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(1))).unwrap();
     apply_command(&mut state, Command::SelectLayout(LayoutId::Wide)).unwrap();
     apply_command(&mut state, Command::SelectWorkspace(WorkspaceId::new(0))).unwrap();
-    assert_eq!(state.shared_layout().layout, LayoutId::Tall);
-    assert!((state.shared_layout().options.main_pane_ratio - 0.55).abs() < 1e-9);
+    assert_eq!(state.effective(None).layout(), LayoutId::Tall);
+    assert!((state.effective(None).options.main_pane_ratio - 0.55).abs() < 1e-9);
 }
 
 #[test]
@@ -545,9 +727,7 @@ fn independent_layout_memory_never_leaks_between_outputs() {
     apply_command(&mut state, Command::ShrinkMain).unwrap();
     apply_command(&mut state, Command::SelectLayout(LayoutId::Tall)).unwrap();
     assert!(
-        (state
-            .output_layout(OutputId::new(0))
-            .unwrap()
+        (state.layouts()[&state.layout_slot(Some(OutputId::new(0)))]
             .options
             .main_pane_ratio
             - 0.55)
@@ -555,9 +735,7 @@ fn independent_layout_memory_never_leaks_between_outputs() {
             < 1e-9
     );
     assert_eq!(
-        state
-            .output_layout(OutputId::new(1))
-            .unwrap()
+        state.layouts()[&state.layout_slot(Some(OutputId::new(1)))]
             .options
             .main_pane_ratio,
         0.5
@@ -570,26 +748,14 @@ fn margins_on_negative_origin_outputs_survive_throw_and_layout_switch() {
     use tessera_core::layout::WindowFrameMargins;
     let mut state = state();
     state.set_work_area(OutputId::new(1), Rect::new(-1201, -101, 1201, 901).unwrap());
-    let slot = state.layout_slot(None);
-    {
-        let mut options = state
-            .layouts()
-            .get(&slot)
-            .cloned()
-            .unwrap_or_default()
-            .options;
-        options.margins = Insets {
+    state.update_policy(|policy| {
+        policy.screen_padding.insets = Insets {
             left: 11,
             top: 3,
             right: 17,
             bottom: 5,
         };
-        tessera_core::commands::apply_command(
-            &mut state,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
-        )
-        .unwrap();
-    }
+    });
     state.update_policy(|policy| {
         policy.window_frame_margins = WindowFrameMargins {
             enabled: true,
@@ -609,7 +775,7 @@ fn margins_on_negative_origin_outputs_survive_throw_and_layout_switch() {
             let area = state
                 .output_work_area(OutputId::new(1))
                 .unwrap()
-                .inset(state.shared_layout().options.margins)
+                .inset(state.policy.screen_padding.insets)
                 .unwrap();
             assert_eq!(area.intersection(placement.frame), Some(placement.frame));
         }

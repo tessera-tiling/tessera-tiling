@@ -61,6 +61,17 @@ fn each_group_title_is_a_parented_header_over_its_first_row() {
                     "{} has a legend, not the separator line",
                     section.id()
                 );
+                for design in [tessera_ui::Design::Gnome, tessera_ui::Design::Xfce] {
+                    install_group_headers(&shell.list, &localizer, design);
+                    let line = row.header().expect("the separator line");
+                    let rule = tessera_ui::toolkit::drawn::DrawnValues::for_design(design)
+                        .sidebar_separator;
+                    assert_eq!(
+                        (line.margin_top(), line.margin_bottom()),
+                        (rule.gap_above as i32, rule.gap_below as i32),
+                        "the line keeps the core gaps of {design:?}",
+                    );
+                }
                 continue;
             }
             let header = header.unwrap_or_else(|| panic!("{} has no header", section.id()));

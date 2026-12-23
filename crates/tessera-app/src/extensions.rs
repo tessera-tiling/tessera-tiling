@@ -14,7 +14,10 @@ use tessera_core::commands::runs_in_extension;
 use tessera_core::gate::{AllowAll, CommandGate, GateDecision};
 use tessera_core::saved_session::{Launcher, UnsupportedLauncher};
 use tessera_core::sync::folder::SyncFolder;
-use tessera_core::{Command, CoreError, Effect, Session};
+use tessera_core::{
+    Command, CoreError, Effect, Session,
+    commands::{Applied, apply_command},
+};
 use tessera_ui::Platform;
 use tessera_ui::extension::{
     FeatureGate, IconBundle, SectionContribution, TrayContribution, register_icons,
@@ -38,7 +41,9 @@ pub use custom_layouts::{
 
 pub use context_profiles::{ContextProfilePort, NoContextProfiles, ObservedContext};
 pub use mcp_listener::{McpListenerPort, McpUnavailable, NoMcpListener};
-pub use pages::{NoPages, PageHost, PagePort, SyncFacts, WindowSessionFacts};
+pub use pages::{
+    NoPages, PageHost, PagePort, SyncComputer, SyncConflict, SyncFacts, WindowSessionFacts,
+};
 
 /// Makes the custom-layout engine of one session.
 pub type CustomLayoutsFactory = Rc<dyn Fn() -> Box<dyn CustomLayoutPort>>;
@@ -131,6 +136,8 @@ pub trait LicenseHost {
     fn reload_license(&mut self);
     /// Reports a failure the user does not wait for.
     fn report(&self, error: &AppError);
+    /// `error` in the language of the session, for an answer the licence keeps in its access.
+    fn text(&self, error: &AppError) -> String;
 }
 
 /// The licence port: the Pro access a build resolves, and what refuses a feature
@@ -145,7 +152,8 @@ pub trait LicensePort {
     fn gate(&self, access: &LicenseState, feature: Feature) -> FeatureGate;
     /// Refuses `feature` unless `access` allows it, with the exit status the licence chose.
     fn require(&self, access: &LicenseState, feature: Feature) -> Result<(), AppError>;
-    /// Applies `change` to the stored key on `platform`.
+    /// Applies `change` to the stored key on `platform`. It never waits for a server: a change
+    /// that asks one answers `Ok` once the request started, and [`Self::access`] tells the rest.
     fn change(&self, platform: Option<Platform>, change: LicenseChange<'_>)
     -> Result<(), AppError>;
     /// What a `ReloadAccess` control request answers about `access`; `None` without a licence.
@@ -477,6 +485,23 @@ impl Extensions {
             .iter()
             .find(|handler| handler.handles(command))
             .map(|handler| handler.as_ref())
+    }
+
+    /// Runs `command` on `state` by the one route every input takes: the handler of this build
+    /// that runs it, else the reducer.
+    pub(crate) fn run_command(
+        &self,
+        state: &mut Session,
+        command: Command,
+    ) -> Result<Applied, CoreError> {
+        match self.handler(&command) {
+            Some(handler) => {
+                let before = state.clone();
+                let effects = handler.run(state, command)?;
+                Ok(Applied::between(&before, state, effects))
+            }
+            None => apply_command(state, command),
+        }
     }
 
     /// The contribution that runs the subcommand `name`, if one does.

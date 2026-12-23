@@ -8,7 +8,7 @@ use tessera_core::layout::{
     WindowMinimumSize, WindowTile, compute_layout_with_bsp_tree, compute_layout_with_floors,
 };
 use tessera_core::model::{OutputId, Session};
-use tessera_core::overflow::{LearnedMinimum, floors_fit, overflow_candidates};
+use tessera_core::overflow::{LearnedMinimum, floors_fit, holds_another};
 use tessera_core::{Window, WorkspaceId};
 
 use crate::native_layout::rects::rect;
@@ -230,13 +230,13 @@ fn floors_fit_ignores_windows_of_other_workspaces() {
     );
 }
 
-/// FF: `overflow_candidates` offers an output less room than its layout has.
+/// FF: `holds_another` finds less room on an output than its layout has.
 ///
 /// Output 1 tiles three 700 px windows in tall: main 700 and one stacked
 /// secondary column of 700, so a fourth 700 px window still fits 1920 px. The
-/// candidate list adds the three widths and offers 0 px instead.
+/// sum of the three widths would leave no room.
 #[test]
-fn overflow_candidates_offer_the_room_the_layout_has() {
+fn another_window_is_judged_by_the_room_the_layout_has() {
     let source = OutputId::new(0);
     let other = OutputId::new(1);
     let mut state = Session::default();
@@ -260,13 +260,11 @@ fn overflow_candidates_offer_the_room_the_layout_has() {
         .expect("the other output holds the window");
     assert!(frame_of(&there, 1).width() >= 700);
 
-    let offered = overflow_candidates(&state, source);
-    assert!(
-        offered
-            .iter()
-            .any(|(output, width)| *output == other && *width >= 700),
-        "the other output holds a 700 px window in its layout, yet offers {offered:?}"
-    );
+    let minimum = LearnedMinimum {
+        width: 700,
+        height: 0,
+    };
+    assert!(holds_another(&state, other, minimum));
 }
 
 fn contains(outer: Rect, inner: Rect) -> bool {

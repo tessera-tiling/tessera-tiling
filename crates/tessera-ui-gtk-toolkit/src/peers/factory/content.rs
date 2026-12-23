@@ -128,7 +128,19 @@ impl GtkFactory {
         if node.heading.is_some() {
             label.add_css_class("tessera-banner-title");
         }
-        self.control(node, Built::new(&label, TextSink::Label(label.clone())))
+        let mut built = Built::new(&label, TextSink::Label(label.clone()));
+        if child(node).wrap_at.is_some() {
+            let holder = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            holder.append(&label);
+            let layout: crate::preferences::pictures::picture::ColumnLayout =
+                gtk4::glib::Object::new();
+            layout.set_natural(true);
+            layout.set_start(true);
+            holder.set_layout_manager(Some(layout));
+            built.root = holder.upcast();
+            built.native = Some(label.upcast());
+        }
+        self.control(node, built)
     }
 
     pub(super) fn realize_feedback(&mut self, node: &ResolvedNode) -> GtkControl {
@@ -182,6 +194,11 @@ impl GtkFactory {
             }
         {
             let title = common::heading_with_level("", level);
+            // `.detail h3`: the title of a detail card reads at 1.15 em of the body text,
+            // not at the body size of every other heading.
+            if matches!(child(node).text, Some(Text::CardTitle)) {
+                title.add_css_class(CARD_TITLE_CLASS);
+            }
             // The name of a group is one line, however narrow its column: it asks its own width
             // and the controls below take the rest (`.knobs h3`). A name longer than the window
             // is cut at the end (the peer gives it a tooltip with the whole name) and never widens the window.
@@ -221,8 +238,12 @@ impl GtkFactory {
         }
         if let Some(class) = pill_class(node.look) {
             label.add_css_class(class);
-            // A pill is one line, however narrow its row.
-            label.set_wrap(false);
+            // A tag whose node asks for the text ink (`.pro-status`) reads as text.
+            if matches!(node.look, Look::Tag(_)) && child(node).ink == Some(Color::Text) {
+                label.add_css_class("tessera-pill-ink");
+            }
+            // A pill is one line, however narrow its row; a command may take more.
+            label.set_wrap(node.look == Look::Command && child(node).wraps);
             // A pill is as wide as its text, never stretched across its line.
             label.set_halign(if node.look == Look::Here {
                 gtk4::Align::End

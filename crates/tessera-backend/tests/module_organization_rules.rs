@@ -79,17 +79,26 @@ fn each_shared_toolkit_pairs_a_provider_with_a_shared_toolkit_crate() {
     }
 }
 
+/// The crate directory at run time: Nextest remaps it to the guest checkout, so a
+/// relocated replay reads the guest instead of the build host path.
+fn manifest_dir() -> PathBuf {
+    PathBuf::from(
+        std::env::var("CARGO_MANIFEST_DIR")
+            .unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string()),
+    )
+}
+
 #[test]
 fn module_organization_rules_are_on_a_strict_ratchet() {
-    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
+    let manifest = manifest_dir();
+    let workspace = manifest
         .parent()
         .and_then(Path::parent)
         .expect("workspace root");
     let actual = scan(workspace);
-    let allowlist = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/module_organization_allowlist.txt"),
-    )
-    .expect("module organization allow-list");
+    let allowlist =
+        fs::read_to_string(manifest_dir().join("tests/module_organization_allowlist.txt"))
+            .expect("module organization allow-list");
     let baseline = parse_allowlist(&allowlist);
 
     let new_or_increased: Vec<_> = actual
@@ -434,6 +443,7 @@ fn crate_dirs(crates: &Path) -> Vec<PathBuf> {
     let mut dirs: Vec<_> = fs::read_dir(crates)
         .expect("read crates directory")
         .map(|entry| entry.expect("directory entry").path())
+        .filter(|path| !crate_roles::in_pro(path, crates.parent().expect("workspace")))
         .filter(|path| path.join("Cargo.toml").is_file())
         .collect();
     dirs.sort();

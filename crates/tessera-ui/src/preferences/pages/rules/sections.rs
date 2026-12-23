@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The small-windows and other-windows sections of the Rules page.
 
+use super::super::rows::LINE_ROW;
 use super::*;
 
 /// The small-window rule: a row that says what it does, with the size, its unit and the switch
@@ -11,6 +12,7 @@ pub(super) fn small_windows(model: &PreferencesModel, id: NodeId, draft: Option<
     let (low, high) = NumericField::SmallWindowThreshold.bounds();
     let help = id.child("description");
     TreeNode::new(id.clone(), NodeKind::ListRow)
+        .with_layout(LINE_ROW)
         .with_text(TextRef::new(
             tessera_i18n::ids::UI_LABEL_FLOAT_SMALL_WINDOWS,
         ))
@@ -46,6 +48,7 @@ pub(super) fn small_windows(model: &PreferencesModel, id: NodeId, draft: Option<
                 .with_text(TextRef::new(length_unit_message_on(model.general.terms)))
                 .with_layout(LayoutSpec {
                     text: Some(Text::Caption),
+                    lead: Some(Spacing::OptionColumn),
                     ..LayoutSpec::of(NodeKind::Info)
                 }),
         )
@@ -55,6 +58,10 @@ pub(super) fn small_windows(model: &PreferencesModel, id: NodeId, draft: Option<
                 NodeKind::Switch,
                 tessera_i18n::ids::UI_LABEL_FLOAT_SMALL_WINDOWS,
             )
+            .with_layout(LayoutSpec {
+                lead: Some(Spacing::OptionColumn),
+                ..LayoutSpec::of(NodeKind::Switch)
+            })
             .with_state(NodeState::Checked(floating.float_small_windows))
             .with_anchor(ControlId::RuleSmallWindows.id())
             .with_described_by([help]),

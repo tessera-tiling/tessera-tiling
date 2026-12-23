@@ -81,6 +81,94 @@ impl GtkFactory {
         }
     }
 
+    /// Measures the cards of every grid of `tree` by the core's track rule, with the natural
+    /// widths of their widgets, and lays each grid out again by it.
+    pub(super) fn show_grids(&self, tree: &Tree) {
+        let mut grids = self.grids.borrow_mut();
+        grids.retain(|_, grid| grid.wrap.upgrade().is_some());
+        for node in tree.nodes() {
+            let Some(grid) = grids.get(&node.id) else {
+                continue;
+            };
+            let Some(track) = tessera_ui::toolkit::layout::grid_track(
+                tree,
+                node,
+                &self.table,
+                grid.compact,
+                &grid.drawn,
+                |node, width| self.natural_size(node, width),
+                u32::MAX,
+            ) else {
+                continue;
+            };
+            grid.track.set(track);
+            if let Some(wrap) = grid.wrap.upgrade() {
+                lay_out_grid(&wrap, grid.least, track, grid.columns);
+            }
+        }
+    }
+
+    /// Gives the widgets of the nodes that share an extent in `tree` ([`shared_peers`]) the
+    /// largest of theirs along it, through the size group GTK has for it.
+    pub(super) fn share_extents(&self, tree: &Tree) {
+        let mut shared = self.shared.borrow_mut();
+        for group in shared.drain(..) {
+            for widget in group.widgets() {
+                group.remove_widget(&widget);
+            }
+        }
+        for (id, peers) in shared_peers(tree) {
+            // Each group is made once, from its first part.
+            let Some(first) = peers.first().filter(|first| first.id == id) else {
+                continue;
+            };
+            let group =
+                gtk4::SizeGroup::new(match child_form(&first.layout, false).shared_extent {
+                    Some(SharedExtent::Width) => gtk4::SizeGroupMode::Horizontal,
+                    Some(SharedExtent::Height) => gtk4::SizeGroupMode::Vertical,
+                    Some(SharedExtent::Both) => gtk4::SizeGroupMode::Both,
+                    None => continue,
+                });
+            for widget in peers.iter().filter_map(|peer| self.widgets.get(&peer.id)) {
+                group.add_widget(widget);
+            }
+            shared.push(group);
+        }
+    }
+
+    /// The natural size of the widget of `node` at most `width` wide, its margins left out: the
+    /// size the core measures a leaf by. The title of a titled node has no widget of its own:
+    /// it is the first label the widget of its parent draws.
+    fn natural_size(&self, node: &TreeNode, width: u32) -> Size {
+        let avail = i32::try_from(width).unwrap_or(i32::MAX);
+        let natural = |widget: &gtk4::Widget, orientation, for_size| {
+            widget.measure(orientation, for_size).1.max(0)
+        };
+        let (widget, across) = if let Some(widget) = self.widgets.get(&node.id) {
+            let across = widget.margin_start() + widget.margin_end();
+            (widget.clone(), across)
+        } else if node.id.name() == Some("title")
+            && let Some(label) = self
+                .widgets
+                .iter()
+                .find(|(parent, _)| node.id.is_child_of(parent))
+                .and_then(|(_, parent)| first_label(parent))
+        {
+            (label.upcast(), 0)
+        } else {
+            return Size {
+                width: 0,
+                height: 0,
+            };
+        };
+        let wide = (natural(&widget, gtk4::Orientation::Horizontal, -1) - across).clamp(0, avail);
+        let high = natural(&widget, gtk4::Orientation::Vertical, wide + across);
+        Size {
+            width: u32::try_from(wide).unwrap_or(0),
+            height: u32::try_from(high).unwrap_or(0),
+        }
+    }
+
     /// Hands every board the node of `tree` it lays its cards out by, and lays them out again.
     pub(super) fn show_boards(&self, tree: &Tree) {
         let mut boards = self.boards.borrow_mut();
@@ -110,4 +198,19 @@ impl GtkFactory {
             AppGlyph::Window => "tessera-app-window-symbolic",
         }
     }
+}
+
+/// The first label under `widget`, depth first.
+fn first_label(widget: &gtk4::Widget) -> Option<gtk4::Label> {
+    let mut child = widget.first_child();
+    while let Some(next) = child {
+        if let Ok(label) = next.clone().downcast::<gtk4::Label>() {
+            return Some(label);
+        }
+        if let Some(label) = first_label(&next) {
+            return Some(label);
+        }
+        child = next.next_sibling();
+    }
+    None
 }

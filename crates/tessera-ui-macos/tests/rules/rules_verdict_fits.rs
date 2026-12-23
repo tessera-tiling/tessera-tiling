@@ -131,7 +131,7 @@ mod native {
         unsafe { picker.sendAction_to(picker.action(), picker.target().as_deref()) };
         settle(&window);
         let localizer = tessera_i18n::Localizer::with_locale("en");
-        let edit = localizer.text("ui-rules-edit");
+        let edit = localizer.text("ui-rules-verdict-edit");
         let button = find(&content, &|view| {
             !view.isHiddenOrHasHiddenAncestor()
                 && view
@@ -148,6 +148,14 @@ mod native {
                     .is_some_and(|field| field.stringValue().to_string().contains("Firefox"))
         });
         assert!(chain.is_some(), "the chain names the window it answers");
+        let button = button.downcast_ref::<NSButton>().expect("Edit is a button");
+        // SAFETY: this test owns the AppKit main thread and the button's page action.
+        unsafe { button.performClick(None) };
+        settle(&window);
+        let sheet = window
+            .attachedSheet()
+            .expect("Edit opens the winning rule editor");
+        sheet.close();
         window.close();
     }
 

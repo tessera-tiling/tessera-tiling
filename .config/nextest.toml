@@ -55,3 +55,24 @@ max-threads = 1
 [[profile.default.overrides]]
 filter = 'binary(/^smoke_/)'
 test-group = 'live-desktop'
+
+# The contract tests of the KWin adapter and `smoke_kwin` own the names of Tessera and of KWin on the
+# one session bus of their profile. Each test runs in its own process, so the lock in `fake_script`
+# cannot make them take turns: side by side, a test that loses the name fails with "already owned".
+# A test belongs to one group only, so they share the group of the smoke tests.
+[[profile.default.overrides]]
+filter = 'package(tessera-backend-kwin) and kind(test)'
+test-group = 'live-desktop'
+
+# Both tests of this binary set the one desktop work area, and each runs in its own process, so
+# the in-process lock of `common::work_area` cannot keep one from reading the other's narrowed area.
+[[profile.default.overrides]]
+filter = 'binary(/^winui_areas_compact$/)'
+test-group = 'live-desktop'
+
+# The live tests of the GTK crates, unit tests included, open windows on the one display and press
+# real keys: side by side, one test takes the focus and the keys from another, and the shortcut
+# recorder of `provider_core_values` then reads a combination as cancelled or left.
+[[profile.default.overrides]]
+filter = 'package(/^tessera-ui-(gtk|gtk-toolkit|adwaita)$/)'
+test-group = 'live-desktop'

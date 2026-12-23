@@ -105,17 +105,14 @@ impl qobject::LayoutsController {
 
     fn render(self: Pin<&mut Self>) {
         let Some(app) = bridge::app() else { return };
-        let controller = app.controller();
-        let Some(page) = controller
-            .page()
-            .filter(|page| page.section() == SectionId::Layouts)
-        else {
+        if app.controller().shown() != SectionId::Layouts {
             return;
-        };
+        }
+        let Some(tree) = app.drawn_tree() else { return };
         let factory = app.factory();
         let heard = app.heard();
         let data = json!({
-            "tree": node_json(&factory, page.tree().root()),
+            "tree": node_json(&factory, tree.root()),
             "dialog": app.question_json(),
             "drawn": drawn_of(&factory),
             "heard": { "seq": heard.seq, "text": heard.text, "focus": heard.focus },
@@ -198,10 +195,10 @@ impl qobject::LayoutsController {
     }
 
     fn preview(&self, key: &QString, dark: bool) -> QString {
-        picture(key, dark, layout_preview_url)
+        picture(key, dark, false, layout_preview_url)
     }
 
     fn detail_preview(&self, key: &QString, dark: bool) -> QString {
-        picture(key, dark, layout_detail_preview_url)
+        picture(key, dark, true, layout_detail_preview_url)
     }
 }

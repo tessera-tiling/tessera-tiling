@@ -134,8 +134,9 @@ impl DrawnValues {
             padding_inline: 12,
             border_width: 0,
         },
+        // `.chip-btn`: a pill in every design.
         chip: SmallValues {
-            radius: CONTROL_RADIUS,
+            radius: 99,
             padding_block: 3,
             padding_inline: 9,
             border_width: 1,
@@ -162,6 +163,20 @@ impl DrawnValues {
             border_bottom_width: 0,
             caption_width: 44,
             caption_height: 30,
+        },
+        // `.nav-badge`: `padding: 1px 6px`, `border-radius: 99px`, `font-size: .74em`,
+        // `font-weight: 600`, no border; `.warn`, `.error`, `.ok` at 18%, the brand at 16%.
+        nav_badge: NavBadgeValues {
+            pill: TagValues {
+                radius: 99,
+                padding_block: 1,
+                padding_inline: 6,
+                border_width: 0,
+                text_percent: 74,
+                text_weight: Weight::Semibold,
+            },
+            fill_alpha_percent: 18,
+            info_fill_alpha_percent: 16,
         },
         // `.sidebar kbd`: the hint that focuses the search box.
         sidebar_keycap: KeycapValues {
@@ -216,6 +231,13 @@ impl DrawnValues {
             },
             gap: 10,
             radius: CONTROL_RADIUS,
+        },
+        // `.nav-sep` in `.sidebar`: the line's margin (8 above, 2 below) plus the column's
+        // 2px gap. A design whose sidebar column has no gap overrides it.
+        sidebar_separator: SidebarSeparatorValues {
+            thickness: 1,
+            gap_above: 10,
+            gap_below: 4,
         },
         areas: DEFAULT_AREAS,
         layouts: DEFAULT_LAYOUTS,

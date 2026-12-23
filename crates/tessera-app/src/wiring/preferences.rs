@@ -82,6 +82,7 @@ fn area_of(change: &PreferencesChange) -> Area {
     use PreferencesChange as C;
     match change {
         C::SelectLayout(_)
+        | C::OnOutput { .. }
         | C::CycleLayout { .. }
         | C::SelectScope(_)
         | C::SetArrangement(_)
@@ -144,6 +145,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::MoveWindowToMonitor { .. }
         | C::SetOverflowPolicy(_)
         | C::SetOverflowHudWarning(_)
+        | C::SetWindowSessionsLaunch(_)
         | C::SetMcpEnabled(_)
         | C::SetMcpMode(_)
         | C::SetMcpAllowedTools(_) => Area::Behavior,

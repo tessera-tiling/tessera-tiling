@@ -51,30 +51,20 @@ fn first_frame(state: &Session, output: OutputId) -> Rect {
 fn one_tiled_window_with_floating_ones_keeps_only_padding() {
     const PADDING: u32 = 20;
     let mut state = state();
-    let slot = state.layout_slot(None);
-    {
-        let mut options = state
-            .layouts()
-            .get(&slot)
-            .cloned()
-            .unwrap_or_default()
-            .options;
-        options.margins = Insets {
+    state.update_policy(|policy| {
+        policy.screen_padding.insets = Insets {
             top: PADDING,
             right: PADDING,
             bottom: PADDING,
             left: PADDING,
         };
-        tessera_core::commands::apply_command(
-            &mut state,
-            tessera_core::commands::Command::RestoreSlotOptions { slot, options },
-        )
-        .unwrap();
-    }
+    });
     let mut w2 = margin_window(2, A, 0);
-    w2.model.floating_by_rule = true;
+    w2.model
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     let mut w3 = margin_window(3, A, 0);
-    w3.model.floating_by_rule = true;
+    w3.model
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     state.windows = [margin_window(1, A, 0), w2, w3]
         .into_iter()
         .map(|w| (w.id(), w))
@@ -97,7 +87,8 @@ fn smart_margin_global_count_ignores_floating_windows_but_counts_other_outputs()
     assert_eq!(one, rect(0, 0, 1000, 800));
 
     let mut w2 = margin_window(2, B, 0);
-    w2.model.floating_by_rule = true;
+    w2.model
+        .set_rule_float(tessera_core::rules::FloatReason::ConfiguredFloating);
     state.windows.insert(w2.id(), w2);
     assert_eq!(first_frame(&state, A), one);
 
@@ -105,7 +96,7 @@ fn smart_margin_global_count_ignores_floating_windows_but_counts_other_outputs()
         .window_mut(WindowId::new(2))
         .unwrap()
         .model
-        .floating_by_rule = false;
+        .set_rule_float(tessera_core::rules::FloatReason::NotFloating);
     let two = first_frame(&state, A);
     assert_eq!(two, Rect::new(40, 40, 920, 720).unwrap());
 }

@@ -3,7 +3,9 @@
 //! outcome of a mutation with the state view after it.
 
 use tessera_control::{Response, StateView};
-use tessera_core::mcp::{Outcome, RejectCode};
+use tessera_core::mcp::{Outcome, RejectCode, UnconfirmedReason};
+use tessera_core::model::ArrangementMode;
+use tessera_core::{Command, CoreError};
 use tokio::sync::oneshot;
 
 use crate::wiring::{App, SyncError};
@@ -67,10 +69,72 @@ pub(super) fn rejected(code: RejectCode) -> Outcome {
     Outcome::Rejected { code, detail: None }
 }
 
+pub(super) fn unconfirmed(reason: UnconfirmedReason) -> Outcome {
+    Outcome::Unconfirmed {
+        reason,
+        windows: Vec::new(),
+        detail: None,
+    }
+}
+
+/// The ids a request can name when it named an output that does not exist.
+pub(super) fn known_outputs(session: &App, error: &CoreError) -> Option<String> {
+    let CoreError::UnknownOutput(_) = error else {
+        return None;
+    };
+    let ids: Vec<_> = session
+        .state()
+        .outputs
+        .iter()
+        .map(|output| output.id.raw().to_string())
+        .collect();
+    Some(format!("list_outputs: {}", ids.join(", ")))
+}
+
+/// Refuses a command that names one output while every output shares one layout: it would
+/// change the outputs it does not name too.
+pub(super) fn one_layout_for_all(session: &App, command: &Command) -> Option<Outcome> {
+    let Command::OnOutput { output, .. } = command else {
+        return None;
+    };
+    let state = session.state();
+    let shared = state.policy.arrangement == ArrangementMode::Shared
+        && state.output(*output).is_some()
+        && state.tiled_outputs().iter().any(|other| other != output);
+    shared.then(|| Outcome::Rejected {
+        code: RejectCode::InvalidArgument,
+        detail: Some(session.localizer().text("ui-action-arrangement-shared")),
+    })
+}
+
+/// The refusal of a request the licence does not allow, worded for the session's language.
+pub(super) fn refused(session: &App, error: &crate::AppError) -> Outcome {
+    Outcome::Rejected {
+        code: RejectCode::Unavailable,
+        detail: Some(error.render(session.localizer())),
+    }
+}
+
 fn state_view(session: &App) -> StateView {
     StateView::new(session.state())
 }
 
 pub(super) fn send_outcome(session: &App, reply: oneshot::Sender<Response>, outcome: Outcome) {
-    let _ = reply.send(Response::Mutation(outcome, state_view(session)));
+    send_answer(session, reply, outcome, false);
+}
+
+/// `send_outcome` for a change that can be an undo `in_part`: it left what was changed after the
+/// agent, and the answer says so.
+pub(super) fn send_answer(
+    session: &App,
+    reply: oneshot::Sender<Response>,
+    outcome: Outcome,
+    in_part: bool,
+) {
+    let answer = if in_part {
+        Response::UndoneInPart
+    } else {
+        Response::Mutation
+    };
+    let _ = reply.send(answer(outcome, state_view(session)));
 }

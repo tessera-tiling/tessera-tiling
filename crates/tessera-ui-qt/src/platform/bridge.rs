@@ -372,6 +372,10 @@ pub mod qobject {
             max_columns: u32,
             cards: i32,
         ) -> i32;
+        /// The space under the last row of the page shown, as the core computes it.
+        #[qinvokable]
+        #[cxx_name = "pageFoot"]
+        fn page_foot(self: &ShellActions) -> i32;
         /// Where each part of the Layouts split stands, as a JSON object the core declares
         /// (`columns`, `maxWidth` or null, and `title`, `gallery`, `hint`, `detail`, each
         /// `{row, column}`), stacked (the compact form) or side by side.
@@ -391,6 +395,14 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "numberBoxWidth"]
         fn number_box_width(self: &StyleCatalog) -> u32;
+        /// The core height of a row that carries a description note.
+        #[qinvokable]
+        #[cxx_name = "describedRowHeight"]
+        fn described_row_height(self: &StyleCatalog) -> u32;
+        /// The ink of the key hint in the search field, as `#rrggbb`.
+        #[qinvokable]
+        #[cxx_name = "keyHintInk"]
+        fn key_hint_ink(self: &StyleCatalog, dark: bool) -> QString;
         /// What the toast draws as a JSON object `Toast.qml` reads: the fill and the ink of
         /// each scheme, the measures and the time it stays, all from the core
         /// (`preferences/toast.rs`).
@@ -453,6 +465,8 @@ struct Entry {
     description: String,
     /// The count a row carries at its end ("1" conflict); empty for none.
     badge: String,
+    /// The pill the badge is drawn in (`peers::json::nav_badge_json`); empty for none.
+    badge_look: String,
 }
 
 pub struct SectionsModelRust {

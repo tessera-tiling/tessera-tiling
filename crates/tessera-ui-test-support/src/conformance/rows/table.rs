@@ -114,7 +114,7 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
                 C::SelectScope(ScopeChoice::AllOutputs)
             })
         },
-        session(K::Arrangement.id(), |b| {
+        persisted(K::Arrangement.id(), |b| {
             C::SetArrangement(if b {
                 ArrangementChoice::Shared
             } else {
@@ -153,6 +153,13 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
             ),
         ),
         toggle(K::DisablePadding.id(), C::SetDisablePaddingOnBuiltinDisplay),
+        persisted(K::SmartGaps.id(), |b| {
+            C::SetSmartGaps(if b {
+                tessera_settings::SmartGapsMode::SingleTiled
+            } else {
+                tessera_settings::SmartGapsMode::SingleOrZoomed
+            })
+        }),
         // The header switch: the same command the tray runs, saved as `tiling-enabled`.
         toggle(K::Tiling.id(), C::SetTilingEnabled),
         // The row says "show"; the saved key hides, so the variant inverts.
@@ -192,6 +199,10 @@ pub fn preference_rows() -> Vec<PreferenceRow> {
             } else {
                 tessera_settings::ThemePreference::Light
             })
+        }),
+        toggle(K::AccentFollow.id(), C::SetAccentFollow),
+        persisted(K::AccentColor.id(), |b| {
+            C::SetAccentColor(if b { "#336699" } else { "#abcdef" }.to_owned())
         }),
         persisted(K::OverflowPolicy.id(), |b| {
             C::SetOverflowPolicy(if b {

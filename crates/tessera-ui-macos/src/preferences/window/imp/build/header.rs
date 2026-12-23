@@ -9,17 +9,18 @@ pub(super) type HeaderParts = (
     Option<(Toggle, Retained<NSTextField>)>,
 );
 
-/// The organization switch at the trailing end of the title bar, with its state line. Returns
-/// the strip that holds them, and the switch and state the window keeps.
+/// The organization switch at the trailing end of the title bar, with its state line, for a
+/// permission that is `missing` or not. Returns the strip that holds them, and the switch and
+/// state the window keeps.
 pub(super) fn organization_header(
     ctx: &controls::Context,
     localizer: &Localizer,
     model: &PreferencesModel,
-    compact: bool,
+    (compact, missing): (bool, bool),
     anchors: &mut Vec<(String, Retained<NSView>)>,
     mtm: MainThreadMarker,
 ) -> HeaderParts {
-    let Some(header) = super::super::header_switch(localizer, model.tiling_enabled) else {
+    let Some(header) = super::super::header_switch(localizer, model.tiling_enabled, missing) else {
         return (None, None);
     };
     let state = line_label(mtm, "", tessera_ui_tables::macos::font_size(Text::Caption));
@@ -28,23 +29,25 @@ pub(super) fn organization_header(
         mtm,
         layout::Align::End,
     ));
-    let width = [(true, false), (false, false), (true, true)]
-        .into_iter()
-        .map(|(tiling, unreadable)| {
-            set_text(
-                &state,
-                &localizer.text(
-                    &super::super::organization_line(tiling, unreadable, model.permission_pane)
-                        .text,
-                ),
-            );
-            state.fittingSize().width
-        })
-        .fold(0.0, f64::max);
+    let width = [
+        (true, false, false),
+        (false, false, false),
+        (true, true, false),
+        (true, false, true),
+    ]
+    .into_iter()
+    .map(|(tiling, missing, unreadable)| {
+        let line =
+            super::super::organization_line(tiling, missing, unreadable, model.permission_pane);
+        set_text(&state, &localizer.text(&line.text));
+        state.fittingSize().width
+    })
+    .fold(0.0, f64::max);
     organization_state(
         &state,
         localizer,
-        header.on,
+        model.tiling_enabled,
+        missing,
         model.window_lists_unreadable,
         model.permission_pane,
     );
@@ -55,7 +58,7 @@ pub(super) fn organization_header(
         // the session confirmed comes back through the `SESSION_CHANGED_ACTION`, which owns the switch.
         let model = (toggled.snapshot_provider)();
         let spoken = toggled.spoken();
-        let on = !header_switch(&spoken, model.tiling_enabled).is_some_and(|node| node.on);
+        let on = !header_switch(&spoken, model.tiling_enabled, false).is_some_and(|node| node.on);
         match change_for(ControlId::Tiling.id(), Edit::Toggle(on), &model, &spoken) {
             // The controller sends it, records the answer and floats the notice.
             Some(Ok(change)) => super::super::post(
@@ -67,8 +70,7 @@ pub(super) fn organization_header(
             None => {}
         }
     });
-    set_accessibility_label(switch.view(), &header.caption);
-    switch.view().setEnabled(header.enabled);
+    organization_switch(switch.view(), &header);
     switch.view().setControlSize(NSControlSize::Small);
     anchors.push((
         header.anchor.clone(),
@@ -198,16 +200,30 @@ pub(super) fn place_head(
     (head_title, head_top, picker_label)
 }
 
-/// The header's organization state: on or off, or the warning that no other app's windows
-/// could be read (what to do is its tooltip, which VoiceOver also speaks).
+/// Brings the organization switch to what the core declares: its state, its name, and while it
+/// cannot be used the reason in its tooltip.
+pub(in crate::preferences::window::imp) fn organization_switch(
+    switch: &objc2_app_kit::NSSwitch,
+    header: &crate::preferences::window::plan::HeaderSwitch,
+) {
+    set_toggled(switch, header.on);
+    switch.setEnabled(header.enabled);
+    set_accessibility_label(switch, &header.caption);
+    let reason = header.reason.as_deref().map(NSString::from_str);
+    switch.setToolTip(reason.as_deref());
+}
+
+/// The header's organization state: on or off, paused while the permission is `missing`, or the
+/// warning that no other app's windows could be read (what to do is its tooltip, which VoiceOver also speaks).
 pub(in crate::preferences::window::imp) fn organization_state(
     state: &NSTextField,
     texts: &Localizer,
     tiling: bool,
+    missing: bool,
     unreadable: bool,
     pane: tessera_ui::preferences::pages::permission::PermissionPane,
 ) {
-    let line = super::super::organization_line(tiling, unreadable, pane);
+    let line = super::super::organization_line(tiling, missing, unreadable, pane);
     set_text(state, &texts.text(&line.text));
     let color = if line.warning {
         NSColor::systemOrangeColor()

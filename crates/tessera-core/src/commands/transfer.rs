@@ -10,12 +10,14 @@ pub(super) fn workspace_count(state: &Session) -> Result<u32, CoreError> {
         .ok_or(CoreError::WorkspaceTopologyUnavailable)
 }
 
-/// Rejects a workspace index outside `0..count` (an empty topology rejects all).
-pub(super) fn check_workspace(count: u32, raw: u32) -> Result<(), CoreError> {
-    if crate::geometry::workspace_index_exists(raw, count) {
+/// Rejects a workspace the backend did not list. The ids need not run from 0 without a gap: a
+/// Windows desktop keeps its id when another one closes.
+pub(super) fn check_workspace(state: &Session, workspace: WorkspaceId) -> Result<(), CoreError> {
+    workspace_count(state)?;
+    if state.workspaces.iter().any(|known| known.id == workspace) {
         Ok(())
     } else {
-        Err(CoreError::InvalidWorkspace(raw))
+        Err(CoreError::InvalidWorkspace(workspace.raw()))
     }
 }
 
@@ -30,7 +32,7 @@ pub(super) fn move_window(
         .output();
 
     if previous == output {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
 
     state.move_window_to_output(window, output)?;
@@ -57,7 +59,7 @@ pub(super) fn move_window_to_output(
     output: OutputId,
 ) -> Result<Vec<Effect>, CoreError> {
     let mut effects = move_window(state, window, output)?;
-    if state.policy.follow_monitor_thrown_windows && !matches!(effects.as_slice(), [Effect::Noop]) {
+    if state.policy.follow_monitor_thrown_windows && !effects.is_empty() {
         effects.extend(super::windows::focus_window(state, window)?);
     }
     Ok(effects)
@@ -79,7 +81,7 @@ pub(super) fn throw_screen(
         .window(window)
         .is_some_and(|window| window.output() == output)
     {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     let effects = move_window(state, window, output)?;
     state.forget_window_focus(window);
@@ -103,23 +105,23 @@ pub(super) fn throw_workspace(
         .workspace_or(state.workspace)
         .raw();
     let count = workspace_count(state)?;
-    check_workspace(count, source)?;
+    check_workspace(state, WorkspaceId::new(source))?;
     let index = match target {
         WorkspaceTarget::Index(index) => index,
         WorkspaceTarget::Left => match source.checked_sub(1) {
             Some(index) => index,
-            None => return Ok(vec![Effect::Noop]),
+            None => return Ok(Vec::new()),
         },
         WorkspaceTarget::Right => match source.checked_add(1) {
             Some(index) if index < count => index,
-            _ => return Ok(vec![Effect::Noop]),
+            _ => return Ok(Vec::new()),
         },
     };
     if index >= count {
         return Err(CoreError::InvalidWorkspace(index));
     }
     if index == source {
-        return Ok(vec![Effect::Noop]);
+        return Ok(Vec::new());
     }
     relocate_to_workspace(state, window, WorkspaceId::new(index))
 }
@@ -135,13 +137,11 @@ pub(super) fn move_window_to_workspace(
         .ok_or(CoreError::UnknownWindow(window))?;
     let source = state
         .effective_membership(snapshot)
-        .workspace_or(state.workspace)
-        .raw();
-    let count = workspace_count(state)?;
-    check_workspace(count, source)?;
-    check_workspace(count, workspace.raw())?;
-    if workspace.raw() == source {
-        return Ok(vec![Effect::Noop]);
+        .workspace_or(state.workspace);
+    check_workspace(state, source)?;
+    check_workspace(state, workspace)?;
+    if workspace == source {
+        return Ok(Vec::new());
     }
     relocate_to_workspace(state, window, workspace)
 }

@@ -100,8 +100,8 @@ fn the_identity_card_puts_the_copy_control_beside_the_head_and_under_it_when_com
     );
 }
 
-/// The way to Shortcuts trails the conflicts line in the wide form and goes under it in the
-/// compact one; it never leaves the window.
+/// The way to Shortcuts trails the conflicts line in both forms: the line wraps beside it in the
+/// compact one, and it never leaves the window.
 #[test]
 fn the_conflicts_warning_keeps_its_button_with_its_line_at_both_widths() {
     let page = built(&troubled());
@@ -112,15 +112,14 @@ fn the_conflicts_warning_keeps_its_button_with_its_line_at_both_widths() {
     let (button, line) = (button.id.clone(), row.id.child("description"));
     let tree = tree_of(page);
 
-    let wide = frames_in_window(&tree, WIDE);
-    let (b, l) = (rect_of(&wide, &button), rect_of(&wide, &line));
-    assert!(b.x >= l.x + l.width && b.x + b.width <= WIDE, "{b:?} {l:?}");
-    let compact = frames_in_window(&tree, COMPACT);
-    let (b, l) = (rect_of(&compact, &button), rect_of(&compact, &line));
-    assert!(
-        b.y >= l.y + l.height && b.x + b.width <= COMPACT,
-        "{b:?} under {l:?}"
-    );
+    for width in [WIDE, COMPACT] {
+        let frames = frames_in_window(&tree, width);
+        let (b, l) = (rect_of(&frames, &button), rect_of(&frames, &line));
+        assert!(
+            b.x >= l.x + l.width && b.x + b.width <= width,
+            "{b:?} beside {l:?} at {width}"
+        );
+    }
 }
 
 /// Compact or not, the page stacks its parts in the order it declares them.

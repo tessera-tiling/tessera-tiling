@@ -234,3 +234,43 @@ fn a_notified_pointer_resize_is_held_until_the_mouse_up() {
         "reported once"
     );
 }
+
+/// A double click on the title bar zooms the window while the button is down. The frame change
+/// is reported, so the window goes back to its tile, but no edge was dragged.
+#[test]
+fn a_zoom_by_a_title_bar_double_click_is_no_pointer_resize() {
+    use tessera_backend_macos::client::AxNotification;
+
+    let client = Arc::new(MockAxClient::observable());
+    let id = WindowId::new(7);
+    let tile = Rect::new(0, 0, 900, 1000).expect("tile");
+    client.add_window(make_test_window(id, tile, true, true));
+    let clock = Arc::new(FakeClock::new());
+    let session = MacOsAxSession::with_clock(client.clone(), clock.clone());
+    session.events().expect("initial drain");
+
+    client.set_pointer(true, 450, 14);
+    client.emit(AxNotification::WindowMoved(id, tile));
+    client.emit(AxNotification::LeftButtonDown(Some((450, 14))));
+    let zoomed = Rect::new(0, 0, 1920, 1055).expect("zoomed");
+    client.add_window(make_test_window(id, zoomed, true, true));
+    client.emit(AxNotification::WindowResized(id, zoomed));
+    let mut heard = session.events().expect("zoom");
+    client.set_pointer(false, 450, 14);
+    client.emit(AxNotification::LeftButtonUp);
+    heard.extend(session.events().expect("release"));
+    clock.advance(tessera_core::ops::LATE_MOVE_GRACE);
+    heard.extend(session.events().expect("after the grace"));
+
+    assert!(heard.contains(&BackendEvent::WindowFrameChanged {
+        window: id,
+        frame: zoomed
+    }));
+    assert!(
+        !heard.iter().any(|event| matches!(
+            event,
+            BackendEvent::WindowResizedByMouse { .. } | BackendEvent::WindowDropped { .. }
+        )),
+        "{heard:?}"
+    );
+}

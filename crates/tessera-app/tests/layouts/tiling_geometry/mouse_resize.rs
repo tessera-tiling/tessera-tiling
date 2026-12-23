@@ -6,6 +6,7 @@
 use tessera_backend::{BackendEvent, Snapshot, WindowId};
 use tessera_config::{RawValue, WORKSPACE_LAYOUTS_KEY, load_config};
 use tessera_core::Command;
+use tessera_core::geometry::Rect;
 use tessera_core::layout::LayoutId;
 
 #[allow(unused_imports)]
@@ -40,7 +41,7 @@ fn mouse_resize_becomes_a_ratio_and_keeps_the_layout() {
     )))
     .expect("column is selectable");
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Column,
         "startup already selected column; selecting it again must not toggle"
     );
@@ -90,7 +91,7 @@ fn mouse_resize_without_the_preference_is_ignored() {
     )))
     .expect("column is selectable");
     assert_eq!(
-        fx.session.state().shared_layout().layout,
+        fx.session.state().effective(None).layout(),
         LayoutId::Column,
         "startup already selected column; selecting it again must not toggle"
     );
@@ -240,8 +241,11 @@ fn frame_change_after_a_mouse_resize_keeps_the_user_ratio() {
     );
 }
 
-#[test]
-fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced() {
+/// The window goes back in both cases, so the log says so, once for the whole drag.
+#[rstest::rstest]
+#[case::no_ratio_gives_the_frame([rect(690, 0, 1310, 800), rect(700, 0, 1300, 800)])]
+#[case::the_session_refuses_the_ratio([rect(700, 0, 300, 800), rect(700, 0, 300, 800)])]
+fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced(#[case] steps: [Rect; 2]) {
     use tessera_core::model::ArrangementMode;
 
     let mut fx = fixture();
@@ -264,15 +268,6 @@ fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced() {
         .expect("confirm active window cleared");
     fx.shared.take();
 
-    fx.shared
-        .events
-        .lock()
-        .unwrap()
-        .push(BackendEvent::WindowResizedByMouse {
-            window: WindowId::new(2),
-            frame: rect(700, 0, 1300, 800),
-        });
-
     let buffer = LogCapture::default();
     let writer = buffer.clone();
     let subscriber = tracing_subscriber::fmt()
@@ -281,7 +276,17 @@ fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced() {
         .with_writer(move || writer.clone())
         .finish();
     tracing::subscriber::with_default(subscriber, || {
-        let _ = fx.session.handle(Input::Tick);
+        for frame in steps {
+            fx.shared
+                .events
+                .lock()
+                .unwrap()
+                .push(BackendEvent::WindowResizedByMouse {
+                    window: WindowId::new(2),
+                    frame,
+                });
+            let _ = fx.session.handle(Input::Tick);
+        }
     });
 
     let printed = buffer.text();
@@ -295,6 +300,7 @@ fn a_mouse_resize_whose_ratio_fails_to_apply_is_reported_not_silenced() {
         printed.contains(&expected),
         "the failed mouse resize must reach the log: {printed:?}"
     );
+    assert_eq!(printed.matches(&expected).count(), 1, "{printed:?}");
 }
 
 /// The `bsp-splits` of workspace 0 as the saved file holds them: a user's unreadable entries
@@ -451,4 +457,26 @@ fn a_drag_into_a_fixed_width_window_clamps_and_raises_one_notice() {
         1,
         "one notice per gesture: {notices:?}"
     );
+}
+
+/// A drag the layout follows is not a loss, and neither is the release that repeats its last step.
+#[test]
+fn a_mouse_resize_the_layout_follows_reports_nothing() {
+    let mut fx = fixture();
+    let (_, printed) = tessera_app_test_support::harness::capture_logs("warn", || {
+        for _ in 0..2 {
+            fx.shared
+                .events
+                .lock()
+                .unwrap()
+                .push(BackendEvent::WindowResizedByMouse {
+                    window: WindowId::new(2),
+                    frame: rect(700, 0, 1300, 800),
+                });
+            fx.session.handle(Input::Tick).result.unwrap();
+        }
+    });
+    let failed =
+        tessera_i18n::Localizer::with_locale("en").text("log-warning-events-mouse-resize-failed");
+    assert!(!printed.contains(&failed), "{printed}");
 }

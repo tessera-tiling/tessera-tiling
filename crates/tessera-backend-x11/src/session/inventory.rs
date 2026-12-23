@@ -40,7 +40,7 @@ where
 }
 
 impl Xfwm4Session {
-    /// The managed clients of the tick, bottom to top when the stacking list
+    /// The observed clients of the tick, bottom to top when the stacking list
     /// is published ([`select_client_list`]).
     pub(crate) fn client_list(&self) -> Result<Vec<WindowId>, BackendError> {
         let source = RootSource(self);
@@ -158,7 +158,10 @@ impl Xfwm4Session {
                 &self.atoms,
             )? {
                 ClientRead::Listed(info) => result.push(info),
-                ClientRead::HoldsInput => modal_holds_input = true,
+                ClientRead::HoldsInput(info) => {
+                    modal_holds_input = true;
+                    result.push(info);
+                }
                 ClientRead::Skipped => {}
             }
         }
@@ -197,6 +200,7 @@ impl Xfwm4Session {
             workspace,
             workspaces,
             workspace_names,
+            workspace_keys: Vec::new(),
             outputs,
         })
     }
@@ -313,21 +317,21 @@ impl ewmh::PropertySource for RootSource<'_> {
 
 /// What one client's replies make of it.
 pub(crate) enum ClientRead {
-    /// A window the managed verdict manages: an inventory entry.
+    /// A managed window: an inventory entry.
     Listed(WindowInfo),
-    /// A modal window that holds its application's input: unmanaged, so never listed, yet
-    /// the pointer-focus guard must know it is there.
-    HoldsInput,
-    /// Any other window the inventory leaves out.
+    /// A modal window that holds its application's input: listed like any observed
+    /// window, and the pointer-focus guard must know it is there.
+    HoldsInput(WindowInfo),
+    /// A window with no readable entry (vanished or malformed), left out.
     Skipped,
 }
 
 /// Builds the inventory entry of one client from the collected replies.
 ///
-/// The inventory is the core's managed projection: a window the managed
-/// verdict leaves unmanaged (a type that is never tiled, a modal or transient
-/// window, a fixed-size client, the window manager panel) is dropped, as is a
-/// client that vanished. A malformed property is written by the client itself,
+/// The inventory lists every observed client window, managed or not (a modal or
+/// transient window, a type that is never tiled, a fixed-size client, the window
+/// manager panel); the core verdict decides tiling, not listing. A client that
+/// vanished is dropped. A malformed property is written by the client itself,
 /// so it costs that window alone its place in the inventory, never the
 /// inventory of the others. Any other refusal is the server's, not the
 /// client's: it fails the read instead of making the window disappear and come
@@ -342,8 +346,8 @@ pub fn window_info(
 ) -> Result<Option<WindowInfo>, BackendError> {
     Ok(
         match read_client(replies, metadata, id, active, outputs, atoms)? {
-            ClientRead::Listed(info) => Some(info),
-            ClientRead::HoldsInput | ClientRead::Skipped => None,
+            ClientRead::Listed(info) | ClientRead::HoldsInput(info) => Some(info),
+            ClientRead::Skipped => None,
         },
     )
 }
@@ -395,21 +399,18 @@ fn read_window_info(
         Err(BackendError::WindowGone { .. }) => return Ok(ClientRead::Skipped),
         Err(error) => return Err(error),
     };
-    // The same verdict the inspection reports: only a managed window is listed.
-    // A modal one is not, but it holds the input, so the focus guard hears of it.
+    // The same verdict the inspection reports, kept only for the focus guard: every
+    // observed window is listed, and a modal one still holds the input.
     let meta = metadata.get(&id);
-    match ewmh::unmanaged_reason_for(
-        &types,
-        &state,
-        meta.is_some_and(|meta| meta.parent.is_transient()),
-        meta.is_some_and(|meta| tessera_core::shell::is_panel_plugin_window(Some(&meta.class))),
-    ) {
-        None => {}
-        Some(UnmanagedReason::Modal) if modal_blocks_hover(state) => {
-            return Ok(ClientRead::HoldsInput);
-        }
-        Some(_) => return Ok(ClientRead::Skipped),
-    }
+    let holds_input = matches!(
+        ewmh::unmanaged_reason_for(
+            &types,
+            &state,
+            meta.is_some_and(|meta| meta.parent.is_transient()),
+            meta.is_some_and(|meta| tessera_core::shell::is_panel_plugin_window(Some(&meta.class))),
+        ),
+        Some(UnmanagedReason::Modal)
+    ) && modal_blocks_hover(state);
     let frame = match ewmh::client_frame(replies, replies, replies.root(), window, atoms) {
         Ok(Some(frame)) => frame,
         Ok(None) | Err(BackendError::WindowGone { .. }) => return Ok(ClientRead::Skipped),
@@ -424,7 +425,7 @@ fn read_window_info(
     let (shape, extents) = ewmh::read_frame_shape_reporting(replies, window, atoms)?;
     let client = shape.client_of(frame).unwrap_or(frame);
     let output = tessera_backend::facets::assign_output(frame, outputs, None);
-    Ok(ClientRead::Listed(WindowInfo {
+    let info = WindowInfo {
         window: id,
         frame,
         client,
@@ -432,5 +433,10 @@ fn read_window_info(
         state,
         membership,
         output,
-    }))
+    };
+    if holds_input {
+        Ok(ClientRead::HoldsInput(info))
+    } else {
+        Ok(ClientRead::Listed(info))
+    }
 }

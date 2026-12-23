@@ -20,11 +20,16 @@ impl SessionDriver for Driver {
             workspace: WorkspaceId::new(0),
             workspaces: vec![WorkspaceId::new(0)],
             workspace_names: vec!["1".into()],
+            workspace_keys: Vec::new(),
             outputs: vec![],
         })
     }
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
         Ok(vec![BackendEvent::OutputsChanged])
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> tessera_backend::ScreenSpace {
@@ -61,6 +66,10 @@ impl SessionDriver for BrokenInventory {
             BackendEvent::OutputsChanged,
             BackendEvent::KeyboardLayoutChanged,
         ])
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn screen_space(&self) -> tessera_backend::ScreenSpace {

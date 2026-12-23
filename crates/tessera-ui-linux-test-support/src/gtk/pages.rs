@@ -352,6 +352,9 @@ impl OpenPreferences {
     /// builds a page only when it is shown.
     pub fn page(&self, section: SectionId) -> gtk4::Widget {
         tessera_ui_gtk_toolkit::preferences::show_section(&self.window, section);
+        // Under mutter a new page could stay at 0 x 0 below an allocated stack until the next
+        // frame; raising the window has the compositor paint it, so GTK lays the page out.
+        self.window.present();
         settle();
         section_stack(self.window.upcast_ref())
             .child_by_name(section.id())

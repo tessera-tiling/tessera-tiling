@@ -68,7 +68,14 @@ fn a_switch_tiles_once_and_announces_once() {
 
         assert_eq!(active(&session), Some("evening".to_owned()));
         assert_eq!(session.config().window_margin_size, 12);
-        assert_eq!(session.state().focused_layout().layout.key(), "wide");
+        assert_eq!(
+            session
+                .state()
+                .effective(session.state().command_output())
+                .layout()
+                .key(),
+            "wide"
+        );
         let expected = HudNotice::new(
             HudMessage::ProfileSwitched(Some("evening")),
             session.localizer(),
@@ -108,7 +115,14 @@ fn leaving_the_profile_restores_the_file_values_and_names_the_default() {
     assert_eq!(active(&session), None);
     assert_eq!(session.config().window_margin_size, 4);
     assert!(session.config().window_margins);
-    assert_eq!(session.state().focused_layout().layout.key(), "tall");
+    assert_eq!(
+        session
+            .state()
+            .effective(session.state().command_output())
+            .layout()
+            .key(),
+        "tall"
+    );
     let expected = HudNotice::new(HudMessage::ProfileSwitched(None), session.localizer());
     assert_eq!(handled.feedback, vec![expected]);
 }

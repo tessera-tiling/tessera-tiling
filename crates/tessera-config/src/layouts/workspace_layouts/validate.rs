@@ -3,11 +3,11 @@
 
 use std::collections::BTreeMap;
 
-use super::bsp::{raw_split_ratios, stored_range};
-use super::decode::{raw_count, raw_ratio};
+use super::bsp::{raw_flips, raw_split_ratios, stored_range};
+use super::decode::{raw_count, raw_custom, raw_ratio};
 use super::{
-    ENTRY_BSP_SPLITS_FIELD, ENTRY_COUNT_FIELD, ENTRY_LAYOUT_FIELD, ENTRY_OUTPUTS_FIELD,
-    ENTRY_RATIO_FIELD, LayoutProblem, LayoutReason,
+    ENTRY_BSP_FLIPPED_FIELD, ENTRY_BSP_SPLITS_FIELD, ENTRY_COUNT_FIELD, ENTRY_CUSTOM_FIELD,
+    ENTRY_LAYOUT_FIELD, ENTRY_OUTPUTS_FIELD, ENTRY_RATIO_FIELD, LayoutProblem, LayoutReason,
 };
 use crate::{RawValue, ValueError, WORKSPACE_LAYOUTS_KEY};
 
@@ -44,8 +44,10 @@ pub(crate) fn unsupported_fields(entries: &BTreeMap<String, RawValue>) -> Vec<St
             ENTRY_LAYOUT_FIELD,
             ENTRY_RATIO_FIELD,
             ENTRY_COUNT_FIELD,
+            ENTRY_CUSTOM_FIELD,
             ENTRY_OUTPUTS_FIELD,
             ENTRY_BSP_SPLITS_FIELD,
+            ENTRY_BSP_FLIPPED_FIELD,
         ];
         paths.extend(
             fields
@@ -62,8 +64,13 @@ pub(crate) fn unsupported_fields(entries: &BTreeMap<String, RawValue>) -> Vec<St
                     fields
                         .keys()
                         .filter(|key| {
-                            ![ENTRY_LAYOUT_FIELD, ENTRY_RATIO_FIELD, ENTRY_COUNT_FIELD]
-                                .contains(&key.as_str())
+                            ![
+                                ENTRY_LAYOUT_FIELD,
+                                ENTRY_RATIO_FIELD,
+                                ENTRY_COUNT_FIELD,
+                                ENTRY_CUSTOM_FIELD,
+                            ]
+                            .contains(&key.as_str())
                         })
                         .map(|key| format!("{base}.{ENTRY_OUTPUTS_FIELD}.{output}.{key}")),
                 );
@@ -82,7 +89,9 @@ fn workspace_entry_problem(value: &RawValue) -> Option<LayoutProblem> {
             let RawValue::Mapping(fields) = value else {
                 return None;
             };
-            splits_problem(fields).or_else(|| outputs_problem(fields))
+            splits_problem(fields)
+                .or_else(|| flips_problem(fields))
+                .or_else(|| outputs_problem(fields))
         })
 }
 
@@ -108,6 +117,19 @@ fn splits_problem(fields: &BTreeMap<String, RawValue>) -> Option<LayoutProblem> 
         })
         .within(&[ENTRY_BSP_SPLITS_FIELD, output]),
     )
+}
+
+fn flips_problem(fields: &BTreeMap<String, RawValue>) -> Option<LayoutProblem> {
+    let flips = fields.get(ENTRY_BSP_FLIPPED_FIELD)?;
+    let problem =
+        |got: &RawValue| LayoutProblem::new(LayoutReason::FlipsUnreadable { got: got.clone() });
+    let RawValue::Mapping(outputs) = flips else {
+        return Some(problem(flips).within(&[ENTRY_BSP_FLIPPED_FIELD]));
+    };
+    let (output, bad) = outputs
+        .iter()
+        .find(|(key, flags)| raw_flips(key, flags).is_none())?;
+    Some(problem(bad).within(&[ENTRY_BSP_FLIPPED_FIELD, output]))
 }
 
 fn outputs_problem(fields: &BTreeMap<String, RawValue>) -> Option<LayoutProblem> {
@@ -147,6 +169,13 @@ fn layout_entry_problem(value: &RawValue) -> Option<LayoutReason> {
                 && raw_count(count).is_none()
             {
                 return Some(LayoutReason::CountBelowOne { got: count.clone() });
+            }
+            if let Some(custom) = fields.get(ENTRY_CUSTOM_FIELD)
+                && raw_custom(custom).is_none()
+            {
+                return Some(LayoutReason::NotKeyOrMapping {
+                    got: custom.clone(),
+                });
             }
             None
         }

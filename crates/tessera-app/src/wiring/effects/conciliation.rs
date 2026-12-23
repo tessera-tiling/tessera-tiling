@@ -13,10 +13,13 @@ impl App {
     /// with it. A fullscreen Tessera did not place (the user's own F11 or the
     /// macOS green button) is never touched: it holds no tile while the OS
     /// reports it fullscreen and tiles again when it leaves.
+    ///
+    /// `script` is the custom layout that gave the placements, if one did.
     pub(in crate::wiring) fn plan_output_frames(
         &mut self,
         output: OutputId,
         placements: Vec<tessera_core::layout::Placement>,
+        script: Option<&str>,
     ) -> Result<(), EffectFailure> {
         self.exit_stale_fullscreen(output)?;
         let verbose = self
@@ -25,7 +28,7 @@ impl App {
             .preferences()
             .is_ok_and(|preferences| preferences.debug_layout_info);
         frame_conciliation::trace::log_output_plan(&self.localizer, output, &placements, verbose);
-        self.frames.plan_frames(output, placements);
+        self.frames.plan_frames(output, placements, script);
         Ok(())
     }
 
@@ -66,32 +69,17 @@ impl App {
         self.frames.record_membership(&self.state);
     }
 
-    fn should_reclaim_on(&self, cause: RelayoutCause) -> bool {
-        matches!(
-            cause,
-            RelayoutCause::OutputGeometry
-                | RelayoutCause::WorkspaceLayout
-                | RelayoutCause::Preferences
-                | RelayoutCause::WindowLimit
-                | RelayoutCause::ScreenPadding
-                | RelayoutCause::ResetLayouts
-        ) || (cause == RelayoutCause::WindowTopology && self.overflow.is_reclaim_armed())
+    /// Tiles again the windows that floated for lack of space and fit on `output` now.
+    /// Returns whether one did, which makes frames computed before it stale.
+    pub(super) fn readmit_windows(&mut self, output: OutputId) -> bool {
+        let policy = self.overflow_policy();
+        let readmitted = tessera_core::overflow::readmit(&mut self.state, output, policy);
+        self.overflow.sync_readmitted(&self.state);
+        !readmitted.is_empty()
     }
 
     /// Traces and queues one retile of `output`.
     pub(in crate::wiring) fn push_retile(&mut self, output: OutputId, cause: RelayoutCause) {
-        if self.should_reclaim_on(cause) {
-            let policy = self.overflow_policy();
-            if !tessera_core::overflow::reclaim_overflow_windows_for_policy(
-                &mut self.state,
-                output,
-                policy,
-            )
-            .is_empty()
-            {
-                self.overflow.sync_reclaimed(&self.state);
-            }
-        }
         frame_conciliation::trace::log_relayout(&self.localizer, output, cause);
         self.frames
             .feedback
@@ -110,11 +98,15 @@ impl App {
         cause: RelayoutCause,
         now: Instant,
     ) -> Result<(), AppError> {
+        self.push_retile_all(cause);
+        self.flush_effects_at(now)
+    }
+
+    /// Queues a retile of every output in scope.
+    pub(in crate::wiring) fn push_retile_all(&mut self, cause: RelayoutCause) {
         for output in self.state.tiled_outputs() {
             self.push_retile(output, cause);
         }
-        self.overflow.disarm_reclaim();
-        self.flush_effects_at(now)
     }
 
     /// Queues the effects a core command returned. A command that changes the
@@ -125,22 +117,13 @@ impl App {
         effects: Vec<Effect>,
         cause: Option<RelayoutCause>,
     ) {
-        self.overflow.sync_reclaimed(&self.state);
-        for effect in &effects {
-            if let Effect::Retile { output } = effect {
-                if cause.is_some_and(|c| self.should_reclaim_on(c)) {
-                    let policy = self.overflow_policy();
-                    if !tessera_core::overflow::reclaim_overflow_windows_for_policy(
-                        &mut self.state,
-                        *output,
-                        policy,
-                    )
-                    .is_empty()
-                    {
-                        self.overflow.sync_reclaimed(&self.state);
-                    }
-                }
-                if let Some(cause) = cause {
+        if effects.is_empty() && !self.state.policy.tiling_enabled {
+            self.record_membership();
+        }
+        self.overflow.sync_readmitted(&self.state);
+        if let Some(cause) = cause {
+            for effect in &effects {
+                if let Effect::Retile { output } = effect {
                     frame_conciliation::trace::log_relayout(&self.localizer, *output, cause);
                 }
             }
@@ -173,9 +156,12 @@ impl App {
         Ok(())
     }
 
-    /// Re-tiles under a changed window limit, minimizing the windows over it
+    /// Re-tiles under the window limit, minimizing the windows over it
     /// first, as a core command does (`MinimizeWindow` before the frames).
-    pub(in crate::wiring) fn retile_under_window_limit(&mut self) -> Result<(), AppError> {
+    pub(in crate::wiring) fn retile_under_window_limit(
+        &mut self,
+        cause: RelayoutCause,
+    ) -> Result<(), AppError> {
         let over_limit: Vec<WindowId> = self
             .state
             .tiled_outputs()
@@ -187,7 +173,7 @@ impl App {
                 .into_iter()
                 .map(|window| Effect::MinimizeWindow { window }),
         );
-        self.retile_all(RelayoutCause::WindowLimit)
+        self.retile_all(cause)
     }
 
     /// One conciliation step: the frame plan reaches the conciliator, which

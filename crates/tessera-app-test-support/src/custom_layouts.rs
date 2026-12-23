@@ -1,30 +1,47 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A state-based double of the custom-layout port: fixed scripts, evaluations
-//! that start and never finish.
+//! that start and finish only when the test answers them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tessera_app::{
-    ActiveCustomLayout, AppError, CustomLayoutPort, FinishedLayoutJob, LayoutWaker, message_ids,
+    ActiveCustomLayout, AppError, CustomLayoutPort, FinishedLayoutJob, LayoutResult, LayoutWaker,
+    message_ids,
 };
 use tessera_backend::BackendEvent;
 use tessera_core::{Effect, OutputId, Session};
 use tessera_i18n::Localizer;
 
+/// The answers a test gives, each to the running evaluation of its output.
+pub type LayoutAnswers = Arc<Mutex<Vec<(OutputId, LayoutResult)>>>;
+
 /// Custom layouts whose scripts are given up front, keyed by name. An
-/// evaluation it starts stays in flight until [`CustomLayoutPort::clear_pending`]
-/// or a new activation drops it.
+/// evaluation it starts stays in flight until the test answers it
+/// ([`Self::answered_by`]), or [`CustomLayoutPort::clear_pending`] or a new
+/// activation drops it.
 #[derive(Default)]
 pub struct FakeCustomLayouts {
     scripts: BTreeMap<String, String>,
     layouts: BTreeMap<String, ActiveCustomLayout>,
-    in_flight: Vec<OutputId>,
+    in_flight: Vec<(OutputId, ActiveCustomLayout)>,
+    answers: LayoutAnswers,
     waking: bool,
+    /// Scripts that are discovered and cannot be read.
+    unreadable: Vec<String>,
+    /// Scripts whose load was asked for and not taken yet; every one of them loads.
+    unchecked: Vec<ActiveCustomLayout>,
 }
 
 impl FakeCustomLayouts {
+    /// Also discovers `key`, whose file cannot be read.
+    pub fn with_unreadable(mut self, key: &str) -> Self {
+        self.unreadable.push(key.to_owned());
+        self
+    }
+
     /// Offers one script per `(key, source)`.
     pub fn with_scripts(scripts: &[(&str, &str)]) -> Self {
         Self {
@@ -33,6 +50,14 @@ impl FakeCustomLayouts {
                 .map(|(key, source)| ((*key).to_owned(), (*source).to_owned()))
                 .collect(),
             ..Self::default()
+        }
+    }
+
+    /// Finishes the running evaluation of an output once `answers` holds its result.
+    pub fn answered_by(self, answers: &LayoutAnswers) -> Self {
+        Self {
+            answers: Arc::clone(answers),
+            ..self
         }
     }
 
@@ -51,14 +76,21 @@ impl CustomLayoutPort for FakeCustomLayouts {
     }
 
     fn keys(&self) -> Vec<String> {
-        self.scripts.keys().cloned().collect()
+        self.scripts
+            .keys()
+            .chain(&self.unreadable)
+            .cloned()
+            .collect()
     }
 
     fn has_script(&self, key: &str) -> bool {
-        self.scripts.contains_key(key)
+        self.keys().iter().any(|known| known == key)
     }
 
     fn load(&self, key: &str, _localizer: &Localizer) -> Result<ActiveCustomLayout, AppError> {
+        if self.unreadable.iter().any(|known| known == key) {
+            return Err(AppError::with_detail(message_ids::CONFIG_LOAD, key));
+        }
         self.scripts
             .get(key)
             .map(|source| ActiveCustomLayout::new(key, source))
@@ -100,20 +132,20 @@ impl CustomLayoutPort for FakeCustomLayouts {
     }
 
     fn job_in_flight(&self, output: OutputId) -> bool {
-        self.in_flight.contains(&output)
+        self.in_flight.iter().any(|(running, _)| *running == output)
     }
 
-    fn has_stateful_job(&self) -> bool {
+    fn has_stateful_job(&self, _key: &str) -> bool {
         false
     }
 
-    fn has_changes(&self) -> bool {
+    fn has_changes(&self, _key: &str) -> bool {
         false
     }
 
     fn retile_again(&mut self, _output: OutputId) {}
 
-    fn defer(&mut self, _output: Option<OutputId>, _effect: Effect) {}
+    fn defer(&mut self, _key: &str, _output: Option<OutputId>, _effect: Effect) {}
 
     fn window_ids(&self, _session: &Session, _output: OutputId) -> Result<Vec<String>, AppError> {
         Ok(Vec::new())
@@ -121,23 +153,23 @@ impl CustomLayoutPort for FakeCustomLayouts {
 
     fn start_geometry(
         &mut self,
-        _layout: ActiveCustomLayout,
+        layout: ActiveCustomLayout,
         output: OutputId,
         _session: &Session,
         _deliver: bool,
     ) -> Result<(), AppError> {
-        self.in_flight.push(output);
+        self.in_flight.push((output, layout));
         Ok(())
     }
 
     fn start_command(
         &mut self,
-        _layout: ActiveCustomLayout,
+        layout: ActiveCustomLayout,
         output: OutputId,
         _command: &str,
         _session: &Session,
     ) -> Result<(), AppError> {
-        self.in_flight.push(output);
+        self.in_flight.push((output, layout));
         Ok(())
     }
 
@@ -146,8 +178,42 @@ impl CustomLayoutPort for FakeCustomLayouts {
         _cursor: &mut usize,
         _localizer: &Localizer,
     ) -> Option<FinishedLayoutJob> {
-        None
+        let mut answers = self.answers.lock().unwrap();
+        let (job, answer) = self
+            .in_flight
+            .iter()
+            .enumerate()
+            .find_map(|(job, (output, _))| {
+                let answer = answers
+                    .iter()
+                    .position(|(answered, _)| answered == output)?;
+                Some((job, answer))
+            })?;
+        let (output, result) = answers.remove(answer);
+        let (_, layout) = self.in_flight.remove(job);
+        Some(FinishedLayoutJob {
+            output,
+            layout,
+            window_ids: Vec::new(),
+            carries_state: false,
+            retile_again: false,
+            last_try: true,
+            deferred_commands: Vec::new(),
+            result,
+        })
     }
 
-    fn queue_changes(&mut self, _custom_active: bool, _events: &[BackendEvent]) {}
+    fn queue_changes(&mut self, _keys: &BTreeSet<String>, _events: &[BackendEvent]) {}
+
+    fn check_scripts(&mut self, scripts: Vec<ActiveCustomLayout>) {
+        self.unchecked = scripts;
+    }
+
+    fn checking_scripts(&self) -> bool {
+        !self.unchecked.is_empty()
+    }
+
+    fn next_checked(&mut self) -> Option<(String, Result<(), AppError>)> {
+        self.unchecked.pop().map(|script| (script.key, Ok(())))
+    }
 }

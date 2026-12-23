@@ -84,6 +84,9 @@ pub(super) fn spawn_inventory_worker<C: AxClient + 'static>(
     std::thread::Builder::new()
         .name("tessera-ax-inventory".to_owned())
         .spawn(move || {
+            // The first list of a process takes 10 to 18 ms, later ones under 1 ms: pay it here,
+            // not on the tick that first resolves a hover.
+            client.screen_windows();
             loop {
                 {
                     let mut state = refresh.lock();
@@ -197,6 +200,11 @@ pub(super) enum InventoryReuse {
 }
 
 impl<C: AxClient> MacOsAxSession<C> {
+    /// The stale windows still held at the clock's now; counts and releases as a side effect.
+    pub(super) fn held_stale(&self) -> HashSet<WindowId> {
+        lock(&self.stale_watch).held(self.client.stale_windows(), self.clock.now())
+    }
+
     /// Blocks until a finished inventory read waits for the next tick, or `deadline` passes;
     /// whether one waits. Lets a test wait on the worker without sleeping.
     pub fn wait_inventory(&self, deadline: Instant) -> bool {
@@ -353,12 +361,9 @@ impl<C: AxClient> MacOsAxSession<C> {
                 state.last.entry(w.window_id).or_insert(w.frame);
             }
         }
-        // The inventory is the core's managed projection: a modal, child, fixed-size or system
-        // window stays observed (metadata, press hit-test) but is not listed.
-        for win in windows
-            .iter()
-            .filter(|win| win.kind.verdict(win.traits()).is_managed())
-        {
+        // The inventory lists every observed window, managed or not (a modal the core
+        // verdict leaves unmanaged is still listed); the verdict decides tiling, not listing.
+        for win in windows.iter() {
             if win.focused {
                 active_window = Some(win.window_id);
             }
@@ -386,6 +391,7 @@ impl<C: AxClient> MacOsAxSession<C> {
             workspaces: vec![default_workspace],
             // No name of its own: tessera-ui picks the numbered label.
             workspace_names: vec![String::new()],
+            workspace_keys: Vec::new(),
             outputs,
         })
     }

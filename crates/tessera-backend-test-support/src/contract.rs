@@ -35,7 +35,7 @@
 //!
 //! # fn run(session: &tessera_backend::BackendSession, fixture: &ContractFixture) {
 //! let subject = ContractSubject::from_driver(session.driver());
-//! let found = violations(&subject, session.capabilities(), fixture);
+//! let found = violations(&subject, &session.capabilities(), fixture);
 //! assert!(found.is_empty(), "adapter violates the semantic contract: {found:#?}");
 //! # }
 //! ```
@@ -92,7 +92,7 @@ pub use self::model::{
     classified_error_violations, confirm_violations, confirmation_violations,
     derived_capability_violations, derived_capability_violations_of, events_loss_violations,
     events_order_violations, focus_noop_violations, inventory_eligibility_violations,
-    session_permission_violations, session_reconnect_violations, session_restart_violations,
+    session_permission_violations, session_restart_violations,
 };
 pub use self::outputs::{
     output_identity_violations, output_violations, reserved_edge_violations, rotation_violations,

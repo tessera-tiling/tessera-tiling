@@ -17,11 +17,11 @@ fn a_missing_permission_marks_organize_windows_and_sends_it_to_the_permissions_p
     let permission_text = localizer.text("ui-tray-state-permission");
     assert_eq!(state_line(&missing).label, permission_text);
     assert!(!state_line(&missing).is_enabled());
-    // "Arrange windows" never reads as on, says why, and only navigates.
+    // The entry never reads as on: it offers the permission, says why, and only navigates.
     let organize = entry(&granted, &TrayAction::ToggleTiling);
     assert!(organize.is_checked() && organize.attention.is_none());
     let paused = entry(&missing, &TrayAction::OpenPermissions);
-    assert_eq!(paused.label, organize.label);
+    assert_eq!(paused.label, localizer.text("ui-tray-give-permission"));
     assert!(paused.is_enabled() && !paused.is_checked());
     assert_eq!(paused.shortcut, None, "the shortcut does nothing either");
     assert_eq!(paused.attention.as_deref(), Some(permission_text.as_str()));
@@ -205,9 +205,9 @@ fn help_groups_diagnostics_and_recovery() {
     }
 }
 
-/// "Reorganize windows now" acts with organizing on or off; only a missing grant greys it.
+/// "Reorganize windows now" has nothing to do while organizing is off or without the grant.
 #[test]
-fn rearrange_is_greyed_only_by_the_missing_grant() {
+fn rearrange_is_greyed_while_organizing_is_off_or_the_grant_is_missing() {
     let localizer = Localizer::with_locale("en");
     let rearrange = |tiling: bool, missing: bool| {
         TrayMenuModel::new(tiling, LayoutId::Tall, vec![LayoutId::Tall])
@@ -218,7 +218,7 @@ fn rearrange_is_greyed_only_by_the_missing_grant() {
             .expect("the entry is always present")
     };
     assert!(rearrange(true, false).is_enabled());
-    assert!(rearrange(false, false).is_enabled());
+    assert!(!rearrange(false, false).is_enabled());
     assert!(!rearrange(true, true).is_enabled());
 }
 

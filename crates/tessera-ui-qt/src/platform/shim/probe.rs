@@ -52,6 +52,7 @@ unsafe extern "C" {
     fn tessera_qt_window_is_active(object: *mut c_void) -> c_int;
     fn tessera_qt_windows(out: *mut c_char, capacity: c_int) -> c_int;
     fn tessera_qt_key_trace(on: c_int, out: *mut c_char, capacity: c_int) -> c_int;
+    fn tessera_qt_key_shift_pair_for(root: *mut c_void) -> c_int;
     fn tessera_qt_type_of(
         root: *mut c_void,
         name: *const c_char,
@@ -115,6 +116,16 @@ pub fn key_trace_take() -> String {
     on_app_thread();
     // SAFETY: `out` has `capacity` bytes.
     copy_text(|out, capacity| unsafe { tessera_qt_key_trace(0, out, capacity) }).unwrap_or_default()
+}
+
+/// Whether the running record holds the injected Shift press and later release, both
+/// compositor-delivered to the window `root` shows in. The C++ side compares the `QWindow`
+/// taken at event capture (`QWindow` itself or `QQuickItem::window`), never an object name.
+/// Peeks without stopping the record.
+pub fn key_shift_pair_for(root: Root) -> bool {
+    on_app_thread();
+    // SAFETY: `root.0` is a live root, as in `grab_png`, and this is the GUI thread.
+    unsafe { tessera_qt_key_shift_pair_for(root.0) != 0 }
 }
 
 /// The top-level window of the application named `object_name`; `None` when there is none.
@@ -302,8 +313,10 @@ impl Root {
     }
 
     /// Every visible item of the window, depth first, one tab-separated line each (depth, class,
-    /// object name, x, y, width, height, text, icon name, flickable offset); `None` when the
-    /// root is no window.
+    /// object name, x, y, width, height, text, icon name, flickable offset, font, foreground, fill,
+    /// radius, icon loaded); radius is empty when the item paints square corners.
+    /// The final field is `1` or `0` when Qt observes a state, and empty otherwise.
+    /// `None` when the root is no window.
     pub fn tree_dump(self) -> Option<String> {
         // SAFETY: as `cut_items`.
         copy_text(|out, capacity| unsafe { tessera_qt_tree_dump(self.0, out, capacity) })

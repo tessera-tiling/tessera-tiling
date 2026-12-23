@@ -9,8 +9,10 @@
 mod support;
 
 mod color_scheme;
+mod conflict_badge_contrast;
 mod dark_theme_foreground;
 mod light_dark;
+mod painted_controls;
 mod portal_color_scheme;
 mod scheme_switch_live;
 mod search_bar_light;

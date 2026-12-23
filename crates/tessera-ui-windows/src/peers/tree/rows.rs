@@ -317,7 +317,7 @@ impl Painter<'_, '_> {
                         "control",
                         Border::new()
                             .horizontal_alignment(cross_horizontal(Align::Start, span))
-                            .content(self.row_end(node, &parts)),
+                            .content(self.row_end(&parts)),
                     ),
                 ])
                 .into();
@@ -331,8 +331,10 @@ impl Painter<'_, '_> {
                     "control",
                     Border::new()
                         .horizontal_alignment(HorizontalAlignment::Right)
+                        // Without this a number box or a tag grows to the height of the row.
+                        .vertical_alignment(cross_vertical(hints.align, Span::Content))
                         .grid_column(1)
-                        .content(self.row_end(node, &parts)),
+                        .content(self.row_end(&parts)),
                 ),
             ])
             .into()
@@ -356,19 +358,24 @@ impl Painter<'_, '_> {
         row_description_column(children, row_description_gap(&self.table)).into()
     }
 
-    pub(super) fn row_end(&self, node: &TreeNode, parts: &[&TreeNode]) -> View {
+    pub(super) fn row_end(&self, parts: &[&TreeNode]) -> View {
         if let [only] = parts {
             return self.part(only);
         }
-        StackPanel::new()
-            .orientation(Orientation::Horizontal)
-            .spacing(self.gap(node))
-            .keyed_children(
-                parts
-                    .iter()
-                    .map(|child| KeyedView::new(child.id.to_string(), self.part(child))),
-            )
-            .into()
+        control_cluster(
+            &self.table,
+            parts
+                .iter()
+                .map(|child| {
+                    // A number box beside a switch keeps its own height (`.ctl { align-items: center }`).
+                    let part = Border::new()
+                        .vertical_alignment(VerticalAlignment::Center)
+                        .content(self.part(child));
+                    KeyedView::new(child.id.to_string(), part)
+                })
+                .collect(),
+        )
+        .into()
     }
 
     /// A control at the end of a titled row: the row already shows the title, so the control

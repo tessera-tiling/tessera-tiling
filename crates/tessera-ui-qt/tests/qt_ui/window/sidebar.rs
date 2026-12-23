@@ -183,16 +183,24 @@ crate::support::qt_tests! {
         assert!(checked > 0, "no page was measured");
     }
 
-    /// Captions remain; native section highlighting replaces removed rules and custom borders.
+    /// Every caption has a rule, and the open row keeps the native highlight.
     fn groups_keep_captions_and_open_row_uses_native_highlight() {
         let open = open();
         let pages = open.state.pages();
         assert_captions_in_model_order(&open, "current sidebar contract");
-        for position in 0..pages.len() {
-            assert!(
-                open.root.type_of(&format!("group-rule-{position}")).is_none(),
-                "unexpected separator above row {position}"
-            );
+        for (position, page) in pages.iter().enumerate() {
+            let starts_group =
+                !page.group.is_empty() && (position == 0 || pages[position - 1].group != page.group);
+            let rule = format!("group-rule-{position}");
+            if starts_group {
+                assert_eq!(open.text(&rule, "visible"), "true", "missing caption rule above row {position}");
+                assert!(open.number(&rule, "width") > 0.0, "caption rule above row {position} has no width");
+            } else {
+                assert!(
+                    open.root.type_of(&rule).is_none(),
+                    "unexpected caption rule above row {position}"
+                );
+            }
         }
         let open_row = open.page_of(SectionId::Spacing);
         open.choose(SectionId::Spacing);

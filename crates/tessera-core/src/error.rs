@@ -30,7 +30,7 @@ pub enum CoreError {
     /// The layout cycle needs at least one entry.
     #[error("the configured layout cycle must not be empty")]
     EmptyConfiguredLayouts,
-    #[error("resize step must be finite and between 0 and 1")]
+    #[error("resize step must be between 0.01 and 1")]
     InvalidResizeStep,
     #[error("invalid screen index {0}")]
     InvalidScreenIndex(u32),
@@ -44,8 +44,8 @@ pub enum CoreError {
     UnknownPreset,
     #[error("invalid layout preset name")]
     InvalidPresetName,
-    /// A command only an extension runs, and no extension ran it.
-    #[error("no extension runs this command")]
+    /// The command is unavailable for this target or has no extension handler.
+    #[error("command unavailable")]
     Unhandled,
     /// A layout request produced an invalid ratio, count, or geometry.
     #[error(transparent)]

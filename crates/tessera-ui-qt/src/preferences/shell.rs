@@ -7,7 +7,7 @@ use tessera_i18n::Localizer;
 use tessera_ui::preferences::PreferencesModel;
 use tessera_ui::preferences::pages::shell::{section_badges, shell};
 use tessera_ui::preferences::sections::page_description_id;
-use tessera_ui::toolkit::component::{HeadingLevel, NodeKind, Tree};
+use tessera_ui::toolkit::component::{HeadingLevel, Level, NodeKind, Tree};
 use tessera_ui::toolkit::drawn::DrawnValues;
 use tessera_ui::toolkit::layout::container_hints;
 use tessera_ui::{SectionId, build_search_index};
@@ -28,6 +28,8 @@ pub struct NavEntry {
     pub icon: String,
     /// The text of the badge at the end of the row; empty when the row has none.
     pub badge: String,
+    /// The level the badge is drawn in; `None` when the row has none.
+    pub badge_level: Option<Level>,
 }
 
 /// One answer of the search: the position of the section in [`nav`], the control and the
@@ -72,6 +74,7 @@ pub fn nav(model: &PreferencesModel, localizer: &Localizer) -> Vec<NavEntry> {
                 badge: badges
                     .get(&section)
                     .map_or_else(String::new, |badge| badge.text.resolve(localizer)),
+                badge_level: badges.get(&section).map(|badge| badge.level),
             }
         })
         .collect()

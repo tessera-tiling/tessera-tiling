@@ -12,6 +12,7 @@ language-direction = ltr
 ui-tray-state-on = Organização ativa
 ui-tray-state-off = Organização desativada
 ui-tray-organize = Organizar janelas
+ui-tray-give-permission = Dar permissão…
 ui-tray-layout = Layout: { $layout }
 ui-tray-layout-in = Layout em { $where }
 ui-tray-profile = Perfil
@@ -72,6 +73,7 @@ error-config-layout-shape = uma entrada de layout de área de trabalho armazenad
 error-config-layout-outputs-shape = os layouts por monitor de uma área de trabalho devem associar nomes de monitor a layouts, encontrado { $got }
 error-config-layout-splits-shape = as posições de divisão de uma área de trabalho devem associar nomes de monitor a listas, encontrado { $got }
 error-config-layout-splits-range = as posições de divisão devem ser números inteiros de { $low } a { $high }, encontrado { $got }
+error-config-layout-flips-shape = as divisões invertidas de uma área de trabalho devem associar nomes de monitor a listas de true e false, encontrado { $got }
 error-config-legacy-glob-window-title = padrões de título de janela exigem expressões regulares. Atualize padrões glob legados manualmente
 error-config-unknown-language = a configuração cita um idioma que esta versão não inclui. Usando o idioma do sistema
 error-config-unknown-preference-value = a configuração dá a uma opção um valor desconhecido. Usando o padrão
@@ -117,6 +119,7 @@ log-warning-app-config-path-check-failed = não foi possível verificar o caminh
 error-app-backend = não foi possível inicializar o backend de gerenciamento de janelas
 error-app-backend-runtime = o backend de gerenciamento de janelas não conseguiu concluir a operação
 error-app-backend-unsupported = o backend de gerenciamento de janelas não oferece suporte a esta operação
+error-app-output-without-window = esse monitor não tem nenhuma janela para focar
 error-app-backend-unsupported-picker = seletor de janelas
 # A operação que o backend não conseguiu atender. As frases abaixo não recebem
 # argumentos de propósito: a operação é nomeada por quem chama, no detalhe.
@@ -255,7 +258,6 @@ cli-mcp-disabled = o servidor MCP está desativado. Defina mcp-enabled: true na 
 cli-mcp-daemon-not-running = o daemon do Tessera não está em execução ou seu ouvinte MCP não iniciou, então não há onde se conectar
 cli-mcp-daemon-closed = o daemon do Tessera encerrou a conexão sem responder. Ele pode já estar atendendo o número máximo de agentes MCP
 cli-mcp-daemon-untrusted = o socket MCP do Tessera não é confiável: a pasta ou o socket não é privado do seu usuário (dono ou permissões), ou o processo de outro usuário respondeu. Nada foi retransmitido
-cli-mcp-unsupported-profile = o servidor MCP precisa de um backend de gerenciador de janelas que atenda esta sessão
 cli-mcp-unsupported-platform = a ponte MCP ainda não está disponível neste sistema operacional
 error-service-exit-status = o comando do serviço terminou com um código de erro
 error-service-terminated = o comando do serviço foi encerrado antes de terminar
@@ -334,7 +336,7 @@ ui-action-arrangement-independent = Layout independente por monitor
 error-ui-margin-invalid = As margens aceitam números inteiros de 0 a 4294967295.
 error-ui-padding-invalid = A distância das bordas da tela aceita números inteiros de 0 a 4294967295.
 error-ui-main-pane-count-invalid = A área principal aceita de 1 a 32 janelas.
-error-ui-main-pane-ratio-invalid = O tamanho da área principal aceita números inteiros de 1 a 99.
+error-ui-main-pane-ratio-invalid = O tamanho da área principal aceita números inteiros de { $min } a { $max }.
 error-ui-small-window-threshold-invalid = O limite de janelas pequenas aceita números inteiros de { $min } a { $max }.
 error-ui-shortcut-accelerator-invalid = Atalhos precisam de um modificador e uma tecla, como <Alt>space.
 error-ui-window-rule-invalid = As regras de janelas são padrões separados por vírgula, sem itens vazios.
@@ -410,7 +412,6 @@ ui-label-new-windows-to-main = Abrir novas janelas na área principal
 ui-tooltip-new-windows-to-main = A janela nova entra na região principal do layout.
 ui-label-follow-space-thrown-windows = Ir junto para a área de destino
 ui-tooltip-follow-space-thrown-windows = Desligado, você continua onde está e a janela vai sozinha.
-ui-tooltip-follow-space-thrown-windows-on = Ligado, você vai junto com a janela para a área de destino.
 ui-tooltip-independent-per-output = Desligado, todos os monitores usam o mesmo layout.
 ui-tooltip-independent-per-output-on = Ligado, cada monitor tem o próprio layout.
 ui-label-disable-padding-on-builtin-display = Remover bordas na tela integrada
@@ -429,7 +430,6 @@ ui-label-ignore-menu-bar-plasma = Usar a área reservada pelos painéis do Plasm
 ui-label-ignore-menu-bar-xfce = Usar a área reservada pelos painéis do Xfce
 ui-label-ignore-menu-bar-windows = Usar a área reservada pelos painéis do Windows
 ui-tooltip-ignore-menu-bar = As janelas podem ficar sob os painéis e as barras do sistema.
-ui-tooltip-ignore-taskbar = As janelas podem ficar sob a barra de tarefas.
 ui-tooltip-ignore-menu-bar-macos = Pode posicionar janelas sob a barra de menus e o Dock.
 ui-label-enables-layout-hud = Ao trocar de layout
 ui-tooltip-enables-layout-hud = Mostra o nome e o desenho do layout escolhido.
@@ -510,7 +510,7 @@ error-ui-window-resize-interval = Digite uma porcentagem entre 1 e 100.
 # Painel de preferências de janelas flutuantes
 ui-label-floating-is-blacklist = Janelas sem regra
 ui-label-float-small-windows = Flutuar janelas pequenas
-ui-tooltip-float-small-windows = Vale para qualquer aplicativo. A largura e a altura precisam estar abaixo do valor. O mínimo para organizar fica em { ui-tab-layouts } → { ui-label-window-minimum-width }.
+ui-tooltip-float-small-windows = Vale para qualquer aplicativo. A largura e a altura precisam estar abaixo do valor. O mínimo para organizar fica em { ui-tab-layouts } → Largura e altura mínimas.
 # Painel de preferências de mouse
 ui-label-mouse-follows-focus = Mover o ponteiro para a janela ativada
 ui-tooltip-mouse-follows-focus = Ao trocar de janela pelo teclado, o ponteiro vai para o centro dela.
@@ -715,6 +715,9 @@ ui-permission-state-granted = Concedida
 ui-permission-state-denied = Não concedida
 ui-permission-state-revoked = Revogada
 ui-permission-state-unknown = Desconhecida
+ui-permission-granted = Permissão concedida
+ui-permission-granted-tiling-on = O Tessera está organizando suas janelas.
+ui-permission-granted-tiling-off = A organização de janelas está desativada. Para ativar, use a chave na barra de título.
 ui-permission-revoked-hint = O acesso foi retirado em Ajustes do Sistema. O gerenciamento de janelas fica pausado até ser concedido de novo.
 ui-permission-denied-hint = Se você já permitiu o Tessera e o acesso continua não concedido, remova o Tessera em Privacidade e Segurança > Acessibilidade e adicione-o de novo.
 ui-permission-denied-hint-override = Se você já permitiu o Tessera e o acesso continua não concedido, remova o Tessera em Privacidade e Segurança > Ignorar Proteção do Sistema e dos Apps e adicione-o de novo.
@@ -777,8 +780,8 @@ ui-layout-three-column-right-description = Janela principal na coluna da direita
 ui-layout-four-column-left-description = Quatro colunas, com a janela principal à esquerda.
 ui-layout-four-column-right-description = Quatro colunas, com a janela principal à direita.
 ui-layout-maximized-description = Uma janela por vez ocupa a tela inteira.
-ui-layout-column-description = Janelas lado a lado, em colunas iguais.
-ui-layout-row-description = Janelas empilhadas, em linhas iguais.
+ui-layout-column-description = Janelas lado a lado. A área principal define a largura das primeiras.
+ui-layout-row-description = Janelas empilhadas. A área principal define a altura das primeiras.
 ui-layout-floating-description = O Tessera não posiciona as janelas neste layout.
 ui-layout-widescreen-tall-description = Janelas principais em colunas de altura total à esquerda e as demais empilhadas à direita.
 ui-layout-widescreen-tall-right-description = Janelas principais em colunas de altura total à direita e as demais empilhadas à esquerda.
@@ -927,7 +930,18 @@ ui-overflow-policy-help = O que fazer com as janelas que sobram.
 ui-overflow-hud-warning-help = Mostra um aviso ao aplicar esse comportamento.
 hud-overflow-applied = Limite de janelas atingido: { $policy } aplicado a { $window }
 hud-size-limit-floated = A janela { $window } não cabe nos seus limites de tamanho e agora flutua
+hud-windows-do-not-fit = As janelas do monitor { $output } não cabem
+hud-minimum-size-does-not-fit = O tamanho mínimo de janela das preferências não cabe no monitor { $output }
 hud-resize-clamped = A janela { $window } atingiu seu limite de tamanho
+hud-reorganized = { $count ->
+    [0] { $count } janelas no lugar
+    [one] { $count } janela no lugar
+   *[other] { $count } janelas no lugar
+}
+hud-reorganized-nothing = As janelas já estão no lugar
+hud-reorganized-returned = De volta ao layout: { $windows }
+hud-reorganized-waiting = Sem espaço no layout: { $windows }
+hud-reorganized-blocked = Monitor { $output } não organizado: { $reason }
 
 # --- Seletor de janelas: janelas abertas como alvo de regras ---
 
@@ -1047,7 +1061,6 @@ log-warning-decorations-restore-failed = não foi possível restaurar as decora�
 log-warning-decorations-restore-no-frame = nenhuma moldura apareceu em uma janela a tempo. As informações salvas ficam para uma restauração posterior
 log-warning-preferences-create-dir-failed = não foi possível criar a pasta de layouts
 log-warning-preferences-open-folder-failed = não foi possível abrir a pasta no gerenciador de arquivos
-log-warning-config-store-persist-layouts-failed = não foi possível salvar os layouts memorizados
 log-warning-diagnostics-observation-failed = a observação falhou
 log-warning-effects-transient-tiling-failed = o efeito transitório da organização falhou
 log-warning-events-shortcut-names-no-command = o atalho não indica nenhum comando
@@ -1253,6 +1266,7 @@ ui-rules-badge-float = Flutuar
 ui-rules-dialog-new = Nova regra
 ui-rules-dialog-pick = Escolher janela aberta…
 ui-rules-edit = Editar regra
+ui-rules-verdict-edit = Editar
 ui-rules-edit-title = Texto do título
 ui-rules-edit-for = Editar a regra de { $app }
 ui-rules-remove-for = Remover a regra de { $app }
@@ -1361,10 +1375,12 @@ ui-integration-error-interrupted = A alteração foi interrompida antes de termi
 # Header switch: whether the session organizes windows (shown as text, never colour alone).
 ui-header-tiling-on = Organização ativa
 ui-header-tiling-off = Organização desativada
+ui-header-tiling-paused = Organização pausada
 ui-header-window-lists-unreadable = Janelas ilegíveis
 ui-header-window-lists-unreadable-hint = O Tessera tem acesso a Acessibilidade, mas não conseguiu ler as janelas de nenhum outro app, então nada é organizado. Remova o Tessera em Ajustes do Sistema > Privacidade e Segurança > Acessibilidade, reabra o Tessera e conceda o acesso de novo.
 ui-header-window-lists-unreadable-hint-override = O Tessera tem acesso a Acessibilidade, mas não conseguiu ler as janelas de nenhum outro app, então nada é organizado. Remova o Tessera em Ajustes do Sistema > Privacidade e Segurança > Ignorar Proteção do Sistema e dos Apps, reabra o Tessera e conceda o acesso de novo.
 ui-header-tiling-switch = Organizar janelas
+ui-header-tiling-switch-permission = Organizar janelas: falta a permissão de Acessibilidade
 
 # Areas and windows page: the windows by workspace, the move between them and its undo.
 ui-areas-area = Área
@@ -1483,6 +1499,21 @@ hud-shortcut-needs-accessibility = O Tessera precisa de Acessibilidade: { $path 
 hud-permission-granted = Organização retomada: permissão de Acessibilidade concedida
 hud-focus-follows-mouse-on = Foco pelo ponteiro: ligado
 hud-focus-follows-mouse-off = Foco pelo ponteiro: desligado
+hud-tiling-off = Organização pausada
+hud-tiling-on = Organização retomada
+hud-new-windows-to-main-on = Novas janelas na área principal: ligado
+hud-new-windows-to-main-off = Novas janelas na área principal: desligado
+hud-presentation-mode-on = Modo de apresentação: ligado
+hud-presentation-mode-off = Modo de apresentação: desligado
+hud-rule-saved = Regra salva para { $app }
+hud-rule-not-saved = Nenhuma regra salva: esta janela não tem nome de aplicativo
+hud-monitor-outside-scope = Nada mudou: o monitor está fora do escopo da organização
+hud-scratchpad-empty = Nenhuma janela definida como rascunho
+hud-window-maximum = { $count ->
+    [0] Quantidade máxima de janelas: sem limite
+   *[other] Quantidade máxima de janelas: { $count }
+}
+hud-scratchpad-assigned = Janela de rascunho: { $app }
 error-ui-freedesktop-tray-stopped = o serviço StatusNotifierItem foi encerrado
 ui-macos-translocated-title = Mova o Tessera para a pasta Aplicativos
 ui-macos-translocated-message = O Tessera está em execução a partir de uma imagem de disco ou de um local em quarentena, somente leitura e temporário. Feche-o, arraste o Tessera.app para a pasta Aplicativos, abra-o de lá e permita-o em Privacidade e Segurança > Acessibilidade.
@@ -1596,6 +1627,7 @@ ui-layouts-use-in = Usar em { $place }
 ui-layouts-used-notice = { $layout } em uso em { $place }. A ordem do ciclo não mudou.
 ui-layouts-sample-windows = Janelas de exemplo
 ui-layouts-no-main-pane = Este layout não tem área principal: a quantidade e o tamanho dela não mudam nada aqui.
+ui-layouts-main-pane-not-in-use = Use este layout para mudar a área principal dele.
 ui-layouts-position-changed = { $layout } foi para a posição { $position } de { $count }.
 ui-layouts-change-refused = A alteração não foi aplicada. { $reason }
 ui-layouts-add-title = Adicionar ao ciclo
@@ -1757,6 +1789,8 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = Este recurso requer o Tessera Pro. Ative uma chave de licença para usá-lo.
 error-access-platform-unavailable = O Tessera Pro não está disponível nesta plataforma.
 ui-feature-gate-custom-layout-suspended = Layout personalizado suspenso: ele requer o Tessera Pro
+ui-custom-layout-not-restored = Layout personalizado não restaurado, o script não existe ou não pode ser lido: { $names }
+ui-custom-layout-not-restored-without-pro = Layout personalizado não restaurado, ele requer o Tessera Pro: { $names }
 
 # Supporter key: errors the key row shows, and the name shown when a key carries none.
 
@@ -1797,6 +1831,11 @@ error-sync-folder-invalid = a pasta de sincronização deve ser uma pasta existe
 error-sync-folder-inside-tessera = a pasta de sincronização não pode ficar dentro da pasta de configuração ou de estado do Tessera
 error-sync-folder-unwritable = a pasta de sincronização não pode ser lida nem gravada
 error-sync-symlink = a pasta de sincronização tem um link simbólico onde deveria haver um arquivo do snapshot; ele nunca é seguido
+error-sync-file-too-large = um arquivo na pasta de sincronização é grande demais para ser lido, por isso aquele computador não é sincronizado
+error-sync-session-invalid = um arquivo de sessão na pasta de sincronização não é uma sessão salva válida, por isso não foi usado
+error-sync-snapshot-invalid = um computador na pasta de sincronização tem configurações que não podem ser lidas, por isso ele não é sincronizado
+error-sync-file-unread = este arquivo ou esta pasta não pode ser lido, é grande demais ou não é texto, por isso não é sincronizado e os outros computadores mantêm a versão deles
+error-sync-file-restored = este arquivo ou esta pasta não existia mais, por isso o Tessera trouxe de volta o que sincronizou por último
 error-sync-conflict-not-found = nenhum conflito está registrado para essa chave
 
 ui-folder-chooser-title = Escolher pasta…
@@ -1805,6 +1844,7 @@ ui-folder-chooser-failed = Não foi possível escolher uma pasta de sincronizaç
 
 ui-window-sessions-save = Salvar
 ui-window-sessions-restore = Restaurar
+ui-window-sessions-launch-missing = Abrir aplicativos que faltam
 ui-window-sessions-rename = Renomear
 ui-window-sessions-delete = Excluir
 ui-window-sessions-restored = Sessão restaurada: { $name }

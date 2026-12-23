@@ -93,7 +93,7 @@ pub(super) fn verdict(
             )
             .with_child(
                 TreeNode::new(lines_id.child("chain").child("edit-rule"), NodeKind::Button)
-                    .with_text(TextRef::new(tessera_i18n::ids::UI_RULES_EDIT)),
+                    .with_text(TextRef::new(tessera_i18n::ids::UI_RULES_VERDICT_EDIT)),
             )
     });
     // The box states a result: the glyph of the target, then a line for each thing it says.

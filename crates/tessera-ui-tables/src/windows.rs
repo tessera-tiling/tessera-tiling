@@ -8,6 +8,7 @@
 //! (`BASE_DPI`). The realizer converts to device pixels at one border.
 
 use tessera_ui::toolkit::component::{Look, NodeKind};
+use tessera_ui::toolkit::design_values::DesignValues;
 use tessera_ui::toolkit::layout::{ShellFrame, Size, TranslationTable};
 use tessera_ui::toolkit::names::{Color, ColorSpec, ControlSize, Measure, Spacing, Text};
 
@@ -89,10 +90,29 @@ impl Win32Translation {
     /// Reads as the row's ink at 9 % over the card's fill.
     pub const CARD_LINE_PERCENT: u32 = 9;
 
+    /// What a WinUI `NavigationViewItem` keeps around the row it paints
+    /// (`NavigationViewItemButtonMargin`, `4,2`), and what the `NavigationView` template keeps
+    /// under its pane footer.
+    pub const NAV_ROW_MARGIN_INLINE: u32 = 4;
+    pub const NAV_ROW_MARGIN_BLOCK: u32 = 2;
+    pub const PANE_FOOTER_GAP: u32 = 4;
+
     /// The fallback face of the Fluent type ramp, present on every Windows.
     pub const FALLBACK_FACE: &str = "Segoe UI";
     /// The face of the Fluent type ramp on Windows 11, absent on Windows 10.
     pub const VARIABLE_FACE: &str = "Segoe UI Variable Text";
+
+    /// The `--line` of the prototype for a brush that takes alpha: its opacity and its ink,
+    /// `0x00BBGGRR`.
+    #[must_use]
+    pub const fn line(dark: bool) -> (u8, u32) {
+        let ink = if dark {
+            Self::INK_DARK
+        } else {
+            Self::INK_LIGHT
+        };
+        (((Self::CARD_LINE_PERCENT * 255 + 50) / 100) as u8, ink)
+    }
 
     /// A colour of `tessera-ui` as the `0x00BBGGRR` value GDI takes.
     #[must_use]
@@ -263,12 +283,9 @@ impl TranslationTable for Win32Translation {
             Spacing::Tight => 4,
             // The head of a page, a banner and the groups of a page stand apart like sections.
             Spacing::Head | Spacing::Banner | Spacing::Group => 24,
-            // A heading, a row and the padding of a row read as one group.
-            Spacing::Heading
-            | Spacing::Row
-            | Spacing::RowPadH
-            | Spacing::RowPadV
-            | Spacing::RuleRowPadH => 8,
+            Spacing::Row | Spacing::RowCompact => DesignValues::spacing(name),
+            // A heading and the padding of a row read as one group.
+            Spacing::Heading | Spacing::RowPadH | Spacing::RowPadV | Spacing::RuleRowPadH => 8,
             // The help line under a title, the inset of a heading and the second line of a row
             // in the compact form take the tightest space.
             Spacing::Help | Spacing::HeadingIndent | Spacing::CompactIndent => 4,
@@ -337,6 +354,9 @@ impl TranslationTable for Win32Translation {
             Measure::HeaderGap => 0,
             // A Windows 11 settings card is 70.55 px tall at its least.
             Measure::MinRowHeight => 71,
+            // A row that carries a description under its title is as tall as the settings card
+            // of Windows 11: the description's line stands inside the card's own insets.
+            Measure::DescribedRowHeight => 71,
             // `.list>.row` on Windows: a single-line row is 62 px.
             Measure::SingleRowHeight => 62,
             // `.app-ic`: a 32 px square.

@@ -12,8 +12,8 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::{CGRect, CGSize};
 use objc2_foundation::{NSEdgeInsets, NSMutableAttributedString, NSRange, NSString};
-use tessera_ui::toolkit::component::NodeKind;
-use tessera_ui::toolkit::drawn::{DrawnValues, SchemeValues, TagValues};
+use tessera_ui::toolkit::component::{Level, NodeKind};
+use tessera_ui::toolkit::drawn::{DrawnValues, NavBadgeValues, SchemeValues, TagValues};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::layout::TranslationTable;
 use tessera_ui::toolkit::names::{ColorSpec, Text, Tint};
@@ -42,6 +42,8 @@ pub(super) struct ChipIvars {
     inline: Cell<f64>,
     /// The fill of a chip that is on, as its node declares it; `None` while it is off.
     on: Cell<Option<Tint>>,
+    /// The radius the drawn values ask for: the corners take it up to half the height.
+    radius: Cell<f64>,
 }
 
 define_class!(
@@ -60,6 +62,13 @@ define_class!(
         fn intrinsic_content_size(&self) -> CGSize {
             let ivars = self.ivars();
             CGSize::new(ivars.natural.get() + 2.0 * ivars.inline.get(), -1.0)
+        }
+
+        #[unsafe(method(layout))]
+        fn layout(&self) {
+            // SAFETY: `NSView`'s own method, no arguments.
+            unsafe { let _: () = msg_send![super(self), layout]; }
+            self.round();
         }
 
         #[unsafe(method(viewDidChangeEffectiveAppearance))]
@@ -85,6 +94,7 @@ impl ChipButton {
             natural: Cell::new(0.0),
             inline: Cell::new(0.0),
             on: Cell::new(None),
+            radius: Cell::new(0.0),
         });
         // SAFETY: `this` is a freshly allocated `NSButton` subclass.
         let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: CGRect::ZERO] };
@@ -203,12 +213,21 @@ impl ChipButton {
         {
             constraint.setConstant(constant);
         }
+        self.ivars().radius.set(f64::from(values.radius));
+        self.round();
         if let Some(layer) = self.layer() {
-            layer.setCornerRadius(f64::from(values.radius));
             layer.setBorderWidth(f64::from(values.border_width));
         }
         self.ivars().on.set(on);
         self.paint();
+    }
+
+    /// A radius past half the height makes the ends of a layer elliptical, so it stops there.
+    fn round(&self) {
+        if let Some(layer) = self.layer() {
+            let half = self.frame().size.height / 2.0;
+            layer.setCornerRadius(self.ivars().radius.get().min(half));
+        }
     }
 
     /// Sets the layer's outline and fill, resolved in the chip's own appearance: a `CGColor`
@@ -227,6 +246,15 @@ impl ChipButton {
     }
 }
 
+/// The fill of a key cap (`--field`), read from the scheme it is drawn in: the text background of
+/// the system is darker than a card in the dark scheme.
+pub(crate) fn key_fill() -> Retained<NSColor> {
+    scheme_color(
+        &DrawnValues::for_design(tessera_ui::Design::MacOs),
+        |scheme| scheme.field,
+    )
+}
+
 /// One key cap: the chip of the node's drawn values around `text`. Its label draws at the
 /// scale the values declare (a share of the body text) on the line the core lays that text
 /// on, and not on the line of the caption font the row carries: the padding makes up the
@@ -239,7 +267,7 @@ pub(super) fn cap(
     let surface = NSBox::initWithFrame(NSBox::alloc(mtm), CGRect::ZERO);
     widgets::style_surface(
         &surface,
-        Some(&super::helpers::system_color(chip.fill)),
+        Some(&key_fill()),
         Some((
             f64::from(chip.shape.border_width),
             &NSColor::separatorColor(),
@@ -312,6 +340,105 @@ pub(super) struct PillLook<'a> {
     pub(super) role: Text,
 }
 
+/// How the badge at the end of a sidebar row is drawn (`.nav-badge`): filled with the colour of
+/// its level at the share the core declares, no outline, its text in that colour.
+pub(super) fn nav_badge_look(drawn: &DrawnValues, level: Level, role: Text) -> PillLook<'_> {
+    let badge = &drawn.nav_badge;
+    let ink = super::helpers::spec_color(ColorSpec::role(NavBadgeValues::ink(level)));
+    PillLook {
+        values: &badge.pill,
+        fill: Some(super::helpers::spec_color(badge.fill(level))),
+        outline: ink.clone(),
+        ink,
+        role,
+    }
+}
+
+/// The badge at the end of a sidebar row, showing `text`. A decoration: the row's accessible
+/// name carries the count.
+pub(crate) fn nav_badge(
+    mtm: MainThreadMarker,
+    drawn: &DrawnValues,
+    level: Level,
+    text: &str,
+) -> Retained<NSStackView> {
+    let (stack, label) = pill(mtm, &nav_badge_look(drawn, level, Text::Body));
+    label.setStringValue(&NSString::from_str(text));
+    label.setAccessibilityElement(false);
+    stack.setAccessibilityElement(false);
+    stack
+}
+
+/// The ivars of a pill's surface: the radius the core declares.
+struct PillSurfaceIvars {
+    radius: Cell<f64>,
+}
+
+// The surface of a pill: an `NSBox` that draws its fill, rounded as the core asks but never
+// wider than the box is high, for a radius wider than that leaves the box's rounded path empty
+// and the fill unpainted.
+define_class!(
+    // SAFETY: `NSBox` is subclassed on the main thread; the ivar is a plain number.
+    #[unsafe(super(NSBox))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "TesseraPillSurface"]
+    #[ivars = PillSurfaceIvars]
+    struct PillSurface;
+
+    impl PillSurface {
+        // The radius the core asks for is what the box is told; what it draws is what it can
+        // show, for a wider one leaves the rounded path empty.
+        #[unsafe(method(setCornerRadius:))]
+        fn set_corner_radius(&self, radius: f64) {
+            self.ivars().radius.set(radius);
+            self.round();
+        }
+
+        // The box is sized before it is drawn, so the rounding follows its size.
+        #[unsafe(method(setFrameSize:))]
+        fn set_frame_size(&self, size: CGSize) {
+            // SAFETY: `NSView`'s own method, one argument.
+            unsafe { let _: () = msg_send![super(self), setFrameSize: size]; }
+            self.round();
+        }
+
+        // The size may change without the frame being set, so the rounding is set again.
+        #[unsafe(method(layout))]
+        fn layout(&self) {
+            // SAFETY: `NSView`'s own method, no arguments.
+            unsafe { let _: () = msg_send![super(self), layout]; }
+            self.round();
+        }
+    }
+);
+
+impl PillSurface {
+    /// A box that rounds as the core asks, within what the box can show.
+    fn new(mtm: MainThreadMarker, radius: f64) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(PillSurfaceIvars {
+            radius: Cell::new(radius),
+        });
+        // SAFETY: `this` is a freshly allocated `NSBox` subclass.
+        let this: Retained<Self> = unsafe { msg_send![super(this), initWithFrame: CGRect::ZERO] };
+        this
+    }
+
+    /// The rounding the box draws: the radius the core asks for, never wider than half the
+    /// box's height, for a wider one leaves the rounded path empty and the fill unpainted.
+    fn round(&self) {
+        let height = self.frame().size.height;
+        let fitted = self.ivars().radius.get().min(height / 2.0);
+        // SAFETY: `NSBox`'s own property getter, no arguments.
+        let drawn: f64 = unsafe { msg_send![super(self), cornerRadius] };
+        if drawn != fitted {
+            // SAFETY: `NSBox`'s own property setter, one argument.
+            unsafe {
+                let _: () = msg_send![super(self), setCornerRadius: fitted];
+            }
+        }
+    }
+}
+
 /// A pill around one line of text: a stack padded by the drawn values, over a surface of their
 /// radius and outline. Answers the stack, the view a parent arranges, and the label that
 /// shows the node's text.
@@ -331,7 +458,9 @@ pub(super) fn pill(
         bottom: block,
         right: inline,
     });
-    let surface = NSBox::initWithFrame(NSBox::alloc(mtm), CGRect::ZERO);
+    let surface = PillSurface::new(mtm, f64::from(values.radius));
+    // The box asks for the radius the core declares and draws what it can show of it.
+    let surface: Retained<NSBox> = Retained::into_super(surface);
     widgets::style_surface(
         &surface,
         look.fill.as_deref(),

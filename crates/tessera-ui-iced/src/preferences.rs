@@ -46,16 +46,22 @@ use crate::view;
 use crate::window_state::WindowState;
 
 mod measure;
-pub(crate) use measure::{measure, shaped};
+pub(crate) use measure::{measure, on_one_line, one_line, shaped};
 
 /// The node the preferences pane carries.
 pub(crate) fn window_id() -> NodeId {
     NodeId::root(tessera_ui::toolkit::id::Surface::Preferences)
 }
 
+/// The window node of the shell, the parent of [`content_id`]: a page that names its own window
+/// reaches the content column from it.
+fn shell_window_id() -> NodeId {
+    window_id().child("window")
+}
+
 /// The content column of the shell: the page hangs here and the notices sit on it.
 pub(crate) fn content_id() -> NodeId {
-    window_id().child("window").child("content")
+    shell_window_id().child("content")
 }
 
 /// Hangs `page` as the only child of the node `content` names; `false` when there is none.
@@ -78,7 +84,7 @@ pub(crate) struct Services {
     pub(crate) copy: Box<dyn Fn(String)>,
     pub(crate) run: Box<dyn Fn(&str)>,
     /// Paints (or, with `None`, closes) the dialog window, in the given theme.
-    pub(crate) paint_dialog: Rc<dyn Fn(Option<Vec<Item>>, bool)>,
+    pub(crate) paint_dialog: Rc<dyn Fn(Option<dialogs::Painted>, bool)>,
     /// Runs the callback after the duration, so timers don't end in the host while it is borrowed.
     pub(crate) after: Box<dyn Fn(std::time::Duration, After)>,
 }
@@ -127,8 +133,11 @@ impl Host {
             let inbox = Rc::clone(&inbox);
             Rc::new(move |input| inbox.borrow_mut().push_back(input))
         };
-        let pages =
-            PageSet::<crate::profile::IcedProfile>::new(session.clone(), window_id(), content_id());
+        let pages = PageSet::<crate::profile::IcedProfile>::new(
+            session.clone(),
+            shell_window_id(),
+            content_id(),
+        );
         let controller = WindowController::sharing(
             session.shared_notices(),
             (session.snapshot_provider)().general.terms,
@@ -160,9 +169,12 @@ impl Host {
         }
     }
 
-    /// Shows `section`: the controller builds the page and the window draws it.
+    /// Opens the window on `section`, or shows that page in the open window: the controller builds
+    /// the page and the window draws it.
     pub(crate) fn open(&mut self, section: SectionId) {
-        self.handle_input(WindowInput::SectionPicked(section));
+        self.handle_input(WindowInput::Open {
+            page: Some(section.id().to_owned()),
+        });
     }
 
     /// Whether the core put the window in its narrow form: the section list folds into a
@@ -274,7 +286,7 @@ impl Host {
             .collect()
     }
 
-    /// What the reader did: a section, the notices, then the controller routes the rest.
+    /// What the reader did: a section or a search, else the controller routes it.
     pub(crate) fn event(&mut self, event: UiEvent) {
         let (node, input) = match event {
             UiEvent::Control { node, input } => (node, input),
@@ -293,11 +305,6 @@ impl Host {
         };
         if let Some(section) = picked {
             self.open(section);
-            return;
-        }
-        if self.session.on_notice_event(&node, input.clone()) {
-            self.redraw();
-            self.settle();
             return;
         }
         self.handle_input(WindowInput::Edit(node, input));
@@ -334,14 +341,15 @@ impl Host {
         let dark = self.dark.get();
         match tree {
             Some(tree) => {
-                let items = dialogs::paint_tree(
+                let painted = dialogs::paint_tree(
                     &mut self.sheet,
                     &self.sheet_store,
                     tree,
                     &self.drawn,
                     &self.session.spoken(),
+                    self.size.1,
                 );
-                (self.services.paint_dialog)(Some(items), dark);
+                (self.services.paint_dialog)(Some(painted), dark);
                 self.sheet_shown = true;
             }
             None if self.sheet_shown => {

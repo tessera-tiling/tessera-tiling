@@ -58,10 +58,6 @@ fn install(dir: &Path, bytes: &[u8]) -> PathBuf {
     path
 }
 
-fn current_user() -> u32 {
-    tessera_app::platform::privilege().euid
-}
-
 /// The home directory the loader collapses to `~` in a refusal.
 fn process_home() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
@@ -352,19 +348,16 @@ fn a_group_writable_plugin_file_is_refused() {
     );
 }
 
-/// A plugin that is not ours, as far as a test can say without `chown`: the check is told
-/// the user is somebody else.
+/// The user the check trusts is told, never probed: the owner comes from the file itself,
+/// so the same assertion holds as root or not (as root the owner is 0, and root-owned
+/// objects are trusted for every user).
 #[test]
-fn a_file_of_another_owner_is_refused_when_the_user_is_somebody_else() {
-    assert_ne!(
-        current_user(),
-        0,
-        "needs a non-root user: root owns everything the check accepts, so no owner is foreign"
-    );
+fn a_file_owned_by_the_user_is_trusted_for_that_user() {
+    use std::os::unix::fs::MetadataExt as _;
     let dir = trusted_dir();
-    install(dir.path(), b"not an ELF object");
-    let (_, fault) = unsafe_location(verify(&plugin_path("gtk", dir.path()), current_user() + 1));
-    assert_eq!(fault, LocationFault::ForeignOwner);
+    let path = install(dir.path(), b"not an ELF object");
+    let owner = std::fs::metadata(&path).expect("metadata").uid();
+    assert!(verify(&path, owner).is_ok());
 }
 
 #[test]

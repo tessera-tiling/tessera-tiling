@@ -5,7 +5,6 @@
 //! with the daemon's own types.
 
 use std::io::Write;
-use std::path::PathBuf;
 use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
@@ -25,6 +24,7 @@ fn snapshot_command() -> KWinCommand {
     KWinCommand::RequestSnapshotPage {
         epoch: 7,
         page_index: 0,
+        include_workspace_keys: true,
     }
 }
 
@@ -61,9 +61,7 @@ struct Run {
 /// Runs main.js under `node` against a fake KWin: each scenario boots a fresh script, sends
 /// its commands in order and returns the responses it pushed. A missing `node` fails.
 fn run_script(scenarios: Vec<Scenario>) -> Vec<Run> {
-    let mut node = node_script::harness(
-        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/js/contract.js"),
-    );
+    let mut node = node_script::harness(&node_script::manifest_dir().join("tests/js/contract.js"));
     let mut child = node
         .command
         .stdin(Stdio::piped())
@@ -107,6 +105,7 @@ fn commands() -> Vec<KWinCommand> {
         KWinCommand::RequestSnapshotPage {
             epoch: 1,
             page_index: 0,
+            include_workspace_keys: true,
         },
         KWinCommand::MoveResizeWindow {
             epoch: 1,
@@ -427,6 +426,7 @@ fn main_js_sends_the_raw_scale_and_no_scale_for_a_missing_ratio() {
         .map(|output| output.scale.and_then(WireScale::to_scale))
         .collect();
     assert_eq!(scales, [Some(RationalScale::new(5, 4).unwrap()), None]);
+    assert_eq!(page.workspace_keys, ["d1", "d2"]);
 }
 
 /// The first page carries `workspace.cursorPos` as the whole-pixel point the daemon decodes,

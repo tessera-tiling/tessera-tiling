@@ -118,6 +118,8 @@ fn the_drag_modifier_row_is_the_first_row_of_the_movement_card() {
     assert!(header.children[0].layout.wrap);
     assert_eq!(header.children[1].kind, NodeKind::Link);
     assert_eq!(header.layout.size, row.layout.size);
+    // `.row { gap: 16px }` parts the keycaps from the link, as in any other row.
+    assert_eq!(header.layout.gap, row.layout.gap);
     let card_metrics = DrawnValues::DEFAULT.card;
     let expected = Some(Inset::Drawn {
         inline: card_metrics.padding_inline,

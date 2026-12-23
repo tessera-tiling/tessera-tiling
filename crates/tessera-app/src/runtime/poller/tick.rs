@@ -19,7 +19,10 @@ use tessera_ui::{ApplicationHandle, Notifier};
 use crate::control::PendingOps;
 use crate::extensions::McpListenerPort;
 use crate::platform::SignalSource;
-use crate::wiring::{App, Input, PREFERENCES_ACTION, Reply, tray_model, tray_tree};
+use crate::wiring::{
+    App, Input, PREFERENCES_ACTION, Reply, apply_live_settings, follow_configured_language,
+    tray_model, tray_tree,
+};
 use crate::{AppError, message_ids};
 
 use super::super::daemon::ReadinessGate;
@@ -27,7 +30,7 @@ use super::super::daemon::{DaemonNotifier, SignalIntent};
 use super::super::hud_controller::{announce, report, show_feedback};
 use super::{
     apply_reload, confirm_reset_layouts, copy_report, follow_active_locale, follow_session_changes,
-    open_page, poll_outcome, stop_after_backend_failure, stop_controller,
+    poll_outcome, show_page, stop_after_backend_failure, stop_controller,
 };
 
 /// Everything one tick reads or carries to the next.
@@ -55,7 +58,7 @@ pub(super) struct TickState {
     /// Mutations waiting for the observation that confirms them. Shared with
     /// the loop's deadline closure so a timeout wakes the loop.
     pub(super) pending_mcp: Rc<RefCell<PendingOps>>,
-    pub(super) hud: Option<Rc<RefCell<Option<tessera_ui::Hud>>>>,
+    pub(super) hud: Rc<RefCell<Option<tessera_ui::Hud>>>,
     pub(super) tray_mirror: Box<dyn FnMut(TrayIcon, Tree)>,
     pub(super) reconcile_tray: Box<dyn FnMut()>,
     /// Feedback the startup inputs produced, shown on the first tick.
@@ -82,8 +85,9 @@ impl TickState {
     /// One tick, in this order (a contract): 1. pending daemon signals,
     /// 2. the backend reconciliation, with the window count and the failure
     /// streak, 2b. the MCP mutations that reconciliation confirmed, 3. queued
-    /// tray actions, 3b. queued MCP jobs, 4. the feedback of every input,
-    /// 5. the tray mirror, 6. quit, progress and relaunch. `Break` leaves the
+    /// tray actions, 3b. queued MCP jobs, 4. the language of a reload, the settings the HUD,
+    /// the notifier and the look follow, then the feedback of every input,
+    /// 5. the tray mirror and an open preferences window, 6. quit, progress and relaunch. `Break` leaves the
     /// loop.
     pub(super) fn tick(&mut self) -> ControlFlow<()> {
         follow_active_locale(
@@ -118,8 +122,25 @@ impl TickState {
         self.mcp.notify_changes(&self.session);
         let relaunch = self.session.borrow().relaunch_requested();
         let quit = tray.quit_requested || self.session.borrow().quit_requested();
+        if self.session.borrow_mut().take_language_request() {
+            let links = crate::platform::locale_env();
+            feedback.extend(follow_configured_language(&self.session, &links));
+            // The rest of the tick speaks the new language.
+            follow_active_locale(
+                &self.active_locale,
+                &mut self.localizer_locale,
+                &mut self.localizer,
+            );
+        }
+        apply_live_settings(&self.session, &self.hud, &self.app_notifier);
         show_feedback(&self.app_notifier.borrow(), &self.localizer, feedback);
         self.mirror_tray(tray.touched);
+        // After every input of the tick, so an open preferences window follows a shortcut, the
+        // tray and an agent at once. A monitor plugged in or out rebuilds the window; any other
+        // change only makes it read the session.
+        if follow_session_changes(&self.session, &self.application) {
+            self.control.publish_preferences(&self.prefs_service);
+        }
         self.finish_tick(quit, relaunch)
     }
 
@@ -135,7 +156,7 @@ impl TickState {
         self.control.run_jobs(&self.session, &self.pending_mcp);
         self.control.run_preferences(&self.prefs_service);
         // A preferences window already open in its own process is raised instead of opened again.
-        if self.control.take_open_preferences() && !self.control.activate_preferences() {
+        if self.control.take_open_preferences() && !self.control.activate_preferences(None) {
             self.application
                 .actions()
                 .activate_action(PREFERENCES_ACTION);
@@ -150,7 +171,6 @@ impl TickState {
                 SignalIntent::Reload => {
                     feedback.extend(apply_reload(
                         &self.session,
-                        self.hud.as_ref(),
                         Some(&self.application),
                         &self.notifier,
                         &self.readiness,
@@ -183,11 +203,6 @@ impl TickState {
     fn reconcile(&mut self, feedback: &mut Vec<HudNotice>) -> ControlFlow<()> {
         let handled = self.session.borrow_mut().handle(Input::Tick);
         feedback.extend(handled.feedback);
-        // A monitor plugged in or out changes what an open preferences window offers and
-        // rebuilds it; a window that opens or closes by itself only makes it read the session.
-        if follow_session_changes(&self.session, &self.application) {
-            self.control.publish_preferences(&self.prefs_service);
-        }
         let result = handled.result.and_then(|reply| match reply {
             Reply::Ticked { inventory_failure } => poll_outcome(Ok(()), inventory_failure),
             Reply::Applied
@@ -260,7 +275,9 @@ impl TickState {
                         announcement,
                     );
                 }
-                Ok(Reply::OpenPage(section)) => open_page(&self.application, section),
+                Ok(Reply::OpenPage(section)) => {
+                    show_page(&self.control, &self.application, section);
+                }
                 Ok(Reply::OpenPermissions) => {
                     // A provider without a permissions page opens Preferences.
                     let action = if self

@@ -15,6 +15,8 @@ use tessera_ui::preferences::pages::nav::{list_id, selector_id};
 use tessera_ui::preferences::pages::shell::section_badges;
 use tessera_ui::preferences::pages::shell::{NavBadge, ShellOptions, shell_with};
 use tessera_ui::preferences::pages::shell_state::ShellState;
+#[cfg(target_os = "macos")]
+use tessera_ui::toolkit::component::Look;
 use tessera_ui::toolkit::component::{Level, NodeKind, NodeState, Symbol, Tree};
 use tessera_ui::toolkit::id::{NodeId, Surface};
 #[cfg(target_os = "macos")]
@@ -141,23 +143,26 @@ impl Listing {
                 (NodeKind::Info, _, Some(title)) => rows.push(SidebarRow::Group(title)),
                 (NodeKind::Separator, _, _) => rows.push(SidebarRow::Separator),
                 (NodeKind::NavItem, Some(symbol @ Symbol::Section(section)), Some(title)) => {
-                    let badge = node
-                        .children
-                        .iter()
-                        .find(|child| child.kind == NodeKind::Info)
-                        .and_then(|child| child.text.as_ref())
-                        .map(|text| text.resolve(localizer));
+                    let badge = node.children.iter().find_map(|child| match child.look {
+                        Look::NavBadge(level) if child.kind == NodeKind::Info => child
+                            .text
+                            .as_ref()
+                            .map(|text| (text.resolve(localizer), level)),
+                        _ => None,
+                    });
+                    // The pill is a decoration: the row's name carries its count, as the
+                    // shared tree words it, or the badge's own text after the title.
                     let accessible = node
                         .accessible_name
                         .as_ref()
-                        .map(|text| text.resolve(localizer));
-                    // The row names the badge it carries, as the shared tree words it.
-                    let shown = badge
-                        .clone()
-                        .map(|badge| format!("{title} \u{2014} {badge}"))
-                        .unwrap_or_else(|| title.clone());
+                        .map(|text| text.resolve(localizer))
+                        .or_else(|| {
+                            badge
+                                .as_ref()
+                                .map(|(badge, _)| format!("{title} \u{2014} {badge}"))
+                        });
                     rows.push(SidebarRow::Page {
-                        title: shown,
+                        title: title.clone(),
                         symbol: nav_symbol(symbol).unwrap_or("gearshape"),
                         page: sections.len(),
                         badge,
@@ -218,15 +223,20 @@ impl Listing {
 /// the caption and the anchor of the switch, and the line beside it.
 pub struct HeaderSwitch {
     pub on: bool,
+    /// The accessible name.
     pub caption: String,
     pub enabled: bool,
+    /// Why the switch is off and cannot be used, for its tooltip.
+    pub reason: Option<String>,
     pub anchor: String,
 }
 
 /// The shell the core declares for the header alone: the organization switch on `tiling`, and
-/// the line and hint beside it, as they read while the windows of other apps are `unreadable`.
+/// the line and hint beside it, as they read while the permission is `missing` or the windows of
+/// other apps are `unreadable`.
 fn header_tree(
     tiling: bool,
+    missing: bool,
     unreadable: bool,
     permission_pane: tessera_ui::preferences::pages::permission::PermissionPane,
 ) -> Tree {
@@ -236,23 +246,37 @@ fn header_tree(
         Some(tiling),
         &ShellOptions {
             unreadable,
+            permission_missing: missing,
             permission_pane,
             ..ShellOptions::default()
         },
     )
 }
 
-/// The switch the shell of `tessera-ui` declares in its header, for the session `tiling` says.
-pub(super) fn header_switch(localizer: &Localizer, tiling: bool) -> Option<HeaderSwitch> {
-    let tree = header_tree(tiling, false, Default::default());
+/// The switch the shell of `tessera-ui` declares in its header, for the session `tiling` says
+/// and with the permission `missing` or not.
+pub(super) fn header_switch(
+    localizer: &Localizer,
+    tiling: bool,
+    missing: bool,
+) -> Option<HeaderSwitch> {
+    let tree = header_tree(tiling, missing, false, Default::default());
     let node = tree.nodes().find(|node| node.kind == NodeKind::Switch)?;
     let NodeState::Checked(on) = node.state else {
         return None;
     };
     Some(HeaderSwitch {
         on,
-        caption: node.text.as_ref()?.resolve(localizer),
+        caption: node
+            .accessible_name
+            .as_ref()
+            .or(node.text.as_ref())?
+            .resolve(localizer),
         enabled: node.enabled,
+        reason: node
+            .disabled_reason
+            .as_ref()
+            .map(|reason| reason.resolve(localizer)),
         anchor: node.anchor.clone()?,
     })
 }
@@ -265,17 +289,18 @@ pub(super) struct OrganizationLine {
     pub hint: Option<String>,
 }
 
-/// The line the header shows while organization is `tiling` and the windows of other apps are
-/// `unreadable` or not.
+/// The line the header shows while organization is `tiling`, the permission is `missing` or not
+/// and the windows of other apps are `unreadable` or not.
 pub(super) fn organization_line(
     tiling: bool,
+    missing: bool,
     unreadable: bool,
     pane: tessera_ui::preferences::pages::permission::PermissionPane,
 ) -> OrganizationLine {
     let header = NodeId::root(Surface::Preferences)
         .child("window")
         .child("header");
-    let tree = header_tree(tiling, unreadable, pane);
+    let tree = header_tree(tiling, missing, unreadable, pane);
     let text_of = |id: &NodeId| {
         tree.get(id)
             .and_then(|node| node.text.as_ref())

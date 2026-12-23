@@ -10,7 +10,7 @@ use tessera_backend::events::{BackendEvent, DropTarget};
 use tessera_backend::{DragStep, DragTracker, HeldDrags, SessionInvalidation, TrustWatch};
 use tessera_core::geometry::Rect;
 use tessera_core::layout::WindowId;
-use tessera_core::ops::{GRAB_MARGIN, LATE_MOVE_GRACE};
+use tessera_core::ops::{GRAB_MARGIN, LATE_MOVE_GRACE, RESIZE_CORNER};
 
 fn window(n: u64) -> WindowId {
     WindowId::new(n)
@@ -240,7 +240,7 @@ fn a_resize_followed_by_a_same_size_move_is_still_a_resize() {
     let mut last = frames(&[(1, start)]);
     let mut tracker = DragTracker::default();
     let now = Instant::now();
-    tracker.press(Some((150, 150)), &last);
+    tracker.press(Some((299, 150)), &last);
 
     let grown = rect(100, 100, 240, 100);
     let moved = rect(110, 100, 240, 100);
@@ -252,6 +252,102 @@ fn a_resize_followed_by_a_same_size_move_is_still_a_resize() {
         Some(DragStep::Resizing {
             window: window(1),
             frame: moved
+        })
+    );
+}
+
+/// Steps of a press at `point` on a window at `start` that goes through `changes`, and of its
+/// release.
+fn steps_of(point: (i32, i32), start: Rect, changes: &[Rect]) -> Vec<DragStep> {
+    let mut last = frames(&[(1, start)]);
+    let mut tracker = DragTracker::default();
+    let now = Instant::now();
+    tracker.press(Some(point), &last);
+    let mut steps = Vec::new();
+    for &frame in changes {
+        let previous = last.insert(window(1), frame);
+        tracker.external_change(window(1), previous, frame);
+        steps.extend(tracker.poll(true, pointer(Some(point)), &last, now));
+    }
+    tracker.release();
+    for now in [now, now + LATE_MOVE_GRACE] {
+        steps.extend(tracker.poll(false, pointer(Some(point)), &last, now));
+    }
+    steps
+}
+
+/// A double click on the title bar zooms the window while the button is down: nobody dragged
+/// an edge.
+#[test]
+fn a_size_change_after_a_press_inside_the_window_is_no_resize() {
+    let start = rect(100, 100, 400, 300);
+    let zoomed = rect(0, 0, 1920, 1055);
+    assert_eq!(steps_of((300, 114), start, &[zoomed]), []);
+}
+
+/// The system may resize a window that a move brought to a screen edge.
+#[test]
+fn a_move_that_ends_with_a_size_change_is_still_a_drop() {
+    let start = rect(100, 100, 400, 300);
+    let moved = rect(0, 100, 400, 300);
+    let snapped = rect(0, 0, 960, 1055);
+    let point = (300, 114);
+    assert_eq!(
+        steps_of(point, start, &[moved, snapped]).last(),
+        Some(&DragStep::Dropped {
+            window: window(1),
+            at: Some(point)
+        })
+    );
+}
+
+#[test]
+fn a_press_on_the_resize_band_is_a_resize() {
+    let start = rect(100, 100, 400, 300);
+    let grown = rect(100, 100, 480, 340);
+    // (point, whether a size change is the user's resize)
+    let table = [
+        // The four edges, up to the margin on each side.
+        ((100 - GRAB_MARGIN, 250), true),
+        ((100 + GRAB_MARGIN - 1, 250), true),
+        ((100 + GRAB_MARGIN, 250), false),
+        ((500 - GRAB_MARGIN, 250), true),
+        ((500 - GRAB_MARGIN - 1, 250), false),
+        ((300, 100 + GRAB_MARGIN - 1), true),
+        ((300, 100 + GRAB_MARGIN), false),
+        ((300, 400 - GRAB_MARGIN), true),
+        ((300, 400 - GRAB_MARGIN - 1), false),
+        // A corner reaches further in than an edge.
+        ((500 - RESIZE_CORNER, 400 - RESIZE_CORNER), true),
+        ((500 - RESIZE_CORNER - 1, 400 - RESIZE_CORNER), false),
+        ((500 - RESIZE_CORNER, 400 - RESIZE_CORNER - 1), false),
+    ];
+    for (point, resizes) in table {
+        let ended = steps_of(point, start, &[grown]).contains(&DragStep::ResizeEnded {
+            window: window(1),
+            notified: grown,
+        });
+        assert_eq!(ended, resizes, "pressed at {point:?}");
+    }
+}
+
+/// A polled press says where the pointer is now, not where it went down, and it can be any
+/// button (Xfwm4 resizes from the middle of a window with Alt and the right button).
+#[test]
+fn a_polled_press_inside_the_window_can_still_be_a_resize() {
+    let start = rect(100, 100, 400, 300);
+    let grown = rect(100, 100, 480, 340);
+    let mut last = frames(&[(1, start)]);
+    let mut tracker = DragTracker::default();
+    let now = Instant::now();
+    tracker.poll(true, pointer(Some((300, 250))), &last, now);
+    last.insert(window(1), grown);
+    tracker.external_change(window(1), Some(start), grown);
+    assert_eq!(
+        tracker.poll(false, pointer(None), &last, now),
+        Some(DragStep::ResizeEnded {
+            window: window(1),
+            notified: grown
         })
     );
 }

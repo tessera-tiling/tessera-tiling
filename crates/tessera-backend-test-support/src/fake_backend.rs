@@ -243,6 +243,7 @@ impl SessionDriver for IsolatedDriver {
             workspace: BackendWorkspaceId::new(0),
             workspaces: vec![BackendWorkspaceId::new(0)],
             workspace_names: vec!["1".into()],
+            workspace_keys: Vec::new(),
             outputs: Vec::new(),
         })
     }
@@ -257,6 +258,10 @@ impl SessionDriver for IsolatedDriver {
         Ok(self.0.map_or_else(Vec::new, |script| {
             std::mem::take(&mut *script.events.lock().unwrap())
         }))
+    }
+
+    fn tick_fresh(&self) -> Result<tessera_backend::BackendTick, BackendError> {
+        self.tick()
     }
 
     fn geometry_request(&self) -> Option<&dyn GeometryRequest> {
