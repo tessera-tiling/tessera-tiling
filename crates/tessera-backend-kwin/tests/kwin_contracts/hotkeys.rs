@@ -325,3 +325,45 @@ fn a_shortcut_that_woke_the_script_does_nothing_when_it_arrives_late() {
         assert_eq!(acted, expected, "event {seq}");
     }
 }
+
+/// The script still has the numbers of a Tessera that crashed. Such an event arrives before this
+/// Tessera has registered its shortcuts and is read after it: no shortcut acts.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn an_event_with_the_number_of_an_earlier_process_does_nothing() {
+    let Some((_daemon, script, epoch, driver)) = driver_with_script() else {
+        return;
+    };
+    // The first number of each process, before the numbers started at a place of their own.
+    let reply = script.push(&KWinPush::Event(KWinEvent::HotkeyTriggered {
+        seq: 1,
+        epoch,
+        hotkey_id: 0x1_0000,
+    }));
+    assert_eq!(reply, KWinReply::Accepted);
+    let thread = answer(&script, epoch, 1, |command| match command {
+        KWinCommand::RegisterHotkeys {
+            operation_id,
+            hotkeys,
+            ..
+        } => KWinResponse::HotkeysRegistered {
+            operation_id: *operation_id,
+            registered: hotkeys.iter().map(|hotkey| hotkey.id).collect(),
+        },
+        other => panic!("unexpected {other:?}"),
+    });
+    driver
+        .hotkey_register()
+        .expect("register facet")
+        .register(&[binding("k", ShortcutAction::ToggleFloat)])
+        .expect("the script answers");
+    thread.join().expect("the script thread ends");
+
+    let events = driver.events().expect("events");
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, BackendEvent::ShortcutTriggered(_))),
+        "{events:?}"
+    );
+}
