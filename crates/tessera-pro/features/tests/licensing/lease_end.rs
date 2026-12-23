@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! A lease that ends by the clock while the session runs: what needs Pro stops, as on every other
 //! loss of Pro, once the issuer refused to renew it. Without a refusal nothing stops.
 
