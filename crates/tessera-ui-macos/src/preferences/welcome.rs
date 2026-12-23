@@ -124,3 +124,23 @@ impl PrefsController {
         true
     }
 }
+
+#[test]
+fn welcome_window_return_tracks_refresh_and_reopen() {
+    let mut model = tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+    let mut keys = std::collections::HashMap::new();
+    for can_arrange in [false, true, true, false] {
+        model.welcome = Some(tessera_ui::preferences::Welcome {
+            can_arrange,
+            needs_permission: false,
+            start_at_login: Some(false),
+        });
+        let root = welcome::tree(&model).unwrap();
+        let footer = root.children.last().unwrap();
+        assign_return(footer, |id, key| {
+            keys.insert(id.clone(), key);
+        });
+        assert_eq!(keys.values().filter(|key| **key == "\r").count(), 1);
+        assert_eq!(keys[welcome::initial_focus(footer)], "\r");
+    }
+}
