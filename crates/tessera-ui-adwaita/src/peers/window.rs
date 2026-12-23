@@ -240,6 +240,11 @@ impl AdwFactory {
     }
 
     pub(super) fn realize_toast(&mut self, node: &ResolvedNode) -> AdwToastPeer {
+        // AdwToastOverlay announces every toast. When the band already speaks,
+        // show the GTK toast in the same page layer without a second announcement.
+        if node.live.is_none() {
+            return AdwToastPeer(Box::new(self.gtk.toast(node)));
+        }
         let anchor = glib::WeakRef::new();
         if let Some(parent) = node
             .parent
@@ -265,10 +270,10 @@ impl AdwFactory {
         }));
         self.notices.insert(node.id.clone(), Rc::clone(&notice));
         queue(&notice, &self.adw);
-        AdwToastPeer {
+        AdwToastPeer(Box::new(OverlayToast {
             gtk: self.gtk.adopted_control(node, &place, false),
             notice,
             adw: self.adw.clone(),
-        }
+        }))
     }
 }
