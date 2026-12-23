@@ -11,6 +11,7 @@ use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::{ChangeFailure, Platform, PreferencesChange};
 
 fn desk(licensed: bool) -> Desk {
+    tessera_pro::i18n::register();
     super::registered();
     let mut desk = Desk::public("layouts: [tall, wide]\n", Platform::Linux);
     desk.configuration = r#"layouts: [tall, wide]
@@ -56,6 +57,13 @@ profiles:
         } else {
             ProStatus::Free(FreeReason::Absent)
         };
+        tessera_ui::extension::set_page_state(
+            model,
+            preferences::agents::SECTION,
+            &preferences::agents_pane::AgentsPaneModel {
+                program: "fixture-client".into(),
+            },
+        );
         preferences::set_access(model, &FeatureAccess::offered(status));
     };
     desk
@@ -84,19 +92,33 @@ fn license_answers() {
             Err(ChangeFailure::Rejected("refused".into())),
             Err(ChangeFailure::NoAnswer("offline".into())),
         ] {
-            d.exercise(license::SECTION,|b|{
-                b.license_answer=answer.clone();
+            d.exercise(license::SECTION, |b| {
+                b.license_answer = answer.clone();
                 if held {
-                    press(b,license::deactivate_id(&page));
-                    press(b,license::deactivate_confirm_id(&page));
-                    assert!(matches!(b.sent.last(),Some((PreferencesChange::DeactivateSeat,_))));
+                    press(b, license::deactivate_id(&page));
+                    press(b, license::deactivate_confirm_id(&page));
+                    assert!(matches!(
+                        b.sent.last(),
+                        Some((PreferencesChange::DeactivateSeat, _))
+                    ));
                 } else {
-                    b.edit(&(license::key_field_id(&page),Edit::Text("fixture".into())));
-                    press(b,license::activate_id(&page));
-                    assert!(matches!(b.sent.last(),Some((PreferencesChange::ActivateLicense(text),_)) if text=="fixture"));
+                    b.edit(&(license::key_field_id(&page), Edit::Text("fixture".into())));
+                    press(b, license::activate_id(&page));
+                    let Some((PreferencesChange::ActivateLicense(text), _)) = b.sent.last() else {
+                        panic!("activation missing")
+                    };
+                    assert_eq!(text, "fixture");
                 }
-                assert_eq!(b.tree().get(&license::key_field_id(&page)).is_some(),held==answer.is_ok());
-                if answer.is_err(){assert!(b.tree().get(&license::reason_id(&page)).is_some(),"license refusal");}
+                assert_eq!(
+                    b.tree().get(&license::key_field_id(&page)).is_some(),
+                    held == answer.is_ok()
+                );
+                if answer.is_err() {
+                    assert!(
+                        b.tree().get(&license::reason_id(&page)).is_some(),
+                        "license refusal"
+                    );
+                }
             });
         }
     }

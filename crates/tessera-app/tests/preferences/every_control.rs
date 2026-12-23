@@ -25,13 +25,10 @@ const WITHOUT_A_ROW: &[ControlId] = &[
 ];
 
 #[rstest::rstest]
-#[case::macos(Platform::MacOs, &[])]
-#[case::linux(Platform::Linux, &[])]
-#[case::windows(Platform::Windows, &[])]
-fn every_control_has_the_effect_it_shows(
-    #[case] platform: Platform,
-    #[case] without_a_row: &[ControlId],
-) {
+#[case::macos(Platform::MacOs)]
+#[case::linux(Platform::Linux)]
+#[case::windows(Platform::Windows)]
+fn every_control_has_the_effect_it_shows(#[case] platform: Platform) {
     let found = walk(Desk::public(DESK, platform));
 
     assert_eq!(found.faults, BTreeSet::new());
@@ -41,7 +38,7 @@ fn every_control_has_the_effect_it_shows(
         .map(|setting| setting.id())
         .filter(|setting| !found.settings.contains(setting))
         .collect();
-    let expected = WITHOUT_A_ROW.iter().chain(without_a_row);
+    let expected = WITHOUT_A_ROW.iter();
     assert_eq!(missing, expected.map(|setting| setting.id()).collect());
 }
 
