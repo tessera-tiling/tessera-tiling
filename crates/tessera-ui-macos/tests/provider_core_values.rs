@@ -389,6 +389,7 @@ fn main() {
         "a_control_that_is_off_says_why",
         || a_control_that_is_off_says_why(mtm)
     ));
+    assert!(common::the_keys_stayed());
 }
 
 /// The permissions page once the grant stands, with windows organized or not.
