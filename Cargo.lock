@@ -5760,6 +5760,7 @@ dependencies = [
  "libloading 0.9.1",
  "open",
  "predicates",
+ "proptest",
  "rstest",
  "rustix 1.1.6",
  "sd-notify",
