@@ -1189,6 +1189,40 @@
       "description": "Whether last-used layout assignments per output are restored at startup.",
       "type": "boolean"
     },
+    "restore-window-positions": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": false,
+      "description": "Put windows back and turn tiling off."
+    },
+    "return-windows-with-monitor": {
+      "default": true,
+      "description": "Whether windows return to their places when a monitor returns.",
+      "type": "boolean"
+    },
     "screen-padding-bottom": {
       "default": 0,
       "description": "Padding in pixels between the bottom screen edge and the tiling area.",
@@ -2551,6 +2585,11 @@
         "mod": "mod2"
       },
       "description": "Toggle active tiling management on or off."
+    },
+    "topology-profiles": {
+      "additionalProperties": true,
+      "description": "Map of the connected outputs, joined with +, to the gap, main pane ratio, layout memory and scope last used with them, written by Tessera. It belongs to this computer and is never synced.",
+      "type": "object"
     },
     "ui-style": {
       "default": "auto",

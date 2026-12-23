@@ -244,12 +244,7 @@ impl<C: AxClient + 'static> MacOsAxSession<C> {
                 write(&events).last = windows.iter().map(|w| (w.window_id, w.frame)).collect();
                 let windows = Arc::new(windows);
                 write(&events).last_windows = Some(Arc::clone(&windows));
-                let unreadable = client.foreign_windows_unreadable();
-                inventory_refresh.publish(InventoryRead {
-                    generation: 0,
-                    membership: 0,
-                    windows: Ok((windows, unreadable)),
-                });
+                inventory_refresh.publish(InventoryRead::first(client.as_ref(), windows));
                 // The first tick owes the app this inventory: the loop must run it.
                 #[cfg(unix)]
                 if let Some(wake) = &hotkey_wake {
@@ -351,6 +346,7 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
                     BackendTick {
                         events,
                         snapshot: None,
+                        no_inventory: false,
                         failures: Vec::new(),
                     }
                 }
@@ -431,6 +427,12 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
 
     fn screen_space(&self) -> ScreenSpace {
         ScreenSpace::Root
+    }
+
+    /// `AXWindows` may leave out the windows of other Spaces, and a new process has not met
+    /// them yet.
+    fn lists_every_window(&self) -> bool {
+        false
     }
 
     fn held_windows(&self) -> HashSet<WindowId> {

@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/tests/pages
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 Per-page checks of the Preferences window.
@@ -10,6 +10,7 @@ Per-page checks of the Preferences window.
 | File | Description |
 |---|---|
 | `chips_wrap.rs, choice_width_from_core.rs, fold_header_from_core.rs` | Chips, choice width and fold header follow the node. |
+| `contributed_page.rs` | A page an extension contributes: mounting, refused text, folder sheet, re-reading and the failed-save band. |
 | `preferences_new_pages.rs` | Redesigned pages at the minimum width in the longest locales. |
 | `preferences_pages_about.rs, preferences_pages_application.rs, preferences_pages_areas.rs, preferences_pages_layouts.rs, preferences_pages_mouse.rs, preferences_pages_rules.rs, preferences_pages_search.rs, preferences_pages_spacing.rs` | One file per page or the sidebar search. |
 

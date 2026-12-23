@@ -207,6 +207,7 @@ fn scripted_shell(
 
 fn output(connector: &str, x: i32) -> GnomeOutputDto {
     GnomeOutputDto {
+        identity: None,
         geometry: WireRect::new(x, 0, 1920, 1080),
         work_area: WireRect::new(x, 0, 1920, 1080),
         primary: x == 0,
@@ -291,6 +292,7 @@ impl ConformanceHarness for GnomeHarness {
     fn reserved_edge(&self) -> ReservedEdge<'_> {
         let (shell, _) = scripted_shell(
             vec![GnomeOutputDto {
+                identity: None,
                 work_area: WireRect::new(0, 32, 1920, 1048),
                 ..output("DP-1", 0)
             }],

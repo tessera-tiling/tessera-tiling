@@ -238,6 +238,7 @@ impl DrawnValues {
             thickness: 1,
             gap_above: 10,
             gap_below: 4,
+            inset: 10,
         },
         areas: DEFAULT_AREAS,
         layouts: DEFAULT_LAYOUTS,
@@ -286,7 +287,11 @@ impl DrawnValues {
             thumbnail_width: 30.0,
             tile_border_width: 1.0,
         },
-        notice: NoticeValues { timeout_ms: 2500 },
+        notice: NoticeValues {
+            timeout_ms: 2500,
+            // `HUD_MS` of the prototype.
+            action_timeout_ms: 8000,
+        },
         // A rule that is off is drawn faded.
         dimmed_opacity: 0.6,
         disabled_opacity: 0.5,

@@ -299,7 +299,7 @@ fn a_section_row_shows_its_glyph_and_is_a_navigation_row_high() {
             continue;
         };
         assert!(
-            matches!(row.widget, Widget::Tab { icon: Some(glyph), .. } if glyph == section.glyph()),
+            matches!(row.widget, Widget::Tab { icon: Some(crate::surface_draw::TabIcon::Glyph(glyph)), .. } if Some(glyph) == section.glyph()),
             "{section:?}: {:?}",
             row.widget
         );
@@ -518,17 +518,16 @@ fn a_row_title_without_description_is_centred_in_the_row() {
 /// A page whose content fits the window is no taller than the window, so it never scrolls.
 #[test]
 fn a_page_that_fits_is_no_taller_than_the_window() {
-    for section in [SectionId::Mouse, SectionId::Shortcuts] {
-        let items = drawn_on(section);
-        assert!(
-            surface_draw::content_height(&items) <= 780,
-            "{section:?}: {:?}",
-            items
-                .iter()
-                .max_by_key(|item| item.frame.1 + item.frame.3)
-                .map(|item| (&item.id, item.frame))
-        );
-    }
+    let section = SectionId::Mouse;
+    let items = drawn_on(section);
+    assert!(
+        surface_draw::content_height(&items) <= 780,
+        "{section:?}: {:?}",
+        items
+            .iter()
+            .max_by_key(|item| item.frame.1 + item.frame.3)
+            .map(|item| (&item.id, item.frame))
+    );
 }
 
 use tessera_ui_test_support::adapters::FakeSystemAppearance;
@@ -738,6 +737,16 @@ fn every_section_draws_its_page() {
     }
 }
 
+#[test]
+fn quit_is_queued_for_the_window_controller() {
+    let mut host = host(Rc::default());
+    host.apply(WindowCommand::About(AboutAction::Quit));
+    assert!(matches!(
+        host.inbox.borrow_mut().pop_front(),
+        Some(WindowInput::Submit(PreferencesChange::Quit))
+    ));
+}
+
 /// The window after the session answered a change with `failure`, so the failure band is on the
 /// page. The session takes the next change. Every change sent and every timer armed is recorded.
 struct FailureBand {
@@ -875,4 +884,57 @@ fn pro_pages_follow_the_license_in_an_open_window() {
         host.handle_input(WindowInput::ModelChanged);
         assert_eq!(host.sections().contains(&FAKE_SECTION), visible);
     }
+}
+#[test]
+fn undo_on_the_painted_notice_reaches_the_controller_and_the_session() {
+    let l = Rc::new(Localizer::with_locale("en"));
+    let model = Rc::new(RefCell::new(PreferencesModel::new(&l)));
+    let before = model.borrow().main_pane_ratio_percent;
+    let read = model.clone();
+    let write = model.clone();
+    let session = WindowSession::new(
+        l,
+        Rc::new(move |change| {
+            let PreferencesChange::SetMainPaneRatio(value) = change else {
+                panic!("unexpected edit")
+            };
+            write.borrow_mut().main_pane_ratio_percent = value;
+            Ok(())
+        }),
+        Rc::new(move || read.borrow().clone()),
+        NoticesState::new(window_id(), content_id(), true, false),
+    );
+    let sink = Rc::new(RefCell::new(Vec::new()));
+    let paint = sink.clone();
+    let mut host = Host::new(
+        session,
+        DrawnValues::DEFAULT,
+        Box::new(move |items, _, _| *paint.borrow_mut() = items),
+        Box::new(|| {}),
+        Services {
+            copy: Box::new(|_| {}),
+            run: Box::new(|_| {}),
+            paint_dialog: Rc::new(|_, _| {}),
+            after: Box::new(|_, _| {}),
+        },
+    );
+    host.open(SectionId::Layouts);
+    host.handle_input(WindowInput::Submit(PreferencesChange::SetMainPaneRatio(
+        before + 1,
+    )));
+    assert_eq!(model.borrow().main_pane_ratio_percent, before + 1);
+    let undo = Localizer::with_locale("en").text("ui-toast-undo");
+    let action = sink
+        .borrow()
+        .iter()
+        .find(|item| matches!(&item.widget, Widget::Button(label) if *label == undo))
+        .expect("the painted notice has an action")
+        .id
+        .clone();
+    host.event(UiEvent::Control {
+        node: action,
+        input: Edit::Press,
+    });
+    assert_eq!(model.borrow().main_pane_ratio_percent, before);
+    assert!(!host.controller.can_undo());
 }

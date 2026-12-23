@@ -50,7 +50,7 @@ pub struct IcedRuntime {
     actions: Rc<ActionRegistry>,
     renderer: IcedRenderer,
     placement: HudPlacement,
-    shared: Arc<shell::Shared>,
+    pub(crate) shared: Arc<shell::Shared>,
     opener: RefCell<Rc<dyn tessera_ui::Opener>>,
     /// The pages of the contributed sections, set by the composition root.
     sections: RefCell<Vec<std::sync::Arc<dyn tessera_ui::extension::SectionContribution>>>,
@@ -134,12 +134,14 @@ impl UiApplicationHold for RuntimeHold {}
 static NEXT_HUD_ID: AtomicU64 = AtomicU64::new(1);
 
 struct RuntimeHud {
+    input: tessera_ui::hud::HudInput,
     placement: HudPlacement,
     shared: Arc<shell::Shared>,
     localizer: Arc<tessera_i18n::Localizer>,
     card: HudCard,
     id: u64,
     timeout: std::cell::Cell<Duration>,
+    area: std::cell::Cell<Option<tessera_core::geometry::Rect>>,
 }
 
 impl RuntimeHud {
@@ -149,7 +151,11 @@ impl RuntimeHud {
 }
 
 impl HudSurface for RuntimeHud {
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.input)
+    }
     fn show(&self, tree: &Tree) {
+        let press = self.input.arm(tree);
         let Some(parts) = HudParts::of(tree) else {
             return;
         };
@@ -165,6 +171,7 @@ impl HudSurface for RuntimeHud {
         self.send(HudCommand::Show(
             self.id,
             Box::new(HudView {
+                press,
                 title,
                 detail,
                 thumbnail,
@@ -172,9 +179,14 @@ impl HudSurface for RuntimeHud {
             }),
         ));
         self.send(HudCommand::SetTimeout(self.id, self.timeout.get()));
+        // The shell keeps no place for a card that is not open yet.
+        if let Some(area) = self.area.get() {
+            self.send(HudCommand::PlaceWithin(self.id, area));
+        }
     }
 
     fn destroy(&self) {
+        self.input.current().cancel();
         self.send(HudCommand::Destroy(self.id));
     }
 
@@ -188,6 +200,7 @@ impl HudSurface for RuntimeHud {
     }
 
     fn place_within(&self, area: tessera_core::geometry::Rect) {
+        self.area.set(Some(area));
         self.send(HudCommand::PlaceWithin(self.id, area));
     }
 }
@@ -284,12 +297,14 @@ impl HudHost for IcedRuntime {
         drawn: DrawnValues,
     ) -> Box<dyn HudSurface> {
         Box::new(RuntimeHud {
+            input: Default::default(),
             placement: self.placement,
             shared: Arc::clone(&self.shared),
             localizer,
             card: drawn.hud,
             id: NEXT_HUD_ID.fetch_add(1, Ordering::Relaxed),
             timeout: std::cell::Cell::new(timeout),
+            area: std::cell::Cell::new(None),
         })
     }
 }
@@ -452,6 +467,8 @@ impl PreferencesHost for IcedRuntime {
                         shell::PaneEvent::Drop { node, onto } => {
                             host.event(tessera_ui::toolkit::event::UiEvent::Drop { node, onto });
                         }
+                        shell::PaneEvent::Hover(node, held) => host.hover(&node, held),
+                        shell::PaneEvent::Undo => host.undo(),
                         shell::PaneEvent::Escape => host.escape(),
                         shell::PaneEvent::Closed(key) if key == PREFERENCES_PANE => host.closed(),
                         shell::PaneEvent::Closed(key) if key == DIALOG_PANE => host.dialog_closed(),
@@ -500,13 +517,20 @@ impl TrayHost for IcedRuntime {
         }
     }
 
-    fn create_notifier(&self, drawn: DrawnValues) -> Rc<dyn NotificationStrategy> {
+    fn create_notifier(
+        &self,
+        drawn: DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy> {
         #[cfg(target_os = "linux")]
-        return self.tray.create_notifier(drawn);
+        return self.tray.create_notifier(drawn, callback);
         #[cfg(not(target_os = "linux"))]
-        Rc::new(tessera_ui::NativeNotificationProvider::with_backend(
-            Arc::new(services::platform_notifier(&drawn)),
-        ))
+        Rc::new(
+            tessera_ui::NativeNotificationProvider::with_backend(Arc::new(
+                services::platform_notifier(&drawn),
+            ))
+            .with_callback(callback),
+        )
     }
 }
 

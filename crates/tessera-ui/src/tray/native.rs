@@ -8,7 +8,7 @@ use tessera_i18n::Localizer;
 use super::memory::InMemoryTrayBackend;
 use super::memory::UnsupportedTrayBackend;
 use super::{
-    DrawnValues, TrayAction, TrayActionCallback, TrayAvailability, TrayError, TrayHandle, TrayIcon,
+    DrawnValues, TrayActionCallback, TrayAvailability, TrayError, TrayHandle, TrayIcon,
     TrayProvider, Tree,
 };
 
@@ -46,15 +46,9 @@ pub struct NativeTrayHandle {
     backend: Arc<dyn NativeTrayBackend + Send + Sync>,
     published: Arc<std::sync::Mutex<(TrayIcon, Tree)>>,
     localizer: Arc<std::sync::Mutex<Arc<Localizer>>>,
-    on_action: TrayActionCallback,
 }
 
 impl NativeTrayHandle {
-    /// Simulates firing an action from the native tray menu.
-    pub fn trigger_action(&self, action: TrayAction) {
-        (self.on_action)(action);
-    }
-
     fn push_update(&self) -> Result<(), TrayError> {
         let (icon, tree) = self
             .published
@@ -142,13 +136,12 @@ impl TrayProvider for NativeTrayProvider {
         if let TrayAvailability::Unavailable { reason } = self.backend.availability() {
             return Err(reason);
         }
-        self.backend.set_action_sink(Arc::clone(&on_action));
+        self.backend.set_action_sink(on_action);
         self.backend.publish(icon, tree, &localizer)?;
         Ok(Box::new(NativeTrayHandle {
             backend: Arc::clone(&self.backend),
             published: Arc::new(std::sync::Mutex::new((icon, tree.clone()))),
             localizer: Arc::new(std::sync::Mutex::new(localizer)),
-            on_action,
         }))
     }
 }

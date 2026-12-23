@@ -97,6 +97,15 @@ pub trait Probe {
             .parse()
             .unwrap_or_else(|_| panic!("{object}.{property} is not a number"))
     }
+
+    /// The corner of `object` in the window: comparable between items of different groups, whose
+    /// own `x` and `y` count from their group.
+    fn corner(&self, object: &str) -> [f64; 2] {
+        let [x, y, ..] = super::wait_for(&format!("{object} in the window"), || {
+            self.root().item_rect(object)
+        });
+        [x, y]
+    }
 }
 
 impl Probe for Root {
@@ -266,21 +275,24 @@ impl OpenWindow {
         self.root.type_of(PANEL)
     }
 
-    /// Where the top of `item` sits on the About page: its own place, plus the help card's when
-    /// it is one of the card's folds.
+    /// The window-coordinate bounds `[x, y, width, height]` of the item named `object`.
+    pub fn item_bounds(&self, object: &str) -> [f64; 4] {
+        assert!(self.root.invoke_text("measureItem", object, 0));
+        let text = self.text("preferences", "itemBounds");
+        let parts: Vec<f64> = text
+            .split(',')
+            .map(|part| {
+                part.parse()
+                    .unwrap_or_else(|_| panic!("no item `{object}` ({text:?})"))
+            })
+            .collect();
+        [parts[0], parts[1], parts[2], parts[3]]
+    }
+
+    /// Top of a card or fold in the scrolling About content.
     pub fn about_top(&self, item: &str) -> f64 {
-        let fold = [
-            "diag-details",
-            "diag-recovery",
-            "diag-log",
-            "about-license-toggle",
-        ];
-        self.number(item, "y")
-            + if fold.contains(&item) {
-                self.number("diag-help-card", "y")
-            } else {
-                0.0
-            }
+        self.item_bounds(item)[1] - self.item_bounds(ABOUT_VIEW)[1]
+            + self.number(ABOUT_VIEW, "contentY")
     }
 
     /// Where the top of `card` (a card or a fold) sits in the About page's view, and the view's

@@ -7,6 +7,7 @@ use super::*;
 /// announcement and the timer that hides it. The factory builds it with the HUD node; the card
 /// inside is what the realization fills.
 pub(crate) struct HudWindow {
+    pub(super) press: RefCell<tessera_ui::hud::HudPress>,
     pub(super) window: gtk4::Window,
     pub(super) card: gtk4::Box,
     /// The card's size in application pixels, as of the last announcement.
@@ -86,6 +87,7 @@ impl HudWindow {
             card,
             style: Cell::new(style),
             work: Cell::new(None),
+            press: Default::default(),
             card_size: Cell::new((1, 1)),
             generation: Rc::new(Cell::new(0)),
             timeout: Cell::new(HUD_TIMEOUT),
@@ -286,14 +288,17 @@ impl HudWindow {
                 0
             };
             let (width, height) = self.card_size.get();
-            surface.set_input_region(Some(&gtk4::cairo::Region::create_rectangle(
-                &gtk4::cairo::RectangleInt::new(
+            let input = if self.press.borrow().enabled() {
+                gtk4::cairo::Region::create_rectangle(&gtk4::cairo::RectangleInt::new(
                     margin,
                     margin,
                     (width - 2 * margin).max(1),
                     (height - 2 * margin).max(1),
-                ),
-            )));
+                ))
+            } else {
+                gtk4::cairo::Region::create()
+            };
+            surface.set_input_region(Some(&input));
         }
         if let Some(x11) = surface
             .as_ref()
@@ -317,6 +322,21 @@ impl HudWindow {
                     tracing::debug!(?outcome, "{}", self.background_log);
                 }
             }
+            // The port also marks the window as one that takes no focus, not even on a press. The
+            // manager reads that mark when it maps the window, so the port is asked before the map
+            // and again after it, when the manager lists the window and can keep it above.
+            let stacking = self.stacking.borrow().borrow().clone();
+            let keep_above = || {
+                if let Some(stacking) = &stacking {
+                    // The backend has its own connection: the server must have the window.
+                    WidgetExt::display(window).sync();
+                    stacking.apply(
+                        Surface::Hud,
+                        Some(tessera_core::layout::WindowId::new(x11.xid())),
+                    );
+                }
+            };
+            keep_above();
             // The manager raises a window it maps, and maps it on the
             // workspace in use; a window that is already on screen is left
             // where it is, hence the withdraw above, which is the path every
@@ -330,13 +350,7 @@ impl HudWindow {
             // The window is on the server: realize the stacking the surface declares. The port
             // answers `Unconfirmed` for a window the manager does not list yet, and the next
             // announcement, which withdraws and maps the window again, asks once more.
-            let stacking = self.stacking.borrow().borrow().clone();
-            if let Some(stacking) = stacking {
-                stacking.apply(
-                    Surface::Hud,
-                    Some(tessera_core::layout::WindowId::new(x11.xid())),
-                );
-            }
+            keep_above();
             return;
         }
         window.present();

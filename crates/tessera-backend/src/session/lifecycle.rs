@@ -34,6 +34,9 @@ pub struct BackendTick {
     pub events: Vec<BackendEvent>,
     /// `None` when the inventory read failed; `failures` then says why.
     pub snapshot: Option<Snapshot>,
+    /// The system has no inventory now, for example because every display sleeps. `false` with no
+    /// snapshot and no failure means that the inventory is not read yet.
+    pub no_inventory: bool,
     pub failures: Vec<ObservationFailure>,
 }
 
@@ -48,16 +51,19 @@ impl BackendTick {
             Ok(snapshot) => Self {
                 events,
                 snapshot: Some(snapshot),
+                no_inventory: false,
                 failures: Vec::new(),
             },
             Err(BackendError::NoInventory) => Self {
                 events,
                 snapshot: None,
+                no_inventory: true,
                 failures: Vec::new(),
             },
             Err(error) => Self {
                 events,
                 snapshot: None,
+                no_inventory: false,
                 failures: vec![ObservationFailure {
                     stage: ObservationStage::Snapshot,
                     detail: error.to_string(),
@@ -356,6 +362,11 @@ impl BackendSession {
         self.driver.held_windows()
     }
 
+    /// Whether a window the session never listed is closed, not only out of sight.
+    pub fn lists_every_window(&self) -> bool {
+        self.driver.lists_every_window()
+    }
+
     /// Whether the system tiles a window by itself after a drag, so the
     /// caller holds a drop while the system places the window.
     pub fn native_drag_tiling(&self) -> bool {
@@ -408,6 +419,7 @@ impl SessionDriver for UnreachableDriver {
         Ok(BackendTick {
             events: Vec::new(),
             snapshot: None,
+            no_inventory: false,
             failures: Vec::new(),
         })
     }

@@ -111,6 +111,33 @@ pub fn page(
     rows: &[CommandShortcutRow],
     state: &ShortcutsState,
 ) -> TreeNode {
+    bound_page(content, model, rows, state, &mut Bindings::default())
+}
+
+#[derive(Clone)]
+enum Message {
+    Sheet,
+    Filter(ShortcutFilter),
+    Search,
+    Clear,
+    Bases,
+    Key(u8, usize),
+    Change(String),
+    Cancel(String),
+    Record(String),
+    More(String),
+    Swap(String),
+}
+
+type Bindings = super::state::Bindings<Message>;
+
+fn bound_page(
+    content: &NodeId,
+    model: &PreferencesModel,
+    rows: &[CommandShortcutRow],
+    state: &ShortcutsState,
+    bindings: &mut Bindings,
+) -> TreeNode {
     let id = page_id(content);
     let filter = if shortcut_filter_choices(rows).contains(&state.filter) {
         state.filter
@@ -139,7 +166,7 @@ pub fn page(
             })
             .with_children(
                 kept.into_iter()
-                    .map(|index| command_row(&list, model, &rows[index], rows, state)),
+                    .map(|index| command_row(bindings, &list, model, &rows[index], rows, state)),
             )
     };
     let unregistered = not_registered(model);
@@ -166,6 +193,7 @@ pub fn page(
             super::notices::banner(&id, key, Level::Warning, [TextRef::new(text)], None)
         }))
         .with_child(filter_row(
+            bindings,
             &id,
             rows,
             conflicts,
@@ -178,7 +206,7 @@ pub fn page(
             commands.layout.lead = Some(Spacing::FilterRow);
             commands
         })
-        .with_child(bases(&id, model, state))
+        .with_child(bases(bindings, &id, model, state))
         .with_child(
             TreeNode::new(id.child("count"), NodeKind::Note)
                 .with_accessible_name(count)
@@ -197,7 +225,8 @@ pub fn page(
                 None,
             )
         }));
-    let cheat_sheet = TreeNode::new(cheat_sheet_id(&id), NodeKind::Button)
+    let cheat_sheet = bindings
+        .control(cheat_sheet_id(&id), NodeKind::Button, Message::Sheet)
         .with_text(TextRef::new(tessera_i18n::ids::UI_SHORTCUTS_CHEAT_SHEET));
     super::shell::headed(page, SectionId::Shortcuts, model, Some(cheat_sheet))
 }

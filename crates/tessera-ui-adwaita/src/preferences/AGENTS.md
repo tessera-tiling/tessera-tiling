@@ -11,7 +11,6 @@ The libadwaita preferences window: frame, palette and the page, group and dialog
 |---|---|
 | `chrome.rs` | `AdwChrome`: `AdwApplicationWindow` with `AdwOverlaySplitView` and two header bars, built from `chrome.ui`; compact breakpoint collapses the sidebar. |
 | `chrome.ui` | GtkBuilder template for the window frame. |
-| `style.rs` | `AdwaitaThemePalette`: semantic colours from Adwaita named colours, with `DefaultThemePalette` fallback headless. |
 | `widgets.rs` | Module declarations and module docs for the widgets directory. |
 
 ## Subdirectories

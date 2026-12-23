@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What the daemon loop listens to, and the message each event of the system becomes.
+
+use super::*;
+use iced::{Subscription, time};
+
+pub(super) fn subscription(state: &State) -> Subscription<Message> {
+    let _ = state;
+    Subscription::batch([
+        time::every(TICK).map(|_| Message::Tick),
+        window::open_events().map(Message::Opened),
+        window::close_events().map(Message::Closed),
+        window::resize_events().map(|(id, size)| Message::Resized(id, size)),
+        window::events().filter_map(|(id, event)| match event {
+            window::Event::Moved(origin) => Some(Message::Moved(id, origin)),
+            _ => None,
+        }),
+        iced::system::theme_changes().filter_map(theme_change),
+        iced::event::listen_with(drag::pointer),
+        iced::keyboard::listen().filter_map(|event| match event {
+            iced::keyboard::Event::KeyPressed {
+                key: iced::keyboard::Key::Character(c),
+                modifiers,
+                ..
+            } if c.eq_ignore_ascii_case("z") && modifiers == iced::keyboard::Modifiers::COMMAND => {
+                Some(Message::CheckUndo)
+            }
+            iced::keyboard::Event::KeyPressed {
+                key: iced::keyboard::Key::Named(iced::keyboard::key::Named::Escape),
+                ..
+            } => Some(Message::Escape),
+            _ => None,
+        }),
+    ])
+}
+
+/// The scheme a system theme change sets. A change without a preference sets none: an X11
+/// window reports one on opening, which would otherwise drop the dark the portal gave.
+pub(super) fn theme_change(mode: iced::theme::Mode) -> Option<Message> {
+    match mode {
+        iced::theme::Mode::Dark => Some(Message::Dark(true)),
+        iced::theme::Mode::Light => Some(Message::Dark(false)),
+        iced::theme::Mode::None => None,
+    }
+}
+
+// Check every entry, including empty search fields that ignored the key.
+pub(super) fn undo_target(focus: &[bool]) -> Message {
+    if focus.contains(&true) {
+        Message::Sink
+    } else {
+        Message::Undo
+    }
+}

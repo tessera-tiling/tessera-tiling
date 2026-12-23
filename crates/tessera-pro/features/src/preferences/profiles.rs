@@ -14,12 +14,12 @@ use tessera_ui::preferences::navigation::{
     ContributedSection, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
 };
 
-use tessera_ui::preferences::pages::rows::{LINE_ROW, card_at, form_row, group_card, row_help};
+use tessera_ui::preferences::pages::rows::{LINE_ROW, card_at, form_row, row_help};
 use tessera_ui::preferences::pages::shell;
 
 use super::profiles_pane::{ProfileReason, ProfileRow, ProfilesPaneModel};
 use tessera_ui::toolkit::component::{
-    HeadingLevel, Level, Live, NodeKind, NodeState, TextArg, TextRef, TreeNode,
+    HeadingLevel, Level, Live, Look, NodeKind, NodeState, TextArg, TextRef, TreeNode,
 };
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::layout::{Compact, LayoutSpec};
@@ -32,7 +32,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     title_id: pro_ids::UI_TAB_PROFILES,
     header_description_id: pro_ids::UI_HEADER_DESC_PROFILES,
     icon_name: "app.tesseratiling.Tessera-profiles-symbolic",
-    glyph: "⇄",
+    glyph: Some("⇄"),
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
     requires: Some(crate::access::ProFeature::ContextProfiles.feature()),
@@ -145,7 +145,7 @@ fn status(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
             )
             .with_level(Level::Warning)
     }));
-    group_card(page.child("status"), None, vec![form_row(row, lines, [])])
+    super::list_card(page.child("status"), None, vec![form_row(row, lines, [])])
 }
 
 fn automatic(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
@@ -168,6 +168,7 @@ fn automatic(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
                 .with_child(switch),
         ],
     )
+    .with_look(Look::RowList)
 }
 
 fn profile_row(page: &NodeId, profile: &ProfileRow) -> TreeNode {
@@ -216,14 +217,17 @@ fn list(page: &NodeId, profiles: &ProfilesPaneModel) -> TreeNode {
     if profiles.rows.is_empty() {
         return node;
     }
-    node.with_child(card_at(
-        id.child("card"),
-        profiles
-            .rows
-            .iter()
-            .map(|profile| profile_row(page, profile))
-            .collect(),
-    ))
+    node.with_child(
+        card_at(
+            id.child("card"),
+            profiles
+                .rows
+                .iter()
+                .map(|profile| profile_row(page, profile))
+                .collect(),
+        )
+        .with_look(Look::RowList),
+    )
 }
 
 /// The page, a group under `content`, in this order: status,

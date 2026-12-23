@@ -18,11 +18,17 @@ pub struct HudOptions {
 
 impl Default for HudOptions {
     fn default() -> Self {
+        Self::from(&tessera_settings::Preferences::default())
+    }
+}
+
+impl From<&tessera_settings::Preferences> for HudOptions {
+    fn from(prefs: &tessera_settings::Preferences) -> Self {
         Self {
-            enables_layout_hud: true,
-            enables_layout_hud_on_space_change: true,
-            enables_window_count_hud: true,
-            duration_ms: tessera_settings::HUD_DURATION_MS_DEFAULT,
+            enables_layout_hud: prefs.enables_layout_hud,
+            enables_layout_hud_on_space_change: prefs.enables_layout_hud_on_space_change,
+            enables_window_count_hud: prefs.enables_window_count_hud,
+            duration_ms: prefs.hud_duration_ms,
         }
     }
 }
@@ -470,7 +476,6 @@ impl Default for GeneralPaneModel {
             window_minimum_height: 0,
             window_max_count: 0,
             new_windows_to_main: false,
-            follow_space_thrown_windows: false,
             workspace_auto_back_and_forth: false,
             disable_padding_on_builtin_display: false,
             restore_layouts_on_launch: true,
@@ -506,6 +511,8 @@ impl Default for GeneralPaneModel {
             layout_suggestions: true,
             centered_max_width_percent: tessera_settings::CENTERED_MAX_WIDTH_PERCENT_DEFAULT,
             adaptive_column_min_width_mm: tessera_settings::ADAPTIVE_COLUMN_MIN_WIDTH_MM_DEFAULT,
+            follow_space_thrown_windows: tessera_settings::Preferences::default()
+                .follow_space_thrown_windows,
         }
     }
 }

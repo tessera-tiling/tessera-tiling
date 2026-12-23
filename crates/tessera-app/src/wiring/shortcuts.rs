@@ -365,7 +365,7 @@ pub(super) fn apply_modifier_group_change(
 
 /// Runs `change` on the session's configuration, saves and registers the
 /// shortcuts; a failure puts the file and the registration back as they were.
-fn change_and_register(
+pub(super) fn change_and_register(
     session: &mut App,
     change: impl FnOnce(&mut App) -> Result<(), AppError>,
 ) -> Result<(), AppError> {

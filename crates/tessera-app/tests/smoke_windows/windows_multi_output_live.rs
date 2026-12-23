@@ -12,10 +12,22 @@ fn multi_output_layout_command_acts_on_the_pointer_output() {
     if !common::test_env::require_profile("windows_multi_output_live", &["windows"]) {
         return;
     }
+    exercise(false);
+}
+#[test]
+#[ignore = "requires a private desktop with two displays"]
+fn windows_return() {
+    if !common::test_env::require_profile("windows_return", &["windows"]) {
+        return;
+    }
+    exercise(true);
+}
+fn exercise(returning: bool) {
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("multi_output.ps1");
     std::fs::write(&script, SCRIPT).unwrap();
     let output = Command::new("powershell.exe")
+        .env("TESSERA_RETURN", if returning { "1" } else { "0" })
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(&script)
         .arg(env!("CARGO_BIN_EXE_tessera"))
@@ -24,6 +36,14 @@ fn multi_output_layout_command_acts_on_the_pointer_output() {
         .expect("PowerShell");
     println!("{}", String::from_utf8_lossy(&output.stdout));
     eprintln!("{}", String::from_utf8_lossy(&output.stderr));
+    if output.status.code() == Some(3) {
+        common::test_env::unrun(
+            "windows_return",
+            "DisplaySwitch",
+            "two mutable outputs required",
+        );
+        return;
+    }
     assert!(
         output.status.success(),
         "Windows multi-output test failed: {}",
@@ -49,6 +69,13 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class MultiOutput {
+    [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, uint attribute, ref int value, uint size);
+    [ComImport,Guid("A5CD92FF-29BE-454C-8D04-D82879FB3F1B"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IDesktop { int IsWindowOnCurrentVirtualDesktop(IntPtr h); Guid GetWindowDesktopId(IntPtr h); }
+    public static Guid Desktop(IntPtr h) {
+      var manager=(IDesktop)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("AA509086-5CA9-4C25-8F95-589D3C07B48A")));
+      return manager.GetWindowDesktopId(h);
+    }
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int left, top, right, bottom; }
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT rect);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
@@ -76,6 +103,7 @@ function TesseraDo($action) {
     } while ($true)
 }
 $screens = [System.Windows.Forms.Screen]::AllScreens
+if ($env:TESSERA_RETURN -eq '1' -and $screens.Count -ne 2) { exit 3 }
 if ($screens.Count -lt 2) { throw "two displays required, found $($screens.Count)" }
 $first = ($screens | Where-Object Primary)[0].WorkingArea
 $second = ($screens | Where-Object { -not $_.Primary })[0].WorkingArea
@@ -104,6 +132,9 @@ try {
     New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'tessera') | Out-Null
     # The console that runs this test sits on the first display; floating it leaves that display to the fixture pair.
     Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nfloat-small-windows: false`nfocus-follows-mouse: true`nfloating:`n  - process_name: WindowsTerminal.exe`n  - process_name: conhost.exe`nlayouts:`n  - tall`n  - wide"
+    if ($env:TESSERA_RETURN -eq '1') {
+        Set-Content (Join-Path $env:APPDATA 'tessera\tessera.yml') "tiling-enabled: true`nfloat-small-windows: false`nfloating-is-blacklist: false`nfloating:`n  - title: '^tessera-mo-'`nlayouts: [tall]"
+    }
     $daemon = Start-Process $App -ArgumentList '--autostart','--tiling-enabled','--log' -PassThru -RedirectStandardOutput (Join-Path $Dir 'app.out') -RedirectStandardError (Join-Path $Dir 'app.err')
     TesseraDo 'arrangement-independent-per-output'
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
@@ -114,6 +145,40 @@ try {
         if ([DateTime]::UtcNow -gt $deadline) { throw "displays did not tile side by side: $($f | ForEach-Object { $_ -join ',' }) on first $first, second $second; $(Get-Content (Join-Path $Dir 'app.err') | Select-String -NotMatch 'i18n_embed|keyring' | Select-Object -Last 60 | Out-String)" }
         Start-Sleep -Milliseconds 200
     } while ($true)
+    if ($env:TESSERA_RETURN -eq '1') {
+        function Await([scriptblock]$condition) {
+            $limit=[DateTime]::UtcNow.AddSeconds(25)
+            do {
+                if (& $condition) {return}
+                [System.Windows.Forms.Application]::DoEvents()
+            } while ([DateTime]::UtcNow -lt $limit)
+            throw 'monitor transition timeout'
+        }
+        function Recorded($n) {
+            $file=Get-ChildItem $env:LOCALAPPDATA -Filter monitor-arrangements.json -Recurse | Select-Object -First 1
+            if (!$file) {return $false}
+            return ((Get-Content $file.FullName -Raw | ConvertFrom-Json).store[0][0].Count -eq $n)
+        }
+        Await { Recorded 2 }
+        $saved = Frame $handles[0]
+        $desktop = [MultiOutput]::Desktop($handles[0])
+        $cloak=1
+        if ([MultiOutput]::DwmSetWindowAttribute($handles[0],13,[ref]$cloak,4) -ne 0) {exit 3}
+        try {
+            $start=[DateTime]::UtcNow
+            Await { ([DateTime]::UtcNow-$start).TotalSeconds -gt 2 -and (Recorded 2) }
+            DisplaySwitch.exe /internal
+            try { Await { [System.Windows.Forms.Screen]::AllScreens.Count -eq 1 } } catch {exit 3}
+            Await { Recorded 1 }
+        } finally {
+            DisplaySwitch.exe /extend
+            $cloak=0
+            [void][MultiOutput]::DwmSetWindowAttribute($handles[0],13,[ref]$cloak,4)
+        }
+        Await { (Recorded 2) -and (((Frame $handles[0]) -join ',') -eq ($saved -join ',')) }
+        if ([MultiOutput]::Desktop($handles[0]) -ne $desktop) {throw 'desktop changed'}
+        return
+    }
     $tiled = $f
     Write-Output "tiled: $($tiled | ForEach-Object { $_ -join ',' })"
     [void][MultiOutput]::SetCursorPos([int](($second.Left+$second.Right)/2), [int](($second.Top+$second.Bottom)/2))

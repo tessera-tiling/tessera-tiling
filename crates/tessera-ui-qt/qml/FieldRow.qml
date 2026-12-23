@@ -42,6 +42,7 @@ FormCard.AbstractFormDelegate {
     property string descriptionNodeId: ""
     property string descriptionProbeNodeId: ""
     property string controlNodeId: ""
+    property var numberStep: null
     property string titleNodeId: ""
     property string unitNodeId: ""
     // Where the row's controls go: each declares itself with `parent: root.fieldHost`, so the
@@ -62,7 +63,7 @@ FormCard.AbstractFormDelegate {
     Binding {
         target: root
         property: "horizontalPadding"
-        value: root.card ? root.padInline : root.formRow ? Ui.formRowPaddingInline : root.flow ? Translation.spacingRelated : 0
+        value: root.card ? root.padInline : root.formRow ? Ui.formRowPaddingInline : root.flow ? Translation.values.spacingRelated : 0
         when: (root.flow || root.formRow) && !root.ownCard
     }
     Binding {
@@ -96,12 +97,13 @@ FormCard.AbstractFormDelegate {
         RowLayout {
             id: fields
 
-            spacing: Translation.spacingTight
+            spacing: Translation.values.spacingTight
             Layout.fillWidth: root.fillField && !form.flowing
             Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
 
             // The node the controls stand for, read by the peer-frame test.
             readonly property string nodeId: root.controlNodeId
+            readonly property var numberStep: root.numberStep
             Layout.maximumWidth: root.fieldMaximumWidth
         }
 

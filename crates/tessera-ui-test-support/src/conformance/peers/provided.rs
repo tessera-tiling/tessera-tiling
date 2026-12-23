@@ -270,7 +270,7 @@ pub(super) fn assert_provider_values_match(
     for node in trees.iter().flat_map(Tree::nodes) {
         let id = node.id.to_string();
         let Some(got) = by_id.get_mut(id.as_str()).and_then(|kept| kept.pop_front()) else {
-            continue;
+            panic!("{id}: no native peer");
         };
         checked += 1;
         assert_eq!(got.kind, format!("{:?}", node.kind), "kind of {id}");

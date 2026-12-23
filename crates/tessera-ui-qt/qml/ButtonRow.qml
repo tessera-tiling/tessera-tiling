@@ -28,12 +28,12 @@ FieldRow {
         // The theme may lack `go-next`: the chevron is drawn, `icon.name` names it.
         icon.name: root.link ? "go-next" : ""
         // The border is drawn inside the item: the drawn inset sits inside it.
-        leftPadding: root.buttonPad + Translation.measureCardBorder
-        rightPadding: root.buttonPad + Translation.measureCardBorder
+        leftPadding: root.buttonPad + Translation.values.measureCardBorder
+        rightPadding: root.buttonPad + Translation.values.measureCardBorder
         font.pointSize: root.style ? root.style.fontSize * 72 / 96 : Translation.fontPointSizeBody
         font.weight: Font.Medium
-        implicitHeight: Translation.measureControlHeight
-        Layout.preferredHeight: Translation.measureControlHeight
+        implicitHeight: Translation.values.measureControlHeight
+        Layout.preferredHeight: Translation.values.measureControlHeight
         contentItem: Row {
             spacing: root.style ? root.style.gap : 0
             QQC2.Label {
@@ -72,10 +72,10 @@ FieldRow {
         opacity: enabled ? 1 : Translation.opacityDisabled
         Accessible.ignored: true
         background: Rectangle {
-            implicitHeight: Translation.measureControlHeight
+            implicitHeight: Translation.values.measureControlHeight
             radius: Translation.measureControlRadius
             color: button.down ? Ui.controlPressedBackground : button.hovered ? Ui.controlHoverBackground : Ui.surfaceBackground
-            border.width: Translation.measureCardBorder
+            border.width: Translation.values.measureCardBorder
             border.color: button.hovered ? Ui.accentColor : Ui.borderColor
         }
         onClicked: root.clicked()

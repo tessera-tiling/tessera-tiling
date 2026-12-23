@@ -17,6 +17,7 @@ use super::rules::RulesPageState;
 use super::settings_state::SettingsState;
 use super::shortcuts::ShortcutsPageState;
 use super::state::Escape;
+use super::unsaved::TakenBack;
 use crate::preferences::Segment;
 use crate::preferences::change_port::ChangePort;
 use crate::preferences::edit::Edit;
@@ -73,6 +74,8 @@ pub enum PageEffect {
     /// Send this change to the session; its answer comes back through
     /// [`PreferencesPage::change_answered`].
     Submit(PreferencesChange),
+    /// The user took back a value the session could not write: it is not asked again.
+    TakenBack(TakenBack),
     /// Put this text on the clipboard; the outcome comes back through
     /// [`PreferencesPage::copied`].
     Copy(CopyRequest),
@@ -100,8 +103,9 @@ pub trait PreferencesPage {
     /// The current declared node tree for this page.
     fn tree(&self) -> &Tree;
 
-    /// Handles a control edit targeting `node`.
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect>;
+    /// Returns the effects of a bound message, including an empty list for a quiet
+    /// edit. An input with no message returns `None`.
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>>;
 
     /// Handles the neutral Escape key.
     fn handle_escape(&mut self) -> Vec<PageEffect>;
@@ -308,7 +312,9 @@ mod tests {
         let copy_id = crate::preferences::pages::cards::card_id(&page_id, "identity")
             .child("actions")
             .child("copy");
-        let effects = about.handle_event(&copy_id, Edit::Press);
+        let effects = about
+            .handle_event(&copy_id, Edit::Press)
+            .expect("a bound control");
         assert!(matches!(effects.as_slice(), [PageEffect::Copy(_)]));
 
         about.record_copy(Action::Copy, Outcome::Done);

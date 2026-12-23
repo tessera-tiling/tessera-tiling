@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/src
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The GTK 4 toolkit library shared by the `tessera-ui-gtk` and `tessera-ui-adwaita` providers. It realizes the neutral node trees of `tessera-ui` as GTK widgets (`peers/`), runs the GTK application lifecycle (`runtime.rs`), draws the HUD (`hud.rs`, `hud/`) and builds the Preferences window (`preferences/`). The crate compiles only on Linux (`#![cfg(target_os = "linux")]`) and forbids `unsafe`.
@@ -21,6 +21,7 @@ The GTK 4 toolkit library shared by the `tessera-ui-gtk` and `tessera-ui-adwaita
 | Directory | Purpose |
 |---|---|
 | `hud/` | The HUD window, stylesheet and Cairo painter (see `hud/AGENTS.md`) |
+| `platform/` | Parts of `platform.rs`: X11 work area and announcements (see `platform/AGENTS.md`) |
 | `peers/` | The factory and the peers of the node tree (see `peers/AGENTS.md`) |
 | `preferences/` | The Preferences window, its look seam, pages, widgets and style (see `preferences/AGENTS.md`) |
 

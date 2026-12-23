@@ -193,6 +193,9 @@ pub enum RestoreOutcome {
     NotRunning,
     /// No installed application matches the entry.
     NotLaunchable,
+    /// The open windows of the application are ones Tessera does not manage (a panel, a dock, the
+    /// desktop): none was touched and nothing was launched.
+    Unmanaged,
     TimedOut,
     /// The saved output is gone; the window went to `fallback`, if any output exists.
     OutputMissing {
@@ -307,7 +310,9 @@ impl SavedSession {
     }
 }
 
-fn capturable(window: &Window) -> bool {
+/// Whether a saved session holds `window`, and so whether a restore may take it for an entry: not
+/// one of Tessera itself, not transient, and with an application identity.
+pub fn capturable(window: &Window) -> bool {
     !window.observed.own_process.is_known_true()
         && !window.is_transient()
         && !window.observed.identity.class.is_empty()

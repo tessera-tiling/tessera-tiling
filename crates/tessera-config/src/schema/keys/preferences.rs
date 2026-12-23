@@ -171,6 +171,13 @@ pub(super) const PREFERENCES: &[ConfigKey] = &[
         doc: "Whether focus follows a window moved to another monitor.",
     },
     ConfigKey {
+        key: "return-windows-with-monitor",
+        kind: KeyKind::Preference,
+        value: ValueType::Bool,
+        default: Some("true"),
+        doc: "Whether windows return to their places when a monitor returns.",
+    },
+    ConfigKey {
         key: "disable-padding-on-builtin-display",
         kind: KeyKind::Preference,
         value: ValueType::Bool,

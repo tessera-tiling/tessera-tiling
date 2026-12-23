@@ -1,0 +1,21 @@
+# crates/tessera-ui-windows/src/preferences/window/component
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+
+## Purpose
+Parts of the Windows-only window component in `../component.rs`.
+
+## Key Files
+| File | Description |
+|---|---|
+| `chrome.rs` | Navigation shell, search box and page frame |
+| `messages.rs` | Turns reactor messages, external asks and recorder keys into neutral core inputs |
+| `shell_chord.rs` | Low-level hook that takes Win+arrow while a recorder listens, so the shell does not snap the window |
+
+## For AI Agents
+- The hook can run on another thread than the one that installed it.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

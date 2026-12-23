@@ -156,3 +156,32 @@ fn a_shortcut_that_cannot_register_does_not_stop_the_reload() {
     assert_eq!(running.interface_locale(), Some("pt-BR"));
     assert_eq!(*running.heard.borrow(), ["pt-BR"]);
 }
+
+/// The new file is in force before the windows are read, so everything that follows the file
+/// follows it when that read fails: the language, an open preferences window and the
+/// diagnostics that explain the file. The next tick switches nothing again.
+#[test]
+fn a_reload_that_cannot_read_the_windows_still_follows_the_file() {
+    let running = running("en");
+    let environment = env(&[("LANG", "en_US.UTF-8")]);
+    running.session.borrow_mut().take_preferences_changes();
+
+    running.write("language: pt-BR\nwindow-max-count: 7\nfocus-main: {mod: mod3, key: a}\n");
+    *running.shared.faults.fail_snapshot.lock().unwrap() = true;
+    let (handled, printed) = logged(|| reload_configuration(&running.session, &environment));
+
+    assert!(handled.result.is_err(), "the failed read is reported");
+    assert_eq!(running.session.borrow().config().window_max_count, 7);
+    assert_eq!(running.locale(), "pt-BR", "the file's language is in force");
+    assert_eq!(running.interface_locale(), Some("pt-BR"));
+    assert_eq!(*running.heard.borrow(), ["pt-BR"]);
+    assert_eq!(
+        tessera_ui::preferences_refresh(running.session.borrow_mut().take_preferences_changes()),
+        tessera_ui::PreferencesRefresh::Reread,
+        "an open window reads the new file"
+    );
+    assert!(
+        printed.contains("mod3"),
+        "the diagnostic is reported: {printed:?}"
+    );
+}

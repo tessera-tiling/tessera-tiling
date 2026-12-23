@@ -5,11 +5,13 @@
 
 use std::rc::Rc;
 
+use tessera_i18n::Localizer;
 use tessera_ui::extension::{SectionContribution, contributed_change, contributed_of};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::pages::rows::RowsError;
+use tessera_ui::preferences::pages::unsaved::UnsavedInputs;
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
 use tessera_ui::toolkit::component::Tree;
 use tessera_ui::toolkit::id::NodeId;
@@ -33,6 +35,9 @@ pub enum WindowSessionsEffect {
 pub struct WindowSessionsPageState {
     parent: NodeId,
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
+    /// What the session held when it last changed.
+    saved: PreferencesModel,
+    unsaved: UnsavedInputs,
     draft: SessionsDraft,
     tree: Tree,
 }
@@ -42,10 +47,13 @@ impl WindowSessionsPageState {
     #[must_use]
     pub fn new(parent: NodeId, snapshot: Rc<dyn Fn() -> PreferencesModel>) -> Self {
         let draft = SessionsDraft::default();
-        let tree = Self::build(&parent, &snapshot(), &draft);
+        let saved = snapshot();
+        let tree = Self::build(&parent, &saved, &draft);
         Self {
             parent,
             snapshot,
+            saved,
+            unsaved: UnsavedInputs::default(),
             draft,
             tree,
         }
@@ -57,7 +65,9 @@ impl WindowSessionsPageState {
     }
 
     fn rebuild(&mut self) -> Vec<WindowSessionsEffect> {
-        self.tree = Self::build(&self.parent, &(self.snapshot)(), &self.draft);
+        let mut model = (self.snapshot)();
+        self.unsaved.apply(&mut model);
+        self.tree = Self::build(&self.parent, &model, &self.draft);
         vec![WindowSessionsEffect::Realize]
     }
 
@@ -79,36 +89,41 @@ impl WindowSessionsPageState {
     }
 
     /// What the reader did to `node`.
-    pub fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<WindowSessionsEffect> {
+    pub fn handle_event(
+        &mut self,
+        node: &NodeId,
+        input: Edit,
+    ) -> Option<Vec<WindowSessionsEffect>> {
         let id = self.page_id();
         let model = (self.snapshot)();
-
         let sessions = page::state(&model).sessions;
         let of = |button| page::session_of(&id, node, &sessions, button).map(str::to_owned);
         let change = |change| vec![WindowSessionsEffect::Change(change)];
-        match input {
+        Some(match input {
             Edit::Press => {
                 if let Some(name) = of(page::delete_id) {
                     self.draft.deleting = Some(name);
-                    return self.rebuild();
+                    return Some(self.rebuild());
                 }
                 if let Some(name) = of(page::delete_confirm_id) {
                     self.draft.deleting = None;
-                    return change(sessions_change(&WindowSessionChange::Delete(name)));
+                    return Some(change(sessions_change(&WindowSessionChange::Delete(name))));
                 }
                 if *node == page::save_id(&id) {
                     let name = self.draft.name.trim();
                     if name.is_empty() {
-                        return Vec::new();
+                        return Some(Vec::new());
                     }
-                    return change(sessions_change(&WindowSessionChange::Save(name.to_owned())));
+                    return Some(change(sessions_change(&WindowSessionChange::Save(
+                        name.to_owned(),
+                    ))));
                 }
                 if let Some(name) = of(page::restore_id) {
-                    return change(sessions_change(&WindowSessionChange::Restore(name)));
+                    return Some(change(sessions_change(&WindowSessionChange::Restore(name))));
                 }
                 if let Some(name) = of(page::rename_id) {
                     self.draft.renaming = Some((name.clone(), name));
-                    return self.rebuild();
+                    return Some(self.rebuild());
                 }
                 if let Some(from) = of(page::rename_confirm_id) {
                     let to = self
@@ -119,11 +134,14 @@ impl WindowSessionsPageState {
                         .unwrap_or_default();
                     if to.is_empty() || to == from {
                         self.draft.renaming = None;
-                        return self.rebuild();
+                        return Some(self.rebuild());
                     }
-                    return change(sessions_change(&WindowSessionChange::Rename { from, to }));
+                    return Some(change(sessions_change(&WindowSessionChange::Rename {
+                        from,
+                        to,
+                    })));
                 }
-                Vec::new()
+                return None;
             }
             // The fields keep their own caret and text; the state keeps a copy to send.
             Edit::Text(text) if *node == page::name_field_id(&id) => {
@@ -135,14 +153,16 @@ impl WindowSessionsPageState {
                     && *node == page::rename_field_id(&id, from)
                 {
                     *typed = text;
+                } else {
+                    return None;
                 }
                 Vec::new()
             }
             Edit::Toggle(on) if *node == page::launch_id(&id) => {
                 change(PreferencesChange::SetWindowSessionsLaunch(on))
             }
-            _ => Vec::new(),
-        }
+            _ => return None,
+        })
     }
 
     /// The session answered a change of the page: a refusal shows why until the next answer; a
@@ -168,7 +188,15 @@ impl WindowSessionsPageState {
 
     /// The session changed: read it again.
     pub fn session_changed(&mut self) -> Vec<WindowSessionsEffect> {
+        self.read_session();
         self.rebuild()
+    }
+
+    /// Reads the session again: a value it could not write stays while its setting does.
+    fn read_session(&mut self) {
+        let now = (self.snapshot)();
+        self.unsaved.follow(&self.saved, &now);
+        self.saved = now;
     }
 }
 
@@ -194,8 +222,8 @@ impl PreferencesPage for WindowSessionsPageState {
         Self::tree(self)
     }
 
-    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        Self::page_effects(Self::handle_event(self, node, input))
+    fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        Self::handle_event(self, node, input).map(Self::page_effects)
     }
 
     /// Closes an open Rename field or a waiting Delete confirmation first.
@@ -206,6 +234,12 @@ impl PreferencesPage for WindowSessionsPageState {
             return vec![PageEffect::PassEscape];
         }
         Self::page_effects(self.rebuild())
+    }
+
+    /// The words come from the model of the session, which speaks the new language.
+    fn retext(&mut self, _localizer: &Rc<Localizer>) -> bool {
+        Self::session_changed(self);
+        true
     }
 
     fn session_changed(&mut self) -> Vec<PageEffect> {
@@ -221,6 +255,11 @@ impl PreferencesPage for WindowSessionsPageState {
             && contributed_of::<WindowSessionChange>(change, page::SECTION).is_none()
         {
             return Vec::new();
+        }
+        if matches!(change, PreferencesChange::SetWindowSessionsLaunch(_)) {
+            self.read_session();
+            let launch = page::launch_id(&self.page_id());
+            self.unsaved.answered(&launch, change, outcome);
         }
         let answer = outcome
             .as_ref()

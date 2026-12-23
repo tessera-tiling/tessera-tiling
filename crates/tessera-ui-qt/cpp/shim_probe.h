@@ -51,6 +51,9 @@ int tessera_qt_activate(void *root, const char *object_name, int index);
 // Delivers a key press (`Qt::Key`, `Qt::KeyboardModifiers`) to the child `object_name` of
 // `root` (an empty name: `root` itself, a window, which delivers it to its focus item and
 // moves the focus on when the item lets Tab pass); `text` is what the key types; 1 when the press was accepted.
+// Puts the pointer over the middle of the item `object_name` and, with `down`, holds the left button;
+// 0 when the root is no window or the item is not in it.
+int tessera_qt_point_at(void *root, const char *object_name, int down);
 int tessera_qt_key(void *root, const char *object_name, int key, int modifiers, const char *text);
 // The QML type name of the child of `root` named `object_name` (`FormSwitchDelegate`, not
 // the generated `FormSwitchDelegate_QMLTYPE_3`) copied into `out`; -1 when there is none.
@@ -58,6 +61,8 @@ int tessera_qt_type_of(void *root, const char *object_name, char *out, int capac
 // The accessible name (`Accessible.name`) of the child `object_name` of `root` as UTF-8 text;
 // -1 when there is none.
 int tessera_qt_accessible_name(void *root, const char *object_name, char *out, int capacity);
+// As `tessera_qt_accessible_name` for the accessible description (`Accessible.description`).
+int tessera_qt_accessible_description(void *root, const char *object_name, char *out, int capacity);
 // How many buttons below the child `object_name` of `root` (`root` itself for an empty name;
 // children and visual children, recursively) carry exactly `text` as their label.
 int tessera_qt_count_buttons(void *root, const char *object_name, const char *text);

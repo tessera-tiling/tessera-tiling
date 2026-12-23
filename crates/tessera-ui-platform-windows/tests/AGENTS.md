@@ -1,10 +1,10 @@
 # crates/tessera-ui-platform-windows/tests
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-Host-neutral integration tests of the Windows OS service crate: they need no window and run on any host.
+Host-neutral integration tests of the Windows OS service crate: they need no visible window. All run on any host except `src_units/runtime_native.rs`, which is compiled only on Windows.
 
 ## Key Files
 | File | Description |
@@ -12,6 +12,7 @@ Host-neutral integration tests of the Windows OS service crate: they need no win
 | `registry_run_contract.rs` | Registry `Run` autostart policy against the in-memory backend. |
 | `winui_probe.rs` | `shell::probe::decide` alone, never the reactor. |
 | `app_icon.rs` | The embedded `ICO` carries the Tessera icon sizes (`tessera_ui::tray::ICON_SIZES`). |
+| `src_units/` | Test binary `src_units`: module behaviour through the public API (see `src_units/AGENTS.md`) |
 
 ## For AI Agents
 

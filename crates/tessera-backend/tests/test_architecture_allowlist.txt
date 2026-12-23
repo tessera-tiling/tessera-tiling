@@ -64,3 +64,31 @@ os-gate:crates/tessera-app/tests/smoke_xfwm4_fullscreen.rs 3
 os-gate:crates/tessera-app/tests/smoke_xfwm4_gui.rs 15
 os-gate:crates/tessera-app/tests/windows_and_platform/platform_backend_selection.rs 3
 os-gate:crates/tessera-app/tests/windows_and_platform.rs 8
+
+# Integration programs per package. Remove allowances when the count reaches zero.
+programs:tessera-app 24
+programs:tessera-backend 7
+programs:tessera-backend-bridge 2
+programs:tessera-backend-gnome 6
+programs:tessera-backend-kwin 5
+programs:tessera-backend-macos 5
+programs:tessera-backend-windows 4
+programs:tessera-backend-x11 6
+programs:tessera-config 1
+programs:tessera-control 2
+programs:tessera-core 3
+programs:tessera-i18n 4
+programs:tessera-settings 2
+programs:tessera-ui 4
+programs:tessera-ui-adwaita 15
+programs:tessera-ui-gtk 3
+programs:tessera-ui-gtk-toolkit 24
+programs:tessera-ui-iced 9
+programs:tessera-ui-macos 9
+programs:tessera-ui-platform-freedesktop 14
+programs:tessera-ui-platform-macos 4
+programs:tessera-ui-platform-windows 4
+programs:tessera-ui-plugin-qt 1
+programs:tessera-ui-qt 7
+programs:tessera-ui-test-support 1
+programs:tessera-ui-windows 34

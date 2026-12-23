@@ -316,6 +316,10 @@ fn a_restore_names_what_became_of_each_application() {
         (RestoreOutcome::NotRunning, "Not running"),
         (RestoreOutcome::NotLaunchable, "Not found to launch"),
         (
+            RestoreOutcome::Unmanaged,
+            "Not an application window; skipped",
+        ),
+        (
             RestoreOutcome::Failed {
                 error: "error-session-launch-failed".into(),
             },

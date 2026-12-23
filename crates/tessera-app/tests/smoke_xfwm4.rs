@@ -27,3 +27,28 @@ use common::test_env;
 #[cfg(target_os = "linux")]
 #[path = "smoke_xfwm4/cli_debug_spawn_live.rs"]
 mod cli_debug_spawn_live;
+
+#[path = "smoke_shared/restore.rs"]
+mod restore;
+#[path = "smoke_shared/restore_linux.rs"]
+mod restore_linux;
+#[test]
+#[ignore = "requires a private desktop"]
+fn put_windows_back_live() {
+    if !common::test_env::require_profile("put_windows_back_live", &["x11"]) {
+        return;
+    }
+    restore_linux::run(&std::env::var("DISPLAY").unwrap(), "XFCE", || {});
+}
+
+#[path = "smoke_shared/windows_return.rs"]
+mod windows_return;
+#[test]
+#[ignore = "requires a private two-monitor desktop"]
+fn windows_return() {
+    if !common::test_env::require_profile("windows_return", &["x11"]) {
+        return;
+    }
+    let display = std::env::var("DISPLAY").unwrap();
+    windows_return::exercise(&display, "XFCE", 1, || {});
+}

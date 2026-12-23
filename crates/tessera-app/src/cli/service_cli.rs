@@ -10,9 +10,6 @@ use std::path::PathBuf;
 
 use crate::AppError;
 use crate::message_ids::{SERVICE_COMMAND_ERROR, SERVICE_ENTRY_EXEC};
-use tessera_ui::autostart::service::{
-    DesktopServiceManager, ServiceStatusReport, ServiceUnitError, ServiceUnitStatus,
-};
 use tessera_ui_platform_freedesktop::autostart::{
     AutostartPaths, ServiceError, ServiceManager, ServiceVerb, ShippedFiles, Systemctl,
     SystemdUnitState, UNIT, XdgSystemdAutostart, execute, is_autostart_enabled_with, unit_state,
@@ -41,21 +38,6 @@ impl From<ServiceError> for AppError {
             ServiceError::UnitState(state) => {
                 AppError::with_detail(crate::message_ids::SERVICE_UNIT_STATUS, state)
             }
-        }
-    }
-}
-
-impl From<ServiceUnitError> for AppError {
-    fn from(error: ServiceUnitError) -> Self {
-        match error {
-            ServiceUnitError::Unsupported(detail) => {
-                AppError::with_detail(SERVICE_COMMAND_ERROR, detail)
-            }
-            ServiceUnitError::PermissionDenied(detail)
-            | ServiceUnitError::CommandFailed(detail) => {
-                AppError::with_detail(SERVICE_COMMAND_ERROR, detail)
-            }
-            ServiceUnitError::TimedOut(_) => AppError::new(crate::message_ids::SERVICE_TIMEOUT),
         }
     }
 }
@@ -162,31 +144,6 @@ fn status_line(
         },
     );
     localizer.text_with(STATUS_LINE, &args)
-}
-
-/// Formats a [`ServiceStatusReport`] as a localized status line.
-pub fn status_from_report(
-    report: &ServiceStatusReport,
-    localizer: &tessera_i18n::Localizer,
-) -> String {
-    let installed = !matches!(report.status, ServiceUnitStatus::NotInstalled);
-    let state = match &report.status {
-        ServiceUnitStatus::Active => SystemdUnitState::Active,
-        ServiceUnitStatus::Failed(_) => SystemdUnitState::Failed,
-        ServiceUnitStatus::Inactive | ServiceUnitStatus::NotInstalled => SystemdUnitState::Inactive,
-    };
-    status_line(localizer, installed, report.autostart_enabled, state)
-}
-
-/// Writes the status reported by a [`DesktopServiceManager`] as one localized line.
-pub fn status_report_to(
-    manager: &dyn DesktopServiceManager,
-    localizer: &tessera_i18n::Localizer,
-    out: &mut impl Write,
-) -> Result<(), AppError> {
-    let report = manager.status()?;
-    writeln!(out, "{}", status_from_report(&report, localizer))
-        .map_err(crate::platform::service_io_failure)
 }
 
 /// What `--json` prints: the one place the wire object is built.

@@ -18,7 +18,7 @@ What a rule editor decides for every provider: the form that describes a rule (w
 The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, no toolkit widget or OS handle, no platform `cfg`, no environment reads, no hardcoded user-facing strings (text is a `tessera-i18n` message id).
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --lib preferences::rule_form`; `cargo nextest run --locked -p tessera-ui --test rules_edit`.
+`cargo nextest run --locked -p tessera-ui --lib preferences::rule_form`; `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^rules_edit::/))'`.
 
 ## Dependencies
 

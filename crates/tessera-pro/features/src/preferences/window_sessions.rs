@@ -31,7 +31,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     title_id: pro_ids::UI_TAB_WINDOW_SESSIONS,
     header_description_id: pro_ids::UI_HEADER_DESC_WINDOW_SESSIONS,
     icon_name: "app.tesseratiling.Tessera-window-sessions-symbolic",
-    glyph: "❐",
+    glyph: Some("❐"),
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
     requires: Some(crate::access::ProFeature::WindowSessions.feature()),
@@ -118,35 +118,35 @@ pub fn row_id(page: &NodeId, name: &str) -> NodeId {
 
 #[must_use]
 pub fn restore_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("restore")
+    row_id(page, name).child("controls").child("restore")
 }
 
 #[must_use]
 pub fn rename_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("rename")
+    row_id(page, name).child("controls").child("rename")
 }
 
 #[must_use]
 pub fn delete_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("delete")
+    row_id(page, name).child("controls").child("delete")
 }
 
 /// The field that takes the new name while Rename is open.
 #[must_use]
 pub fn rename_field_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("rename-field")
+    row_id(page, name).child("controls").child("rename-field")
 }
 
 /// The button that applies the new name.
 #[must_use]
 pub fn rename_confirm_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("rename-confirm")
+    row_id(page, name).child("controls").child("rename-confirm")
 }
 
 /// The button that confirms the deletion.
 #[must_use]
 pub fn delete_confirm_id(page: &NodeId, name: &str) -> NodeId {
-    row_id(page, name).child("delete-confirm")
+    row_id(page, name).child("controls").child("delete-confirm")
 }
 
 /// The session a row button `node` belongs to, among the saved `sessions`.
@@ -276,7 +276,7 @@ fn row(page: &NodeId, session: &WindowSessionRow, draft: &SessionsDraft) -> Tree
             TreeNode::new(copy.child("name"), NodeKind::Info).with_text(TextRef::verbatim(name)),
             row_help(copy.child("details"), details),
         ],
-        controls,
+        [super::controls_line(id.child("controls"), controls)],
     );
     // The buttons are wider than the narrow window in several languages.
     line.layout.compact = Compact::Stack;
@@ -290,6 +290,7 @@ fn outcome_text(outcome: &RestoreOutcome) -> Message {
         RestoreOutcome::LaunchedAndPlaced => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_LAUNCHED,
         RestoreOutcome::NotRunning => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_NOT_RUNNING,
         RestoreOutcome::NotLaunchable => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_NOT_LAUNCHABLE,
+        RestoreOutcome::Unmanaged => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_UNMANAGED,
         RestoreOutcome::TimedOut => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_TIMED_OUT,
         RestoreOutcome::OutputMissing { .. } => pro_ids::UI_WINDOW_SESSIONS_OUTCOME_OUTPUT_MISSING,
         RestoreOutcome::WorkspaceUnsupported => {

@@ -7,11 +7,12 @@ use crate::common;
 
 use std::time::Duration;
 
-use common::{FakePort, Wire, start_with};
+use common::{EventPort, FakePort, Wire, start_with};
 use serde_json::{Value, json};
 use tessera_control::Response;
 use tessera_core::mcp::{RateLimits, TokenBucket};
 use tessera_mcp::policy::{Policy, SharedLimiter, tick};
+use tessera_mcp::port::SessionChangeTopic;
 use tessera_mcp::server::{TesseraServer, Timeouts};
 use tokio::io::AsyncWriteExt;
 
@@ -125,6 +126,112 @@ async fn an_unknown_method_does_not_keep_a_session_alive() {
         wire.task.is_finished(),
         "junk requests held the slot past the idle limit"
     );
+}
+
+/// How an agent asks for the changes of a resource, and how it stops: a request of its own in
+/// the older protocol, a request that stays open since 2026-07-28.
+#[derive(Clone, Copy)]
+enum Listens {
+    Subscribe,
+    Listen,
+}
+
+const STATE: &str = "tessera://session/state";
+
+impl Listens {
+    async fn start(self, wire: &mut Wire) {
+        let (method, params) = match self {
+            Self::Subscribe => ("resources/subscribe", json!({"uri": STATE})),
+            Self::Listen => (
+                "subscriptions/listen",
+                json!({"_meta": meta(), "notifications": {"resourceSubscriptions": [STATE]}}),
+            ),
+        };
+        let accepted = wire.call(7, method, params).await;
+        assert!(accepted.get("error").is_none(), "{accepted}");
+    }
+
+    async fn stop(self, wire: &mut Wire) {
+        match self {
+            Self::Subscribe => {
+                let done = wire.call(8, "resources/unsubscribe", json!({"uri": STATE}));
+                assert!(done.await.get("result").is_some());
+            }
+            Self::Listen => {
+                wire.send(json!({
+                    "jsonrpc": "2.0", "method": "notifications/cancelled",
+                    "params": {"_meta": meta(), "requestId": 7},
+                }))
+                .await;
+            }
+        }
+        settle().await;
+    }
+}
+
+fn meta() -> Value {
+    json!({
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "0"},
+    })
+}
+
+/// An agent that only listens sends no request: that is no reason to stop telling it.
+async fn told_after_the_idle_limit(how: Listens) {
+    let (port, events) = EventPort::new();
+    let mut wire = start_with(TesseraServer::new(port, Policy::read_only()), timeouts());
+    wire.handshake().await;
+    how.start(&mut wire).await;
+    for _ in 0..5 {
+        tokio::time::advance(IDLE).await;
+        settle().await;
+    }
+
+    let _ = events.send(SessionChangeTopic::State);
+
+    let notice = wire.recv().await;
+    assert_eq!(notice["params"]["uri"], STATE, "{notice}");
+}
+
+/// The limit holds again as soon as the agent listens to nothing.
+async fn idles_out_after_the_end(how: Listens) {
+    let (port, _events) = EventPort::new();
+    let mut wire = start_with(TesseraServer::new(port, Policy::read_only()), timeouts());
+    wire.handshake().await;
+    how.start(&mut wire).await;
+    tokio::time::advance(IDLE * 2).await;
+    settle().await;
+    assert!(!wire.task.is_finished(), "a listening session was closed");
+    how.stop(&mut wire).await;
+
+    tokio::time::advance(IDLE / 2).await;
+    settle().await;
+    assert!(!wire.task.is_finished(), "the limit counts from the end");
+    tokio::time::advance(IDLE / 2 + Duration::from_secs(1)).await;
+    settle().await;
+
+    assert!(wire.task.is_finished(), "a silent session was kept");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_subscribed_is_told_of_a_change_after_the_idle_limit() {
+    told_after_the_idle_limit(Listens::Subscribe).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_listens_is_told_of_a_change_after_the_idle_limit() {
+    told_after_the_idle_limit(Listens::Listen).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_unsubscribed_idles_out() {
+    idles_out_after_the_end(Listens::Subscribe).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_stopped_listening_idles_out() {
+    idles_out_after_the_end(Listens::Listen).await;
 }
 
 async fn read_calls(wire: &mut Wire, times: usize) -> Vec<Value> {

@@ -79,6 +79,8 @@ impl App {
     /// the active profile changes. Without access to context profiles nothing
     /// is selected and the base configuration is in effect.
     pub(in crate::wiring) fn follow_profiles(&mut self) -> Result<(), AppError> {
+        let now = self.monitor_now();
+        let apply = self.monitors.applying || !self.monitors.held();
         if self.feature_gate(Feature::CONTEXT_PROFILES) != FeatureGate::Available {
             self.profiles.forget();
             if self.store.profile().is_some() {
@@ -96,9 +98,8 @@ impl App {
             })
             .collect();
         let observed = self.observed_context();
-        let now = self.clock.now();
         let active = self.profiles.follow(&rules, observed, now);
-        if active.as_ref() != self.store.profile() {
+        if apply && active.as_ref() != self.store.profile() {
             self.apply_profile_change(active)?;
         }
         Ok(())

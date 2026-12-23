@@ -2,6 +2,7 @@ version: 2
 updates:
   # Rust dependencies (Cargo workspace)
   - package-ecosystem: "cargo"
+    target-branch: beta
     directory: "/"
     schedule:
       interval: "weekly"
@@ -15,6 +16,7 @@ updates:
 
   # GitHub Actions
   - package-ecosystem: "github-actions"
+    target-branch: beta
     directory: "/"
     schedule:
       interval: "weekly"
@@ -29,6 +31,7 @@ updates:
   # Digest-pinned base images of the CI and release containers; ci.yml and the public release.yml
   # read the `FROM` line, so this is the only copy of each digest.
   - package-ecosystem: "docker"
+    target-branch: beta
     directories:
       - "/.github/workflows/containers/base-debian-trixie"
       - "/.github/workflows/containers/base-fedora-43"

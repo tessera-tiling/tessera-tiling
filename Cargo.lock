@@ -5932,6 +5932,7 @@ name = "tessera-backend-test-support"
 version = "0.1.0-alpha.4"
 dependencies = [
  "pretty_assertions",
+ "serde_json",
  "strum",
  "tessera-backend",
  "tessera-core",
@@ -6198,6 +6199,7 @@ dependencies = [
  "tessera-ui-tables",
  "tessera-ui-test-support",
  "thiserror 2.0.21",
+ "tracing",
  "unicode-normalization",
 ]
 
@@ -6344,6 +6346,7 @@ dependencies = [
 name = "tessera-ui-platform-freedesktop"
 version = "0.1.0-alpha.4"
 dependencies = [
+ "dbus",
  "freedesktop-desktop-entry",
  "futures-lite",
  "ksni",
@@ -6448,6 +6451,7 @@ dependencies = [
  "tessera-ui",
  "tessera-ui-platform-freedesktop",
  "tessera-ui-qt",
+ "tessera-ui-tables",
  "tessera-ui-test-support",
  "thiserror 2.0.21",
  "x11rb 0.14.0",
@@ -6477,6 +6481,7 @@ dependencies = [
  "tessera-i18n",
  "tessera-settings",
  "tessera-ui",
+ "tessera-ui-tables",
 ]
 
 [[package]]

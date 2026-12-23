@@ -30,6 +30,11 @@ impl AxClient for SystemAxClient {
         lock(&self.last_known).stale()
     }
 
+    fn tracked_windows(&self) -> Option<Vec<WindowId>> {
+        let tracked = lock(&self.registry);
+        Some(tracked.entries().iter().map(|entry| entry.id).collect())
+    }
+
     fn supports_observation(&self) -> bool {
         true
     }

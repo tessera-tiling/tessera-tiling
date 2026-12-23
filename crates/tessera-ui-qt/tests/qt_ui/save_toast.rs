@@ -41,7 +41,55 @@ pub mod saves {
             .map(|text| text.resolve(&words))
     }
 
+    fn changed_mouse_setting() -> OpenWindow {
+        let open = OpenWindow::builder()
+            .edit(|model| model.mouse.focus_follows_mouse = false)
+            .follow(|model, change| {
+                if let PreferencesChange::SetFocusFollowsMouse(enabled) = change {
+                    model.mouse.focus_follows_mouse = *enabled;
+                }
+            })
+            .open();
+        flip(&open);
+        assert!(support::until(
+            || open.text("toast-undo", "visible") == "true"
+        ));
+        assert_eq!(open.sent(), [PreferencesChange::SetFocusFollowsMouse(true)]);
+        open
+    }
+
     support::qt_tests! {
+        fn a_window_notice_press_restores_the_confirmed_switch() {
+            let open = changed_mouse_setting();
+            assert!(open.root.emit("toast-undo", "forceActiveFocus"));
+            assert!(support::until(|| open.text("toast", "held") == "true"));
+            assert!(open.root.emit("toast-undo", "clicked"));
+            assert!(support::until(|| open.sent().len() == 2));
+            assert_eq!(open.sent()[1], PreferencesChange::SetFocusFollowsMouse(false));
+        }
+
+        fn undo_stays_in_empty_and_filled_search_then_reaches_the_sidebar() {
+            const CONTROL: i32 = 0x0400_0000;
+            let open = changed_mouse_setting();
+            for value in ["", "mouse"] {
+                assert!(open.root.set_text("search", "text", value));
+                assert!(open.root.emit("search", "forceActiveFocus"));
+                support::settle();
+                assert_eq!(open.text("search", "activeFocus"), "true");
+                assert_eq!(open.text("undo-shortcut", "enabled"), "false");
+                assert!(open.root.press_key("", 0x5a, CONTROL, "z"));
+                support::settle();
+                assert_eq!(open.sent().len(), 1, "search {value:?}");
+            }
+            assert!(open.root.set_text("search", "text", ""));
+            assert!(open.root.emit("sections", "forceActiveFocus"));
+            support::settle();
+            assert_eq!(open.text("undo-shortcut", "enabled"), "true");
+            assert!(open.root.press_key("", 0x5a, CONTROL, "z"));
+            assert!(support::until(|| open.sent().len() == 2));
+            assert_eq!(open.sent()[1], PreferencesChange::SetFocusFollowsMouse(false));
+        }
+
         fn a_save_floats_the_toast_the_tree_gives() {
             let mut shown = Vec::new();
             for locale in LOCALES {

@@ -130,63 +130,20 @@ pub const fn font_weight_scale(css: u32) -> f64 {
 impl TranslationTable for AppKitTable {
     fn spacing(&self, name: Spacing) -> u32 {
         match name {
-            // The margin of a page: the left and right margin of every card and heading.
-            Spacing::Page => DesignValues::spacing(Spacing::Page),
-            // The gap between groups: `.group`, as the pages declare it.
-            Spacing::Section => 22,
-            // The standard space between related controls.
-            Spacing::Related => 8,
+            Spacing::Related | Spacing::Heading | Spacing::ListRowGap => 8,
             Spacing::Tight => 4,
-            // The gaps of the pages of the app.
-            Spacing::Head => 18,
-            Spacing::Banner => 16,
-            Spacing::Group => 22,
-            Spacing::Heading => 8,
-            Spacing::Row | Spacing::RowCompact => DesignValues::spacing(name),
-            // The title line to its description: `.copy>p { margin-top: 2px }`,
-            // now that both lines hold the 1.45 line height the core declares.
-            Spacing::Help => 2,
-            Spacing::HeadingIndent => 2,
-            Spacing::RowPadH => 12,
-            Spacing::RowPadV => 12,
+            Spacing::Banner | Spacing::SheetHead => 16,
+            Spacing::Help | Spacing::HeadingIndent | Spacing::Caption => 2,
             Spacing::RuleRowPadH => 14,
             Spacing::CompactIndent => 44,
-            Spacing::ControlPadV => 10,
-            Spacing::ControlPadH => 12,
-            Spacing::Symbol => 6,
-            Spacing::PanelInset => 10,
-            Spacing::TextInset => 9,
-            Spacing::Float => 14,
-            // `.screen { margin-bottom: 14px }`.
-            Spacing::BelowPagePicture => 14,
-            Spacing::NavBand => 4,
-            // The stack that holds the rows of a group spaces them as related controls.
-            Spacing::ListRowGap => 8,
-            // The parts of a row that stacks them: `.row.stack`.
             Spacing::Stacked => 10,
-            // The options of a choice on one line: `.radios.inline` column gap.
-            Spacing::InlineOption => 18,
-            // The lines of a wrapped `.radios.inline` choice: its row gap.
-            Spacing::InlineOptionLine => 6,
-            // A sheet's padding and the gap under its head (`.sheet`, `.sheet-head`).
             Spacing::Sheet => 20,
-            Spacing::SheetHead => 16,
-            // The filter line of Atalhos over the list: `.sc-filter { margin-bottom: 14px }`.
-            Spacing::FilterRow => 14,
-            // A caption stands 2 px under its label and the options of a column stand 8 px
-            // apart (`.check small`, `.radios { gap: 8px }`); the prototype measures the help
-            // 2 px past the radio line on macOS.
-            Spacing::Caption => 2,
-            Spacing::OptionColumn => 8,
-            Spacing::RowDescription => 2,
-            // The keys of a combination stand the drawn key cap gap apart (`.keys`).
-            Spacing::Keycap => tessera_ui::toolkit::drawn::DrawnValues::DEFAULT.keycap.gap,
+            _ => DesignValues::spacing(name),
         }
     }
 
     fn control_size(&self, name: ControlSize) -> u32 {
         match name {
-            // `NSControl.ControlSize.regular` and `.small`.
             ControlSize::Regular => 22,
             ControlSize::Compact => 19,
         }
@@ -200,127 +157,29 @@ impl TranslationTable for AppKitTable {
 
     fn metric(&self, name: Measure) -> u32 {
         match name {
-            Measure::HeaderGap => 20,
-            // The row of the app is as tall as a plain row.
-            Measure::MinRowHeight => 50,
-            // A row that holds a description under its title is as tall as the row of a
-            // single line: the description's line stands inside the row's own insets.
-            Measure::DescribedRowHeight => 50,
-            Measure::SingleRowHeight => 50,
-            Measure::AppTileSize => 32,
-            // A rule row is as tall as a rule card row.
-            Measure::RuleRowMinHeight => 58,
-            // The text of a row keeps 60 pt at its least.
+            Measure::HeaderGap | Measure::MinTarget => 20,
+            Measure::MinRowHeight | Measure::DescribedRowHeight => 50,
             Measure::MinTextWidth => 60,
-            // The priorities AppKit gives the constraints of a row.
             Measure::RowTextCompressionResistance => 250,
-            // The label of a button holds out before the text of a row.
             Measure::ButtonCompressionResistance => 260,
-            // The width of the sidebar.
-            Measure::SidebarWidth => 220,
             Measure::FooterHeight => 44,
-            Measure::ValueWidth => 76,
-            Measure::SwatchWidth => 50,
-            // A whole number beside its title keeps the value column's box.
-            Measure::NumberBoxWidth => 76,
-            // The least width of a field of a form line.
+            Measure::ValueWidth | Measure::NumberBoxWidth => 76,
             Measure::EntryMinWidth => 140,
-            Measure::FilterFieldMinWidth => 180,
-            // The core owns this width; this library does not pick another.
-            Measure::SelectorWidth => 158,
-            Measure::AgentCommandMinWidth => 160,
-            // `.page-head p` is 62 `ch`; `wrap_text` counts a `ch` as the digit
-            // zero of the font.
-            Measure::IntroChars => 62,
-            Measure::SliderWidth => 150,
-            // The slider already has this width, so its look does not change.
-            Measure::SliderPreferredWidth => 160,
-            // The macOS slider has no narrow form; it keeps the width of the slider.
-            Measure::SliderNarrowWidth => 160,
+            Measure::SliderPreferredWidth | Measure::SliderNarrowWidth => 160,
             Measure::PopupMaxWidth => 360,
-            // `.page` in the compact form: `padding: 16px 14px`.
-            Measure::CompactInset => 14,
-            // The corner radius of a card of the app.
             Measure::CardRadius => 9,
-            Measure::CardBorder => 1,
-            // `titled` puts the heading label of a group at the top of the group's own stack,
-            // above the rows: the band is the line height of that heading, the whole
-            // point the core measures with.
             Measure::GroupTitleBand => self.text(Text::Heading).ceil() as u32,
-            // A title holds its width one step above the `NSLayoutPriorityDefaultHigh` (750) of
-            // the equal-width link between two titles, so the link never wraps a title; the knob
-            // of a slider keeps its width below it, so the width of a stacked row wins.
-            // The narrowest a card of a page may be.
             Measure::CardMinWidth => 230,
-            Measure::GalleryCardMinWidth => 130,
-            // A card of the areas board (two fit a narrow window) and the monitor name before a
-            // cell of the layouts table.
-            Measure::AreaCardMinWidth => 170,
-            // Source-list row, its symbol and its search box; the results list
-            // is 140 pt wider than the box; the title bar is the least row and a related gap.
-            // `.nav-item` (34) and the 2 of the gap under it: a source list gives
-            // no space between its rows, so the row carries the gap (GtkListBox does the same).
             Measure::NavRowHeight => 36,
-            Measure::NavIconSize => 18,
-            // The side of the square mark of the application, as the identity card shows it.
-            Measure::BrandMarkSize => 56,
-            Measure::IdentityCardMinHeight => 130,
-            Measure::LicenseSummaryMinHeight => 113,
+            Measure::NavIconSize | Measure::StatusItemSide => 18,
             Measure::SearchHeight => 32,
-            Measure::SearchPopupExtra => 140,
             Measure::TitlebarHeight => 46,
-            Measure::SearchResultRows => 8,
-            Measure::NavLabelChars => 30,
-            Measure::SearchLabelChars => 22,
-            Measure::SearchPlaceChars => 16,
-            Measure::SearchEntryChars => 12,
-            // `.page-head p`: 62ch.
-            Measure::DescriptionChars => 62,
-            // `.copy>p`: 64ch.
-            Measure::RowDescriptionChars => 64,
-            Measure::StateTextChars => 24,
-            Measure::PageFadeMillis => 160,
-            Measure::HudFadeStepMillis => 16,
-            // The row of a control: the height of the AppKit control.
+            Measure::SearchResultRows | Measure::SidebarInset => 8,
             Measure::RowHeight => 22,
-            // An average character of the body font: 3/5 of its 13 pt line, rounded down.
             Measure::CharPx => 7,
-            Measure::MonitorNameMinWidth => 64,
-            // Apple HIG, Accessibility, Buttons and controls: a macOS control is at least 20 x 20 pt.
-            // https://developer.apple.com/design/human-interface-guidelines/accessibility#Buttons-and-controls
-            Measure::MinTarget => 20,
-            // The 760 pt page includes 28 pt padding on each side.
-            Measure::PageColumnMaxWidth => 704,
-            Measure::Hairline => 1,
-            // No cap: a paragraph of a card wraps at the width of its card; the Apple HIG gives
-            // no figure for it.
-            Measure::ParagraphMaxWidth => u32::MAX,
-            // Pixels (`.toast`, `.bulk`, `.page-head p` 62ch, `.banner` bar 4 px); the rest is
-            // what the macOS peers keep today.
-            Measure::BannerBar => 4,
-            Measure::DropLine => 2,
-            Measure::IconSide => 16,
-            // The side of the menu-bar mark (the PNG side of `status_icon`): 18 pt of the 22 pt
-            // menu-bar working area, as tall as the system icons; the 18/36 px PNGs carry no
-            // transparent padding.
-            Measure::StatusItemSide => 18,
-            Measure::ToastMaxWidth => 560,
             Measure::ControlHeight => 30,
-            // The column grows past 220 for a longer name, as in every library,
-            // so no locale wraps a page name (`Espacios de trabajo y ventanas`).
-            Measure::SidebarMaxPercent => 140,
-            Measure::FormLabelPercent => 40,
-            Measure::HeadingTitleMaxPercent => 50,
-            Measure::MarkRadiusPercent => 25,
-            Measure::RadioTitleInset => 20,
-            Measure::SidebarRowInset => 16,
-            Measure::SidebarInset => 8,
-            Measure::SidebarIconGap => 10,
-            // The editor sheet of the rules, as wide as a form.
-            Measure::FormDialogWidth => 520,
             Measure::FormDialogMinHeight => 520,
-            // The wide sheet (`.sheet.wide`).
-            Measure::WideDialogWidth => 640,
+            _ => DesignValues::metric(name).expect("remaining measures are core-owned"),
         }
     }
 
@@ -393,8 +252,8 @@ mod tests {
         let width = |page| tessera_ui::toolkit::layout::sidebar_width(&shell, &table, page, 0);
         let floor = table.metric(Measure::SidebarWidth);
         assert_eq!(width(100), floor);
-        assert!(width(166) > floor);
-        assert!(width(300) > width(166));
+        assert!(width(200) > floor);
+        assert!(width(300) > width(200));
     }
 
     /// A page breathes more than a group of related controls, and a title is taller than its

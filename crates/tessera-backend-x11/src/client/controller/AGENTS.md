@@ -1,7 +1,7 @@
 # crates/tessera-backend-x11/src/client/controller
 
-**Parent context:** `../../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The X side of geometry requests and window lifecycle: it supplies observed extents and instants to the shared frame ledger in `tessera-backend` and debounces map/unmap.

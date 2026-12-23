@@ -19,7 +19,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - Plans are values; a library only paints them.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test preview_thumbnail --test menu_thumbnail_size --test hud_card`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_b) and test(/^preview_thumbnail::/)) or (binary(=ui_c) and test(/^menu_thumbnail_size::/)) or (binary(=ui_c) and test(/^hud_card::/))'`.
 
 ## Dependencies
 

@@ -1,0 +1,22 @@
+# crates/tessera-ui-iced/src/shell
+
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+
+## Purpose
+Parts of the daemon loop (`../shell.rs`).
+
+## Key Files
+| File | Description |
+|---|---|
+| `shared.rs` | `Shared`: command queue, reported events and timer and wake scheduler. |
+| `drag.rs` | A cycle row dragged in a pane window: grab, carry, drop or cancel. |
+| `tests.rs` | Tests of pane windows, dialogs, theme and the HUD window settings. |
+
+## For AI Agents
+- Timer, wake and command latency is bounded by the 30 ms `TICK`.
+- `cargo nextest run --locked -p tessera-ui-iced shell`.
+
+## Manual Notes
+
+Notes under this heading are written by humans and preserved on regeneration.

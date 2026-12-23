@@ -24,6 +24,9 @@ use tessera_backend_macos::client::{
 use tessera_backend_macos::mock::MockAxClient;
 use tessera_core::geometry::{RationalScale, Rect, Rotation};
 
+#[path = "macos_windows_return.rs"]
+mod macos_windows_return;
+
 fn display(key: &str, x: i32, width: u32, height: u32) -> AxDisplaySnapshot {
     let area = Rect::new(x, 0, width, height).expect("rect");
     AxDisplaySnapshot {

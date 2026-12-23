@@ -1,7 +1,7 @@
 # crates/tessera-ui-macos/tests/layouts
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The Layouts page.
@@ -15,6 +15,7 @@ The Layouts page.
 | `layouts_frames_solve.rs` | Frames match the core's `solve`. |
 | `layouts_matrix_popups.rs` | Per-monitor pop-ups keep the width of their longest item. |
 | `preview_plan.rs` | The preview follows the plan's clock. |
+| `layouts_detail_press.rs` | Each control of the layout card sends its change, and the card shows the value the session then has. |
 
 ## For AI Agents
 

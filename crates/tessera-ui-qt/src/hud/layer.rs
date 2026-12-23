@@ -16,16 +16,8 @@ pub(super) fn on_wayland() -> bool {
 pub fn load(url: &str, drawn: &DrawnValues) -> Option<Root> {
     let root = shim::load(url)?;
     for (property, value) in card_numbers(drawn) {
-        let object = if WINDOW_PROPERTIES.contains(&property) {
-            OBJECT_NAME
-        } else {
-            CARD_OBJECT_NAME
-        };
-        if object == CARD_OBJECT_NAME {
-            root.set_text(object, property, &value.to_string());
-        }
+        set_card_number(root, property, value);
     }
-    root.set_text(OBJECT_NAME, "motion", &motion_json(drawn));
     // Whether the window stays above the others is the core's value for the HUD surface.
     let above =
         tessera_ui::toolkit::id::Surface::Hud.stacking() == tessera_ui::stacking::Stacking::Above;

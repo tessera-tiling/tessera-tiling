@@ -30,6 +30,24 @@ pub(in crate::preferences::pages) fn custom_layout_error_action(page: &NodeId) -
     page.keyed("banner", "custom-layout-error").child("action")
 }
 
+/// One line for each script that fails, with its name and the reason; `None` while every script
+/// is good or custom layouts are not available, when no script runs.
+pub(super) fn failed_scripts(model: &PreferencesModel) -> Option<Vec<TextRef>> {
+    let failures: Vec<_> = model
+        .layouts
+        .custom_layouts
+        .iter()
+        .filter_map(|script| {
+            let CustomLayoutStatus::Fails(reason) = &script.status else {
+                return None;
+            };
+            Some(TextRef::verbatim(format!("{}: {reason}", script.name)))
+        })
+        .collect();
+    (model.custom_layouts == crate::extension::FeatureGate::Available && !failures.is_empty())
+        .then_some(failures)
+}
+
 /// The copy button for the Custom JS Studio CLI helper.
 pub(in crate::preferences::pages) fn cli_copy_button(page: &NodeId) -> NodeId {
     behavior_card(page)
@@ -100,6 +118,7 @@ impl CustomCliCommand {
 /// discovered custom JS scripts with `Valid`/`Error` tags, a segmented CLI helper
 /// (`New` | `Check` | `Watch`), and while the session refused to open it, the reason.
 pub(super) fn custom(
+    bindings: &mut Bindings,
     page: &NodeId,
     model: &PreferencesModel,
     refused: Option<&TextRef>,
@@ -153,7 +172,12 @@ pub(super) fn custom(
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_children(CustomCliCommand::ALL.into_iter().map(|cmd| {
-            TreeNode::new(tabs_id.keyed("cli", cmd.key()), NodeKind::Chip)
+            bindings
+                .control(
+                    tabs_id.keyed("cli", cmd.key()),
+                    NodeKind::Chip,
+                    Message::Cli(cmd),
+                )
                 .with_layout(LayoutSpec {
                     size: SizeRule::Fill,
                     ..LayoutSpec::of(NodeKind::Chip)
@@ -188,7 +212,8 @@ pub(super) fn custom(
                 .with_text(TextRef::verbatim(cli_command.command())),
         )
         .with_child(
-            TreeNode::new(cli_copy_button(page), NodeKind::Button)
+            bindings
+                .control(cli_copy_button(page), NodeKind::Button, Message::Copy)
                 .with_symbol(Symbol::Copy)
                 .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_COPY)),
         );
@@ -227,7 +252,8 @@ pub(super) fn custom(
                 }),
         )
         .with_child(
-            TreeNode::new(folder_button(page), NodeKind::Button)
+            bindings
+                .control(folder_button(page), NodeKind::Button, Message::Folder)
                 .with_text(TextRef::new(
                     tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER,
                 ))

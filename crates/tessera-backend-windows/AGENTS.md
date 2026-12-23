@@ -1,7 +1,7 @@
 # tessera-backend-windows
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -17,6 +17,7 @@ The Windows 11 window management adapter over documented Win32 (`User32`), Deskt
 
 |File|Responsibility|
 |---|---|
+|`Cargo.toml`|Manifest: the Windows-only `windows` features, the `test-doubles` feature and the four test targets.|
 |`src/lib.rs`|Crate entry. Declares the modules below.|
 |`src/adapter.rs`|`WindowsUser32Factory`: probe and session creation.|
 |`src/error.rs`|`Win32CallError` and its classification.|
@@ -45,7 +46,7 @@ The Windows 11 window management adapter over documented Win32 (`User32`), Deskt
 ## Owns
 
 - `adapter.rs` and `session/`: `WindowsUser32Factory` and `WindowsUser32Session` (`session.rs`), with `desktops.rs`, `events.rs`, `snapshot.rs`, `geometry.rs` and `inspection.rs` per concern, and one facet module per operation family (`focus.rs`, `fullscreen.rs`, `hotkeys.rs`, `outputs.rs`, `pick.rs`, `placement.rs`, `pointer.rs`, `window_state.rs`).
-- `client.rs`: the `Win32Client` trait seam (`Send + Sync`); `error.rs`: `Win32CallError`; `hotkeys.rs`: the chord to `RegisterHotKey` mapping. The `FakeWin32Client` double lives in `tessera-backend-test-support`.
+- `client.rs`: the `Win32Client` trait seam (`Send + Sync`); `error.rs`: `Win32CallError`; `hotkeys.rs`: the chord to `RegisterHotKey` mapping. The `FakeWin32Client` double is in `fake.rs`, behind the `test-doubles` feature.
 - `system/`: `SystemWin32Client` (`#[cfg(windows)]`), the only module tree that opts in to `unsafe` Win32 FFI (`conv.rs`, `monitors.rs`, `probe.rs`, `pick_hooks.rs`, `pump_thread.rs`).
 - `events.rs`, `pump.rs`, `eligibility.rs`, `pick.rs`, and `types.rs`: WinEvent hook integration, dedicated message pump, Z-order and top-level window tracker, eligibility traits, click picker, and Win32 records.
 - Thread-safety invariants: `Win32Client` is `Send + Sync`. WinEvent hooks and hotkey registrations run on the dedicated message-pump thread (`src/pump.rs`) with bounded channel handoff.

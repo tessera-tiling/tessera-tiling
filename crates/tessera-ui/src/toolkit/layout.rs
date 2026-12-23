@@ -43,8 +43,6 @@ pub use spec::*;
 pub use types::*;
 /// Minimum characters reserved for chosen values that must wrap without collapsing.
 pub const VALUE_TEXT_MIN_CHARS: i32 = 12;
-/// Maximum width of the search entry, in characters.
-pub const SEARCH_ENTRY_MAX_CHARS: i32 = 12;
 /// Maximum minimum height of the preferences sidebar, in logical pixels.
 pub const SIDEBAR_MAX_MINIMUM_HEIGHT: i32 = 200;
 

@@ -1,10 +1,10 @@
-# crates/tessera-app/tests/mcp
+# crates/tessera-app/tests/mcp/mcp
 
-**Parent context:** `../../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
-MCP tests around the core daemon: the daemon notifier. The `tessera mcp` bridge suite is in the Pro extension. Included by `tests/mcp.rs`.
+MCP tests around the core daemon: the daemon notifier. The `tessera mcp` bridge suite is in the Pro extension. Included by `tests/mcp/mcp.rs`.
 
 ## Key Files
 | File | Description |
@@ -14,15 +14,15 @@ MCP tests around the core daemon: the daemon notifier. The `tessera mcp` bridge 
 ## For AI Agents
 
 ### Working In This Directory
-Test-only directory. Add a file here and register it in the target file named under Testing Requirements.
+Test-only directory. Add a file here and declare it in `../mcp.rs`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-app --test mcp mcp::`; the smoke file: Window-opening tests run only under a private X server and session bus: `xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-app --test mcp mcp::`.
+`cargo nextest run --locked -p tessera-app --test mcp mcp::`.
 
 ## Dependencies
 
 ### Internal
-`tessera_app`, `tessera_backend`, `tessera_core`, `common` (`../common/`).
+`tessera_app`, `tessera_app_test_support::harness` (imported as `common`), `tessera_i18n`.
 
 ## Manual Notes
 

@@ -4,7 +4,7 @@
 #
 # A tier is a profile (what a run reports and retries) plus a selector (what it runs):
 #   tier1  --lib                                              (`kind(lib)` below)
-#   tier2  --all-targets -E 'binary(~contract)'  (a command-line filterset: `--test '*contract*'` would also demand the features of every contract target)
+#   tier2  --all-targets -E '(binary(~contract) or (package(=tessera-ui) and kind(test) and test(/^[^:]*contract[^:]*::/)))'  (a command-line filterset: `--test '*contract*'` would also demand the features of every contract target)
 #   tier3  the default: no selector; Tier 4 stays out because its tests are `#[ignore]`d or
 #          in `test = false` targets, which a default run neither builds nor runs
 #   tier4  --run-ignored only -p <crate> --test 'smoke_*'  (the `smoke_*` binaries of the backend

@@ -159,6 +159,15 @@ pub trait SessionDriver {
         HashSet::new()
     }
 
+    /// Whether every open window is in the snapshot or in [`Snapshot::elsewhere`], those that this
+    /// process has not met yet included.
+    ///
+    /// `false` where the system keeps the windows of other workspaces from a new process: such a
+    /// window may still appear. The default `true`: the adapter reads the list of the system.
+    fn lists_every_window(&self) -> bool {
+        true
+    }
+
     /// Whether the system tiles a window by itself after a drag.
     ///
     /// The adapter reports the drop at the release either way; `true` tells

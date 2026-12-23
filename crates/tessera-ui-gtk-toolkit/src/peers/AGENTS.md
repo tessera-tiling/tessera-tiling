@@ -1,7 +1,7 @@
 # crates/tessera-ui-gtk-toolkit/src/peers
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Purpose
 The GTK realizer of the neutral node tree. `GtkFactory` makes one native peer per node; peers keep only what the tree cannot hold (focus, scroll, an open dialog, a chord in progress). Containers take axis, alignment, gap and padding from their hints, and `GnomeHig` from `tessera-ui-tables` turns each semantic name into a native value.
@@ -22,6 +22,15 @@ The GTK realizer of the neutral node tree. `GtkFactory` makes one native peer pe
 | `inline_flow.rs` | Layout manager for a wrapping group (`FLOWING` class); carries a `Native-Check` for `GtkFlowBox`. |
 | `least_width.rs` | The least width a board card asks for; carries a `Native-Check` for `GtkFlowBox`. |
 | `recorder.rs` | `GtkRecorder`: the shortcut recorder peer; keys of a recording stay here until they become one `Edit::Text`. |
+| `row_columns.rs` | Layout manager that gives every row of a table the same title column and equal shares for its parts. |
+| `tests.rs` | Unit tests: the horizontal flow with compact stacking, and the value label of a stepper. |
+
+## Subdirectories
+| Directory | Purpose |
+|---|---|
+| `factory/` | The parts of `GtkFactory` (see `factory/AGENTS.md`) |
+| `host/` | `layout.rs`: how a host lays out its children |
+| `recorder/` | Key translation and recorder tests (see `recorder/AGENTS.md`) |
 
 ## For AI Agents
 
@@ -32,7 +41,7 @@ The GTK realizer of the neutral node tree. `GtkFactory` makes one native peer pe
 
 ### Testing Requirements
 - `xvfb-run -a dbus-run-session -- cargo nextest run --locked -p tessera-ui-gtk-toolkit --test peer_factory`
-- Related targets: `--test probe`, `--test provider_core_values`, `--test parity`.
+- Related targets: `--test probe`, `--test parity`, and `--test provider_core_values` in `tessera-ui-gtk` and `tessera-ui-adwaita`.
 
 ### Common Patterns
 - `pub(super)` visibility for factory internals; `pub` only for types re-exported by the crate.

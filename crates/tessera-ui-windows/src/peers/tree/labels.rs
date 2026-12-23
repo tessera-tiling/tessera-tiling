@@ -17,7 +17,7 @@ impl Painter<'_, '_> {
         with_heading_level(self.capped(block, node), node)
     }
 
-    /// A text the core caps (a name, a title) ends in an ellipsis instead of growing its row.
+    /// A text the core caps (a name) ends in an ellipsis instead of growing its row.
     fn capped(&self, block: TextBlock, node: &TreeNode) -> TextBlock {
         match self.child_hint(node).lines {
             Some(lines) => block
@@ -78,6 +78,7 @@ impl Painter<'_, '_> {
             .is_enabled(node.enabled)
             .on_click(self.unit(&node.id, Edit::Press))
             .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node))
             .content(
                 StackPanel::new()
                     .orientation(Orientation::Horizontal)

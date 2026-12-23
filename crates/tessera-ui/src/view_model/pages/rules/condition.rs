@@ -246,18 +246,6 @@ impl RulesState {
     pub fn card_badges(&self, row: &RuleRow) -> Vec<String> {
         crate::preferences::rule_form::card_badges(&self.localizer, &self.model.borrow(), row)
     }
-
-    /// What a rule says under its application: which windows it reaches and what it does to
-    /// them.
-    pub fn row_detail(&self, row: &RuleRow) -> String {
-        self.localizer.text_with_pairs(
-            "ui-rules-row-detail",
-            &[
-                ("condition", self.condition_label(&row.condition)),
-                ("effect", self.effect_label(row.effect)),
-            ],
-        )
-    }
 }
 
 #[cfg(test)]

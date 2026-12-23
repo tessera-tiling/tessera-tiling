@@ -289,6 +289,11 @@ impl MockAxClient {
         }
     }
 
+    /// Makes the client know window `id` of an app that never answered: `windows` leaves it out.
+    pub fn track_unread_window(&self, id: WindowId) {
+        self.state().unlisted.insert(id);
+    }
+
     /// Adds or updates a window snapshot.
     pub fn add_window(&self, window: AxWindowSnapshot) {
         self.state().windows.insert(window.window_id, window);

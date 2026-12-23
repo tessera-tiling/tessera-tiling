@@ -32,7 +32,7 @@ EntryRow {
         objectName: "color-swatch"
         parent: root.fieldHost
         implicitHeight: Translation.measureSwatchHeight
-        implicitWidth: Translation.measureSwatchWidth
+        implicitWidth: Translation.values.measureSwatchWidth
         Accessible.name: root.label
         activeFocusOnTab: true
         onClicked: {
@@ -48,7 +48,7 @@ EntryRow {
             // No colour stated yet: the platform has not reported its accent, which is the
             // swatch's own highlight, the same colour the dialog opens on.
             color: root.value === "" ? swatch.palette.highlight : root.value
-            border.width: Translation.measureHairline
+            border.width: Translation.values.measureHairline
             border.color: swatch.palette.mid
         }
     }

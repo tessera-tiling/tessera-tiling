@@ -260,7 +260,7 @@ pub(super) static REGISTRY: &[ToolSpec] = &[
         name: "swap_windows",
         page_text_id: "ui-mcp-tool-description-swap-windows",
         class: ToolClass::Mutate,
-        description: "Swap two windows by id.",
+        description: "Swap two windows by id. Two tiled windows on different outputs also trade outputs.",
         args: SWAP_WINDOWS,
         idempotent: false,
         input_schema: || schema(SWAP_WINDOWS),

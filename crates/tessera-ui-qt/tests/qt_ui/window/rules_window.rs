@@ -141,6 +141,24 @@ fn node_text(open: &OpenWindow, suffix: &str) -> Option<String> {
 }
 
 crate::support::qt_tests! {
+    /// The pointer of the probe reaches the button as the user's does: it reads the pointer over it,
+    /// then the button held down.
+    fn the_new_rule_button_reads_the_pointer_and_the_press() {
+        let open = OpenWindow::open();
+        open.show(SectionId::Rules);
+        let reads = |flag: &str| open.text("rules-new", flag);
+        // The offscreen platform has no theme to turn hover on.
+        assert!(open.root.set_text("rules-new", "hoverEnabled", "true"));
+        assert_eq!((reads("hovered"), reads("down")), ("false".into(), "false".into()));
+        assert!(open.root.point_at("rules-new", false));
+        support::settle();
+        assert_eq!((reads("hovered"), reads("down")), ("true".into(), "false".into()));
+        assert!(open.root.point_at("rules-new", true));
+        support::settle();
+        assert_eq!((reads("hovered"), reads("down")), ("true".into(), "true".into()));
+        assert!(!open.root.point_at("no-such-item", false));
+    }
+
     /// Typing in the Shortcuts filter, one real key at a time: the text grows and the field
     /// keeps the focus (the model reset a character causes must not take it away).
     fn typing_in_the_shortcuts_filter_keeps_the_focus() {

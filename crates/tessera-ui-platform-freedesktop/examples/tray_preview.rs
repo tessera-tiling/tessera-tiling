@@ -3,7 +3,10 @@
 //! capture, until the file named by `TESSERA_PREVIEW_DONE` appears.
 //!
 //! Env: `TESSERA_LANG` (default `pt-BR`), `TESSERA_PREVIEW_DONE` (required),
-//! `TESSERA_PREVIEW_LAYOUT` (`tall` default, `column` for the GNOME 4.1 capture).
+//! `TESSERA_PREVIEW_LAYOUT` (`tall` default, `column` for the GNOME 4.1 capture),
+//! `TESSERA_PREVIEW_STATE` (`normal` default, `off` while organizing is off),
+//! `TESSERA_PREVIEW_WORDS` (the file that takes the words of the menu once the item is up, one per
+//! line: its first line, its first submenu, an entry of it, its last submenu, an entry of that).
 
 #[cfg(target_os = "linux")]
 fn main() {
@@ -14,7 +17,7 @@ fn main() {
     use tessera_i18n::Localizer;
     use tessera_ui::toolkit::component::{NodeKind, TextRef, TreeNode};
     use tessera_ui::toolkit::drawn::DrawnValues;
-    use tessera_ui::toolkit::tray::tray_menu;
+    use tessera_ui::toolkit::tray::{tray_items, tray_menu, tray_menu_id};
     use tessera_ui::tray::{
         TrayActionCallback, TrayLayoutPlace, TrayMenuModel, TrayProfiles, TrayProvider,
         TrayShortcut,
@@ -30,8 +33,9 @@ fn main() {
     // 6.3 knob: TESSERA_PREVIEW_PRO=1 exposes the Pro-gated rows (Perfil +
     // Restaurar sessao) as Available, as a licensed session does.
     let pro = std::env::var("TESSERA_PREVIEW_PRO").as_deref() == Ok("1");
+    let on = std::env::var("TESSERA_PREVIEW_STATE").as_deref() != Ok("off");
     let mut model = TrayMenuModel::new(
-        true,
+        on,
         selected,
         vec![
             LayoutId::Tall,
@@ -42,7 +46,7 @@ fn main() {
     )
     .with_layout_place(Some(TrayLayoutPlace::Workspace {
         index: 0,
-        name: Some("Trabalho".into()),
+        name: Some(if lang == "en" { "Work" } else { "Trabalho" }.into()),
     }))
     .with_toggle_shortcut(TrayShortcut::parse("<Control><Alt><Shift>t"))
     .with_profiles(if pro {
@@ -55,26 +59,36 @@ fn main() {
     });
     if pro {
         model.entries.push(
-            TreeNode::new(
-                tessera_ui::toolkit::tray::tray_menu_id().child("restore-session"),
-                NodeKind::MenuItem,
-            )
-            .with_text(TextRef::verbatim("Sessao 1"))
-            .with_action(tessera_ui::tray::TrayAction::RestoreSession(
-                "Sessao 1".into(),
-            )),
+            TreeNode::new(tray_menu_id().child("restore-session"), NodeKind::MenuItem)
+                .with_text(TextRef::verbatim("Sessao 1"))
+                .with_action(tessera_ui::tray::TrayAction::RestoreSession(
+                    "Sessao 1".into(),
+                )),
         );
     }
     let ignore: TrayActionCallback = Arc::new(|_| {});
+    let localizer = Arc::new(Localizer::with_locale(&lang));
+    let menu = tray_menu(&model);
     let handle = tessera_ui_platform_freedesktop::sni_tray_provider(&DrawnValues::DEFAULT)
         .spawn(
             model.icon(),
-            &tray_menu(&model),
+            &menu,
             &DrawnValues::DEFAULT,
-            Arc::new(Localizer::with_locale(&lang)),
+            Arc::clone(&localizer),
             ignore,
         )
         .expect("the tray item registers");
+    if let Some(words) = std::env::var_os("TESSERA_PREVIEW_WORDS") {
+        let items = tray_items(&menu, &localizer);
+        let mut lines = vec![items.first().expect("a first line").label.clone()];
+        let submenus: Vec<_> = items.iter().filter(|item| item.is_submenu()).collect();
+        for submenu in [submenus.first(), submenus.last()].into_iter().flatten() {
+            let entry = submenu.submenu.iter().find(|entry| !entry.is_separator());
+            lines.push(submenu.label.clone());
+            lines.push(entry.expect("the submenu has an entry").label.clone());
+        }
+        std::fs::write(&words, lines.join("\n")).expect("the words are written");
+    }
     while !std::path::Path::new(&done).exists() {
         std::thread::sleep(Duration::from_millis(100));
     }

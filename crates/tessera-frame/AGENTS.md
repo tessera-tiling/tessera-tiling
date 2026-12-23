@@ -1,7 +1,7 @@
 # tessera-frame
 
 **Parent context:** `../AGENTS.md`
-**Generated:** 2026-12-11 · **Updated:** 2026-12-11
+**Generated:** 2026-12-11 · **Updated:** 2026-12-23
 
 ## Responsibility
 
@@ -16,6 +16,7 @@
 ## Owns
 
 - `src/lib.rs`: `FrameLimits`, `FrameError` (`TooLarge`, `Empty`, `Header`, `Io`), `read_frame`, `write_frame` and their tests. A declared length is checked against the limits before any payload allocation.
+- `Cargo.toml`: the manifest; its only dependency is `thiserror`.
 - **Invariants:** `#![forbid(unsafe_code)]`; `clippy::disallowed_methods` is denied outside tests.
 - **Allowed dependencies:** `thiserror`. No `tessera-*` crate.
 

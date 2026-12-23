@@ -175,8 +175,11 @@ impl Bare {
             section,
         );
         let controller = app.controller.borrow();
-        view.render_page(controller.page().expect("the controller holds the page"))
-            .expect("the page realizes");
+        view.render_page(
+            controller.page().expect("the controller holds the page"),
+            controller.finished_page().unwrap(),
+        )
+        .expect("the page realizes");
         drop(controller);
         Self { app, view }
     }
@@ -590,7 +593,9 @@ fn cycle_gallery_scrolls_and_matches_detail_height() {
         let column = bare.view.native(&cycle).expect("the column of the cycle");
         let hint = bare
             .view
-            .native(&cycle.child("head").child("reorder-hint"))
+            .native(&tessera_ui::preferences::pages::layouts::reorder_hint_id(
+                &tree.root().id,
+            ))
             .expect("the hint beside the cycle heading");
         pump_until("the cycle fills its column", || {
             let (Some(list), Some(above)) = (

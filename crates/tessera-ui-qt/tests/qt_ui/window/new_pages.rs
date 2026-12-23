@@ -311,8 +311,8 @@ crate::support::qt_tests! {
         assert_eq!(two.root.text_of(switch, "visible").as_deref(), Some("true"));
         // The label is a text beside the switch, as row.
         assert_eq!(
-            two.root.text_of("layouts-switch-label-session.arrangement", "text"),
-            Some(two.state.text("ui-label-independent-per-output"))
+            two.root.text_of("layouts-switch-session.arrangement-label", "text"),
+            Some(format!("{}:", two.state.text("ui-label-independent-per-output")))
         );
         let one = window_on("en", &["DP-1"]);
         show_layouts(&one);
@@ -436,7 +436,7 @@ crate::support::qt_tests! {
             let x = open.number(label, "x");
             columns.push(x);
         }
-        let y = |object| open.number(object, "y");
+        let y = |object| open.corner(object)[1];
         assert!(
             y("diag-refresh")
                 >= y("diag-session-heading") + open.number("diag-session-heading", "height"),

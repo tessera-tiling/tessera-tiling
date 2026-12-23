@@ -67,6 +67,7 @@ roles! {
     /// `RowDelegate.qml`).
     RowRole {
         Kind => "rowKind",
+        NodeId => "rowNodeId",
         Anchor => "rowAnchor",
         Title => "rowTitle",
         Description => "rowDescription",
@@ -100,6 +101,9 @@ roles! {
         /// The help line under the pop-up of a choice row: the help of the option it shows; empty
         /// when the row has none.
         PopupHelp => "rowPopupHelp",
+        /// The tag at the end of a row that only says something, as JSON: its text and the
+        /// measures of its pill; empty when it has none.
+        Tag => "rowTag",
         /// Whether the row sits under a collapsible heading (a fold): the form draws it as a card
         /// row, indented.
         InFold => "rowInFold",

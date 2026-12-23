@@ -28,7 +28,7 @@ Tessera's own artwork, embedded or consumed by the UI crates. `PROVENANCE.md` re
 - Tray sizes must stay in step with `ICON_SIZES` and `icon_rgba` in `src/tray.rs`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test layout_svgs --test application_icon --test nav_icons`; regenerate layout SVGs with `cargo run -p tessera-ui --example generate_layout_svgs`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^layout_svgs::/)) or (binary(=ui_d) and test(/^application_icon::/)) or (binary(=ui_d) and test(/^nav_icons::/))'`; regenerate layout SVGs with `cargo run -p tessera-ui --example generate_layout_svgs`.
 
 ## Dependencies
 

@@ -4,6 +4,7 @@
 //! with the launch switch, Rename, Delete with confirmation, the last report, the locked page, and
 //! the state machine behind its inputs.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use tessera_core::saved_session::RestoreOutcome;
@@ -24,7 +25,7 @@ use tessera_ui::preferences::pages::driver::{PageEffect, PreferencesPage};
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
 use tessera_ui::toolkit::component::{NodeKind, NodeState, TextArg, TextRef, Tree, TreeNode};
 use tessera_ui::toolkit::id::{NodeId, Surface};
-use tessera_ui::toolkit::layout::Compact;
+use tessera_ui::toolkit::layout::{Axis, Compact};
 
 use crate::registered;
 
@@ -204,6 +205,12 @@ fn the_buttons_of_a_saved_session_go_under_its_name_in_the_narrow_window() {
     let tree = tree_of(&pro());
     let row = node(&tree, &window_sessions::row_id(&page(), "work")).expect("the session row");
     assert_eq!(row.layout.compact, Compact::Stack);
+    let [_, buttons] = row.children.as_slice() else {
+        panic!("the row is its text and one group of buttons: {row:?}");
+    };
+    assert_eq!(buttons.children.len(), 3);
+    assert_eq!(buttons.layout.axis, Axis::Horizontal);
+    assert!(buttons.layout.wrap);
 }
 
 #[test]
@@ -260,19 +267,34 @@ fn save_sends_the_trimmed_name_and_restore_the_name() {
     let page = page();
     let mut sessions = state(pro());
     assert!(
-        changes(sessions.handle_event(&window_sessions::save_id(&page), Edit::Press)).is_empty(),
+        changes(
+            sessions
+                .handle_event(&window_sessions::save_id(&page), Edit::Press)
+                .expect("a bound control")
+        )
+        .is_empty(),
         "an empty name saves nothing"
     );
-    sessions.handle_event(
-        &window_sessions::name_field_id(&page),
-        Edit::Text(" focus \n".into()),
-    );
+    sessions
+        .handle_event(
+            &window_sessions::name_field_id(&page),
+            Edit::Text(" focus \n".into()),
+        )
+        .expect("a bound control");
     assert_eq!(
-        changes(sessions.handle_event(&window_sessions::save_id(&page), Edit::Press)),
+        changes(
+            sessions
+                .handle_event(&window_sessions::save_id(&page), Edit::Press)
+                .expect("a bound control")
+        ),
         [change(WindowSessionChange::Save("focus".into()))]
     );
     assert_eq!(
-        changes(sessions.handle_event(&window_sessions::restore_id(&page, "work"), Edit::Press)),
+        changes(
+            sessions
+                .handle_event(&window_sessions::restore_id(&page, "work"), Edit::Press)
+                .expect("a bound control")
+        ),
         [change(WindowSessionChange::Restore("work".into()))]
     );
 }
@@ -288,7 +310,11 @@ fn the_launch_switch_shows_the_saved_setting_and_changes_it() {
     let mut sessions = state(pro());
     let off = PreferencesChange::SetWindowSessionsLaunch(false);
     assert_eq!(
-        changes(sessions.handle_event(&switch, Edit::Toggle(false))),
+        changes(
+            sessions
+                .handle_event(&switch, Edit::Toggle(false))
+                .expect("a bound control")
+        ),
         std::slice::from_ref(&off)
     );
     let refused = ChangeFailure::Rejected("the file is read-only".into());
@@ -301,11 +327,63 @@ fn the_launch_switch_shows_the_saved_setting_and_changes_it() {
 }
 
 #[test]
+fn the_launch_switch_keeps_a_value_that_could_not_be_saved() {
+    let switch = window_sessions::launch_id(&page());
+    let shown = |sessions: &WindowSessionsPageState| node(sessions.tree(), &switch).unwrap().state;
+    let held = Rc::new(RefCell::new(pro()));
+    let read = Rc::clone(&held);
+    let mut sessions =
+        WindowSessionsPageState::new(content(), Rc::new(move || read.borrow().clone()));
+    let off = PreferencesChange::SetWindowSessionsLaunch(false);
+    let not_saved = ChangeFailure::NotSaved {
+        message: "disk full".into(),
+        detail: "no space left".into(),
+    };
+
+    PreferencesPage::change_answered(&mut sessions, &off, &Err(not_saved));
+    sessions.session_changed();
+    assert_eq!(shown(&sessions), NodeState::Checked(false));
+
+    held.borrow_mut().general.window_sessions_launch = false;
+    PreferencesPage::change_answered(&mut sessions, &off, &Ok(()));
+    held.borrow_mut().general.window_sessions_launch = true;
+    sessions.session_changed();
+    assert_eq!(shown(&sessions), NodeState::Checked(true));
+}
+
+#[test]
+fn the_launch_switch_keeps_an_unsaved_value_after_a_saved_one() {
+    let switch = window_sessions::launch_id(&page());
+    let shown = |sessions: &WindowSessionsPageState| node(sessions.tree(), &switch).unwrap().state;
+    let held = Rc::new(RefCell::new(pro()));
+    let read = Rc::clone(&held);
+    let mut sessions =
+        WindowSessionsPageState::new(content(), Rc::new(move || read.borrow().clone()));
+    held.borrow_mut().general.window_sessions_launch = false;
+    let off = PreferencesChange::SetWindowSessionsLaunch(false);
+    PreferencesPage::change_answered(&mut sessions, &off, &Ok(()));
+
+    let on = PreferencesChange::SetWindowSessionsLaunch(true);
+    let not_saved = ChangeFailure::NotSaved {
+        message: "disk full".into(),
+        detail: "no space left".into(),
+    };
+    PreferencesPage::change_answered(&mut sessions, &on, &Err(not_saved));
+    sessions.session_changed();
+    assert_eq!(shown(&sessions), NodeState::Checked(true));
+
+    assert!(sessions.retext(&Rc::new(Localizer::with_locale("de"))));
+    assert_eq!(shown(&sessions), NodeState::Checked(true), "in German too");
+}
+
+#[test]
 fn delete_asks_for_confirmation_and_rename_takes_the_new_name() {
     let page = page();
     let mut sessions = state(pro());
     assert_eq!(
-        sessions.handle_event(&window_sessions::delete_id(&page, "work"), Edit::Press),
+        sessions
+            .handle_event(&window_sessions::delete_id(&page, "work"), Edit::Press)
+            .expect("a bound control"),
         [WindowSessionsEffect::Realize]
     );
     let confirm = node(
@@ -321,25 +399,37 @@ fn delete_asks_for_confirmation_and_rename_takes_the_new_name() {
         )
     );
     assert_eq!(
-        changes(sessions.handle_event(
-            &window_sessions::delete_confirm_id(&page, "work"),
-            Edit::Press
-        )),
+        changes(
+            sessions
+                .handle_event(
+                    &window_sessions::delete_confirm_id(&page, "work"),
+                    Edit::Press
+                )
+                .expect("a bound control")
+        ),
         [change(WindowSessionChange::Delete("work".into()))]
     );
 
-    sessions.handle_event(&window_sessions::rename_id(&page, "writing"), Edit::Press);
+    sessions
+        .handle_event(&window_sessions::rename_id(&page, "writing"), Edit::Press)
+        .expect("a bound control");
     let field = window_sessions::rename_field_id(&page, "writing");
     assert_eq!(
         node(sessions.tree(), &field).map(|n| n.state),
         Some(NodeState::Text("writing".into()))
     );
-    sessions.handle_event(&field, Edit::Text("notes".into()));
+    sessions
+        .handle_event(&field, Edit::Text("notes".into()))
+        .expect("a bound control");
     assert_eq!(
-        changes(sessions.handle_event(
-            &window_sessions::rename_confirm_id(&page, "writing"),
-            Edit::Press
-        )),
+        changes(
+            sessions
+                .handle_event(
+                    &window_sessions::rename_confirm_id(&page, "writing"),
+                    Edit::Press
+                )
+                .expect("a bound control")
+        ),
         [change(WindowSessionChange::Rename {
             from: "writing".into(),
             to: "notes".into(),
@@ -409,11 +499,19 @@ fn the_saved_sessions_sit_under_their_heading_and_the_name_field_has_its_title()
 fn a_refused_rename_keeps_the_typed_name_until_one_succeeds() {
     let page = page();
     let mut sessions = state(pro());
-    sessions.handle_event(&window_sessions::rename_id(&page, "work"), Edit::Press);
+    sessions
+        .handle_event(&window_sessions::rename_id(&page, "work"), Edit::Press)
+        .expect("a bound control");
     let field = window_sessions::rename_field_id(&page, "work");
-    sessions.handle_event(&field, Edit::Text("writing".into()));
+    sessions
+        .handle_event(&field, Edit::Text("writing".into()))
+        .expect("a bound control");
     let confirm = window_sessions::rename_confirm_id(&page, "work");
-    let sent = changes(sessions.handle_event(&confirm, Edit::Press));
+    let sent = changes(
+        sessions
+            .handle_event(&confirm, Edit::Press)
+            .expect("a bound control"),
+    );
     assert_eq!(sent.len(), 1);
 
     sessions.change_answered(&sent[0], Err("writing already exists".into()));
@@ -427,7 +525,11 @@ fn a_refused_rename_keeps_the_typed_name_until_one_succeeds() {
         Some(TextRef::verbatim("writing already exists"))
     );
     assert_eq!(
-        changes(sessions.handle_event(&confirm, Edit::Press)),
+        changes(
+            sessions
+                .handle_event(&confirm, Edit::Press)
+                .expect("a bound control")
+        ),
         sent,
         "the typed name can be sent again"
     );

@@ -27,7 +27,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - No import of `crate::preferences::pages` (`module_organization_rules` layer check). Node ids and trees belong to the page that draws them.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --lib view_model::pages` and `cargo nextest run --locked -p tessera-ui --test settings_requests --test mcp_section --test rich_page_state`.
+`cargo nextest run --locked -p tessera-ui --lib view_model::pages` and `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^settings_requests::/)) or (binary(=ui_c) and test(/^mcp_section::/)) or (binary(=ui_b) and test(/^rich_page_state::/))'`.
 
 ## Dependencies
 

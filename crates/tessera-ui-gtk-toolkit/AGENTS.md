@@ -1,5 +1,8 @@
 # tessera-ui-gtk-toolkit
 
+**Parent context:** `../AGENTS.md`
+**Generated:** 2026-12-23 · **Updated:** 2026-12-23
+
 ## Responsibility
 
 This crate turns the neutral trees of `tessera-ui` into plain GTK 4.18 widgets on Linux. It is the non-provider GTK realization both GTK providers share: `tessera-ui-gtk` (plain GTK) and `tessera-ui-adwaita` (libadwaita) depend on it and never on each other. It is responsible for the Preferences window, the HUD window, the tray and clipboard glue, AT-SPI announcements, and the `GtkLook` seam that `tessera-ui-adwaita` implements. It implements no `UiProvider`, does not decide what a screen shows or how it looks, does not link libadwaita, and does not hold application state.
@@ -44,7 +47,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 
 - Workspace: `tessera-core`, `tessera-i18n`, `tessera-settings`, `tessera-ui`, `tessera-ui-tables`.
 - Target Linux (`cfg(target_os = "linux")`): `gdk4-x11`, `gtk4`, `tracing`, `tessera-ui-platform-freedesktop`.
-- Target Linux dev-dependencies: `tempfile`, `tessera-ui` (`test-support` feature), `thiserror` (the preview example's step error), `x11rb`, `zbus`.
+- Target Linux dev-dependencies: `tempfile`, `tessera-ui-test-support`, `tessera-ui-linux-test-support`, `thiserror` (the preview example's step error), `x11rb`, `zbus`.
 
 ## Testing & Focal Command
 
@@ -75,3 +78,14 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`tests/preferences_search/`|Search and shortcut parity tests.|
 |`tests/a11y/`|AT-SPI roles, names and keyboard tests.|
 |`tests/hud/`|HUD window tests.|
+|`Cargo.toml`|Dependencies, all for Linux, and the `smoke_single_instance` test target.|
+|`build.rs`|Compiles `icons.gresource.xml` with `glib-compile-resources` on Linux.|
+|`icons.gresource.xml`|The icon resource list; the files come from `../tessera-ui/assets/icons/`.|
+
+## Subdirectories
+
+|Directory|Purpose|
+|---|---|
+|`src/`|The library (see `src/AGENTS.md`).|
+|`tests/`|Integration tests (see `tests/AGENTS.md`).|
+|`examples/`|The Preferences preview for captures (see `examples/AGENTS.md`).|

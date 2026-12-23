@@ -158,8 +158,12 @@ fn a_contributed_section_shows_its_registered_symbol() {
     tessera_ui::extension::register_icons(FAKE_ICONS).expect("the icons register once");
     assert_eq!(
         nav_symbol(Symbol::Section(FAKE_SECTION)),
-        Some("puzzlepiece")
+        Some(FAKE_SECTION.icon_name())
     );
+    let image = crate::preferences::widgets::system_symbol(FAKE_SECTION.icon_name())
+        .expect("registered SVG");
+    assert!(image.isTemplate());
+    assert!(image.size().width > 0.0);
 }
 
 /// The sidebar icons of three pages that the first build drew otherwise,

@@ -268,6 +268,15 @@ pub fn tray_menu(model: &TrayMenuModel) -> Tree {
                 .map(|profiles| profile_menu(&id, profiles)),
         )
         .with_child(reevaluate)
+        .with_child(hinted(
+            acting(
+                id.child("restore"),
+                TextRef::new(tessera_i18n::ids::UI_COMMAND_RESTORE_WINDOW_POSITIONS),
+                TrayAction::RestoreWindowPositions,
+            )
+            .with_enabled(!model.permission_missing),
+            model.restore_shortcut.as_ref(),
+        ))
         .with_children(model.entries.clone())
         .with_child(separator(id.child("separator-windows")))
         .with_child(acting(
@@ -351,8 +360,16 @@ pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
         HudMessage::ProfileSwitched(Some(profile)) => {
             text.arg("profile", TextArg::Data(profile.to_owned()))
         }
+        HudMessage::ArrangeTray => text.arg(
+            "entry",
+            TextArg::Text(TextRef::new(tessera_i18n::ids::UI_TRAY_ORGANIZE)),
+        ),
         HudMessage::CardLayout
         | HudMessage::ReorganizedNothing
+        | HudMessage::WindowsUnavailable
+        | HudMessage::WindowsEmpty
+        | HudMessage::WindowsAlready
+        | HudMessage::WindowsRestored
         | HudMessage::ProfileSwitched(None)
         | HudMessage::PermissionRevoked
         | HudMessage::PermissionGranted
@@ -373,23 +390,58 @@ pub fn notification(message: HudMessage<'_>) -> Tree {
     card(
         TextRef::new(tessera_i18n::ids::UI_NAV_BRAND),
         message_text(message),
+        None,
     )
 }
 
 /// The tree of a desktop notification whose `title` and `body` are already worded: what a
 /// notifier hands a host that posts it.
-pub fn notification_of(title: &str, body: &str) -> Tree {
-    card(TextRef::verbatim(title), TextRef::verbatim(body))
+pub fn notification_of(title: &str, notice: impl Into<crate::hud::HudNotice>) -> Tree {
+    let notice = notice.into();
+    card(
+        TextRef::verbatim(title),
+        TextRef::verbatim(notice.text),
+        notice.actions,
+    )
 }
 
-/// The notification card: `title` names it and carries the symbol of the application, which a
-/// library draws from its own art; `body` is its one child.
-fn card(title: TextRef, body: TextRef) -> Tree {
+/// Button labels and commands in display order. The body invokes button zero.
+pub fn notification_actions(
+    tree: &Tree,
+    localizer: &Localizer,
+) -> Vec<(String, crate::tray::TrayAction)> {
+    tree.root()
+        .children
+        .iter()
+        .skip(1)
+        .filter_map(|node| Some((node.text.as_ref()?.resolve(localizer), node.action.clone()?)))
+        .collect()
+}
+
+fn card(
+    title: TextRef,
+    body: TextRef,
+    actions: Option<(crate::hud::NoticeAction, Option<crate::hud::NoticeAction>)>,
+) -> Tree {
     let id = NodeId::root(Surface::Notification).child("notification");
     let card = TreeNode::new(id.clone(), NodeKind::Notification)
         .with_text(title)
         .with_symbol(Symbol::BrandMark)
         .with_child(TreeNode::new(id.child("body"), NodeKind::Info).with_text(body));
+    let mut card = card;
+    if let Some((first, second)) = actions {
+        card.action = Some(first.action.clone());
+        for (name, button) in ["primary", "secondary"]
+            .into_iter()
+            .zip(std::iter::once(first).chain(second))
+        {
+            card = card.with_child(
+                TreeNode::new(id.child(name), NodeKind::Button)
+                    .with_text(button.label)
+                    .with_action(button.action),
+            );
+        }
+    }
     Tree::new(card).expect("the notification ids are unique and nested")
 }
 

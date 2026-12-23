@@ -55,20 +55,21 @@ GridLayout {
     // reads it.
     readonly property bool compactWindow: Ui.compact
     readonly property bool flowing: flow && !compactWindow
-    readonly property bool wide: !stacked && !card && !compactWindow && width >= Translation.measureValueWidth
+    readonly property bool wide: !stacked && !card && !compactWindow && width >= Translation.values.measureValueWidth
     readonly property bool compactInline: !wide && !stacked && !card && !flowing && !!(parent && parent.checkable)
     readonly property bool helpBeside: sideHelp && wide && description !== ""
     readonly property bool hasLabel: label !== ""
     // What parts the text of a card row from its picture and its controls (`Spacing::Row`).
-    readonly property real rowGap: compactWindow ? Translation.spacingRowCompact : Translation.spacingRow
-    readonly property real labelWidth: Math.floor(width * Translation.measureFormLabelPercent / 100)
+    readonly property real rowGap: compactWindow ? Translation.values.spacingRowCompact : Translation.values.spacingRow
+    readonly property real labelWidth: Math.floor(width * Translation.values.measureFormLabelPercent / 100)
 
     columns: flowing ? 4 : card ? 3 : helpBeside ? 3 : (wide || compactInline) ? 2 : 1
     // The flow spaces its children by their own margins, so the filler at its end adds no gap.
-    columnSpacing: flowing ? 0 : card ? rowGap : Translation.spacingRelated
+    columnSpacing: flowing ? 0 : card ? rowGap : Translation.values.spacingRelated
     // The title and the help are one block of text, the help right under the title's line.
-    rowSpacing: Translation.spacingRowDescription
-    Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window
+    rowSpacing: Translation.values.spacingRowDescription
+    // A row made before it has a place in a window knows none: the window named so far stays.
+    Component.onCompleted: Ui.host = QQC2.ApplicationWindow.window ?? Ui.host
 
     RowLayout {
         id: leadingSlot
@@ -101,7 +102,7 @@ GridLayout {
         visible: root.flowing && root.hasLabel
         Layout.row: 0
         Layout.column: 1
-        Layout.minimumWidth: Translation.measureMinTextWidth - root.rowGap
+        Layout.minimumWidth: Translation.values.measureMinTextWidth - root.rowGap
         Layout.preferredWidth: Math.max(implicitWidth, Layout.minimumWidth)
         Layout.maximumWidth: Number.POSITIVE_INFINITY
         // With a help line under it, the title sits at the foot of its row: any height the
@@ -164,11 +165,11 @@ GridLayout {
         id: controls
 
         objectName: root.name + "-controls"
-        spacing: root.flowing ? Translation.spacingRelated : Translation.spacingTight
+        spacing: root.flowing ? Translation.values.spacingRelated : Translation.values.spacingTight
         Layout.row: root.flowing || root.card || root.wide || root.compactInline || !root.hasLabel ? 0 : root.description !== "" ? 2 : 1
         Layout.column: root.flowing ? 3 : root.card ? 2 : (root.wide || root.compactInline) ? 1 : 0
         // Under the text, the controls stand one help gap below it.
-        Layout.topMargin: Layout.row > 0 ? Translation.spacingHelp - root.rowSpacing : 0
+        Layout.topMargin: Layout.row > 0 ? Translation.values.spacingHelp - root.rowSpacing : 0
         Layout.rowSpan: root.card || ((root.flowing || root.compactInline) && root.description !== "") ? 2 : 1
         Layout.fillWidth: !root.card && !root.flowing && !root.compactInline && !root.helpBeside
         // Whole cell: a layout takes the sum of its children's maximums, and a cell wider than that
@@ -180,6 +181,7 @@ GridLayout {
     QQC2.Label {
         objectName: root.flowing ? "" : root.name + "-description"
         // Read back by the geometry probe: the live height of the text the font gives it.
+        readonly property string nodeId: root.descriptionNodeId
         readonly property string geometryProbeNodeId: root.flowing ? "" : root.descriptionProbeNodeId
         visible: root.description !== "" && !root.flowing
         Layout.row: root.helpBeside ? 0 : 1

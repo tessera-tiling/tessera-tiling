@@ -6,36 +6,6 @@
 
 #![forbid(unsafe_code)]
 
-/// Delays between retries after a tray sync fails; also defines five attempts.
-pub const RECOVERY_RETRY_DELAYS: [std::time::Duration; 5] = [
-    std::time::Duration::from_secs(1),
-    std::time::Duration::from_secs(2),
-    std::time::Duration::from_secs(4),
-    std::time::Duration::from_secs(8),
-    std::time::Duration::from_secs(16),
-];
-
-#[cfg(test)]
-mod recovery_retry_tests {
-    use super::RECOVERY_RETRY_DELAYS;
-    use std::time::Duration;
-
-    #[test]
-    fn retry_schedule_is_bounded_and_backed_off() {
-        assert_eq!(
-            RECOVERY_RETRY_DELAYS,
-            [
-                Duration::from_secs(1),
-                Duration::from_secs(2),
-                Duration::from_secs(4),
-                Duration::from_secs(8),
-                Duration::from_secs(16),
-            ]
-        );
-        assert_eq!(RECOVERY_RETRY_DELAYS.len(), 5);
-    }
-}
-
 use std::sync::Arc;
 use tessera_i18n::Localizer;
 

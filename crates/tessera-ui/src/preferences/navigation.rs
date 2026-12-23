@@ -125,8 +125,8 @@ impl SectionId {
         self.descriptor().icon_name
     }
 
-    /// Proposal A Unicode glyph for the section.
-    pub const fn glyph(self) -> &'static str {
+    /// Unicode glyph for the section, or `None` to draw the registered SVG.
+    pub const fn glyph(self) -> Option<&'static str> {
         self.descriptor().glyph
     }
 
@@ -184,8 +184,8 @@ pub struct SectionDescriptor {
     pub header_description_id: tessera_i18n::Message,
     /// Symbolic theme icon name, including application-shipped pictograms.
     pub icon_name: &'static str,
-    /// Proposal A Unicode glyph for the section.
-    pub glyph: &'static str,
+    /// Unicode glyph for the section, or `None` to draw the registered SVG.
+    pub glyph: Option<&'static str>,
     /// Navigation group the section belongs to.
     pub group: NavGroup,
     /// The controls the local search reaches in this section.
@@ -308,7 +308,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         title_id: tessera_i18n::ids::UI_TAB_APPLICATION,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_APPLICATION,
         icon_name: APPLICATION_ICON,
-        glyph: "◫",
+        glyph: Some("◫"),
         group: NavGroup::General,
         anchors: SectionAnchors::Controls(APPLICATION_ANCHORS),
         requires: None,
@@ -320,7 +320,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         title_id: tessera_i18n::ids::UI_TAB_SESSION,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_SESSION,
         icon_name: "app.tesseratiling.Tessera-areas-symbolic",
-        glyph: "▣",
+        glyph: Some("▣"),
         group: NavGroup::Organization,
         anchors: SectionAnchors::Controls(SESSION_ANCHORS),
         requires: None,
@@ -332,7 +332,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         title_id: tessera_i18n::ids::UI_TAB_LAYOUTS,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_LAYOUTS,
         icon_name: "app.tesseratiling.Tessera-layouts-symbolic",
-        glyph: "▦",
+        glyph: Some("▦"),
         group: NavGroup::Organization,
         anchors: SectionAnchors::Controls(LAYOUTS_ANCHORS),
         requires: None,
@@ -344,7 +344,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         title_id: tessera_i18n::ids::UI_TAB_RULES,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_RULES,
         icon_name: "app.tesseratiling.Tessera-rules-symbolic",
-        glyph: "≡",
+        glyph: Some("≡"),
         group: NavGroup::Organization,
         anchors: SectionAnchors::Controls(RULES_ANCHORS),
         requires: None,
@@ -356,7 +356,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         title_id: tessera_i18n::ids::UI_TAB_SPACING,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_SPACING,
         icon_name: "app.tesseratiling.Tessera-spacing-symbolic",
-        glyph: "↔",
+        glyph: Some("↔"),
         group: NavGroup::Organization,
         anchors: SectionAnchors::Controls(SPACING_ANCHORS),
         requires: None,
@@ -368,7 +368,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         title_id: tessera_i18n::ids::UI_TAB_SHORTCUTS,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_SHORTCUTS,
         icon_name: "app.tesseratiling.Tessera-shortcuts-symbolic",
-        glyph: "⌘",
+        glyph: Some("⌘"),
         group: NavGroup::Input,
         anchors: SectionAnchors::Shortcuts {
             synonym_ids: &[SHORTCUTS],
@@ -382,7 +382,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         title_id: tessera_i18n::ids::UI_TAB_MOUSE,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_MOUSE,
         icon_name: "app.tesseratiling.Tessera-mouse-symbolic",
-        glyph: "↗",
+        glyph: Some("↗"),
         group: NavGroup::Input,
         anchors: SectionAnchors::Controls(MOUSE_ANCHORS),
         requires: None,
@@ -394,7 +394,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         title_id: tessera_i18n::ids::UI_TAB_ABOUT_DIAGNOSTICS,
         header_description_id: tessera_i18n::ids::UI_HEADER_DESC_ABOUT,
         icon_name: "app.tesseratiling.Tessera-about-symbolic",
-        glyph: "ⓘ",
+        glyph: Some("ⓘ"),
         group: NavGroup::Footer,
         anchors: SectionAnchors::Controls(ABOUT_ANCHORS),
         requires: None,

@@ -339,11 +339,15 @@ fn a_monitor_connected_after_the_start_runs_its_saved_custom_layout() {
         .install_custom_layouts(Box::new(FakeCustomLayouts::with_scripts(&[(
             "spiral", "x",
         )])));
+    let clock = fx.manual_clock();
     connect_b(&mut fx, true);
     assert_eq!(
         shown_on_b(&fx.session),
         (LayoutId::Wide, 0.5, Some("spiral".to_owned()))
     );
+    // A change of the monitors is laid out once they are stable.
+    clock.advance(std::time::Duration::from_secs(2));
+    fx.handle(Input::Tick).expect("the tick runs");
     assert_eq!(
         fx.session.pending_custom_layouts(),
         1,

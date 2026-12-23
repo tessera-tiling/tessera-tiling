@@ -32,7 +32,7 @@ pub static DESCRIPTOR: SectionDescriptor = SectionDescriptor {
     title_id: pro_ids::UI_TAB_ACTIVATE,
     header_description_id: pro_ids::UI_HEADER_DESC_PRO,
     icon_name: "app.tesseratiling.Tessera-pro-symbolic",
-    glyph: "⚿",
+    glyph: Some("⚿"),
     group: super::GROUP,
     anchors: SectionAnchors::Controls(ANCHORS),
     requires: None,
@@ -373,7 +373,7 @@ fn features(page: &NodeId, access: &FeatureAccess) -> TreeNode {
                     .with_decorative(true)
                     .with_symbol(symbol)
                     .with_layout(LayoutSpec {
-                        size: SizeRule::Metric(Measure::IconSide),
+                        size: SizeRule::Metric(Measure::AppTileSize),
                         ..LayoutSpec::of(NodeKind::Diagram)
                     }),
             );

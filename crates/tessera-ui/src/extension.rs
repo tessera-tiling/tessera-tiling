@@ -129,8 +129,8 @@ pub struct ContributedIcon {
     pub name: &'static str,
     /// The SVG the GTK and Qt providers register under `name`.
     pub svg: &'static [u8],
-    /// The SF Symbol the macOS provider shows.
-    pub sf_symbol: &'static str,
+    /// The SF Symbol for macOS, or `None` to draw the shipped SVG.
+    pub sf_symbol: Option<&'static str>,
     /// The Segoe Fluent Icons glyph the Windows provider shows.
     pub glyph: &'static str,
 }

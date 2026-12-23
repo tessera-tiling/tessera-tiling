@@ -46,6 +46,12 @@ pub struct BspTree {
 }
 
 impl BspTree {
+    pub(crate) fn remap(&mut self, map: &std::collections::BTreeMap<WindowId, WindowId>) {
+        for id in &mut self.windows {
+            *id = map[id];
+        }
+    }
+
     pub fn new() -> Self {
         Self::default()
     }

@@ -3,7 +3,7 @@
 //! skills handlers. Result rendering lives in `render`, the transport loop
 //! and its deadlines in `transport`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -33,6 +33,7 @@ mod transport;
 
 pub use render::AUDIT_TARGET;
 use render::JSON_MIME;
+use transport::Listening;
 pub use transport::{
     Activity, Clock, HANDSHAKE_TIMEOUT, IDLE_TIMEOUT, MAX_FRAME_BYTES, Timeouts, serve,
 };
@@ -64,7 +65,7 @@ pub struct TesseraServer {
     /// Zero of the rate limiter's tick scale; a listener's connections share it.
     origin: TokioInstant,
     /// Resource URIs this connection is currently subscribed to.
-    subscriptions: Arc<std::sync::Mutex<BTreeSet<&'static str>>>,
+    subscriptions: Arc<std::sync::Mutex<BTreeMap<&'static str, Listening>>>,
     /// Whether the port event listener task has been started for this connection.
     listener_started: std::sync::Mutex<bool>,
     /// Dropped with the server to stop any spawned subscription listener task.
@@ -87,7 +88,7 @@ impl TesseraServer {
             clock: TokioInstant::now,
             origin,
             own_limiter: true,
-            subscriptions: Arc::new(std::sync::Mutex::new(BTreeSet::new())),
+            subscriptions: Arc::default(),
             listener_started: std::sync::Mutex::new(false),
             shutdown_tx,
         }
@@ -223,7 +224,7 @@ impl TesseraServer {
                 let subscribed = subscriptions
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .contains(uri);
+                    .contains_key(uri);
                 if !subscribed || !policy.get().permits_resource(uri) {
                     continue;
                 }
@@ -322,6 +323,7 @@ impl ServerHandler for TesseraServer {
             .resource_subscriptions
             .clone()
             .unwrap_or_default();
+        let _open = (tools || !watched.is_empty()).then(|| self.activity.listen());
         let mut changes = self.port.subscribe_events();
         for spec in watched.iter().filter_map(|uri| resources::find(uri)) {
             self.audit_resource(spec.uri, "subscribed", Instant::now());

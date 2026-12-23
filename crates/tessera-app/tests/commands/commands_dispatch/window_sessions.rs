@@ -381,3 +381,234 @@ fn with_only(class: &str) -> SavedSession {
     saved.entries.drain(..saved.entries.len() - 1);
     saved
 }
+
+/// An Xfce session: one application window, and around it the panel, the desktop, a dock and a
+/// dialog without a parent, listed by the backend like any other window.
+mod a_desktop_with_a_panel {
+    use super::*;
+    use tessera_backend::{BackendError, WindowDebugInfo};
+    use tessera_core::observed::WindowMembership;
+    use tessera_core::rules::{UnmanagedReason, WindowPlacementClass, WindowRuleSet, WindowType};
+
+    const PANEL: (u64, &str, WindowType) = (10, "Xfce4-panel", WindowType::Dock);
+    const DESKTOP: (u64, &str, WindowType) = (11, "Xfdesktop", WindowType::Desktop);
+    const DOCK: (u64, &str, WindowType) = (12, "Plank", WindowType::Dock);
+    const DIALOG: (u64, &str, WindowType) = (13, "Settings", WindowType::Dialog);
+    const PARTS: [(u64, &str, WindowType); 3] = [PANEL, DESKTOP, DOCK];
+    const UNMANAGED: [(u64, &str, WindowType); 4] = [PANEL, DESKTOP, DOCK, DIALOG];
+
+    /// Lists every unmanaged window, or fails.
+    struct Inspection {
+        fails: bool,
+    }
+
+    impl tessera_backend::InspectionFacet for Inspection {
+        fn windows(
+            &self,
+            request: InspectionRequest,
+            _rules: &WindowRuleSet,
+        ) -> Result<Vec<WindowDebugInfo>, BackendError> {
+            if self.fails {
+                return Err(BackendError::malformed("windows", "not scripted"));
+            }
+            assert!(request.scope.includes_unmanaged());
+            let unmanaged = |(id, class, _): (u64, &str, WindowType)| WindowDebugInfo {
+                id,
+                title: String::new(),
+                app_name: class.into(),
+                application_instance: class.to_lowercase(),
+                frame: rect(0, 0, 2000, 24),
+                frame_extents: None,
+                is_managed: false,
+                unmanaged_reason: Some(UnmanagedReason::NonTileableType),
+                placement: WindowPlacementClass::Excluded,
+                fullscreen: tessera_core::observed::Observed::Known(false),
+                pid: None,
+            };
+            Ok(UNMANAGED.map(unmanaged).to_vec())
+        }
+
+        fn apps(
+            &self,
+            _scope: tessera_backend::InspectionScope,
+            _rules: &WindowRuleSet,
+        ) -> Result<Vec<tessera_backend::AppDebugInfo>, BackendError> {
+            Err(BackendError::malformed("apps", "not scripted"))
+        }
+
+        fn environment(&self) -> Result<tessera_backend::EnvironmentDebugInfo, BackendError> {
+            Err(BackendError::malformed("environment", "not scripted"))
+        }
+    }
+
+    struct Factory {
+        shared: Arc<Shared>,
+        fails: bool,
+    }
+
+    impl tessera_backend::BackendFactory for Factory {
+        fn id(&self) -> tessera_backend::BackendSlug {
+            tessera_backend::BackendSlug::new("xfwm4")
+        }
+
+        fn probe(&self) -> tessera_backend::Probe {
+            tessera_backend::Probe::available(
+                FULL_X11_OPERATIONS.with(tessera_backend::BackendOperation::WindowInspect),
+            )
+        }
+
+        fn open(
+            &self,
+            probe: &tessera_backend::Probe,
+        ) -> Result<Box<dyn tessera_backend::SessionDriver>, BackendError> {
+            let driver = common::Factory(Arc::clone(&self.shared)).open(probe)?;
+            Ok(Box::new(common::Decorated::new(driver).with_inspection(
+                Arc::new(Inspection { fails: self.fails }),
+            )))
+        }
+    }
+
+    fn desktop(fails: bool) -> Fixture {
+        let shared = Arc::new(Shared::default());
+        let mut inventory = snapshot();
+        inventory.windows.truncate(1);
+        for (id, class, window_type) in UNMANAGED {
+            let mut info = window(id, SCREEN_A, rect(0, 0, 1000, 24));
+            if window_type != WindowType::Dialog {
+                info.membership = WindowMembership::All;
+            }
+            inventory.windows.push(info);
+            shared.metadata.lock().unwrap().insert(
+                WindowId::new(id),
+                tessera_backend::facets::WindowMetadata {
+                    window_types: vec![window_type],
+                    ..app_metadata(&class.to_lowercase(), class, "")
+                },
+            );
+        }
+        inventory.active_window = Some(WindowId::new(DESKTOP.0));
+        shared
+            .metadata
+            .lock()
+            .unwrap()
+            .insert(WindowId::new(1), app_metadata("xterm", "XTerm", ""));
+        let factory: &'static Factory = Box::leak(Box::new(Factory {
+            shared: Arc::clone(&shared),
+            fails,
+        }));
+        let mut fx = common::load_fixture_in(
+            tempfile::tempdir().unwrap(),
+            CONFIG,
+            Some(inventory),
+            shared,
+            factory,
+            "en",
+        );
+        fx.handle(Input::Tick).unwrap();
+        fx.shared.take();
+        fx
+    }
+
+    /// `saved` as the builds that listed the parts of the desktop wrote it: each of them
+    /// floating and on every workspace, with a frame outside the work area.
+    fn old_file(fx: &Fixture) -> SavedSession {
+        let mut saved = saved(fx);
+        for (_, class, _) in [PANEL, PANEL, DESKTOP, DESKTOP, DOCK, DIALOG] {
+            saved = with_missing(saved, class);
+            let entry = saved.entries.last_mut().unwrap();
+            entry.state.sticky = true;
+            entry.slot = SlotPlacement::Floating {
+                frame: Some(tessera_core::saved_session::RelativeRect {
+                    x: 0,
+                    y: -158,
+                    width: 10_000,
+                    height: 158,
+                }),
+            };
+        }
+        saved
+    }
+
+    fn installed() -> FakeLauncher {
+        UNMANAGED
+            .into_iter()
+            .fold(FakeLauncher::default(), |launcher, (_, class, _)| {
+                launcher.with_app(key(class), LaunchHandle::Command(vec![class.into()]))
+            })
+    }
+
+    #[test]
+    fn only_the_application_window_is_saved() {
+        let fx = desktop(false);
+        let apps: Vec<_> = saved(&fx)
+            .entries
+            .into_iter()
+            .map(|entry| entry.app.value)
+            .collect();
+        assert_eq!(apps, ["XTerm"]);
+    }
+
+    #[test]
+    fn a_part_of_the_desktop_is_no_window_of_the_session() {
+        let fx = desktop(false);
+        let state = fx.session.state();
+        for (id, class, _) in PARTS {
+            assert!(state.window(WindowId::new(id)).is_none(), "{class}");
+        }
+        assert_eq!(state.active_window(), None);
+    }
+
+    #[test]
+    fn a_dialog_that_names_no_parent_is_listed_and_never_tiled() {
+        let fx = desktop(false);
+        let dialog = fx.session.state().window(WindowId::new(DIALOG.0)).unwrap();
+        assert!(!dialog.placement().is_tiled());
+        assert_eq!(
+            dialog.window_role(),
+            tessera_core::model::WindowRole::Dialog
+        );
+    }
+
+    #[rstest::rstest]
+    #[case::the_restore_may_launch(true)]
+    #[case::the_restore_may_not_launch(false)]
+    fn an_old_file_leaves_unmanaged_windows_alone_and_reports_them(#[case] launch: bool) {
+        let mut fx = desktop(false);
+        let launcher = installed();
+        let file = old_file(&fx);
+
+        fx.session.start_restore(file, &launcher, launch).unwrap();
+
+        assert!(!fx.session.restore_in_progress());
+        assert_eq!(launcher.launched(), Vec::<LaunchHandle>::new());
+        let mut expected = vec![RestoreOutcome::Unmanaged; 7];
+        expected[0] = RestoreOutcome::AlreadyPlaced;
+        assert_eq!(outcomes(&fx), expected);
+        assert_eq!(fx.shared.take(), Vec::<String>::new());
+    }
+
+    /// Without the list of the unmanaged windows nothing says whether a missing application is a
+    /// part of the desktop, so none is started.
+    #[test]
+    fn a_restore_that_cannot_list_the_unmanaged_windows_starts_nothing() {
+        let mut fx = desktop(true);
+        let launcher = installed();
+        let file = old_file(&fx);
+
+        fx.session.start_restore(file, &launcher, true).unwrap();
+
+        assert_eq!(launcher.launched(), Vec::<LaunchHandle>::new());
+        assert!(matches!(outcomes(&fx)[1], RestoreOutcome::Failed { .. }));
+    }
+
+    #[test]
+    fn a_missing_application_is_still_launched_beside_the_panel() {
+        let mut fx = desktop(false);
+        let launcher = installed().with_app(key("Gimp"), gimp());
+        let file = with_missing(old_file(&fx), "Gimp");
+
+        fx.session.start_restore(file, &launcher, true).unwrap();
+
+        assert_eq!(launcher.launched(), vec![gimp()]);
+    }
+}

@@ -30,8 +30,8 @@ mod window;
 
 pub use appearance::{
     Win32KeyCaptureTranslator, Win32KeyEvent, WindowsApplicationCatalog,
-    WindowsEnvironmentAppearance, WindowsFatalAlert, WindowsSingleInstanceGuard,
-    WindowsSystemAppearance, publish_accent_in_force, system_accent,
+    WindowsEnvironmentAppearance, WindowsFatalAlert, WindowsSystemAppearance,
+    publish_accent_in_force, system_accent,
 };
 pub use autostart::*;
 pub use error::{

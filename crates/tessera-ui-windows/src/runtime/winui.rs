@@ -151,7 +151,8 @@ impl TrayHost for WinUiRuntimeAdapter {
     fn create_notifier(
         &self,
         drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn tessera_ui::NotificationStrategy> {
-        self.inner.create_notifier(drawn)
+        self.inner.create_notifier(drawn, callback)
     }
 }

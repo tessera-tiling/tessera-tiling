@@ -77,8 +77,9 @@ impl TrayHost for QtRuntime {
     fn create_notifier(
         &self,
         drawn: tessera_ui::toolkit::drawn::DrawnValues,
+        callback: tessera_ui::tray::TrayActionCallback,
     ) -> Rc<dyn NotificationStrategy> {
-        self.tray.create_notifier(drawn)
+        self.tray.create_notifier(drawn, callback)
     }
 }
 

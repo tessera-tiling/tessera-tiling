@@ -70,6 +70,28 @@ pub fn operation_trace_request() -> Option<(PathBuf, Option<String>)> {
     })
 }
 
+/// The first word of the start Windows makes for a press on a notice whose Tessera quit: the
+/// Windows App SDK 2.4 registers `"<exe>" ----AppNotificationActivated:`, and COM adds `-Embedding`.
+const NOTICE_ACTIVATION: &str = "----AppNotificationActivated:";
+
+/// The words of the user in `arguments`, the command line `platform` started Tessera with. The
+/// words of a notice activation are not the user's: that start is one without words, and the
+/// action of the notice ended with its session.
+pub fn user_arguments(
+    platform: Option<Platform>,
+    arguments: impl IntoIterator<Item = String>,
+) -> Vec<String> {
+    let arguments: Vec<String> = arguments.into_iter().collect();
+    if platform == Some(Platform::Windows)
+        && arguments
+            .first()
+            .is_some_and(|first| first == NOTICE_ACTIVATION)
+    {
+        return Vec::new();
+    }
+    arguments
+}
+
 /// The privilege markers of this process (`SUDO_UID` and the like).
 #[cfg(unix)]
 pub fn privilege() -> trust::Privilege {

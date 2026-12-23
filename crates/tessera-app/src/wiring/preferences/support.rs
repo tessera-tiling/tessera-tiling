@@ -29,7 +29,7 @@ pub(super) fn apply(
                 .parent()
                 .ok_or_else(|| unsupported("config-folder"))?
                 .to_path_buf();
-            open_directory(&directory, &session.localizer)?;
+            open_directory(session, &directory)?;
             Ok(None)
         }
         _ => Err(misrouted()),
