@@ -278,20 +278,25 @@ crate::support::qt_tests! {
                     rect
                 };
                 // The core's flow holds the refusal on the line of the controls while it has room there.
+                let name = format!("settings-row-{row}-name");
+                let parts = [&name, &label, &recorder, &remove, &refused];
                 let placed = || {
-                    let [x, y, w, h] = bounds(&refused);
-                    let covers = [&recorder, &label, &remove].into_iter().any(|name| {
-                        let [left, top, wide, high] = bounds(name);
-                        x < left + wide && left < x + w && y < top + high && top < y + h
+                    let [_, top, _, high] = bounds(&format!("settings-row-{row}"));
+                    let drawn = parts.map(|part| bounds(part));
+                    let apart = drawn.iter().enumerate().all(|(place, [x, y, w, h])| {
+                        drawn[..place].iter().all(|[left, above, wide, tall]| {
+                            x + w <= *left || left + wide <= *x || y + h <= *above || above + tall <= *y
+                        })
                     });
-                    let [_, top, _, high] = bounds(&remove);
-                    !covers && (width == "1120" || y >= top + high)
+                    let held = drawn.iter().all(|[_, y, _, h]| *y >= top && y + h <= top + high);
+                    let [.., [_, over, _, tall], [_, below, ..]] = drawn;
+                    apart && held && (width == "1120" || below >= over + tall)
                 };
                 assert!(
                     support::until(placed),
-                    "{width} px: {refused} {:?} covers a control, or is not under them in the narrow window: {:?}",
-                    bounds(&refused),
-                    [&recorder, &label, &remove].map(|name| bounds(name))
+                    "{width} px: a part of the row {:?} covers another or leaves the row, or the refusal is not under the controls in the narrow window: {:?}",
+                    bounds(&format!("settings-row-{row}")),
+                    parts.map(|part| (part, bounds(part)))
                 );
                 let delete = "settings-row-session-delete".to_owned();
                 for name in [&recorder, &label, &remove, &refused, &delete] {
