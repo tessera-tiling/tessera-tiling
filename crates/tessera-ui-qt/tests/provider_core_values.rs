@@ -229,9 +229,10 @@ Window {
             support::settle,
             |label| {
                 let window = LiveHud::window();
-                for (property, expected) in [("pointerMode", "button"), ("acceptsPointer", "true"), ("rejectsKeyboard", "true")] {
+                for (property, expected) in [("pointerMode", "button"), ("rejectsKeyboard", "true")] {
                     assert_eq!(window.text_of("hud", property).as_deref(), Some(expected), "{property}");
                 }
+                assert_eq!(window.accepts_pointer(), Some(true));
                 assert!(window.invoke_text("clickButton", label, 0));
             },
             || LiveHud::window().text_of("hud", "visible").as_deref() == Some("true"),
