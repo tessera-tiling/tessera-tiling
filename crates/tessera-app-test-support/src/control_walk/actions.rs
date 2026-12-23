@@ -134,7 +134,17 @@ pub fn scene_focusing(focused: &str, id: &str) -> Fixture {
 }
 
 pub fn on(platform: tessera_ui::Platform, id: &str, enabled: bool) -> Fixture {
-    let fx = fixture_on(platform, CONFIG);
+    on_with(platform, id, enabled, |_| {})
+}
+
+pub fn on_with(
+    platform: tessera_ui::Platform,
+    id: &str,
+    enabled: bool,
+    setup: impl FnOnce(&mut Fixture),
+) -> Fixture {
+    let mut fx = fixture_on(platform, CONFIG);
+    setup(&mut fx);
     *fx.shared.inventory.lock().unwrap() = Some(inventory_with_window_four());
     let mut fx = prepared(fx, "editor", id);
     if fx.session.state().policy.tiling_enabled != enabled {
@@ -226,9 +236,29 @@ pub fn effect(fx: &Fixture) -> String {
             desktop
                 .windows
                 .iter()
-                .map(|w| (w.frame, &w.membership))
+                .map(|w| (
+                    w.frame,
+                    &w.membership,
+                    fx.session
+                        .state()
+                        .window(w.id)
+                        .map(|window| window.is_floating())
+                ))
                 .collect::<Vec<_>>()
         )
+    )
+}
+
+pub fn observed(
+    fx: &mut Fixture,
+    notices: Vec<String>,
+) -> (String, Vec<String>, Vec<String>, Vec<u8>) {
+    fx.write_scheduled_save();
+    (
+        effect(fx),
+        notices,
+        fx.shared.take(),
+        std::fs::read(&fx.config).unwrap(),
     )
 }
 
