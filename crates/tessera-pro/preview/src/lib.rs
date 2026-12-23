@@ -125,7 +125,14 @@ pub fn reference(model: &mut PreferencesModel) {
 
 /// Activate before a key is entered.
 fn reference_free(model: &mut PreferencesModel) {
-    reference(model);
+    for section in [
+        sync::SECTION,
+        profiles::SECTION,
+        window_sessions::SECTION,
+        preferences::agents::SECTION,
+    ] {
+        model.pages.remove(section.id());
+    }
     preferences::set_access(
         model,
         &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
@@ -200,14 +207,22 @@ mod tests {
         assert_eq!(sync.conflicts.len(), 2);
     }
 
-    /// Every capture target uses the Free state with the sample rows kept: the support copy,
-    /// the licensed Profile rows, and the licensed Sync data.
+    /// A switch back to Activate also drops the seeded feature pages.
     #[test]
     fn only_activate_uses_the_free_state() {
-        for page in ["pro", "profiles", "sync", "window-sessions"] {
+        for page in ["pro", "profiles", "sync", "window-sessions", "agents"] {
             let extension = super::for_capture_page(page);
             let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+            super::reference(&mut model);
             (extension.reference)(&mut model);
+            for descriptor in tessera_pro::preferences::SECTIONS {
+                assert_eq!(
+                    descriptor.id.offered(&model),
+                    page != "pro" || descriptor.slug == "pro",
+                    "{page} / {}",
+                    descriptor.slug
+                );
+            }
             for feature in tessera_pro::access::ProFeature::ALL {
                 assert_eq!(
                     model.features.shows(Some(feature.feature())),
