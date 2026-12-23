@@ -148,6 +148,7 @@ mod tests {
 
     /// The scroll position and the place of the screen reader live in the widgets.
     #[test]
+    #[ignore = "live session: run with --ignored under the live-session harness"]
     fn a_held_key_paints_the_widgets_that_stand() {
         if !display_available("a_held_key_paints_the_widgets_that_stand") {
             return;
