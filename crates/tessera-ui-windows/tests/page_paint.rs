@@ -353,3 +353,21 @@ fn a_flow_in_a_column_has_the_room_of_the_column() {
         Win32Translation.metric(Measure::PageColumnMaxWidth)
     );
 }
+
+#[test]
+fn shared_headings_follow_the_core_only_while_beside_each_other() {
+    use tessera_ui::toolkit::layout::shared_peers;
+    let tree = layouts_tree();
+    let split = tree
+        .get(&layouts::split_id(&layouts_page(&content())))
+        .expect("split");
+    for compact in [false, true] {
+        let peers = shared_peers(&tree, compact);
+        let first = &split.children[0].children[0];
+        assert_eq!(peers.contains_key(&first.id), !compact);
+        assert_eq!(paint::shared_heading_row(split, compact), !compact);
+    }
+    let mut independent = split.clone();
+    independent.children[1].children[0].layout.shared_extent = None;
+    assert!(!paint::shared_heading_row(&independent, false));
+}

@@ -1509,3 +1509,53 @@ fn assert_shortcut_states() {
     }
     destroy_live(Some(open));
 }
+
+#[test]
+#[ignore = "needs a Windows desktop session"]
+fn layouts_list_and_card_start_together() {
+    use std::rc::Rc;
+    use tessera_ui::preferences::pages::{layouts, layouts_state::LayoutsPageState};
+    use tessera_ui::view_model::{PreferencesDraft, UiModel};
+    use tessera_ui_windows::WinUiProfile;
+    use windows::Win32::UI::Accessibility::UIA_AutomationIdPropertyId;
+
+    let _window = common::uia::live_window();
+    let content = tessera_ui::preferences::pages::dialogs::window_id().child("content");
+    let page = layouts::page_id(&content);
+    let ui = UiModel::for_locale("de");
+    let model = ui.preferences.clone();
+    let draft = PreferencesDraft::from_model(ui);
+    let state = LayoutsPageState::<WinUiProfile>::new(
+        content,
+        Rc::new(Localizer::with_locale("de")),
+        Box::new(move || draft.clone()),
+    )
+    .expect("layouts");
+    let _owner = platform::open_trees(&model, vec![state.tree().clone()]).expect("open layouts");
+    let window = wait_until(APPEAR, process_window).expect("window");
+    let (list, card) = wait_until(APPEAR, || {
+        with_uia(window, |automation, root| {
+            // SAFETY: read the rectangles of two descendants on the UIA thread.
+            let bounds = |id: NodeId| unsafe {
+                let condition = automation.CreatePropertyCondition(
+                    UIA_AutomationIdPropertyId,
+                    &VARIANT::from(id.to_string().as_str()),
+                )?;
+                root.FindFirst(TreeScope_Descendants, &condition)?
+                    .CurrentBoundingRectangle()
+            };
+            Ok((
+                bounds(layouts::gallery_id(&page))?,
+                bounds(layouts::detail_id(&page))?,
+            ))
+        })
+        .filter(|(list, card)| {
+            list.right > list.left && card.left >= list.right && card.right > card.left
+        })
+    })
+    .expect("two visible columns");
+    assert!(
+        list.top.abs_diff(card.top) <= 1,
+        "list {list:?}, card {card:?}"
+    );
+}
