@@ -186,6 +186,7 @@ impl Host {
             entry.placed = Some(placed);
         }
         entries.insert(at, entry);
+        self.slots.sync_text_stops(&entries);
         if self.segmented.get()
             && let Slots::Wrap(strip) = &self.slots
         {
@@ -221,6 +222,7 @@ impl Host {
                 self.slots.take(slot, &placed);
             }
         }
+        self.slots.sync_text_stops(&entries);
         Some(entry)
     }
 
