@@ -131,12 +131,7 @@ fn every_granted_search_result_focuses_its_control_and_disappears_on_loss() {
         ),
         (
             agents::SECTION,
-            &[
-                "application.mcp-enabled",
-                "agents.tools",
-                "application.mcp-mode",
-                "application.mcp-tools-scope",
-            ],
+            &["application.mcp-enabled", "agents.tools", "agents.connect"],
         ),
         (
             window_sessions::SECTION,

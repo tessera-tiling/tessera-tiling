@@ -93,6 +93,15 @@ fn the_daemon_starts_without_the_script_stays_up_and_reconnects_when_it_comes() 
         session.handle(common::Input::Tick).result.unwrap();
     }
     assert!(claims_nothing(&session));
+    let refused = session
+        .handle(common::Input::Action("enable-tiling".into()))
+        .result
+        .unwrap_err();
+    assert_eq!(
+        refused.message_id(),
+        tessera_app::message_ids::AWAITING_DESKTOP,
+        "a command says that the connection is still to come"
+    );
     assert!(shared.take().is_empty(), "no operation reached the backend");
 
     // The script connects: the observer sees it, the normal selection accepts it.
@@ -106,6 +115,10 @@ fn the_daemon_starts_without_the_script_stays_up_and_reconnects_when_it_comes() 
             .is_available(BackendOperation::WindowMove),
         "after the reconnect the operations are real"
     );
+    session
+        .handle(common::Input::Action("enable-tiling".into()))
+        .result
+        .expect("the same command runs once the script is there");
 }
 
 #[test]
@@ -129,12 +142,15 @@ fn a_script_that_is_incompatible_waits_for_the_daemon() {
     );
 }
 
-/// Without any desktop the start fails, and the log file says what the terminal says.
+/// Without any desktop the start fails, and the log file says what the terminal says. Only Linux
+/// can take the desktop away: on macOS this would start Tessera for the logged-in person, so the
+/// parent declares this module for Linux only.
 #[test]
 fn log_file_and_stderr_share_the_start_error() {
     use std::os::unix::fs::PermissionsExt;
     let home = tempfile::tempdir().unwrap();
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_tessera"))
+    let output = std::process::Command::new("timeout")
+        .args(["--kill-after=5", "30", env!("CARGO_BIN_EXE_tessera")])
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
@@ -148,6 +164,10 @@ fn log_file_and_stderr_share_the_start_error() {
         .output()
         .unwrap();
     assert!(!output.status.success());
+    assert!(
+        !matches!(output.status.code(), Some(124 | 137) | None),
+        "the start did not end within 30 seconds"
+    );
     let log = home.path().join("tessera/logs/tessera.log");
     assert!(
         log.exists(),
@@ -221,6 +241,9 @@ fn integration_reconnect_restores_output_layouts_before_the_first_save() {
         .unwrap();
     fixture.write_scheduled_save();
     let (saved, _) = tessera_config::load_config(&fixture.config).unwrap();
-    assert_eq!(saved.output_layouts().get("A"), Some(&LayoutId::Column));
-    assert_eq!(saved.output_layouts().get("B"), Some(&LayoutId::Wide));
+    assert_eq!(
+        saved.output_layouts().get("port-a"),
+        Some(&LayoutId::Column)
+    );
+    assert_eq!(saved.output_layouts().get("port-b"), Some(&LayoutId::Wide));
 }

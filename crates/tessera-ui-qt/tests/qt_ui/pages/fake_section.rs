@@ -194,6 +194,34 @@ crate::support::qt_tests! {
         }
     }
 
+    /// Qt clears the mark of a checkable button on a press. The page takes no press on the entry
+    /// that is already chosen, so the mark must come back from the tree.
+    fn a_press_on_the_chosen_level_or_card_leaves_the_mark() {
+        if !in_the_child("a_press_on_the_chosen_level_or_card_leaves_the_mark") {
+            return;
+        }
+        let open = shown(OpenWindow::builder().sections(sections()).edit(offer_fake_page).open());
+        let level = |key: &str| page().child("levels").keyed("level", key).to_string();
+        let sheet = tessera_ui::preferences::pages::dialogs::sheet_id(
+            &page(),
+            "guide",
+        );
+        let card = |rank: &str| sheet.keyed("card", rank).to_string();
+        let check = |chosen: String, other: String| {
+            for name in [&chosen, &other] {
+                assert!(open.root.emit(name, "toggle"), "{name}");
+                open.click(name, "press an entry");
+                support::settle();
+                assert_eq!(open.text(&chosen, "checked"), "true", "after {name}");
+                assert_eq!(open.text(&other, "checked"), "false", "after {name}");
+            }
+        };
+        check(level("selected"), level("other"));
+        open.click(&page().child("connect").to_string(), "open the sheet");
+        assert!(support::until(|| drawn(&open, &card("0"))));
+        check(card("0"), card("1"));
+    }
+
     fn a_typed_text_and_the_press_reach_the_session() {
         if !in_the_child("a_typed_text_and_the_press_reach_the_session") {
             return;
@@ -293,5 +321,38 @@ crate::support::qt_tests! {
             support::until(|| drawn(&open, &node(fake_listener_id))),
             "the page never followed the running listener"
         );
+    }
+
+    fn tab_walk() {
+        use crate::support::fixtures::{KEY_BACKTAB, KEY_TAB, SHIFT};
+        if !in_the_child("tab_walk") {
+            return;
+        }
+        let open = OpenWindow::builder().sections(sections()).open();
+        let model = open.held.borrow().clone();
+        for &section in tessera_ui::SectionId::all() {
+            if !section.offered(&model) {
+                continue;
+            }
+            open.show(section);
+            assert!(open.root.tab_focus(true).1, "{section:?}: focus navigation");
+            for (key, modifiers) in [(KEY_TAB, 0), (KEY_BACKTAB, SHIFT)] {
+                let mut seen = std::collections::HashSet::new();
+                let mut entered = false;
+                loop {
+                    let _ = open.root.press_key("", key, modifiers, "");
+                    support::settle();
+                    let (id, navigation, page) = open.root.tab_focus(false);
+                    assert_ne!(id, 0, "{section:?} lost focus");
+                    if navigation {
+                        assert!(entered, "{section:?} key={key} skipped page");
+                        eprintln!("{section:?} key={key} presses={}", seen.len() + 1);
+                        break;
+                    }
+                    entered |= page;
+                    assert!(seen.insert(id), "{section:?} key={key} repeated item {id}");
+                }
+            }
+        }
     }
 }

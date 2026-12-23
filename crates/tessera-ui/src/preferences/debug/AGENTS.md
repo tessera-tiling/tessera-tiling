@@ -10,7 +10,7 @@ The redacted, paste-safe diagnostic report of the Debug tab and the restore-layo
 | File | Description |
 |---|---|
 | `../debug.rs` | `BackendFacts`, `CapabilityState`, `DebugRuntimeFacts`, `NATIVE_DRAG_TILING` |
-| `recovery.rs` | `ResetLayoutsConfirmation`, `reset_layouts_prompt`, `RESET_LAYOUTS_DONE_ID` |
+| `recovery.rs` | `ResetLayoutsConfirmation`, `RESET_LAYOUTS_DONE_ID` |
 | `report.rs` | The copyable Markdown report; absolute paths redacted at the point of emission |
 
 ## Subdirectories

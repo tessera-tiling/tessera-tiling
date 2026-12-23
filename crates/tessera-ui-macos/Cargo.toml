@@ -40,13 +40,6 @@ thiserror = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tessera-ui-tables = { workspace = true }
-objc2-application-services = { workspace = true, features = [
-  "std",
-  "libc",
-  "HIServices",
-  "AXError",
-  "AXUIElement",
-] }
 block2.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = [
@@ -199,7 +192,6 @@ objc2-foundation = { workspace = true, features = [
 # The provider conformance checks (`tessera_ui_test_support::conformance`).
 tessera-ui-test-support.workspace = true
 tessera-backend-test-support.workspace = true
-insta = { workspace = true }
 
 [[test]]
 name = "provider_core_values"

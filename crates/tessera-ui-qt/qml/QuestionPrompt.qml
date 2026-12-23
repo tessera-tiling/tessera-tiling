@@ -56,7 +56,7 @@ Kirigami.PromptDialog {
         visible: !!prompt.bodyNode?.scrolls
         implicitHeight: visible ? Math.min(contentHeight, prompt.bodyNode.maxHeight) : 0
         contentWidth: availableWidth
-        QQC2.Label { width: parent.width; wrapMode: Text.Wrap; text: Ui.text(prompt.bodyNode) }
+        QQC2.Label { textFormat: Text.PlainText; width: parent.width; wrapMode: Text.Wrap; text: Ui.text(prompt.bodyNode) }
     }
     // The width the core wraps the body at (`wrapAt` of the body node, in characters): the body's
     // own width, so the dialog is that wide plus its padding. Zero when the node declares none.

@@ -117,6 +117,24 @@ fn chooser() -> Option<gtk4::FileChooserDialog> {
 /// The contributed page's anchors are mounted under their names, each its own button.
 pub fn anchors_mount(look: Rc<dyn GtkLook>, id: &str) {
     let open = open(look, id, None);
+    let settings = gtk4::Settings::default().unwrap();
+    let original = settings.is_gtk_application_prefer_dark_theme();
+    for dark in [false, true] {
+        settings.set_gtk_application_prefer_dark_theme(dark);
+        pump_for(Duration::from_millis(500));
+        let selected = find_widget(&root(&open), &|w| {
+            w.is_mapped()
+                && w.has_css_class("permission-level")
+                && w.state_flags().contains(gtk4::StateFlags::CHECKED)
+        })
+        .expect("selected level");
+        let accent = super::theme_color(&selected, "@accent_bg_color");
+        assert!(
+            super::behavior::paints(&selected, accent),
+            "selected fill, dark={dark}"
+        );
+    }
+    settings.set_gtk_application_prefer_dark_theme(original);
     for anchor in [FAKE_ANCHOR, FAKE_FOLDER_ANCHOR] {
         assert!(button(&open, anchor).is_mapped(), "{anchor} is on screen");
     }
@@ -207,6 +225,25 @@ pub fn the_listener_line_follows_the_session(look: Rc<dyn GtkLook>, id: &str) {
         .is_some_and(|label| label.is_mapped())),
         "the page follows the running listener"
     );
+    open.session.borrow_mut().general.agent_revision = 1;
+    let scroll = button(&open, FAKE_ANCHOR)
+        .ancestor(gtk4::ScrolledWindow::static_type())
+        .and_downcast::<gtk4::ScrolledWindow>()
+        .expect("scrollable contributed page");
+    let adjustment = scroll.vadjustment();
+    assert!(wait_until_within(Duration::from_secs(5), || adjustment
+        .upper()
+        - adjustment.page_size()
+        > 100.0));
+    adjustment.set_value(80.0);
+    open.session.borrow_mut().general.agent_revision = 2;
+    open.session.borrow_mut().general.mcp_listener = McpListenerState::Stopped;
+    assert!(wait_until_within(Duration::from_secs(5), || label_showing(
+        &root(&open),
+        &running
+    )
+    .is_none_or(|l| !l.is_mapped())));
+    assert!((scroll.vadjustment().value() - 80.0).abs() < 1.0);
 }
 
 /// A chosen folder the session did not save raises the window's failed-save strip.

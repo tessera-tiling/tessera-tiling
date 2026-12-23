@@ -48,6 +48,7 @@ pub enum IcedRenderer {
 /// The iced daemon: every application duty served, HUD windows hosted by the shell.
 pub struct IcedRuntime {
     actions: Rc<ActionRegistry>,
+    reduced_motion: Rc<dyn Fn() -> bool>,
     renderer: IcedRenderer,
     placement: HudPlacement,
     pub(crate) shared: Arc<shell::Shared>,
@@ -64,6 +65,10 @@ impl IcedRuntime {
     pub fn new(renderer: IcedRenderer, placement: HudPlacement) -> Self {
         Self {
             actions: Rc::default(),
+            #[cfg(target_os = "linux")]
+            reduced_motion: Rc::new(crate::platform::watch_reduced_motion()),
+            #[cfg(not(target_os = "linux"))]
+            reduced_motion: Rc::new(crate::platform::reduced_motion),
             renderer,
             placement: crate::process::placement_in(
                 placement,
@@ -94,11 +99,6 @@ impl IcedRuntime {
             dark,
             items: surface_draw::plan(store, surface),
         });
-    }
-
-    /// Closes the window of `key`; a key with no window is a no-op.
-    pub fn close_pane(&self, key: u64) {
-        self.shared.send_pane(shell::PaneCommand::Close(key));
     }
 
     /// Which renderer booted this daemon.
@@ -134,6 +134,7 @@ impl UiApplicationHold for RuntimeHold {}
 static NEXT_HUD_ID: AtomicU64 = AtomicU64::new(1);
 
 struct RuntimeHud {
+    reduced_motion: Rc<dyn Fn() -> bool>,
     input: tessera_ui::hud::HudInput,
     placement: HudPlacement,
     shared: Arc<shell::Shared>,
@@ -179,6 +180,7 @@ impl HudSurface for RuntimeHud {
                 detail,
                 thumbnail,
                 card: self.card,
+                reduced_motion: (self.reduced_motion)(),
             }),
         ));
         self.send(HudCommand::SetTimeout(self.id, self.timeout.get()));
@@ -303,6 +305,7 @@ impl HudHost for IcedRuntime {
         drawn: DrawnValues,
     ) -> Box<dyn HudSurface> {
         Box::new(RuntimeHud {
+            reduced_motion: Rc::clone(&self.reduced_motion),
             input: Default::default(),
             placement: self.placement,
             shared: Arc::clone(&self.shared),
@@ -485,6 +488,9 @@ impl PreferencesHost for IcedRuntime {
                         {
                             host.resized(width, height);
                         }
+                        shell::PaneEvent::Resized(key, width, _) if key == DIALOG_PANE => {
+                            host.dialog_resized(width);
+                        }
                         shell::PaneEvent::Resized(..) => {}
                     }
                 }
@@ -537,6 +543,39 @@ impl TrayHost for IcedRuntime {
             ))
             .with_callback(callback),
         )
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn check_card_motion(
+    placement: HudPlacement,
+    mut render: impl FnMut(&Arc<shell::Shared>) -> (HudView, std::time::Instant),
+) {
+    use tessera_ui::hud::{Hud, HudNotice};
+    let reduced = Rc::new(std::cell::Cell::new(false));
+    let mut runtime = IcedRuntime::new(IcedRenderer::Software, placement);
+    let source = Rc::clone(&reduced);
+    runtime.reduced_motion = Rc::new(move || source.get());
+    let hold = Duration::from_secs(8);
+    let hud = runtime.create_hud(
+        hold,
+        Arc::new(tessera_i18n::Localizer::with_locale("en")),
+        DrawnValues::DEFAULT,
+    );
+    hud.place_within(tessera_core::geometry::Rect::new(0, 0, 1024, 768).unwrap());
+    let notice = Hud::tree(&HudNotice::from("Layout".to_owned()));
+    for enabled in [false, true, false] {
+        reduced.set(enabled);
+        let before = std::time::Instant::now();
+        hud.show(&notice);
+        let (view, deadline) = render(&runtime.shared);
+        assert!((before + hold..=std::time::Instant::now() + hold).contains(&deadline));
+        let alpha = crate::hud_draw::card_alpha(&view, Duration::ZERO);
+        if enabled {
+            assert!((alpha - 1.0).abs() < f32::EPSILON);
+        } else {
+            assert!(alpha < 1.0);
+        }
     }
 }
 

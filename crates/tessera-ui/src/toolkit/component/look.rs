@@ -167,6 +167,8 @@ pub enum Look {
     /// A group of chips drawn as one segmented control: one segment per chip, in order, the
     /// chip that is on the segment chosen; at most one is on (`.segc`).
     Segmented,
+    /// A segmented choice with the selected level in the accent.
+    Levels,
     /// A line under the title of a banner, in the muted ink (`.banner p`).
     BannerDetail,
     /// The title of a banner: semibold, in the normal text colour (`.banner strong`).

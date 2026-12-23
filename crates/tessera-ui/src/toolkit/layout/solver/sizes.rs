@@ -181,7 +181,7 @@ impl<T: TranslationTable, M: Fn(&TreeNode, u32) -> Size> Solver<'_, T, M> {
                 // width across a stack, as `realize` pins it.
                 let named = named_across(child, axis).map(|measure| self.table.metric(measure));
                 let stretches = space.height.is_some()
-                    && child.look != Look::Segmented
+                    && !matches!(child.look, Look::Segmented | Look::Levels)
                     && !beside
                     && named.is_none()
                     && stretches_across(align, axis, child.kind, self.child(child).span);

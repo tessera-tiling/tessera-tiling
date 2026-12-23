@@ -20,9 +20,6 @@ use crate::toolkit::names::Spacing;
 
 /// Catalog id of the caption of the permissions group.
 pub const GROUP_TITLE: tessera_i18n::Message = tessera_i18n::ids::UI_PERMISSIONS_TITLE;
-/// Catalog id of the title of the Accessibility permission.
-pub const ACCESSIBILITY_TITLE: tessera_i18n::Message =
-    tessera_i18n::ids::UI_PERMISSION_ACCESSIBILITY_TITLE;
 
 /// How often the grant is read again while the window watches it.
 pub const POLL_INTERVAL: Duration = Duration::from_secs(1);

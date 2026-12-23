@@ -272,6 +272,19 @@ fn map_property(key: &ConfigKey, prop: &mut JsonMap<String, JsonValue>) {
     }
     let additional = match key.key {
         "tessera-workspace-layouts" => workspace_layouts_entry(),
+        "topology-profiles" => json!({
+            "type": "object",
+            "properties": {
+                "workspace": { "type": "integer", "minimum": 0, "maximum": u32::MAX },
+                "main-pane-ratio": main_ratio(),
+                "workspace-ratios": {
+                    "description": "Main pane ratios of the other workspaces by workspace number",
+                    "type": "object",
+                    "propertyNames": { "pattern": "^[0-9]+$" },
+                    "additionalProperties": main_ratio()
+                }
+            }
+        }),
         "tessera-output-layouts" => output_layouts_entry(),
         "tessera-desktops" => json!({ "type": "integer", "minimum": 0 }),
         "tessera-layout-suggestions" => json!({
@@ -323,6 +336,14 @@ fn binding_property(key: &ConfigKey, prop: &mut JsonMap<String, JsonValue>) {
     }
 }
 
+fn main_ratio() -> JsonValue {
+    json!({
+        "type": "number",
+        "minimum": tessera_core::commands::MIN_MAIN_RATIO,
+        "maximum": tessera_core::commands::MAX_MAIN_RATIO
+    })
+}
+
 /// A layout key, or a mapping that also carries its layout options.
 fn layout_entry(description: &str) -> JsonValue {
     json!({
@@ -333,11 +354,7 @@ fn layout_entry(description: &str) -> JsonValue {
                 "type": "object",
                 "properties": {
                     "layout": { "type": "string" },
-                    "main-pane-ratio": {
-                        "type": "number",
-                        "minimum": tessera_core::commands::MIN_MAIN_RATIO,
-                        "maximum": tessera_core::commands::MAX_MAIN_RATIO
-                    },
+                    "main-pane-ratio": main_ratio(),
                     "main-pane-count": { "type": "integer", "minimum": 1 },
                     "custom-layout": {
                         "type": "string",

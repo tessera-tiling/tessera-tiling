@@ -699,6 +699,26 @@ mod run {
     }
 
     #[test]
+    fn the_same_executable_does_not_override_a_saved_class() {
+        let mut run = RestoreRun::new(vec![entry("Start")]);
+        let mut start = open(1, "Start");
+        start.identity = start.identity.with_process_name("soffice");
+        let mut writer = open(1, "Writer");
+        writer.identity = writer.identity.with_process_name("soffice");
+        assert_eq!(run.claim(&[start]), [(0, WindowId::new(1))]);
+        run.claim(&[writer]);
+        assert!(run.placing().is_empty());
+    }
+
+    #[test]
+    fn a_reused_number_cannot_finish_another_applications_placement() {
+        let mut run = RestoreRun::new(vec![entry("XTerm")]);
+        assert_eq!(run.claim(&[open(1, "XTerm")]), [(0, WindowId::new(1))]);
+        run.claim(&[open(1, "Editor")]);
+        assert!(run.placing().is_empty());
+    }
+
+    #[test]
     fn open_windows_are_claimed_once_and_confirmed_entries_make_the_report() {
         let mut run = RestoreRun::new(vec![entry("XTerm"), entry("XTerm")]);
         let claimed = run.claim(&[open(1, "XTerm")]);

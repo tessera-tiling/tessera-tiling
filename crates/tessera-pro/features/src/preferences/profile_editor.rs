@@ -124,13 +124,28 @@ impl Draft {
             .into_iter()
             .map(|l| l.key().to_owned())
             .collect();
+        let connected = |name: &String| {
+            facts.and_then(|f| match &f.context.outputs {
+                Fact::Known(outputs) => outputs.iter().find(|o| o.names.contains(name)),
+                _ => None,
+            })
+        };
+        let used: Vec<_> = required
+            .iter()
+            .chain(set[LAYOUTS].as_object().into_iter().flat_map(|m| m.keys()))
+            .collect();
+        // A monitor that the profile has under another of its names gets no second row.
         let keys = facts
             .into_iter()
             .flat_map(|f| f.layouts.keys())
-            .chain(required.iter())
-            .chain(set[LAYOUTS].as_object().into_iter().flat_map(|m| m.keys()));
+            .filter(|key| !connected(key).is_some_and(|o| used.iter().any(|u| o.names.contains(u))))
+            .chain(used.iter().copied());
         for key in keys {
-            let current = facts.and_then(|f| f.layouts.get(key));
+            let output = connected(key);
+            let current = facts.and_then(|f| {
+                let names = output.into_iter().flat_map(|o| &o.names);
+                names.chain([key]).find_map(|name| f.layouts.get(name))
+            });
             let configured = set[LAYOUTS][key].as_str();
             let layout = configured
                 .or(current.map(String::as_str))
@@ -139,20 +154,14 @@ impl Draft {
             if !choices.contains(&layout) {
                 choices.push(layout.clone());
             }
-            let connector = facts.and_then(|f| match &f.context.outputs {
-                Fact::Known(outputs) => outputs
-                    .iter()
-                    .find(|o| o.key == *key || o.connector.as_ref() == Some(key)),
-                _ => None,
-            });
-            let label = connector
+            let label = output
                 .and_then(|o| o.connector.as_ref())
                 .filter(|c| *c != key)
                 .map_or_else(|| key.clone(), |c| format!("{c} · {key}"));
             monitors.insert(
                 key.clone(),
                 Monitor {
-                    connected: current.is_some() || connector.is_some(),
+                    connected: current.is_some() || output.is_some(),
                     required: new || required.contains(key),
                     layout_on: new || configured.is_some(),
                     layout,

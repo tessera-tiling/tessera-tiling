@@ -355,6 +355,7 @@ fn apply(fx: &mut Fixture, step: Step) {
                 &mut fx.session,
                 &|_| true,
                 ControlJob {
+                    number: None,
                     request: Request::Agent(AgentRequest::Mutate {
                         tool: "agent",
                         command,
@@ -576,6 +577,7 @@ fn an_undo_of_a_hidden_monitor_survives_a_restart(#[values(true, false)] areas: 
     let mut send = |fx: &mut Fixture, request| {
         let (reply, answer) = tokio::sync::oneshot::channel();
         let job = ControlJob {
+            number: None,
             request,
             deadline: CONFIRM_DEADLINE,
             reply,
@@ -1214,6 +1216,120 @@ fn a_monitor_that_returns_on_another_workspace_keeps_the_main_area_of_each(
     assert_eq!(after, before);
 }
 
+fn without_b(mut desk: tessera_backend::Snapshot) -> tessera_backend::Snapshot {
+    desk.outputs.retain(|output| output.output != SCREEN_B);
+    for window in &mut desk.windows {
+        window.output = Some(SCREEN_A);
+    }
+    desk
+}
+
+fn ratios(fx: &Fixture) -> [Option<f64>; 2] {
+    [0, 1].map(|workspace| {
+        let layouts = fx.session.state().layouts().iter();
+        let own = layouts.filter(|(slot, _)| {
+            slot.workspace == Some(WorkspaceId::new(workspace)) && slot.output.is_none()
+        });
+        own.map(|(_, entry)| entry.options.main_pane_ratio).next()
+    })
+}
+
+fn monitor_set(fx: &mut Fixture, clock: &ManualClock, active: u32, dock: bool) {
+    let desk = beside_b(fx, active, false);
+    plug(fx, if dock { desk } else { without_b(desk) });
+    for _ in 0..6 {
+        clock.advance(std::time::Duration::from_secs(1));
+        fx.handle(Input::Tick).unwrap();
+    }
+}
+
+#[rstest]
+fn each_monitor_set_restores_both_workspace_ratios(
+    #[values(0, 1)] leave: u32,
+    #[values(0, 1)] return_on: u32,
+    #[values(false, true)] restart_away: bool,
+) {
+    let mut fx = started(&base(true, false), 0, false);
+    let mut clock = fx.manual_clock();
+    let dock = [0.7, 0.55];
+    let laptop = [0.48, 0.62];
+    for (connected, sizes, active) in [(true, dock, leave), (false, laptop, return_on)] {
+        for workspace in [0, 1] {
+            monitor_set(&mut fx, &clock, workspace, connected);
+            let ratio = sizes[workspace as usize];
+            fx.handle(Input::Command(Command::SetMainPaneRatio(ratio)))
+                .unwrap();
+        }
+        monitor_set(&mut fx, &clock, active, connected);
+        assert_eq!(ratios(&fx), sizes.map(Some));
+    }
+    if restart_away {
+        fx.write_scheduled_save();
+        fx.session = restart(&fx);
+        clock = fx.manual_clock();
+    }
+    monitor_set(&mut fx, &clock, return_on, true);
+    assert_eq!(ratios(&fx), dock.map(Some));
+    monitor_set(&mut fx, &clock, leave, false);
+    assert_eq!(ratios(&fx), laptop.map(Some));
+}
+
+#[rstest]
+#[case::one_size("", 0.62)]
+#[case::two_sizes(r#", workspace-ratios: { "1": 0.55 }"#, 0.55)]
+#[case::mixed(
+    r#", workspace-ratios: { "0": 0.42, "1": 2, bad: 0.65, "2": wrong, "99": 0.6 }"#,
+    tessera_core::commands::MAX_MAIN_RATIO
+)]
+fn monitor_keys_keep_the_workspace_ratios(#[case] extra: &str, #[case] second: f64) {
+    let config = format!(
+        r#"{}tessera-workspace-layouts:
+  "0": {{ layout: column, main-pane-ratio: 0.48 }}
+  "1": {{ layout: wide, main-pane-ratio: 0.62 }}
+topology-profiles:
+  A+B: {{ gap: 12, workspace: 0, main-pane-ratio: 0.7{extra} }}
+"#,
+        base(true, false)
+    );
+    let mut fx = fixture_with(&config, Some(without_b(snapshot())));
+    let alone = without_b(beside_b(&fx, 1, false));
+    *fx.shared.inventory.lock().unwrap() = Some(alone);
+    start(&mut fx.session);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(ratios(&fx), [Some(0.7), Some(second)]);
+    assert!(
+        !fx.session
+            .state()
+            .layouts()
+            .keys()
+            .any(|slot| slot.workspace == Some(WorkspaceId::new(99)))
+    );
+    fx.write_scheduled_save();
+    let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+    let Some(RawValue::Mapping(profiles)) = file.extra.get("topology-profiles") else {
+        panic!("{:?}", file.extra);
+    };
+    for key in ["A+B", "port-a+port-b"] {
+        let RawValue::Mapping(record) = &profiles[key] else {
+            panic!("{profiles:?}")
+        };
+        assert_eq!(record["main-pane-ratio"], RawValue::Float(0.7));
+        let expected = match extra {
+            "" => None,
+            _ => {
+                let mut entries =
+                    std::collections::BTreeMap::from([("1".to_owned(), RawValue::Float(second))]);
+                if extra.contains("99") {
+                    entries.insert("99".to_owned(), RawValue::Float(0.6));
+                }
+                Some(RawValue::Mapping(entries))
+            }
+        };
+        assert_eq!(record.get("workspace-ratios"), expected.as_ref());
+    }
+}
+
 /// A version that did not save the workspace of a main area left its size in the file. The only
 /// workspace that has this size, or else the active one, owns it from then on, and no other one
 /// gets it.
@@ -1230,13 +1346,6 @@ fn the_main_area_in_an_old_file_goes_to_one_workspace(
 topology-profiles:\n  A+B: {{ gap: 12, layout-memory: per-workspace, main-pane-ratio: {saved}, scope: all-outputs }}\n",
         base(true, false)
     );
-    let without_b = |mut desk: tessera_backend::Snapshot| {
-        desk.outputs.retain(|output| output.output != SCREEN_B);
-        for window in &mut desk.windows {
-            window.output = Some(SCREEN_A);
-        }
-        desk
-    };
     let mut fx = fixture_with(&config, Some(without_b(snapshot())));
     // The settings of the monitors apply when these are quiet.
     let connect = |fx: &mut Fixture, desk| {
@@ -1250,15 +1359,6 @@ topology-profiles:\n  A+B: {{ gap: 12, layout-memory: per-workspace, main-pane-r
     let alone = without_b(beside_b(&fx, 1, false));
     *fx.shared.inventory.lock().unwrap() = Some(alone.clone());
     start(&mut fx.session);
-    let ratios = |fx: &Fixture| {
-        [0, 1].map(|workspace| {
-            let layouts = fx.session.state().layouts().iter();
-            let own = layouts.filter(|(slot, _)| {
-                slot.workspace == Some(WorkspaceId::new(workspace)) && slot.output.is_none()
-            });
-            own.map(|(_, entry)| entry.options.main_pane_ratio).next()
-        })
-    };
     assert_eq!(ratios(&fx), [Some(0.7), Some(0.62)], "before the monitor");
 
     let both = beside_b(&fx, 1, false);
@@ -1269,7 +1369,7 @@ topology-profiles:\n  A+B: {{ gap: 12, layout-memory: per-workspace, main-pane-r
     let Some(RawValue::Mapping(profiles)) = file.extra.get("topology-profiles") else {
         panic!("{:?}", file.extra);
     };
-    let Some(RawValue::Mapping(profile)) = profiles.get("A+B") else {
+    let Some(RawValue::Mapping(profile)) = profiles.get("port-a+port-b") else {
         panic!("{profiles:?}");
     };
     assert_eq!(profile.get("workspace"), Some(&RawValue::Integer(owner)));

@@ -325,7 +325,11 @@ mod tests {
     fn known_rotation_keeps_the_scale_on_the_wire() {
         let area = Rect::new(0, 0, 2880, 1800).unwrap();
         let scale = RationalScale::new(3, 2).unwrap();
-        let space = CoreCoordinateSpace::from_output(area, scale, CoreRotation::Rotate90);
+        let space = CoreCoordinateSpace::from_output_with_rotation(
+            area,
+            scale,
+            Some(CoreRotation::Rotate90),
+        );
 
         let wire = to_wire_coordinate_space(space);
         assert_eq!(wire.scale.numerator, 3);

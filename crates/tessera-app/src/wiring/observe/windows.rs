@@ -29,7 +29,7 @@ impl App {
             window_minimum_width: rules.window_minimum_width,
             window_minimum_height: rules.window_minimum_height,
         };
-        let known: HashSet<WindowId> = previous_order.iter().copied().collect();
+        let mut known: HashSet<WindowId> = previous_order.iter().copied().collect();
         let parent_workspaces: HashMap<WindowId, CoreWorkspaceId> = snapshot
             .windows
             .iter()
@@ -108,8 +108,18 @@ impl App {
                     self.state.restore_natural_size(state.id(), size);
                 }
                 let observed_size = state.client_size();
-                let natural_size = self.state.natural_size(state.id(), observed_size);
-                let previous = self.state.window(state.id());
+                let id = state.id();
+                let (previous, natural_size) = if self.state.natural_sizes.replaced(&state) {
+                    known.remove(&id);
+                    self.recovery.watches.remove(&id);
+                    self.frames.conciliator.forget(id);
+                    (None, observed_size)
+                } else {
+                    (
+                        self.state.window(id),
+                        self.state.natural_size(id, observed_size),
+                    )
+                };
                 let deferred = previous.and_then(|w| w.model.deferred_rules.as_ref());
                 let reason = should_float_with_instance_identity(
                     &state,
@@ -275,7 +285,8 @@ impl App {
                 let _ = facet.request(window, frame);
             }
         }
-        let ranks = window_ranks(previous_order);
+        let mut ranks = window_ranks(previous_order);
+        ranks.retain(|id, _| known.contains(id));
         sort_by_previous_rank(
             &mut refreshed,
             &ranks,

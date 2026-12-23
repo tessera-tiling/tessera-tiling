@@ -15,8 +15,8 @@ use support::scripted_peer::ScriptedPeer;
 use tessera_backend::facets::WorkAreaSource;
 use tessera_backend::timing::BackendTimings;
 use tessera_backend::{
-    BackendError, BackendEvent, BackendSlug, CapabilityReport, OperationSet, OutputId,
-    SessionDriver, SupportProfile, TILING_REQUIRED, WindowId,
+    BackendError, BackendEvent, BackendSlug, CapabilityReport, OperationSet, OutputHandle,
+    OutputId, OutputInfo, SessionDriver, SupportProfile, TILING_REQUIRED, WindowId,
 };
 use tessera_backend_bridge::{WindowStateDto, WireParent, WireParentId, WireRect};
 use tessera_backend_gnome::adapter::GNOME_WAYLAND_SLUG;
@@ -32,6 +32,9 @@ use tessera_backend_test_support::contract::conformance::{
     ConformanceHarness, Fault, Injection, OpenedSession, OutputTransition, Population,
     ReservedEdge, Role, Scenario, TombstoneSession, Unsupported, Waiver, ordinary_window_facts,
     run,
+};
+use tessera_backend_test_support::contract::monitors::{
+    NativeMonitor, listed_monitors, write_kernel_ports,
 };
 use tessera_backend_test_support::contract::{
     ContractFixture, ContractSubject, NativeFacts, chord,
@@ -145,6 +148,15 @@ fn scripted_shell(
     outputs: Vec<GnomeOutputDto>,
     windows: Windows,
 ) -> (&'static GnomeSessionDriver, Shell) {
+    scripted_shell_on(outputs, windows, "/no/ports".into())
+}
+
+/// [`scripted_shell`] on a computer whose kernel lists its ports in `kernel_ports`.
+fn scripted_shell_on(
+    outputs: Vec<GnomeOutputDto>,
+    windows: Windows,
+    kernel_ports: std::path::PathBuf,
+) -> (&'static GnomeSessionDriver, Shell) {
     let (shell, opened) = mpsc::channel();
     let (client, _shell) = ScriptedPeer::announcing(
         TILING_REQUIRED
@@ -199,7 +211,7 @@ fn scripted_shell(
         }
     });
     let driver: &'static GnomeSessionDriver = Box::leak(Box::new(GnomeSessionDriver::new(
-        Arc::new(Mutex::new(client)),
+        Arc::new(Mutex::new(client.with_kernel_ports(kernel_ports))),
     )));
     driver.snapshot().expect("the first snapshot");
     (driver, opened.recv().expect("the Shell's socket"))
@@ -207,7 +219,6 @@ fn scripted_shell(
 
 fn output(connector: &str, x: i32) -> GnomeOutputDto {
     GnomeOutputDto {
-        identity: None,
         geometry: WireRect::new(x, 0, 1920, 1080),
         work_area: WireRect::new(x, 0, 1920, 1080),
         primary: x == 0,
@@ -288,11 +299,21 @@ impl ConformanceHarness for GnomeHarness {
         }
     }
 
+    fn listed_monitors(&self, connected: &[NativeMonitor]) -> Vec<(OutputInfo, OutputHandle)> {
+        let outputs = (0..)
+            .step_by(1920)
+            .zip(connected)
+            .map(|(x, monitor)| output(monitor.port, x))
+            .collect();
+        let ports = tempfile::tempdir().expect("a folder");
+        write_kernel_ports(ports.path(), connected);
+        listed_monitors(scripted_shell_on(outputs, one_window(), ports.path().into()).0)
+    }
+
     // The Shell reports the work area under its 32-pixel top bar; Mutter lets a frame cover it.
     fn reserved_edge(&self) -> ReservedEdge<'_> {
         let (shell, _) = scripted_shell(
             vec![GnomeOutputDto {
-                identity: None,
                 work_area: WireRect::new(0, 32, 1920, 1048),
                 ..output("DP-1", 0)
             }],

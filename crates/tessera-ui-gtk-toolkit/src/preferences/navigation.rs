@@ -216,7 +216,7 @@ impl NavigationShell {
             move |list, row| {
                 let name = row.widget_name();
                 if let Some(section) = SectionId::all().iter().find(|s| s.id() == name) {
-                    list.select_row(Some(row));
+                    select_section(list, *section);
                     on_section(*section);
                 }
             }

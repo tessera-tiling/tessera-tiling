@@ -14,13 +14,24 @@ use crate::layout::{LayoutId, LayoutOptions};
 use crate::observed::Window;
 
 impl Session {
-    /// An exact saved entry for persistence and undo, without display fallback.
+    /// What the user has in an exact entry, to save it: without display fallback and without the
+    /// layout of a profile.
     pub fn stored_layout(
         &self,
         workspace: Option<WorkspaceId>,
         output: Option<OutputId>,
     ) -> Option<&SlotLayout> {
-        self.layouts.get(&LayoutSlot { workspace, output })
+        self.layouts
+            .get(&LayoutSlot { workspace, output })
+            .map(SlotLayout::user)
+    }
+
+    /// Gives every entry back to the user, when a profile ends or before its layouts are read
+    /// again.
+    pub fn end_profile_layouts(&mut self) {
+        for entry in self.layouts.values_mut() {
+            *entry = entry.user().clone();
+        }
     }
 
     /// Restore an exact entry, including a monitor hidden by a shared arrangement.
@@ -52,6 +63,17 @@ impl Session {
         self.layouts.clear();
         self.global_remembered_layouts.clear();
         self.previous_layouts = Default::default();
+    }
+
+    /// Forgets the layouts, splits and line weights of `output`, for another monitor in its place.
+    pub fn forget_output(&mut self, output: OutputId) {
+        self.layouts.retain(|slot, _| slot.output != Some(output));
+        for (_, area) in self.areas.iter_mut().filter(|((_, of), _)| *of == output) {
+            area.weights.clear();
+            if let Some(tree) = &mut area.bsp {
+                tree.reset_splits();
+            }
+        }
     }
 
     /// All remembered layout slots.
@@ -94,7 +116,8 @@ impl Session {
     }
 
     /// Fills the missing workspace layout slots of `to` on a confirmed `PerWorkspace`
-    /// switch: from the layout `to` shares when it has one, else from `from`.
+    /// switch: from the layout `to` shares when it has one, else from `from`. The layout that a
+    /// profile shows on an output of `from` shows there too.
     pub(crate) fn inherit_missing_workspace_slots(&mut self, from: WorkspaceId, to: WorkspaceId) {
         self.layouts
             .entry(LayoutSlot {
@@ -114,12 +137,16 @@ impl Session {
             .iter()
             .filter(|(slot, _)| slot.workspace == Some(from))
             .map(|(slot, layout)| {
+                let mut entry = own.as_ref().unwrap_or(layout).clone();
+                if layout.shows_profile_layout() {
+                    entry = entry.with_profile_layout(layout.layout());
+                }
                 (
                     LayoutSlot {
                         workspace: Some(to),
                         output: slot.output,
                     },
-                    own.as_ref().unwrap_or(layout).clone(),
+                    entry,
                 )
             })
             .collect();
@@ -225,11 +252,13 @@ impl Session {
         self.slot_mut(scope.slot.output).choose(choice);
     }
 
-    /// Keys of the custom layouts the slots name, in force or not.
+    /// Keys of the custom layouts the slots name, in force or not, or beneath the layout of a
+    /// profile.
     pub fn custom_layout_keys(&self) -> std::collections::BTreeSet<String> {
         self.layouts
             .values()
-            .filter_map(SlotLayout::custom_key)
+            .flat_map(|entry| [entry.custom_key(), entry.user().custom_key()])
+            .flatten()
             .map(str::to_owned)
             .collect()
     }
@@ -237,9 +266,7 @@ impl Session {
     /// Leaves every slot that names the custom layout `key` to its built-in layout.
     pub fn forget_custom_layout(&mut self, key: &str) {
         for entry in self.layouts.values_mut() {
-            if entry.custom_key() == Some(key) {
-                entry.pick(entry.layout());
-            }
+            entry.forget_custom(key);
         }
     }
 

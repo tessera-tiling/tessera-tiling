@@ -12,6 +12,7 @@ pub(super) fn subscription(state: &State) -> Subscription<Message> {
         window::close_events().map(Message::Closed),
         window::resize_events().map(|(id, size)| Message::Resized(id, size)),
         window::events().filter_map(|(id, event)| match event {
+            window::Event::Focused => Some(Message::Focused(id)),
             window::Event::Unfocused => Some(Message::Blur(id)),
             window::Event::Moved(origin) => Some(Message::Moved(id, origin)),
             _ => None,
@@ -20,6 +21,43 @@ pub(super) fn subscription(state: &State) -> Subscription<Message> {
         iced::event::listen_with(drag::pointer),
         iced::event::listen_with(|event, _, window| {
             crate::hud_draw::key(event).map(|key| Message::CardKey(window, key))
+        }),
+        iced::event::listen_with(|event, status, window| {
+            use iced::keyboard::{Event, Key, key::Named};
+            if matches!(
+                event,
+                iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left))
+                    | iced::Event::Touch(iced::touch::Event::FingerPressed { .. })
+                    | iced::Event::Keyboard(Event::KeyPressed {
+                        key: Key::Named(Named::Escape),
+                        ..
+                    })
+            ) {
+                return Some(Message::CheckEntry(window));
+            }
+            if let iced::Event::Keyboard(Event::KeyPressed {
+                key:
+                    Key::Named(
+                        key @ (Named::Enter
+                        | Named::Space
+                        | Named::Tab
+                        | Named::ArrowUp
+                        | Named::ArrowDown
+                        | Named::ArrowLeft
+                        | Named::ArrowRight),
+                    ),
+                modifiers,
+                repeat: false,
+                ..
+            }) = event
+                && status == iced::event::Status::Ignored
+                && !modifiers.control()
+                && !modifiers.logo()
+                && !modifiers.alt()
+            {
+                return Some(Message::PaneKey(window, key, modifiers.shift()));
+            }
+            None
         }),
         iced::keyboard::listen().filter_map(|event| match event {
             iced::keyboard::Event::ModifiersChanged(m) => Some(Message::Held(m)),

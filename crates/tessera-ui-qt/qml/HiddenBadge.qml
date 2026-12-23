@@ -19,6 +19,7 @@ Rectangle {
     color: palette ? palette.canvas : "transparent"
 
     Text {
+        textFormat: Text.PlainText
         id: label
 
         objectName: pill.objectName + "-text"

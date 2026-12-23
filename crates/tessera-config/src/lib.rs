@@ -108,7 +108,8 @@ pub use bindings::{Bindings, ShortcutError, parse_chord};
 pub use error::{ConfigDiagnostic, ConfigError, InvalidReason, RowProblem, ValueError};
 pub use layouts::discover_custom_layouts;
 pub use layouts::workspace_layouts::{
-    LayoutProblem, LayoutReason, MAX_DESKTOPS, MalformedExtension, WorkspaceLayoutEntry,
+    LayoutProblem, LayoutReason, MAX_DESKTOPS, MalformedExtension, MonitorNames,
+    WorkspaceLayoutEntry, overlay_for_monitors,
 };
 pub use overrides::ConfigOverrides;
 pub use persistence::{RawValue, SaveRequest, load_config, merge_config, save_config, save_with};

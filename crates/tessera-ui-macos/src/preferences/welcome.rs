@@ -2,15 +2,16 @@
 use super::PrefsController;
 use crate::peers::AppKitFactory;
 use objc2::{MainThreadMarker, Message, rc::Retained};
-use objc2_app_kit::{NSScreen, NSWindow};
+use objc2_app_kit::{NSButton, NSScreen, NSWindow};
 use std::{rc::Rc, sync::Arc};
 use tessera_ui::preferences::{
     PreferencesChange as Change, WelcomePress, pages::state::Escape, welcome,
 };
 use tessera_ui::stacking::Presentation;
 use tessera_ui::toolkit::{
-    component::Tree,
+    component::{Tree, TreeNode},
     event::UiEvent,
+    id::NodeId,
     realize::{Placement, Realizer},
 };
 
@@ -111,12 +112,49 @@ impl PrefsController {
                 Placement::Containers,
             );
         }
-        if open && let Some(shown) = slot.as_ref() {
-            shown.window.makeKeyAndOrderFront(None);
-            if let Some(main) = shown.body.factory().view_of(&welcome::main_button()) {
-                shown.window.makeFirstResponder(Some(&main));
+        if let Some(shown) = slot.as_ref() {
+            let footer = tree.root().children.last().expect("welcome footer");
+            assign_return(footer, |id, key| {
+                if let Some(view) = shown.body.factory().view_of(id)
+                    && let Some(button) = view.downcast_ref::<NSButton>()
+                {
+                    button.setKeyEquivalent(&objc2_foundation::NSString::from_str(key));
+                }
+            });
+            if open {
+                shown.window.makeKeyAndOrderFront(None);
+                if let Some(main) = shown.body.factory().view_of(welcome::initial_focus(footer)) {
+                    shown.window.makeFirstResponder(Some(&main));
+                }
             }
         }
         true
+    }
+}
+
+fn assign_return(footer: &TreeNode, mut assign: impl FnMut(&NodeId, &'static str)) {
+    let default = welcome::initial_focus(footer);
+    for button in &footer.children {
+        assign(&button.id, if &button.id == default { "\r" } else { "" });
+    }
+}
+
+#[test]
+fn welcome_window_return_tracks_refresh_and_reopen() {
+    let mut model = tessera_ui::PreferencesModel::new(&tessera_i18n::Localizer::with_locale("en"));
+    let mut keys = std::collections::HashMap::new();
+    for can_arrange in [false, true, true, false] {
+        model.welcome = Some(tessera_ui::preferences::Welcome {
+            can_arrange,
+            needs_permission: false,
+            start_at_login: Some(false),
+        });
+        let root = welcome::tree(&model).unwrap();
+        let footer = root.children.last().unwrap();
+        assign_return(footer, |id, key| {
+            keys.insert(id.clone(), key);
+        });
+        assert_eq!(keys.values().filter(|key| **key == "\r").count(), 1);
+        assert_eq!(keys[welcome::initial_focus(footer)], "\r");
     }
 }

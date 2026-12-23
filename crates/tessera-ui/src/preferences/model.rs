@@ -132,6 +132,9 @@ pub struct PreferencesModel {
     /// schema (`parse::NumericField::MainPaneRatio`), not in this field's prose.
     pub main_pane_ratio_percent: u32,
     pub per_workspace_layouts: bool,
+    /// Session identity by current workspace number, independent of display names.
+    #[serde(default)]
+    pub workspace_identities: std::collections::BTreeMap<u32, u64>,
     pub workspace_layout_rows: Vec<WorkspaceLayoutRow>,
     /// The saved layout of an area on a monitor: (area, output identifier, layout).
     pub workspace_output_layouts: Vec<(u32, String, LayoutId)>,
@@ -389,6 +392,7 @@ impl PreferencesModel {
             window_max_count: config.window_max_count,
             new_windows_to_main: prefs.new_windows_to_main,
             follow_space_thrown_windows: prefs.follow_space_thrown_windows,
+            return_windows_with_monitor: prefs.return_windows_with_monitor,
             workspace_auto_back_and_forth: prefs.workspace_auto_back_and_forth,
             disable_padding_on_builtin_display: prefs.disable_padding_on_builtin_display,
             restore_layouts_on_launch: prefs.restore_layouts_on_launch,
@@ -413,7 +417,6 @@ impl PreferencesModel {
             mcp_allowed_tools: prefs.mcp_allowed_tools.clone().into(),
             mcp_listener: McpListenerState::default(),
             mcp_listener_failure: None,
-            mcp_undo_count: 0,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),
             usable_area_copy: None,
@@ -424,11 +427,13 @@ impl PreferencesModel {
             centered_max_width_percent: prefs.centered_max_width_percent,
             adaptive_column_min_width_mm: prefs.adaptive_column_min_width_mm,
             hud: HudOptions::from(prefs),
+            agent_undo: Default::default(),
+            agent_revision: 0,
+            agent_activity: Default::default(),
             updates: super::Updates {
                 enabled: prefs.notify_new_version,
                 ..Default::default()
             },
-            return_windows_with_monitor: prefs.return_windows_with_monitor,
         };
 
         let layouts = LayoutsPaneModel {
@@ -541,6 +546,7 @@ impl PreferencesModel {
             main_pane_count: 1,
             main_pane_ratio_percent: 50,
             per_workspace_layouts: prefs.per_workspace_layouts,
+            workspace_identities: Default::default(),
             workspace_layout_rows: Vec::new(),
             workspace_output_layouts: Vec::new(),
             active_workspace: 0,

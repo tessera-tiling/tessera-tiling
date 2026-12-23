@@ -176,7 +176,10 @@ impl WindowController {
         let effects = self.with_page(|page| page.question_answered(&result));
         match result {
             DialogResult::RestorePage => self.begin_restore(host),
-            DialogResult::Run(confirmed) => host.apply(WindowCommand::RunIntegration(confirmed)),
+            DialogResult::Run(confirmed) => {
+                self.pending_integration = Some(confirmed.action());
+                host.apply(WindowCommand::RunIntegration(confirmed));
+            }
             DialogResult::Submit(change) => {
                 // The restore notice waits for the answer of the session.
                 if !matches!(change, PreferencesChange::ReloadConfiguration) {

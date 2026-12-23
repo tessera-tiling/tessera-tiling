@@ -125,6 +125,8 @@ pub struct DebugInfoReport {
     pub environment: EnvironmentDebugInfo,
     /// Operations available in the inspected backend session.
     pub capabilities: tessera_backend::CapabilityReport,
+    /// Whether the adapter reports a mouse resize in a tiling session.
+    pub reports_mouse_resize: bool,
     /// The inspected backend is wired but experimental (not a supported profile).
     pub backend_experimental: bool,
     /// Managed windows, titles always redacted: the dump is meant to be

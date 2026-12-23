@@ -55,6 +55,7 @@ fn ask(session: &mut App, request: Request) -> Value {
         session,
         &|_| true,
         ControlJob {
+            number: None,
             request,
             deadline: CONFIRM_DEADLINE,
             reply,

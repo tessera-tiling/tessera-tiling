@@ -2,7 +2,8 @@
 //! Locale negotiation: the language a `Localizer` is built for and what it reports.
 
 use tessera_i18n::{
-    Localizer, catalog_loads_on_this_thread, language_name, manifest, shipped_locales,
+    LocaleSources, Localizer, catalog_loads_on_this_thread, language_name, manifest,
+    requested_locale_from, shipped_locales,
 };
 
 /// `TESSERA_LANG=auto` is the preference's own word for "not set" (any case,
@@ -11,7 +12,11 @@ use tessera_i18n::{
 fn tessera_lang_auto_is_the_same_as_unset() {
     for auto in ["auto", "AUTO", " Auto "] {
         assert_eq!(
-            Localizer::from_locale_inputs(Some(auto), &["pt_BR.UTF-8".into()]).locale(),
+            requested_locale_from(LocaleSources {
+                tessera_lang: Some(auto),
+                language: None,
+                system: &["pt_BR.UTF-8".into()]
+            }),
             "pt-BR",
             "TESSERA_LANG={auto:?}"
         );
@@ -83,33 +88,61 @@ fn naming_a_language_again_loads_no_catalog() {
 }
 
 #[test]
-fn localizer_from_locale_inputs_builds_localizer_matching_precedence() {
-    let pt = Localizer::from_locale_inputs(Some("pt-BR"), &["en".into()]);
-    assert_eq!(pt.locale(), "pt-BR");
+fn locale_negotiation_respects_precedence() {
+    let pt = requested_locale_from(LocaleSources {
+        tessera_lang: Some("pt-BR"),
+        language: None,
+        system: &["en".into()],
+    });
+    assert_eq!(pt, "pt-BR");
 
-    let en = Localizer::from_locale_inputs(Some("en"), &["pt-BR".into()]);
-    assert_eq!(en.locale(), "en");
+    let en = requested_locale_from(LocaleSources {
+        tessera_lang: Some("en"),
+        language: None,
+        system: &["pt-BR".into()],
+    });
+    assert_eq!(en, "en");
 
-    let deferred = Localizer::from_locale_inputs(Some(""), &["pt-BR".into()]);
-    assert_eq!(deferred.locale(), "pt-BR");
+    let deferred = requested_locale_from(LocaleSources {
+        tessera_lang: Some(""),
+        language: None,
+        system: &["pt-BR".into()],
+    });
+    assert_eq!(deferred, "pt-BR");
 }
 
 #[test]
-fn localizer_from_locale_inputs_ranks_the_system_list_in_order() {
-    let first = Localizer::from_locale_inputs(None, &["fr".into(), "es".into(), "it".into()]);
-    assert_eq!(first.locale(), "fr");
+fn locale_negotiation_ranks_the_system_list_in_order() {
+    let first = requested_locale_from(LocaleSources {
+        tessera_lang: None,
+        language: None,
+        system: &["fr".into(), "es".into(), "it".into()],
+    });
+    assert_eq!(first, "fr");
 
-    let second = Localizer::from_locale_inputs(None, &["es".into(), "it".into()]);
-    assert_eq!(second.locale(), "es");
+    let second = requested_locale_from(LocaleSources {
+        tessera_lang: None,
+        language: None,
+        system: &["es".into(), "it".into()],
+    });
+    assert_eq!(second, "es");
 
-    let last = Localizer::from_locale_inputs(None, &["it".into()]);
-    assert_eq!(last.locale(), "it");
+    let last = requested_locale_from(LocaleSources {
+        tessera_lang: None,
+        language: None,
+        system: &["it".into()],
+    });
+    assert_eq!(last, "it");
 }
 
 #[test]
-fn localizer_from_locale_inputs_follows_tessera_lang() {
+fn locale_negotiation_follows_tessera_lang() {
     assert_eq!(
-        Localizer::from_locale_inputs(Some("pt-BR"), &["fr".into()]).locale(),
+        requested_locale_from(LocaleSources {
+            tessera_lang: Some("pt-BR"),
+            language: None,
+            system: &["fr".into()]
+        }),
         "pt-BR"
     );
 }

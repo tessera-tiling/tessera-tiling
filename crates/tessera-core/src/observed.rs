@@ -252,6 +252,36 @@ pub struct WindowIdentity {
     pub class_field: IdentityField,
 }
 
+/// Last known evidence for one window number, independent of rule matching.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct WindowOwner {
+    class: Arc<str>,
+    executable: Arc<str>,
+}
+
+impl WindowOwner {
+    pub(crate) fn replaced(&self, class: &str, executable: &str) -> bool {
+        !self.class.is_empty()
+            && !class.is_empty()
+            && self.class.as_ref() != class
+            && (self.executable.is_empty()
+                || executable.is_empty()
+                || self.executable.as_ref() != executable)
+    }
+
+    /// Remember nonempty fields through gaps, dropping old evidence on replacement.
+    pub fn observe(&mut self, class: &str, executable: &str) -> bool {
+        let replaced = self.replaced(class, executable);
+        if !class.is_empty() && self.class.as_ref() != class {
+            self.class = Arc::from(class);
+        }
+        if (replaced || !executable.is_empty()) && self.executable.as_ref() != executable {
+            self.executable = Arc::from(executable);
+        }
+        replaced
+    }
+}
+
 impl Default for WindowIdentity {
     fn default() -> Self {
         Self {

@@ -49,6 +49,9 @@ Window {
         shown = JSON.parse(content);
         card.layoutNow();
         visible = true;
+        const speech = shown.summary || shown.message;
+        if (speak && speech)
+            card.Accessible.announce(speech, Accessible.Polite);
         hideTimer.stop();
         if (milliseconds >= 0) {
             hideTimer.interval = milliseconds;

@@ -463,7 +463,7 @@ fn fractional_scale_and_rotation_keep_edges_shared_and_within_one_pixel() {
         Rotation::Rotate180,
         Rotation::Rotate270,
     ] {
-        let space = CoordinateSpace::from_output(output, scale, rotation);
+        let space = CoordinateSpace::from_output_with_rotation(output, scale, Some(rotation));
         let (bound_w, bound_h) = rotation.transform_dimensions(1920, 1080);
         let locals = tiles
             .iter()

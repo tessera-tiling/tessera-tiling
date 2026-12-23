@@ -156,8 +156,14 @@ pub struct GeneralPaneModel {
     pub mcp_listener: McpListenerState,
     /// Why the listener failed to start, in the language of the session; `None` unless it failed.
     pub mcp_listener_failure: Option<String>,
-    /// Number of reversible agent action snapshots currently available for undo.
-    pub mcp_undo_count: usize,
+    /// Session-only undo target, independent of the listener.
+    #[serde(skip)]
+    pub agent_undo: tessera_core::mcp::activity::AgentUndo,
+    #[serde(skip)]
+    pub agent_revision: u64,
+    #[serde(skip)]
+    pub agent_activity: tessera_core::mcp::activity::AgentActivity,
+
     /// Controls the session cannot back, by control id. A row with no function on this platform
     /// is left out of every provider's page (`control_offered`); a control missing here works.
     /// The value is the reason, shown only on the diagnostics page (D1).
@@ -480,6 +486,7 @@ impl Default for GeneralPaneModel {
             window_minimum_height: 0,
             window_max_count: 0,
             new_windows_to_main: false,
+            return_windows_with_monitor: true,
             workspace_auto_back_and_forth: false,
             disable_padding_on_builtin_display: false,
             restore_layouts_on_launch: true,
@@ -505,7 +512,6 @@ impl Default for GeneralPaneModel {
             mcp_allowed_tools: McpToolSelection::All,
             mcp_listener: McpListenerState::default(),
             mcp_listener_failure: None,
-            mcp_undo_count: 0,
             unavailable: std::collections::BTreeMap::new(),
             notification_access: crate::notification::NotificationAccess::default(),
             usable_area_copy: None,
@@ -517,8 +523,10 @@ impl Default for GeneralPaneModel {
             adaptive_column_min_width_mm: tessera_settings::ADAPTIVE_COLUMN_MIN_WIDTH_MM_DEFAULT,
             follow_space_thrown_windows: tessera_settings::Preferences::default()
                 .follow_space_thrown_windows,
+            agent_undo: Default::default(),
+            agent_revision: 0,
+            agent_activity: Default::default(),
             updates: Default::default(),
-            return_windows_with_monitor: true,
         }
     }
 }

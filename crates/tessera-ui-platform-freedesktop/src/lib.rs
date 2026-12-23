@@ -22,6 +22,7 @@ pub mod autostart;
 pub mod contracts;
 mod desktop_entry;
 pub mod icon_dir;
+pub mod motion;
 pub mod notification;
 mod translation;
 mod tray;

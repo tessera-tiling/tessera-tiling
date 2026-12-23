@@ -283,3 +283,37 @@ async fn an_undo_in_part_says_so_in_the_answer() {
         assert!(body["state"].is_object(), "{reply}");
     }
 }
+
+#[tokio::test]
+async fn agent_log_identifies_each_protocol_before_recording() {
+    for (legacy, listen) in [(true, false), (false, true), (false, false)] {
+        let log = tessera_mcp::agent_log::AgentLog::default();
+        let server = TesseraServer::new(
+            FakePort::replying(tessera_control::Response::Unavailable),
+            Policy::control(),
+        )
+        .with_log(&log);
+        let mut wire = start(server);
+        let mut params = discover_params();
+        if legacy {
+            wire.handshake().await;
+            params = json!({});
+        } else if listen {
+            let mut subscription = params.clone();
+            subscription["notifications"] = json!({"toolsListChanged":true});
+            let ack = wire.call(7, "subscriptions/listen", subscription).await;
+            assert_eq!(ack["method"], "notifications/subscriptions/acknowledged");
+        }
+        params["name"] = json!("restore_last_arrangement");
+        params["arguments"] = json!({});
+        let reply = wire.call(8, "tools/call", params).await;
+        let view = log.snapshot();
+        assert_eq!(view.joins, 1, "{reply}");
+        assert!(view.agents[0].connected);
+        assert_eq!(view.actions[0].agent, "test");
+        assert_eq!(
+            view.actions[0].result,
+            tessera_core::mcp::activity::ActionResult::Unconfirmed
+        );
+    }
+}

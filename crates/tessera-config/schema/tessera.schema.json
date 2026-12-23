@@ -1157,38 +1157,6 @@
       },
       "description": "Re-query windows and re-evaluate layout geometry."
     },
-    "show-shortcuts": {
-      "anyOf": [
-        {
-          "const": false,
-          "description": "Explicitly disable this shortcut command",
-          "type": "boolean"
-        },
-        {
-          "additionalProperties": true,
-          "properties": {
-            "key": {
-              "description": "Key name (e.g. space, return, a, left)",
-              "type": "string"
-            },
-            "mod": {
-              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
-              "type": "string"
-            }
-          },
-          "required": [
-            "mod",
-            "key"
-          ],
-          "type": "object"
-        }
-      ],
-      "default": {
-        "key": "/",
-        "mod": "mod1"
-      },
-      "description": "Show the shortcuts on screen."
-    },
     "relaunch-controller": {
       "anyOf": [
         {
@@ -1415,6 +1383,38 @@
         "mod": "mod1"
       },
       "description": "Switch directly to the wide layout."
+    },
+    "show-shortcuts": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": {
+        "key": "/",
+        "mod": "mod1"
+      },
+      "description": "Show the shortcuts on screen."
     },
     "shrink-main": {
       "anyOf": [
@@ -1863,7 +1863,7 @@
           }
         ]
       },
-      "description": "Map of output connector names to layout keys for persistent assignments.",
+      "description": "Map monitor names to layout keys. Use the name Tessera writes for the monitor, or a port such as DP-1.",
       "type": "object"
     },
     "tessera-outputs-on-every-workspace": {

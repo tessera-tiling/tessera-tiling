@@ -34,6 +34,17 @@ pub fn open_section_at(
     width: i32,
     height: i32,
 ) -> Opened {
+    open_with_sections(id, locale, section, width, height, false)
+}
+
+pub fn open_with_sections(
+    id: &str,
+    locale: &str,
+    section: SectionId,
+    width: i32,
+    height: i32,
+    fake: bool,
+) -> Opened {
     gtk4::init().expect("GTK display is available");
     let localizer = Localizer::with_locale(locale);
     let app = support::application(format!(
@@ -42,12 +53,18 @@ pub fn open_section_at(
     ));
     let mut model = PreferencesModel::from_config(Settings::default(), &localizer);
     model.active_tab = section;
+    let sections = if fake {
+        tessera_ui_test_support::test_support::extension::register_fake_extension()
+    } else {
+        vec![]
+    };
     let snapshot = model.clone();
     configure_application_with_look(
         &app,
         adwaita_look(),
         model,
-        PreferencesServices::new(Rc::new(move || snapshot.clone()), Rc::new(|_| Ok(()))),
+        PreferencesServices::new(Rc::new(move || snapshot.clone()), Rc::new(|_| Ok(())))
+            .with_sections(sections),
     );
     app.activate_action("preferences", None);
     assert!(wait_until(|| app.windows().len() == 1));

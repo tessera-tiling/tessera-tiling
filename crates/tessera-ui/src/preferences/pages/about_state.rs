@@ -408,8 +408,12 @@ impl PreferencesPage for AboutPageState {
         PreferencesPage::session_changed(self)
     }
 
-    fn integration_finished(&mut self, result: &crate::IntegrationResult) -> Vec<PageEffect> {
-        self.state.integration_finished(result);
+    fn integration_finished(
+        &mut self,
+        action: crate::IntegrationAction,
+        result: &crate::IntegrationResult,
+    ) -> Vec<PageEffect> {
+        self.state.integration_finished(action, result);
         PreferencesPage::session_changed(self)
     }
 
@@ -508,5 +512,116 @@ impl AboutState {
             return None;
         }
         self.ask_consent(super::about::action_of(page, node)?.integration()?)
+    }
+}
+
+#[cfg(test)]
+mod integration_tests {
+    use super::*;
+    use crate::integration::{
+        IntegrationAction, IntegrationError, IntegrationFault, IntegrationHandle,
+        IntegrationOutcome, IntegrationState,
+    };
+    use crate::toolkit::id::Surface;
+
+    use crate::integration::{
+        Confirmed, IntegrationProvider, IntegrationResult, IntegrationStatus,
+    };
+    use crate::preferences::pages::integration;
+    use crate::toolkit::component::{Level, NodeState};
+    use std::sync::Arc;
+
+    struct Probe(IntegrationState);
+
+    impl IntegrationProvider for Probe {
+        fn status(&self) -> IntegrationStatus {
+            IntegrationStatus {
+                state: self.0.clone(),
+                ..IntegrationStatus::unreachable()
+            }
+        }
+
+        fn apply(&self, _: Confirmed) -> IntegrationResult {
+            unreachable!("the test delivers the result directly")
+        }
+    }
+
+    #[test]
+    fn integration_failure_disappears_only_for_an_install_that_connects() {
+        let parent = NodeId::root(Surface::Preferences);
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let model = PreferencesModel::new(&localizer);
+        let state = Rc::new(std::cell::RefCell::new(IntegrationState::Installed));
+        let current = Rc::clone(&state);
+        let snapshot = Rc::new(move || {
+            let mut model = model.clone();
+            model.debug.integration = Some(IntegrationHandle::new(Arc::new(Probe(
+                current.borrow().clone(),
+            ))));
+            model
+        });
+        let mut page = AboutPageState::new(parent, snapshot, localizer);
+        let id = integration::result_id(&page.tree().root().id);
+        let failure = Err(IntegrationError {
+            fault: IntegrationFault::Files,
+            detail: "read only".into(),
+        });
+        let assert_reason = |page: &AboutPageState| {
+            let note = page.tree().get(&id).expect("the failure is visible");
+            assert_eq!(note.level, Level::Failure);
+            assert!(matches!(&note.state, NodeState::Text(text) if text.contains("read only")));
+        };
+        for result in [
+            failure.clone(),
+            Ok(IntegrationOutcome::NotEnabled("read only".into())),
+        ] {
+            *state.borrow_mut() = IntegrationState::Installed;
+            page.session_changed();
+            page.integration_started();
+            page.integration_finished(IntegrationAction::Install, &result);
+            assert_reason(&page);
+            *state.borrow_mut() = IntegrationState::Connected;
+            page.session_changed();
+            assert!(page.tree().get(&id).is_none());
+            *state.borrow_mut() = IntegrationState::Installed;
+            page.session_changed();
+            assert!(page.tree().get(&id).is_none());
+        }
+        *state.borrow_mut() = IntegrationState::Connected;
+        page.session_changed();
+        page.integration_started();
+        page.integration_finished(IntegrationAction::Remove, &failure);
+        page.session_changed();
+        assert_reason(&page);
+    }
+
+    #[test]
+    fn integration_failure_already_resolved_does_not_return_after_disconnect() {
+        use crate::preferences::OpenWindows;
+        use crate::preferences::pages::areas_state::AreasPageState;
+        let parent = NodeId::root(Surface::Preferences);
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let snapshot = |state| {
+            let mut model = PreferencesModel::new(&localizer);
+            model.debug.integration = Some(IntegrationHandle::new(Arc::new(Probe(state))));
+            model
+        };
+        let connected = snapshot(IntegrationState::Connected);
+        let mut about = AboutState::new(connected.clone(), localizer.clone());
+        let mut areas = AreasPageState::new(
+            parent,
+            Box::new(move || (connected.clone(), OpenWindows::Listed(Vec::new()))),
+        );
+        let failure = Ok(IntegrationOutcome::NotEnabled("late".into()));
+        about.integration_started();
+        about.integration_finished(IntegrationAction::Install, &failure);
+        about.session_changed(snapshot(IntegrationState::Installed));
+        assert!(about.integration().outcome.is_none());
+        areas.integration_started();
+        areas.integration_finished(IntegrationAction::Install, &failure);
+        assert!(matches!(
+            areas.change.feedback,
+            crate::view_model::IntegrationFeedback::Idle
+        ));
     }
 }

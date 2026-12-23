@@ -761,3 +761,34 @@ fn working_set_native_buttons_dispatch_once() {
         hud.destroy();
     });
 }
+#[test]
+#[ignore = "live session: requires a display"]
+fn card_speaks_once_on_map_and_again_when_replaced() {
+    if !display_available("card_speaks_once_on_map_and_again_when_replaced") {
+        return;
+    }
+    gtk4::test_synced(|| {
+        let window = gtk4::Window::new();
+        let card = gtk4::Label::new(Some("Layout"));
+        window.set_child(Some(&card));
+        let heard = Rc::new(RefCell::new(Vec::new()));
+        let show = |text: &'static str| {
+            let heard = Rc::clone(&heard);
+            crate::platform::when_mapped(&card, move |widget| {
+                assert!(widget.is_mapped());
+                heard.borrow_mut().push(text);
+            });
+        };
+        show("Columns");
+        assert!(heard.borrow().is_empty());
+        window.present();
+        pump_until("the card to map", || card.is_mapped());
+        show("Rows");
+        assert_eq!(*heard.borrow(), ["Columns", "Rows"]);
+        window.hide();
+        window.present();
+        pump_until("the card to map", || card.is_mapped());
+        assert_eq!(heard.borrow().len(), 2);
+        window.destroy();
+    });
+}

@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use tessera_i18n::Localizer;
 use tessera_ui::extension::SectionContribution;
-use tessera_ui::integration::IntegrationResult;
+use tessera_ui::integration::{IntegrationAction, IntegrationResult};
 use tessera_ui::preferences::edit::{ControlId, Edit};
 use tessera_ui::preferences::navigation::SectionId;
 use tessera_ui::preferences::pages::awaiting::Awaiting;
@@ -20,19 +20,17 @@ use tessera_ui::preferences::pages::shell;
 use tessera_ui::preferences::pages::state::{Drafts, place_refusals, place_typed};
 use tessera_ui::preferences::pages::unsaved::UnsavedInputs;
 use tessera_ui::preferences::{ChangeFailure, PreferencesChange, PreferencesModel};
-use tessera_ui::toolkit::component::{Level, NodeKind, NodeState, TextRef, Tree};
+use tessera_ui::toolkit::component::{NodeKind, NodeState, TextRef, Tree};
 use tessera_ui::toolkit::fold::FoldState;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::input::{CopyRequest, control_change};
-use tessera_ui::view_model::{IntegrationStrip, SettingsRequest, integration_outcome};
+use tessera_ui::view_model::{IntegrationFeedback, IntegrationStrip, SettingsRequest};
 
 use super::agents;
+mod permissions;
 
 /// The catalog id of the message that says the command is on the clipboard.
 const COPIED_MESSAGE: tessera_i18n::Message = crate::i18n::ids::UI_MCP_COMMAND_COPIED;
-/// The catalog id of the refusal of an empty list of tools.
-const TOOLS_EMPTY: tessera_i18n::Message = tessera_i18n::ids::ERROR_UI_PREFERENCES_MCP_TOOLS_EMPTY;
-
 /// The AI agents page of one window.
 pub struct AgentsPageState {
     parent: NodeId,
@@ -43,14 +41,16 @@ pub struct AgentsPageState {
     model: PreferencesModel,
     unsaved: UnsavedInputs,
     awaiting: Awaiting<Self>,
-    /// Open/closed state of the collapsible tool groups.
+    /// Open/closed state of the permission subjects.
     folds: FoldState,
-    /// The connection snippet format the page shows.
-    connect_format: agents::ConnectFormat,
-    /// Whether an integration change runs, so the buttons of its group are off.
-    running: bool,
-    /// How the last integration change ended.
-    outcome: Option<(Level, String)>,
+    removed: std::collections::BTreeSet<String>,
+    refused: bool,
+    history: bool,
+    requested_undo: bool,
+    refresh_at: Option<std::time::Instant>,
+    /// The connection sheet, including its current selection.
+    sheet: agents::connect::Sheet,
+    feedback: IntegrationFeedback,
     /// The text of the refusal under the row of each control id.
     refusals: BTreeMap<String, TextRef>,
     /// The text typed into each entry or number row and not confirmed yet, by row id.
@@ -84,9 +84,13 @@ impl AgentsPageState {
             unsaved: UnsavedInputs::default(),
             awaiting: Awaiting::default(),
             folds: FoldState::default(),
-            connect_format: agents::ConnectFormat::default(),
-            running: false,
-            outcome: None,
+            removed: Default::default(),
+            refused: false,
+            history: false,
+            requested_undo: false,
+            refresh_at: None,
+            sheet: agents::connect::Sheet::default(),
+            feedback: IntegrationFeedback::Idle,
             refusals: BTreeMap::new(),
             typed: BTreeMap::new(),
             drafts: Drafts::default(),
@@ -104,29 +108,53 @@ impl AgentsPageState {
     /// What the integration group's strip reports.
     #[must_use]
     pub fn integration(&self) -> IntegrationStrip {
-        IntegrationStrip {
-            status: self
-                .model
-                .debug
-                .integration
-                .as_ref()
-                .map(|handle| handle.status().clone()),
-            running: self.running,
-            outcome: self.outcome.clone(),
-        }
+        self.feedback.strip(&self.model, &self.model.localizer())
     }
 
     /// Reads the session again: a value it could not write stays while its setting does.
     fn read_session(&mut self) {
-        let now = (self.snapshot)();
+        self.apply_snapshot((self.snapshot)());
+    }
+    fn apply_snapshot(&mut self, now: PreferencesModel) {
         self.unsaved.follow(&self.saved, &now);
+        if self.model.general.agent_undo != now.general.agent_undo
+            && std::mem::take(&mut self.requested_undo)
+            && matches!(
+                now.general.agent_undo,
+                tessera_core::mcp::activity::AgentUndo::Undone(_)
+            )
+            && self.sheet.tree.is_none()
+        {
+            self.sheet.focus = Some(agents::activity::undone(&self.parent));
+        }
         self.saved = now;
         self.model = self.saved.clone();
         self.unsaved.apply(&mut self.model);
+        // A retry is pending, but the summary describes the effective grants.
+        self.model.general.mcp_mode = self.saved.general.mcp_mode;
+        self.model
+            .general
+            .mcp_allowed_tools
+            .clone_from(&self.saved.general.mcp_allowed_tools);
+        self.feedback.follow(&self.model);
     }
 
     fn rebuild(&mut self) -> Result<(), RowsError> {
+        self.refresh_at =
+            agents::activity::deadline(&self.model, self.history, std::time::Instant::now());
         let localizer = self.model.localizer();
+        if self.sheet.tree.is_some() {
+            if self.history {
+                self.sheet.tree = Some(agents::activity::sheet(&self.model));
+            } else if self.model.general.mcp_listener
+                == tessera_ui::preferences::McpListenerState::Running
+            {
+                self.sheet.show(&self.model);
+            } else {
+                self.sheet.tree = None;
+                self.sheet.focus = None;
+            }
+        }
         let page = agents::neutral_page(&self.model, &localizer);
         let node = agents::page(
             &self.parent,
@@ -134,18 +162,11 @@ impl AgentsPageState {
             &self.model,
             &self.integration(),
             &self.folds,
-            self.connect_format,
+            self.refused,
         )?;
         let mut node = shell::headed(node, agents::SECTION, &self.model, None);
         place_typed(&mut node, &self.typed);
-        let mut refusals = self.refusals.clone();
-        // A start that failed is the late answer to the switch: its reason stands under the row.
-        if let Some(reason) = &self.model.general.mcp_listener_failure {
-            refusals
-                .entry(ControlId::McpEnabled.id().to_owned())
-                .or_insert_with(|| TextRef::verbatim(reason.clone()));
-        }
-        place_refusals(&mut node, &refusals, &|reason| reason.clone());
+        place_refusals(&mut node, &self.refusals, &|reason| reason.clone());
         self.tree = Tree::new(node).expect("the nodes of the page are unique and nested under it");
         Ok(())
     }
@@ -161,27 +182,31 @@ impl AgentsPageState {
         self.rebuild()
     }
 
+    fn close_sheet(&mut self) -> Vec<PageEffect> {
+        self.sheet.close(&self.parent);
+        if self.history {
+            self.history = false;
+            self.refresh_at =
+                agents::activity::deadline(&self.model, false, std::time::Instant::now());
+            self.sheet.focus = Some(agents::activity::button(&self.parent));
+        }
+        vec![PageEffect::Realize, PageEffect::CloseDialog]
+    }
     fn dispatch(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        if self.tree.get(node).is_some()
+            && matches!(input, Edit::Press | Edit::Toggle(_))
+            && let Some(effects) = self.tool_input(node, &input)
+        {
+            return Some(effects);
+        }
         if input != Edit::Press {
             return self.row_input(node, input);
         }
         if let Some(effects) = self.integration_input(node) {
             return Some(effects);
         }
-        if *node == agents::command_line_id(&self.parent).child("copy") {
-            return Some(self.copy());
-        }
-        if let Some(effects) = self.tool_input(node) {
-            return Some(effects);
-        }
-        if let Some(format) = node.key("format") {
-            self.connect_format = match format {
-                "json" => agents::ConnectFormat::Json,
-                _ => agents::ConnectFormat::Cli,
-            };
-            return Some(Vec::new());
-        }
-        if *node == agents::undo_id(&self.parent) {
+        if *node == agents::undo_id(&self.parent) && self.tree.get(node).is_some() {
+            self.requested_undo = true;
             return Some(self.send(PreferencesChange::UndoLastAgentAction, None, Some(node)));
         }
         let target = self.tree.get(node)?;
@@ -202,7 +227,7 @@ impl AgentsPageState {
     /// the clipboard and says that it is there.
     fn copy(&self) -> Vec<PageEffect> {
         vec![PageEffect::Settings(SettingsRequest::Copy(CopyRequest {
-            text: agents::connection(&self.model, self.connect_format),
+            text: self.sheet.text.clone(),
             confirmation: COPIED_MESSAGE,
         }))]
     }
@@ -210,7 +235,7 @@ impl AgentsPageState {
     /// The integration group: its buttons ask the window for the consent dialog
     /// ([`SettingsRequest::Consent`]). A change already running offers nothing.
     fn integration_input(&self, node: &NodeId) -> Option<Vec<PageEffect>> {
-        if self.running {
+        if matches!(self.feedback, IntegrationFeedback::Running) {
             return None;
         }
         let action = integration::action_of(&agents::page_id(&self.parent), node)?;
@@ -221,60 +246,6 @@ impl AgentsPageState {
         })])
     }
 
-    /// The tool chips: a press adds the tool to the one list to save when the list does not
-    /// hold it and removes it when it does. The empty list means every tool, so removing the
-    /// last tool is refused, changes nothing and says why under the row of the tools. The next
-    /// valid edit of the tools clears the refusal.
-    fn tool_input(&mut self, node: &NodeId) -> Option<Vec<PageEffect>> {
-        let actions = agents::tools_id(&self.parent).child("actions");
-        let list = {
-            let general = &self.model.general;
-            if *node == actions.child("allow-read-only") {
-                let names: Vec<String> = general
-                    .mcp_tools_offered()
-                    .into_iter()
-                    .filter(|tool| !tool.mutates)
-                    .map(|tool| tool.name.clone())
-                    .collect();
-                (!names.is_empty()).then_some(names)
-            } else if *node == actions.child("select-all") {
-                let names: Vec<String> = general
-                    .mcp_tools_offered()
-                    .into_iter()
-                    .map(|tool| tool.name.clone())
-                    .collect();
-                (!names.is_empty()).then_some(names)
-            } else {
-                let tool = node.key("tool")?;
-                let unknown = agents::unknown_names(general);
-                if !general
-                    .mcp_tools_offered()
-                    .into_iter()
-                    .chain(&unknown)
-                    .any(|row| row.name == tool)
-                {
-                    return None;
-                }
-                let allowed = !general.mcp_tool_is_allowed(tool);
-                general.mcp_allowed_with(tool, allowed)
-            }
-        };
-        let row = ControlId::McpToolsScope.id();
-        let Some(list) = list else {
-            self.refusals
-                .insert(row.to_owned(), TextRef::new(TOOLS_EMPTY));
-            return Some(Vec::new());
-        };
-        self.refusals.remove(row);
-        Some(self.send(
-            PreferencesChange::SetMcpAllowedTools(list),
-            Some(row),
-            Some(node),
-        ))
-    }
-
-    /// A row of the page: the shared rule turns the input into the change it asks for, and an
-    /// input the control refuses stays under the row until the next valid one.
     fn row_input(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
         let (Some(target), Some(id)) = (self.tree.get(node), node.key("row")) else {
             return None;
@@ -327,6 +298,12 @@ impl AgentsPageState {
         node: Option<&NodeId>,
         outcome: &Result<(), ChangeFailure>,
     ) -> Vec<PageEffect> {
+        if matches!(change, PreferencesChange::SetMcpPermissions { .. }) && outcome.is_err() {
+            self.removed.clear();
+        }
+        if outcome.is_err() && matches!(change, PreferencesChange::UndoLastAgentAction) {
+            self.requested_undo = false;
+        }
         let mut revert = None;
         if let Some(node) = node {
             self.unsaved.answered(node, change, outcome);
@@ -405,6 +382,42 @@ impl PreferencesPage for AgentsPageState {
     }
 
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Option<Vec<PageEffect>> {
+        self.sheet.focus = None;
+        if let Some(tree) = &self.sheet.tree {
+            tree.get(node)?;
+            match node.name() {
+                Some("close" | "done") => return Some(self.close_sheet()),
+                Some("copy") => return Some(self.copy()),
+                Some("client" | "format") => {
+                    self.sheet.choose(node);
+                    self.sheet.show(&self.model);
+                    return Some(vec![PageEffect::Realize]);
+                }
+                _ => return None,
+            }
+        }
+        if *node == agents::activity::button(&self.parent)
+            && input == Edit::Press
+            && self.tree.get(node).is_some()
+        {
+            self.history = true;
+            self.refresh_at =
+                agents::activity::deadline(&self.model, true, std::time::Instant::now());
+            self.sheet.tree = Some(agents::activity::sheet(&self.model));
+            self.sheet.focus = self.sheet.tree.as_ref().and_then(|tree| {
+                tree.nodes()
+                    .find(|n| n.id.name() == Some("close"))
+                    .map(|n| n.id.clone())
+            });
+            return Some(vec![PageEffect::Realize]);
+        }
+        if *node == agents::connect::button(&self.parent)
+            && self.tree.get(node).is_some()
+            && input == Edit::Press
+        {
+            self.sheet.show(&self.model);
+            return Some(vec![PageEffect::Realize]);
+        }
         let asked = self.dispatch(node, input)?;
         Some(match self.settled(node) {
             Ok(()) => {
@@ -425,7 +438,7 @@ impl PreferencesPage for AgentsPageState {
             Some(then) => then(self, outcome.clone()),
             None => match self.unsaved.retried(change) {
                 Some(node) => {
-                    let tools = matches!(change, PreferencesChange::SetMcpAllowedTools(_));
+                    let tools = matches!(change, PreferencesChange::SetMcpPermissions { .. });
                     let row = if tools {
                         Some(ControlId::McpToolsScope.id())
                     } else {
@@ -438,7 +451,33 @@ impl PreferencesPage for AgentsPageState {
         }
     }
 
+    fn dialog(&self) -> Option<&Tree> {
+        self.sheet.tree.as_ref()
+    }
+    fn session_focus(&mut self) -> Option<NodeId> {
+        if self
+            .sheet
+            .focus
+            .as_ref()
+            .is_some_and(|id| *id == agents::activity::undone(&self.parent))
+        {
+            self.sheet.focus.take()
+        } else {
+            None
+        }
+    }
+    fn follow_due(&self) -> bool {
+        self.refresh_at
+            .is_some_and(|at| at <= std::time::Instant::now())
+            || (self.snapshot)() != self.saved
+    }
+    fn focus_return(&self) -> Option<NodeId> {
+        self.sheet.focus.clone()
+    }
     fn handle_escape(&mut self) -> Vec<PageEffect> {
+        if self.sheet.tree.is_some() {
+            return self.close_sheet();
+        }
         while let Some(node) = self.drafts.latest() {
             match self.escape(&node) {
                 Ok(Some(node)) => {
@@ -458,7 +497,16 @@ impl PreferencesPage for AgentsPageState {
     /// The session changed on its own: the tree follows its confirmed model. The change
     /// running behind the integration strip is kept as it is.
     fn session_changed(&mut self) -> Vec<PageEffect> {
-        self.read_session();
+        let now = (self.snapshot)();
+        if now == self.saved
+            && !self
+                .refresh_at
+                .is_some_and(|at| at <= std::time::Instant::now())
+        {
+            return Vec::new();
+        }
+        self.sheet.focus = None;
+        self.apply_snapshot(now);
         realized(self.rebuild())
     }
 
@@ -471,19 +519,19 @@ impl PreferencesPage for AgentsPageState {
     /// The window runs the change the person confirmed: the strip reports it and turns its
     /// buttons off.
     fn integration_started(&mut self) -> Vec<PageEffect> {
-        self.running = true;
-        self.outcome = None;
+        self.feedback = IntegrationFeedback::Running;
         realized(self.rebuild())
     }
 
     /// The running integration change ended with `result`: the strip reports how it ended and
     /// the page reads the integration again.
-    fn integration_finished(&mut self, result: &IntegrationResult) -> Vec<PageEffect> {
-        self.running = false;
+    fn integration_finished(
+        &mut self,
+        action: IntegrationAction,
+        result: &IntegrationResult,
+    ) -> Vec<PageEffect> {
+        self.feedback = IntegrationFeedback::Finished(action, result.clone());
         self.read_session();
-        self.outcome = self.model.debug.integration.as_ref().map(|handle| {
-            integration_outcome(handle.status().kind, result, &self.model.localizer())
-        });
         realized(self.rebuild())
     }
 }
@@ -502,5 +550,69 @@ impl SectionContribution for AgentsSection {
         snapshot: Rc<dyn Fn() -> PreferencesModel>,
     ) -> Result<Box<dyn PreferencesPage>, RowsError> {
         Ok(Box::new(AgentsPageState::new(content, snapshot)?))
+    }
+}
+
+#[cfg(test)]
+mod integration_tests {
+    use super::*;
+    use tessera_ui::integration::{
+        IntegrationAction, IntegrationError, IntegrationFault, IntegrationHandle,
+        IntegrationOutcome, IntegrationState,
+    };
+    use tessera_ui::toolkit::component::Level;
+    use tessera_ui::toolkit::id::Surface;
+
+    #[test]
+    fn integration_failure_disappears_only_for_an_install_that_connects() {
+        let _ = tessera_ui::register_sections(&crate::preferences::SECTIONS);
+        let _ = tessera_ui::extension::register_icons(crate::preferences::ICONS);
+        let parent = NodeId::root(Surface::Preferences);
+        let localizer = Rc::new(Localizer::with_locale("en"));
+        let model = PreferencesModel::new(&localizer);
+        let state = Rc::new(std::cell::RefCell::new(IntegrationState::Installed));
+        let current = Rc::clone(&state);
+        let snapshot = Rc::new(move || {
+            let mut model = model.clone();
+            model.debug.integration = Some(IntegrationHandle::new(
+                tessera_ui_test_support::test_support::FakeIntegration::new(
+                    current.borrow().clone(),
+                ),
+            ));
+            model
+        });
+        let mut page = AgentsPageState::new(parent, snapshot).expect("agents page");
+        let id = integration::result_id(&page.tree().root().id);
+        let failure = Err(IntegrationError {
+            fault: IntegrationFault::Files,
+            detail: "read only".into(),
+        });
+        let assert_reason = |page: &AgentsPageState| {
+            let note = page.tree().get(&id).expect("the failure is visible");
+            assert_eq!(note.level, Level::Failure);
+            assert!(matches!(&note.state, NodeState::Text(text) if text.contains("read only")));
+        };
+        for result in [
+            failure.clone(),
+            Ok(IntegrationOutcome::NotEnabled("read only".into())),
+        ] {
+            *state.borrow_mut() = IntegrationState::Installed;
+            page.session_changed();
+            page.integration_started();
+            page.integration_finished(IntegrationAction::Install, &result);
+            assert_reason(&page);
+            *state.borrow_mut() = IntegrationState::Connected;
+            page.session_changed();
+            assert!(page.tree().get(&id).is_none());
+            *state.borrow_mut() = IntegrationState::Installed;
+            page.session_changed();
+            assert!(page.tree().get(&id).is_none());
+        }
+        *state.borrow_mut() = IntegrationState::Connected;
+        page.session_changed();
+        page.integration_started();
+        page.integration_finished(IntegrationAction::Remove, &failure);
+        page.session_changed();
+        assert_reason(&page);
     }
 }

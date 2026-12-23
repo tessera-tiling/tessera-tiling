@@ -260,3 +260,48 @@ fn a_client_over_a_socket_the_peer_already_closed_reads_the_closure() {
         "{line:?}"
     );
 }
+
+#[test]
+fn agent_log_idle_return_and_policy_denial() {
+    use tessera_core::mcp::activity::ActionResult;
+    let dir = tempfile::tempdir().unwrap();
+    let mut opts = LoopOptions::default();
+    assert_eq!(opts.timeouts.idle, Duration::from_secs(600));
+    opts.timeouts.idle = Duration::from_millis(500);
+    let host = start_with_options(
+        dir.path(),
+        Policy {
+            allow: Some(Default::default()),
+            ..Policy::read_only()
+        },
+        opts,
+    );
+    let mut peer = Wire::established(dir.path());
+    peer.call(2, "tools/call", json!({"name":"unknown","arguments":{}}));
+    peer.call(
+        3,
+        "tools/call",
+        json!({"name":"focus_window","arguments":{}}),
+    );
+    peer.call(4, "resources/read", json!({"uri":"tessera://unknown"}));
+    let view = host.activity();
+    assert_eq!(view.actions.len(), 1);
+    assert_eq!(view.actions[0].result, ActionResult::Refused);
+    assert_eq!(view.actions[0].agent, "test");
+
+    peer.call(
+        5,
+        "resources/read",
+        json!({"uri":"tessera://session/state"}),
+    );
+    let reads = host.activity();
+    assert_eq!(reads.actions.len(), 2);
+    assert_eq!(reads.actions[0].permission, "get_tiling_state");
+    wait_agents(&host, 0);
+    assert!(!host.activity().agents[0].connected);
+    let mut back = Wire::established(dir.path());
+    back.call(2, "ping", json!({}));
+    let view = host.activity();
+    assert_eq!(view.agents.len(), 1);
+    assert!(view.agents[0].connected);
+}

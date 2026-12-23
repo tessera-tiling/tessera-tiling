@@ -213,8 +213,6 @@ pub enum PreferencesChange {
     RegisterShortcuts,
     /// Shows one test notice through the notification channel in use.
     TestNotification,
-    CheckNewVersion,
-    SetNotifyNewVersion(bool),
     /// Puts the arrangement back as it was before the last change an agent made through MCP.
     UndoLastAgentAction,
     /// Opens the system's notification settings, where the user allows or
@@ -280,11 +278,6 @@ pub enum PreferencesChange {
     SetAccentColor(String),
     /// Whether the embedded MCP server accepts AI agents (`mcp-enabled`).
     SetMcpEnabled(bool),
-    /// What an MCP agent may do (`mcp-mode`).
-    SetMcpMode(tessera_settings::McpMode),
-    /// Which tools an MCP agent sees (`mcp-allowed-tools`); empty means every tool the
-    /// mode allows.
-    SetMcpAllowedTools(Vec<String>),
     /// Whether Tessera starts when the user logs in. The application asks the
     /// platform's autostart provider, the one the tray uses, and reports the
     /// provider's failure instead of keeping the switch on.
@@ -321,14 +314,34 @@ pub enum PreferencesChange {
         change: serde_json::Value,
         own_answer: bool,
     },
+    /// The mode and its allow-list form one policy.
+    SetMcpPermissions {
+        mode: tessera_settings::McpMode,
+        tools: Vec<String>,
+    },
+    CheckNewVersion,
+    SetNotifyNewVersion(bool),
 }
 
 impl PreferencesChange {
-    /// The notice for a failed write: a rule keeps its previous state in force, while any other
-    /// setting already applies.
+    /// The notice for a failed write: an edit of a list of rules goes back, because it names a rule
+    /// by its position and the retry would do it twice. Of the permissions of the agents only the
+    /// part that takes rights away stays, so the notice says nothing about it. Every other change
+    /// stays in force.
     pub fn not_saved_toast_id(&self) -> tessera_i18n::Message {
         match self {
-            Self::SetRuleEnabled { .. } => tessera_i18n::ids::UI_FEEDBACK_RULE_NOT_SAVED_TOAST,
+            Self::AddRule { .. }
+            | Self::ReplaceRule { .. }
+            | Self::RemoveFloatingRule { .. }
+            | Self::SetFloatingRuleTitles { .. }
+            | Self::RestoreFloatingRule { .. }
+            | Self::SetRuleEnabled { .. }
+            | Self::RemoveWorkspaceAssignment { .. }
+            | Self::MoveWorkspaceAssignment { .. }
+            | Self::RestoreWorkspaceAssignment { .. } => {
+                tessera_i18n::ids::UI_FEEDBACK_RULE_NOT_SAVED_TOAST
+            }
+            Self::SetMcpPermissions { .. } => tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED,
             _ => tessera_i18n::ids::UI_FEEDBACK_NOT_SAVED_TOAST,
         }
     }
@@ -463,8 +476,7 @@ impl PreferencesChange {
             | Self::SetAccentFollow(_)
             | Self::SetAccentColor(_)
             | Self::SetMcpEnabled(_)
-            | Self::SetMcpMode(_)
-            | Self::SetMcpAllowedTools(_)
+            | Self::SetMcpPermissions{..}
             | Self::SetAutostart(_)
             | Self::SetTilingEnabled(_) => true,
         }

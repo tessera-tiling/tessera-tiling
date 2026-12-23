@@ -28,7 +28,8 @@ fn scale_factor_1_25_adjusts_tiled_frames_proportionately() {
 
     // Set 1.25x scale (5/4) on the output's coordinate space.
     let scale_1_25 = RationalScale::new(5, 4).expect("valid 1.25 scale");
-    let space = CoordinateSpace::from_output(work_area, scale_1_25, Rotation::Normal);
+    let space =
+        CoordinateSpace::from_output_with_rotation(work_area, scale_1_25, Some(Rotation::Normal));
     state.set_coordinate_space(output, space);
 
     assert_eq!(state.output_coordinate_space(output), Some(space));
@@ -74,7 +75,8 @@ fn scale_factor_2_0_adjusts_tiled_frames_proportionately() {
 
     // Set 2.0x scale (2/1) on the output's coordinate space.
     let scale_2_0 = RationalScale::new(2, 1).expect("valid 2.0 scale");
-    let space = CoordinateSpace::from_output(work_area, scale_2_0, Rotation::Normal);
+    let space =
+        CoordinateSpace::from_output_with_rotation(work_area, scale_2_0, Some(Rotation::Normal));
     state.set_coordinate_space(output, space);
 
     assert_eq!(state.output_coordinate_space(output), Some(space));
@@ -105,7 +107,8 @@ fn no_drift_over_100_reallocations_at_fractional_scale() {
     let mut state = test_state(output, work_area);
 
     let scale_1_25 = RationalScale::new(5, 4).expect("valid 1.25 scale");
-    let space = CoordinateSpace::from_output(work_area, scale_1_25, Rotation::Normal);
+    let space =
+        CoordinateSpace::from_output_with_rotation(work_area, scale_1_25, Some(Rotation::Normal));
     state.set_coordinate_space(output, space);
 
     let baseline = state
@@ -133,15 +136,15 @@ fn no_double_scaling_between_mock_adapters() {
     let logical_area = Rect::new(0, 0, 1920, 1200).expect("valid 1920x1200");
 
     let mut state = Session::default();
-    let space_a = CoordinateSpace::from_output(
+    let space_a = CoordinateSpace::from_output_with_rotation(
         logical_area,
         RationalScale::new(3, 2).unwrap(),
-        Rotation::Normal,
+        Some(Rotation::Normal),
     );
-    let space_b = CoordinateSpace::from_output(
+    let space_b = CoordinateSpace::from_output_with_rotation(
         logical_area,
         RationalScale::new(2, 1).unwrap(),
-        Rotation::Normal,
+        Some(Rotation::Normal),
     );
 
     state.set_coordinate_space(output_a, space_a);

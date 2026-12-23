@@ -408,8 +408,10 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
                 McpListenerState::Stopped
             };
         }
-        C::SetMcpMode(mode) => model.general.mcp_mode = *mode,
-        C::SetMcpAllowedTools(list) => model.general.mcp_allowed_tools = list.clone().into(),
+        C::SetMcpPermissions { mode, tools } => {
+            model.general.mcp_mode = *mode;
+            model.general.mcp_allowed_tools = tools.clone().into();
+        }
         C::SetWindowMargins(on) => model.general.window_margins = *on,
         C::SetSmartWindowMargins(on) => model.general.smart_window_margins = *on,
         C::SetMargins(margins) => {

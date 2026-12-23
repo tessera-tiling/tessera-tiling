@@ -35,7 +35,7 @@ pub use x11rb::x11_utils::Serialize;
 pub use crate::session_internals::{
     ShortcutInventory, XfconfQueryInventory, Xfwm4Session, read_cached_monitors,
 };
-pub use crate::xfwm4::randr::{MonitorGeometry, ObservedMonitor, identity_for_output};
+pub use crate::xfwm4::randr::{MonitorGeometry, ObservedMonitor};
 
 mod server;
 pub use server::*;
@@ -93,6 +93,8 @@ pub struct ScriptOutput {
     pub height: u16,
     pub rotation: x11rb::protocol::randr::Rotation,
     pub primary: bool,
+    /// The bytes of the `EDID` property; `None`: the output has no such property.
+    pub edid: Option<Vec<u8>>,
 }
 
 /// The size `GetGeometry` answers, at the origin, for a window the window manager never moved.
@@ -329,7 +331,7 @@ pub fn root_list(window_ids: &[u32]) -> Vec<u32> {
 
 pub fn monitor() -> ObservedMonitor {
     ObservedMonitor {
-        identity: identity_for_output("eDP-1", "eDP-1", None),
+        edid: None,
         name: "eDP-1".to_owned(),
         primary: true,
         geometry: MonitorGeometry {

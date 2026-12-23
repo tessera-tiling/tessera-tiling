@@ -7,7 +7,8 @@ use tessera_core::geometry::{CoordinateSpace, RationalScale, Rect, Rotation, qua
 fn a_scale_of_one_and_a_half_keeps_the_geometry_inside_the_output() {
     let output_bounds = Rect::new(0, 0, 1920, 1080).expect("valid output bounds");
     let scale = RationalScale::new(3, 2).expect("valid 1.5 scale");
-    let space = CoordinateSpace::from_output(output_bounds, scale, Rotation::Normal);
+    let space =
+        CoordinateSpace::from_output_with_rotation(output_bounds, scale, Some(Rotation::Normal));
 
     let global_rect = space
         .to_global_rect(output_bounds)
@@ -89,10 +90,10 @@ fn a_scale_of_one_and_a_half_keeps_the_geometry_inside_the_output() {
 fn scale_and_origin_conversions_are_reversible() {
     let scale = RationalScale::new(3, 2).expect("valid scale");
 
-    let positive_space = CoordinateSpace::from_output(
+    let positive_space = CoordinateSpace::from_output_with_rotation(
         Rect::new(1920, 0, 1920, 1080).expect("valid output bounds"),
         scale,
-        Rotation::Normal,
+        Some(Rotation::Normal),
     );
 
     let logical_grid_rect = Rect::new(1920, 0, 640, 720).expect("aligned rect");
@@ -104,10 +105,10 @@ fn scale_and_origin_conversions_are_reversible() {
         .expect("to_global_rect");
     assert_eq!(restored, logical_grid_rect);
 
-    let negative_space = CoordinateSpace::from_output(
+    let negative_space = CoordinateSpace::from_output_with_rotation(
         Rect::new(-1920, 0, 1920, 1080).expect("valid output bounds"),
         scale,
-        Rotation::Normal,
+        Some(Rotation::Normal),
     );
 
     let neg_logical_rect = Rect::new(-1920, 0, 640, 720).expect("neg aligned rect");
@@ -129,7 +130,8 @@ fn negative_origin_translation_keeps_tiles_contiguous_and_bounded_drift() {
         // The output sits at x = -1920 in the global space; `output` is its
         // native (output-local) rectangle.
         let placed = Rect::new(-1920, 0, 1920, 1080).expect("valid output bounds");
-        let space = CoordinateSpace::from_output(placed, scale, Rotation::Normal);
+        let space =
+            CoordinateSpace::from_output_with_rotation(placed, scale, Some(Rotation::Normal));
         let output = Rect::new(0, 0, 1920, 1080).expect("valid native bounds");
 
         let logical = space.to_global_rect(output).expect("logical bounds");
@@ -177,7 +179,7 @@ fn negative_origin_translation_keeps_tiles_contiguous_and_bounded_drift() {
 fn conversions_have_no_repeated_rounding_drift() {
     let scale = RationalScale::new(3, 2).expect("valid scale");
     let output = Rect::new(0, 0, 1920, 1080).expect("valid output bounds");
-    let space = CoordinateSpace::from_output(output, scale, Rotation::Normal);
+    let space = CoordinateSpace::from_output_with_rotation(output, scale, Some(Rotation::Normal));
 
     let logical_target = Rect::new(10, 20, 500, 300).expect("valid rect");
 
@@ -261,7 +263,7 @@ fn rotation_transforms_dimensions_and_is_reversible() {
         Rotation::Rotate270,
     ] {
         let output = Rect::new(0, 0, 1920, 1080).expect("valid output bounds");
-        let space = CoordinateSpace::from_output(output, scale, rot);
+        let space = CoordinateSpace::from_output_with_rotation(output, scale, Some(rot));
         let local = space.to_local_rect(rect).expect("to_local_rect");
         let restored = space.to_global_rect(local).expect("to_global_rect");
         assert_eq!(restored, rect, "rotation {rot:?} must be reversible");
