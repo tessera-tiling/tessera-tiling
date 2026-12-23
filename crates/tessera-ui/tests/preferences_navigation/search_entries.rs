@@ -324,6 +324,11 @@ fn the_main_area_and_workspace_synonyms_reach_their_anchors() {
             "layouts.new-windows-to-main",
             SectionId::Layouts,
         ),
+        (
+            "monitor voltar",
+            "session.return-monitor",
+            SectionId::Session,
+        ),
         ("workspace", "workspaces.follow-thrown", SectionId::Session),
     ] {
         let found = index

@@ -176,7 +176,50 @@ pub fn follow_control(node: &NodeId) -> Option<ControlId> {
     ControlId::parse(node.key("row")?).filter(|control| {
         matches!(
             control,
-            ControlId::FollowThrown | ControlId::WorkspaceAutoBackAndForth
+            ControlId::ReturnMonitor
+                | ControlId::FollowThrown
+                | ControlId::WorkspaceAutoBackAndForth
         )
+    })
+}
+
+pub(crate) fn return_monitor_description(model: &PreferencesModel) -> tessera_i18n::Message {
+    if destination_unavailable(model).is_none()
+        && model.general.control_offered(ControlId::FollowThrown.id())
+    {
+        tessera_i18n::ids::UI_RETURN_MONITOR_WORKSPACE
+    } else {
+        tessera_i18n::ids::UI_RETURN_MONITOR_PLACE
+    }
+}
+
+pub(super) fn monitor_return(page: &NodeId, model: &PreferencesModel) -> TreeNode {
+    let group = page.child("monitor-return");
+    let control = ControlId::ReturnMonitor;
+    let row = group.child("card").keyed("row", control.id());
+    let title = TextRef::new(control.label_id());
+    let switch = TreeNode::new(row.child("control"), NodeKind::Switch)
+        .with_text(title.clone())
+        .with_state(NodeState::Checked(
+            model.general.return_windows_with_monitor,
+        ))
+        .with_anchor(control.id())
+        .with_described_by([row.child("description")]);
+    let setting = TreeNode::new(row.clone(), NodeKind::ListRow)
+        .with_layout(LINE_ROW)
+        .with_text(title)
+        .with_child(
+            TreeNode::new(row.child("description"), NodeKind::Note)
+                .with_text(TextRef::new(return_monitor_description(model))),
+        )
+        .with_child(switch);
+    group_card(
+        group,
+        Some(TextRef::new(tessera_i18n::ids::UI_SECTION_RETURN_MONITORS)),
+        vec![setting],
+    )
+    .with_layout(LayoutSpec {
+        lead: Some(Spacing::Section),
+        ..LayoutSpec::of(NodeKind::Group)
     })
 }

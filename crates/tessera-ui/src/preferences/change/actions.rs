@@ -75,6 +75,7 @@ pub fn preference_control_id(
         PreferencesChange::SetNewWindowsToMain(_) => {
             tessera_i18n::ids::UI_LABEL_NEW_WINDOWS_TO_MAIN
         }
+        PreferencesChange::SetReturnMonitor(_) => tessera_i18n::ids::UI_LABEL_RETURN_MONITOR,
         PreferencesChange::SetFollowSpaceThrownWindows(_) => {
             tessera_i18n::ids::UI_LABEL_FOLLOW_SPACE_THROWN_WINDOWS
         }

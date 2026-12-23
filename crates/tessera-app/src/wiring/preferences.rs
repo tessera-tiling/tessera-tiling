@@ -140,6 +140,7 @@ fn area_of(change: &PreferencesChange) -> Area {
         | C::SetWindowMaxCount(_)
         | C::SetNewWindowsToMain(_)
         | C::SetFollowSpaceThrownWindows(_)
+        | C::SetReturnMonitor(_)
         | C::SetWorkspaceAutoBackAndForth(_)
         | C::MoveWindowToArea { .. }
         | C::MoveWindowToMonitor { .. }

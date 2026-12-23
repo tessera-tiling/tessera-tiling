@@ -85,6 +85,8 @@ pub struct GeneralPaneModel {
     pub window_max_count: u32,
     pub new_windows_to_main: bool,
     pub follow_space_thrown_windows: bool,
+    /// Return open windows when a monitor reconnects.
+    pub return_windows_with_monitor: bool,
     pub workspace_auto_back_and_forth: bool,
     pub disable_padding_on_builtin_display: bool,
     pub restore_layouts_on_launch: bool,
@@ -475,6 +477,7 @@ impl Default for GeneralPaneModel {
             window_max_count: 0,
             new_windows_to_main: false,
             follow_space_thrown_windows: false,
+            return_windows_with_monitor: true,
             workspace_auto_back_and_forth: false,
             disable_padding_on_builtin_display: false,
             restore_layouts_on_launch: true,

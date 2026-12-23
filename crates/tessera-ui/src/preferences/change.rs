@@ -154,6 +154,8 @@ pub enum PreferencesChange {
     SetWindowMaxCount(u32),
     SetNewWindowsToMain(bool),
     SetFollowSpaceThrownWindows(bool),
+    /// Return open windows with their monitor.
+    SetReturnMonitor(bool),
     SetWorkspaceAutoBackAndForth(bool),
     SetDisablePaddingOnBuiltinDisplay(bool),
     SetRestoreLayoutsOnLaunch(bool),
@@ -389,6 +391,7 @@ impl PreferencesChange {
             | Self::SetWindowMaxCount(_)
             | Self::SetNewWindowsToMain(_)
             | Self::SetFollowSpaceThrownWindows(_)
+            | Self::SetReturnMonitor(_)
             | Self::SetWorkspaceAutoBackAndForth(_)
             | Self::SetDisablePaddingOnBuiltinDisplay(_)
             | Self::SetRestoreLayoutsOnLaunch(_)

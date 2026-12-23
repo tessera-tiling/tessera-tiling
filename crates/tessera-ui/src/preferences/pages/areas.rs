@@ -137,7 +137,8 @@ pub fn page(
         .with_child(body(&page, state, model, &windows, unavailable))
         .with_children(selection_bar(&page, state, model, &windows))
         .with_children(moved.map(|outcome| moved_toast(&page, state, outcome)))
-        .with_children(on_move(&page, model));
+        .with_children(on_move(&page, model))
+        .with_child(monitor_return(&page, model));
     super::shell::headed(page, SectionId::Session, model, None)
 }
 
