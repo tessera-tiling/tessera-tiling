@@ -60,6 +60,7 @@ unsafe extern "C" {
     fn tessera_qt_accessible_role(root: *mut c_void, name: *const c_char) -> c_int;
     fn tessera_qt_set_bool(object: *mut c_void, name: *const c_char, value: c_int) -> c_int;
     fn tessera_qt_window_has_maximize_button(object: *mut c_void) -> c_int;
+    fn tessera_qt_window_accepts_pointer(object: *mut c_void) -> c_int;
     fn tessera_qt_window_is_maximized(object: *mut c_void) -> c_int;
     fn tessera_qt_window_is_fullscreen(object: *mut c_void) -> c_int;
     fn tessera_qt_window_is_active(object: *mut c_void) -> c_int;
@@ -191,6 +192,12 @@ impl Root {
     /// not a window.
     pub fn has_maximize_button(self) -> Option<bool> {
         self.window_flag(tessera_qt_window_has_maximize_button)
+    }
+
+    /// Whether the window takes the pointer, or lets it through to what is behind; `None` when the
+    /// root is not a window.
+    pub fn accepts_pointer(self) -> Option<bool> {
+        self.window_flag(tessera_qt_window_accepts_pointer)
     }
 
     /// Whether the window is in the maximized state; `None` when the root is not a window.

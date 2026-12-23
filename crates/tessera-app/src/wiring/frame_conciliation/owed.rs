@@ -69,6 +69,7 @@ impl FrameConciliation {
             BackendEvent::WorkspaceChanged(_) => Some(RelayoutCause::WorkspaceChanged),
             BackendEvent::SnapshotReady { .. } => Some(RelayoutCause::Snapshot),
             BackendEvent::WindowMetadataChanged(_)
+            | BackendEvent::WindowClicked(_)
             | BackendEvent::PointerEntered(_)
             | BackendEvent::WindowDragged { .. }
             | BackendEvent::GeometryReconciled(_)

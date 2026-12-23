@@ -183,11 +183,14 @@ fn an_update_that_fails_leaves_the_files_that_were_there_whole() {
     let mode = |mode| {
         std::fs::set_permissions(extensions, std::fs::Permissions::from_mode(mode)).unwrap();
     };
-    mode(0o555);
-    let refused = install_files_with_home(data.path(), home.path());
-    mode(0o755);
-    assert!(refused.is_err());
-    assert!(whole(), "new files among old ones");
+    // The RPM build runs this as root, and root writes into any folder.
+    if !rustix::process::geteuid().is_root() {
+        mode(0o555);
+        let refused = install_files_with_home(data.path(), home.path());
+        mode(0o755);
+        assert!(refused.is_err());
+        assert!(whole(), "new files among old ones");
+    }
 
     install_files_with_home(data.path(), home.path()).unwrap();
     assert_eq!(

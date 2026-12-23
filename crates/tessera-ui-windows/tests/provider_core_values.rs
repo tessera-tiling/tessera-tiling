@@ -1481,11 +1481,79 @@ fn a_control_that_is_off_says_why() {
 
 #[test]
 fn page_notice_looks_and_values() {
-    tessera_ui_test_support::conformance::assert_page_notices(
-        &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows),
-        9,
-        0,
-    );
+    use tessera_ui::toolkit::component::Level;
+    use tessera_ui::toolkit::names::{Color, ColorSpec};
+    use windows_reactor::test::{
+        ComponentHost, ObjectType, PropertyId, PropertyValue, RecordingAdapter,
+    };
+    use windows_reactor::{Component, ComponentContext, View, ViewContext, component};
+    struct Page;
+    impl Component for Page {
+        type Input = Tree;
+        type Message = ();
+        fn create(_: &Tree, _: &ComponentContext<Self>) -> Self {
+            Self
+        }
+        fn view(&self, tree: &Tree, _: &mut ViewContext<Self>) -> View {
+            platform::recorded_tree(tree.clone())
+        }
+    }
+    let _scheme = platform::notice_test_scheme(tessera_ui::color_scheme::SchemeChoice::Light);
+    let drawn =
+        tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Windows);
+    let mut host: Option<ComponentHost<RecordingAdapter>> = None;
+    tessera_ui_test_support::conformance::assert_page_notices(&drawn, 9, 0, |tree, level| {
+        if let Some(page) = &mut host {
+            page.update_input::<Page>(&"page".into(), tree.clone());
+        } else {
+            host = Some(ComponentHost::mount(
+                RecordingAdapter::new(),
+                [component::<Page>("page", tree.clone())],
+            ));
+        }
+        let graph = host.as_ref().expect("mounted page").runtime().graph();
+        let property = |object, id| {
+            graph
+                .properties(object)?
+                .iter()
+                .find(|p| p.id == id)
+                .map(|p| &p.value)
+        };
+        let mut icons = graph
+            .objects()
+            .filter(|&object| graph.kind(object) == Some(ObjectType::FontIcon));
+        let icon = icons.next().expect("one icon");
+        assert!(icons.next().is_none());
+        let (glyph, ink) = match level {
+            Level::Info => ("\u{E946}", drawn.light.accent_soft_ink),
+            Level::Warning => ("\u{E7BA}", ColorSpec::role(Color::Warning)),
+            Level::Failure => ("\u{EA39}", drawn.light.danger),
+            Level::Success => ("\u{E73E}", ColorSpec::role(Color::Success)),
+        };
+        assert_eq!(
+            property(icon, PropertyId::Glyph),
+            Some(&PropertyValue::String(glyph.into()))
+        );
+        assert_eq!(
+            property(icon, PropertyId::Foreground),
+            Some(&PropertyValue::Brush(
+                platform::recorded_ink(ink, false).into()
+            ))
+        );
+        let id = PropertyValue::String(tree.root().id.to_string().into());
+        let mut bands = graph
+            .objects()
+            .filter(|&object| property(object, PropertyId::AutomationId) == Some(&id));
+        let outer = bands.next().expect("notice");
+        assert!(bands.next().is_none());
+        let band = graph
+            .child(outer, windows_reactor::test::RelationId::Content)
+            .expect("banner border");
+        let Some(PropertyValue::String(name)) = property(band, PropertyId::AutomationName) else {
+            panic!("notice name")
+        };
+        ((band, icon), name.to_string())
+    });
 }
 
 #[test]
@@ -1637,4 +1705,30 @@ fn assert_layout_tops(locale: &str) {
         list.top.abs_diff(card.top) <= 1,
         "list {list:?}, card {card:?}"
     );
+}
+
+#[test]
+fn permission_level_colors() {
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::names::Color;
+    use tessera_ui_windows::preferences::WinUiThemePalette;
+    use windows_reactor::{Border, TextBlock};
+    let (track, fill, ink) = DrawnValues::for_design(tessera_ui::Design::Windows).levels();
+    for checked in [false, true] {
+        let expected = Border::new()
+            .background(WinUiThemePalette::brush(if checked { fill } else { track }))
+            .content(
+                TextBlock::new()
+                    .text("See")
+                    .foreground(WinUiThemePalette::brush(if checked {
+                        ink
+                    } else {
+                        Color::Text
+                    })),
+            );
+        assert_eq!(
+            WinUiThemePalette::level_label("See".to_owned(), checked),
+            expected
+        );
+    }
 }

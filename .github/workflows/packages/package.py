@@ -75,8 +75,12 @@ def build_license_url(package):
     return LICENSES[package][2]
 
 
-def build_notices():
-    return ROOT / "THIRD_PARTY_LICENSES.txt"
+NOTICE_NAMES = Path(__file__).with_name("notices.list").read_text().splitlines()
+
+
+def copy_notices(directory):
+    for name in NOTICE_NAMES:
+        shutil.copyfile(ROOT / name, directory / name)
 
 
 def relicense(path, field, value, fields=LICENSE_FIELDS):
@@ -132,7 +136,7 @@ def version():
     return value.replace("-", "~")
 
 
-def stage(destination, binaries, license, systemd=True, worker=False, notices=ROOT / "THIRD_PARTY_LICENSES.txt"):
+def stage(destination, binaries, license, systemd=True, worker=False):
     # Refuse overlays: stale payload files must never enter an artifact.
     destination.mkdir(parents=True, exist_ok=False)
 
@@ -148,7 +152,8 @@ def stage(destination, binaries, license, systemd=True, worker=False, notices=RO
         install(binaries / source, f"usr/bin/{binary}", 0o755)
     license_file, spdx = license
     install(license_file, "usr/share/licenses/tessera/LICENSE")
-    install(notices, "usr/share/licenses/tessera/THIRD_PARTY_LICENSES.txt")
+    for name in NOTICE_NAMES:
+        install(ROOT / name, f"usr/share/licenses/tessera/{name}")
     install(
         ROOT / "crates/tessera-app/data/app.tesseratiling.Tessera.desktop",
         "usr/share/applications/app.tesseratiling.Tessera.desktop",
@@ -246,7 +251,7 @@ def merge_dependencies(static, shlibdeps):
     return merged
 
 
-def deb(payload, output, package_version, maintainer, license_file, providers_root, providers=None, notices=ROOT / "THIRD_PARTY_LICENSES.txt"):
+def deb(payload, output, package_version, maintainer, license_file, providers_root, providers=None):
     # Debian's zsh fpath has vendor-completions, not site-functions (RPM/Arch keep the latter).
     completion = payload / "usr/share/zsh/site-functions/_tessera"
     if completion.exists():
@@ -304,7 +309,7 @@ def deb(payload, output, package_version, maintainer, license_file, providers_ro
     copyright_file = payload / "usr/share/doc/tessera/copyright"
     copyright_file.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(license_file, copyright_file)
-    shutil.copyfile(notices, copyright_file.parent / "THIRD_PARTY_LICENSES.txt")
+    copy_notices(copyright_file.parent)
     run(
         "dpkg-deb",
         "--root-owner-group",
@@ -345,7 +350,7 @@ def deb(payload, output, package_version, maintainer, license_file, providers_ro
                 doc_dir = pkg_dir / f"usr/share/doc/{pkg_name}"
                 doc_dir.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(license_file, doc_dir / "copyright")
-                shutil.copyfile(notices, doc_dir / "THIRD_PARTY_LICENSES.txt")
+                copy_notices(doc_dir)
                 run(
                     "dpkg-deb",
                     "--root-owner-group",
@@ -369,7 +374,7 @@ def rpm(payload, output, package_version, spdx, temporary, providers_root, provi
     )
     (top / "SOURCES/tessera-files.list").write_text(
         "".join(
-            ("%license " if path.name in ("LICENSE", "THIRD_PARTY_LICENSES.txt") else "")
+            ("%license " if path.name in ("LICENSE", *NOTICE_NAMES) else "")
             + "/"
             + str(path.relative_to(payload))
             + "\n"
@@ -515,8 +520,7 @@ def main():
             )
             binaries = target / "release"
         payload = args.destination if args.format == "stage" else temporary / "payload"
-        notices = build_notices()
-        manifest = stage(payload, binaries.resolve(), license, not args.without_systemd, official is not None, notices)
+        manifest = stage(payload, binaries.resolve(), license, not args.without_systemd, official is not None)
         providers_root = temporary / "providers"
         providers = stage_providers(providers_root, binaries.resolve())
         if args.format == "stage":
@@ -526,7 +530,7 @@ def main():
         else:
             args.output.mkdir(parents=True, exist_ok=True)
             if args.format == "deb":
-                deb(payload, args.output.resolve(), package_version, args.maintainer, license[0], providers_root, providers, notices)
+                deb(payload, args.output.resolve(), package_version, args.maintainer, license[0], providers_root, providers)
             else:
                 rpm(payload, args.output.resolve(), package_version, license[1], temporary, providers_root, providers)
 

@@ -43,6 +43,11 @@ pub(super) fn copy(
                     NodeKind::Info
                 },
             )
+            .with_look(if expanded.is_some() {
+                Look::Borderless
+            } else {
+                Look::Plain
+            })
             .with_state(expanded.map_or(NodeState::default(), NodeState::Checked))
             .with_text(title),
         )
@@ -74,6 +79,61 @@ fn action(card: &NodeId, g: Grant, p: &Permissions<'_>) -> TreeNode {
         .with_child(control)
 }
 
+/// Use the same visible permissions for the row descriptions and the live summary.
+#[derive(Default)]
+struct Summary {
+    by_level: [Vec<String>; 3],
+    exceptions: Vec<String>,
+}
+
+impl Summary {
+    fn text(&self, loc: &Localizer, enabled: bool) -> String {
+        let [none, see, change] = &self.by_level;
+        let mut lines = Vec::new();
+        let list = |key, words: &[String]| {
+            loc.text_with(
+                key,
+                &tessera_i18n::fluent_args!["subject"=>words.join(", ")],
+            )
+        };
+        if change.is_empty() && none.is_empty() {
+            lines.push(loc.text(if enabled {
+                "ui-mcp-all-see"
+            } else {
+                "ui-mcp-all-see-off"
+            }));
+        } else {
+            if !change.is_empty() {
+                lines.push(list(
+                    if enabled {
+                        "ui-mcp-change-subject"
+                    } else {
+                        "ui-mcp-change-off"
+                    },
+                    change,
+                ));
+            }
+            if !see.is_empty() {
+                let key = if !change.is_empty() {
+                    "ui-mcp-only-see"
+                } else if enabled {
+                    "ui-mcp-see-subject"
+                } else {
+                    "ui-mcp-see-off"
+                };
+                lines.push(list(key, see));
+            }
+            if !none.is_empty() {
+                lines.push(list("ui-mcp-no-subject", none));
+            }
+        }
+        if !self.exceptions.is_empty() {
+            lines.push(list("ui-mcp-exceptions", &self.exceptions));
+        }
+        lines.join(" ")
+    }
+}
+
 pub(super) fn rows(
     page: &NodeId,
     model: &PreferencesModel,
@@ -88,7 +148,7 @@ pub(super) fn rows(
     let group = page.keyed("group", "ui-mcp-tools-title");
     let card = group.child("card");
     let mut rows = Vec::new();
-    let mut summary = Vec::new();
+    let mut summary = Summary::default();
     for subject in ["windows", "layouts", "places", "settings"] {
         let key = if !workspaces && subject == "places" {
             "monitors"
@@ -107,7 +167,6 @@ pub(super) fn rows(
                 wrap: true,
                 ..LayoutSpec::of(NodeKind::Group)
             });
-        let mut detail = String::new();
         for (index, key) in LEVELS.iter().enumerate() {
             let text = loc.text(format!("ui-mcp-level-{key}"));
             let mut chip = TreeNode::new(id.keyed("level", *key), NodeKind::Chip)
@@ -116,7 +175,6 @@ pub(super) fn rows(
                 .with_state(NodeState::Checked(level == index));
             if index == level {
                 chip = chip.with_prominent();
-                detail = text;
             }
             // The page locks its switches while the file is broken; a chip is a filter elsewhere.
             if model.configuration_fault.is_some() {
@@ -133,17 +191,19 @@ pub(super) fn rows(
             .filter(|g| level == 2 || level == 1 && g.class == tessera_core::mcp::ToolClass::Read)
             .count();
         let count = visible.iter().filter(|g| p.allows(g.name)).count();
-        if count < relevant {
-            detail = format!("{detail} ({count}/{relevant})");
-        }
-        summary.push(loc.text_with(
-            [
-                "ui-mcp-no-subject",
-                "ui-mcp-see-subject",
-                "ui-mcp-change-subject",
-            ][level],
-            &tessera_i18n::fluent_args!["subject"=>title.clone()],
-        ));
+        let word = loc.text(format!("ui-mcp-word-{key}"));
+        let detail = if count < relevant {
+            summary.exceptions.push(word.clone());
+            loc.text_with("ui-mcp-partial", &tessera_i18n::fluent_args!["count"=>count.to_string(), "total"=>relevant.to_string()])
+        } else {
+            let detail_key = if key == "monitors" && level == 1 {
+                "places"
+            } else {
+                key
+            };
+            loc.text(format!("ui-mcp-{detail_key}-{}", LEVELS[level]))
+        };
+        summary.by_level[level].push(word);
         let open = folds.is_open(&row, false);
         rows.push(
             TreeNode::new(row.clone(), NodeKind::ListRow)
@@ -170,15 +230,11 @@ pub(super) fn rows(
     {
         rows.push(action(&card, batch, &p));
     }
-    let prefix = if general.mcp_enabled {
-        String::new()
-    } else {
-        format!("{} ", loc.text("ui-mcp-when-on"))
-    };
     let result = TreeNode::new(group.child("result"), NodeKind::Note)
-        .with_text(TextRef::verbatim(format!("{prefix}{}", summary.join(" "))))
+        .with_text(TextRef::verbatim(summary.text(&loc, general.mcp_enabled)))
         .with_live(Live::Polite);
     let mut tools = TreeNode::new(group.clone(), NodeKind::Group)
+        .with_look(Look::Headed)
         .with_anchor("agents.tools")
         .with_text(label("ui-mcp-tools-title"))
         .with_heading(HeadingLevel::Two)

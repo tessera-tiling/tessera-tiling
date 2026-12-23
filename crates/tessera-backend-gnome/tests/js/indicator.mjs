@@ -188,6 +188,8 @@ const hint = it => it.children.find(c => c.style_class === 'tessera-indicator-hi
     assert.equal(grid.ornament, ui.PopupMenu.Ornament.DOT, 'the chosen layout has a dot');
     assert.equal(columns.ornament, ui.PopupMenu.Ornament.NONE);
     assert.equal(hint(grid).text, 'Super+Alt+G', 'the accelerator hint is drawn beside the label');
+    assert.doesNotMatch(hint(grid).style, /color/, 'the hint takes the text colour of the Shell theme, light or dark');
+    assert.ok(hint(grid).opacity > 165 && hint(grid).opacity < 255, 'the hint is weaker than the label and can be read');
     assert.equal(hint(columns), undefined, 'no hint, no label');
     const thumb = grid.children.find(c => c.content);
     assert.deepEqual(imageOf(thumb).bytes.data, PREMULTIPLIED, 'the thumbnail is beside the label');

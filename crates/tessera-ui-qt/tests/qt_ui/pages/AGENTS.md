@@ -16,6 +16,7 @@ Pages of the Preferences window that own their own bridge: areas, layouts, short
 | `prototype_lists.rs` | The rows and separators of the Areas, Layouts and Rules lists lie in cards |
 | `sample_rows.rs` | The reference sample rows of the Layouts page show their texts |
 | `contributed_panel.rs` | Layout of a contributed page in the generic tree host, wide and compact |
+| `recorded_row.rs` | A form row that records a shortcut: the recorder, Remove and the refusal |
 | `fake_section.rs` | Entry, buttons, inline refusal and listener line of a contributed page |
 
 ## For AI Agents

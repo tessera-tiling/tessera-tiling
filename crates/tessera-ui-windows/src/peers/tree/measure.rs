@@ -160,9 +160,9 @@ pub(super) const fn cross_horizontal(align: Align, span: Span) -> HorizontalAlig
 
 /// The call to action of a surface takes the accent fill (Fluent `AccentButtonStyle`); a
 /// button that only draws its symbol is the prototype's flat icon button (`.btn.icon`), the
-/// Fluent `SubtleButtonStyle`; any other button keeps the default one.
-pub(super) const fn button_style(prominent: bool, icon_only: bool) -> ButtonStyle {
-    if icon_only {
+/// Fluent `SubtleButtonStyle`, also used for borderless text buttons.
+pub(super) const fn button_style(prominent: bool, icon_only: bool, look: Look) -> ButtonStyle {
+    if icon_only || matches!(look, Look::Borderless) {
         ButtonStyle::Subtle
     } else if prominent {
         ButtonStyle::Accent

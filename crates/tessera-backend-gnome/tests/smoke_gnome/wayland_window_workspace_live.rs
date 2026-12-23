@@ -28,6 +28,7 @@ fn a_window_moves_to_another_workspace_and_back_confirmed_by_the_shell() {
         return;
     }
     let _exclusive = crate::exclusive();
+    let _shell = gnome_live::ShellState::observe();
     let (mut client, epoch) = connect(&socket());
     assert!(
         client

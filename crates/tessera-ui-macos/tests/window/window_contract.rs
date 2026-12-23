@@ -248,6 +248,18 @@ pub fn pro_pages_follow_the_license_in_an_open_window() {
             assert_eq!(window.title().to_string(), sync.title(&words));
             harness.search_for(&sync.title(&words));
             assert!(harness.has_search_hit());
+            window.orderOut(None);
+            common::spin();
+            assert!(!window.isKeyWindow());
+        } else {
+            assert_eq!(
+                harness.focused(),
+                Some(tessera_ui::preferences::pages::nav::item_id(activate))
+            );
+            assert!(!window.isKeyWindow());
+            assert!(!window.isVisible());
+            window.makeKeyAndOrderFront(None);
+            common::spin();
         }
     }
 

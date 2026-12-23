@@ -27,6 +27,9 @@ pub(crate) struct EventState {
     pub(super) arrived: HashMap<WindowId, Rect>,
     /// The pointer drag being followed, from the mouse-down to the end of the drag.
     pub(super) drag: DragTracker,
+    /// The monitor sends exactly one synchronous down per numbered request,
+    /// including presses with no readable point (which have no answer).
+    pub(super) press_number: u64,
     /// What the pointer rests on, for `PointerEntered`.
     pub(super) hover: super::hover::HoverTracker<ScreenWindow>,
     /// The window under the resting pointer that the inventory beside it did not list: a newer
@@ -50,10 +53,7 @@ impl EventState {
 
     /// Turns one platform notification into queued events; the queue bounds the backlog.
     pub(super) fn apply(&mut self, notification: AxNotification, now: Instant) {
-        if !matches!(
-            notification,
-            AxNotification::LeftButtonDown(_) | AxNotification::LeftButtonUp
-        ) {
+        if !notification.is_button() {
             self.invalidate_inventory();
         }
         if matches!(
@@ -129,7 +129,15 @@ impl EventState {
                     self.queue.push(BackendEvent::OutputsChanged);
                 }
             }
-            AxNotification::LeftButtonDown(point) => self.drag.press(point, &self.last),
+            AxNotification::LeftButtonDown(point) => {
+                self.press_number = self.press_number.wrapping_add(1);
+                self.drag.press(point, &self.last);
+            }
+            AxNotification::PressTarget(press, window) => {
+                if press == self.press_number {
+                    self.drag.confirm_click_target(window, now);
+                }
+            }
             AxNotification::LeftButtonUp => self.drag.release(),
         }
     }
@@ -272,6 +280,7 @@ impl<C: AxClient> MacOsAxSession<C> {
             return;
         };
         let event = match step {
+            DragStep::Clicked(window) => BackendEvent::WindowClicked(window),
             DragStep::Moving { window, frame } => BackendEvent::WindowDragged { window, frame },
             DragStep::Resizing { window, frame } => {
                 BackendEvent::WindowResizedByMouse { window, frame }

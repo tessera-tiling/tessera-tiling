@@ -127,6 +127,14 @@ int tessera_qt_window_has_maximize_button(void *object) {
     return window->flags().testFlag(Qt::WindowMaximizeButtonHint) ? 1 : 0;
 }
 
+int tessera_qt_window_accepts_pointer(void *object) {
+    auto *window = qobject_cast<QWindow *>(static_cast<QObject *>(object));
+    if (!window) {
+        return -1;
+    }
+    return window->flags().testFlag(Qt::WindowTransparentForInput) ? 0 : 1;
+}
+
 int tessera_qt_window_is_maximized(void *object) {
     auto *window = qobject_cast<QWindow *>(static_cast<QObject *>(object));
     if (!window) {

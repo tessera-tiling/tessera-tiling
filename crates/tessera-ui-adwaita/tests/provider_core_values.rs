@@ -245,10 +245,10 @@ fn the_recorder_follows_the_core_chord_grammar() {
         }
         let app =
             tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.adw_behavior");
-        assert_recorder_follows_core(&mut LiveRecorder::new(
-            tessera_ui_linux_test_support::adwaita::adwaita_look(),
-            &app,
-        ));
+        let mut recorder =
+            LiveRecorder::new(tessera_ui_linux_test_support::adwaita::adwaita_look(), &app);
+        recorder.contributed_row();
+        assert_recorder_follows_core(&mut recorder);
     });
 }
 
@@ -476,10 +476,45 @@ fn a_control_that_is_off_says_why() {
 }
 
 #[test]
+#[ignore = "needs a GTK display"]
 fn page_notice_looks_and_values() {
-    tessera_ui_test_support::conformance::assert_page_notices(
-        &tessera_ui::toolkit::drawn::DrawnValues::for_design(tessera_ui::provider::Design::Gnome),
-        0,
-        0,
-    );
+    tessera_ui_linux_test_support::gtk::synced(|| {
+        gtk4::init().expect("GTK display");
+        let look = tessera_ui_linux_test_support::adwaita::widget_suite_look().expect("libadwaita");
+        let app = gtk4::Application::builder()
+            .application_id("app.tesseratiling.Tessera.AdwCoreValuesTest")
+            .flags(gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        let factory = AdwFactory::new(
+            look.adw(),
+            &app,
+            Rc::new(Localizer::with_locale("en")),
+            Rc::new(|_| {}),
+        )
+        .expect("libadwaita initializes");
+        let drawn = DrawnValues::for_design(tessera_ui::provider::Design::Gnome);
+        let localizer = Localizer::with_locale("en");
+        let mut realizer = Realizer::new(factory);
+        tessera_ui_test_support::conformance::assert_page_notices(&drawn, 0, 0, |tree, level| {
+            realizer
+                .realize(tree, &drawn, &localizer, Placement::Containers)
+                .expect("notice");
+            let band = realizer.factory().native(&tree.root().id).expect("banner");
+            tessera_ui_linux_test_support::gtk::conformance::notice_parts(band, level)
+        });
+    });
+}
+
+#[test]
+#[ignore = "needs a live desktop session"]
+fn permission_level_colors() {
+    use tessera_ui_linux_test_support::gtk::{contributed, synced};
+    contributed::without_portals();
+    synced(|| {
+        gtk4::init().expect("GTK display");
+        contributed::anchors_mount(
+            tessera_ui_linux_test_support::adwaita::adwaita_look(),
+            "adwaita.permission_level_colors",
+        );
+    });
 }

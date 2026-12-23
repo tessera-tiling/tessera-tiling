@@ -101,7 +101,7 @@ export const POLICY = {
   "indicator": {
     "dimmed_opacity": 110,
     "fallback_icon": "view-grid-symbolic",
-    "hint_color": "rgba(255, 255, 255, 0.55)",
+    "hint_opacity": 178,
     "hint_padding_px": 24,
     "image_bytes": 2280,
     "image_height": 19,

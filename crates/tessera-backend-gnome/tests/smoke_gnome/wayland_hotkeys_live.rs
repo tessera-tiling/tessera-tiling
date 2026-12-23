@@ -35,19 +35,37 @@ const F2: u32 = 0xffbf;
 const ESCAPE: u32 = 0xff1b;
 
 /// Presses the chord inside the Shell; the helper exits non-zero when RemoteDesktop refuses.
-fn press(keysyms: &[u32]) {
+fn press(keysyms: &[u32]) -> Result<(), String> {
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../.github/workflows/containers/gnome-session/keypress.py");
     let output = Command::new("python3")
         .arg(script)
         .args(keysyms.iter().map(|k| format!("{k:#x}")))
         .output()
-        .expect("python3 is part of the gnome-session image");
-    assert!(
-        output.status.success(),
-        "keypress.py failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+        .map_err(|error| error.to_string())?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).into_owned())
+    }
+}
+
+/// Arm before Alt+F2. Even a partially delivered chord can leave the Shell modal.
+struct RunDialog;
+
+impl Drop for RunDialog {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            gnome_live::ShellState::record("before closing the run dialog");
+        }
+        if let Err(error) = press(&[ESCAPE]) {
+            if std::thread::panicking() {
+                eprintln!("could not close the run dialog: {error}");
+            } else {
+                panic!("could not close the run dialog: {error}");
+            }
+        }
+    }
 }
 
 fn triggers_within(driver: &dyn SessionDriver, wait: Duration) -> Vec<ShortcutAction> {
@@ -79,6 +97,7 @@ fn a_grabbed_accelerator_reaches_the_app_and_a_shell_binding_is_a_named_collisio
         return;
     }
     let _exclusive = crate::exclusive();
+    let _shell = gnome_live::ShellState::observe();
     let (client, _epoch) = connect(&socket());
     let adapter = GnomeWaylandAdapter::with_client(client);
     let probe = adapter.probe();
@@ -116,7 +135,7 @@ fn a_grabbed_accelerator_reaches_the_app_and_a_shell_binding_is_a_named_collisio
     // Control: nothing is pending before the press.
     assert_eq!(triggered(&driver.events().unwrap()), Vec::new());
 
-    press(&[ALT, SHIFT, F7]);
+    press(&[ALT, SHIFT, F7]).expect("press Alt+Shift+F7");
     assert_eq!(
         triggers_within(&*driver, Duration::from_secs(10)),
         vec![ShortcutAction::CycleLayoutForward],
@@ -124,12 +143,14 @@ fn a_grabbed_accelerator_reaches_the_app_and_a_shell_binding_is_a_named_collisio
     );
 
     // The refused accelerator still belongs to the Shell: pressing it triggers nothing of ours.
-    press(&[ALT, F2]);
-    let refused = triggers_during(&*driver, Duration::from_secs(2));
-    // The Shell opened its run dialog, which holds the pointer and keyboard grab: close it, or every
-    // later test of the session finds its input swallowed.
-    press(&[ESCAPE]);
-    assert_eq!(refused, Vec::new());
+    {
+        let _dialog = RunDialog;
+        press(&[ALT, F2]).expect("press Alt+F2");
+        assert_eq!(
+            triggers_during(&*driver, Duration::from_secs(2)),
+            Vec::new()
+        );
+    }
 
     // The released shortcut must not reach the app.
     let release = driver.hotkey_unregister().unwrap();
@@ -139,7 +160,7 @@ fn a_grabbed_accelerator_reaches_the_app_and_a_shell_binding_is_a_named_collisio
         }
         other => panic!("release not applied: {other:?}"),
     }
-    press(&[ALT, SHIFT, F7]);
+    press(&[ALT, SHIFT, F7]).expect("press Alt+Shift+F7");
     assert_eq!(
         triggers_during(&*driver, Duration::from_secs(2)),
         Vec::new()

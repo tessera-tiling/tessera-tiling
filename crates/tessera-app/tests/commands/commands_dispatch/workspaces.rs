@@ -1251,3 +1251,89 @@ fn screen_and_direction_keys_select_an_output_with_only_minimized_windows() {
         assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
     }
 }
+
+fn selected_minimized_monitor() -> Fixture {
+    let mut inventory = snapshot();
+    inventory.screen = rect(0, 0, 3000, 800);
+    let mut empty = inventory.outputs[1].clone();
+    empty.output = tessera_backend::OutputId::new(3);
+    empty.name = "C".into();
+    empty.frame = Some(rect(2000, 0, 1000, 800));
+    inventory.outputs.push(empty);
+    inventory.windows[2].state.iconic = tessera_core::observed::Observed::Known(true);
+    let mut fx = fixture_with(CONFIG, Some(inventory));
+    press(&mut fx, ShortcutAction::FocusOutput(2))
+        .result
+        .unwrap();
+    assert_eq!(
+        fx.session.state().focused_output(),
+        Some(output_id(&fx.session, "B"))
+    );
+    fx.shared.take();
+    fx
+}
+
+#[test]
+fn refused_direction_to_empty_c_keeps_b_selected() {
+    use tessera_core::commands::CardinalDirection;
+
+    let mut fx = selected_minimized_monitor();
+    let handled = press(&mut fx, ShortcutAction::FocusRight);
+    handled.result.unwrap();
+    let shown: Vec<&str> = handled.feedback.iter().map(|n| n.text.as_str()).collect();
+    assert_eq!(shown, ["that monitor has no window to focus"]);
+    assert_eq!(
+        fx.session.state().focused_output(),
+        Some(output_id(&fx.session, "B"))
+    );
+
+    let error = fx
+        .handle(Input::Command(Command::FocusCardinal(
+            CardinalDirection::Right,
+        )))
+        .map(drop)
+        .unwrap_err();
+    assert_eq!(error.message_id(), message_ids::OUTPUT_WITHOUT_WINDOW);
+    assert_eq!(
+        fx.session.state().focused_output(),
+        Some(output_id(&fx.session, "B"))
+    );
+    assert_eq!(fx.session.state().active_window(), Some(WindowId::new(1)));
+    assert!(
+        !fx.shared
+            .take()
+            .iter()
+            .any(|call| call.starts_with("focus:"))
+    );
+}
+
+#[test]
+fn only_a_click_on_the_still_active_window_ends_monitor_selection() {
+    let mut fx = selected_minimized_monitor();
+    let active = WindowId::new(1);
+    let b = output_id(&fx.session, "B");
+    for event in [
+        BackendEvent::ActiveWindowChanged(Some(active)),
+        BackendEvent::PointerEntered(active),
+        BackendEvent::WindowClicked(WindowId::new(2)),
+        BackendEvent::WindowClicked(WindowId::new(900)),
+    ] {
+        fx.push_event(event);
+        fx.handle(Input::Tick).unwrap();
+        assert_eq!(fx.session.state().focused_output(), Some(b));
+    }
+
+    fx.push_event(BackendEvent::WindowClicked(active));
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(
+        fx.session.state().focused_output(),
+        Some(output_id(&fx.session, "A"))
+    );
+    assert_eq!(fx.session.state().active_window(), Some(active));
+    assert!(
+        !fx.shared
+            .take()
+            .iter()
+            .any(|call| call.starts_with("focus:"))
+    );
+}

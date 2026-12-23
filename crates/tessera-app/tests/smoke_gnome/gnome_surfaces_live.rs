@@ -461,6 +461,7 @@ fn preferences_and_the_layout_hud_open_over_the_gnome_adapter() {
     if !test_env::require_profile("gnome_surfaces_live", &["gnome-wayland"]) {
         return;
     }
+    let _shell = gnome_live::ShellState::observe();
     let (dir, config) = scratch("surfaces");
     // The captures show the first monitor.
     Pointer::on_the_first_monitor(&dir);
@@ -680,6 +681,7 @@ fn preferences_on_the_second_monitor_are_in_the_snapshot() {
     if !test_env::require_profile("gnome_surfaces_live", &["gnome-wayland"]) {
         return;
     }
+    let _shell = gnome_live::ShellState::observe();
     let (dir, config) = scratch("second-monitor");
     let run = |arguments: &[&str]| {
         let mut command = tessera(
