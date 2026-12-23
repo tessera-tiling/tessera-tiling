@@ -4,8 +4,8 @@
 
 use std::rc::Rc;
 
+use crate::extensions::FeatureGate;
 use tessera_i18n::ids;
-use tessera_ui::extension::FeatureGate;
 use tessera_ui::preferences::SessionChange;
 
 use super::App;
@@ -204,7 +204,7 @@ mod tests {
     fn a_new_access_tells_an_open_preferences_window_and_the_same_one_does_not() {
         let (_dir, mut session) = session_with_config("");
         session.take_preferences_changes();
-        let access = uniform_state(tessera_ui::extension::FeatureGate::Available);
+        let access = uniform_state(crate::extensions::FeatureGate::Available);
         for told in [true, false] {
             session.with_feature_access(access.clone());
             assert_eq!(

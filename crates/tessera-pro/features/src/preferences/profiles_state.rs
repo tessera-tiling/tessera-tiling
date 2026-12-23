@@ -82,10 +82,6 @@ impl PreferencesPage for ProfilesPageState {
     }
 
     fn handle_event(&mut self, node: &NodeId, input: Edit) -> Vec<PageEffect> {
-        let page = profiles::page_id(&self.parent);
-        if matches!(input, Edit::Press) && *node == profiles::requires_pro_id(&page) {
-            return vec![PageEffect::Navigate(super::pro::SECTION)];
-        }
         match self.change_of(node, &input) {
             Some(change) => vec![PageEffect::Submit(change)],
             // A switch the session did not follow goes back to the value it shows.

@@ -19,7 +19,7 @@ use tessera_core::{
     commands::{Applied, apply_command},
 };
 use tessera_ui::Platform;
-use tessera_ui::extension::{FeatureGate, IconBundle, SectionContribution, register_icons};
+use tessera_ui::extension::{IconBundle, SectionContribution, register_icons};
 use tessera_ui::preferences::McpToolRow;
 use tessera_ui::preferences::navigation::{SectionDescriptor, register_sections};
 
@@ -116,6 +116,18 @@ pub enum LicenseChange<'a> {
 /// hands it back to the port that wrote it.
 pub type LicenseState = serde_json::Value;
 
+/// Whether a feature an extension grants can be used in this session.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum FeatureGate {
+    /// The feature can be used.
+    Available,
+    /// The feature is supported but the current licence does not grant it.
+    Locked,
+    /// The feature is not offered: it is not shown.
+    #[default]
+    Unsupported,
+}
+
 pub use tessera_ui::extension::{Feature, FeatureSet};
 
 /// What the licence asks of the session it follows.
@@ -171,7 +183,7 @@ pub struct NoLicense;
 
 impl LicensePort for NoLicense {
     fn access(&self, _platform: Option<Platform>) -> Result<LicenseState, AppError> {
-        Ok(uniform_state(tessera_ui::extension::FeatureGate::Locked))
+        Ok(uniform_state(crate::extensions::FeatureGate::Locked))
     }
 
     fn granted(&self, access: &LicenseState) -> FeatureSet {

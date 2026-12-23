@@ -10,11 +10,10 @@
 //! [`integration`] and embedded here ([`integration::group_id`]).
 //!
 //! The section is absent where MCP is unsupported or the session cannot back its switch (see
-//! [`offered`]); where MCP is locked the switch only turns it off, and a link leads to the Pro
-//! page.
+//! [`offered`]).
 
 use super::agents_pane::AgentsPaneModel;
-use crate::access::{Access, ProFeature};
+
 use crate::i18n::ids as pro_ids;
 use tessera_i18n::Localizer;
 use tessera_i18n::ids;
@@ -25,7 +24,7 @@ use tessera_ui::preferences::navigation::{
     ContributedSection, SearchAnchor, SectionAnchors, SectionDescriptor, SectionId,
 };
 use tessera_ui::preferences::pages::integration;
-use tessera_ui::preferences::pages::notices::pro_gate;
+
 use tessera_ui::preferences::pages::rows::{RowsError, card_at, rows_within};
 use tessera_ui::preferences::{
     GeneralPaneModel, McpListenerState, McpToolDescriptor, McpToolRow, McpToolSelection,
@@ -98,8 +97,7 @@ fn switch_on(model: &PreferencesModel) -> bool {
 
 /// Only while MCP is not unsupported and the session backs its switch.
 fn offered(model: &PreferencesModel) -> bool {
-    super::access(model).access(ProFeature::Mcp) != Access::Unsupported
-        && model.general.control_offered(ControlId::McpEnabled.id())
+    model.general.control_offered(ControlId::McpEnabled.id())
 }
 
 /// The control id of the command that connects an agent.
@@ -150,10 +148,7 @@ fn controls(model: &PreferencesModel, localizer: &Localizer) -> Vec<SectionContr
         (strip.title, strip.detail),
         on.to_string(),
     );
-    let locked = super::access(model).access(ProFeature::Mcp) == Access::Locked;
-    // Where the listener is locked or failed the switch shows what the user allowed, not what
-    // runs, so it still turns MCP off. Only turning it on requires Pro.
-    let switch_value = if locked || general.mcp_listener == McpListenerState::Failed {
+    let switch_value = if general.mcp_listener == McpListenerState::Failed {
         general.mcp_enabled
     } else {
         on
@@ -167,12 +162,6 @@ fn controls(model: &PreferencesModel, localizer: &Localizer) -> Vec<SectionContr
         ),
         switch_value,
     )];
-    if locked {
-        let switch = &mut permission[0];
-        switch.enabled = switch_value;
-        switch.disabled_reason =
-            (!switch_value).then(|| TextRef::new(ids::UI_FEATURE_GATE_REQUIRES_PRO));
-    }
     if switch_on(model) {
         // Each option says what the agent may do; the order is the one
         // `edit::choices` reports the selection in.
@@ -413,20 +402,6 @@ pub fn page(
     let id = page_id(content);
     let mut nodes = rows_within(&id, page, Measure::FEW_OPTIONS)?;
     strip_of_listener(&id, &mut nodes, &McpSectionState::of(&model.general));
-    // Without Pro the strip is the Pro gate, its button at the end of the row.
-    if super::access(model).access(ProFeature::Mcp) == Access::Locked
-        && let Some(strip) = find_mut(&mut nodes, &id.keyed("note", "application.mcp-status"))
-    {
-        let state = McpSectionState::of(&model.general);
-        let anchor = strip.anchor.take();
-        *strip = pro_gate(
-            strip.id.clone(),
-            TextRef::new(state.title),
-            TextRef::new(state.detail),
-            super::pro::SECTION,
-        );
-        strip.anchor = anchor;
-    }
     if let Some(index) = nodes.iter().position(|node| node.kind == NodeKind::Banner)
         && let Some(next) = nodes.get_mut(index + 1)
     {

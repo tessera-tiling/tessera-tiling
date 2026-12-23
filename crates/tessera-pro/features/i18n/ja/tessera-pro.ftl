@@ -120,7 +120,6 @@ ui-profiles-fact-unknown = { $fact ->
         [focused-app] フォーカス中のアプリ
        *[network] ネットワーク
     }はここでは読み取れないため、それに関する条件は満たされません。
-ui-profiles-requires-pro-note = コンテキストプロファイルには Tessera Pro が必要です。
 ui-pro-feature-context-profiles = コンテキストプロファイル
 # Configuration sync through a folder: `tessera sync` and its refusals.
 cli-sync-off = 同期: オフ
@@ -152,14 +151,11 @@ ui-sync-take-local = この値を保持
 ui-sync-take-remote = { $label } の値を使用
 ui-sync-conflict-notice = 選択するまで各コンピュータの値を保持します。ほかの変更は適用済みです。
 ui-sync-privacy-note = フォルダーには設定が暗号化されていないテキストファイルとして保存されます。保存したセッションには使用中のアプリケーション名が含まれます。
-ui-pro-feature-config-sync = マシン間の同期には Tessera Pro が必要です。
 # Window sessions: the Preferences page, tray submenu, restore report and session file errors.
 ui-tab-window-sessions = ウィンドウセッション
 ui-header-desc-window-sessions = 開いているアプリと各ウィンドウの位置を保存し、あとで復元します。
 ui-window-sessions-heading = 現在のセッションを保存
 ui-window-sessions-description = 開いている各ウィンドウのアプリ、モニター、ワークスペース、位置、サイズを保存します。
-ui-window-sessions-requires-pro = セッションの保存と復元は Tessera Pro の機能です。保存したセッションはここに残ります。
-ui-window-sessions-see-pro = Tessera Pro を見る
 ui-window-sessions-name = 名前
 ui-window-sessions-name-help = 小文字、数字、ハイフン。
 ui-window-sessions-launch-missing-help = 復元時に、インストール済みで起動していないアプリを起動します。
@@ -207,6 +203,7 @@ ui-pro-activation-note = 認証はオンラインで行われ、ライセンス�
 ui-pro-license-waiting = 認証サービスの応答を待っています。その間も Tessera はウィンドウを整列します。
 ui-pro-lease-until = シートのリースの有効期限: { $time }
 ui-pro-deactivate-confirm = このコンピューターのシートを解放
+ui-pro-data-retained = データは保存され、Pro を再度有効にすると利用できます。
 ui-pro-remove-note = キーの削除はオフラインでもできますが、シートは解放されません。別のコンピューターで使えるようにするには、先に認証を解除してください。
 cli-license-lease = シートのリースの有効期限: { $time }
 

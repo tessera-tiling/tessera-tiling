@@ -23,7 +23,6 @@ ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = Организация окон приостановлена: нет разрешения «Универсальный доступ»
 ui-feedback-open-permissions = Открыть разрешение «Универсальный доступ»…
 ui-tray-preferences = Параметры…
-ui-tray-pro-required = Требуется Pro
 ui-tray-quit = Выйти из Tessera
 ui-verbatim = { $value }
 ui-tray-help = Справка
@@ -1841,7 +1840,6 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = Для этой функции нужен Tessera Pro. Активируйте лицензионный ключ, чтобы ею пользоваться.
 error-access-platform-unavailable = Tessera Pro недоступен на этой платформе.
 ui-pro-ended = Tessera Pro больше не активна.
-ui-feature-gate-custom-layout-suspended = Пользовательская раскладка приостановлена: для неё нужен Tessera Pro
 ui-custom-layout-not-restored = Пользовательская раскладка не восстановлена, скрипт отсутствует или не читается: { $names }
 ui-custom-layout-not-restored-without-pro = Пользовательская раскладка не восстановлена, для неё нужен Tessera Pro: { $names }
 
@@ -1869,14 +1867,12 @@ error-layout-suggestion-none = Для этого монитора нет ожи�
 
 ui-preferences-license-key-label = Лицензионный ключ
 ui-preferences-license-remove = Удалить лицензию
-ui-feature-gate-requires-pro = Требуется Pro
 ui-feature-gate-open-pro = Открыть Tessera Pro
 error-profile-not-found = в конфигурации нет профиля с именем { $name }
 error-profile-invalid = профиль недействителен и не был использован
 error-profile-overlay-key = Профиль { $name } задаёт { $key }, который профиль не может менять, поэтому профиль не использован.
 
 ui-preferences-open-config-folder = Изменить в файле конфигурации
-ui-feature-gate-profiles-requires-pro = Требуется Tessera Pro
 
 
 error-sync-off = синхронизация выключена: сначала выберите папку синхронизации

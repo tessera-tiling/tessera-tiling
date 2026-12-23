@@ -1440,11 +1440,30 @@ mod with_pages {
         let (mut window, mut host, left) = spied();
         window.shell.select(SectionId::Rules);
         window.pages = Some(Box::new(Lost));
+        window.handle(
+            WindowInput::Ask {
+                request: DialogRequest::ResetLayouts,
+                focus_return: None,
+            },
+            &mut host,
+        );
         host.clear();
         window.handle(WindowInput::ModelChanged, &mut host);
         assert_eq!(left.get(), 1);
         assert_eq!(window.shell.shown(), super::OPENING_PAGE);
+        assert!(host.contains(&WindowCommand::CloseQuestion));
+        assert!(host.contains(&WindowCommand::Focus(window.shell.selected_nav_row())));
+        assert!(host.contains(&WindowCommand::Announce(TextRef::new(
+            tessera_i18n::ids::UI_PRO_ENDED
+        ))));
         assert!(!host.contains(&WindowCommand::Present));
+        window.handle(
+            WindowInput::Open {
+                page: Some("rules".into()),
+            },
+            &mut host,
+        );
+        assert_eq!(window.shell.shown(), super::OPENING_PAGE);
     }
 
     struct SpyPages(Rc<std::cell::Cell<u32>>);

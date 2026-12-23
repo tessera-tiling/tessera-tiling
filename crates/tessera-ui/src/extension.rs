@@ -49,18 +49,6 @@ impl FeatureSet {
     }
 }
 
-/// Whether a feature an extension grants can be used in this session.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum FeatureGate {
-    /// The feature can be used.
-    Available,
-    /// The feature is offered but not granted: it stays in sight, inert.
-    Locked,
-    /// The feature is not offered: it is not shown.
-    #[default]
-    Unsupported,
-}
-
 /// The state the page of `section` reads from `model`: what its extension wrote there, or the
 /// default when it wrote nothing that reads as `T`.
 #[must_use]

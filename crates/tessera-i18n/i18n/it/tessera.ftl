@@ -23,7 +23,6 @@ ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = Organizzazione in pausa: manca l’autorizzazione Accessibilità
 ui-feedback-open-permissions = Apri autorizzazione Accessibilità…
 ui-tray-preferences = Preferenze…
-ui-tray-pro-required = Richiede Pro
 ui-tray-quit = Esci da Tessera
 ui-verbatim = { $value }
 ui-tray-help = Aiuto
@@ -1772,7 +1771,6 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = Questa funzione richiede Tessera Pro. Attiva una chiave di licenza per usarla.
 error-access-platform-unavailable = Tessera Pro non è disponibile su questa piattaforma.
 ui-pro-ended = Tessera Pro non è più attivo.
-ui-feature-gate-custom-layout-suspended = Layout personalizzato sospeso: richiede Tessera Pro
 ui-custom-layout-not-restored = Layout personalizzato non ripristinato, lo script manca o non è leggibile: { $names }
 ui-custom-layout-not-restored-without-pro = Layout personalizzato non ripristinato, richiede Tessera Pro: { $names }
 
@@ -1800,14 +1798,12 @@ error-layout-suggestion-none = Nessun suggerimento di layout in attesa per quest
 
 ui-preferences-license-key-label = Chiave di licenza
 ui-preferences-license-remove = Rimuovi licenza
-ui-feature-gate-requires-pro = Richiede Pro
 ui-feature-gate-open-pro = Apri Tessera Pro
 error-profile-not-found = nella configurazione non è definito alcun profilo chiamato { $name }
 error-profile-invalid = un profilo non è valido e non è stato usato
 error-profile-overlay-key = Il profilo { $name } imposta { $key }, che un profilo non può cambiare, quindi il profilo non è stato usato.
 
 ui-preferences-open-config-folder = Modifica nel file di configurazione
-ui-feature-gate-profiles-requires-pro = Richiede Tessera Pro
 
 
 error-sync-off = la sincronizzazione è disattivata: scegli prima una cartella di sincronizzazione

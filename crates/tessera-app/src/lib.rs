@@ -77,8 +77,8 @@ pub use entry::{run, run_gui_exe};
 pub use extensions::{
     ActiveCustomLayout, CliContribution, CommandHandler, ContextProfilePort,
     ContextProfilesFactory, CustomLayoutPort, DaemonService, Description, EvaluationOutcome,
-    Extensions, Feature, FinishedLayoutJob, LayoutResult, LayoutWaker, LicenseChange, LicenseHost,
-    LicensePort, LicenseState, McpListenerFactory, McpListenerPort, McpUnavailable,
+    Extensions, Feature, FeatureGate, FinishedLayoutJob, LayoutResult, LayoutWaker, LicenseChange,
+    LicenseHost, LicensePort, LicenseState, McpListenerFactory, McpListenerPort, McpUnavailable,
     NoContextProfiles, NoCustomLayouts, NoLicense, NoMcpListener, NoPages, ObservedContext,
     PageHost, PagePort, SessionLauncherFactory, SyncComputer, SyncConflict, SyncFacts,
     SyncFolderFactory, TrayContribution, WindowSessionFacts, source_hash, uniform_gate,

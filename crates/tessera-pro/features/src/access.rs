@@ -5,12 +5,12 @@
 //! [`FeatureAccess`] and every gate asks it about one [`ProFeature`]. The core
 //! holds it as an opaque [`LicenseState`] and asks the licence port by [`Feature`].
 
+use tessera_app::FeatureGate;
 use tessera_app::{Feature, LicenseState};
-use tessera_ui::extension::FeatureGate;
 
 /// The whole list of Pro features. Matched without wildcards, so moving a
 /// feature between Free and Pro makes the compiler list every place to edit.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, strum::VariantArray)]
 pub enum ProFeature {
     CustomLayouts,
     Mcp,
@@ -22,14 +22,7 @@ pub enum ProFeature {
 
 impl ProFeature {
     /// Every Pro feature.
-    pub const ALL: [Self; 6] = [
-        Self::CustomLayouts,
-        Self::Mcp,
-        Self::LayoutPresets,
-        Self::ConfigSync,
-        Self::ContextProfiles,
-        Self::WindowSessions,
-    ];
+    pub const ALL: &'static [Self] = <Self as strum::VariantArray>::VARIANTS;
 
     /// The name the core asks the licence port about this feature under.
     pub const fn feature(self) -> Feature {
@@ -45,7 +38,10 @@ impl ProFeature {
 
     /// The Pro feature the core names `feature`; `None` for a name Pro does not sell.
     pub fn of(feature: Feature) -> Option<Self> {
-        Self::ALL.into_iter().find(|pro| pro.feature() == feature)
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|pro| pro.feature() == feature)
     }
 }
 
@@ -184,7 +180,8 @@ impl FeatureAccess {
     /// The access of `feature`.
     pub fn granted(&self) -> tessera_ui::extension::FeatureSet {
         ProFeature::ALL
-            .into_iter()
+            .iter()
+            .copied()
             .filter(|feature| self.access(*feature) == Access::Available)
             .map(ProFeature::feature)
             .collect()

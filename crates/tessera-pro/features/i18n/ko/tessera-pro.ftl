@@ -120,7 +120,6 @@ ui-profiles-fact-unknown = { $fact ->
         [focused-app] 포커스된 앱
        *[network] 네트워크
     } 을(를) 여기서 읽을 수 없어 이에 대한 조건은 맞지 않습니다.
-ui-profiles-requires-pro-note = 상황 프로필에는 Tessera Pro가 필요합니다.
 ui-pro-feature-context-profiles = 상황 프로필
 # Configuration sync through a folder: `tessera sync` and its refusals.
 cli-sync-off = 동기화: 꺼짐
@@ -152,14 +151,11 @@ ui-sync-take-local = 이 값 유지
 ui-sync-take-remote = { $label }의 값 사용
 ui-sync-conflict-notice = 선택할 때까지 각 컴퓨터의 값을 유지합니다. 나머지 변경 사항은 이미 적용되었습니다.
 ui-sync-privacy-note = 폴더에는 설정이 암호화되지 않은 텍스트 파일로 저장됩니다. 저장된 세션에는 사용하는 애플리케이션 이름이 들어 있습니다.
-ui-pro-feature-config-sync = 컴퓨터 간 동기화에는 Tessera Pro가 필요합니다.
 # Window sessions: the Preferences page, tray submenu, restore report and session file errors.
 ui-tab-window-sessions = 창 세션
 ui-header-desc-window-sessions = 열려 있는 앱과 각 창의 위치를 저장해 두었다가 나중에 복원합니다.
 ui-window-sessions-heading = 현재 세션 저장
 ui-window-sessions-description = 열려 있는 각 창의 앱, 모니터, 작업 공간, 위치, 크기를 저장합니다.
-ui-window-sessions-requires-pro = 세션 저장과 복원은 Tessera Pro 기능입니다. 저장한 세션은 여기에 남습니다.
-ui-window-sessions-see-pro = Tessera Pro 보기
 ui-window-sessions-name = 이름
 ui-window-sessions-name-help = 소문자, 숫자, 하이픈.
 ui-window-sessions-launch-missing-help = 복원할 때 설치되어 있지만 실행 중이 아닌 앱을 실행합니다.
@@ -207,6 +203,7 @@ ui-pro-activation-note = 활성화는 온라인으로 진행되며 라이선스�
 ui-pro-license-waiting = 활성화 서비스의 응답을 기다리는 중입니다. 그동안에도 Tessera는 창을 계속 정렬합니다.
 ui-pro-lease-until = 좌석 임대 유효 기간: { $time }까지
 ui-pro-deactivate-confirm = 이 컴퓨터의 좌석 해제
+ui-pro-data-retained = 데이터는 저장되며 Pro를 다시 활성화하면 사용할 수 있습니다.
 ui-pro-remove-note = 키 제거는 오프라인에서도 되지만 좌석은 해제되지 않습니다. 다른 컴퓨터에서 쓰려면 먼저 비활성화하세요.
 cli-license-lease = 좌석 임대 유효 기간: { $time }까지
 

@@ -2,14 +2,11 @@
 //! The Pro composition of the provider preferences previews, for the prototype parity gate.
 //!
 //! Each provider example uses [`for_capture`] to run with the Pro sections, icons and catalog.
-//! The default fixture is the licensed state with the prototype's sample rows; the support,
-//! Profiles, Sync and Window sessions captures use the Free state the prototype shows (its Free
-//! copy, the locked rows, the locked seeded Sync data) while keeping the rows visible. No licence key and
-//! no backend are involved.
+//! Only Activate uses Free. Feature pages show the licensed sample data.
 
 use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
 use tessera_pro::preferences::profiles_pane::{ProfileRow, ProfilesPaneModel};
-use tessera_pro::preferences::sync_pane::{SyncAccess, SyncPaneModel};
+use tessera_pro::preferences::sync_pane::SyncPaneModel;
 use tessera_pro::preferences::window_sessions_pane::{WindowSessionRow, WindowSessionsPaneModel};
 use tessera_pro::preferences::{self, profiles, sync, window_sessions};
 use tessera_ui::extension::set_page_state;
@@ -40,7 +37,7 @@ fn capture_page<'a>(page: &'a str, switch_to: Option<&'a str>) -> &'a str {
 #[must_use]
 pub fn for_capture_page(page: &str) -> PreviewExtension {
     let reference = match page {
-        "pro" | "profiles" | "sync" | "window-sessions" => reference_free,
+        "pro" => reference_free,
         _ => reference,
     };
     with_reference(reference)
@@ -71,7 +68,6 @@ pub fn reference(model: &mut PreferencesModel) {
         model,
         sync::SECTION,
         &SyncPaneModel {
-            access: SyncAccess::Locked,
             enabled: true,
             folder: Some("~/Sync/tessera".to_owned()),
             machine: Some("desk · Linux".to_owned()),
@@ -127,8 +123,7 @@ pub fn reference(model: &mut PreferencesModel) {
     model.general.mcp_tools = tessera_pro::mcp::tool_rows().collect();
 }
 
-/// The Free state the prototype's support, Profiles, Sync and Window sessions pages show, with the
-/// sample rows kept.
+/// Activate before a key is entered.
 fn reference_free(model: &mut PreferencesModel) {
     reference(model);
     preferences::set_access(
@@ -185,10 +180,10 @@ mod tests {
         }
         assert_eq!(extension.sections.len(), 5);
     }
-    /// The merged default stays licensed with the locked seeded Sync pane, so the gate's
+    /// The merged default stays licensed with the licensed Sync pane, so the gate's
     /// non-capture uses keep the licensed fixture.
     #[test]
-    fn default_reference_stays_licensed_with_seeded_locked_sync() {
+    fn default_reference_stays_licensed_with_seeded_sync() {
         let extension = super::pro();
         let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
         (extension.reference)(&mut model);
@@ -199,10 +194,6 @@ mod tests {
         );
         let sync: tessera_pro::preferences::sync_pane::SyncPaneModel =
             tessera_ui::extension::page_state(&model, tessera_pro::preferences::sync::SECTION);
-        assert_eq!(
-            sync.access,
-            tessera_pro::preferences::sync_pane::SyncAccess::Locked
-        );
         assert_eq!(sync.folder.as_deref(), Some("~/Sync/tessera"));
         assert_eq!(sync.machine.as_deref(), Some("desk · Linux"));
         assert_eq!(sync.machines[0].label, "laptop");
@@ -210,25 +201,20 @@ mod tests {
     }
 
     /// Every capture target uses the Free state with the sample rows kept: the support copy,
-    /// the locked Profile rows, and the locked seeded Sync data.
+    /// the licensed Profile rows, and the licensed Sync data.
     #[test]
-    fn captures_use_the_free_state_with_rows_kept() {
-        for page in ["pro", "profiles", "sync"] {
+    fn only_activate_uses_the_free_state() {
+        for page in ["pro", "profiles", "sync", "window-sessions"] {
             let extension = super::for_capture_page(page);
             let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
             (extension.reference)(&mut model);
-            assert_eq!(
-                tessera_pro::preferences::access(&model)
-                    .access(tessera_pro::access::ProFeature::ContextProfiles),
-                tessera_pro::access::Access::Locked,
-                "{page} capture is not locked"
-            );
-            let profiles: tessera_pro::preferences::profiles_pane::ProfilesPaneModel =
-                tessera_ui::extension::page_state(
-                    &model,
-                    tessera_pro::preferences::profiles::SECTION,
+            for feature in tessera_pro::access::ProFeature::ALL {
+                assert_eq!(
+                    model.features.shows(Some(feature.feature())),
+                    page != "pro",
+                    "{page}"
                 );
-            assert_eq!(profiles.rows.len(), 3, "{page} capture lost rows");
+            }
         }
     }
 
@@ -318,7 +304,6 @@ mod tests {
         walk(&page, &localizer, &mut found);
         for expected in [
             "Use the same settings on macOS, Windows and Linux through a folder of yours.",
-            "Tessera Pro",
             "Change folder…",
             "Turn off sync",
             "Goes to every computer",
@@ -355,7 +340,6 @@ mod tests {
             .collect();
         for expected in [
             "Save your open applications and where each window is, and restore them later.",
-            "See Tessera Pro",
             "Lowercase letters, digits and hyphens.",
             "Save",
             "When restoring, opens installed applications that are not running.",
@@ -373,7 +357,7 @@ mod tests {
     }
 
     #[test]
-    fn profiles_capture_locks_access_without_losing_sample_rows() {
+    fn profiles_capture_grants_access_without_losing_sample_rows() {
         let extension = super::for_capture_page("profiles");
         let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
         (extension.reference)(&mut model);
@@ -381,12 +365,12 @@ mod tests {
             SectionId::from_id("profiles").unwrap_or_else(|| panic!("profiles registered"));
         assert!(
             section.offered(&model),
-            "the locked Profiles page stays offered"
+            "the licensed Profiles page stays offered"
         );
         assert_eq!(
             tessera_pro::preferences::access(&model)
                 .access(tessera_pro::access::ProFeature::ContextProfiles),
-            tessera_pro::access::Access::Locked
+            tessera_pro::access::Access::Available
         );
         let profiles: tessera_pro::preferences::profiles_pane::ProfilesPaneModel =
             tessera_ui::extension::page_state(&model, tessera_pro::preferences::profiles::SECTION);
@@ -398,7 +382,7 @@ mod tests {
         assert_eq!(
             tessera_pro::preferences::access(&model)
                 .access(tessera_pro::access::ProFeature::ContextProfiles),
-            tessera_pro::access::Access::Locked
+            tessera_pro::access::Access::Available
         );
     }
 
@@ -413,7 +397,7 @@ mod tests {
         assert_eq!(
             tessera_pro::preferences::access(&model)
                 .access(tessera_pro::access::ProFeature::ContextProfiles),
-            tessera_pro::access::Access::Locked
+            tessera_pro::access::Access::Available
         );
 
         assert_eq!(super::capture_page("profiles", None), "profiles");
@@ -423,10 +407,11 @@ mod tests {
     fn for_capture_reads_page_and_switch_target_from_its_process_environment() {
         let executable = std::env::current_exe().expect("test binary path");
         for (page, switch_to, expected_access) in [
-            ("shortcuts", Some("profiles"), "locked"),
+            ("shortcuts", Some("profiles"), "available"),
             ("shortcuts", Some(""), "available"),
-            ("sync", None, "locked"),
-            ("shortcuts", Some("sync"), "locked"),
+            ("sync", None, "available"),
+            ("pro", None, "locked"),
+            ("shortcuts", Some("sync"), "available"),
         ] {
             let mut command = std::process::Command::new(&executable);
             command

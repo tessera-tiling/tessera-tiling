@@ -309,40 +309,48 @@ fn panel(page: &NodeId, access: &FeatureAccess) -> TreeNode {
 /// name, one explanation and a decorative glyph.
 fn features(page: &NodeId, access: &FeatureAccess) -> TreeNode {
     let id = page.child("features");
-    let items = [
-        (
-            ProFeature::CustomLayouts,
-            "custom-layouts",
-            pro_ids::UI_PRO_FEATURE_CUSTOM_LAYOUTS,
-            pro_ids::UI_PRO_FEATURE_CUSTOM_LAYOUTS_DETAIL,
-            Symbol::Edit,
-        ),
-        (
-            ProFeature::Mcp,
-            "mcp",
-            pro_ids::UI_PRO_FEATURE_MCP,
-            pro_ids::UI_PRO_FEATURE_MCP_DETAIL,
-            Symbol::Section(super::agents::SECTION),
-        ),
-        (
-            ProFeature::LayoutPresets,
-            "presets",
-            pro_ids::UI_PRO_FEATURE_PRESETS,
-            pro_ids::UI_PRO_FEATURE_PRESETS_DETAIL,
-            Symbol::Section(SectionId::Layouts),
-        ),
-        (
-            ProFeature::ContextProfiles,
-            "context-profiles",
-            pro_ids::UI_PRO_FEATURE_CONTEXT_PROFILES,
-            pro_ids::UI_PRO_FEATURE_CONTEXT_PROFILES_DETAIL,
-            Symbol::Section(super::profiles::SECTION),
-        ),
-    ]
-    .into_iter()
-    .filter(|(feature, ..)| access.access(*feature) != Access::Unsupported);
-    let rows = items
-        .map(|(_, key, label, detail, symbol)| {
+    let rows = ProFeature::ALL
+        .iter()
+        .filter(|&&feature| access.access(feature) != Access::Unsupported)
+        .map(|feature| {
+            let (key, label, detail, symbol) = match feature {
+                ProFeature::CustomLayouts => (
+                    "custom-layouts",
+                    pro_ids::UI_PRO_FEATURE_CUSTOM_LAYOUTS,
+                    pro_ids::UI_PRO_FEATURE_CUSTOM_LAYOUTS_DETAIL,
+                    Symbol::Edit,
+                ),
+                ProFeature::Mcp => (
+                    "mcp",
+                    pro_ids::UI_PRO_FEATURE_MCP,
+                    pro_ids::UI_PRO_FEATURE_MCP_DETAIL,
+                    Symbol::Section(super::agents::SECTION),
+                ),
+                ProFeature::LayoutPresets => (
+                    "presets",
+                    pro_ids::UI_PRO_FEATURE_PRESETS,
+                    pro_ids::UI_PRO_FEATURE_PRESETS_DETAIL,
+                    Symbol::Section(SectionId::Layouts),
+                ),
+                ProFeature::ContextProfiles => (
+                    "context-profiles",
+                    pro_ids::UI_PRO_FEATURE_CONTEXT_PROFILES,
+                    pro_ids::UI_PRO_FEATURE_CONTEXT_PROFILES_DETAIL,
+                    Symbol::Section(super::profiles::SECTION),
+                ),
+                ProFeature::ConfigSync => (
+                    "sync",
+                    pro_ids::UI_SYNC_HEADING,
+                    pro_ids::UI_HEADER_DESC_SYNC,
+                    Symbol::Section(super::sync::SECTION),
+                ),
+                ProFeature::WindowSessions => (
+                    "sessions",
+                    pro_ids::UI_PRO_FEATURE_WINDOW_SESSIONS,
+                    pro_ids::UI_HEADER_DESC_WINDOW_SESSIONS,
+                    Symbol::Section(super::window_sessions::SECTION),
+                ),
+            };
             let row = id.child("card").keyed("row", key);
             let copy = row.child("copy");
             let detail_id = copy.child("detail");
@@ -538,12 +546,12 @@ pub(super) fn page_with_feedback(
     let access = super::access(model);
     let id = page_id(content);
     let page = group(id.clone(), Spacing::Section)
-        .with_children([
-            panel(&id, &access),
-            features(&id, &access),
-            license(&id, &access, draft),
-            actions(&id, &access, draft),
-        ])
+        .with_children([panel(&id, &access), features(&id, &access)])
+        .with_children((!licensed(&access) || draft.confirm_remove).then(|| {
+            TreeNode::new(id.child("retained"), NodeKind::Note)
+                .with_text(TextRef::new(pro_ids::UI_PRO_DATA_RETAINED))
+        }))
+        .with_children([license(&id, &access, draft), actions(&id, &access, draft)])
         .with_children(open_failure.map(|reason| {
             TreeNode::new(id.child("open-failure"), NodeKind::Note)
                 .with_text(TextRef::verbatim(reason))

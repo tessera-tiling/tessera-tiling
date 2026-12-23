@@ -123,7 +123,6 @@ ui-profiles-fact-unknown = { $fact ->
         [focused-app] La aplicación enfocada
        *[network] La red
     } no se puede leer aquí, así que las condiciones sobre ello no se cumplen.
-ui-profiles-requires-pro-note = Los perfiles de contexto requieren Tessera Pro.
 ui-pro-feature-context-profiles = Perfiles de contexto
 # Configuration sync through a folder: `tessera sync` and its refusals.
 cli-sync-off = Sincronización: desactivada
@@ -155,14 +154,11 @@ ui-sync-take-local = Conservar este valor
 ui-sync-take-remote = Usar el de { $label }
 ui-sync-conflict-notice = Cada equipo conserva su valor hasta que elijas. Los demás cambios ya se aplicaron.
 ui-sync-privacy-note = La carpeta guarda tus ajustes en archivos de texto sin cifrar. Las sesiones guardadas nombran las aplicaciones que usas.
-ui-pro-feature-config-sync = Sincronizar entre equipos requiere Tessera Pro.
 # Window sessions: the Preferences page, tray submenu, restore report and session file errors.
 ui-tab-window-sessions = Sesiones de ventanas
 ui-header-desc-window-sessions = Guarda las aplicaciones abiertas y dónde está cada ventana, y restáuralas después.
 ui-window-sessions-heading = Guardar sesión actual
 ui-window-sessions-description = Guarda cada ventana abierta: su aplicación, monitor, espacio de trabajo, posición y tamaño.
-ui-window-sessions-requires-pro = Guardar y restaurar sesiones forma parte de Tessera Pro. Tus sesiones guardadas se conservan aquí.
-ui-window-sessions-see-pro = Ver Tessera Pro
 ui-window-sessions-name = Nombre
 ui-window-sessions-name-help = Letras minúsculas, números y guiones.
 ui-window-sessions-launch-missing-help = Al restaurar, abre las aplicaciones instaladas que no están abiertas.
@@ -213,6 +209,7 @@ ui-pro-activation-note = La activación se hace en línea y usa uno de los 3 pue
 ui-pro-license-waiting = Esperando al servicio de activación. Tessera sigue organizando tus ventanas.
 ui-pro-lease-until = Concesión del puesto válida hasta { $time }
 ui-pro-deactivate-confirm = Liberar el puesto de este equipo
+ui-pro-data-retained = Tus datos se conservan y vuelven a estar disponibles al activar Pro.
 ui-pro-remove-note = Quitar la clave funciona sin conexión y no libera el puesto; desactiva primero para dejarlo libre para otro equipo.
 cli-license-lease = Concesión del puesto válida hasta { $time }
 

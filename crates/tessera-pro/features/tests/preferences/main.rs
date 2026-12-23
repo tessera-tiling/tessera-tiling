@@ -5,7 +5,7 @@ mod agents;
 mod pro;
 mod pro_navigation;
 mod pro_routes;
-
+mod pro_visibility;
 mod pro_window;
 mod profiles;
 mod sync;

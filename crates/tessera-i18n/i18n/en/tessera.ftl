@@ -25,7 +25,6 @@ ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = Organizing paused: Accessibility permission missing
 ui-feedback-open-permissions = Open Accessibility permission…
 ui-tray-preferences = Preferences…
-ui-tray-pro-required = Requires Pro
 ui-tray-quit = Quit Tessera
 ui-verbatim = { $value }
 ui-tray-help = Help
@@ -1782,7 +1781,6 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = This feature requires Tessera Pro. Activate a license key to use it.
 error-access-platform-unavailable = Tessera Pro is not available on this platform.
 ui-pro-ended = Tessera Pro is no longer active.
-ui-feature-gate-custom-layout-suspended = Custom layout suspended: it requires Tessera Pro
 ui-custom-layout-not-restored = Custom layout not restored, its script is missing or cannot be read: { $names }
 ui-custom-layout-not-restored-without-pro = Custom layout not restored, it requires Tessera Pro: { $names }
 
@@ -1810,14 +1808,12 @@ error-layout-suggestion-none = No layout suggestion is waiting for this monitor.
 
 ui-preferences-license-key-label = License key
 ui-preferences-license-remove = Remove license
-ui-feature-gate-requires-pro = Requires Pro
 ui-feature-gate-open-pro = Open Tessera Pro
 error-profile-not-found = no profile named { $name } is defined in the configuration
 error-profile-invalid = a profile is not valid and was not used
 error-profile-overlay-key = Profile { $name } sets { $key }, which a profile cannot change, so the profile was not used.
 
 ui-preferences-open-config-folder = Edit in configuration file
-ui-feature-gate-profiles-requires-pro = Requires Tessera Pro
 
 
 error-sync-off = sync is off: choose a sync folder first

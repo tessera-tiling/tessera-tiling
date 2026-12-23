@@ -2,7 +2,6 @@
 //! What each kind of access to Pro leaves on the core pages and the search.
 
 use super::PageSet;
-use crate::extension::FeatureGate;
 use crate::preferences::navigation::{SectionId, build_search_index};
 use crate::preferences::pages::notices::state::NoticesState;
 use crate::preferences::{PreferencesModel, WindowSession};
@@ -22,9 +21,9 @@ impl Profile for UnitProfile {
     fn sidebar_role() -> Self::Role {}
 }
 
-fn model(gate: FeatureGate) -> PreferencesModel {
+fn model(gate: bool) -> PreferencesModel {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.features = (gate == FeatureGate::Available)
+    model.features = gate
         .then_some(crate::extension::Feature::CUSTOM_LAYOUTS)
         .into_iter()
         .collect();
@@ -52,10 +51,9 @@ fn page(model: &PreferencesModel, section: SectionId) -> Tree {
 
 /// Only granted layouts have a card and a search entry.
 #[rstest::rstest]
-#[case::available(FeatureGate::Available, true)]
-#[case::locked(FeatureGate::Locked, false)]
-#[case::unsupported(FeatureGate::Unsupported, false)]
-fn the_custom_layouts_follow_their_gate(#[case] gate: FeatureGate, #[case] shown: bool) {
+#[case::available(true, true)]
+#[case::locked(false, false)]
+fn the_custom_layouts_follow_their_gate(#[case] gate: bool, #[case] shown: bool) {
     let model = model(gate);
     let layouts = page(&model, SectionId::Layouts);
     assert_eq!(

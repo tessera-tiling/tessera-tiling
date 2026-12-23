@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Elastic-2.0
 //! The state of the Profiles page the session fills, and the choice the page sends back.
 
+use tessera_app::FeatureGate;
 use tessera_app::wiring::{App, Input, preferences_model};
 use tessera_app_test_support::assert_eq;
 use tessera_app_test_support::harness::pro;
 use tessera_pro::preferences::profiles::SECTION;
 use tessera_pro::preferences::profiles_pane::{ProfileChange, ProfilesPaneModel};
-use tessera_ui::extension::{FeatureGate, contributed_change, page_state};
+use tessera_ui::extension::{contributed_change, page_state};
 
 use crate::session::session_with_access;
 

@@ -102,7 +102,7 @@ impl SyncCli<'_> {
             || self
                 .license
                 .gate(&self.access, ProFeature::ConfigSync.feature())
-                == tessera_ui::extension::FeatureGate::Unsupported
+                == tessera_app::FeatureGate::Unsupported
         {
             self.license
                 .require(&self.access, ProFeature::ConfigSync.feature())?;

@@ -9,7 +9,7 @@ use std::rc::Rc;
 use tessera_i18n::Localizer;
 use tessera_pro::preferences::sync::state;
 use tessera_pro::preferences::sync::{SECTION, choose_id, folder_path_id, page_id};
-use tessera_pro::preferences::sync_pane::{SyncAccess, SyncChange, SyncPaneModel};
+use tessera_pro::preferences::sync_pane::{SyncChange, SyncPaneModel};
 use tessera_ui::extension::{contributed_change, set_page_state};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
@@ -71,11 +71,11 @@ fn sync_window() -> (WindowController, Rc<RefCell<PreferencesModel>>, NodeId) {
     registered();
     let localizer = Rc::new(Localizer::with_locale("en"));
     let mut model = PreferencesModel::new(&localizer);
+    model.features = [tessera_app::Feature::CONFIG_SYNC].into_iter().collect();
     set_page_state(
         &mut model,
         SECTION,
         &SyncPaneModel {
-            access: SyncAccess::Available,
             folder: Some("/home/ana/old sync".into()),
             ..SyncPaneModel::default()
         },
@@ -183,14 +183,11 @@ fn sync_ignores_a_choice_after_its_scope_is_lost(#[case] scope: &str) {
             );
         }
         "access" => {
-            edit_sync(&mut model.borrow_mut(), |sync| {
-                sync.access = SyncAccess::Locked
-            });
+            model.borrow_mut().features = Default::default();
             window.handle(WindowInput::ModelChanged, &mut host);
-            edit_sync(&mut model.borrow_mut(), |sync| {
-                sync.access = SyncAccess::Available
-            });
+            model.borrow_mut().features = [tessera_app::Feature::CONFIG_SYNC].into_iter().collect();
             window.handle(WindowInput::ModelChanged, &mut host);
+            window.handle(WindowInput::SectionPicked(SECTION), &mut host);
         }
         _ => unreachable!(),
     }

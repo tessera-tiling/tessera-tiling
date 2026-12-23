@@ -23,7 +23,6 @@ ui-tray-state-line = { $state } · { $layout }
 ui-tray-state-permission = Fensterorganisation pausiert: Bedienungshilfen-Berechtigung fehlt
 ui-feedback-open-permissions = Bedienungshilfen-Berechtigung öffnen…
 ui-tray-preferences = Einstellungen…
-ui-tray-pro-required = Erfordert Pro
 ui-tray-quit = Tessera beenden
 ui-verbatim = { $value }
 ui-tray-help = Hilfe
@@ -1766,7 +1765,6 @@ ui-rules-verdict-chain = { $window } → { $rule } → { $outcome }
 error-pro-required = Diese Funktion erfordert Tessera Pro. Aktivieren Sie einen Lizenzschlüssel, um sie zu nutzen.
 error-access-platform-unavailable = Tessera Pro ist auf dieser Plattform nicht verfügbar.
 ui-pro-ended = Tessera Pro ist nicht mehr aktiv.
-ui-feature-gate-custom-layout-suspended = Benutzerdefinierte Anordnung ausgesetzt: Sie erfordert Tessera Pro
 ui-custom-layout-not-restored = Benutzerdefinierte Anordnung nicht wiederhergestellt, das Skript fehlt oder ist nicht lesbar: { $names }
 ui-custom-layout-not-restored-without-pro = Benutzerdefinierte Anordnung nicht wiederhergestellt, sie erfordert Tessera Pro: { $names }
 
@@ -1794,14 +1792,12 @@ error-layout-suggestion-none = Für diesen Monitor wartet kein Layoutvorschlag.
 
 ui-preferences-license-key-label = Lizenzschlüssel
 ui-preferences-license-remove = Lizenz entfernen
-ui-feature-gate-requires-pro = Erfordert Pro
 ui-feature-gate-open-pro = Tessera Pro öffnen
 error-profile-not-found = in der Konfiguration ist kein Profil namens { $name } definiert
 error-profile-invalid = ein Profil ist ungültig und wurde nicht verwendet
 error-profile-overlay-key = Das Profil { $name } setzt { $key }, das ein Profil nicht ändern kann; das Profil wurde nicht verwendet.
 
 ui-preferences-open-config-folder = In der Konfigurationsdatei bearbeiten
-ui-feature-gate-profiles-requires-pro = Erfordert Tessera Pro
 
 
 error-sync-off = die Synchronisierung ist aus: wählen Sie zuerst einen Sync-Ordner

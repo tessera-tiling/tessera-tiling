@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 
-use tessera_ui::extension::FeatureGate;
 use tessera_ui::preferences::navigation::{
     ContributedSection, NavGroup, SectionAnchors, SectionDescriptor, SectionId,
 };
@@ -736,14 +735,14 @@ fn controls<'a>(node: &'a TreeNode, out: &mut Vec<&'a TreeNode>) {
 /// A control the page declares and `dispatch` does not handle is dropped in silence, so each one
 /// is used here on a fresh page: it changes the page, asks the session or opens something.
 #[rstest::rstest]
-#[case::with_pro(FeatureGate::Available)]
-#[case::without_pro(FeatureGate::Locked)]
-fn no_enabled_control_of_the_page_is_without_an_effect(#[case] custom_layouts: FeatureGate) {
+#[case::with_pro(true)]
+#[case::without_pro(false)]
+fn no_enabled_control_of_the_page_is_without_an_effect(#[case] custom_layouts: bool) {
     with_pro_section();
     let fresh = || {
         let session = Session::new();
         session.edit(|model| {
-            model.features = (custom_layouts == tessera_ui::extension::FeatureGate::Available)
+            model.features = custom_layouts
                 .then_some(tessera_ui::extension::Feature::CUSTOM_LAYOUTS)
                 .into_iter()
                 .collect()

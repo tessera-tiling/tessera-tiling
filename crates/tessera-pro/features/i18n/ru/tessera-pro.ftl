@@ -125,7 +125,6 @@ ui-profiles-fact-unknown = { $fact ->
         [focused-app] Активное приложение
        *[network] Сеть
     } здесь прочитать нельзя, поэтому условия на это не выполняются.
-ui-profiles-requires-pro-note = Для профилей контекста нужен Tessera Pro.
 ui-pro-feature-context-profiles = Профили контекста
 # Configuration sync through a folder: `tessera sync` and its refusals.
 cli-sync-off = Синхронизация: выключена
@@ -157,14 +156,11 @@ ui-sync-take-local = Оставить это значение
 ui-sync-take-remote = Взять с { $label }
 ui-sync-conflict-notice = До выбора каждый компьютер сохраняет своё значение. Остальные изменения уже применены.
 ui-sync-privacy-note = Папка хранит настройки в незашифрованных текстовых файлах. Сохранённые сеансы называют используемые приложения.
-ui-pro-feature-config-sync = Для синхронизации между компьютерами нужен Tessera Pro.
 # Window sessions: the Preferences page, tray submenu, restore report and session file errors.
 ui-tab-window-sessions = Сеансы окон
 ui-header-desc-window-sessions = Сохраните открытые приложения и положение каждого окна, чтобы восстановить их позже.
 ui-window-sessions-heading = Сохранить текущий сеанс
 ui-window-sessions-description = Сохраняет каждое открытое окно: приложение, монитор, рабочее пространство, положение и размер.
-ui-window-sessions-requires-pro = Сохранение и восстановление сеансов входит в Tessera Pro. Сохранённые сеансы остаются здесь.
-ui-window-sessions-see-pro = Посмотреть Tessera Pro
 ui-window-sessions-name = Имя
 ui-window-sessions-name-help = Строчные буквы, цифры и дефисы.
 ui-window-sessions-launch-missing-help = При восстановлении запускает установленные приложения, которые не открыты.
@@ -217,6 +213,7 @@ ui-pro-activation-note = Активация выполняется онлайн 
 ui-pro-license-waiting = Ожидание ответа службы активации. Tessera продолжает упорядочивать окна.
 ui-pro-lease-until = Аренда места действует до { $time }
 ui-pro-deactivate-confirm = Освободить место этого компьютера
+ui-pro-data-retained = Данные сохраняются и снова станут доступны после активации Pro.
 ui-pro-remove-note = Удаление ключа работает офлайн и не освобождает место; сначала деактивируйте компьютер, чтобы место досталось другому.
 cli-license-lease = Аренда места действует до { $time }
 

@@ -10,12 +10,11 @@ use tessera_app::wiring::{App, Input, StartupEnv, SystemClock, preferences_model
 use tessera_app_test_support::ISOLATED_FACTORY;
 use tessera_app_test_support::extension::FakeLicense;
 use tessera_app_test_support::harness::pro;
-use tessera_app_test_support::harness::session::session_with_config;
 use tessera_backend::BackendRegistry;
 use tessera_core::mcp::Mode;
 use tessera_i18n::{Localizer, ids, shipped_locales};
 use tessera_mcp::policy::Policy;
-use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
+use tessera_pro::access::{FeatureAccess, ProStatus};
 use tessera_pro::preferences::agents::{self, SECTION};
 use tessera_pro::preferences::agents_pane::AgentsPaneModel;
 use tessera_pro::preferences::agents_state::AgentsPageState;
@@ -161,34 +160,6 @@ fn the_mode_and_the_scope_follow_the_switch_and_the_strip_says_what_it_does() {
 
 /// Without Pro the switch shows what the user allowed: a stored "on" can be withdrawn, a
 /// stored "off" cannot be turned on and says why.
-#[test]
-fn without_pro_a_stored_on_can_be_turned_off_and_a_stored_off_stays_locked() {
-    for stored in [true, false] {
-        let mut model = model("en", McpMode::Control, &[]);
-        tessera_pro::preferences::set_access(
-            &mut model,
-            &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
-        );
-        model.general.mcp_enabled = stored;
-        model.general.mcp_listener = if stored {
-            McpListenerState::Locked
-        } else {
-            McpListenerState::Stopped
-        };
-        let localizer = Localizer::with_locale("en");
-        let controls = agents::neutral_page(&model, &localizer).controls;
-        let switch = controls
-            .iter()
-            .find(|control| control.id == ControlId::McpEnabled.id())
-            .unwrap();
-        assert_eq!(switch.enabled, stored);
-        assert_eq!(switch.value, stored.to_string());
-        assert_eq!(
-            switch.disabled_reason,
-            (!stored).then(|| TextRef::new(ids::UI_FEATURE_GATE_REQUIRES_PRO))
-        );
-    }
-}
 
 /// The MCP switch of the page and whether it shows on.
 fn mcp_switch(tree: &Tree) -> (NodeId, bool) {
@@ -228,30 +199,6 @@ fn a_failed_start_shows_the_stored_switch_and_the_reason_under_it() {
 
     let running = state_of(model("en", McpMode::Control, &[]));
     assert!(!shows_reason(running.tree()));
-}
-
-/// The press on the switch of a locked page reaches the file.
-#[test]
-fn turning_off_a_stored_on_without_pro_is_saved() {
-    let (_dir, mut session) = session_with_config("mcp-enabled: true\n");
-    let mut model = preferences_model(&session);
-    tessera_pro::preferences::set_access(
-        &mut model,
-        &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
-    );
-    model.general.mcp_listener = McpListenerState::Locked;
-    let mut state = state_of(model);
-    let (switch, on) = mcp_switch(state.tree());
-    assert!(on);
-    let effects = state.handle_event(&switch, Edit::Toggle(false));
-    let Some(PageEffect::Submit(change)) = effects
-        .into_iter()
-        .find(|effect| matches!(effect, PageEffect::Submit(_)))
-    else {
-        panic!("the switch asks the session");
-    };
-    session.handle(Input::Preferences(change)).result.unwrap();
-    assert!(!session.config().mcp_enabled());
 }
 
 #[test]

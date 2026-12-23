@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Elastic-2.0
 use serde_json::json;
-use tessera_ui::extension::FeatureGate;
+use tessera_app::FeatureGate;
 
 use super::*;
 

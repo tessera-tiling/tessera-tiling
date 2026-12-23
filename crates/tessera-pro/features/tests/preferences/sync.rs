@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use tessera_i18n::Localizer;
 use tessera_pro::preferences::sync::{self, SECTION};
-use tessera_pro::preferences::sync_pane::{SyncAccess, SyncChange, SyncPaneModel};
+use tessera_pro::preferences::sync_pane::{SyncChange, SyncPaneModel};
 use tessera_pro::preferences::sync_state::{SyncEffect, SyncPageState};
 use tessera_ui::extension::{contributed_change, set_page_state};
 use tessera_ui::preferences::edit::Edit;
@@ -30,7 +30,6 @@ fn model(sync: SyncPaneModel) -> PreferencesModel {
 
 fn pro_with_conflict() -> SyncPaneModel {
     SyncPaneModel {
-        access: SyncAccess::Available,
         enabled: true,
         folder: Some("/home/ana/Sync/tessera".into()),
         machine: Some("laptop".into()),
@@ -79,124 +78,14 @@ fn the_section_follows_pro_in_the_pro_group() {
 }
 
 #[test]
-fn the_section_is_offered_unless_sync_is_unsupported() {
+fn sync_requires_both_a_grant_and_state() {
     crate::registered();
-    for (access, offered) in [
-        (SyncAccess::Available, true),
-        (SyncAccess::Locked, true),
-        (SyncAccess::Unsupported, false),
-    ] {
-        let model = model(SyncPaneModel {
-            access,
-            ..SyncPaneModel::default()
-        });
-        assert_eq!(SECTION.offered(&model), offered, "{access:?}");
-        let index = build_search_index(&Localizer::with_locale("en")).offered(&model);
-        let listed = index.entries().iter().any(|entry| entry.section == SECTION);
-        assert_eq!(listed, offered, "{access:?}");
-    }
-}
-
-#[test]
-fn locked_sync_carries_no_navigation_marker() {
-    tessera_pro::i18n::register();
-    crate::registered();
-    use tessera_ui::preferences::pages::{nav, shell};
-    let localizer = Localizer::with_locale("en");
-    let row_id = nav::item_id(SECTION);
-    for access in [
-        SyncAccess::Locked,
-        SyncAccess::Available,
-        SyncAccess::Unsupported,
-    ] {
-        let model = model(SyncPaneModel {
-            access,
-            ..SyncPaneModel::default()
-        });
-        let shell = shell::shell_with(
-            |section| section.offered(&model),
-            SectionId::Application,
-            None,
-            &shell::ShellOptions {
-                badges: shell::section_badges(&model),
-                ..shell::ShellOptions::default()
-            },
-        );
-        let row = shell.get(&row_id);
-        let selector = shell.get(&nav::selector_id()).unwrap();
-        let option = selector
-            .options
-            .iter()
-            .find(|option| option.key == SECTION.id());
-        if access == SyncAccess::Unsupported {
-            assert!(row.is_none());
-            assert!(option.is_none());
-            continue;
-        }
-        let row = row.unwrap();
-        assert!(row.enabled, "a locked page still explains the gate");
-        assert!(row.children.is_empty(), "{access:?}");
-        assert_eq!(row.accessible_name, None, "{access:?}");
-        let name = row.text.as_ref().unwrap().resolve(&localizer);
-        assert_eq!(name, "Sync");
-        assert_eq!(option.unwrap().text.resolve(&localizer), name);
-    }
-}
-
-#[test]
-fn a_locked_page_says_it_needs_pro_and_keeps_only_turning_off() {
-    let mut page = state(SyncPaneModel {
-        access: SyncAccess::Locked,
-        ..pro_with_conflict()
-    });
-    let id = page.page_id();
-    let tree = page.tree();
-    assert!(tree.get(&id.child("locked")).is_some());
-    assert!(tree.get(&id.child("privacy")).is_some());
-    for anchor in ["sync.folder", "sync.now"] {
-        let node = tree.node_of_anchor(anchor).expect(anchor);
-        assert!(!node.enabled, "{anchor} is inert");
-        assert!(node.disabled_reason.is_some(), "{anchor} says why");
-    }
-    assert!(tree.get(&sync::disable_id(&id)).expect("disable").enabled);
-    for node in [
-        sync::choose_id(&id),
-        sync::now_id(&id),
-        sync::take_id(&id, "gaps.inner", true),
-    ] {
-        assert_eq!(page.handle_event(&node, Edit::Press), Vec::new());
-    }
-    assert_eq!(
-        page.handle_event(&sync::disable_id(&id), Edit::Press),
-        vec![SyncEffect::Change(change(SyncChange::Disable))]
-    );
-}
-
-#[test]
-fn a_locked_page_leads_to_the_pro_page() {
-    let mut page = state(SyncPaneModel {
-        access: SyncAccess::Locked,
-        ..pro_with_conflict()
-    });
-    let link = page.page_id().child("locked").child("action");
-    let button = page.tree().get(&link).expect("the Pro button");
-    assert_eq!(button.kind, NodeKind::Button);
-    assert_eq!(button.opens, Some(tessera_pro::preferences::pro::SECTION));
-    tessera_pro::i18n::register();
-    assert_eq!(
-        button
-            .text
-            .as_ref()
-            .expect("button label")
-            .resolve(&Localizer::with_locale("en")),
-        "Tessera Pro"
-    );
-    assert_eq!(
-        page.handle_event(&link, Edit::Press),
-        vec![SyncEffect::Navigate(tessera_pro::preferences::pro::SECTION)]
-    );
-    let available = state(pro_with_conflict());
-    assert!(available.tree().get(&link).is_none());
+    let mut model = model(pro_with_conflict());
+    assert!(!SECTION.offered(&model));
+    model.features = [tessera_app::Feature::CONFIG_SYNC].into_iter().collect();
+    assert!(SECTION.offered(&model));
+    model.pages.clear();
+    assert!(!SECTION.offered(&model));
 }
 
 #[test]
@@ -429,14 +318,11 @@ fn the_last_export_and_import_share_one_line_of_the_status_row() {
 }
 
 #[test]
-fn shared_and_local_lists_are_visible_even_when_locked() {
+fn shared_and_local_lists_are_visible() {
     tessera_pro::i18n::register();
     crate::registered();
-    for access in [SyncAccess::Locked, SyncAccess::Available] {
-        let page = state(SyncPaneModel {
-            access,
-            ..pro_with_conflict()
-        });
+    {
+        let page = state(pro_with_conflict());
         let l = Localizer::with_locale("en");
         let text = page
             .tree()
@@ -454,16 +340,7 @@ fn shared_and_local_lists_are_visible_even_when_locked() {
         ] {
             assert!(text.contains(title), "{text}");
         }
-        if access == SyncAccess::Locked {
-            assert!(
-                !page
-                    .tree()
-                    .get(&sync::choose_id(&page.page_id()))
-                    .unwrap()
-                    .enabled
-            );
-            assert!(!text.contains("desktop"));
-        } else {
+        {
             for item in ["desktop · Linux", "Here: 8", "desktop: 12"] {
                 assert!(text.contains(item), "{text}");
             }
