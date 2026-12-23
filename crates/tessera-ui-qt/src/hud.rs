@@ -180,7 +180,7 @@ impl HudSurface for QtHud {
             None,
             None,
             asks("lessMotion"),
-            asks("moreContrast") || crate::platform::scheme_has_high_contrast(),
+            asks("moreContrast"),
         );
         let drawn = self.drawn.for_notice(&appearance);
         dress(root, &drawn);

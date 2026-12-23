@@ -360,10 +360,10 @@ crate::support::qt_tests! {
         hud.destroy();
     }
 
-    /// A high-contrast colour scheme, or the contrast hint of Qt, gives the next card a solid
-    /// ground and an outline; the card after it is the one of before.
+    /// The contrast hint of Qt gives the next card a solid ground and an outline; the card after it
+    /// is the one of before. A black colour scheme asks for nothing.
     fn a_card_opens_with_the_contrast_that_is_asked_for() {
-        let pinned = PinnedScheme::new(true);
+        let _pinned = PinnedScheme::new(true);
         let hud = QtHud::detached(
             std::time::Duration::from_secs(5),
             std::sync::Arc::new(Localizer::with_locale("en")),
@@ -394,10 +394,7 @@ crate::support::qt_tests! {
         shim::set_window_background((0, 0, 0));
         shim::set_window_text((255, 255, 255));
         support::settle();
-        assert_eq!(card(), strong, "a scheme of white on black asks for it too");
-        drop(pinned);
-        support::settle();
-        assert_eq!(card(), normal, "the scheme of before");
+        assert_eq!(card(), normal, "white on black is a choice of colours, not a request");
         hud.destroy();
     }
 

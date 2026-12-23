@@ -60,20 +60,6 @@ impl EnvironmentAppearance for QtEnvironmentAppearance {
     }
 }
 
-/// The least contrast of text on window that marks a high-contrast colour scheme.
-const HIGH_CONTRAST_RATIO: f64 = 20.0;
-
-/// Whether the colour scheme in force is a high-contrast one. KDE Plasma has no setting that says
-/// so: the person picks a colour scheme. Only near black and near white reach this ratio (Breeze
-/// and Breeze Dark stay under 16).
-pub(crate) fn scheme_has_high_contrast() -> bool {
-    let channels = |(red, green, blue): (u8, u8, u8)| [red, green, blue].map(f64::from);
-    tessera_ui::wcag::contrast_ratio(
-        channels(shim::window_text()),
-        channels(shim::window_background()),
-    ) >= HIGH_CONTRAST_RATIO
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
