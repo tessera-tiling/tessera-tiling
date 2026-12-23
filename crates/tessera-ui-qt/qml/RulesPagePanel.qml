@@ -74,7 +74,7 @@ QQC2.ScrollView {
         Qt.callLater(() => {
             const item = root.nodeItem(body, heard.focus);
             if (item)
-                item.forceActiveFocus();
+                (item.focusTarget ?? item).forceActiveFocus();
         });
     }
 
@@ -125,6 +125,8 @@ QQC2.ScrollView {
 
         // What the last input said (saved, removed, moved, brought back), for the screen reader.
         QQC2.Label {
+            readonly property string nodeId: root.page ? root.page.id + "/said" : ""
+            readonly property bool placesItself: true
             objectName: "rules-announcement"
             Layout.fillWidth: true
             visible: root.spoken !== ""
@@ -173,6 +175,8 @@ QQC2.ScrollView {
         // The rule editor `pages::rule_editor` declares, inline in the list as the prototype
         // draws it on KDE: no header, Cancel and Save at its foot.
         RuleEditor {
+            readonly property string nodeId: root.page ? root.page.id + "/editor" : ""
+            readonly property bool placesItself: true
             node: root.editor
             controller: rules
         }
@@ -223,13 +227,27 @@ QQC2.ScrollView {
                     Layout.fillWidth: true
                     spacing: Translation.values.spacingTight
 
-                    Flow {
+                    QQC2.Label {
                         readonly property string nodeId: block.hintSentence?.id ?? ""
                         visible: block.hintSentence !== null
                         width: parent.width
+                        wrapMode: Text.Wrap
+                        color: Ui.mutedText
+                        text: Ui.text(block.hintSentence)
+                    }
+                    // How to change the order: drawn once, with its key caps where it has any, and
+                    // read as the one sentence of the core.
+                    Flow {
+                        readonly property string nodeId: block.hintMore?.id ?? ""
+                        objectName: hint.objectName + "-more"
+                        visible: block.hintMore !== null || block.hintSentence === null
+                        width: parent.width
                         spacing: parent.spacing
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: Ui.text(block.hintMore ?? block.hintGroup)
                         Repeater {
-                            model: hint.usesKeycaps ? root.model.orderHint : []
+                            // The first part is the sentence above.
+                            model: hint.usesKeycaps ? root.model.orderHint.slice(1) : []
                             Loader {
                                 required property var modelData
                                 sourceComponent: modelData.key ? keycapComponent : proseComponent
@@ -240,16 +258,9 @@ QQC2.ScrollView {
                             width: parent.width
                             wrapMode: Text.Wrap
                             color: Ui.mutedText
-                            text: Ui.text(block.hintSentence)
+                            text: Ui.text(block.hintMore ?? block.hintGroup)
+                            Accessible.ignored: true
                         }
-                    }
-                    QQC2.Label {
-                        readonly property string nodeId: block.hintMore?.id ?? ""
-                        visible: block.hintMore !== null || block.hintSentence === null
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        color: Ui.mutedText
-                        text: Ui.text(block.hintMore ?? block.hintGroup)
                     }
 
                     // The words of a keycap and of the prose around it share one baseline: each
@@ -262,6 +273,7 @@ QQC2.ScrollView {
                         id: keycapComponent
                         QQC2.Label {
                             text: modelData.text
+                            Accessible.ignored: true
                             font: Kirigami.Theme.smallFont
                             color: Kirigami.Theme.textColor
                             leftPadding: Translation.measureKeyHintInlineInset
@@ -281,6 +293,7 @@ QQC2.ScrollView {
                         id: proseComponent
                         QQC2.Label {
                             text: modelData.text.trim()
+                            Accessible.ignored: true
                             color: Ui.mutedText
                             visible: text !== ""
                             topPadding: Math.max(0, hint.keyBase - proseMetrics.ascent)
@@ -295,9 +308,6 @@ QQC2.ScrollView {
                     Repeater {
                         model: block.rows
                         RuleRow {
-                            // The drawn values arrive with the model; before that the rows
-                            // measure nothing instead of reading past a null.
-                            Layout.minimumHeight: root.drawn ? root.drawn.ruleRow.minHeight : 0
                             group: block.modelData.name
                             drawn: root.drawn
                             compact: root.compact
