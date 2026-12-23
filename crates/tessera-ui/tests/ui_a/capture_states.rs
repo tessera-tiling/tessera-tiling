@@ -315,3 +315,29 @@ fn the_reference_model_offers_every_prototype_page_with_its_sample_rows() {
         "the prototype offers Centered for the primary monitor"
     );
 }
+
+#[test]
+fn new_version_captures_represent_one_time_checks_without_daily_consent() {
+    use tessera_ui::preferences::{Updates, VersionAnswer};
+
+    let offline = find("aplicativo-lista-de-versoes-nao-lida").expect("offline answer");
+    assert_eq!(offline.page, SectionId::Application);
+    assert_eq!(
+        prepared(offline).general.updates,
+        Updates {
+            answer: VersionAnswer::Failed,
+            ..Updates::default()
+        }
+    );
+
+    let card = find("sobre-versao-nova").expect("release card");
+    assert_eq!(card.page, SectionId::About);
+    assert_eq!(
+        prepared(card).general.updates,
+        Updates {
+            checked: true,
+            available: Some("1.1".into()),
+            ..Updates::default()
+        }
+    );
+}
