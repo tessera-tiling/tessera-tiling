@@ -26,6 +26,20 @@ def descendants(node):
         yield from descendants(child)
 
 
+def by_name(nodes):
+    """One node for each name. The text of a GTK button repeats the name of the button."""
+    found = {}
+    for node in nodes:
+        name = node.get_name()
+        if not name:
+            continue
+        rank = (node.get_state_set().contains(Atspi.StateType.CHECKABLE),
+                node.get_role() != Atspi.Role.LABEL)
+        if name not in found or rank > found[name][0]:
+            found[name] = (rank, node)
+    return {name: node for name, (_, node) in found.items()}
+
+
 def click(node):
     actions = node.get_action_iface()
     assert actions and actions.get_n_actions(), node.get_name()
@@ -64,10 +78,10 @@ def check():
     if not welcome:
         return False
     assert not any("Preferences" in w.get_name() for w in windows)
-    controls = {node.get_name(): node for node in descendants(welcome[0]) if node.get_name()}
+    controls = by_name(descendants(welcome[0]))
     if step in ("Install…", "Install", "Cancel"):
-        candidates = {node.get_name(): node for win in windows for node in descendants(win)
-                      if node.get_state_set().contains(Atspi.StateType.SHOWING)}
+        candidates = by_name(node for win in windows for node in descendants(win)
+                             if node.get_state_set().contains(Atspi.StateType.SHOWING))
         if step not in candidates:
             return False
         click(candidates[step])
