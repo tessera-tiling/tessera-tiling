@@ -4,6 +4,57 @@ use std::path::Path;
 use gtk4::gdk::prelude::PaintableExt;
 use gtk4::prelude::*;
 
+pub fn hud_count(name: &str) -> Option<bool> {
+    match name {
+        "10-aviso-na-tela-troca-de-layout" => Some(false),
+        "10-aviso-na-tela-com-contagem-de-janelas" => Some(true),
+        _ => None,
+    }
+}
+
+/// The notice is a separate native window, outside the preferences widget tree.
+pub fn dump_hud(
+    window: &gtk4::Window,
+    path: &Path,
+    count: bool,
+    design: tessera_ui::Design,
+    lang: &str,
+) {
+    use std::time::Duration;
+    use tessera_core::{geometry::Rect, layout::LayoutId};
+    use tessera_ui::{
+        HudSurface,
+        hud::{Hud, HudNotice},
+        toolkit::drawn::DrawnValues,
+    };
+    use tessera_ui_gtk_toolkit::GtkHud;
+
+    let app = window
+        .application()
+        .expect("the preview belongs to an application");
+    let localizer = tessera_i18n::Localizer::with_locale(lang);
+    let notice = HudNotice::layout_card(LayoutId::Tall, None, count.then_some(3), &localizer);
+    let hud = GtkHud::with_options(
+        &app,
+        DrawnValues::for_design(design),
+        Duration::from_secs(30),
+        &localizer,
+    );
+    hud.place_within(
+        Rect::new(0, 0, window.width() as u32, window.height() as u32).expect("nonempty preview"),
+    );
+    hud.show(&Hud::tree(&notice));
+    super::preferences_state_driver::settle_rounds(10, Duration::from_millis(50));
+    let card = hud.window();
+    let present = card.is_mapped() && card.width() > 0 && card.height() > 0;
+    std::fs::write(
+        path.with_extension("state.json"),
+        format!(r#"{{"present":{present}}}"#),
+    )
+    .expect("the notice measurement is written");
+    hud.destroy();
+}
+
 /// Writes live widget geometry, computed text color, and rendered surface/radius samples, with
 /// each widget's parent, mapped state, icon name, whether that icon loaded, and scroll offset.
 pub fn dump(root: &gtk4::Widget, path: &Path) {
@@ -60,6 +111,12 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
         let text = widget
             .downcast_ref::<gtk4::Label>()
             .map(|label| label.text().to_string())
+            .or_else(|| {
+                widget
+                    .downcast_ref::<gtk4::Window>()
+                    .and_then(|window| window.title())
+                    .map(Into::into)
+            })
             .or_else(|| {
                 widget
                     .downcast_ref::<gtk4::Button>()
@@ -133,6 +190,13 @@ pub fn dump(root: &gtk4::Widget, path: &Path) {
                 (x + 2.0) * scale_x,
                 (y + box_height / 2.0) * scale_y,
             )
+        } else if ["tessera-group-frame", "boxed-list", "card"]
+            .iter()
+            .any(|class| widget.has_css_class(class))
+        {
+            // The gate measures the card itself. Keep a transparent style sample without
+            // treating this widget as an opaque ancestor of a card inside it.
+            own_fill.or(fill)
         } else {
             own_fill
         };
@@ -413,6 +477,19 @@ mod tests {
     use super::{dump, icon_loaded, icon_loaded_json};
 
     #[test]
+    fn notice_states_request_the_right_card() {
+        assert_eq!(
+            super::hud_count("10-aviso-na-tela-troca-de-layout"),
+            Some(false)
+        );
+        assert_eq!(
+            super::hud_count("10-aviso-na-tela-com-contagem-de-janelas"),
+            Some(true)
+        );
+        assert_eq!(super::hud_count("unknown"), None);
+    }
+
+    #[test]
     fn empty_paintable_is_reported_as_unmeasured() {
         gtk4::init().expect("GTK display is available");
         let paintable = gtk4::gdk::Paintable::new_empty(16, 16);
@@ -450,6 +527,7 @@ mod tests {
             &provider,
             gtk4::STYLE_PROVIDER_PRIORITY_USER,
         );
+        window.set_title(Some("A measured title"));
         window.set_child(Some(child));
         window.present();
         while !child.is_mapped() || child.width() == 0 {
@@ -465,6 +543,13 @@ mod tests {
             .find(|line| line.contains(&format!("\"{class}\"")))
             .unwrap_or_else(|| panic!("no {class} in {written}"))
             .to_owned()
+    }
+
+    #[test]
+    fn window_text_reports_the_native_title() {
+        gtk4::init().expect("GTK display is available");
+        let entry = entry_of("", &gtk4::Label::new(Some("Other")), "GtkWindow");
+        assert!(entry.contains(r#""text":"A measured title""#));
     }
 
     fn assert_paint(entry: &str, ground: &str, corner: &str) {
@@ -494,6 +579,34 @@ mod tests {
             card.append(&around_the_key);
             assert_paint(&entry_of(css, &card, class), ground, corner);
         }
+    }
+
+    #[test]
+    fn a_transparent_group_frame_reports_its_measured_alpha() {
+        gtk4::init().expect("GTK display is available");
+        let frame = gtk4::Frame::new(None);
+        frame.add_css_class("tessera-group-frame");
+        frame.set_child(Some(&gtk4::Label::new(Some("Row"))));
+        let entry = entry_of(
+            ".tessera-group-frame { background: transparent; }",
+            &frame,
+            "tessera-group-frame",
+        );
+        assert!(entry.contains(r#""surface_rgba":[0, 0, 0, 0]"#));
+    }
+
+    #[test]
+    fn a_transparent_boxed_list_reports_its_measured_alpha() {
+        gtk4::init().expect("GTK display is available");
+        let list = gtk4::ListBox::new();
+        list.add_css_class("boxed-list");
+        list.append(&gtk4::Label::new(Some("Row")));
+        let entry = entry_of(
+            ".boxed-list { background: transparent; }",
+            &list,
+            "boxed-list",
+        );
+        assert!(entry.contains(r#""surface_rgba":[0, 0, 0, 0]"#));
     }
 
     /// The list draws the ground and the corner once, around the card that holds the rows. A card

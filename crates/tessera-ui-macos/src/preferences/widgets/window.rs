@@ -300,6 +300,11 @@ impl Window {
         self.window.isVisible()
     }
 
+    /// Whether the window is open, on screen or in the Dock.
+    pub fn is_open(&self) -> bool {
+        self.is_visible() || self.is_miniaturized()
+    }
+
     /// Whether the window sits in the Dock (`isVisible` is NO then).
     pub fn is_miniaturized(&self) -> bool {
         self.window.isMiniaturized()

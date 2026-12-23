@@ -17,7 +17,7 @@ use tessera_config::RawValue;
 use tessera_control::{AgentRequest, CONFIRM_DEADLINE, Request, StateView};
 use tessera_core::layout::LayoutId::{self, Bsp, Column, Tall, Wide};
 use tessera_core::profiles::{Fact, LocalMinute, LocalTime, Weekday};
-use tessera_core::{ArrangementMode, Command, WorkspaceId};
+use tessera_core::{ArrangementMode, Command, LayoutMemory, TilingScope, WorkspaceId};
 use tessera_ui::PreferencesChange as P;
 use tessera_ui::preferences::ArrangementChoice;
 use tessera_ui::tray::TrayAction;
@@ -1274,6 +1274,216 @@ fn each_monitor_set_restores_both_workspace_ratios(
     assert_eq!(ratios(&fx), laptop.map(Some));
 }
 
+fn laptop_with_dock_settings(extra: &str) -> Fixture {
+    laptop_with_arrangement(extra, false)
+}
+
+fn laptop_with_arrangement(extra: &str, independent: bool) -> Fixture {
+    let outputs = if independent {
+        "tessera-output-layouts:\n  port-a: { layout: tall, main-pane-ratio: 0.58 }\n  port-b: { layout: column, main-pane-ratio: 0.63 }\n"
+    } else {
+        ""
+    };
+    let config = format!(
+        r#"{}{outputs}active-layout: wide
+window-margin-size: 8
+tessera-workspace-layouts:
+  "0": {{ layout: column, main-pane-ratio: 0.48 }}
+  "1": {{ layout: wide, main-pane-ratio: 0.62 }}
+topology-profiles:
+  A+B: {{ gap: 12, main-pane-ratio: 0.7{extra} }}
+"#,
+        base(true, independent).replace(
+            "window-margin-size: 5",
+            "window-margin-size: 5\n      layouts: [grid]"
+        )
+    );
+    let fx = fixture_with(&config, Some(without_b(snapshot())));
+    let alone = without_b(beside_b(&fx, 1, false));
+    *fx.shared.inventory.lock().unwrap() = Some(alone);
+    fx
+}
+
+fn check_workspace_ratios(fx: &Fixture, expected: [f64; 2]) {
+    assert_eq!(ratios(fx), expected.map(Some));
+    let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+    let entries = file.workspace_layout_entries();
+    assert_eq!(
+        [0, 1].map(|id| entries[&id].main_pane_ratio),
+        expected.map(Some)
+    );
+}
+
+#[rstest]
+fn workspace_ratios_survive_a_restart_at_the_dock(#[values(false, true)] profile: bool) {
+    let mut fx = laptop_with_dock_settings(r#", workspace: 0, workspace-ratios: { "1": 0.55 }"#);
+    let wall = std::sync::Arc::new(FakeWallClock::default());
+    if profile {
+        wall.set(at(19));
+        fx.session
+            .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
+        fx.session.with_feature_access(pro());
+    }
+    start(&mut fx.session);
+    let laptop = [0.48, 0.62];
+    let dock = [0.7, 0.55];
+    check_workspace_ratios(&fx, laptop);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(fx.session.active_profile().is_some(), profile);
+    check_workspace_ratios(&fx, dock);
+
+    fx.session = restart(&fx);
+    check_workspace_ratios(&fx, dock);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, false);
+    check_workspace_ratios(&fx, laptop);
+    monitor_set(&mut fx, &clock, 1, true);
+    check_workspace_ratios(&fx, dock);
+}
+
+#[rstest]
+fn dock_gap_survives_restart(#[values(false, true)] profile: bool) {
+    let mut fx = laptop_with_dock_settings("");
+    let wall = std::sync::Arc::new(FakeWallClock::default());
+    if profile {
+        wall.set(at(19));
+        fx.session
+            .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
+        fx.session.with_feature_access(pro());
+    }
+    start(&mut fx.session);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(
+        fx.session.config().window_margin_size,
+        if profile { 5 } else { 12 }
+    );
+    let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+    assert_eq!(file.window_margin_size, 12);
+    fx.session = restart(&fx);
+    assert_eq!(fx.session.config().window_margin_size, 12);
+}
+
+#[rstest]
+fn dock_memory_survives_restart(#[values(false, true)] independent: bool) {
+    let mut fx = laptop_with_arrangement(", layout-memory: global", independent);
+    start(&mut fx.session);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    let check_global = |fx: &Fixture| {
+        let state = fx.session.state();
+        assert_eq!(state.policy.layout_memory, LayoutMemory::Global);
+        let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+        assert_eq!(file.active_layout(), Some(Wide));
+        if independent {
+            let entries = file.output_layout_entries();
+            for (name, key, layout, ratio) in
+                [("A", "port-a", Tall, 0.58), ("B", "port-b", Column, 0.63)]
+            {
+                let shown = state.effective(Some(output_id(&fx.session, name)));
+                assert_eq!(shown.layout(), layout);
+                assert_eq!(shown.options.main_pane_ratio, ratio);
+                assert_eq!(entries[key].layout, layout);
+                assert_eq!(entries[key].main_pane_ratio, Some(ratio));
+            }
+            return;
+        }
+        assert_eq!(state.effective(None).layout(), Wide);
+        assert_eq!(state.effective(None).options.main_pane_ratio, 0.7);
+        let shared = file.every_output_entry().unwrap();
+        assert_eq!(shared.layout, Wide);
+        assert_eq!(shared.main_pane_ratio, Some(0.7));
+    };
+    check_global(&fx);
+    fx.session = restart(&fx);
+    check_global(&fx);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, false);
+    assert_eq!(
+        fx.session.state().policy.layout_memory,
+        LayoutMemory::PerWorkspace
+    );
+    check_workspace_ratios(&fx, [0.48, 0.62]);
+    fx.session = restart(&fx);
+    check_workspace_ratios(&fx, [0.48, 0.62]);
+}
+
+#[test]
+fn dock_scope_survives_restart() {
+    let mut fx = laptop_with_dock_settings("");
+    start(&mut fx.session);
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    let scope = |fx: &Fixture| TilingScope::Output(output_id(&fx.session, "B"));
+    let selected = scope(&fx);
+    fx.handle(Input::Command(Command::SelectScope(selected)))
+        .unwrap();
+    monitor_set(&mut fx, &clock, 1, false);
+    assert_eq!(fx.session.state().policy.scope, TilingScope::AllOutputs);
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(fx.session.state().policy.scope, scope(&fx));
+    fx.session = restart(&fx);
+    assert_eq!(fx.session.state().policy.scope, scope(&fx));
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, false);
+    assert_eq!(fx.session.state().policy.scope, TilingScope::AllOutputs);
+    monitor_set(&mut fx, &clock, 1, true);
+    assert_eq!(fx.session.state().policy.scope, scope(&fx));
+
+    fx.handle(Input::Command(Command::SelectScope(
+        TilingScope::AllOutputs,
+    )))
+    .unwrap();
+    clock.advance(std::time::Duration::from_secs(1));
+    fx.handle(Input::Tick).unwrap();
+    fx.session = restart(&fx);
+    assert_eq!(fx.session.state().policy.scope, TilingScope::AllOutputs);
+}
+
+#[test]
+fn dock_save_keeps_the_user_ratio_under_a_monitor_profile() {
+    let config = format!(
+        r#"{}tessera-workspace-layouts:
+  "1": {{ layout: wide, outputs: {{ port-a: {{ layout: column, main-pane-ratio: 0.64 }} }} }}
+topology-profiles:
+  A+B: {{ gap: 12, workspace: 1, main-pane-ratio: 0.7 }}
+"#,
+        base(true, true).replace("window-margin-size: 5", "output-layouts: { A: wide }")
+    );
+    let mut fx = fixture_with(&config, Some(without_b(snapshot())));
+    let alone = without_b(beside_b(&fx, 1, false));
+    *fx.shared.inventory.lock().unwrap() = Some(alone);
+    let wall = std::sync::Arc::new(FakeWallClock::default());
+    wall.set(at(12));
+    fx.session
+        .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
+    fx.session.with_feature_access(pro());
+    start(&mut fx.session);
+    wall.set(at(19));
+    fx.handle(Input::Tick).unwrap();
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    let output = output_id(&fx.session, "A");
+    let shown = fx.session.state().effective(Some(output));
+    assert!(shown.shows_profile_layout());
+    assert_eq!(shown.options.main_pane_ratio, 0.5);
+    let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+    let entries = file.workspace_output_layout_entries(1);
+    assert_eq!(entries["port-a"].layout, Column);
+    assert_eq!(entries["port-a"].main_pane_ratio, Some(0.64));
+    fx.session = restart(&fx);
+    let output = output_id(&fx.session, "A");
+    assert_eq!(
+        fx.session
+            .state()
+            .effective(Some(output))
+            .options
+            .main_pane_ratio,
+        0.64
+    );
+}
+
 #[rstest]
 #[case::one_size("", 0.62)]
 #[case::two_sizes(r#", workspace-ratios: { "1": 0.55 }"#, 0.55)]
@@ -1465,4 +1675,236 @@ fn public_tray_hides_the_stored_script_and_profile() {
     assert!(tray.custom_layouts.is_empty());
     assert!(tray.profiles.is_none());
     assert!(tray.entries.is_empty());
+}
+
+fn workspace_choices(app: &mut App, shared: &Shared) -> [[LayoutId; 2]; 3] {
+    [2, 0, 1].map(|workspace| {
+        if app.state().workspace != WorkspaceId::new(workspace) {
+            go(app, shared, workspace);
+        }
+        ["A", "B"].map(|name| app.state().effective(Some(output_id(app, name))).layout())
+    })
+}
+
+fn choices_across_restart(fx: &mut Fixture) -> [[LayoutId; 2]; 3] {
+    fx.write_scheduled_save();
+    // Restart before any visit can add the missing workspaces to the file.
+    let mut again = restart(fx);
+    let after = workspace_choices(&mut again, &fx.shared);
+    drop(again);
+    fx.shared
+        .inventory
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .workspace = fx.session.state().workspace;
+    let before = workspace_choices(&mut fx.session, &fx.shared);
+    assert_eq!(after, before);
+    before
+}
+
+#[rstest]
+fn unvisited_workspaces_keep_the_shared_layout(#[values(false, true)] independent: bool) {
+    let mut fx = opened(&base(false, independent), desk(&[0, 1, 2], 2, 2));
+    let choice = if independent {
+        // SelectLayout targets only the focused monitor in this arrangement.
+        P::SetWorkspaceLayout {
+            workspace: 2,
+            layout: Wide,
+        }
+    } else {
+        P::SelectLayout(Wide)
+    };
+    fx.handle(Input::Preferences(choice)).unwrap();
+    fx.handle(Input::Preferences(P::SetPerWorkspaceLayouts(true)))
+        .unwrap();
+    let (saved, _) = tessera_config::load_config(&fx.config).unwrap();
+    assert_eq!(saved.active_layout(), Some(Wide));
+    assert_eq!(choices_across_restart(&mut fx), [[Wide; 2]; 3]);
+}
+
+#[test]
+fn an_old_file_without_active_layout_keeps_the_cycle_default_and_saved_workspace() {
+    let yaml = format!(
+        "{}tessera-workspace-layouts:\n  \"1\": column\n",
+        base(true, false)
+    );
+    let mut fx = opened(&yaml, desk(&[0, 1, 2], 2, 2));
+    assert_eq!(
+        choices_across_restart(&mut fx),
+        [[Tall; 2], [Tall; 2], [Column; 2]]
+    );
+}
+
+#[rstest]
+fn workspace_choices_survive_returning_to_independent_monitors(
+    #[values(false, true)] independent: bool,
+) {
+    let mut fx = opened(&base(false, independent), desk(&[0, 1, 2], 2, 2));
+    for change in [
+        P::SetArrangement(ArrangementChoice::Shared),
+        P::SetPerWorkspaceLayouts(true),
+        P::SetWorkspaceLayout {
+            workspace: 2,
+            layout: Wide,
+        },
+        P::SetWorkspaceLayout {
+            workspace: 0,
+            layout: Column,
+        },
+        P::SetArrangement(ArrangementChoice::IndependentPerOutput),
+    ] {
+        fx.handle(Input::Preferences(change)).unwrap();
+    }
+    assert_eq!(
+        fx.session.state().policy.arrangement,
+        ArrangementMode::IndependentPerOutput
+    );
+    // Existing independent entries can take precedence over the shared choices.
+    assert_eq!(shown(&fx.session).0, Wide);
+    choices_across_restart(&mut fx);
+}
+
+#[test]
+fn global_monitor_sizes_stay_beneath_the_profile_layout() {
+    let config = format!(
+        "{}window-margin-size: 12\ntopology-profiles:\n  A: {{ layout-memory: global, main-pane-ratio: 0.7, gap: 9 }}\n",
+        base(false, false).replace(
+            "window-margin-size: 5",
+            "window-margin-size: 5\n      layouts: [wide]"
+        )
+    );
+    let mut fx = started(&config, 0, false);
+    fx.handle(Input::Command(Command::SetMainPaneRatio(0.6)))
+        .unwrap();
+    fx.write_scheduled_save();
+    let wall = std::sync::Arc::new(FakeWallClock::default());
+    wall.set(at(19));
+    fx.session
+        .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
+    fx.session.with_feature_access(pro());
+    fx.handle(Input::Tick).unwrap();
+    let clock = fx.manual_clock();
+    for (dock, ratio, gap) in [(false, 0.7, 9), (true, 0.6, 12)] {
+        monitor_set(&mut fx, &clock, 0, dock);
+        let shown = fx.session.state().effective(None);
+        assert!(shown.shows_profile_layout());
+        assert_eq!(shown.layout(), Wide);
+        assert_eq!(shown.options.main_pane_ratio, 0.5);
+        assert_eq!(shown.user().options.main_pane_ratio, ratio);
+        assert_eq!(fx.session.config().window_margin_size, 5);
+        let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+        assert_eq!(
+            file.every_output_entry().unwrap().main_pane_ratio,
+            Some(ratio)
+        );
+        assert_eq!(file.window_margin_size, gap);
+    }
+    wall.set(at(12));
+    fx.handle(Input::Tick).unwrap();
+    for (dock, ratio, gap) in [(true, 0.6, 12), (false, 0.7, 9)] {
+        monitor_set(&mut fx, &clock, 0, dock);
+        let entry = fx.session.state().effective(None);
+        assert_eq!(entry.layout(), Tall);
+        assert_eq!(entry.options.main_pane_ratio, ratio);
+        assert_eq!(fx.session.config().window_margin_size, gap);
+    }
+    fx.session = restart(&fx);
+    assert_eq!(
+        fx.session.state().effective(None).options.main_pane_ratio,
+        0.7
+    );
+}
+
+#[rstest]
+fn docking_keeps_memory_and_gap_local_with_sync_enabled(#[values(false, true)] refuse_save: bool) {
+    use tessera_config::sync_state::{SyncSettings, SyncState};
+    use tessera_core::sync::snapshot::SHARED_FILE;
+
+    let mut fx = laptop_with_dock_settings(", layout-memory: global");
+    let dir = tempfile::tempdir().unwrap();
+    let state = SyncState::open(dir.path()).unwrap();
+    state.machine_id(|| Ok([0xab; 16])).unwrap();
+    state
+        .save_settings(&SyncSettings {
+            folder: Some(dir.path().to_path_buf()),
+            machine_label: "laptop".to_owned(),
+            enabled: true,
+        })
+        .unwrap();
+    let load = |fx: &Fixture| {
+        let factory: &'static Factory = Box::leak(Box::new(Factory(fx.shared.clone())));
+        let (mut app, _) = App::load_with_registry_and_env(
+            fx.config.clone(),
+            "en",
+            &BackendRegistry::new().register(factory),
+            Box::new(SystemClock),
+            StartupEnv {
+                extensions: tessera_app::Extensions::none()
+                    .with_license(FakeLicense(pro()))
+                    .with_sync_folder(|_, id| {
+                        Some(Box::new(tessera_app_test_support::FakeSyncFolder::new(id)))
+                    }),
+                ..StartupEnv::hermetic()
+            },
+        )
+        .unwrap();
+        app.with_feature_access(pro());
+        app.open_sync(Some(dir.path().to_path_buf()));
+        start(&mut app);
+        app
+    };
+    let published = || {
+        let bytes = std::fs::read(state.base_dir().join("snapshot.json")).unwrap();
+        let base: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        let text = base["files"][SHARED_FILE].as_str().unwrap();
+        let keys = tessera_config::sync::decode_shared(text, dir.path()).unwrap();
+        ["per-workspace-layouts", "window-margin-size"]
+            .map(|key| (keys.get(key).cloned(), base["exported"][key].clone()))
+    };
+    fx.session = load(&fx);
+    let before = published();
+    assert_eq!(before[0].0, Some(RawValue::Bool(true)));
+    assert_eq!(fx.session.config().window_margin_size, 8);
+    if refuse_save {
+        // A directory refuses atomic replacement even when the test can bypass permissions.
+        let snapshot = state.base_dir().join("snapshot.json");
+        std::fs::remove_file(&snapshot).unwrap();
+        std::fs::create_dir(snapshot).unwrap();
+        let clock = fx.manual_clock();
+        monitor_set(&mut fx, &clock, 1, true);
+        assert_eq!(
+            fx.session.state().policy.layout_memory,
+            LayoutMemory::Global
+        );
+        assert_eq!(
+            fx.session.state().effective(None).options.main_pane_ratio,
+            0.7
+        );
+        assert_eq!(fx.session.config().window_margin_size, 12);
+        return;
+    }
+    let clock = fx.manual_clock();
+    monitor_set(&mut fx, &clock, 1, true);
+    clock.advance(std::time::Duration::from_secs(65));
+    fx.handle(Input::Tick).unwrap();
+    assert_eq!(
+        fx.session.state().policy.layout_memory,
+        LayoutMemory::Global
+    );
+    assert_eq!(fx.session.config().window_margin_size, 12);
+    assert_eq!(published(), before);
+    fx.session = load(&fx);
+    assert_eq!(published(), before);
+
+    // A deliberate change back to the old value ends the automatic override.
+    let clock = fx.manual_clock();
+    for per_workspace in [true, false] {
+        fx.handle(Input::Preferences(P::SetPerWorkspaceLayouts(per_workspace)))
+            .unwrap();
+        clock.advance(std::time::Duration::from_secs(65));
+        fx.handle(Input::Tick).unwrap();
+        assert_eq!(published()[0].0, Some(RawValue::Bool(per_workspace)));
+    }
 }

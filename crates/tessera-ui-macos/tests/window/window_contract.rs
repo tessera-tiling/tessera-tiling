@@ -132,6 +132,74 @@ pub fn run() {
     common::finish(&results);
 }
 
+/// The tray opens Preferences again while its window is in the Dock: the same window comes back
+/// with its page.
+pub fn a_window_in_the_dock_comes_back_with_its_page() {
+    use tessera_ui::preferences::window_controller::WindowInput;
+    let mtm = MainThreadMarker::new().expect("main thread");
+    NSApplication::sharedApplication(mtm)
+        .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    let harness = harness();
+    harness.post(WindowInput::Width(1200));
+    harness.post(WindowInput::Open {
+        page: Some("about".into()),
+    });
+    common::spin();
+    let window = harness.window().expect("open window");
+    window.miniaturize(None);
+    for _ in 0..100 {
+        if window.isMiniaturized() {
+            break;
+        }
+        common::spin();
+    }
+    assert!(window.isMiniaturized(), "the window is in the Dock");
+    harness.post(WindowInput::Open { page: None });
+    for _ in 0..100 {
+        common::spin();
+        if !window.isMiniaturized() && harness.visible() {
+            break;
+        }
+    }
+    assert_eq!(harness.window().as_ref(), Some(&window));
+    assert_eq!(harness.section(), Some(SectionId::About));
+    assert!(harness.visible());
+    window.close();
+    common::spin();
+}
+
+/// The window changes its form while a question is open: the new window shows the question.
+pub fn a_question_stays_open_when_the_form_changes() {
+    use tessera_ui::preferences::pages::dialogs::DialogRequest;
+    use tessera_ui::preferences::window_controller::WindowInput;
+    let mtm = MainThreadMarker::new().expect("main thread");
+    NSApplication::sharedApplication(mtm)
+        .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    let harness = harness();
+    harness.post(WindowInput::Width(1200));
+    harness.post(WindowInput::Open { page: None });
+    common::spin();
+    harness.post(WindowInput::Ask {
+        request: DialogRequest::ResetLayouts,
+        focus_return: None,
+    });
+    common::spin();
+    let wide = harness.window().expect("open window");
+    assert!(wide.attachedSheet().is_some(), "the question is a sheet");
+    harness.post(WindowInput::Width(430));
+    common::spin();
+    let narrow = harness.window().expect("rebuilt window");
+    assert!(harness.narrow());
+    assert_ne!(narrow, wide);
+    assert!(harness.question_open());
+    assert!(narrow.attachedSheet().is_some(), "the question came along");
+    harness.post(WindowInput::Escape);
+    common::spin();
+    assert!(!harness.question_open());
+    narrow.close();
+    common::spin();
+}
+
 pub fn pro_pages_follow_the_license_in_an_open_window() {
     use tessera_ui::preferences::window_controller::WindowInput;
     use tessera_ui_test_support::test_support::extension::navigation_fixture::{register, update};

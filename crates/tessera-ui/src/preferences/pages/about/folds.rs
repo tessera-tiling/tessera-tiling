@@ -203,7 +203,7 @@ pub(super) fn fold_node(
             license_note(state),
             vec![
                 TreeNode::new(id.child("text"), NodeKind::Note)
-                    .with_text(TextRef::new(tessera_i18n::ids::UI_ABOUT_LICENSE_SUMMARY))
+                    .with_text(TextRef::new(state.license_summary()))
                     .with_layout(LayoutSpec {
                         min_height: Some(Measure::LicenseSummaryMinHeight),
                         ..LayoutSpec::of(NodeKind::Note)

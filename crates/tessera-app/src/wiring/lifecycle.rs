@@ -439,11 +439,14 @@ fn load_topology_profiles(
             Some(tessera_config::RawValue::Integer(g)) => u32::try_from(*g).unwrap_or(0),
             _ => config.window_margin_size,
         };
-        let scope = match fields.get("scope") {
-            Some(tessera_config::RawValue::String(s)) if s == "all-outputs" => {
-                tessera_core::TilingScope::AllOutputs
+        let scoped_output = match (fields.get("scope"), fields.get("scope-output")) {
+            (
+                Some(tessera_config::RawValue::String(scope)),
+                Some(tessera_config::RawValue::String(output)),
+            ) if scope == "output" && !output.is_empty() => {
+                Some(tessera_core::OutputKey::new(output.clone()))
             }
-            _ => tessera_core::TilingScope::AllOutputs,
+            _ => None,
         };
         store.save(
             tessera_core::model::TopologyKey::from_outputs(keys),
@@ -453,7 +456,7 @@ fn load_topology_profiles(
                 workspace_ratios: workspace_ratios(fields.get("workspace-ratios"), workspace),
                 main_pane_ratio,
                 gap,
-                scope,
+                scoped_output,
             },
         );
     }

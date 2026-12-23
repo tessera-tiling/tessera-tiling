@@ -151,12 +151,12 @@ pub(super) fn pill_rules(drawn: &DrawnValues) -> String {
     let secondary = GnomeHig.color(Color::SecondaryText);
     let text = GnomeHig.color(Color::Text);
     let mut css = String::new();
-    let (track, chosen, ink_role) = drawn.levels();
+    let tile = drawn.icon_tile();
     css += &format!(
-        "button.permission-level.permission-level.permission-level.permission-level {{background-image:none;background-color:{};}} button.permission-level.permission-level.permission-level.permission-level:checked {{background-image:none;background-color:{};color:{};}}",
-        GnomeHig.color(track),
-        GnomeHig.color(chosen),
-        GnomeHig.color(ink_role)
+        ".tessera-icon-tile {{ border-radius: {}px; background-color: {}; color: {}; }}\n",
+        tile.radius,
+        GnomeHig::spec_theme_css(tile.fill),
+        GnomeHig::spec_theme_css(tile.ink)
     );
     css += &shape("tessera-pill-muted", &drawn.areas.tag, false);
     css += &shape("tessera-pill-brand", &drawn.areas.tag, false);

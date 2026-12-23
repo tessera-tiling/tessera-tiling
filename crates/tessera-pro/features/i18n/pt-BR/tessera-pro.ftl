@@ -58,6 +58,7 @@ cli-license-mismatch = Aviso: este comando lê { $path } e encontra o Tessera Pr
        *[free] inativo
     }, ao contrário do Tessera em execução. Os dois podem usar pastas de estado diferentes.
 # Pro page.
+ui-pro-about-license-summary = Este programa é regido pelo Contrato de Licença de Usuário Final do Tessera. Seu núcleo é software livre sob a Licença Pública Geral GNU, versão 3 ou posterior. Os componentes de terceiros mantêm suas próprias licenças. O software é fornecido “no estado em que se encontra”, sem garantia de qualquer tipo.
 ui-pro-heading = Tessera Pro
 ui-pro-description = Licença individual. Pague uma vez, sem assinatura.
 ui-pro-features-heading = O que o Pro libera
@@ -74,6 +75,7 @@ ui-pro-status-licensed = Licenciado para { $name }
 ui-pro-status-licensed-generic = Licenciado
 ui-pro-key-activate = Ativar
 ui-pro-remove-confirm = Remover a licença deste computador
+ui-pro-remove-effect = As páginas do Pro somem e os recursos delas param. Nada é apagado.
 ui-pro-buy = Comprar o Pro
 ui-pro-recover = Recuperar uma chave
 cli-profile-list-empty = Nenhum perfil está definido na configuração.

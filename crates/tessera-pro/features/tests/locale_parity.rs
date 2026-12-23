@@ -176,3 +176,99 @@ fn every_pro_catalog_addresses_the_person_in_one_form() {
         .collect();
     assert!(wrong.is_empty(), "{wrong:?}");
 }
+
+#[test]
+fn about_names_the_official_agreement_without_activation() {
+    let notice = tessera_pro::extensions().program_license();
+    assert_eq!(notice.name, "Tessera EULA");
+    assert_eq!(
+        Localizer::with_locale("en").text(notice.summary),
+        r#"This program is under the Tessera End User License Agreement. Its core is free software under the GNU General Public License, version 3 or later. Third-party components keep their own licenses. The software is provided "as is", without warranty of any kind."#
+    );
+}
+
+#[test]
+fn about_license_summary_fits_whole_words_at_430_pixels() {
+    use tessera_ui::preferences::{AboutState, PreferencesModel, pages::about::page};
+    use tessera_ui::toolkit::component::Tree;
+    use tessera_ui::toolkit::drawn::DrawnValues;
+    use tessera_ui::toolkit::id::{NodeId, Surface};
+    use tessera_ui::toolkit::layout::{Direction, Size, Viewport, solve};
+    use tessera_ui_test_support::test_support::TestTable;
+
+    let notice = tessera_pro::extensions().program_license();
+    for locale in ["de", "ru"] {
+        let localizer = Localizer::with_locale(locale);
+        let mut model = PreferencesModel::new(&localizer);
+        model.program_license = notice;
+        let mut state = AboutState::new(model.clone(), Localizer::with_locale(locale).into());
+        let content = NodeId::root(Surface::Preferences);
+        let root = page(&content, &state, &model);
+        let closed = Tree::new(root.clone()).unwrap();
+        let fold = &closed.node_of_anchor("about.license").unwrap().id;
+        assert!(state.toggle_fold(&root.id, fold));
+        let tree = Tree::new(page(&content, &state, &model)).unwrap();
+        let id = fold.child("body").child("text");
+        let text = tree
+            .get(&id)
+            .unwrap()
+            .text
+            .as_ref()
+            .unwrap()
+            .resolve(&localizer);
+        assert_eq!(text, localizer.text(notice.summary));
+        // Fixed metrics exercise the core solver independently of native font measurement.
+        let words: Vec<_> = text
+            .split_whitespace()
+            .map(|word| u32::try_from(word.chars().count()).unwrap() * 8)
+            .collect();
+        let height = |width: u32| {
+            let mut line = 0;
+            let mut lines = 1;
+            for &word in &words {
+                if line > 0 && line + 8 + word > width {
+                    lines += 1;
+                    line = 0;
+                }
+                if line > 0 {
+                    line += 8;
+                }
+                line += word;
+            }
+            lines * 18
+        };
+        let frames = solve(
+            &tree,
+            &TestTable,
+            Viewport {
+                size: Size {
+                    width: 430,
+                    height: 900,
+                },
+                compact: true,
+            },
+            Direction::Ltr,
+            &DrawnValues::DEFAULT,
+            |node, width| {
+                if node.id == id {
+                    Size {
+                        width,
+                        height: height(width),
+                    }
+                } else {
+                    Size {
+                        width: 80,
+                        height: 18,
+                    }
+                }
+            },
+        );
+        let rect = frames.iter().find(|frame| frame.id == id).unwrap().rect;
+        assert!(rect.x + rect.width <= 430, "{locale}: {rect:?}");
+        assert!(
+            words.iter().all(|&word| word <= rect.width),
+            "{locale}: {rect:?}"
+        );
+        assert!(height(rect.width) <= rect.height, "{locale}: {rect:?}");
+    }
+}

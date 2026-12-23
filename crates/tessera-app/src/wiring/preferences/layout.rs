@@ -41,10 +41,21 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetPerWorkspaceLayouts(val) => {
-            session.update_prefs(|p| p.per_workspace_layouts = val)?;
+            // Capture the shared choice before the reducer switches to workspace slots.
+            let shared = (val
+                && session.state.policy.layout_memory == tessera_core::LayoutMemory::Global)
+                .then(|| session.state.effective(None).layout());
+            session.update_prefs(|prefs| {
+                prefs.per_workspace_layouts = val;
+                if let Some(layout) = shared {
+                    layout.key().clone_into(&mut prefs.active_layout);
+                }
+            })?;
             session.sync_layout_memory()?;
-            // Turned off, the layout on screen is the one of every area from here on.
-            session.persist_workspace_layouts();
+            // Enabling already saves the live workspace in sync_layout_memory.
+            if !val {
+                session.persist_workspace_layouts();
+            }
             Ok(None)
         }
         // A one-shot recovery, the window's equivalent of the tray's "Restore layouts from
@@ -102,15 +113,19 @@ pub(super) fn apply(
 /// A shared layout can also leave a monitor other than the command target
 /// without room. Check those fallback retiles before the command can save.
 fn dispatch_layout(session: &mut App, command: Command) -> Result<(), AppError> {
+    session.admit(&command)?;
     if session.state.policy.arrangement == ArrangementMode::Shared {
         let mut candidate = session.state.clone();
         if let Ok(effects) = session.run_command(&mut candidate, command.clone()) {
             for effect in effects {
                 if let Effect::Retile { output } = effect
-                    && let Err(error) = tessera_core::commands::require_room(&candidate, output)
+                    && let Err(error) = tessera_core::commands::retile_after_change(
+                        &session.state,
+                        &candidate,
+                        output,
+                    )
                 {
-                    session.announce_windows_do_not_fit(output);
-                    return Err(AppError::command(&error));
+                    return Err(session.room_error(output, &error));
                 }
             }
         }
@@ -240,16 +255,16 @@ fn set_workspace_layout(
 fn stage_independent_layouts(session: &mut App, picked: Option<OutputId>) -> Result<(), AppError> {
     let switch = Command::SelectArrangement(ArrangementMode::IndependentPerOutput);
     session.admit(&switch)?;
+    let before = session.state.clone();
     tessera_core::apply_command(&mut session.state, switch)
         .map_err(|error| AppError::command(&error))?;
     session.restore_monitors_after(ArrangementMode::Shared)?;
     for output in session.state.tiled_outputs() {
         if Some(output) != picked {
-            if let Err(error) = tessera_core::commands::require_room(&session.state, output) {
-                session.announce_windows_do_not_fit(output);
-                return Err(AppError::command(&error));
-            }
-            session.effects.push(Effect::Retile { output });
+            let effect =
+                tessera_core::commands::retile_after_change(&before, &session.state, output)
+                    .map_err(|error| session.room_error(output, &error))?;
+            session.effects.push(effect);
         }
     }
     session

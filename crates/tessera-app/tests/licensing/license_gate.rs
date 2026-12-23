@@ -181,6 +181,15 @@ fn the_exported_files_come_only_from_the_classification() {
             "wiring/sync/base.rs::commit",
             "wiring/sync/import.rs::sync_import",
             "wiring/sync/local.rs::restore_lost",
+            "wiring/sync/local.rs::shared_settings",
+        ])
+    );
+    // Dock comparisons and the exported document must use the same classification.
+    assert_eq!(
+        sites("shared_settings("),
+        set(&[
+            "wiring/sync.rs::keep_monitor_settings_local",
+            "wiring/sync/export.rs::sync_export",
             "wiring/sync/local.rs::shared_text",
         ])
     );

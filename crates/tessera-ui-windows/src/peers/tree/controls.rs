@@ -242,10 +242,54 @@ impl Painter<'_, '_> {
             .collect()
     }
 
+    pub(super) fn toggle_button(
+        &self,
+        node: &TreeNode,
+        checked: bool,
+        automation_id: NodeId,
+    ) -> windows_reactor::ToggleButton {
+        let id = node.id.clone();
+        let button = windows_reactor::ToggleButton::new()
+            .is_checked(checked)
+            .is_enabled(node.enabled)
+            .automation_id(automation_id.to_string())
+            .automation_name(self.spoken(node))
+            .automation_help_text(self.help(node))
+            .on_is_checked_changed(
+                self.context
+                    .callback(move |_: Option<bool>| Message::Control(id.clone(), Edit::Press)),
+            );
+        match &self.focus_button {
+            Some((target, reference)) if *target == node.id => button.element_ref(*reference),
+            _ => button,
+        }
+    }
+
     /// A button with no text of its own draws its symbol's glyph and carries its name; with
     /// neither the button is an empty box.
     pub(super) fn button(&self, node: &TreeNode) -> View {
         let icon = node.text.is_none().then(|| glyph(node.symbol)).flatten();
+        if let Some(active) =
+            super::super::toggle_state(node.kind, self.segmented.get(), &node.state)
+        {
+            let button = self.toggle_button(
+                node,
+                active,
+                if self.expose_ids {
+                    node.id.child("toggle")
+                } else {
+                    node.id.clone()
+                },
+            );
+            return match icon {
+                Some(glyph) => button
+                    .content(FontIcon::new().glyph(glyph).foreground(accent_ink()))
+                    .into(),
+                None => button
+                    .content(TextBlock::new().text(self.text(node)))
+                    .into(),
+            };
+        }
         let button = Button::new()
             .style(button_style(node.prominent, icon.is_some()))
             .is_enabled(node.enabled)
@@ -253,17 +297,24 @@ impl Painter<'_, '_> {
             .automation_name(self.spoken(node))
             .automation_help_text(self.help(node));
         // The ink below is chosen against the accent in force, so the fill paints that accent.
-        let button = if node.prominent && icon.is_none() {
-            button
-                .background(brand_color(accent()))
-                .resource_overrides(accent_fill())
-        } else if node.kind == NodeKind::Chip && !self.segmented.get() {
-            // `.chip-btn`: a pill, its radius at most half the height of the button.
-            let half = f64::from(self.table.control_size(ControlSize::Regular)) / 2.0;
-            let radius = f64::from(DrawnValues::for_design(Design::Windows).chip.radius).min(half);
-            button.resource_overrides(
-                ResourceOverrides::new().set("ControlCornerRadius", CornerRadius::from(radius)),
-            )
+        let accented = node.prominent && icon.is_none();
+        let radius = paint::chip_radius(
+            node,
+            self.segmented.get(),
+            &DrawnValues::for_design(Design::Windows),
+            self.table.control_size(ControlSize::Regular),
+        );
+        let button = if accented || radius.is_some() {
+            let (button, resources) = if accented {
+                (button.background(brand_color(accent())), accent_fill())
+            } else {
+                (button, ResourceOverrides::new())
+            };
+            let resources = match radius {
+                Some(value) => resources.set("ControlCornerRadius", CornerRadius::from(value)),
+                None => resources,
+            };
+            button.resource_overrides(resources)
         } else {
             button
         };

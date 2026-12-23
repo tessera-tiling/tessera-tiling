@@ -10,6 +10,7 @@ mod pick;
 mod settle;
 mod snapshot;
 mod submit;
+pub(crate) mod wake;
 
 pub use bridge::KwinBridgeClient;
 

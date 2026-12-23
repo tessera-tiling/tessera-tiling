@@ -58,6 +58,7 @@ cli-license-mismatch = 警告：このコマンドは { $path } を読み取り�
        *[free] 無効
     } ですが、実行中の Tessera とは異なります。両者は異なる状態フォルダーを使用している可能性があります。
 # Pro page.
+ui-pro-about-license-summary = このプログラムには Tessera エンドユーザー使用許諾契約が適用されます。コアは GNU 一般公衆ライセンス第 3 版以降に基づく自由ソフトウェアです。サードパーティ製コンポーネントにはそれぞれのライセンスが引き続き適用されます。本ソフトウェアは「現状のまま」提供され、いかなる保証もありません。
 ui-pro-heading = Tessera Pro
 ui-pro-description = 個人ライセンス。一度の支払いで、サブスクリプションはありません。
 ui-pro-features-heading = Pro で使えるもの
@@ -74,6 +75,7 @@ ui-pro-status-licensed = { $name } にライセンス済み
 ui-pro-status-licensed-generic = ライセンス済み
 ui-pro-key-activate = 有効にする
 ui-pro-remove-confirm = このコンピューターからライセンスを削除
+ui-pro-remove-effect = Pro のページは表示されなくなり、その機能は停止します。データは削除されません。
 ui-pro-buy = Pro を購入
 ui-pro-recover = キーを復元
 cli-profile-list-empty = 設定にプロファイルが定義されていません。

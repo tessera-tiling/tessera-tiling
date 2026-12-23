@@ -7,6 +7,9 @@ use super::names::{ControlSize, Measure, Spacing, Text};
 pub struct DesignValues;
 
 impl DesignValues {
+    /// Side of a leading icon tile in logical pixels.
+    pub const ICON_TILE_SIDE: u32 = 32;
+
     pub(crate) const RULE_ROW_MIN_HEIGHT: u32 = 58;
     /// Inset of a card from the page edge, in logical pixels.
     pub const CARD_EDGE_INSET: u32 = 12;
@@ -53,7 +56,7 @@ impl DesignValues {
             Spacing::Head => 18,
             Spacing::Row => 16,
             Spacing::ControlPadV | Spacing::PanelInset | Spacing::RowCompact => 10,
-            Spacing::ControlPadH => 12,
+            Spacing::ControlPadH | Spacing::IconTileGap => 12,
             Spacing::TextInset => 9,
             Spacing::Float | Spacing::BelowPagePicture | Spacing::FilterRow => 14,
             Spacing::NavBand => 4,
@@ -93,7 +96,7 @@ impl DesignValues {
             // height of that content, so the rule never overrides it.
             Measure::DescribedRowHeight => 60,
             Measure::SingleRowHeight => 50,
-            Measure::AppTileSize => 32,
+            Measure::AppTileSize => Self::ICON_TILE_SIDE,
             Measure::RuleRowMinHeight => Self::RULE_ROW_MIN_HEIGHT,
             // One neutral step for both: neither outranks the other unless a provider
             // translates it to a native priority that does.

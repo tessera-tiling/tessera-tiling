@@ -228,11 +228,10 @@ fn tab(window: HWND, reverse: bool) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput, VK_SHIFT, VK_TAB,
     };
-    // SAFETY: only send to the foreground test window on the dedicated desktop.
-    assert_eq!(
-        unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() },
-        window
-    );
+    // SAFETY: the call takes no arguments and only reads the foreground window.
+    let front = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    // Only send to the test window, on the dedicated desktop.
+    assert_eq!(front, window);
     let event = |key, flags| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
@@ -251,10 +250,8 @@ fn tab(window: HWND, reverse: bool) {
     ];
     let events = if reverse { &chord[..] } else { &chord[1..3] };
     // SAFETY: the slice contains initialized keyboard events.
-    assert_eq!(
-        unsafe { SendInput(events, size_of::<INPUT>() as i32) } as usize,
-        events.len()
-    );
+    let sent = unsafe { SendInput(events, size_of::<INPUT>() as i32) };
+    assert_eq!(sent as usize, events.len());
 }
 
 // The page has its own ScrollViewer. Identify it by the requested section's

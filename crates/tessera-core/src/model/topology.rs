@@ -44,7 +44,8 @@ pub struct TopologyProfile {
     /// Shared layout slots of the other workspaces, keyed by their current numbers.
     pub workspace_ratios: BTreeMap<WorkspaceId, f64>,
     pub gap: u32,
-    pub scope: TilingScope,
+    /// Storage key of the only tiled output, or all outputs when absent.
+    pub scoped_output: Option<OutputKey>,
 }
 
 impl TopologyProfile {
@@ -70,7 +71,10 @@ impl TopologyProfile {
             main_pane_ratio: Some(session.effective(None).user().options.main_pane_ratio),
             workspace_ratios,
             gap,
-            scope: session.policy.scope,
+            scoped_output: match session.policy.scope {
+                TilingScope::AllOutputs => None,
+                TilingScope::Output(id) => session.output(id).map(|output| output.key.clone()),
+            },
         }
     }
 }
@@ -82,8 +86,24 @@ pub struct TopologyProfileStore {
 }
 
 impl TopologyProfileStore {
-    /// Saves or overwrites the profile for `key`.
-    pub fn save(&mut self, key: TopologyKey, profile: TopologyProfile) {
+    /// Saves the latest capture, retaining sizes for workspaces yet to appear.
+    pub fn save(&mut self, key: TopologyKey, mut profile: TopologyProfile) {
+        if profile.layout_memory == LayoutMemory::PerWorkspace
+            && let Some(old) = self.profiles.get(&key)
+            && old.layout_memory == LayoutMemory::PerWorkspace
+        {
+            // Renumbering already discarded removed workspaces. The former active
+            // workspace may now belong among the other sizes.
+            let primary = old.workspace.zip(old.main_pane_ratio);
+            for (workspace, ratio) in primary
+                .into_iter()
+                .chain(old.workspace_ratios.iter().map(|(&id, &ratio)| (id, ratio)))
+            {
+                if Some(workspace) != profile.workspace {
+                    profile.workspace_ratios.entry(workspace).or_insert(ratio);
+                }
+            }
+        }
         self.profiles.insert(key, profile);
     }
 
@@ -165,7 +185,7 @@ impl TopologyProfileStore {
         active_profile: TopologyProfile,
     ) -> Option<TopologyProfile> {
         if !previous.0.is_empty() {
-            self.profiles.insert(previous.clone(), active_profile);
+            self.save(previous.clone(), active_profile);
         }
         self.profiles.get(current).cloned()
     }
@@ -200,6 +220,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn recapture_keeps_unseen_workspace_sizes_after_removal() {
+        let [active, former, unseen, removed, moved] = [0, 1, 2, 3, 4].map(WorkspaceId::new);
+        let dock = TopologyKey::from_outputs([OutputKey::new("dock")]);
+        let laptop = TopologyKey::from_outputs([OutputKey::new("laptop")]);
+        let mut store = TopologyProfileStore::default();
+        let mut session = crate::Session::default();
+        session.update_policy(|policy| policy.layout_memory = LayoutMemory::PerWorkspace);
+        session.slot_mut(None).options.main_pane_ratio = 0.63;
+        store.save(
+            dock.clone(),
+            TopologyProfile {
+                workspace: Some(former),
+                main_pane_ratio: Some(0.7),
+                workspace_ratios: [(active, 0.4), (unseen, 0.55), (removed, 0.8), (moved, 0.58)]
+                    .into(),
+                ..TopologyProfile::capture(&session, 5)
+            },
+        );
+        assert!(store.renumber_workspaces(&[(moved, removed)].into()));
+        store.on_outputs_changed(&dock, &laptop, TopologyProfile::capture(&session, 9));
+        let saved = store.get(&dock).unwrap();
+        assert_eq!(saved.workspace, Some(active));
+        assert_eq!(saved.main_pane_ratio, Some(0.63));
+        assert_eq!(
+            saved.workspace_ratios,
+            [(former, 0.7), (unseen, 0.55), (removed, 0.58)].into()
+        );
+    }
+
+    #[test]
     fn topology_key_normalizes_and_dedups_output_order() {
         let a = TopologyKey::from_outputs([
             OutputKey::new("DP-1"),
@@ -219,7 +269,7 @@ mod tests {
             workspace_ratios: BTreeMap::new(),
             main_pane_ratio: Some(0.5),
             gap,
-            scope: TilingScope::AllOutputs,
+            scoped_output: None,
         };
         let set =
             |keys: &[&str]| TopologyKey::from_outputs(keys.iter().copied().map(OutputKey::new));
@@ -270,7 +320,7 @@ mod tests {
             workspace_ratios: BTreeMap::new(),
             main_pane_ratio: Some(0.55),
             gap: 8,
-            scope: TilingScope::AllOutputs,
+            scoped_output: None,
         };
         let docked_profile = TopologyProfile {
             layout_memory: LayoutMemory::Global,
@@ -278,7 +328,7 @@ mod tests {
             workspace_ratios: BTreeMap::new(),
             main_pane_ratio: Some(0.65),
             gap: 16,
-            scope: TilingScope::AllOutputs,
+            scoped_output: None,
         };
 
         store.save(docked.clone(), docked_profile.clone());
@@ -296,7 +346,7 @@ mod tests {
             workspace_ratios: BTreeMap::new(),
             main_pane_ratio: Some(0.7),
             gap: 8,
-            scope: TilingScope::AllOutputs,
+            scoped_output: None,
         };
         // Workspace 0 was removed: 1 and 2 are 0 and 1 now.
         let moved =

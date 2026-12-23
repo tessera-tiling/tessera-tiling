@@ -30,10 +30,18 @@ pub use license::{
 };
 pub use seat_platform::use_platform_credential_store;
 
+/// The notice for every official build, including previews and unactivated installations.
+pub const PROGRAM_LICENSE: tessera_ui::preferences::ProgramLicense =
+    tessera_ui::preferences::ProgramLicense {
+        name: "Tessera EULA",
+        summary: i18n::ids::UI_PRO_ABOUT_LICENSE_SUMMARY,
+    };
+
 /// The extensions the official build adds to the core.
 pub fn extensions() -> Extensions {
     i18n::register();
     Extensions::none()
+        .with_program_license(PROGRAM_LICENSE)
         .with_license(ProLicense::installed())
         .with_handler(presets::PresetHandler)
         .with_subcommand(license_cli::LicenseSubcommand)

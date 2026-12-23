@@ -148,6 +148,7 @@ impl App {
                         "{}",
                         self.localizer.text(crate::message_ids::LOG_EVENTS_MOUSE_SWAP_FAILED)
                     );
+                    self.notify_room_error(&error);
                     // The window goes back at once: the user moved it, so that spends no attempt.
                     self.frames.conciliator.renew_frame(window);
                 }
@@ -184,6 +185,7 @@ impl App {
     fn drop_on_output(&mut self, window: WindowId, output: OutputId) {
         if let Err(error) = self.execute(Command::MoveWindowToOutput { window, output }) {
             tracing::warn!(event = "DropMoveFailed", ?window, %error);
+            self.notify_room_error(&error);
         }
     }
 }

@@ -259,3 +259,45 @@ fn a_picked_layout_without_room_is_refused() {
         assert_eq!(state.placements_for_output(output).unwrap(), frames);
     }
 }
+
+#[test]
+fn a_workspace_pick_only_refuses_a_monitor_that_loses_room() {
+    let mut state = tight(LayoutId::Tall, 1, 1, (0, 0));
+    let (a, b) = (OutputId::new(0), OutputId::new(1));
+    let workspace = state.workspace;
+    state.workspaces.push(crate::observed::Workspace {
+        id: workspace,
+        name: "1".into(),
+    });
+    state.count_known = true;
+    state.set_work_area(b, crate::geometry::Rect::new(1000, 0, 1000, 800).unwrap());
+    for id in 4..=6 {
+        let window = Window::new(WindowId::new(id), b, workspace);
+        crate::apply_command(&mut state, Command::AddWindow(Box::new(window))).unwrap();
+    }
+    state.record_focus(Some(WindowId::new(1))).unwrap();
+    let pick = Command::SetWorkspaceLayout {
+        workspace,
+        layout: LayoutId::Column,
+    };
+    for width in [400, 600] {
+        for id in 4..=6 {
+            state.record_learned_minimum(
+                WindowId::new(id),
+                crate::overflow::LearnedMinimum { width, height: 0 },
+            );
+        }
+        let refusal = workspace_layout_refusal(&state, workspace, LayoutId::Column);
+        if width == 400 {
+            assert_eq!(refusal.unwrap().0, b);
+            assert!(crate::apply_command(&mut state, pick.clone()).is_err());
+            assert_eq!(state.effective(None).layout(), LayoutId::Tall);
+        } else {
+            assert!(refusal.is_none());
+            let applied = crate::apply_command(&mut state, pick.clone()).unwrap();
+            assert!(applied.effects.contains(&Effect::Retile { output: a }));
+            assert!(applied.effects.contains(&Effect::KeepCrowded { output: b }));
+            assert!(!applied.effects.contains(&Effect::Retile { output: b }));
+        }
+    }
+}

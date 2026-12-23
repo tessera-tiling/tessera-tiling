@@ -333,6 +333,8 @@ impl App {
         // Outside any borrow of `PREFS`: closing ends the editing of a text box.
         let old = PREFS.take();
         if let Some(old) = &old {
+            // The controller stays open across the rebuild: a close reported here would end its page.
+            old.window.native().setDelegate(None);
             old.window.close();
         }
         drop(old);
@@ -368,13 +370,17 @@ impl App {
 
     /// Builds the window when none is on screen and brings it to the front.
     fn present(&self) {
-        let visible = self
-            .with_prefs(|prefs| prefs.window.is_visible())
+        let open = self
+            .with_prefs(|prefs| prefs.window.is_open())
             .unwrap_or(false);
-        if !visible {
+        if !open {
             self.build_window(None);
         }
         self.with_prefs(|prefs| {
+            // A window in the Dock comes back with the page it holds.
+            if prefs.window.is_miniaturized() {
+                prefs.window.native().deminiaturize(None);
+            }
             if self.presentation.get().activates() {
                 prefs.window.show_in_front();
             } else {
@@ -472,13 +478,7 @@ impl App {
         if *prefs.search_index.borrow() != index {
             prefs.search_index.replace(index);
             if prefs.results.visible() {
-                if prefs
-                    .search
-                    .field()
-                    .window()
-                    .is_some_and(|w| w.isKeyWindow())
-                    && !prefs.compact
-                {
+                if !prefs.results.has_keys() && !prefs.compact {
                     search::refresh_results(prefs, self.mtm(), &self.ctx);
                 } else {
                     prefs.results.hide();
