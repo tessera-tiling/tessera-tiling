@@ -101,6 +101,16 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             place: "Work",
             windows: "2 windows",
         },
+        HudMessage::SizesUnsaved,
+        HudMessage::WriteRefused,
+        HudMessage::ShortcutKeysHeld,
+        HudMessage::FirstArrangementFailed,
+        HudMessage::SeeDiagnostics,
+        HudMessage::RefusedShortcuts(3),
+        HudMessage::IgnoredSettings(3),
+        HudMessage::StartupProblems(3),
+        HudMessage::PresentationProblems(3),
+        HudMessage::Problems(3),
         HudMessage::CardLayout,
         HudMessage::ScopeChanged("Global"),
         HudMessage::ArrangementChanged("Shared"),
@@ -127,6 +137,11 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
         HudMessage::ResizeClamped { window: "Settings" },
         HudMessage::Reorganized(3),
         HudMessage::ReorganizedNothing,
+        HudMessage::ArrangeTray,
+        HudMessage::WindowsUnavailable,
+        HudMessage::WindowsEmpty,
+        HudMessage::WindowsAlready,
+        HudMessage::WindowsRestored,
         HudMessage::ReorganizedReturned { windows: "Editor" },
         HudMessage::ReorganizedWaiting { windows: "Editor" },
         HudMessage::ReorganizedBlocked {
@@ -163,6 +178,16 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             HudMessage::LayoutChanged(_)
             | HudMessage::LayoutChangedIn { .. }
             | HudMessage::CardDetail { .. }
+            | HudMessage::SizesUnsaved
+            | HudMessage::WriteRefused
+            | HudMessage::ShortcutKeysHeld
+            | HudMessage::FirstArrangementFailed
+            | HudMessage::SeeDiagnostics
+            | HudMessage::RefusedShortcuts(_)
+            | HudMessage::IgnoredSettings(_)
+            | HudMessage::StartupProblems(_)
+            | HudMessage::PresentationProblems(_)
+            | HudMessage::Problems(_)
             | HudMessage::CardLayout
             | HudMessage::ScopeChanged(_)
             | HudMessage::ArrangementChanged(_)
@@ -178,6 +203,11 @@ fn one_of_each() -> Vec<HudMessage<'static>> {
             | HudMessage::ResizeClamped { .. }
             | HudMessage::Reorganized(_)
             | HudMessage::ReorganizedNothing
+            | HudMessage::ArrangeTray
+            | HudMessage::WindowsUnavailable
+            | HudMessage::WindowsEmpty
+            | HudMessage::WindowsAlready
+            | HudMessage::WindowsRestored
             | HudMessage::ReorganizedReturned { .. }
             | HudMessage::ReorganizedWaiting { .. }
             | HudMessage::ReorganizedBlocked { .. }

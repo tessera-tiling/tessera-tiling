@@ -46,6 +46,7 @@ struct Layer {
 /// shell, made on the first card and closed by [`HudSurface::destroy`].
 #[derive(Clone)]
 pub struct Win32HudSurface {
+    input: Rc<tessera_ui::hud::HudInput>,
     layer: Rc<Layer>,
 }
 
@@ -57,6 +58,7 @@ impl Win32HudSurface {
         drawn: tessera_ui::toolkit::drawn::DrawnValues,
     ) -> Self {
         Self {
+            input: Default::default(),
             layer: Rc::new(Layer {
                 timeout: Cell::new(timeout),
                 errors,
@@ -73,7 +75,11 @@ impl Win32HudSurface {
 
 impl HudSurface for Win32HudSurface {
     /// Hands the card of `tree` to the shell, which shows it for the timeout.
+    fn input(&self) -> Option<&tessera_ui::hud::HudInput> {
+        Some(&self.input)
+    }
     fn show(&self, tree: &Tree) {
+        let press = self.input.arm(tree);
         let Some(parts) = HudParts::of(tree) else {
             return;
         };
@@ -98,6 +104,7 @@ impl HudSurface for Win32HudSurface {
                 return;
             };
             let mut card = card;
+            card.press = press;
             card.alpha = Arc::clone(&self.layer.alpha);
             if !shell::show_hud(card) {
                 self.layer.errors.record(Win32UiError::HudOpen(
@@ -106,10 +113,11 @@ impl HudSurface for Win32HudSurface {
             }
         }
         #[cfg(not(windows))]
-        let _ = (parts, name, &self.layer.errors);
+        let _ = (parts, name, &self.layer.errors, press);
     }
 
     fn destroy(&self) {
+        self.input.current().cancel();
         #[cfg(windows)]
         crate::shell::hide_hud();
     }

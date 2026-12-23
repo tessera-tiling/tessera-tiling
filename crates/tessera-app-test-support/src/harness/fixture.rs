@@ -231,6 +231,7 @@ fn load_on(
     registry: &BackendRegistry,
     platform: Option<tessera_ui::Platform>,
 ) -> App {
+    let first_frames = Some(config.with_file_name("first-frames.json"));
     let env = tessera_app::wiring::StartupEnv::hermetic();
     App::load_with_registry_and_env(
         config,
@@ -238,6 +239,7 @@ fn load_on(
         registry,
         Box::new(tessera_app::wiring::SystemClock),
         tessera_app::wiring::StartupEnv {
+            first_frames,
             platform: platform.or(env.platform),
             extensions: tessera_app::Extensions::none()
                 .with_license(crate::extension::FakeLicense(free()))

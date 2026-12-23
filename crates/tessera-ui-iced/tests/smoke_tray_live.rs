@@ -198,7 +198,7 @@ fn supported_tray(
 }
 
 fn notifier(runtime: &IcedRuntime, localizer: &Localizer) -> Check {
-    let strategy = runtime.create_notifier(DrawnValues::DEFAULT);
+    let strategy = runtime.create_notifier(DrawnValues::DEFAULT, std::sync::Arc::new(|_| {}));
     let notice = HudNotice::new(HudMessage::WindowCount(3), localizer);
     let Some(expected) = session::notifier_expected() else {
         return check(

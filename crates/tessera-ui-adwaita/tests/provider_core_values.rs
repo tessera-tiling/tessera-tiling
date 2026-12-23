@@ -46,8 +46,10 @@ fn the_provider_repeats_no_value_the_core_decides() {
             .build();
         let localizer = Localizer::with_locale("en");
         let mut trees = reference_trees();
+        trees.extend(tessera_ui_test_support::conformance::problem_trees());
         trees.push(control_and_rule_form_tree());
         trees.push(contributed_page_tree());
+        trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
         trees.push(layout_suggestion_page_tree::<tessera_ui_adwaita::AdwProfile>());
         let mut provided = Vec::new();
 
@@ -205,6 +207,7 @@ fn the_hud_shows_what_the_core_declares() {
             tessera_ui_linux_test_support::gtk::application("app.tesseratiling.test.adw_behavior");
         let mut hud = LiveHud::new(&app);
         assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+        tessera_ui_test_support::conformance::assert_notice_press(&hud.hud);
     });
 }
 

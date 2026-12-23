@@ -55,218 +55,221 @@ mod values {
     };
 
     support::qt_tests! {
-    fn the_provider_repeats_no_value_the_core_decides() {
-        let localizer = Localizer::with_locale("en");
-        let mut trees = reference_trees();
-        trees.push(control_and_rule_form_tree());
-        trees.push(contributed_page_tree());
-        trees.push(layout_suggestion_page_tree::<QtProfile>());
-        let mut given = Vec::new();
-        for tree in &trees {
-            let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
-            realizer
-                .realize(tree, &DrawnValues::DEFAULT, &localizer, Placement::Containers)
-                .expect("a tree realizes with container placement");
-            given.extend(tree.nodes().filter_map(|node| node_json(realizer.factory(), node)));
-        }
-
-        let probe = QmlProbe::write_file(
-            "ProviderValues.qml",
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/ProviderValues.qml")),
-        );
-        let open = OpenWindow::builder().locale("en").open_at(&probe.url);
-        let trees_json = serde_json::Value::Array(given).to_string();
-        assert!(open.root.set_text("provider-values", "trees", &trees_json));
-        support::settle();
-        let count: usize = open.text("provider-values", "count").parse().expect("a count");
-        let secondary_text_alpha: f64 = open
-            .text("provider-values", "secondaryTextAlpha")
-            .parse()
-            .expect("secondary-text alpha");
-        let core_secondary_text_alpha =
-            f64::from(Color::SecondaryText.emphasis_percent().expect("core opacity")) / 100.0;
-        assert!(
-            (secondary_text_alpha - core_secondary_text_alpha).abs() <= 1.0 / f64::from(u16::MAX),
-            "secondary-text alpha {secondary_text_alpha} differs from core {core_secondary_text_alpha}"
-        );
-        assert!(count > 0, "the probe draws the nodes it was handed");
-        support::wait_for("every probe dialog sampled while open", || {
-            (0..count)
-                .all(|index| open.text(&format!("provided-{index}"), "settled") == "true")
-                .then_some(())
-        });
-
-        let provided: Vec<ProvidedNode> = (0..count)
-            .map(|index| {
-                let cell = format!("provided-{index}");
-                let read = |property: &str| open.text(&cell, property);
-                let optional = |value: String| (!value.is_empty()).then_some(value);
-                ProvidedNode {
-                    id: read("givenId"),
-                    kind: read("nodeKind"),
-                    default_button: optional(read("defaultButton")),
-                    row_body: read("body"),
-                    key: optional(read("keyOf")),
-                    text: read("shown"),
-                    // The probe reports -1 for a box with no chosen option, and "" for no box.
-                    selected: read("chosen").parse::<usize>().ok(),
-                }
-            })
-            .collect();
-        assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
-        }
-
-    /// Every cycle row draws its picture in the box the core declares and shows no number.
-    fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
-        let mut model = UiModel::for_locale("en").preferences;
-        let ids: Vec<_> = model.layouts.available().iter().map(|entry| entry.id).collect();
-        model.layouts.active_cycle = ids[..3].to_vec();
-        model.selected_layout = ids[1];
-        let probe = QmlProbe::write_file(
-            "LayoutsRows.qml",
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/LayoutsRows.qml")),
-        );
-        let open = OpenWindow::builder().model(model.clone()).open_at(&probe.url);
-        support::settle();
-        let rows: Vec<RealizedCycleRow> = model
-            .layouts
-            .active_cycle
-            .iter()
-            .map(|layout| {
-                let key = layout.key();
-                let [_, _, width, height] = open
-                    .root
-                    .item_rect(&format!("layout-preview-{key}"))
-                    .unwrap_or_else(|| panic!("the row of {key} draws a picture"));
-                assert!(
-                    open.root.invoke_text("rowTexts", key, 0),
-                    "the page shows the row of {key}"
-                );
-                let texts = open.root.text_of("row-texts", "texts").expect("the row texts");
-                RealizedCycleRow {
-                    picture: [width, height],
-                    shown: serde_json::from_str(&texts).expect("a JSON array of texts"),
-                }
-            })
-            .collect();
-        assert_cycle_rows_conform(&model, &rows);
-    }
-
-    fn the_layouts_reorder_hint_draws_inline_keycaps() {
-        let probe = QmlProbe::write_file(
-            "LayoutsRows.qml",
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/LayoutsRows.qml")),
-        );
-        let open = OpenWindow::builder().locale("en").open_at(&probe.url);
-        support::settle();
-        let localizer = Localizer::with_locale("en");
-        let tree = tessera_ui_test_support::conformance::sweep::<QtProfile>(tessera_ui::Platform::Linux)
-            .find(|page| page.section == SectionId::Layouts)
-            .expect("the sweep has the Layouts page")
-            .tree;
-        tessera_ui_test_support::conformance::assert_reorder_hint_keycaps(&tree, &localizer, |node| {
-            let name = node.id.to_string();
-            (open.root.text_of(&name, "visible").as_deref() == Some("true"))
-                .then(|| open.root.text_of(&name, "text"))
-                .flatten()
-        });
-    }
-
-    /// A change of the platform accent repaints the open layout previews through the core.
-    fn a_system_accent_change_repaints_the_open_previews() {
-        let source = FakeSystemAppearance::watching(Some(FIRST_ACCENT));
-        let platform = std::rc::Rc::clone(&source);
-        let mut window = LayoutsWindow::new();
-        assert_accent_refresh_conforms::<tessera_ui_qt::profile::QtProfile>(&mut window, source, move || {
-            platform.change(Some(SECOND_ACCENT));
-        });
-    }
-
-    /// The live HUD draws and speaks the core's card, with the window count only when the model
-    /// holds it.
-    fn the_hud_shows_and_speaks_what_the_core_built() {
-        let mut hud = LiveHud::new();
-        assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
-        hud.hud.destroy();
-    }
-
-    /// The live HUD window fades in, holds and hides frame by frame as the core's timeline says.
-    fn the_hud_window_plays_the_core_timeline() {
-        // The card holds as long as the core's timeline does.
-        let hud = QtHud::detached(
-            HUD_TIMEOUT,
-            std::sync::Arc::new(Localizer::with_locale("en")),
-            DrawnValues::DEFAULT,
-        );
-        hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
-        // The layer shows a card an announcement filled: announce one first.
-        hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
-        support::settle();
-        assert_hud_plays_timeline(hud.driver(), HUD_CARD, HUD_TIMEOUT, QtHudLayer::shown_opacity);
-        hud.destroy();
-    }
-
-    /// KDE's recorder of a shortcut row means by a native key press what the core's chord
-    /// grammar says.
-    fn the_recorder_follows_the_core_chord_grammar() {
-        assert_recorder_follows_core(&mut LiveRecorder {
-            row: Shortcut::new(None),
-        });
-    }
-
-    /// Each drag-modifier key of the Mouse page is a cap with the drawn key cap radius, border,
-    /// padding and thicker bottom border.
-    fn the_drag_keys_take_the_drawn_key_cap_values() {
-        // Values no system default has, with a bottom border thicker than the others.
-        let mut drawn = DrawnValues::DEFAULT;
-        drawn.keycap.shape.radius = 9;
-        drawn.keycap.shape.padding_inline = 13;
-        drawn.keycap.shape.padding_block = 5;
-        drawn.keycap.shape.border_width = 2;
-        drawn.keycap.bottom_border_width = 7;
-        let cap = drawn.keycap;
-        let open = OpenWindow::builder().drawn(drawn).open();
-        open.show(SectionId::Mouse);
-        assert!(
-            support::until(|| open.root.text_of("mouse-drag-keycap-0", "text").is_some()),
-            "the Mouse page never drew a drag key"
-        );
-        let number = |name: &str, property: &str| -> f64 {
-            open.root
-                .text_of(name, property)
-                .and_then(|text| text.parse().ok())
-                .unwrap_or_else(|| panic!("{name}.{property} is a number"))
-        };
-        let mut index = 0;
-        while open.root.text_of(&format!("mouse-drag-keycap-{index}"), "text").is_some() {
-            let (key, face, bottom) = (
-                format!("mouse-drag-keycap-{index}"),
-                format!("mouse-drag-keycap-face-{index}"),
-                format!("mouse-drag-keycap-bottom-{index}"),
-            );
-            for (name, property, expected) in [
-                (key.as_str(), "leftPadding", cap.shape.padding_inline),
-                (key.as_str(), "rightPadding", cap.shape.padding_inline),
-                (key.as_str(), "topPadding", cap.shape.padding_block),
-                (key.as_str(), "bottomPadding", cap.shape.padding_block),
-                (face.as_str(), "radius", cap.shape.radius),
-                (face.as_str(), "border.width", cap.shape.border_width),
-                (bottom.as_str(), "height", cap.bottom_border_width - cap.shape.border_width),
-            ] {
-                assert_eq!(number(name, property), f64::from(expected), "{name}.{property}");
+        fn the_provider_repeats_no_value_the_core_decides() {
+            let localizer = Localizer::with_locale("en");
+            let mut trees = reference_trees();
+    trees.extend(tessera_ui_test_support::conformance::problem_trees());
+            trees.push(control_and_rule_form_tree());
+            trees.push(contributed_page_tree());
+            trees.push(tessera_ui_test_support::conformance::broken_configuration_tree());
+            trees.push(layout_suggestion_page_tree::<QtProfile>());
+            let mut given = Vec::new();
+            for tree in &trees {
+                let mut realizer = Realizer::new(QtFactory::new(std::rc::Rc::new(|_| {})));
+                realizer
+                    .realize(tree, &DrawnValues::DEFAULT, &localizer, Placement::Containers)
+                    .expect("a tree realizes with container placement");
+                given.extend(tree.nodes().filter_map(|node| node_json(realizer.factory(), node)));
             }
-            index += 1;
-        }
-        assert!(index > 1, "the drag modifier has more than one key");
-    }
 
-    /// Native keys reach the production Preferences window through Qt's own event path, and
-    /// what it does with them is read back from the live items and their accessible interfaces.
-    fn the_window_answers_the_keyboard_as_the_core_says() {
-        let mut window = LiveKeyboard::new();
-        assert_keyboard_conforms::<QtProfile, _>(&mut window, &Localizer::with_locale("en"));
-    }
-    }
+            let probe = QmlProbe::write_file(
+                "ProviderValues.qml",
+                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/ProviderValues.qml")),
+            );
+            let open = OpenWindow::builder().locale("en").open_at(&probe.url);
+            let trees_json = serde_json::Value::Array(given).to_string();
+            assert!(open.root.set_text("provider-values", "trees", &trees_json));
+            support::settle();
+            let count: usize = open.text("provider-values", "count").parse().expect("a count");
+            let secondary_text_alpha: f64 = open
+                .text("provider-values", "secondaryTextAlpha")
+                .parse()
+                .expect("secondary-text alpha");
+            let core_secondary_text_alpha =
+                f64::from(Color::SecondaryText.emphasis_percent().expect("core opacity")) / 100.0;
+            assert!(
+                (secondary_text_alpha - core_secondary_text_alpha).abs() <= 1.0 / f64::from(u16::MAX),
+                "secondary-text alpha {secondary_text_alpha} differs from core {core_secondary_text_alpha}"
+            );
+            assert!(count > 0, "the probe draws the nodes it was handed");
+            support::wait_for("every probe dialog sampled while open", || {
+                (0..count)
+                    .all(|index| open.text(&format!("provided-{index}"), "settled") == "true")
+                    .then_some(())
+            });
+
+            let provided: Vec<ProvidedNode> = (0..count)
+                .map(|index| {
+                    let cell = format!("provided-{index}");
+                    let read = |property: &str| open.text(&cell, property);
+                    let optional = |value: String| (!value.is_empty()).then_some(value);
+                    ProvidedNode {
+                        id: read("givenId"),
+                        kind: read("nodeKind"),
+                        default_button: optional(read("defaultButton")),
+                        row_body: read("body"),
+                        key: optional(read("keyOf")),
+                        text: read("shown"),
+                        // The probe reports -1 for a box with no chosen option, and "" for no box.
+                        selected: read("chosen").parse::<usize>().ok(),
+                    }
+                })
+                .collect();
+            assert_provider_repeats_no_core_value(&trees, &localizer, &provided);
+            }
+
+        /// Every cycle row draws its picture in the box the core declares and shows no number.
+        fn the_cycle_rows_draw_the_core_picture_box_and_no_number() {
+            let mut model = UiModel::for_locale("en").preferences;
+            let ids: Vec<_> = model.layouts.available().iter().map(|entry| entry.id).collect();
+            model.layouts.active_cycle = ids[..3].to_vec();
+            model.selected_layout = ids[1];
+            let probe = QmlProbe::write_file(
+                "LayoutsRows.qml",
+                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/LayoutsRows.qml")),
+            );
+            let open = OpenWindow::builder().model(model.clone()).open_at(&probe.url);
+            support::settle();
+            let rows: Vec<RealizedCycleRow> = model
+                .layouts
+                .active_cycle
+                .iter()
+                .map(|layout| {
+                    let key = layout.key();
+                    let [_, _, width, height] = open
+                        .root
+                        .item_rect(&format!("layout-preview-{key}"))
+                        .unwrap_or_else(|| panic!("the row of {key} draws a picture"));
+                    assert!(
+                        open.root.invoke_text("rowTexts", key, 0),
+                        "the page shows the row of {key}"
+                    );
+                    let texts = open.root.text_of("row-texts", "texts").expect("the row texts");
+                    RealizedCycleRow {
+                        picture: [width, height],
+                        shown: serde_json::from_str(&texts).expect("a JSON array of texts"),
+                    }
+                })
+                .collect();
+            assert_cycle_rows_conform(&model, &rows);
+        }
+
+        fn the_layouts_reorder_hint_draws_inline_keycaps() {
+            let probe = QmlProbe::write_file(
+                "LayoutsRows.qml",
+                include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/qml/LayoutsRows.qml")),
+            );
+            let open = OpenWindow::builder().locale("en").open_at(&probe.url);
+            support::settle();
+            let localizer = Localizer::with_locale("en");
+            let tree = tessera_ui_test_support::conformance::sweep::<QtProfile>(tessera_ui::Platform::Linux)
+                .find(|page| page.section == SectionId::Layouts)
+                .expect("the sweep has the Layouts page")
+                .tree;
+            tessera_ui_test_support::conformance::assert_reorder_hint_keycaps(&tree, &localizer, |node| {
+                let name = node.id.to_string();
+                (open.root.text_of(&name, "visible").as_deref() == Some("true"))
+                    .then(|| open.root.text_of(&name, "text"))
+                    .flatten()
+            });
+        }
+
+        /// A change of the platform accent repaints the open layout previews through the core.
+        fn a_system_accent_change_repaints_the_open_previews() {
+            let source = FakeSystemAppearance::watching(Some(FIRST_ACCENT));
+            let platform = std::rc::Rc::clone(&source);
+            let mut window = LayoutsWindow::new();
+            assert_accent_refresh_conforms::<tessera_ui_qt::profile::QtProfile>(&mut window, source, move || {
+                platform.change(Some(SECOND_ACCENT));
+            });
+        }
+
+        /// The live HUD draws and speaks the core's card, with the window count only when the model
+        /// holds it.
+        fn the_hud_shows_and_speaks_what_the_core_built() {
+            let mut hud = LiveHud::new();
+            assert_hud_conforms(&mut hud, &Localizer::with_locale("en"));
+            tessera_ui_test_support::conformance::assert_notice_press(&hud.hud);
+            hud.hud.destroy();
+        }
+
+        /// The live HUD window fades in, holds and hides frame by frame as the core's timeline says.
+        fn the_hud_window_plays_the_core_timeline() {
+            // The card holds as long as the core's timeline does.
+            let hud = QtHud::detached(
+                HUD_TIMEOUT,
+                std::sync::Arc::new(Localizer::with_locale("en")),
+                DrawnValues::DEFAULT,
+            );
+            hud.place_within(Rect::new(0, 0, 1280, 800).expect("a work area"));
+            // The layer shows a card an announcement filled: announce one first.
+            hud.show(&Hud::tree(&HudNotice::from("Tall".to_owned())));
+            support::settle();
+            assert_hud_plays_timeline(hud.driver(), HUD_CARD, HUD_TIMEOUT, QtHudLayer::shown_opacity);
+            hud.destroy();
+        }
+
+        /// KDE's recorder of a shortcut row means by a native key press what the core's chord
+        /// grammar says.
+        fn the_recorder_follows_the_core_chord_grammar() {
+            assert_recorder_follows_core(&mut LiveRecorder {
+                row: Shortcut::new(None),
+            });
+        }
+
+        /// Each drag-modifier key of the Mouse page is a cap with the drawn key cap radius, border,
+        /// padding and thicker bottom border.
+        fn the_drag_keys_take_the_drawn_key_cap_values() {
+            // Values no system default has, with a bottom border thicker than the others.
+            let mut drawn = DrawnValues::DEFAULT;
+            drawn.keycap.shape.radius = 9;
+            drawn.keycap.shape.padding_inline = 13;
+            drawn.keycap.shape.padding_block = 5;
+            drawn.keycap.shape.border_width = 2;
+            drawn.keycap.bottom_border_width = 7;
+            let cap = drawn.keycap;
+            let open = OpenWindow::builder().drawn(drawn).open();
+            open.show(SectionId::Mouse);
+            assert!(
+                support::until(|| open.root.text_of("mouse-drag-keycap-0", "text").is_some()),
+                "the Mouse page never drew a drag key"
+            );
+            let number = |name: &str, property: &str| -> f64 {
+                open.root
+                    .text_of(name, property)
+                    .and_then(|text| text.parse().ok())
+                    .unwrap_or_else(|| panic!("{name}.{property} is a number"))
+            };
+            let mut index = 0;
+            while open.root.text_of(&format!("mouse-drag-keycap-{index}"), "text").is_some() {
+                let (key, face, bottom) = (
+                    format!("mouse-drag-keycap-{index}"),
+                    format!("mouse-drag-keycap-face-{index}"),
+                    format!("mouse-drag-keycap-bottom-{index}"),
+                );
+                for (name, property, expected) in [
+                    (key.as_str(), "leftPadding", cap.shape.padding_inline),
+                    (key.as_str(), "rightPadding", cap.shape.padding_inline),
+                    (key.as_str(), "topPadding", cap.shape.padding_block),
+                    (key.as_str(), "bottomPadding", cap.shape.padding_block),
+                    (face.as_str(), "radius", cap.shape.radius),
+                    (face.as_str(), "border.width", cap.shape.border_width),
+                    (bottom.as_str(), "height", cap.bottom_border_width - cap.shape.border_width),
+                ] {
+                    assert_eq!(number(name, property), f64::from(expected), "{name}.{property}");
+                }
+                index += 1;
+            }
+            assert!(index > 1, "the drag modifier has more than one key");
+        }
+
+        /// Native keys reach the production Preferences window through Qt's own event path, and
+        /// what it does with them is read back from the live items and their accessible interfaces.
+        fn the_window_answers_the_keyboard_as_the_core_says() {
+            let mut window = LiveKeyboard::new();
+            assert_keyboard_conforms::<QtProfile, _>(&mut window, &Localizer::with_locale("en"));
+        }
+        }
 
     /// The production runtime, its Preferences window opened as the tray opens it.
     struct LiveKeyboard {

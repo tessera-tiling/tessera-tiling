@@ -18,9 +18,8 @@ use tessera_core::layout::LayoutId;
 use std::rc::Rc;
 
 use crate::extension::TrayContribution;
-use crate::hud::HudMessage;
 use crate::preferences::navigation::SectionId;
-use crate::preferences::{layout_entry, layout_message, overflow_policy_option_id};
+use crate::preferences::{layout_entry, layout_message};
 use crate::toolkit::component::{
     Miniature, NodeKind, NodeState, Symbol, TextArg, TextRef, Tree, TreeNode,
 };
@@ -29,6 +28,10 @@ use crate::tray::{
     TrayAction, TrayLayoutPlace, TrayMenuItem, TrayMenuModel, TrayProfiles, TrayShortcut,
 };
 use tessera_i18n::Localizer;
+
+mod notice;
+pub(crate) use notice::message_text;
+pub use notice::{notification, notification_actions, notification_of, notification_text};
 
 /// A menu entry with its catalog text.
 fn entry(id: NodeId, text: TextRef) -> TreeNode {
@@ -76,6 +79,14 @@ fn state_text(model: &TrayMenuModel, message: tessera_i18n::Message) -> TextRef 
 
 /// The first, inert line of the menu; a missing grant replaces it with its reason.
 fn status_line(model: &TrayMenuModel) -> TextRef {
+    if model.stopped {
+        return TextRef::new(tessera_i18n::ids::UI_CONFIG_TRAY_STOPPED);
+    }
+    if !model.permission_missing
+        && let Some(text) = &model.configuration_broken
+    {
+        return TextRef::verbatim(text);
+    }
     if model.permission_missing {
         TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION)
     } else {
@@ -85,6 +96,14 @@ fn status_line(model: &TrayMenuModel) -> TextRef {
 
 /// The text of the tray icon itself, which the menu hangs from.
 fn tooltip(model: &TrayMenuModel) -> TextRef {
+    if model.stopped {
+        return TextRef::new(tessera_i18n::ids::UI_CONFIG_TRAY_STOPPED);
+    }
+    if !model.permission_missing
+        && let Some(text) = &model.configuration_broken
+    {
+        return TextRef::verbatim(text);
+    }
     if model.permission_missing {
         TextRef::new(tessera_i18n::ids::UI_TRAY_TOOLTIP_PERMISSION)
     } else {
@@ -310,6 +329,15 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
                 .map(|profiles| profile_menu(&id, profiles)),
         )
         .with_child(reevaluate)
+        .with_child(hinted(
+            acting(
+                id.child("restore"),
+                TextRef::new(tessera_i18n::ids::UI_COMMAND_RESTORE_WINDOW_POSITIONS),
+                TrayAction::RestoreWindowPositions,
+            )
+            .with_enabled(!model.permission_missing),
+            model.restore_shortcut.as_ref(),
+        ))
         .with_children(
             contributions
                 .iter()
@@ -335,119 +363,42 @@ pub fn tray_menu_with(model: &TrayMenuModel, contributions: &[Rc<dyn TrayContrib
             .with_attention(TextRef::new(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION))
             .with_symbol(Symbol::Warning);
     }
+    if model.configuration_broken.is_some() || model.stopped {
+        fn lock(item: &mut TreeNode, stopped: bool) {
+            if matches!(
+                item.action,
+                Some(
+                    TrayAction::ToggleTiling
+                        | TrayAction::Reevaluate
+                        | TrayAction::SelectLayout(_)
+                        | TrayAction::SelectCustomLayout(_)
+                        | TrayAction::UseProfile(_)
+                        | TrayAction::ResetLayouts
+                )
+            ) || stopped && matches!(item.action, Some(TrayAction::RestoreWindowPositions))
+            {
+                item.enabled = false;
+            }
+            for child in &mut item.children {
+                lock(child, stopped);
+            }
+        }
+        lock(&mut menu, model.stopped);
+        menu = menu
+            .with_attention(status_line(model))
+            .with_symbol(Symbol::Warning);
+        if model.configuration_broken.is_some() {
+            menu.children.insert(
+                1,
+                acting(
+                    id.child("file"),
+                    TextRef::new(tessera_i18n::ids::UI_CONFIG_OPEN),
+                    TrayAction::OpenConfigFile,
+                ),
+            );
+        }
+    }
     Tree::new(menu).expect("the tray menu ids are unique and nested")
-}
-
-/// The catalog text of `message` with its arguments, the ids the HUD announces with.
-pub(crate) fn message_text(message: HudMessage<'_>) -> TextRef {
-    let text = TextRef::new(message.message());
-    match message {
-        HudMessage::LayoutChanged(layout) => text.arg("name", layout_name(layout)),
-        HudMessage::LayoutChangedIn { layout, detail } => text
-            .arg("name", layout_name(layout))
-            .arg("detail", TextArg::Data(detail.to_owned())),
-        HudMessage::CardDetail { place, windows } => text
-            .arg("place", TextArg::Data(place.to_owned()))
-            .arg("windows", TextArg::Data(windows.to_owned())),
-        HudMessage::ScopeChanged(name) | HudMessage::ArrangementChanged(name) => {
-            text.arg("name", TextArg::Data(name.to_owned()))
-        }
-        HudMessage::GeometryAdjusted {
-            requested,
-            effective,
-        } => text
-            .arg("requested", TextArg::Data(requested.to_owned()))
-            .arg("effective", TextArg::Data(effective.to_owned())),
-        HudMessage::GeometryRejected { layout } => text.arg("layout", layout_name(layout)),
-        HudMessage::WindowCount(count)
-        | HudMessage::Reorganized(count)
-        | HudMessage::McpAgentsChanged(count)
-        | HudMessage::WindowMaximumChanged(count) => text.arg(
-            "count",
-            TextArg::Count(i64::try_from(count).unwrap_or(i64::MAX)),
-        ),
-        HudMessage::WindowNotPlaced { app }
-        | HudMessage::RuleSaved { app }
-        | HudMessage::ScratchpadAssigned { app } => text.arg("app", TextArg::Data(app.to_owned())),
-        HudMessage::LayoutSuggestion { output, .. } => {
-            text.arg("output", TextArg::Data(output.to_owned()))
-        }
-        HudMessage::ShortcutNeedsAccessibility { path } => {
-            text.arg("path", TextArg::Data(path.to_owned()))
-        }
-        HudMessage::OverflowApplied { policy, window } => text
-            .arg(
-                "policy",
-                TextArg::Text(TextRef::new(overflow_policy_option_id(policy))),
-            )
-            .arg("window", TextArg::Data(window.to_owned())),
-        HudMessage::SizeLimitFloated { window } | HudMessage::ResizeClamped { window } => {
-            text.arg("window", TextArg::Data(window.to_owned()))
-        }
-        HudMessage::ReorganizedReturned { windows }
-        | HudMessage::ReorganizedWaiting { windows } => {
-            text.arg("windows", TextArg::Data(windows.to_owned()))
-        }
-        HudMessage::WindowsDoNotFit { output } | HudMessage::MinimumSizeDoesNotFit { output } => {
-            text.arg("output", TextArg::Data(output.to_owned()))
-        }
-        HudMessage::ReorganizedBlocked { output, reason } => text
-            .arg("output", TextArg::Data(output.to_owned()))
-            .arg("reason", TextArg::Data(reason.to_owned())),
-        HudMessage::ProfileSwitched(Some(profile)) => {
-            text.arg("profile", TextArg::Data(profile.to_owned()))
-        }
-        HudMessage::CardLayout
-        | HudMessage::ReorganizedNothing
-        | HudMessage::ProfileSwitched(None)
-        | HudMessage::PermissionRevoked
-        | HudMessage::PermissionGranted
-        | HudMessage::FocusFollowsMouseChanged(_)
-        | HudMessage::TilingSwitched(_)
-        | HudMessage::NewWindowsToMainChanged(_)
-        | HudMessage::PresentationModeChanged(_)
-        | HudMessage::RuleNotSaved
-        | HudMessage::MonitorOutsideScope
-        | HudMessage::ScratchpadEmpty
-        | HudMessage::ZoomToggled(_) => text,
-    }
-}
-
-/// The tree of the desktop notification that announces `message`: the application names the
-/// card, the message is its body.
-pub fn notification(message: HudMessage<'_>) -> Tree {
-    card(
-        TextRef::new(tessera_i18n::ids::UI_NAV_BRAND),
-        message_text(message),
-    )
-}
-
-/// The tree of a desktop notification whose `title` and `body` are already worded: what a
-/// notifier hands a host that posts it.
-pub fn notification_of(title: &str, body: &str) -> Tree {
-    card(TextRef::verbatim(title), TextRef::verbatim(body))
-}
-
-/// The notification card: `title` names it and carries the symbol of the application, which a
-/// library draws from its own art; `body` is its one child.
-fn card(title: TextRef, body: TextRef) -> Tree {
-    let id = NodeId::root(Surface::Notification).child("notification");
-    let card = TreeNode::new(id.clone(), NodeKind::Notification)
-        .with_text(title)
-        .with_symbol(Symbol::BrandMark)
-        .with_child(TreeNode::new(id.child("body"), NodeKind::Info).with_text(body));
-    Tree::new(card).expect("the notification ids are unique and nested")
-}
-
-/// The title and the body of the notification `tree` declares, worded by `localizer`; `None`
-/// for a tree that is no notification card.
-pub fn notification_text(tree: &Tree, localizer: &Localizer) -> Option<(String, String)> {
-    let card = tree.root();
-    if card.kind != NodeKind::Notification {
-        return None;
-    }
-    let text = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(localizer));
-    Some((text(card)?, card.children.first().and_then(text)?))
 }
 
 /// The entries of the tray menu `tree` declares, worded by `localizer`, for a host that draws a
@@ -574,5 +525,76 @@ mod tests {
             Some(TrayAction::SelectCustomLayout("spiral".to_owned()))
         );
         assert!(!submenu.children.iter().any(opens_pro));
+    }
+}
+
+#[test]
+fn broken_configuration_tray_exposes_the_file_and_keeps_restore_available() {
+    let mut model = TrayMenuModel::new(false, tessera_core::layout::LayoutId::Grid, vec![]);
+    model.configuration_broken = Some("line 14".into());
+    let tree = tray_menu(&model);
+    let items = tray_items(&tree, &Localizer::with_locale("en"));
+    assert_eq!(items[0].label, "line 14");
+    assert_eq!(items[1].action, Some(TrayAction::OpenConfigFile));
+    assert!(
+        items
+            .iter()
+            .any(|i| i.action == Some(TrayAction::RestoreWindowPositions) && i.enabled)
+    );
+    assert!(
+        !items
+            .iter()
+            .any(|i| i.action == Some(TrayAction::ToggleTiling) && i.enabled)
+    );
+    model.permission_missing = true;
+    assert_ne!(
+        tray_items(&tray_menu(&model), &Localizer::with_locale("en"))[0].label,
+        "line 14"
+    );
+}
+
+#[test]
+fn broken_configuration_tray_and_stopped_with_or_without_permission() {
+    let l = Localizer::with_locale("en");
+    for stopped in [false, true] {
+        for permission in [false, true] {
+            for broken in [false, true] {
+                let mut model =
+                    TrayMenuModel::new(false, tessera_core::layout::LayoutId::Grid, vec![]);
+                model.stopped = stopped;
+                model.permission_missing = permission;
+                model.configuration_broken = broken.then(|| "line 14".into());
+                let tree = tray_menu(&model);
+                let items = tray_items(&tree, &l);
+                assert_eq!(
+                    items
+                        .iter()
+                        .any(|i| i.action == Some(TrayAction::OpenConfigFile) && i.enabled),
+                    broken
+                );
+                assert_eq!(
+                    tree.root().attention.is_some(),
+                    stopped || permission || broken
+                );
+                if stopped {
+                    assert_eq!(items[0].label, l.text("ui-config-tray-stopped"));
+                    assert!(
+                        tree.nodes()
+                            .any(|n| n.action == Some(TrayAction::Relaunch) && n.enabled)
+                    );
+                    assert!(
+                        !tree
+                            .nodes()
+                            .any(|n| n.action == Some(TrayAction::RestoreWindowPositions)
+                                && n.enabled)
+                    );
+                } else if permission {
+                    assert_eq!(
+                        items[0].label,
+                        l.text(tessera_i18n::ids::UI_TRAY_STATE_PERMISSION)
+                    );
+                }
+            }
+        }
     }
 }

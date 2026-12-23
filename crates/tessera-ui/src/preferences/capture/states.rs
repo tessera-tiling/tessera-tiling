@@ -4,6 +4,15 @@
 use super::*;
 
 pub const STATES: &[State] = &[
+    with(
+        broken_configuration,
+        on(
+            "broken-configuration",
+            SectionId::Application,
+            Mode::Reject,
+            &[],
+        ),
+    ),
     // Application (S3e, S5)
     on(
         "aplicativo-salvo",

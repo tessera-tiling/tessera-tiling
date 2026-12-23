@@ -209,7 +209,8 @@ pub(super) fn custom(
         .with_child(
             TreeNode::new(cli_copy_button(page), NodeKind::Button)
                 .with_symbol(Symbol::Copy)
-                .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_COPY)),
+                .with_text(TextRef::new(tessera_i18n::ids::UI_LAYOUTS_CLI_COPY))
+                .with_read_only(),
         );
     // `.row.stack`: the title and its line, then the tabs and the command under them.
     let cli_group = TreeNode::new(cli_id.clone(), NodeKind::ListRow)
@@ -254,7 +255,8 @@ pub(super) fn custom(
                     tessera_i18n::ids::UI_LABEL_OPEN_CUSTOM_LAYOUTS_FOLDER,
                 ))
                 .with_described_by([description])
-                .with_anchor(FOLDER),
+                .with_anchor(FOLDER)
+                .with_read_only(),
         );
     // The scripts, then where they live and how to make one (`scriptRows + row(...)`).
     let rows = super::super::rows::card_at(

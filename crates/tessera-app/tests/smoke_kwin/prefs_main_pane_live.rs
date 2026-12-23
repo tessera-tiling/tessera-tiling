@@ -75,6 +75,7 @@ fn the_main_pane_count_set_in_the_preferences_retiles_once_and_survives_a_restar
                 .env("XDG_CURRENT_DESKTOP", "KDE")
                 .env("XDG_SESSION_TYPE", "wayland")
                 .env("XDG_CONFIG_HOME", dir.path().join("config"))
+                .env("XDG_STATE_HOME", dir.path().join("state"))
                 .stdout(Stdio::from(log.try_clone().unwrap()))
                 .stderr(Stdio::from(log))
                 .spawn()

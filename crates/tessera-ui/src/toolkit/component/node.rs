@@ -120,6 +120,9 @@ pub struct TreeNode {
     /// goes back as a move of the row's place. `false` for every fixed list and every node
     /// that is no list.
     pub reorderable: bool,
+    /// Whether the control writes no setting (a copy, a search, a folder it opens): it stays on
+    /// while the configuration file is broken, when every other control is off.
+    pub read_only: bool,
     /// The part of the node's text that is a command the user types (`tessera --debug-info`),
     /// which a library sets in its fixed-width font (`<code>`). `None` for a text with none.
     pub code: Option<String>,
@@ -185,6 +188,7 @@ impl TreeNode {
             recording: false,
             box_only: false,
             reorderable: false,
+            read_only: false,
             code: None,
             subject: None,
             look: Look::Plain,
@@ -261,6 +265,12 @@ impl TreeNode {
     #[must_use]
     pub const fn with_reorderable(mut self, reorderable: bool) -> Self {
         self.reorderable = reorderable;
+        self
+    }
+
+    /// This control as one that writes no setting ([`Self::read_only`]).
+    pub const fn with_read_only(mut self) -> Self {
+        self.read_only = true;
         self
     }
 

@@ -121,7 +121,8 @@ pub(super) fn filter_row(
             min_width: Some(Measure::FilterFieldMinWidth),
             ..LayoutSpec::of(NodeKind::TextField)
         })
-        .with_anchor(SEARCH_ANCHOR);
+        .with_anchor(SEARCH_ANCHOR)
+        .with_read_only();
     TreeNode::new(id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
             axis: Axis::Horizontal,

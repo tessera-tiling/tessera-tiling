@@ -539,6 +539,7 @@ throw-space-10:
 enable-tiling: false
 
 # Explicitly disable tiling management; disabled by default.
+restore-window-positions: false
 disable-tiling: false
 
 # Remember a selected layout for each global workspace. On by default; false

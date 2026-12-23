@@ -257,10 +257,12 @@ impl qobject::RowsModel {
         true
     }
 
-    /// The button of the failure band: the controller sends the change again.
-    pub fn retry(self: Pin<&mut Self>) {
-        if let Some(app) = app() {
-            app.press_retry();
+    /// A button of a failure band: the controller sends what it asks for.
+    pub fn press_band(self: Pin<&mut Self>, band: i32, button: i32) {
+        if let (Some(app), Ok(band), Ok(button)) =
+            (app(), usize::try_from(band), usize::try_from(button))
+        {
+            app.press_band(band, button);
         }
         self.refresh_all();
     }
@@ -362,15 +364,27 @@ impl qobject::RowsModel {
         let drawn = crate::peers::json::drawn_json(&app.drawn());
         let (title, description) = app.page_head();
         let feedback = app.feedback();
+        let bands: serde_json::Value = feedback
+            .bands
+            .iter()
+            .map(|band| {
+                let buttons = band.buttons.iter().map(|button| {
+                    serde_json::json!({ "label": button.label, "enabled": button.enabled })
+                });
+                serde_json::json!({
+                    "text": band.text,
+                    "code": band.code,
+                    "buttons": buttons.collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        self.as_mut()
+            .set_bands(QString::from(bands.to_string().as_str()));
         self.as_mut().set_drawn(QString::from(drawn.to_string()));
         self.as_mut()
             .set_header_title(QString::from(title.as_str()));
         self.as_mut()
             .set_description(QString::from(description.as_str()));
-        self.as_mut()
-            .set_feedback(QString::from(feedback.text.as_str()));
-        self.as_mut()
-            .set_feedback_action(QString::from(feedback.action.as_str()));
         self.as_mut().set_restart_pending(feedback.restart_pending);
     }
 }

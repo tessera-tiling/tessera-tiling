@@ -30,7 +30,7 @@ use super::super::daemon::{DaemonNotifier, SignalIntent};
 use super::super::hud_controller::{announce, report, show_feedback};
 use super::{
     apply_reload, confirm_reset_layouts, copy_report, follow_active_locale, follow_session_changes,
-    poll_outcome, show_page, stop_after_backend_failure, stop_controller,
+    poll_outcome, show_page, stop_controller,
 };
 
 /// Everything one tick reads or carries to the next.
@@ -63,6 +63,7 @@ pub(super) struct TickState {
     pub(super) reconcile_tray: Box<dyn FnMut()>,
     /// Feedback the startup inputs produced, shown on the first tick.
     pub(super) startup_feedback: Vec<HudNotice>,
+    pub(super) supervised: bool,
     pub(super) last_tray_model: TrayMenuModel,
     /// When the pending login-item approval was last re-read.
     pub(super) autostart_checked: Instant,
@@ -79,6 +80,14 @@ struct TrayOutcome {
     touched: bool,
     /// The tray's Quit ran.
     quit_requested: bool,
+}
+
+fn supervised_failure(supervised: bool, notifier: &Notifier, text: &str) -> Option<AppError> {
+    if !supervised {
+        return None;
+    }
+    let _ = notifier.notify_before_exit(text);
+    Some(AppError::new(tessera_i18n::ids::ERROR_WINDOW_STOPPED))
 }
 
 impl TickState {
@@ -98,6 +107,16 @@ impl TickState {
         // The feedback of every input of this tick, shown together below.
         let mut feedback = std::mem::take(&mut self.startup_feedback);
         self.drain_signals(&mut feedback)?;
+        if self.session.borrow_mut().correction_due() {
+            feedback.extend(apply_reload(
+                &self.session,
+                Some(&self.application),
+                &self.notifier,
+                &self.readiness,
+                &self.localizer,
+                &crate::platform::locale_env(),
+            ));
+        }
         self.reconcile(&mut feedback)?;
         // Right after the reconcile, so a snapshot that arrived this tick can
         // confirm a mutation submitted on an earlier one.
@@ -201,6 +220,9 @@ impl TickState {
 
     /// Reconciles the backend and counts the failure streak; a terminal streak stops the controller.
     fn reconcile(&mut self, feedback: &mut Vec<HudNotice>) -> ControlFlow<()> {
+        if self.session.borrow().stopped() {
+            return ControlFlow::Continue(());
+        }
         let handled = self.session.borrow_mut().handle(Input::Tick);
         feedback.extend(handled.feedback);
         let result = handled.result.and_then(|reply| match reply {
@@ -230,15 +252,16 @@ impl TickState {
             }
             Err(error) => {
                 if self.backend_failures.record_failure() {
-                    // The streak ends the loop the tick it becomes terminal,
-                    // so this is the limit's own failure.
                     report(&self.localizer, &error);
-                    let terminal = stop_after_backend_failure(
-                        &mut self.session.borrow_mut(),
-                        &self.notifier,
-                        &self.localizer,
-                        error,
-                    );
+                    let notice = self.session.borrow_mut().stop_arranging();
+                    let Some(terminal) = supervised_failure(
+                        self.supervised,
+                        &self.app_notifier.borrow(),
+                        &notice.text,
+                    ) else {
+                        feedback.push(notice);
+                        return ControlFlow::Continue(());
+                    };
                     *self.terminal_backend_error.borrow_mut() = Some(terminal);
                     self.application.lifecycle().quit();
                     return ControlFlow::Break(());
@@ -364,4 +387,29 @@ impl TickState {
         }
         ControlFlow::Continue(())
     }
+}
+
+#[test]
+fn supervised_loss_delivers_one_system_notice_even_with_hud() {
+    use tessera_ui::{NotificationError, NotificationStrategy};
+    struct Channel(Cell<usize>);
+    impl NotificationStrategy for Channel {
+        fn try_deliver(&self, _: &str, notice: &HudNotice) -> Result<(), NotificationError> {
+            assert!(notice.actions.is_none());
+            self.0.set(self.0.get() + 1);
+            Ok(())
+        }
+    }
+    let system = Rc::new(Channel(Cell::new(0)));
+    let hud = Rc::new(Channel(Cell::new(0)));
+    let notifier = Notifier::with_strategies(
+        tessera_settings::NotificationStyle::Hud,
+        system.clone(),
+        hud.clone(),
+    );
+    assert!(supervised_failure(false, &notifier, "lost").is_none());
+    assert_eq!(system.0.get(), 0);
+    let error = supervised_failure(true, &notifier, "lost").unwrap();
+    assert_eq!(error.message_id(), tessera_i18n::ids::ERROR_WINDOW_STOPPED);
+    assert_eq!((system.0.get(), hud.0.get()), (1, 0));
 }

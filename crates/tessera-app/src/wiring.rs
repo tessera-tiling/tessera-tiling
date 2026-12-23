@@ -25,7 +25,7 @@ use tessera_core::conciliation::{
     Correction, Order, Reconciliation, SettleOutcome, SettleStatus, StateOrder,
 };
 use tessera_core::geometry::Rect;
-use tessera_core::layout::{LayoutId, Placement, WindowId};
+use tessera_core::layout::{LayoutId, WindowId};
 use tessera_core::observed::Window;
 use tessera_core::rules::should_float_with_title_and_size;
 use tessera_core::{
@@ -107,13 +107,15 @@ pub struct App {
     /// Pending retiles and the windows handled in this drain.
     overflow: OverflowDrain,
     feedback: Vec<HudNotice>,
+    problems: problem_notices::ProblemNotices,
     /// The session's time source: the conciliator's deadlines and the
     /// scheduled workspace return read it.
     clock: Box<dyn Clock>,
     /// The frame plan, the observation and the conciliator they feed.
     frames: FrameConciliation,
-    /// The backend was re-opened and the loop has not yet asked for the new
-    /// session's readiness descriptor ([`App::take_backend_reopened`]).
+    recovery: recovery::Recovery,
+    /// The backend was re-opened, or the session stopped, and the loop has not yet asked for
+    /// the readiness descriptor that is valid now ([`App::take_backend_reopened`]).
     backend_reopened: bool,
     /// Observation failures, per-workspace layout warnings and workspace assignment warnings.
     diagnostics: Diagnostics,
@@ -445,6 +447,7 @@ mod stacking;
 pub use stacking::SessionStacking;
 
 mod lifecycle;
+mod recovery;
 pub use lifecycle::{OperationTraceSpec, StartupEnv};
 
 mod license;
@@ -496,6 +499,7 @@ pub use startup::{
 };
 pub use sync::SyncError;
 
+mod problem_notices;
 mod wakeup;
 
 mod window_sessions;

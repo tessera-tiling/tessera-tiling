@@ -61,6 +61,9 @@ impl App {
     /// session that cannot be re-opened keeps the old one, still invalidated,
     /// and reports it.
     pub(in crate::wiring) fn reopen_backend(&mut self) {
+        if self.stopped() {
+            return;
+        }
         match Self::select_backend(&self.backends, false, &self.localizer) {
             Ok(backend) => {
                 self.window_manager = Self::window_manager_name(&backend);
@@ -91,8 +94,9 @@ impl App {
     /// where it cannot. The configured value holds the user's last choice: every switch of
     /// tiling writes it.
     pub(in crate::wiring) fn tile_as_the_backend_allows(&mut self) {
-        let tiling_enabled =
-            self.store.config.tiling_enabled && self.missing_tiling_operations().is_empty();
+        let tiling_enabled = self.store.allow_arrangement().is_ok()
+            && self.store.config.tiling_enabled
+            && self.missing_tiling_operations().is_empty();
         self.state
             .update_policy(|policy| policy.tiling_enabled = tiling_enabled);
     }

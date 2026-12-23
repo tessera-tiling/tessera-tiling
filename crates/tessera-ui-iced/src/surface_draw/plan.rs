@@ -62,6 +62,7 @@ fn style_of(node: &ResolvedNode, above: [Option<NodeKind>; 2]) -> Style {
         },
         size,
         bold,
+        monospace: node.look == Look::Command,
         placeholder: node
             .text
             .clone()
@@ -351,5 +352,29 @@ fn row_inset(node: &ResolvedNode) -> u32 {
         Some(Inset::Space(name) | Inset::Start(name)) => IcedTable.spacing(name),
         Some(Inset::Metric(name)) => IcedTable.metric(name),
         None => 0,
+    }
+}
+
+#[test]
+fn broken_configuration_only_the_source_line_uses_a_fixed_pitch_font() {
+    use std::rc::Rc;
+    use tessera_ui::toolkit::{drawn::DrawnValues, layout::Rect};
+    let tree = tessera_ui_test_support::conformance::broken_configuration_tree();
+    let localizer = tessera_i18n::Localizer::with_locale("en");
+    for (index, line) in tree.root().children[0].children.iter().enumerate() {
+        let resolved = ResolvedNode::of(
+            line,
+            None,
+            0,
+            Position::Frame(Rect {
+                x: 0,
+                y: 0,
+                width: 400,
+                height: 22,
+            }),
+            &localizer,
+            Rc::new(DrawnValues::DEFAULT),
+        );
+        assert_eq!(style_of(&resolved, [None, None]).monospace, index == 3);
     }
 }

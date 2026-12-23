@@ -10,6 +10,8 @@
 //! reaches the sink the provider was spawned with; every error renders through
 //! the catalog.
 
+mod problems;
+pub use problems::problem_trees;
 mod accent;
 mod announcements;
 mod chord;
@@ -36,9 +38,10 @@ pub use navigation::{RealizedNavRow, assert_navigation_rows_match};
 pub use peers::{
     CONFORMANCE_COLOR, PeerFacts, PeerInventory, ProvidedNode, Realized, assert_names_follow_tree,
     assert_peers_conform, assert_preferences_window_policy, assert_probe_follows,
-    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, contributed_page_tree,
-    control_and_rule_form_tree, draws_drawn_values, layout_suggestion_page_tree,
-    node_draws_drawn_values, peer_violations, realized_from_inventory, unchanged_by_probe,
+    assert_provider_repeats_no_core_value, assert_tolerance_ratchet, broken_configuration_tree,
+    contributed_page_tree, control_and_rule_form_tree, draws_drawn_values,
+    layout_suggestion_page_tree, node_draws_drawn_values, peer_violations, realized_from_inventory,
+    unchanged_by_probe,
 };
 pub use reorder_hint::assert_reorder_hint_keycaps;
 pub use rows::{
@@ -333,7 +336,45 @@ impl TrayHost for NoopRuntime {
         crate::tray::UnsupportedTrayProvider::new("noop")
             .spawn(icon, tree, &_drawn, localizer, on_action)
     }
-    fn create_notifier(&self, _drawn: DrawnValues) -> Rc<dyn NotificationStrategy> {
+    fn create_notifier(
+        &self,
+        _drawn: DrawnValues,
+        _callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Rc<dyn NotificationStrategy> {
         Rc::new(crate::NativeNotificationProvider::default())
     }
+}
+
+/// Exercise the same one-shot target the provider installs on its card.
+pub fn assert_notice_press(surface: &dyn tessera_ui::HudSurface) {
+    use tessera_ui::{
+        hud::{Hud, HudNotice, NoticeAction},
+        toolkit::component::TextRef,
+        tray::TrayAction,
+    };
+    let input = surface.input().expect("the card accepts actions");
+    let (tx, rx) = std::sync::mpsc::channel();
+    input.bind(std::sync::Arc::new(move |action| tx.send(action).unwrap()));
+    let plain = HudNotice::from("Done".to_owned());
+    let action = plain.clone().with_actions(
+        NoticeAction {
+            label: TextRef::verbatim("Open"),
+            action: TrayAction::OpenPreferences,
+        },
+        None,
+        &tessera_i18n::Localizer::with_locale("en"),
+    );
+    surface.show(&Hud::tree(&action));
+    let press = input.current();
+    assert!(press.enabled());
+    assert!(press.activate());
+    assert!(!press.activate());
+    assert_eq!(rx.try_recv().unwrap(), TrayAction::OpenPreferences);
+    surface.show(&Hud::tree(&action));
+    let stale = input.current();
+    surface.show(&Hud::tree(&plain));
+    assert!(!stale.activate());
+    assert!(!input.current().enabled());
+    assert!(!input.current().activate());
+    assert!(rx.try_recv().is_err());
 }

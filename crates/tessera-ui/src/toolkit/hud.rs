@@ -67,6 +67,13 @@ pub fn hud(notice: &HudNotice) -> Tree {
         (None, Some(_)) => Some(TextRef::new(HudMessage::CardLayout.message())),
         (detail, _) => detail.clone(),
     };
+    let first = notice.actions.as_ref().map(|(first, _)| first);
+    let detail = match first {
+        Some(button) => Some(TextRef::lines(
+            detail.into_iter().chain([button.label.clone()]),
+        )),
+        None => detail,
+    };
     let lines = TreeNode::new(lines_id.clone(), NodeKind::Group)
         .with_layout(LayoutSpec {
             align: Align::Start,
@@ -86,6 +93,8 @@ pub fn hud(notice: &HudNotice) -> Tree {
         })
         .with_children(thumbnail)
         .with_child(lines);
+    let mut card = card;
+    card.action = first.map(|b| b.action.clone());
     Tree::new(card).expect("the HUD ids are unique and nested")
 }
 

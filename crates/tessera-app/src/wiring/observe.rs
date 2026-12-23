@@ -281,6 +281,7 @@ impl App {
         self.remember_workspace_numbers();
         self.restore_late_workspaces(&workspaces)?;
         let delta = self.state.observe(change);
+        self.finish_restores();
         // An open Layouts page shows the layout its controls change, which follows the focus.
         if self.state.resolve_scope(None).ok() != target_before {
             self.record_preferences_change(SessionChange::Values);

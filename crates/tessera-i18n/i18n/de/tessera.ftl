@@ -1837,3 +1837,72 @@ error-session-partial = die Sitzung { $name } wurde nur teilweise wiederhergeste
 
 error-access-store-unavailable = Die Platz-Anmeldedaten können auf diesem Computer weder gelesen noch gespeichert werden.
 ui-preferences-license-deactivate = Diesen Computer deaktivieren
+
+ui-command-restore-window-positions = Fenster zurücksetzen
+hud-windows-restored = Die Fenster sind wieder an ihrem Platz. Die Anordnung ist deaktiviert.
+hud-windows-already = Die Fenster sind bereits an ihrem Platz. Die Anordnung ist deaktiviert.
+hud-windows-empty = Es gibt keine Fenster zum Zurücksetzen. Die Anordnung ist deaktiviert.
+hud-windows-unavailable = Tessera kann die Fenster gerade nicht lesen und hat sie nicht zurückgesetzt. Die Anordnung ist deaktiviert. Versuchen Sie es gleich noch einmal.
+ui-arrange-again = Erneut anordnen
+hud-arrange-tray = Wählen Sie im Infobereich „{ $entry }“.
+
+error-config-paused = Zum Ändern der Einstellungen die Datei korrigieren
+error-window-stopped = Tessera ordnet nicht mehr an: Der Kontakt zum Fenstersystem ging verloren
+ui-config-back = Konfiguration gelesen: Anordnung fortgesetzt. Tessera hat die korrigierte Datei ohne Neustart gelesen.
+ui-config-off = Konfiguration gelesen. Anordnung bleibt aus: Die Datei enthält „tiling-enabled: false“.
+ui-config-paused = Anordnung pausiert
+ui-config-line = Konfigurationsfehler in Zeile { $line }
+ui-config-setting = Die Konfigurationsdatei enthält einen ungültigen Wert für { $setting }
+ui-config-read = Tessera kann die Konfiguration nicht lesen
+ui-config-paused-detail = Anordnung pausiert.
+ui-config-unchanged = Tessera hat die Datei nicht geändert.
+ui-config-open = Datei öffnen
+ui-config-preferences = Einstellungen öffnen
+ui-config-unmoved = Kein Fenster verschoben. Datei unverändert.
+ui-config-tray = Anordnung pausiert: Fehler in Zeile { $line }
+ui-config-resumed = Tessera ordnet wieder an
+ui-config-restarted = Tessera wurde neu gestartet
+ui-config-still = Die Fenster bleiben an ihrem Platz.
+ui-config-retry = Die Datei wurde erneut gelesen und enthält noch einen Fehler.
+ui-config-retry-line = Die Datei wurde erneut gelesen. Der Fehler in Zeile { $line } besteht weiterhin.
+ui-config-detail = Tessera versteht diese Zeile nicht: { $detail }
+ui-config-lost = Kein Kontakt zum Fenstersystem: Die Anordnung ist angehalten. Starten Sie Tessera neu.
+ui-config-no-contact = Kein Kontakt
+ui-config-state-paused = Pausiert
+ui-config-stopped = Anordnung angehalten
+ui-config-tray-stopped = Anordnung angehalten: kein Kontakt zum Fenstersystem
+ui-config-login-read = Anordnung pausiert: Tessera kann die Konfiguration nicht lesen
+ui-config-login-setting = Anordnung pausiert: ungültiger Wert für { $setting }
+ui-config-login-line = Anordnung pausiert: Fehler in Zeile { $line } der Konfiguration
+
+
+hud-problem-sizes = Fenstergrößen konnten nicht gespeichert werden.
+hud-problem-disk = Der Datenträger ist voll oder der Ordner ist schreibgeschützt.
+hud-problem-keys = { $count ->
+    [one] Das System hat ein Tastenkürzel abgelehnt.
+   *[other] Das System hat { $count } Tastenkürzel abgelehnt.
+    }
+hud-problem-held = Ein anderes Programm verwendet möglicherweise dieselben Tasten.
+hud-problem-settings = { $count ->
+    [one] Eine Einstellung in der Datei wurde ignoriert.
+   *[other] { $count } Einstellungen in der Datei wurden ignoriert.
+    }
+hud-problem-first = Die erste Fensteranordnung ist fehlgeschlagen.
+hud-problem-start = { $count } Hinweise beim Start
+hud-problem-held-count = { $count } Hinweise während der Präsentation
+hud-problem-count = { $count } Hinweise
+hud-problem-see = Siehe Info und Diagnose.
+ui-problem-view = Probleme anzeigen
+ui-problem-retry = Erneut versuchen
+ui-problem-file = In Datei anzeigen
+ui-problem-arrange = Neu anordnen
+ui-problem-log = Tessera-Protokoll
+ui-problem-open = Protokollordner öffnen
+ui-problem-register = Erneut registrieren
+ui-problem-reread = Korrigiert, erneut lesen
+ui-problem-saved = Größen und Layouts gespeichert.
+ui-problem-failed = Speichern weiterhin nicht möglich.
+ui-problem-registered = Tastenkürzel registriert.
+ui-problem-read = Datei fehlerfrei eingelesen.
+ui-problem-arranged = Fenster angeordnet.
+ui-problem-no-answer = Ein Fenster hat nicht rechtzeitig geantwortet. Die Fenster blieben an ihrem Platz.

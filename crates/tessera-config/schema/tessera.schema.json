@@ -1189,6 +1189,35 @@
       "description": "Whether last-used layout assignments per output are restored at startup.",
       "type": "boolean"
     },
+    "restore-window-positions": {
+      "anyOf": [
+        {
+          "const": false,
+          "description": "Explicitly disable this shortcut command",
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "key": {
+              "description": "Key name (e.g. space, return, a, left)",
+              "type": "string"
+            },
+            "mod": {
+              "description": "Modifier group name (e.g. mod1, mod2, mod3, mod4)",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mod",
+            "key"
+          ],
+          "type": "object"
+        }
+      ],
+      "default": false,
+      "description": "Put windows back and turn tiling off."
+    },
     "screen-padding-bottom": {
       "default": 0,
       "description": "Padding in pixels between the bottom screen edge and the tiling area.",

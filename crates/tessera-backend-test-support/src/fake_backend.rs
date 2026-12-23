@@ -2,7 +2,7 @@
 //! Scripted and capability-varied fake backend factories shared by application wiring tests.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Instant;
 
 use tessera_backend::{
@@ -37,6 +37,10 @@ pub fn identity_field_for_slug(slug: BackendSlug) -> IdentityField {
 pub struct Script {
     pub events: Mutex<Vec<BackendEvent>>,
     pub windows: Mutex<Vec<WindowInfo>>,
+    /// Calls to the inventory, event and geometry ports.
+    pub calls: AtomicUsize,
+    /// Frame requests, including refused ones.
+    pub frames: AtomicUsize,
     pub events_fail: AtomicBool,
     /// The `class` `window_metadata` reports for every listed window; empty means no metadata.
     pub class: Mutex<String>,
@@ -57,6 +61,8 @@ impl Script {
         Self {
             events: Mutex::new(Vec::new()),
             windows: Mutex::new(Vec::new()),
+            calls: AtomicUsize::new(0),
+            frames: AtomicUsize::new(0),
             events_fail: AtomicBool::new(false),
             class: Mutex::new(String::new()),
             shortcut_pending: Mutex::new(None),
@@ -233,6 +239,9 @@ impl SessionDriver for IsolatedDriver {
     }
 
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
+        if let Some(script) = self.0 {
+            script.calls.fetch_add(1, Ordering::SeqCst);
+        }
         Ok(Snapshot {
             screen: Rect::new(0, 0, 1024, 768).expect("fake screen"),
             active_window: None,
@@ -249,6 +258,9 @@ impl SessionDriver for IsolatedDriver {
     }
 
     fn events(&self) -> Result<Vec<BackendEvent>, BackendError> {
+        if let Some(script) = self.0 {
+            script.calls.fetch_add(1, Ordering::SeqCst);
+        }
         if self
             .0
             .is_some_and(|script| script.events_fail.load(Ordering::SeqCst))
@@ -306,6 +318,10 @@ impl GeometryRequest for IsolatedDriver {
         window: WindowId,
         _target: Rect,
     ) -> Result<OperationResult<GeometryOutcome>, BackendError> {
+        if let Some(script) = self.0 {
+            script.calls.fetch_add(1, Ordering::SeqCst);
+            script.frames.fetch_add(1, Ordering::SeqCst);
+        }
         Err(BackendError::WindowGone { window })
     }
 }
@@ -442,6 +458,9 @@ impl GlobalHotkeyRegister for IsolatedDriver {
 
 impl GlobalHotkeyUnregister for IsolatedDriver {
     fn unregister(&self) -> Result<OperationResult<HotkeyUnregisterOutcome>, BackendError> {
+        if let Some(script) = self.0 {
+            script.calls.fetch_add(1, Ordering::SeqCst);
+        }
         Ok(OperationResult::Applied {
             observed: HotkeyUnregisterOutcome::Executed,
             at: Instant::now(),

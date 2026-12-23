@@ -175,6 +175,9 @@ impl WindowSession {
         snapshot_provider: Rc<dyn Fn() -> PreferencesModel>,
         notices: Rc<RefCell<NoticesState>>,
     ) -> Self {
+        notices
+            .borrow_mut()
+            .follow_configuration(&snapshot_provider());
         Self {
             spoken: Rc::new(RefCell::new(localizer)),
             snapshot_provider,
@@ -427,6 +430,7 @@ impl WindowSession {
     /// when it opens and each time it reads the session again; a repeat changes nothing.
     pub fn offer_layout_suggestion(&self) {
         let model = (self.snapshot_provider)();
+        self.notices.borrow_mut().follow_configuration(&model);
         self.notices
             .borrow_mut()
             .offer_layout_suggestion(&model.layout_suggestions);

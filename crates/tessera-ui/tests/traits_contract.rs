@@ -279,7 +279,8 @@ fn headless_runtime_catalog_service_and_defaults_work_together() {
     let localizer = Arc::new(Localizer::with_locale("en"));
     let hud = runtime.create_hud(Duration::from_secs(2), localizer, DrawnValues::DEFAULT);
     hud.place_within(Rect::new(0, 0, 1920, 1080).expect("rect"));
-    let headless_notifier = runtime.create_notifier(DrawnValues::DEFAULT);
+    let headless_notifier =
+        runtime.create_notifier(DrawnValues::DEFAULT, std::sync::Arc::new(|_| {}));
     assert_eq!(
         headless_notifier.access(),
         NotificationAccess::NotApplicable

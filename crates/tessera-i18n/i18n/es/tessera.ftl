@@ -1843,3 +1843,72 @@ error-session-partial = la sesión { $name } solo se restauró en parte
 
 error-access-store-unavailable = La credencial del puesto no se puede leer ni guardar en este equipo.
 ui-preferences-license-deactivate = Desactivar este equipo
+
+ui-command-restore-window-positions = Devolver las ventanas a su sitio
+hud-windows-restored = Las ventanas han vuelto a su sitio. La organización está desactivada.
+hud-windows-already = Las ventanas ya están en su sitio. La organización está desactivada.
+hud-windows-empty = No hay ventanas que devolver. La organización está desactivada.
+hud-windows-unavailable = Tessera no puede leer las ventanas y no las ha devuelto a su sitio. La organización está desactivada. Vuelve a intentarlo en un momento.
+ui-arrange-again = Organizar de nuevo
+hud-arrange-tray = En la bandeja, elige «{ $entry }».
+
+error-config-paused = Corrige el archivo para cambiar los ajustes
+error-window-stopped = Tessera dejó de organizar: perdió el contacto con el sistema de ventanas
+ui-config-back = Configuración leída: se reanuda la organización. Tessera leyó el archivo corregido, sin reiniciarse.
+ui-config-off = Configuración leída. La organización sigue desactivada: el archivo contiene «tiling-enabled: false».
+ui-config-paused = Organización en pausa
+ui-config-line = Error de configuración en la línea { $line }
+ui-config-setting = El archivo de configuración tiene un valor no válido en { $setting }
+ui-config-read = Tessera no puede leer la configuración
+ui-config-paused-detail = La organización está en pausa.
+ui-config-unchanged = Tessera no modificó el archivo.
+ui-config-open = Abrir el archivo
+ui-config-preferences = Abrir Preferencias
+ui-config-unmoved = No se movió ninguna ventana ni se modificó el archivo.
+ui-config-tray = Organización en pausa: error en la línea { $line }
+ui-config-resumed = Tessera vuelve a organizar
+ui-config-restarted = Tessera se reinició
+ui-config-still = Las ventanas permanecen en su sitio.
+ui-config-retry = El archivo se leyó de nuevo y aún contiene un error.
+ui-config-retry-line = El archivo se leyó de nuevo. El error de la línea { $line } sigue ahí.
+ui-config-detail = Tessera no entiende esta línea: { $detail }
+ui-config-lost = Sin contacto con el sistema de ventanas: la organización está detenida. Reinicia Tessera.
+ui-config-no-contact = Sin contacto
+ui-config-state-paused = En pausa
+ui-config-stopped = Organización detenida
+ui-config-tray-stopped = Organización detenida: sin contacto con el sistema de ventanas
+ui-config-login-read = Organización en pausa: Tessera no puede leer la configuración
+ui-config-login-setting = Organización en pausa: valor no válido en { $setting }
+ui-config-login-line = Organización en pausa: error en la línea { $line } de la configuración
+
+
+hud-problem-sizes = No se pudieron guardar los tamaños de las ventanas.
+hud-problem-disk = El disco está lleno o la carpeta no permite escribir.
+hud-problem-keys = { $count ->
+    [one] El sistema rechazó un atajo.
+   *[other] El sistema rechazó { $count } atajos.
+    }
+hud-problem-held = Otro programa podría usar las mismas teclas.
+hud-problem-settings = { $count ->
+    [one] Se ignoró un ajuste del archivo.
+   *[other] Se ignoraron { $count } ajustes del archivo.
+    }
+hud-problem-first = Falló la primera organización de las ventanas.
+hud-problem-start = { $count } avisos al iniciar
+hud-problem-held-count = { $count } avisos durante la presentación
+hud-problem-count = { $count } avisos
+hud-problem-see = Consulta Acerca de y diagnóstico.
+ui-problem-view = Ver problemas
+ui-problem-retry = Reintentar
+ui-problem-file = Ver en el archivo
+ui-problem-arrange = Volver a organizar
+ui-problem-log = Registro de Tessera
+ui-problem-open = Abrir la carpeta del registro
+ui-problem-register = Volver a registrar
+ui-problem-reread = Ya lo corregí, volver a leer
+ui-problem-saved = Tamaños y diseños guardados.
+ui-problem-failed = Aún no se pudo guardar.
+ui-problem-registered = Atajos registrados.
+ui-problem-read = Archivo leído sin errores.
+ui-problem-arranged = Ventanas organizadas.
+ui-problem-no-answer = Una ventana no respondió a tiempo. Las ventanas se quedaron donde estaban.

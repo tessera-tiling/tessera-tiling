@@ -1853,3 +1853,72 @@ error-session-partial = the session { $name } was restored only in part
 
 error-access-store-unavailable = The seat credential cannot be read or saved on this computer.
 ui-preferences-license-deactivate = Deactivate this computer
+
+ui-command-restore-window-positions = Put my windows back
+hud-windows-restored = Windows are back in place. Tiling is off.
+hud-windows-already = Your windows are already in place. Tiling is off.
+hud-windows-empty = There is no window to put back. Tiling is off.
+hud-windows-unavailable = Tessera cannot read the windows now, so they were not put back. Tiling is off. Try again in a moment.
+ui-arrange-again = Arrange again
+hud-arrange-tray = In the tray, choose “{ $entry }”.
+
+error-config-paused = Fix the file to change settings
+error-window-stopped = Tessera stopped arranging: it lost contact with the window system
+ui-config-back = Configuration read: tiling is back. Tessera read the corrected file, with no restart.
+ui-config-off = Configuration read. Tiling stays off: the file has “tiling-enabled: false”.
+ui-config-paused = Organization paused
+ui-config-line = The configuration file has an error on line { $line }
+ui-config-setting = The configuration file has a value that is not valid in { $setting }
+ui-config-read = Tessera cannot read the configuration file
+ui-config-paused-detail = Tiling is paused.
+ui-config-unchanged = Tessera has not changed the file.
+ui-config-open = Open the file
+ui-config-preferences = Open Preferences
+ui-config-unmoved = No window was moved. Tessera has not changed the file.
+ui-config-tray = Tiling paused: error on line { $line }
+ui-config-resumed = Tessera is arranging again
+ui-config-restarted = Tessera restarted
+ui-config-still = The windows stay where they are.
+ui-config-retry = The file was read again and still has an error.
+ui-config-retry-line = The file was read again. The error on line { $line } is still there.
+ui-config-detail = Tessera does not understand this line: { $detail }
+ui-config-lost = No contact with the window system: Tiling is stopped. Restart Tessera.
+ui-config-no-contact = No contact
+ui-config-state-paused = Paused
+ui-config-stopped = Organization stopped
+ui-config-tray-stopped = Tiling stopped: no contact with the window system
+ui-config-login-read = Tiling paused: Tessera cannot read the configuration
+ui-config-login-setting = Tiling paused: a value that is not valid in { $setting }
+ui-config-login-line = Tiling paused: error on line { $line } of the configuration
+
+
+hud-problem-sizes = Could not save the window sizes.
+hud-problem-disk = The disk is full or the folder does not accept writes.
+hud-problem-keys = { $count ->
+    [one] The system refused one shortcut.
+   *[other] The system refused { $count } shortcuts.
+    }
+hud-problem-held = Another program may already use the same keys.
+hud-problem-settings = { $count ->
+    [one] One setting in the file was ignored.
+   *[other] { $count } settings in the file were ignored.
+    }
+hud-problem-first = The first window arrangement failed.
+hud-problem-start = { $count } notices at start
+hud-problem-held-count = { $count } notices during the presentation
+hud-problem-count = { $count } notices
+hud-problem-see = See About & Diagnostics.
+ui-problem-view = View issues
+ui-problem-retry = Try again
+ui-problem-file = View in the file
+ui-problem-arrange = Arrange again
+ui-problem-log = Tessera log
+ui-problem-open = Open the log folder
+ui-problem-register = Register again
+ui-problem-reread = I fixed it, read again
+ui-problem-saved = Sizes and layouts saved.
+ui-problem-failed = Still could not save.
+ui-problem-registered = Shortcuts registered.
+ui-problem-read = File read again, no errors.
+ui-problem-arranged = Windows arranged.
+ui-problem-no-answer = A window did not respond in time. The windows stayed where they were.

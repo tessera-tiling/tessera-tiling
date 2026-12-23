@@ -22,6 +22,64 @@ pub(super) fn apply(
             session.deactivate_seat()?;
             Ok(None)
         }
+        PreferencesChange::OpenConfigFile => {
+            crate::platform::opener()
+                .open(tessera_ui::OpenRequest {
+                    target: tessera_ui::OpenTarget::File(session.store.path().into()),
+                })
+                .map_err(|e| AppError::with_detail(message_ids::COMMAND, e.to_string()))?;
+            Ok(None)
+        }
+        PreferencesChange::RetryConfiguration => {
+            session.reload_config().map_err(|_| {
+                let line = session.store.fault.as_ref().and_then(|fault| fault.line);
+                match line {
+                    Some(line) => AppError::with_args(
+                        tessera_i18n::ids::UI_CONFIG_RETRY_LINE,
+                        vec![("line", crate::error::ErrorArg::Text(line.to_string()))],
+                    ),
+                    None => AppError::new(tessera_i18n::ids::UI_CONFIG_RETRY),
+                }
+            })?;
+            Ok(None)
+        }
+        PreferencesChange::OpenLogFolder => {
+            let file = crate::platform::dirs()?
+                .log_file("tessera")
+                .ok_or_else(|| unsupported("log-folder"))?;
+            open_directory(
+                file.parent().ok_or_else(|| unsupported("log-folder"))?,
+                &session.localizer,
+            )?;
+            Ok(None)
+        }
+        PreferencesChange::SaveNow => {
+            session.save().inspect_err(|error| {
+                session.report_write_failure(error);
+            })?;
+            Ok(None)
+        }
+        PreferencesChange::ReevaluateWindows => {
+            session.execute_action("reevaluate-windows")?;
+            session.problems.first_failure = None;
+            Ok(None)
+        }
+        PreferencesChange::RegisterShortcuts => {
+            session.register_shortcuts()?;
+            Ok(None)
+        }
+        PreferencesChange::ReloadConfiguration => {
+            if session.store.disk_changed()? {
+                for diagnostic in session.reload_config()? {
+                    crate::runtime::hud_controller::report_diagnostic(
+                        &session.localizer,
+                        &diagnostic,
+                    );
+                }
+                session.record_preferences_change(tessera_ui::SessionChange::Values);
+            }
+            Ok(None)
+        }
         PreferencesChange::OpenConfigFolder => {
             let directory = session
                 .store

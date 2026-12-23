@@ -180,8 +180,13 @@ impl NativeNotificationBackend for IcedNotifier {
         NativeNotificationBackend::availability(&self.backend)
     }
 
-    fn post(&self, tree: &Tree, localizer: &Localizer) -> Result<(), NotificationError> {
-        self.backend.post(tree, localizer)
+    fn post(
+        &self,
+        tree: &Tree,
+        localizer: &Localizer,
+        callback: tessera_ui::tray::TrayActionCallback,
+    ) -> Result<(), NotificationError> {
+        self.backend.post(tree, localizer, callback)
     }
 
     fn access(&self) -> NotificationAccess {

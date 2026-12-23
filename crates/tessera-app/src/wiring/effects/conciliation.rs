@@ -28,6 +28,9 @@ impl App {
             .preferences()
             .is_ok_and(|preferences| preferences.debug_layout_info);
         frame_conciliation::trace::log_output_plan(&self.localizer, output, &placements, verbose);
+        for placement in &placements {
+            self.record_move(placement.window);
+        }
         self.frames.plan_frames(output, placements, script);
         Ok(())
     }
@@ -99,7 +102,11 @@ impl App {
         now: Instant,
     ) -> Result<(), AppError> {
         self.push_retile_all(cause);
-        self.flush_effects_at(now)
+        self.flush_effects_at(now)?;
+        if self.problems.first_failure.take().is_some() {
+            self.record_preferences_change(tessera_ui::SessionChange::Values);
+        }
+        Ok(())
     }
 
     /// Queues a retile of every output in scope.

@@ -144,6 +144,7 @@ pub(crate) struct Style {
     pub(crate) ink: Option<Color>,
     pub(crate) size: Option<f32>,
     pub(crate) bold: bool,
+    pub(crate) monospace: bool,
     pub(crate) placeholder: Option<String>,
     /// A button with no frame of its own: a bare glyph or text.
     pub(crate) flat: bool,
@@ -269,7 +270,9 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
         | Widget::TitleBar { title: content, .. } => {
             let label = words(content.as_str()).size(item.style.size.unwrap_or(BODY));
             let mut label = label;
-            if item.style.bold {
+            if item.style.monospace {
+                label = label.font(iced::Font::MONOSPACE);
+            } else if item.style.bold {
                 label = label.font(iced::Font {
                     weight: iced::font::Weight::Bold,
                     ..FONT

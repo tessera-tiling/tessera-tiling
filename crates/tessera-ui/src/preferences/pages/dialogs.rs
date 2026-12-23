@@ -31,6 +31,7 @@ mod state;
 
 pub use state::{
     CheatSheetEntry, DialogGeneration, DialogRefusal, DialogRequest, DialogResult, DialogsState,
+    file_warnings,
 };
 
 use tessera_core::layout::LayoutId;

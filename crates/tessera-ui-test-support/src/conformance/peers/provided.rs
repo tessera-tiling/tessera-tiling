@@ -161,6 +161,71 @@ pub fn layout_suggestion_page_tree<P: crate::toolkit::profile::Profile>() -> Tre
     Tree::new(root).expect("a pruned tree keeps unique ids")
 }
 
+/// The band of a configuration file that Tessera cannot use.
+pub fn broken_configuration_tree() -> Tree {
+    use crate::preferences::{PreferencesModel, pages::notices::state::NoticesState};
+    let window = NodeId::root(crate::toolkit::id::Surface::Preferences).child("window");
+    let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
+    model.configuration_fault = Some(tessera_ui::preferences::ConfigurationFault {
+        title: "The configuration file has an error on line 14".into(),
+        code: Some("14  window-margin-size: 8px".into()),
+        reason: "Use a whole number.".into(),
+    });
+    let mut notices = NoticesState::new(window.clone(), window.child("content"), false, false);
+    notices.follow_configuration(&model);
+    let band = notices.band().unwrap();
+    assert_configuration_band(&band, &Localizer::with_locale("en"));
+    Tree::new(band).expect("one configuration band")
+}
+
+fn assert_configuration_band(band: &TreeNode, localizer: &Localizer) {
+    use crate::toolkit::component::Look;
+    let [body, open, retry] = band.children.as_slice() else {
+        panic!("the configuration band needs its text and both recovery actions");
+    };
+    let lines: Vec<_> = body
+        .children
+        .iter()
+        .map(|line| line.text.as_ref().unwrap().resolve(localizer))
+        .collect();
+    assert_eq!(lines.len(), 6);
+    assert_eq!(body.children[3].look, Look::Command);
+    assert_eq!(lines[3], "14  window-margin-size: 8px");
+    assert_eq!(
+        band.accessible_name.as_ref().unwrap().resolve(localizer),
+        lines.join("\n")
+    );
+    for (button, label) in [(open, "ui-config-open"), (retry, "ui-feedback-retry")] {
+        assert_eq!(button.kind, NodeKind::Button);
+        let name = button.accessible_name.as_ref().or(button.text.as_ref());
+        assert_eq!(name.unwrap().resolve(localizer), localizer.text(label));
+    }
+}
+
+/// The texts and the buttons an interface has to draw one by one: a part it leaves out is a
+/// failure that the user cannot see or cannot end. The sheet itself is not one of them: the check
+/// of WinUI paints it inside the page, where it is no dialog.
+fn drawn_in_full() -> std::collections::HashSet<String> {
+    failure_parts()
+        .iter()
+        .flat_map(Tree::nodes)
+        .filter(|node| node.kind != NodeKind::Sheet)
+        .filter(|node| node.text.is_some() || node.kind == NodeKind::Button)
+        .map(|node| node.id.to_string())
+        .collect()
+}
+
+/// "Issues" with its four problems, the sheet of the ignored settings and the band of the file.
+fn failure_parts() -> [Tree; 3] {
+    let [page, sheet] = crate::conformance::problem_trees();
+    let issues = page
+        .nodes()
+        .find(|node| node.id.key("group") == Some("warnings"))
+        .expect("the page has a group of issues");
+    let issues = Tree::new(issues.clone()).expect("a part of a tree keeps unique ids");
+    [issues, sheet, broken_configuration_tree()]
+}
+
 /// Drops from `node` every child that is neither on the way to nor under a `kept` node.
 fn prune(node: &mut TreeNode, kept: &[NodeId]) {
     node.children.retain(|child| {
@@ -264,10 +329,16 @@ pub(super) fn assert_provider_values_match(
             }
         }
     }
-    let (mut checked, mut controls, mut rule_checked, mut texts) = (0, 0, 0, 0);
+    let in_full = drawn_in_full();
+    let mut missing = Vec::new();
+    let (mut checked, mut rule_checked, mut texts) = (0, 0, 0);
+    let mut controls = std::collections::HashSet::new();
     for node in trees.iter().flat_map(Tree::nodes) {
         let id = node.id.to_string();
         let Some(got) = by_id.get_mut(id.as_str()).and_then(|kept| kept.pop_front()) else {
+            if in_full.contains(&id) {
+                missing.push(id);
+            }
             continue;
         };
         checked += 1;
@@ -287,7 +358,7 @@ pub(super) fn assert_provider_values_match(
             "row body of {id}"
         );
         if let Some(control) = key.and_then(ControlId::parse) {
-            controls += 1;
+            controls.insert(control.id());
             assert_eq!(got.key.as_deref(), Some(control.id()), "control id of {id}");
             assert_eq!(
                 got.text,
@@ -308,10 +379,14 @@ pub(super) fn assert_provider_values_match(
         }
     }
     assert!(checked > 0, "the provider kept no node of the trees");
+    assert!(
+        missing.is_empty(),
+        "the provider does not draw {missing:#?}"
+    );
     assert_eq!(
-        controls,
+        controls.len(),
         ControlId::ALL.len(),
-        "every control id is realized once"
+        "every control id is realized"
     );
     assert_eq!(
         rule_checked,

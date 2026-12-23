@@ -27,6 +27,12 @@ use crate::{AppError, message_ids};
 /// merging and writing the file are decided here. It knows no session state:
 /// the session asks it to save and owns the clock that times a scheduled save.
 pub(super) struct ConfigStore {
+    pub(super) fault: Option<Box<fault::Fault>>,
+    candidate: Option<String>,
+    confirmed: Option<String>,
+    checked: Option<Instant>,
+    pub(super) stopped: bool,
+
     path: PathBuf,
     /// The configuration in effect: the file's, with the command-line
     /// overrides applied.
@@ -47,6 +53,9 @@ pub(super) struct ConfigStore {
     /// file, so a stream of layout changes logs it once.
     malformed_reported: bool,
     pub(super) last_write_failure: Option<String>,
+    pub(super) window_sizes_unsaved: bool,
+    pub(super) file_warnings: Vec<ConfigDiagnostic>,
+    pub(super) save_told: bool,
     successful_saves: Cell<u64>,
     /// What the last save reported about its durability, until the session
     /// takes it ([`Self::take_unsynced`]): the file was replaced but the
@@ -61,17 +70,49 @@ pub(super) struct ConfigStore {
     profile: Option<ProfileName>,
 }
 
+pub(super) mod fault;
 impl ConfigStore {
-    /// Reads the file at `path` ([`load_or_default`]) and applies the
+    /// The line of the top-level setting `key`: it starts at the first column, unlike a namesake
+    /// in a profile. `None` when no line, or more than one, can be it.
+    pub(super) fn line_number(&self, key: &str) -> Option<usize> {
+        let mut lines = self.file_text.as_deref()?.lines().enumerate();
+        let mut own = lines.by_ref().filter(|(_, line)| {
+            line.split_once(':')
+                .is_some_and(|(name, _)| name.trim_end() == key)
+        });
+        let (at, _) = own.next()?;
+        own.next().is_none().then_some(at + 1)
+    }
+    pub(super) fn disk_changed(&self) -> Result<bool, AppError> {
+        read_file_text(&self.path)
+            .map(|text| text != self.file_text)
+            .map_err(|source| {
+                AppError::config_error(&ConfigError::Read {
+                    path: self.path.clone(),
+                    source,
+                })
+            })
+    }
+    /// Reads the file at `path` and applies the
     /// overrides; returns the diagnostics the caller must render.
     pub(super) fn load(
         path: PathBuf,
         overrides: &ConfigOverrides,
     ) -> Result<(Self, Vec<ConfigDiagnostic>), AppError> {
-        let (file_config, diagnostics, file_text) = load_or_default(&path)?;
+        let (file_config, diagnostics, file_text, fault) = match fault::read(&path, overrides) {
+            Ok((config, diagnostics, text)) => (config, diagnostics, text, None),
+            Err(fault) => (Default::default(), Vec::new(), None, Some(fault)),
+        };
+        let file_present = file_text.is_some();
         let mut config = file_config.clone();
         config.apply_overrides(overrides);
+        config.tiling_enabled &= fault.is_none();
         let store = Self {
+            fault,
+            candidate: None,
+            confirmed: None,
+            checked: None,
+            stopped: false,
             path,
             config,
             file_config,
@@ -80,6 +121,13 @@ impl ConfigStore {
             overrides: overrides.clone(),
             malformed_reported: false,
             last_write_failure: None,
+            window_sizes_unsaved: false,
+            save_told: false,
+            file_warnings: if file_present {
+                diagnostics.clone()
+            } else {
+                vec![]
+            },
             successful_saves: Cell::new(0),
             unsynced: None,
             flush_directory: crate::platform::flush_directory,
@@ -93,9 +141,26 @@ impl ConfigStore {
     /// and applies the overrides again. An unreadable or invalid file changes
     /// nothing and is the error.
     pub(super) fn reload(&mut self) -> Result<Vec<ConfigDiagnostic>, AppError> {
-        let (file_config, diagnostics, file_text) = load_or_default(&self.path)?;
+        let (file_config, diagnostics, file_text) = match self.confirmed.take() {
+            Some(text) => fault::decode(&self.path, &self.overrides, Some(text)),
+            None => fault::read(&self.path, &self.overrides),
+        }
+        .map_err(|fault| {
+            let error = fault.error.clone();
+            if self.fault.is_some() {
+                self.fault = Some(fault);
+            }
+            error
+        })?;
+        self.fault = None;
+        self.candidate = None;
         self.file_config = file_config;
         self.config = self.layered(&self.file_config);
+        self.file_warnings = if file_text.is_some() {
+            diagnostics.clone()
+        } else {
+            vec![]
+        };
         self.file_text = file_text;
         self.malformed_reported = false;
         self.floating_undo = None;
@@ -120,6 +185,7 @@ impl ConfigStore {
             None => base.clone(),
         };
         config.apply_overrides(&self.overrides);
+        config.tiling_enabled &= self.fault.is_none();
         config
     }
 
@@ -253,6 +319,7 @@ impl ConfigStore {
         floating_source: Option<&str>,
         before_write: impl FnMut(),
     ) -> Result<(), AppError> {
+        self.refuse_while_broken()?;
         // The profile's values stay out of the file like the overrides do.
         let config = match self.overlay() {
             Some(overlay) => self.config.without_profile(&overlay, &self.file_config),
@@ -276,6 +343,11 @@ impl ConfigStore {
     /// Records that the file now holds the text `saved` wrote.
     fn adopt_saved(&mut self, saved: SavedSession) {
         self.last_write_failure = None;
+        self.save_told = false;
+        self.window_sizes_unsaved = false;
+        self.file_warnings = tessera_config::persistence::decode_config(&saved.text, &self.path)
+            .map(|(_, d)| d)
+            .unwrap_or_default();
         self.file_config = saved.document;
         if let Some(config) = saved.adopted {
             // shortcut: a profiled value the session changed is lost when an
@@ -352,6 +424,9 @@ impl ConfigStore {
     /// Schedules a save after `tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY`
     /// from `now`, unless one is already scheduled: later changes join it.
     pub(super) fn schedule_save(&mut self, now: Instant) {
+        if self.fault.is_some() {
+            return;
+        }
         self.save_due
             .get_or_insert(now + tessera_core::commands::REMEMBERED_LAYOUT_SAVE_DELAY);
     }
@@ -419,41 +494,6 @@ impl ConfigStore {
         let original_config = self.config.clone();
         self.edit_prefs(mutate)?;
         self.save_or_restore(original_config)
-    }
-}
-
-/// Reads the configuration, substituting defaults (plus one informational
-/// diagnostic) when the file does not exist yet. The file is read once: the
-/// configuration is decoded from the returned text, which is what the store
-/// later compares the disk against.
-///
-/// Startup and reload both read through it, so both see the same file.
-fn load_or_default(
-    config_path: &Path,
-) -> Result<(AppConfig, Vec<ConfigDiagnostic>, Option<String>), AppError> {
-    let text = read_file_text(config_path).map_err(|source| {
-        AppError::config_error(&ConfigError::Read {
-            path: config_path.to_path_buf(),
-            source,
-        })
-    })?;
-    match text {
-        Some(text) => {
-            let (config, diagnostics) =
-                tessera_config::persistence::decode_config(&text, config_path)
-                    .map_err(|error| AppError::config_error(&error))?;
-            Ok((config, diagnostics, Some(text)))
-        }
-        None => Ok((
-            AppConfig::default(),
-            vec![ConfigDiagnostic {
-                code: message_ids::CONFIG_DEFAULTS.as_str().to_owned(),
-                field: None,
-                detail: config_path.display().to_string(),
-                args: Vec::new(),
-            }],
-            None,
-        )),
     }
 }
 

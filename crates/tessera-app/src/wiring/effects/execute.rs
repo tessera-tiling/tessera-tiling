@@ -34,13 +34,19 @@ impl App {
     fn flush_effects_classified_at(&mut self, now: Instant) -> Result<(), EffectFailure> {
         if self.state.validity.resync_required() {
             // The frames wait for a validated snapshot; what needs no window still runs.
+            let restoring = self
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::RestoreWindowPositions));
             let queued = self.effects.len();
             self.effects.retain(|effect| !effect.needs_windows());
             let dropped = self.effects.len() < queued;
             let ran = self.drain_effects_at(now);
             // A command the user gave must say so, or nothing would tell why no window moved.
             // It comes last: a card of the command itself must not cover it.
-            if dropped {
+            if restoring {
+                self.push_feedback(self.restore_notice(None));
+            } else if dropped {
                 let notice = self
                     .localizer
                     .text(crate::error::message_ids::EFFECTS_DROPPED_SESSION_RESYNC);
@@ -110,6 +116,7 @@ impl App {
                 self.record_membership();
                 if scratchpad {
                     let placement = placements[0];
+                    self.record_move(placement.window);
                     self.frames
                         .conciliator
                         .withdraw(placement.window, tessera_core::conciliation::Order::Iconify);
@@ -201,6 +208,17 @@ impl App {
             Effect::Relaunch => {
                 self.flush_scheduled_save(true);
                 self.process_requests.insert(ProcessRequest::Relaunch);
+            }
+            Effect::RestoreWindowPositions => {
+                let before = self.feedback.len();
+                let outcome = self
+                    .restore_initial_geometry(false)
+                    .map_err(EffectFailure::Fatal)?;
+                let mut notice = self.restore_notice(outcome);
+                for refusal in self.feedback.drain(before..) {
+                    notice = notice.with_line(&refusal.text);
+                }
+                self.push_feedback(notice);
             }
             Effect::ReevaluateWindows if !self.state.policy.tiling_enabled => {
                 self.push_feedback(
@@ -421,14 +439,18 @@ impl App {
         } else {
             error.render(&self.localizer)
         };
-        if self
-            .store
-            .last_write_failure
-            .replace(detail.clone())
-            .is_none()
-        {
-            self.push_feedback(self.localizer.text(message_ids::CONFIG_SAVE));
-        }
+        self.record_preferences_change(tessera_ui::SessionChange::Values);
+        let path = self.store.path().display().to_string();
+        let reason = detail
+            .strip_prefix(&path)
+            .map_or(detail.as_str(), |s| s.trim_start_matches(": "));
+        self.store.last_write_failure = Some(if reason.is_empty() {
+            self.localizer.text(error.message_id())
+        } else {
+            reason.to_owned()
+        });
+        self.store.window_sizes_unsaved = false;
+        self.problems.found(self.clock.now());
         detail
     }
 
@@ -502,6 +524,7 @@ impl App {
         else {
             return Ok(());
         };
+        self.record_move(window);
         let sources = self
             .state
             .work_areas()

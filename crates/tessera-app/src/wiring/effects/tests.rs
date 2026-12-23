@@ -46,9 +46,9 @@ fn a_shortcut_toggle_reports_a_failed_save() {
         (Command::ToggleTiling, 1),
         (Command::ToggleNewWindowsToMain, 0),
     ] {
-        let applied = session.execute(command.clone());
-        let feedback = session.drain_feedback();
-        assert_eq!(applied, Ok(()), "{command:?}");
+        let handled = session.handle(crate::wiring::Input::Command(command.clone()));
+        let feedback = handled.feedback;
+        assert!(handled.result.is_ok(), "{command:?}");
         assert_eq!(
             feedback
                 .iter()
@@ -220,7 +220,7 @@ fn reconcile_emits_structured_divergence_correction_and_give_up_diagnostics() {
     };
 
     conciliation.capture(&snapshot);
-    let plan = vec![Placement {
+    let plan = vec![tessera_core::layout::Placement {
         window: win,
         frame: requested_frame,
     }];

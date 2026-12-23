@@ -44,7 +44,7 @@ impl Profile for Plain {
 /// A Preferences window over a session of the fake backend.
 pub(super) struct Bench {
     pub(super) app: Rc<RefCell<App>>,
-    clock: ManualClock,
+    pub(super) clock: ManualClock,
     pub(super) window: WindowController,
     /// Every change the window sent and what the session answered.
     pub(super) sent: Vec<(PreferencesChange, Result<(), ChangeFailure>)>,
@@ -61,6 +61,12 @@ pub(super) fn leaves_the_process(change: &PreferencesChange) -> bool {
         PreferencesChange::SetAutostart(_)
             | PreferencesChange::OpenAutostartSettings
             | PreferencesChange::OpenConfigFolder
+            | PreferencesChange::OpenConfigFile
+            | PreferencesChange::OpenLogFolder
+            | PreferencesChange::SaveNow
+            | PreferencesChange::ReevaluateWindows
+            | PreferencesChange::ReloadConfiguration
+            | PreferencesChange::RegisterShortcuts
             | PreferencesChange::OpenCustomLayoutsFolder
             | PreferencesChange::OpenNotificationSettings
             | PreferencesChange::TestNotification

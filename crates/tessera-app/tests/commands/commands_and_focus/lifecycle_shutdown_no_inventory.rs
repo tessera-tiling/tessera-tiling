@@ -61,6 +61,13 @@ fn shutdown_without_inventory_has_nothing_to_restore() {
     );
 
     asleep.store(true, Ordering::SeqCst);
+    let response = fx
+        .session
+        .handle(Input::Action("restore-window-positions".into()));
+    response.result.unwrap();
+    assert_eq!(response.feedback.len(), 1);
+    assert!(response.feedback[0].text.contains("Try again"));
+    assert!(!fx.session.state().policy.tiling_enabled);
 
     fx.session.handle(Input::Shutdown).result.unwrap();
 }

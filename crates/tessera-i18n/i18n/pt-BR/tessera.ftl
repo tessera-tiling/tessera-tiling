@@ -1860,3 +1860,72 @@ error-session-partial = a sessão { $name } foi restaurada só em parte
 
 error-access-store-unavailable = A credencial do assento não pode ser lida nem salva neste computador.
 ui-preferences-license-deactivate = Desativar este computador
+
+ui-command-restore-window-positions = Devolver as janelas ao lugar
+hud-windows-restored = Janelas devolvidas ao lugar. A organização está desativada.
+hud-windows-already = As janelas já estão no lugar. A organização está desativada.
+hud-windows-empty = Não há janela para devolver. A organização está desativada.
+hud-windows-unavailable = O Tessera não consegue ler as janelas agora e não as devolveu ao lugar. A organização está desativada. Tente de novo em instantes.
+ui-arrange-again = Organizar de novo
+hud-arrange-tray = Na bandeja, escolha “{ $entry }”.
+
+error-config-paused = Corrija o arquivo para mudar ajustes
+error-window-stopped = O Tessera parou de organizar: perdeu contato com o sistema de janelas
+ui-config-back = Configuração lida: a organização voltou. O Tessera leu o arquivo corrigido, sem reiniciar.
+ui-config-off = Configuração lida. A organização continua desativada: o arquivo pede “tiling-enabled: false”.
+ui-config-paused = Organização pausada
+ui-config-line = O arquivo de configuração tem um erro na linha { $line }
+ui-config-setting = O arquivo de configuração tem um valor inválido em { $setting }
+ui-config-read = O Tessera não consegue ler o arquivo de configuração
+ui-config-paused-detail = A organização está pausada.
+ui-config-unchanged = O Tessera não alterou o arquivo.
+ui-config-open = Abrir o arquivo
+ui-config-preferences = Abrir as Preferências
+ui-config-unmoved = Nenhuma janela foi movida. O Tessera não alterou o arquivo.
+ui-config-tray = Organização pausada: erro na linha { $line }
+ui-config-resumed = O Tessera voltou a organizar
+ui-config-restarted = O Tessera reiniciou
+ui-config-still = As janelas ficam onde estão.
+ui-config-retry = O arquivo foi lido de novo e ainda tem um erro.
+ui-config-retry-line = O arquivo foi lido de novo. O erro da linha { $line } continua.
+ui-config-detail = O Tessera não entende esta linha: { $detail }
+ui-config-lost = Sem contato com o sistema de janelas: a organização está parada. Reinicie o Tessera.
+ui-config-no-contact = Sem contato
+ui-config-state-paused = Pausada
+ui-config-stopped = Organização parada
+ui-config-tray-stopped = Organização parada: sem contato com o sistema de janelas
+ui-config-login-read = Organização pausada: o Tessera não consegue ler a configuração
+ui-config-login-setting = Organização pausada: valor inválido em { $setting }
+ui-config-login-line = Organização pausada: erro na linha { $line } da configuração
+
+
+hud-problem-sizes = Não foi possível guardar os tamanhos das janelas.
+hud-problem-disk = O disco está cheio ou a pasta não aceita gravação.
+hud-problem-keys = { $count ->
+    [one] O sistema recusou um atalho.
+   *[other] O sistema recusou { $count } atalhos.
+    }
+hud-problem-held = Outro programa pode já usar as mesmas teclas.
+hud-problem-settings = { $count ->
+    [one] Um ajuste do arquivo foi ignorado.
+   *[other] { $count } ajustes do arquivo foram ignorados.
+    }
+hud-problem-first = A primeira organização das janelas falhou.
+hud-problem-start = { $count } avisos ao iniciar
+hud-problem-held-count = { $count } avisos durante a apresentação
+hud-problem-count = { $count } avisos
+hud-problem-see = Veja em Sobre e diagnóstico.
+ui-problem-view = Ver problemas
+ui-problem-retry = Tentar de novo
+ui-problem-file = Ver no arquivo
+ui-problem-arrange = Organizar de novo
+ui-problem-log = Registro do Tessera
+ui-problem-open = Abrir a pasta do log
+ui-problem-register = Registrar de novo
+ui-problem-reread = Já corrigi, ler de novo
+ui-problem-saved = Tamanhos e layouts guardados.
+ui-problem-failed = Ainda não foi possível guardar.
+ui-problem-registered = Atalhos registrados.
+ui-problem-read = Arquivo lido de novo, sem erros.
+ui-problem-arranged = Janelas organizadas.
+ui-problem-no-answer = Uma janela não respondeu a tempo. As janelas ficaram onde estavam.

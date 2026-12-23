@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! What the page shows beside its rows: the page notice and head, the order hint, the feedback band and its button, and the question JSON.
+//! What the page shows beside its rows: the page notice and head, the order hint, the failure bands and their buttons, and the question JSON.
 
 use super::*;
 use tessera_ui::preferences::pages::notices::with_band;
@@ -87,50 +87,61 @@ impl QtApp {
 
     /// Reads the pending layout suggestion the session holds into the band.
     pub fn offer_layout_suggestion(&self) {
-        self.notices
-            .borrow_mut()
-            .offer_layout_suggestion(&self.model().layout_suggestions);
+        let model = self.model();
+        let mut notices = self.notices.borrow_mut();
+        notices.follow_configuration(&model);
+        notices.offer_layout_suggestion(&model.layout_suggestions);
     }
 
-    /// What the notices of the window say now, as the controller holds them: the failure band
-    /// with the button that tries again and the look that waits for the next start.
+    /// What the notices of the window say now, as the controller holds them: the failure bands
+    /// with their buttons and the look that waits for the next start.
     pub fn feedback(&self) -> Feedback {
         let controller = self.controller.borrow();
         let notices = controller.notices();
         let words = self.localizer.borrow().clone();
-        let parent = content();
         let said = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(&words));
-        let lines = |band: &TreeNode| -> Vec<String> {
-            band.children
+        let band = |band: TreeNode| {
+            let (code, lines): (Vec<&TreeNode>, Vec<&TreeNode>) = band
+                .children
                 .iter()
                 .filter(|part| part.kind == NodeKind::Group)
                 .flat_map(|group| &group.children)
-                .filter(|line| line.kind == NodeKind::Note)
-                .filter_map(&said)
-                .collect()
+                .partition(|line| line.look == tessera_ui::toolkit::component::Look::Command);
+            let lines: Vec<String> = lines.into_iter().filter_map(said).collect();
+            Band {
+                text: lines.join("\n"),
+                code: code.into_iter().find_map(said).unwrap_or_default(),
+                buttons: band
+                    .children
+                    .iter()
+                    .filter(|part| part.kind == NodeKind::Button)
+                    .map(|button| BandButton {
+                        node: button.id.clone(),
+                        label: said(button).unwrap_or_default(),
+                        enabled: button.enabled,
+                    })
+                    .collect(),
+            }
         };
-        let band = notices.band_under(&parent);
-        let button = band.as_ref().and_then(|band| {
-            band.children
-                .iter()
-                .find(|part| part.kind == NodeKind::Button)
-        });
         Feedback {
-            text: band
-                .as_ref()
-                .map(|band| lines(band).join("\n"))
-                .unwrap_or_default(),
-            action: button.and_then(said).unwrap_or_default(),
-            retry: button.map(|button| button.id.clone()),
+            bands: notices
+                .bands_under(&content())
+                .into_iter()
+                .map(band)
+                .collect(),
             restart_pending: notices.restart_pending(),
         }
     }
 
-    /// The reader pressed the button of the failure band: the change is sent again, or the
-    /// permissions page opens.
-    pub fn press_retry(&self) {
-        if let Some(node) = self.feedback().retry {
-            self.post(WindowInput::Edit(node, Edit::Press));
+    /// The reader pressed the button `button` of the failure band `band`, by their places.
+    pub fn press_band(&self, band: usize, button: usize) {
+        let feedback = self.feedback();
+        let pressed = feedback
+            .bands
+            .get(band)
+            .and_then(|band| band.buttons.get(button));
+        if let Some(button) = pressed.filter(|button| button.enabled) {
+            self.post(WindowInput::Edit(button.node.clone(), Edit::Press));
         }
     }
 

@@ -172,7 +172,7 @@ crate::support::qt_tests! {
             "{lines:?}"
         );
         assert!(
-            lines[1].contains(&english("ui-shortcuts-conflict-system-uses")),
+            lines[1].contains(&english("hud-problem-held")),
             "{lines:?}"
         );
         assert!(lines[2].contains("disk full"), "{lines:?}");

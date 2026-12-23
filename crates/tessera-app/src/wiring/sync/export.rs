@@ -5,6 +5,7 @@ impl App {
     /// Publishes this machine's files unless its last export or import holds the same
     /// edits. Returns the first file it could not read; that one stays as it was published.
     pub(super) fn sync_export(&mut self) -> Result<Option<PathBuf>, SyncError> {
+        self.store.refuse_while_broken()?;
         let local = self.local_sync_files()?;
         let unread = local.first_unread();
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;

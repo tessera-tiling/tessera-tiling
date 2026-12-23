@@ -384,7 +384,7 @@ fn the_conflict_count_is_a_note_line_of_the_warnings_banner() {
     each_look(move |style, look| {
         let mut args = tessera_i18n::FluentArgs::new();
         args.set("count", 1);
-        let count = Localizer::with_locale("en").text_with("ui-debug-conflicts-count", &args);
+        let count = Localizer::with_locale("en").text_with("hud-problem-keys", &args);
         let conflicted = || {
             let mut model = model();
             model.shortcuts.collisions = vec![tessera_ui::preferences::ShortcutCollisionRow {

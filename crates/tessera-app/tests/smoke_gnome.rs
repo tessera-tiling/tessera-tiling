@@ -55,3 +55,16 @@ use tessera_app_test_support::harness::adwaita as support;
 #[cfg(target_os = "linux")]
 #[allow(unused_imports)]
 use tessera_app_test_support::harness::shell_control;
+
+#[path = "smoke_shared/restore.rs"]
+mod restore;
+#[path = "smoke_shared/restore_x11.rs"]
+mod restore_x11;
+#[test]
+#[ignore = "requires a private desktop"]
+fn put_windows_back_live() {
+    if !common::test_env::require_profile("put_windows_back_live", &["gnome-wayland"]) {
+        return;
+    }
+    restore_x11::linux(&std::env::var("DISPLAY").unwrap(), "GNOME", || {});
+}

@@ -53,13 +53,22 @@ pub(super) const FOLD_KEYS: [FoldKey; 4] = [
 /// rows of one card under the Help heading, in page order.
 pub(super) fn help(page: &NodeId, state: &AboutState, model: &PreferencesModel) -> TreeNode {
     let id = help_id(page);
+    use crate::preferences::problems::label;
+    let log = model.debug.log_folder.as_ref().map(|folder| {
+        diagnostics::Warning {
+            detail: Some(folder.clone()),
+            button: Some((Action::OpenLog, label("ui-problem-open"))),
+            ..diagnostics::Warning::title("log", label("ui-problem-log"))
+        }
+        .node(page, &id.child("card"))
+    });
     let folds = FOLD_KEYS
         .into_iter()
         .map(|key| fold_node(key, page, state, model));
     TreeNode::new(id.clone(), NodeKind::Group)
         .with_text(TextRef::new(tessera_i18n::ids::UI_SECTION_ABOUT_HELP))
         .with_heading(HeadingLevel::Two)
-        .with_child(ruled_card(&id, folds))
+        .with_child(ruled_card(&id, log.into_iter().chain(folds)))
 }
 
 /// The id of the Help group under the page `page`.

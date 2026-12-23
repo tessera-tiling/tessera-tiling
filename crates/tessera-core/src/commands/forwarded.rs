@@ -62,6 +62,7 @@ pub fn runs_in_extension(command: &Command) -> bool {
         | Command::ToggleNewWindowsToMain
         | Command::Relaunch
         | Command::ReevaluateWindows
+        | Command::RestoreWindowPositions
         | Command::DisplayLayoutHud
         | Command::CustomLayoutCommand(_)
         | Command::SwapWindows { .. }

@@ -139,7 +139,7 @@ pub fn init_logging(verbose: bool) -> Result<(), AppError> {
     let builder = tracing_subscriber::fmt().with_env_filter(filter);
     // The Finder, the login item and a Windows GUI-subsystem process give the app no readable
     // stderr: macOS keeps the lines in ~/Library/Logs/Tessera as well, Windows in
-    // %LOCALAPPDATA%\Tessera\Logs.
+    // %LOCALAPPDATA%\Tessera\Logs. Linux also keeps a copy under XDG state.
     let installed = match tessera_logfile::LogTee::open(
         platform::dirs()
             .ok()
@@ -165,9 +165,11 @@ pub fn start_gui(
     present: impl FnOnce(&str),
     language: &ProcessLanguage,
 ) -> Result<(), AppError> {
-    migrate()
-        .and_then(|()| launch())
-        .inspect_err(|error| present(&fatal_message(error, language)))
+    migrate().and_then(|()| launch()).inspect_err(|error| {
+        if error.message_id() != tessera_i18n::ids::ERROR_WINDOW_STOPPED {
+            present(&fatal_message(error, language));
+        }
+    })
 }
 
 const CLI_PARSED: &str = "log-debug-cli-parsed";
@@ -288,6 +290,18 @@ mod tests {
         );
         assert!(started.is_ok());
         assert_eq!(*presented.borrow(), 1);
+    }
+
+    /// The service manager starts the controller again: a dialog would wait for nobody.
+    #[test]
+    fn a_supervised_loss_fails_without_a_dialog() {
+        let result = start_gui(
+            || Ok(()),
+            || Err(AppError::new(tessera_i18n::ids::ERROR_WINDOW_STOPPED)),
+            |text| panic!("a dialog says {text}"),
+            &ProcessLanguage::default(),
+        );
+        assert!(result.is_err(), "the process ends with a failure code");
     }
 
     #[test]

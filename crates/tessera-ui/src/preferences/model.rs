@@ -15,6 +15,11 @@ use tessera_core::layout::LayoutId;
 use tessera_i18n::Localizer;
 use tessera_settings::{LanguagePreference, Settings, UndecodableSection};
 
+mod fault;
+mod rows;
+pub use fault::ConfigurationFault;
+pub use rows::{LayoutSuggestionRow, WorkspaceAssignmentRow, WorkspaceLayoutRow};
+
 /// How long a toast without an action stays on the window.
 pub const TOAST_LIFETIME: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -101,6 +106,12 @@ pub type PreferenceTab = navigation::SectionId;
 /// Everything the preferences window renders.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PreferencesModel {
+    /// The file needs a correction before settings can be changed.
+    #[serde(default)]
+    pub configuration_fault: Option<ConfigurationFault>,
+    #[serde(default)]
+    pub stopped: bool,
+
     pub application: ApplicationPaneModel,
     pub general: GeneralPaneModel,
     pub layouts: LayoutsPaneModel,
@@ -175,37 +186,6 @@ pub struct PreferencesModel {
     /// Not on the wire: the design values follow the window's own design, never the controller's.
     #[serde(skip, default = "wire_drawn")]
     pub drawn: DrawnValues,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct WorkspaceLayoutRow {
-    pub workspace: u32,
-    pub name: String,
-    pub layout: LayoutId,
-}
-
-/// An output as the layout suggestions see it.
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct LayoutSuggestionRow {
-    /// The output's storage key: what Apply and Dismiss act on.
-    pub output: String,
-    /// The output's display name: what the user reads.
-    pub name: String,
-    pub class: tessera_core::layout::OutputClass,
-    /// The width in millimetres: reported by the output when `measured`, else estimated.
-    pub width_mm: u32,
-    pub measured: bool,
-    /// The layout waiting for the user's answer; `None` when nothing is pending.
-    pub layout: Option<LayoutId>,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct WorkspaceAssignmentRow {
-    pub id: String,
-    pub window_titles: Vec<String>,
-    pub workspace: u32,
-    /// Whether the assignment applies to new windows (absent in the file means enabled).
-    pub enabled: bool,
 }
 
 impl PreferencesModel {
@@ -542,6 +522,10 @@ impl PreferencesModel {
             integration: None,
             backend: None,
             last_write_failure: None,
+            window_sizes_unsaved: false,
+            file_warnings: Vec::new(),
+            first_arrangement_failure: None,
+            log_folder: None,
             runtime: DebugRuntimeFacts::default(),
         };
 
@@ -560,6 +544,8 @@ impl PreferencesModel {
             pages: BTreeMap::new(),
             active_tab: PreferenceTab::Session,
             tiling_enabled: config.tiling_enabled,
+            configuration_fault: None,
+            stopped: false,
             window_lists_unreadable: false,
             permission_pane: crate::view_model::pages::permission::PermissionPane::default(),
             selected_layout: config.layouts.first().copied().unwrap_or(LayoutId::DEFAULT),

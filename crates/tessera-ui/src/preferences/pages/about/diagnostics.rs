@@ -126,10 +126,17 @@ pub(super) fn diagnostic(row: &DiagnosticRow) -> TextRef {
 pub(super) fn problems(model: &PreferencesModel) -> Option<Vec<TextRef>> {
     let summary = model.debug.diagnostic_summary.as_ref()?;
     Some(
-        summary
-            .divergences
-            .iter()
-            .map(divergence)
+        model
+            .stopped
+            .then(|| TextRef::new(tessera_i18n::ids::UI_CONFIG_LOST))
+            .into_iter()
+            .chain(
+                model
+                    .configuration_fault
+                    .as_ref()
+                    .map(|f| TextRef::verbatim(format!("{} — {}", f.title, f.reason))),
+            )
+            .chain(summary.divergences.iter().map(divergence))
             .chain(
                 summary
                     .missing_operations
@@ -226,13 +233,14 @@ impl Warning {
 pub(super) fn warnings(page: &NodeId, model: &PreferencesModel) -> Option<TreeNode> {
     let problems = problems(model);
     let ruleless = area_rules_without_effect(model);
-    let conflicts = shown_collisions(model).len();
+    use crate::preferences::problems::{Problem, label, present_problems};
+    let active = present_problems(model);
     let failure = model.debug.last_write_failure.as_ref();
     let tray_absent = model
         .general
         .unavailable
         .contains_key(ControlId::ShowTrayIcon.id());
-    if problems.is_none() && ruleless == 0 && conflicts == 0 && failure.is_none() && !tray_absent {
+    if problems.is_none() && ruleless == 0 && active.is_empty() && !tray_absent {
         return None;
     }
     let area_rules = (ruleless > 0).then(|| Warning {
@@ -243,26 +251,43 @@ pub(super) fn warnings(page: &NodeId, model: &PreferencesModel) -> Option<TreeNo
                 .arg("count", count(ruleless)),
         )
     });
-    let conflict = (conflicts > 0).then(|| Warning {
-        body: Some(TextRef::new(
-            tessera_i18n::ids::UI_SHORTCUTS_CONFLICT_SYSTEM_USES,
-        )),
-        button: Some((
-            Action::OpenShortcuts,
-            TextRef::new(tessera_i18n::ids::UI_BUTTON_DEBUG_OPEN_SHORTCUTS),
-        )),
-        ..Warning::title(
-            "conflicts",
-            TextRef::new(tessera_i18n::ids::UI_DEBUG_CONFLICTS_COUNT)
-                .arg("count", count(conflicts)),
-        )
-    });
-    let failed = failure.map(|detail| Warning {
-        detail: Some(detail.clone()),
-        ..Warning::title(
-            "save-failed",
-            TextRef::new(tessera_i18n::ids::UI_ABOUT_WARNING_SAVE_FAILED_TITLE),
-        )
+    let issues = active.into_iter().map(|problem| {
+        let (key, action, button, detail, body) = match problem {
+            Problem::Save => (
+                "save-failed",
+                Action::SaveNow,
+                label("ui-problem-retry"),
+                failure.cloned(),
+                None,
+            ),
+            Problem::Shortcuts => (
+                "conflicts",
+                Action::OpenShortcuts,
+                TextRef::new(tessera_i18n::ids::UI_BUTTON_DEBUG_OPEN_SHORTCUTS),
+                None,
+                Some(label("hud-problem-held")),
+            ),
+            Problem::Settings => (
+                "file",
+                Action::ViewFile,
+                label("ui-problem-file"),
+                Some(model.debug.file_warnings.join("\n")),
+                None,
+            ),
+            Problem::Arrangement => (
+                "arrangement",
+                Action::Arrange,
+                label("ui-problem-arrange"),
+                model.debug.first_arrangement_failure.clone(),
+                None,
+            ),
+        };
+        Warning {
+            button: Some((action, button)),
+            detail,
+            body,
+            ..Warning::title(key, problem.title(model))
+        }
     });
     let tray = tray_absent.then(|| Warning {
         body: Some(TextRef::new(tessera_i18n::ids::UI_TOOLTIP_SHOW_TRAY_ICON)),
@@ -277,8 +302,7 @@ pub(super) fn warnings(page: &NodeId, model: &PreferencesModel) -> Option<TreeNo
         .enumerate()
         .map(|(place, text)| Warning::title(format!("problem-{place}"), text))
         .chain(area_rules)
-        .chain(conflict)
-        .chain(failed)
+        .chain(issues)
         .chain(tray)
         .collect();
     if lines.is_empty() {
