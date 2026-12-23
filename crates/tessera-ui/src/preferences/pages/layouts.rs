@@ -161,16 +161,15 @@ pub(super) fn bound_page(
     rows.iter_mut().for_each(behavior::number_fields);
     let main_pane = main_pane_step(&id, &mut grouped);
     let visible = custom_visible(model);
-    let mut folder =
-        visible.then(|| {
-            custom(
-                bindings,
-                &id,
-                model,
-                refusals.folder.as_ref(),
-                refusals.cli_command,
-            )
-        });
+    let mut folder = visible.then(|| {
+        custom(
+            bindings,
+            &id,
+            model,
+            refusals.folder.as_ref(),
+            refusals.cli_command,
+        )
+    });
     let groups = behavior_groups(&id)
         .into_iter()
         .filter_map(|group_id| {
@@ -187,9 +186,7 @@ pub(super) fn bound_page(
         })
         .collect();
     let children = [
-        failed_scripts(model)
-            .filter(|_| visible)
-            .map(|failures| {
+        failed_scripts(model).filter(|_| visible).map(|failures| {
             bindings
                 .0
                 .insert(custom_layout_error_action(&id), Message::Folder);
@@ -202,7 +199,7 @@ pub(super) fn bound_page(
                     tessera_i18n::ids::UI_BUTTON_OPEN_CUSTOM_LAYOUTS_FOLDER,
                 )),
             )
-            }),
+        }),
         Some(split(bindings, &id, state, model, main_pane)),
         refusals.gallery.clone().map(|reason| refusal(&id, reason)),
         Some(where_to_use(
