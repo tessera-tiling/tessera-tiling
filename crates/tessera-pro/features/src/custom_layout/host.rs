@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! The custom layouts the session hosts: the discovered scripts, the ones that
 //! arrange an output, the sidecar evaluations in flight and the changes
 //! each of them has not heard yet.

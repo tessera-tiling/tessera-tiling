@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `tessera-gui` — the official GUI executable: the core with the Pro extension, without a
 //! console.
 

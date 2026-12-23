@@ -77,13 +77,20 @@ class PackageScript(unittest.TestCase):
         """Nested official package and the worker beside the executables."""
         pro = self.root / "crates/tessera-pro"
         pro.mkdir(parents=True)
+        # The real build descriptor names the licence. The copy of the core has none.
+        descriptor = Path(__file__).resolve().parents[4] / "crates/tessera-pro/packaging.env"
+        licence = "TESSERA_OFFICIAL_LICENSE=crates/tessera-pro/EULA.txt"
+        if descriptor.exists():
+            lines = descriptor.read_text(encoding="utf-8").splitlines()
+            (licence,) = (each for each in lines if each.startswith("TESSERA_OFFICIAL_LICENSE="))
         (pro / "packaging.env").write_text(
             "TESSERA_OFFICIAL_PACKAGE=example-official\n"
             "TESSERA_WORKER_PACKAGE=example-worker\n"
-            "TESSERA_OFFICIAL_LICENSE=crates/tessera-pro/LICENSE\n"
+            f"{licence}\n"
             "TESSERA_OFFICIAL_SPDX=LicenseRef-Tessera-EULA\n"
         )
-        (pro / "LICENSE").write_text("Tessera EULA")
+        (pro / "LICENSE").write_text("licence of the source")
+        (pro / "EULA.txt").write_text("Tessera EULA")
         (pro / "THIRD_PARTY_LICENSES.txt").write_text("Pro notices")
         (self.bin / WORKER).write_text(WORKER)
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use std::io::Write;
 use std::process::{Command, Stdio};
 

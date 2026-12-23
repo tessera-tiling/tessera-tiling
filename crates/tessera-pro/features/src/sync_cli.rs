@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! `tessera sync status|set-folder|disable|now|resolve`: configuration sync
 //! through a folder, asked of the running daemon over the control port.
 //!

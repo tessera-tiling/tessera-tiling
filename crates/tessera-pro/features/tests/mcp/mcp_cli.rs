@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 use std::cell::Cell;
 use std::io::{BufRead, BufReader, Cursor, Write};
 use std::path::Path;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Runtime contract of the sandboxed QuickJS layout worker at the caller
 //! boundary: what the application observes when a custom layout misbehaves.
 //!

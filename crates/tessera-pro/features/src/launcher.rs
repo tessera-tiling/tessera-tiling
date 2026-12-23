@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Elastic-2.0
 //! Mechanisms behind the `tessera_core::saved_session::Launcher` port: installed desktop
 //! entries on Linux, bundle ids on macOS. A launch is never run through a shell.
 
