@@ -64,6 +64,39 @@ fn a_small_tile_is_a_tile_and_a_small_dialog_floats_after_a_relaunch() {
     assert_eq!(frames(&fx), before);
 }
 
+/// The relaunch comes before the last two windows took the frames they were sent.
+#[test]
+fn a_small_tile_that_has_not_moved_yet_is_a_tile_after_a_relaunch() {
+    let mut fx = desk();
+    let clock = fx.manual_clock();
+    settle(&mut fx.session);
+    let slow = std::time::Duration::from_millis(300);
+    let mut delays = fx.shared.apply_delay.lock().unwrap();
+    delays.extend((3..=4).map(|id| (WindowId::new(id), slow)));
+    drop(delays);
+    let old = frames(&fx);
+    fx.handle(Input::Command(Command::SwapMain)).unwrap();
+    fx.handle(Input::Action("expand-main".into())).unwrap();
+    assert_eq!(
+        frames(&fx)[3],
+        old[3],
+        "the setup: the window is still where it was"
+    );
+
+    fx.handle(Input::Command(Command::Relaunch)).unwrap();
+    clock.advance(slow);
+    fx.tick();
+    assert_ne!(
+        frames(&fx)[3],
+        old[3],
+        "the setup: the window moved after the record"
+    );
+    fx.session = reopen(&fx.config, &fx.shared);
+    settle(&mut fx.session);
+
+    assert_eq!(floating(&fx), [5]);
+}
+
 /// The window that the user floated was large on its own, so only the record of the choice keeps
 /// it out of the layout. The user made it small in one case.
 #[test]
