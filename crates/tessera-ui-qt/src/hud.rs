@@ -258,8 +258,8 @@ thread_local! {
     static TARGET: RefCell<tessera_ui::hud::HudPress>=RefCell::default();
 }
 
-pub(crate) fn activate_notice() {
+pub(crate) fn activate_notice(right: bool) {
     TARGET.with(|press| {
-        press.borrow().activate();
+        press.borrow().activate_side(right);
     });
 }

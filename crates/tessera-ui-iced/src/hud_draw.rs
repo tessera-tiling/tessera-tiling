@@ -20,6 +20,23 @@ use tessera_ui::toolkit::names::ColorSpec;
 
 use crate::shell::HudView;
 
+pub(crate) fn press_targets<M: Clone + 'static>(
+    card: Element<'static, M>,
+    message: impl Fn(bool) -> M,
+) -> Element<'static, M> {
+    use iced::widget::{mouse_area, space, stack};
+    let half = |right| {
+        mouse_area(space().width(Length::Fill).height(Length::Fill)).on_press(message(right))
+    };
+    stack![
+        card,
+        row![half(false), half(true)]
+            .width(Length::Fill)
+            .height(Length::Fill)
+    ]
+    .into()
+}
+
 /// How wide one character of body text is, as a share of its size.
 const CHAR_ADVANCE: f64 = 0.55;
 /// How tall one line of text is, as a share of its size.

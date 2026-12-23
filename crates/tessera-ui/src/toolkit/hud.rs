@@ -48,6 +48,16 @@ const DETAIL: &str = "detail";
 /// carries its miniature, so a new layout is a new node; a notice that names no layout has no
 /// thumbnail.
 pub fn hud(notice: &HudNotice) -> Tree {
+    build(notice, None)
+}
+
+use crate::tray::TrayAction;
+
+pub(crate) fn split_hud(notice: &HudNotice, left: TrayAction, right: TrayAction) -> Tree {
+    build(notice, Some((left, right)))
+}
+
+fn build(notice: &HudNotice, split: Option<(TrayAction, TrayAction)>) -> Tree {
     let root = NodeId::root(Surface::Hud).child("hud");
     let lines_id = root.child(LINES);
     let refs = &notice.refs;
@@ -81,7 +91,11 @@ pub fn hud(notice: &HudNotice) -> Tree {
             ..LayoutSpec::of(NodeKind::Group)
         })
         .with_child(line(&lines_id, TITLE, title, DrawnText::HudTitle))
-        .with_children(detail.map(|detail| line(&lines_id, DETAIL, detail, DrawnText::HudDetail)));
+        .with_children(detail.map(|detail| {
+            let mut node = line(&lines_id, DETAIL, detail, DrawnText::HudDetail);
+            node.action = split.as_ref().map(|(_, right)| right.clone());
+            node
+        }));
 
     let card = TreeNode::new(root, NodeKind::Hud)
         .with_text(refs.summary.clone())
@@ -94,7 +108,9 @@ pub fn hud(notice: &HudNotice) -> Tree {
         .with_children(thumbnail)
         .with_child(lines);
     let mut card = card;
-    card.action = first.map(|b| b.action.clone());
+    card.action = split
+        .map(|(left, _)| left)
+        .or_else(|| first.map(|b| b.action.clone()));
     Tree::new(card).expect("the HUD ids are unique and nested")
 }
 

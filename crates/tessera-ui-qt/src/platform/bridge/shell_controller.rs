@@ -13,8 +13,8 @@ use crate::preferences::shell;
 pub struct ShellActionsRust {}
 
 impl qobject::ShellActions {
-    pub fn activate_notice(&self) {
-        crate::hud::activate_notice();
+    pub fn activate_notice(&self, right: bool) {
+        crate::hud::activate_notice(right);
     }
     /// Returns the diagnostic report formatted for sharing.
     pub fn diagnostic_report(&self) -> QString {

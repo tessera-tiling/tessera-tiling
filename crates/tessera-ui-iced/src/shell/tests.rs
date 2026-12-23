@@ -227,7 +227,7 @@ fn notice_press() {
             };
             let _ = update(
                 &mut state.borrow_mut(),
-                Message::Press(window, press),
+                Message::Press(window, press, false),
                 shared,
             );
         },

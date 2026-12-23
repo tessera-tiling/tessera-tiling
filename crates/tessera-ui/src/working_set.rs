@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Session progress and final actions, shared by all panel providers.
 use tessera_core::saved_session::{RestoreOutcome, RestoreReport, RestoreRun};
-use tessera_i18n::Localizer;
+use tessera_i18n::{Localizer, ids};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Card {
@@ -19,7 +19,7 @@ impl Card {
     }
     fn title(l: &Localizer, name: &str, placed: usize, total: usize) -> String {
         l.text_with_pairs(
-            "ui-working-progress",
+            ids::UI_WORKING_PROGRESS,
             &[
                 ("name", name.to_owned()),
                 ("placed", placed.to_string()),
@@ -32,20 +32,20 @@ impl Card {
         let line = match next {
             Some((index, moving)) if moving || launch => l.text_with_pairs(
                 if moving {
-                    "ui-working-moving"
+                    ids::UI_WORKING_MOVING
                 } else {
-                    "ui-working-opening"
+                    ids::UI_WORKING_OPENING
                 },
                 &[("app", run.entries()[index].app.value.clone())],
             ),
-            _ => l.text("ui-working-checking"),
+            _ => l.text(ids::UI_WORKING_CHECKING),
         };
         Self {
             title: Self::title(l, name, placed, total),
             placed,
             total,
             lines: vec![line],
-            action: Some(l.text("ui-working-cancel")),
+            action: Some(l.text(ids::UI_WORKING_CANCEL)),
             close: None,
             speak: true,
         }
@@ -55,23 +55,23 @@ impl Card {
         let placed = report.outcomes.iter().filter(|o| o.is_placed()).count();
         let mut lines = Vec::new();
         if placed == total {
-            lines.push(l.text("ui-working-done"));
+            lines.push(l.text(ids::UI_WORKING_DONE));
         }
         if report.outcomes.contains(&RestoreOutcome::Canceled) {
-            lines.push(l.text("ui-working-stopped"));
+            lines.push(l.text(ids::UI_WORKING_STOPPED));
         }
         for (app, outcome) in apps.iter().zip(&report.outcomes) {
             let reason = match outcome {
                 RestoreOutcome::Placed
                 | RestoreOutcome::AlreadyPlaced
                 | RestoreOutcome::LaunchedAndPlaced => continue,
-                RestoreOutcome::OutputMissing { .. } => "ui-working-monitor",
-                RestoreOutcome::NotRunning => "ui-working-closed",
-                RestoreOutcome::NotLaunchable => "ui-working-missing",
-                RestoreOutcome::TimedOut => "ui-working-timeout",
-                RestoreOutcome::WorkspaceUnsupported => "ui-working-workspace",
-                RestoreOutcome::Unmanaged | RestoreOutcome::Failed { .. } => "ui-working-failed",
-                RestoreOutcome::Canceled => "ui-working-canceled",
+                RestoreOutcome::OutputMissing { .. } => ids::UI_WORKING_MONITOR,
+                RestoreOutcome::NotRunning => ids::UI_WORKING_CLOSED,
+                RestoreOutcome::NotLaunchable => ids::UI_WORKING_MISSING,
+                RestoreOutcome::TimedOut => ids::UI_WORKING_TIMEOUT,
+                RestoreOutcome::WorkspaceUnsupported => ids::UI_WORKING_WORKSPACE,
+                RestoreOutcome::Unmanaged | RestoreOutcome::Failed { .. } => ids::UI_WORKING_FAILED,
+                RestoreOutcome::Canceled => ids::UI_WORKING_CANCELED,
             };
             lines.push(format!("{app} — {}", l.text(reason)));
         }
@@ -80,8 +80,8 @@ impl Card {
             placed,
             total,
             lines,
-            action: (placed < total).then(|| l.text("ui-working-retry")),
-            close: Some(l.text("ui-working-close")),
+            action: (placed < total).then(|| l.text(ids::UI_WORKING_RETRY)),
+            close: Some(l.text(ids::UI_WORKING_CLOSE)),
             speak: true,
         }
     }
@@ -95,7 +95,7 @@ pub enum CardEvent {
 }
 
 impl Card {
-    /// The native card has one press target. A partial result offers retry.
+    /// Partial results put Retry on the left and Close on the right.
     pub fn tree(&self) -> crate::toolkit::component::Tree {
         use crate::hud::{Hud, HudNotice, NoticeAction};
         use crate::toolkit::component::TextRef;
@@ -103,11 +103,19 @@ impl Card {
         for line in &self.lines {
             notice = notice.with_line(line);
         }
+        if let (Some(retry), Some(close)) = (&self.action, &self.close) {
+            notice = notice.with_line(&format!("← {retry}     {close} →"));
+            return crate::toolkit::hud::split_hud(
+                &notice,
+                crate::tray::TrayAction::SessionCard(CardEvent::Retry),
+                crate::tray::TrayAction::SessionCard(CardEvent::Close),
+            );
+        }
         if let Some(label) = self.action.as_ref().or(self.close.as_ref()) {
-            let event = match (&self.action, &self.close) {
-                (_, None) => CardEvent::Cancel,
-                (Some(_), _) => CardEvent::Retry,
-                _ => CardEvent::Close,
+            let event = if self.close.is_some() {
+                CardEvent::Close
+            } else {
+                CardEvent::Cancel
             };
             notice.actions = Some((
                 NoticeAction {

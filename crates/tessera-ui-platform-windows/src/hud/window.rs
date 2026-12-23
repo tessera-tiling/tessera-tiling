@@ -43,6 +43,7 @@ pub(crate) struct HudShow {
     contrast: Option<ContrastTheme>,
     /// The card on the desktop: left, top, width, height in device pixels.
     bounds: (i32, i32, i32, i32),
+    middle_dip: f64,
     timeout: Duration,
     /// Tells two cards apart: a window compares inputs by it. The caller counts the cards.
     pub(crate) seq: u64,
@@ -135,6 +136,10 @@ pub(crate) fn plan_show(
         thumbnail,
         card,
         contrast,
+        middle_dip: f64::from(crate::util::to_logical(
+            (frame.right - frame.left) as u32,
+            stage.dpi,
+        )) / 2.0,
         bounds: (
             frame.left,
             frame.top,
@@ -344,7 +349,7 @@ pub(crate) enum Message {
     Expired,
     /// The card's window is open: compose it with the latest alpha.
     Present,
-    Press(u64),
+    Press(u64, bool),
 }
 
 impl Component for HudWindow {
@@ -371,10 +376,10 @@ impl Component for HudWindow {
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
         match message {
-            Message::Press(seq) => {
+            Message::Press(seq, right) => {
                 if let Some(show) = &self.shown
                     && show.seq == seq
-                    && show.press.activate()
+                    && show.press.activate_side(right)
                 {
                     let _ = context.close_window();
                 }
@@ -471,10 +476,13 @@ impl Component for HudWindow {
                 .keyed_children(lines),
         ));
         let seq = show.seq;
+        let middle = show.middle_dip;
         Border::new()
-            .on_pointer_pressed(
-                context.callback(move |_: windows_reactor::PointerEventInfo| Message::Press(seq)),
-            )
+            .on_pointer_pressed(context.callback(
+                move |point: windows_reactor::PointerEventInfo| {
+                    Message::Press(seq, point.x >= middle)
+                },
+            ))
             .horizontal_alignment(HorizontalAlignment::Stretch)
             .vertical_alignment(VerticalAlignment::Stretch)
             .corner_radius(CornerRadius::uniform(f64::from(card.radius)))

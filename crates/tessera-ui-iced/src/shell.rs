@@ -101,7 +101,7 @@ pub(crate) enum Queued {
 
 #[derive(Clone, Debug)]
 enum Message {
-    Press(window::Id, tessera_ui::hud::HudPress),
+    Press(window::Id, tessera_ui::hud::HudPress, bool),
     GuideKey(guide::GuideKey),
     Held(iced::keyboard::Modifiers),
     ChangeKeys,
@@ -305,9 +305,9 @@ fn window_theme(state: &State, window: window::Id) -> Option<iced::Theme> {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
-    if let Message::Press(window, press) = message {
+    if let Message::Press(window, press, right) = message {
         if let Some(id) = state.windows.get(&window).copied()
-            && press.activate()
+            && press.activate_side(right)
         {
             return apply(state, HudCommand::Destroy(id)).unwrap_or_else(Task::none);
         }
@@ -548,9 +548,9 @@ fn view(state: &State, window: window::Id) -> Element<'_, Message> {
     };
     let card = hud_draw::card_element(&slot.view, slot.shown.elapsed());
     if slot.view.press.enabled() {
-        iced::widget::mouse_area(card)
-            .on_press(Message::Press(window, slot.view.press.clone()))
-            .into()
+        hud_draw::press_targets(card, |right| {
+            Message::Press(window, slot.view.press.clone(), right)
+        })
     } else {
         card
     }

@@ -64,15 +64,18 @@ objc2::define_class!(
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
     #[name="TesseraNoticeTarget"]
-    #[ivars=RefCell<Option<Box<dyn Fn()>>>]
+    #[ivars=RefCell<Option<Box<dyn Fn(bool)>>>]
     struct NoticeTarget;
     impl NoticeTarget {
         // SAFETY: signatures match NSView and NSResponder.
         #[unsafe(method(acceptsFirstMouse:))]
         fn first_mouse(&self,_event:Option<&objc2_app_kit::NSEvent>)->bool{true}
         #[unsafe(method(mouseDown:))]
-        fn press(&self,_event:&objc2_app_kit::NSEvent){
-            if let Some(press)=self.ivars().borrow().as_ref(){press();}
+        fn press(&self, event: &objc2_app_kit::NSEvent) {
+            let point = self.convertPoint_fromView(event.locationInWindow(), None);
+            if let Some(press) = self.ivars().borrow().as_ref() {
+                press(point.x >= self.bounds().size.width / 2.0);
+            }
         }
     }
 );
@@ -483,7 +486,7 @@ impl Realized {
             native
                 .target
                 .ivars()
-                .replace(Some(self.driver.on_press(press)));
+                .replace(Some(self.driver.on_press_side(press)));
         });
         realize(
             &mut self.realizer.borrow_mut(),

@@ -62,7 +62,7 @@ Window {
     // The card was pressed: it goes away and its action runs.
     function press() {
         dismiss();
-        ShellActions.activateNotice();
+        ShellActions.activateNotice(false);
     }
 
     objectName: "hud"
@@ -74,7 +74,10 @@ Window {
         height: card.height
         z: 1
         enabled: hud.pointerMode === "button"
-        onClicked: hud.press()
+        onClicked: function(mouse) {
+            hud.dismiss();
+            ShellActions.activateNotice(mouse.x >= width / 2);
+        }
     }
     flags: (pointerMode === "button" ? 0 : Qt.WindowTransparentForInput) | Qt.FramelessWindowHint | (above ? Qt.WindowStaysOnTopHint : 0) | Qt.Tool | Qt.WindowDoesNotAcceptFocus
     color: "transparent"

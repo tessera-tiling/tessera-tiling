@@ -415,9 +415,14 @@ impl<L: HudWindowLayer + 'static> HudDriver<L> {
     /// What a press on the card does: it runs the action of `press` once and hides the card, so no
     /// pending frame shows it again. It keeps no layer alive: the layer may hold it.
     pub fn on_press(&self, press: super::HudPress) -> Box<dyn Fn()> {
+        let fire = self.on_press_side(press);
+        Box::new(move || fire(false))
+    }
+
+    pub fn on_press_side(&self, press: super::HudPress) -> Box<dyn Fn(bool)> {
         let driver = Rc::downgrade(&self.inner);
-        Box::new(move || {
-            if press.activate()
+        Box::new(move |right| {
+            if press.activate_side(right)
                 && let Some(inner) = driver.upgrade()
             {
                 Self { inner }.hide();

@@ -34,7 +34,7 @@ const NAMESPACE: &str = "tessera-hud";
 #[to_layer_message(multi)]
 #[derive(Clone, Debug)]
 enum Message {
-    Press(window::Id, tessera_ui::hud::HudPress),
+    Press(window::Id, tessera_ui::hud::HudPress, bool),
     Sized(window::Id, iced::Size),
     Held(iced::keyboard::Modifiers),
     GuideKey(crate::shell::guide::GuideKey),
@@ -125,9 +125,9 @@ fn overlay_settings() -> NewLayerShellSettings {
 }
 
 fn update(state: &mut State, message: Message, shared: &Arc<Shared>) -> Task<Message> {
-    if let Message::Press(window, press) = message {
+    if let Message::Press(window, press, right) = message {
         if let Some(id) = state.windows.get(&window).copied()
-            && press.activate()
+            && press.activate_side(right)
         {
             return apply(state, HudCommand::Destroy(id)).unwrap_or_else(Task::none);
         }
@@ -333,9 +333,9 @@ fn card_in(
         .width(rect.width() as f32)
         .height(rect.height() as f32);
     let placed: Element<'static, Message> = if card.press.enabled() {
-        iced::widget::mouse_area(placed)
-            .on_press(Message::Press(window, card.press.clone()))
-            .into()
+        hud_draw::press_targets(placed.into(), |right| {
+            Message::Press(window, card.press.clone(), right)
+        })
     } else {
         placed.into()
     };

@@ -113,9 +113,12 @@ impl GtkHud {
         let click = gtk4::GestureClick::new();
         click.set_button(1);
         let weak = Rc::downgrade(&window);
-        click.connect_released(move |_, _, _, _| {
+        click.connect_released(move |_, _, x, _| {
             if let Some(window) = weak.upgrade()
-                && window.press.borrow().activate()
+                && window
+                    .press
+                    .borrow()
+                    .activate_side(x >= f64::from(window.card.width()) / 2.0)
             {
                 window.window.set_visible(false);
             }

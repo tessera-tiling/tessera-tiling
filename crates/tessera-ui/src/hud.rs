@@ -264,18 +264,26 @@ impl HudInput {
     }
     pub fn arm(&self, tree: &Tree) -> HudPress {
         self.current.borrow().cancel();
+        let right = crate::toolkit::hud::HudParts::of(tree)
+            .and_then(|parts| parts.detail)
+            .and_then(|node| node.action.clone());
         let press = HudPress(std::sync::Arc::new(std::sync::Mutex::new(
             tree.root()
                 .action
                 .clone()
-                .zip(self.callback.borrow().clone()),
+                .zip(self.callback.borrow().clone())
+                .map(|(left, callback)| (left, right, callback)),
         )));
         self.current.replace(press.clone());
         press
     }
 }
 
-type Activation = (crate::tray::TrayAction, crate::tray::TrayActionCallback);
+type Activation = (
+    crate::tray::TrayAction,
+    Option<crate::tray::TrayAction>,
+    crate::tray::TrayActionCallback,
+);
 
 /// Native events can outlive the card or cross threads. Only the first press wins.
 #[derive(Default, Clone)]
@@ -297,9 +305,17 @@ impl HudPress {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
     pub fn activate(&self) -> bool {
+        self.activate_side(false)
+    }
+    /// Single-action notices accept either half of the card.
+    pub fn activate_side(&self, right_half: bool) -> bool {
         let activation = self.0.lock().unwrap_or_else(|e| e.into_inner()).take();
-        if let Some((action, callback)) = activation {
-            callback(action);
+        if let Some((left, right, callback)) = activation {
+            callback(if right_half {
+                right.unwrap_or(left)
+            } else {
+                left
+            });
             true
         } else {
             false
