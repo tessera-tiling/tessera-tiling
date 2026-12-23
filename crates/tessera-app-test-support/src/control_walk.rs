@@ -24,7 +24,8 @@ use tessera_ui::toolkit::component::{NodeKind, TreeNode};
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::{ArrangementChoice, ChangeFailure, PreferencesChange};
 
-use bench::{Bench, leaves_the_process};
+pub use bench::Bench;
+use bench::leaves_the_process;
 pub use desk::Desk;
 use inputs::{Step, inputs, shown};
 
@@ -109,7 +110,7 @@ pub fn walk(desk: Desk) -> Walk {
     })
 }
 
-fn walk_page(desk: Desk, section: SectionId) -> Walk {
+pub fn walk_page(desk: Desk, section: SectionId) -> Walk {
     let per_monitor = Desk {
         arrangement: ArrangementChoice::IndependentPerOutput,
         ..desk

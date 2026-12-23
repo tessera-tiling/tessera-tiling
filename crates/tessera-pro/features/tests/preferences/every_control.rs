@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Elastic-2.0
+//! The contributed pages in the same window as the public control walk.
+use tessera_app::Extensions;
+use tessera_app_test_support::control_walk::{Bench, Desk, walk_page};
+use tessera_app_test_support::extension::FakeLicense;
+use tessera_app_test_support::harness::{free, pro};
+use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
+use tessera_pro::preferences::{self, pro as license};
+use tessera_ui::preferences::edit::Edit;
+use tessera_ui::toolkit::id::{NodeId, Surface};
+use tessera_ui::{ChangeFailure, Platform, PreferencesChange};
+
+fn desk(licensed: bool) -> Desk {
+    super::registered();
+    let mut desk = Desk::public("layouts: [tall, wide]\n", Platform::Linux);
+    desk.access = if licensed { pro } else { free };
+    desk.extensions = || {
+        Extensions::none()
+            .with_sections(&preferences::SECTIONS, preferences::pages())
+            .with_pages(preferences::pages::ProPages)
+            .with_license(FakeLicense(free()))
+    };
+    desk.present = |model| {
+        let status = if model.custom_layouts == tessera_ui::extension::FeatureGate::Available {
+            ProStatus::Licensed { holder: None }
+        } else {
+            ProStatus::Free(FreeReason::Absent)
+        };
+        preferences::set_access(model, &FeatureAccess::offered(status));
+    };
+    desk
+}
+
+fn content() -> NodeId {
+    NodeId::root(Surface::Preferences)
+        .child("window")
+        .child("content")
+}
+
+fn press(b: &mut Bench, id: NodeId) {
+    assert!(b.tree().get(&id).is_some_and(|n| n.enabled), "{id}");
+    b.edit(&(id, Edit::Press));
+}
+
+#[test]
+fn license_answers() {
+    let page = license::page_id(&content());
+    for held in [false, true] {
+        let d = desk(held);
+        let found = walk_page(d, license::SECTION);
+        assert!(found.faults.is_empty(), "license: {:?}", found.faults);
+        for answer in [
+            Ok(if held { free() } else { pro() }),
+            Err(ChangeFailure::Rejected("refused".into())),
+            Err(ChangeFailure::NoAnswer("offline".into())),
+        ] {
+            d.exercise(license::SECTION,|b|{
+                b.license_answer=answer.clone();
+                if held {
+                    press(b,license::deactivate_id(&page));
+                    press(b,license::deactivate_confirm_id(&page));
+                    assert!(matches!(b.sent.last(),Some((PreferencesChange::DeactivateSeat,_))));
+                } else {
+                    b.edit(&(license::key_field_id(&page),Edit::Text("fixture".into())));
+                    press(b,license::activate_id(&page));
+                    assert!(matches!(b.sent.last(),Some((PreferencesChange::ActivateLicense(text),_)) if text=="fixture"));
+                }
+                assert_eq!(b.tree().get(&license::key_field_id(&page)).is_some(),held==answer.is_ok());
+                if answer.is_err(){assert!(b.tree().get(&license::reason_id(&page)).is_some(),"license refusal");}
+            });
+        }
+    }
+}

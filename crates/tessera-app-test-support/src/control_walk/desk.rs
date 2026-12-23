@@ -16,6 +16,7 @@ use crate::harness::{SCREEN_A, SCREEN_B, Shared, free, pro, rect, snapshot, wind
 pub struct Desk {
     /// The configuration file each session starts from.
     pub configuration: &'static str,
+    pub present: fn(&mut tessera_ui::PreferencesModel),
     pub approval_required: bool,
     pub platform: Platform,
     pub arrangement: ArrangementChoice,
@@ -29,6 +30,7 @@ impl Desk {
     pub fn public(configuration: &'static str, platform: Platform) -> Self {
         Self {
             configuration,
+            present: |_| {},
             approval_required: false,
             platform,
             arrangement: ArrangementChoice::Shared,
@@ -46,6 +48,18 @@ impl Desk {
             },
             access: pro,
         }
+    }
+
+    /// Keep the private files alive for a sequence of edits in the same window.
+    pub fn exercise(
+        self,
+        section: tessera_ui::preferences::navigation::SectionId,
+        run: impl FnOnce(&mut super::Bench),
+    ) {
+        let running = self.set_up();
+        let mut bench = super::Bench::open(&running, section);
+        assert_eq!(bench.window.shown(), section);
+        run(&mut bench);
     }
 
     pub(super) fn set_up(self) -> Running {

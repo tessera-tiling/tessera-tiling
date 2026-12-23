@@ -26,7 +26,7 @@ use tessera_ui::toolkit::profile::Profile;
 use tessera_ui::{ChangeFailure, PreferencesChange};
 
 use super::desk::Running;
-use super::inputs::{Step, shown};
+use super::inputs::shown;
 use crate::harness::{Factory, ManualClock, Recorder, start_shortcuts};
 
 /// The look of the walk: the core decides every page, so it needs no native role.
@@ -42,13 +42,15 @@ impl Profile for Plain {
 }
 
 /// A Preferences window over a session of the fake backend.
-pub(super) struct Bench {
+pub struct Bench {
     pub(super) app: Rc<RefCell<App>>,
     clock: ManualClock,
     notices: Rc<Recorder>,
+    pub license_answer: Result<tessera_app::LicenseState, ChangeFailure>,
+    config: std::path::PathBuf,
     pub(super) window: WindowController,
     /// Every change the window sent and what the session answered.
-    pub(super) sent: Vec<(PreferencesChange, Result<(), ChangeFailure>)>,
+    pub sent: Vec<(PreferencesChange, Result<(), ChangeFailure>)>,
     /// What the window asked its provider for, drawing and focus apart.
     pub(super) asked: Vec<WindowCommand>,
     on_change: Rc<dyn Fn(PreferencesChange) -> Result<(), ChangeFailure>>,
@@ -76,6 +78,9 @@ impl Bench {
         let factory: &'static Factory = Box::leak(Box::new(Factory(Arc::clone(&running.shared))));
         let registry = BackendRegistry::new().register(factory);
         let clock = ManualClock::new();
+        let extensions = (running.desk.extensions)();
+        let sections = extensions.section_pages().to_vec();
+        let present = running.desk.present;
         let mut env = StartupEnv::hermetic();
         if running.desk.approval_required {
             env.autostart = AutostartState::Unavailable {
@@ -94,7 +99,7 @@ impl Bench {
             Box::new(clock.clone()),
             StartupEnv {
                 platform: Some(running.desk.platform),
-                extensions: (running.desk.extensions)(),
+                extensions,
                 ..env
             },
         )
@@ -132,10 +137,12 @@ impl Bench {
                     UiProviderId::GTK,
                     UiProviderId::QT,
                 ]);
+                present(&mut model);
                 model
             }),
             NoticesState::new(root.clone(), content.clone(), false, false),
         )
+        .with_sections(sections)
         .with_open_windows(Rc::new(|| {
             OpenWindows::Listed(vec![OpenWindowRow {
                 app: "org.example.Chat".to_owned(),
@@ -156,6 +163,8 @@ impl Bench {
             app,
             clock,
             notices,
+            config: running.config.clone(),
+            license_answer: Err(ChangeFailure::Rejected("refused".into())),
             window,
             sent: Vec::new(),
             asked: Vec::new(),
@@ -179,12 +188,19 @@ impl Bench {
                         use PreferencesChange as C;
                         OPENED.set(None);
                         self.notices.0.borrow_mut().clear();
-                        let answer =
-                            if matches!(change, C::OpenConfigFolder | C::OpenCustomLayoutsFolder) {
-                                Ok(())
-                            } else {
-                                (self.on_change)(change.clone())
-                            };
+                        let answer = if matches!(
+                            change,
+                            C::ActivateLicense(_) | C::RemoveLicense | C::DeactivateSeat
+                        ) {
+                            self.license_answer
+                                .clone()
+                                .map(|access| self.app.borrow_mut().with_feature_access(access))
+                        } else if matches!(change, C::OpenConfigFolder | C::OpenCustomLayoutsFolder)
+                        {
+                            Ok(())
+                        } else {
+                            (self.on_change)(change.clone())
+                        };
                         if leaves_the_process(&change) {
                             assert!(answer.is_ok(), "{change:?}: {answer:?}");
                             match &change {
@@ -223,6 +239,14 @@ impl Bench {
         }
     }
 
+    pub fn model(&self) -> tessera_ui::PreferencesModel {
+        preferences_model(&self.app.borrow())
+    }
+
+    pub fn saved(&self) -> Vec<u8> {
+        std::fs::read(&self.config).unwrap()
+    }
+
     fn tick(&mut self) {
         self.app
             .borrow_mut()
@@ -233,7 +257,7 @@ impl Bench {
 
     /// The tree the reader can reach: the question that is open, else the sheet over the page,
     /// else the page.
-    pub(super) fn tree(&self) -> Tree {
+    pub fn tree(&self) -> Tree {
         let page = self.window.page().expect("the section has a page");
         match self.window.question().or_else(|| page.dialog()) {
             Some(over) => over.clone(),
@@ -248,7 +272,7 @@ impl Bench {
         nodes.map(|node| node.id.clone()).collect()
     }
 
-    pub(super) fn edit(&mut self, (node, edit): &Step) {
+    pub fn edit(&mut self, (node, edit): &(NodeId, tessera_ui::preferences::edit::Edit)) {
         self.input(WindowInput::Edit(node.clone(), edit.clone()));
     }
 
