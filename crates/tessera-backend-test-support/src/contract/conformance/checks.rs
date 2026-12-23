@@ -32,15 +32,6 @@ pub(super) fn model_check(
             subject.geometry_request,
             &session.fixture,
         ),
-        Check::FocusNoop => match (subject.window_focus_request, subject.window_focus_read) {
-            (Some(request), Some(read)) => contract::model::focus_noop_violations_on(
-                subject.timeline(),
-                request,
-                read,
-                &session.fixture,
-            ),
-            _ => vec!["focus.noop.focus-not-observed: no focus read".to_owned()],
-        },
         Check::Confirm => contract::confirm_violations(&harness.clock(), harness.timings()),
         Check::ConfirmationBinding => {
             contract::confirmation_violations(subject, &session.fixture, &session.declared)
@@ -89,6 +80,7 @@ pub(super) fn model_check(
         | Check::PlacementConfirmation
         | Check::FocusRead
         | Check::FocusRequest
+        | Check::FocusNoop
         | Check::WorkspaceList
         | Check::WorkspaceActivate
         | Check::WorkspaceMove

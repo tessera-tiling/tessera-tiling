@@ -162,7 +162,6 @@ impl Check {
             Self::ClassifiedErrors => {
                 vec![Op::WindowFocusRequest, Op::WindowMove, Op::WindowResize]
             }
-            Self::FocusNoop => vec![Op::WindowFocusRequest],
             Self::EventsOrder
             | Self::EventsLoss
             | Self::SessionRestart
@@ -184,6 +183,7 @@ impl Check {
             | Self::PlacementConfirmation
             | Self::FocusRead
             | Self::FocusRequest
+            | Self::FocusNoop
             | Self::WorkspaceList
             | Self::WorkspaceActivate
             | Self::WorkspaceMove
