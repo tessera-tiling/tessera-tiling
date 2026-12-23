@@ -232,3 +232,55 @@ fn every_action_by_key(
         "key {platform:?} tiling={enabled}: {silent:?}"
     );
 }
+
+#[rstest]
+fn every_action_from_menu_and_command(
+    #[values(Platform::Linux, Platform::Windows, Platform::MacOs)] platform: Platform,
+    #[values(true, false)] enabled: bool,
+) {
+    use tessera_app::wiring::Reply;
+    let drive = |id: &str, input: Input| {
+        let mut fx = routes::on(platform, id, enabled);
+        let result = fx.session.handle(input).result;
+        for _ in 0..3 {
+            fx.tick();
+        }
+        (routes::effect(&fx), result)
+    };
+    let by_key = |id: &str| {
+        let mut fx = routes::on(platform, id, enabled);
+        press(&mut fx, id);
+        routes::effect(&fx)
+    };
+    for id in tessera_core::actions::action_ids() {
+        let (actual, answer) = drive(&id, Input::Action(routes::cli(&id)));
+        assert_eq!(actual, by_key(&id), "do {id} tiling={enabled}: {answer:?}");
+    }
+    for id in tessera_core::actions::RUNTIME_ACTION_IDS {
+        let (_, answer) = drive(id, Input::Action(routes::cli(id)));
+        assert!(answer.is_ok(), "do {id}: {answer:?}");
+    }
+    for entry in routes::menu(&routes::on(platform, "", enabled).session) {
+        let key = routes::key(&entry);
+        let (actual, reply) = drive(key.unwrap_or_default(), Input::Tray(entry.clone()));
+        let reply = reply.unwrap_or_else(|e| panic!("tray {entry:?}: {e}"));
+        if let Some(id) = key {
+            assert_eq!(
+                actual,
+                by_key(id),
+                "tray {entry:?} vs {id} tiling={enabled}"
+            );
+        } else {
+            let correct = match (&entry, &reply) {
+                (TrayAction::OpenPreferences, Reply::OpenPage(_))
+                | (TrayAction::OpenPermissions, Reply::OpenPermissions)
+                | (TrayAction::Quit, Reply::Quit)
+                | (TrayAction::ResetLayouts, Reply::ConfirmResetLayouts) => true,
+                (TrayAction::CopyReport, Reply::CopyReport(text)) => !text.is_empty(),
+                (TrayAction::OpenPage(a), Reply::OpenPage(b)) => a == b,
+                _ => false,
+            };
+            assert!(correct, "tray {entry:?}: {reply:?}");
+        }
+    }
+}
