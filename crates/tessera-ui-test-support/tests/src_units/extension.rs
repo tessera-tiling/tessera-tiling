@@ -21,10 +21,10 @@ use tessera_ui::toolkit::id::{NodeId, Surface};
 use tessera_ui::toolkit::profile::Profile;
 
 use tessera_ui_test_support::test_support::extension::{
-    CLASHING_SECTIONS, FAKE_ANCHOR, FAKE_DESCRIPTOR, FAKE_FOLDER_ANCHOR, FAKE_ICONS, FAKE_PAGE,
-    FAKE_SECTION, FAKE_SECTIONS, FakePage, FakeSection, TWICE_FAKE_SECTIONS, fake_entry_id,
-    fake_folder_change, fake_folder_id, fake_listener_id, fake_page_id, fake_reason_id,
-    fake_submit_id, fake_text_change,
+    CLASHING_SECTIONS, FAKE_ANCHOR, FAKE_DESCRIPTOR, FAKE_FOLDER_ANCHOR, FAKE_ICON, FAKE_ICONS,
+    FAKE_PAGE, FAKE_SECTION, FAKE_SECTIONS, FakePage, FakeSection, TWICE_FAKE_SECTIONS,
+    fake_entry_id, fake_folder_change, fake_folder_id, fake_listener_id, fake_page_id,
+    fake_reason_id, fake_submit_id, fake_text_change,
 };
 use tessera_ui_test_support::{assert_eq, assert_ne};
 
@@ -179,7 +179,7 @@ fn sections_register_once() {
 #[test]
 fn an_icon_bundle_answers_its_own_names_only() {
     let icon = FAKE_ICONS
-        .icon("fake-extension-symbolic")
+        .icon(FAKE_ICON)
         .expect("the bundle ships the icon");
     assert_eq!(icon.sf_symbol, None);
     assert_eq!(FAKE_DESCRIPTOR.glyph, None);
