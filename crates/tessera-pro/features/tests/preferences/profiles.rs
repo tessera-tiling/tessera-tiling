@@ -709,7 +709,7 @@ fn profiles_the_sheet_says_which_fields_become_comments() {
         Edit::Press,
     );
     let id = page().keyed("sheet", "edit");
-    let text = |part: &str| {
+    let text = |part: &'static str| {
         node(editor.dialog().unwrap(), &id.child(part))
             .text
             .unwrap()

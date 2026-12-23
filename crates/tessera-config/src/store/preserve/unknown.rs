@@ -133,8 +133,9 @@ fn own_lines(entry: &Mapping, text: &str, path: &[String]) -> Option<(Range<usiz
         let own = line.trim_start_matches(' ');
         let depth = line.len() - own.len();
         let own = own.trim_end();
-        // A list can stand as deep as the name of its field.
-        let item = depth == column && (own == "-" || own.starts_with("- "));
+        // A list, or the end of one in brackets, can stand as deep as the name of its field.
+        let item =
+            depth == column && (own == "-" || own.starts_with("- ") || own.starts_with([']', '}']));
         if own.is_empty() {
             continue;
         }
