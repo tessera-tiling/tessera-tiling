@@ -62,7 +62,7 @@ fn the_card_leaves_the_focus_where_it_is() {
         let active = observer.fetch_snapshot().ok()?.active_window;
         Some((active, card.map(|card| card.frame)))
     };
-    let mut cycle = || {
+    let cycle = || {
         command()
             .args(["do", "cycle-layout"])
             .stdout(Stdio::null())
