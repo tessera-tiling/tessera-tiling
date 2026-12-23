@@ -17,6 +17,9 @@ use tessera_ui::preferences::remote::{ClientMessage, ServerMessage, decode_serve
 #[allow(unused_imports)]
 use tessera_app_test_support::harness as common;
 
+#[path = "preferences_session_live/undo_live.rs"]
+mod undo_live;
+
 /// How long any single step may take before the test gives up.
 const WATCHDOG: Duration = Duration::from_secs(40);
 
