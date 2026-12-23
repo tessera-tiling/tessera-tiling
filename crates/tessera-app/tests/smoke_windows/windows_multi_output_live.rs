@@ -40,7 +40,7 @@ fn exercise(returning: bool) {
         common::test_env::unrun(
             "windows_return",
             "DisplaySwitch",
-            "two mutable outputs required",
+            String::from_utf8_lossy(&output.stdout).trim(),
         );
         return;
     }
@@ -61,6 +61,19 @@ if ($Fixture) {
     $form.StartPosition = 'Manual'
     $form.Location = New-Object System.Drawing.Point([int]$X, [int]$Y)
     $form.Width = 500; $form.Height = 400
+    # Windows lets only the owner of a window cloak it, so the test asks with a file.
+    $ask = Join-Path $Dir "cloak-$Fixture"; $script:cloaked = 0
+    $timer = New-Object System.Windows.Forms.Timer
+    $timer.Interval = 100
+    $timer.Add_Tick({
+        $cloak = [int](Test-Path $ask)
+        if ($cloak -eq $script:cloaked) { return }
+        $dwm = Add-Type -PassThru -Name Dwm -Namespace Fixture -MemberDefinition '[DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, uint attribute, ref int value, uint size);'
+        $hr = $dwm::DwmSetWindowAttribute($form.Handle, 13, [ref]$cloak, 4)
+        $script:cloaked = $cloak
+        Set-Content "$ask.done" ('{0} 0x{1:X8}' -f $cloak, $hr)
+    })
+    $timer.Start()
     [System.Windows.Forms.Application]::Run($form)
     exit
 }
@@ -69,7 +82,6 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class MultiOutput {
-    [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, uint attribute, ref int value, uint size);
     [ComImport,Guid("A5CD92FF-29BE-454C-8D04-D82879FB3F1B"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IDesktop { int IsWindowOnCurrentVirtualDesktop(IntPtr h); Guid GetWindowDesktopId(IntPtr h); }
     public static Guid Desktop(IntPtr h) {
@@ -102,8 +114,9 @@ function TesseraDo($action) {
         Start-Sleep -Milliseconds 500
     } while ($true)
 }
+function Unrun($why) { Write-Output $why; exit 3 }
 $screens = [System.Windows.Forms.Screen]::AllScreens
-if ($env:TESSERA_RETURN -eq '1' -and $screens.Count -ne 2) { exit 3 }
+if ($env:TESSERA_RETURN -eq '1' -and $screens.Count -ne 2) { Unrun "two displays required, found $($screens.Count)" }
 if ($screens.Count -lt 2) { throw "two displays required, found $($screens.Count)" }
 $first = ($screens | Where-Object Primary)[0].WorkingArea
 $second = ($screens | Where-Object { -not $_.Primary })[0].WorkingArea
@@ -112,7 +125,7 @@ try {
     # Second display first, so the last window opened is on the first display.
     $fixtures = @(@('tessera-mo-2a',$second), @('tessera-mo-2b',$second), @('tessera-mo-1a',$first), @('tessera-mo-1b',$first))
     foreach ($w in $fixtures) {
-        $children += Start-Process powershell.exe -PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"'),'unused','unused',$w[0],($w[1].Left+40),($w[1].Top+40))
+        $children += Start-Process powershell.exe -PassThru -ArgumentList @('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$PSCommandPath+'"'),'unused',('"'+$Dir+'"'),$w[0],($w[1].Left+40),($w[1].Top+40))
     }
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
     do {
@@ -162,18 +175,22 @@ try {
         Await { Recorded 2 }
         $saved = Frame $handles[0]
         $desktop = [MultiOutput]::Desktop($handles[0])
-        $cloak=1
-        if ([MultiOutput]::DwmSetWindowAttribute($handles[0],13,[ref]$cloak,4) -ne 0) {exit 3}
+        $ask = Join-Path $Dir 'cloak-tessera-mo-2a'
+        function Cloak($on) {
+            if ($on) { Set-Content $ask '' } else { Remove-Item $ask }
+            $answer = "$([int]$on) 0x00000000"
+            Await { (Test-Path "$ask.done") -and (Get-Content "$ask.done") -eq $answer }
+        }
         try {
+            Cloak $true
             $start=[DateTime]::UtcNow
             Await { ([DateTime]::UtcNow-$start).TotalSeconds -gt 2 -and (Recorded 2) }
             DisplaySwitch.exe /internal
-            try { Await { [System.Windows.Forms.Screen]::AllScreens.Count -eq 1 } } catch {exit 3}
+            try { Await { [System.Windows.Forms.Screen]::AllScreens.Count -eq 1 } } catch { Unrun 'DisplaySwitch did not leave one display' }
             Await { Recorded 1 }
         } finally {
             DisplaySwitch.exe /extend
-            $cloak=0
-            [void][MultiOutput]::DwmSetWindowAttribute($handles[0],13,[ref]$cloak,4)
+            Cloak $false
         }
         Await { (Recorded 2) -and (((Frame $handles[0]) -join ',') -eq ($saved -join ',')) }
         if ([MultiOutput]::Desktop($handles[0]) -ne $desktop) {throw 'desktop changed'}
