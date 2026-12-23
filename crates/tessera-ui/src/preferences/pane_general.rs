@@ -82,6 +82,8 @@ impl Default for ApplicationPaneModel {
 /// Structured model for the General preferences pane.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GeneralPaneModel {
+    #[serde(default)]
+    pub updates: super::Updates,
     pub window_margins: bool,
     pub smart_window_margins: bool,
     pub window_margin_size: u32,
@@ -478,7 +480,6 @@ impl Default for GeneralPaneModel {
             window_minimum_height: 0,
             window_max_count: 0,
             new_windows_to_main: false,
-            return_windows_with_monitor: true,
             workspace_auto_back_and_forth: false,
             disable_padding_on_builtin_display: false,
             restore_layouts_on_launch: true,
@@ -516,6 +517,8 @@ impl Default for GeneralPaneModel {
             adaptive_column_min_width_mm: tessera_settings::ADAPTIVE_COLUMN_MIN_WIDTH_MM_DEFAULT,
             follow_space_thrown_windows: tessera_settings::Preferences::default()
                 .follow_space_thrown_windows,
+            updates: Default::default(),
+            return_windows_with_monitor: true,
         }
     }
 }

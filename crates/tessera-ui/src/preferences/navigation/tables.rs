@@ -51,6 +51,18 @@ pub(super) const APPLICATION_ANCHORS: &[SearchAnchor] = &[
     )
     .on_menu_bar(tessera_i18n::ids::UI_LABEL_SHOW_MENUBAR_ICON),
     SearchAnchor::control(
+        crate::preferences::edit::ControlId::NotifyNewVersion.id(),
+        tessera_i18n::ids::UI_LABEL_NOTIFY_NEW_VERSION,
+        &[tessera_i18n::ids::UI_SECTION_APPLICATION_UPDATES],
+    )
+    .when_offered(),
+    SearchAnchor::control(
+        crate::preferences::edit::ControlId::CheckNewVersion.id(),
+        tessera_i18n::ids::UI_BUTTON_CHECK_NEW_VERSION,
+        &[tessera_i18n::ids::UI_SECTION_APPLICATION_UPDATES],
+    )
+    .when_offered(),
+    SearchAnchor::control(
         crate::preferences::edit::ControlId::NotificationStyle.id(),
         tessera_i18n::ids::UI_SEARCH_ENTRY_NOTICES,
         &[NOTIFICATIONS],

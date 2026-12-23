@@ -420,6 +420,7 @@ pub fn change_for(
         (Some(K::UiStyle), Edit::Choice(index)) => Ok(C::SetUiStyle(
             prefs.general.ui_styles.get(index)?.style.clone(),
         )),
+        (Some(K::NotifyNewVersion), Edit::Toggle(on)) => Ok(C::SetNotifyNewVersion(on)),
         (Some(K::NotificationStyle), Edit::Choice(index)) => {
             Ok(C::SetNotificationStyle(*NOTIFICATION_STYLES.get(index)?))
         }
@@ -518,6 +519,10 @@ pub fn change_for(
 /// or `None` for a control that is not one.
 pub fn action_of(id: &str) -> Option<(tessera_i18n::Message, PreferencesChange)> {
     match ControlId::parse(id)? {
+        ControlId::CheckNewVersion => Some((
+            tessera_i18n::ids::UI_BUTTON_CHECK_NEW_VERSION,
+            PreferencesChange::CheckNewVersion,
+        )),
         ControlId::TestNotification => Some((
             tessera_i18n::ids::UI_BUTTON_TEST_NOTIFICATION,
             PreferencesChange::TestNotification,

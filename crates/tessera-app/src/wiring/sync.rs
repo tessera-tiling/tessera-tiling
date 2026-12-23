@@ -183,7 +183,7 @@ fn read_json<T: for<'de> Deserialize<'de>>(file: &Path) -> Option<T> {
     serde_json::from_slice(&std::fs::read(file).ok()?).ok()
 }
 
-fn write_atomic(file: &Path, bytes: &[u8]) -> Result<(), SyncError> {
+pub(super) fn write_atomic(file: &Path, bytes: &[u8]) -> Result<(), SyncError> {
     use std::io::Write;
     let dir = file.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(dir).map_err(file_error(dir))?;

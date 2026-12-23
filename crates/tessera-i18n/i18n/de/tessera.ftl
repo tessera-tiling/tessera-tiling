@@ -1902,6 +1902,21 @@ ui-working-close = Schließen
 
 
 
+ui-section-application-updates = Aktualisierungen
+ui-label-notify-new-version = Über neue Versionen informieren
+ui-help-notify-new-version = Tessera liest täglich die öffentliche Versionsliste. Es sendet keine Kennung. Wie bei jeder Website sieht der Server Ihre Internetadresse.
+ui-label-running-version = Installierte Version { $version }
+ui-button-check-new-version = Jetzt prüfen
+ui-new-version-never = Noch nicht geprüft.
+ui-new-version-reading = Prüfung läuft…
+ui-new-version-none = Sie haben die neueste Version.
+ui-new-version-failed = Die Versionsliste konnte nicht gelesen werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.
+ui-new-version-available = Tessera { $version } ist verfügbar
+ui-new-version-card = Sie verwenden { $version }. Die Seite mit den Änderungen öffnet sich im Browser.
+ui-button-new-version-notes = Neuerungen ansehen
+hud-new-version = Sie verwenden { $version }. Tessera lädt nichts herunter und installiert nichts. Siehe Info und Diagnose.
+ui-unavailable-new-version-flatpak = Das Tessera-Flatpak hat keinen Netzwerkzugriff und sucht daher nicht nach neuen Versionen.
+
 error-config-paused = Zum Ändern der Einstellungen die Datei korrigieren
 error-window-stopped = Tessera ordnet nicht mehr an: Der Kontakt zum Fenstersystem ging verloren
 ui-config-back = Konfiguration gelesen: Anordnung fortgesetzt. Tessera hat die korrigierte Datei ohne Neustart gelesen.

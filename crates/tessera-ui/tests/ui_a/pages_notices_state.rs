@@ -651,6 +651,19 @@ fn every_state_text_is_in_every_shipped_catalog() {
     }
 }
 
+#[test]
+fn checking_once_preserves_the_failed_new_version_switch_for_retry() {
+    let mut notices = state();
+    let choice = PreferencesChange::SetNotifyNewVersion(true);
+    fail(&mut notices, &choice, not_saved("disk full"));
+    saved(&mut notices, &PreferencesChange::CheckNewVersion);
+    assert_eq!(band_action(&notices).as_deref(), Some("ui-feedback-retry"));
+    assert_eq!(
+        notices.on_event(&action(), Edit::Press),
+        Some(NoticesRequest::Resend(vec![choice]))
+    );
+}
+
 /// The page of `section` with the bands of `notices`, for a model with these faults.
 fn banded(
     notices: &mut NoticesState,
@@ -731,6 +744,7 @@ fn the_retry_of_a_failed_save_is_off_while_the_file_is_broken() {
 #[test]
 fn a_refused_button_says_the_reason_and_names_no_control() {
     for change in [
+        PreferencesChange::CheckNewVersion,
         PreferencesChange::SaveNow,
         PreferencesChange::ReevaluateWindows,
         PreferencesChange::ReloadConfiguration,

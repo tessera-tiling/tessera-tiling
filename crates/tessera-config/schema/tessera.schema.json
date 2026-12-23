@@ -917,6 +917,11 @@
       ],
       "type": "string"
     },
+    "notify-new-version": {
+      "default": false,
+      "description": "Check the public release list once a day and announce newer versions on this machine.",
+      "type": "boolean"
+    },
     "overflow-hud-warning": {
       "default": false,
       "description": "Whether a HUD alert is displayed when the overflow policy triggers.",

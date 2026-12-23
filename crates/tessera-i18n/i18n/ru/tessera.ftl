@@ -1977,6 +1977,21 @@ ui-working-close = Закрыть
 
 
 
+ui-section-application-updates = Обновления
+ui-label-notify-new-version = Сообщать о новых версиях
+ui-help-notify-new-version = Раз в день Tessera читает открытый список версий. Идентификаторы не передаются. Как и на любом сайте, сервер видит ваш интернет-адрес.
+ui-label-running-version = Версия { $version }
+ui-button-check-new-version = Проверить сейчас
+ui-new-version-never = Проверок ещё не было.
+ui-new-version-reading = Проверка…
+ui-new-version-none = У вас последняя версия.
+ui-new-version-failed = Не удалось прочитать список версий. Проверьте подключение к интернету и повторите попытку.
+ui-new-version-available = Доступна Tessera { $version }
+ui-new-version-card = Вы используете версию { $version }. Страница изменений откроется в браузере.
+ui-button-new-version-notes = Что нового
+hud-new-version = Вы используете версию { $version }. Tessera ничего не скачивает и не устанавливает. См. «О программе и диагностика».
+ui-unavailable-new-version-flatpak = У Tessera в формате Flatpak нет доступа к сети, поэтому поиск новых версий отключён.
+
 error-config-paused = Исправьте файл, чтобы изменить настройки
 error-window-stopped = Tessera прекратила раскладку: потеряна связь с оконной системой
 ui-config-back = Конфигурация прочитана: раскладка возобновлена. Tessera прочитала исправленный файл без перезапуска.

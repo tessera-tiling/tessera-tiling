@@ -46,6 +46,8 @@ mod debug;
 pub(crate) mod labels;
 mod layout_cycle;
 mod model;
+pub(crate) mod updates;
+pub use updates::{Updates, VersionAnswer};
 mod pane_general;
 mod panes;
 mod parse;
