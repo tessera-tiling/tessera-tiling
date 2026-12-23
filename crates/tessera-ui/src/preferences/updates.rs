@@ -29,7 +29,11 @@ pub(crate) fn version_text(id: tessera_i18n::Message, version: &str) -> TextRef 
 
 impl Updates {
     pub fn url(&self) -> Option<String> {
-        let version = self.available.as_deref()?;
+        Self::release_url(self.available.as_deref()?)
+    }
+
+    /// The fixed release destination shared by the card and the notice.
+    pub fn release_url(version: &str) -> Option<String> {
         if !version.starts_with(|c: char| c.is_ascii_digit())
             || !version
                 .bytes()

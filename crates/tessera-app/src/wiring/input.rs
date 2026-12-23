@@ -287,6 +287,10 @@ impl App {
             TrayAction::OpenPreferences => Ok(Reply::OpenPage(preferences_model(self).active_tab)),
             TrayAction::OpenPage(section) => Ok(Reply::OpenPage(section)),
             TrayAction::OpenPermissions => Ok(Reply::OpenPermissions),
+            TrayAction::NewVersionNotes(version) => {
+                super::new_version::open_notes(&version, crate::platform::opener().as_ref())?;
+                Ok(Reply::Applied)
+            }
             TrayAction::Reevaluate => self.action(tessera_core::actions::ids::REEVALUATE_WINDOWS),
             TrayAction::CopyReport => Ok(Reply::CopyReport(self.report_text())),
             // The tray asks first, as the About page does: the prompt's yes sends

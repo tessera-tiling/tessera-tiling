@@ -33,6 +33,21 @@ fn parse(text: &str) -> Option<Version> {
         .flatten()
 }
 
+pub(super) fn open_notes(
+    version: &str,
+    opener: &dyn tessera_ui::Opener,
+) -> Result<(), super::AppError> {
+    let error = || super::AppError::with_detail(super::message_ids::COMMAND, version.to_owned());
+    let url = parse(version)
+        .and_then(|_| tessera_ui::preferences::Updates::release_url(version))
+        .ok_or_else(error)?;
+    opener
+        .open(tessera_ui::OpenRequest {
+            target: tessera_ui::OpenTarget::Url(url),
+        })
+        .map_err(|_| error())
+}
+
 fn eligible(current: &Version, candidate: &Version) -> bool {
     (!current.pre.is_empty() || candidate.pre.is_empty())
         && candidate.cmp_precedence(current).is_gt()

@@ -136,3 +136,23 @@ fn offline_manual_answer_expires_and_offline_daily_check_stays_silent() {
     assert!(state.poll(now + HOUR, 3));
     assert!(state.answer.is_none());
 }
+
+#[test]
+fn notice_opens_only_the_checked_release() {
+    struct Browser;
+    impl tessera_ui::Opener for Browser {
+        fn open(&self, request: tessera_ui::OpenRequest) -> Result<(), tessera_ui::OpenError> {
+            assert_eq!(
+                request.target,
+                tessera_ui::OpenTarget::Url(
+                    "https://github.com/tessera-tiling/tessera-tiling/releases/tag/2.0.0-alpha.10"
+                        .into()
+                )
+            );
+            Ok(())
+        }
+    }
+    assert!(open_notes("../latest", &Browser).is_err());
+    assert!(open_notes("1..2", &Browser).is_err());
+    open_notes("2.0.0-alpha.10", &Browser).unwrap();
+}

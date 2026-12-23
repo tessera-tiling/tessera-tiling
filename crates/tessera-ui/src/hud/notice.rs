@@ -130,13 +130,22 @@ impl HudNotice {
                 text: summary.resolve(localizer),
                 title: Some(title.resolve(localizer)),
                 detail: Some(detail.resolve(localizer)),
+                actions: None,
                 layout: None,
                 refs: NoticeRefs {
                     summary,
                     title: Some(title),
                     detail: Some(detail),
                 },
-            };
+            }
+            .with_actions(
+                NoticeAction {
+                    label: TextRef::new(tessera_i18n::ids::UI_BUTTON_NEW_VERSION_NOTES),
+                    action: crate::tray::TrayAction::NewVersionNotes(version.into()),
+                },
+                None,
+                localizer,
+            );
         }
         Self {
             text: summary.resolve(localizer),
