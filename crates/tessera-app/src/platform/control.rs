@@ -322,15 +322,13 @@ impl ControlPort {
     /// because the thread may be answering a client that waits on this very thread.
     fn shutdown(&mut self) -> Option<JoinHandle<()>> {
         self.stop.store(true, Ordering::Relaxed);
-        // A controller that started since may have opened its own port at the same place.
-        let own = self
-            .cleanup_path
-            .take()
-            .filter(|(path, opened)| written(path) == *opened);
         if let Some(wake) = self.wake_listener.take() {
             wake();
         }
-        if let Some((path, _)) = own {
+        // A controller that started since may have opened its own port at the same place.
+        if let Some((path, opened)) = self.cleanup_path.take()
+            && written(&path) == opened
+        {
             let _ = std::fs::remove_file(path);
         }
         self.thread.take()
