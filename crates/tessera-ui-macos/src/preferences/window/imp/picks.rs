@@ -30,6 +30,7 @@ pub(in crate::preferences::window) fn pick(page: usize) {
         Some(
             prefs
                 .sections
+                .borrow()
                 .iter()
                 .find(|&&(_, index)| index == page)
                 .map(|&(section, _)| section),

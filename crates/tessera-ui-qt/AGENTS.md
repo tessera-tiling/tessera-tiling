@@ -83,7 +83,7 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 |`src/peers/factory.rs`|The Qt/Kirigami realizer of the node model; `PageRowsError`.|
 |`src/preferences/window.rs`|Window state with no Qt type: sections, page trees, search.|
 |`src/preferences/navigation.rs`|The rich panels and the section of each.|
-|`src/hud.rs`|`QtHud`, `QtVectorPainter`: the frameless HUD card; `hud/card.rs` (frames, style and card content), `hud/layer.rs` (X11 window or layer-shell overlay).|
+|`src/hud.rs`|`QtHud`: the frameless HUD card; `hud/card.rs` (frames, style and card content), `hud/layer.rs` (X11 window or layer-shell overlay).|
 |`src/peers/recorder.rs`|Qt key events to the neutral chord grammar.|
 |`qml/PreferencesWindow.qml`|The Preferences window view.|
 |`qml/Translation.qml`|The one QML place with native design values.|

@@ -40,6 +40,7 @@ fn consent(action: IntegrationAction, state: IntegrationState) -> DialogRequest 
 
 fn add() -> DialogRequest {
     DialogRequest::AddToCycle {
+        custom: false,
         outside: vec![LayoutId::Grid, LayoutId::Bsp],
         drawn: Box::new(DrawnValues::DEFAULT),
     }

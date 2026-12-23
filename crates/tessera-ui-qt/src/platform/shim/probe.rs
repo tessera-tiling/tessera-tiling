@@ -33,6 +33,7 @@ unsafe extern "C" {
     fn tessera_qt_scroll_to_end(root: *mut c_void) -> c_int;
     fn tessera_qt_grab_png(root: *mut c_void, path: *const c_char) -> c_int;
     fn tessera_qt_grab_stats(root: *mut c_void, out: *mut c_int) -> c_int;
+    fn tessera_qt_notice_contrast(root: *mut c_void, name: *const c_char) -> f64;
     fn tessera_qt_item_pixel(
         root: *mut c_void,
         name: *const c_char,
@@ -81,6 +82,7 @@ unsafe extern "C" {
     ) -> c_int;
     fn tessera_qt_activate(root: *mut c_void, name: *const c_char, index: c_int) -> c_int;
     fn tessera_qt_point_at(root: *mut c_void, object_name: *const c_char, down: c_int) -> c_int;
+    fn tessera_qt_tab_focus(root: *mut c_void, start: c_int, region: *mut c_int) -> usize;
     fn tessera_qt_key(
         root: *mut c_void,
         name: *const c_char,
@@ -237,7 +239,7 @@ impl Root {
         })
     }
 
-    /// Selection reported by the accessible interface of a segment.
+    /// Selection reported by the accessible interface of a segment or sidebar row.
     pub fn accessible_selected(self, object_name: &str) -> Option<bool> {
         let name = c_string(object_name);
         // SAFETY: the root and the string remain live throughout this query.
@@ -304,6 +306,16 @@ impl Root {
         let name = c_string(object_name);
         // SAFETY: as `emit`.
         unsafe { tessera_qt_activate(self.0, name.as_ptr(), index) != 0 }
+    }
+
+    /// The active item identity and whether it belongs to the section list or page.
+    /// Start a walk by placing keyboard focus on the list.
+    #[must_use]
+    pub fn tab_focus(self, start: bool) -> (usize, bool, bool) {
+        let mut region = 0;
+        // SAFETY: the live root is on the GUI thread and region is writable for the call.
+        let item = unsafe { tessera_qt_tab_focus(self.0, i32::from(start), &mut region) };
+        (item, region == 1, region == 2)
     }
 
     /// Delivers a press of `key` with `modifiers` (`Qt::Key`, `Qt::KeyboardModifiers`) to the
@@ -404,6 +416,14 @@ impl Root {
         // that this is the GUI thread; the string lives through the call.
         let painting = unsafe { tessera_qt_items_painting(self.0, prefix.as_ptr(), rgb) };
         usize::try_from(painting).ok()
+    }
+
+    /// Peak contrast of the inline message icon in the composited window, zero if missing.
+    pub fn notice_contrast(self, object_name: &str) -> f64 {
+        on_app_thread();
+        let name = c_string(object_name);
+        // SAFETY: the root is live on the GUI thread and the name outlives the call.
+        unsafe { tessera_qt_notice_contrast(self.0, name.as_ptr()) }
     }
 
     /// The pixel of the item `object_name` rendered alone, at (`x`, `y`) in the item's own

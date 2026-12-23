@@ -32,6 +32,16 @@ pub trait ControlPort: Send + Sync + 'static {
         deadline: Duration,
     ) -> Pin<Box<dyn Future<Output = Response> + Send>>;
 
+    /// Carries the display correlation number only on the in-process bridge.
+    fn call_numbered(
+        &self,
+        tool: &'static ToolSpec,
+        request: Request,
+        deadline: Duration,
+        _number: u64,
+    ) -> Pin<Box<dyn Future<Output = Response> + Send>> {
+        self.call(Some(tool), request, deadline)
+    }
     /// Subscribes to session change notifications when the daemon provides an event feed.
     fn subscribe_events(&self) -> Option<tokio::sync::broadcast::Receiver<SessionChangeTopic>> {
         None

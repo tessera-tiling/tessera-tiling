@@ -17,7 +17,7 @@ use tessera_config::sync_state::SyncState;
 use tessera_control::{CONFIRM_DEADLINE, Request, Response};
 use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
 use tessera_pro::preferences::sync::{SECTION, state};
-use tessera_pro::preferences::sync_pane::{SyncAccess, SyncChange};
+use tessera_pro::preferences::sync_pane::SyncChange;
 use tessera_ui::extension::contributed_change;
 use tokio::sync::oneshot;
 
@@ -29,6 +29,7 @@ fn submit(session: &mut App, request: Request) -> Response {
         session,
         &|_| true,
         ControlJob {
+            number: None,
             request,
             deadline: CONFIRM_DEADLINE,
             reply,
@@ -215,21 +216,14 @@ fn change(session: &mut App, change: SyncChange) -> Result<(), tessera_app::AppE
 }
 
 #[rstest]
-#[case::locked(free(), SyncAccess::Locked)]
-#[case::unknown_platform(FeatureAccess::unknown_platform(), SyncAccess::Unsupported)]
-fn without_pro_the_preferences_window_cannot_write_the_folder(
-    #[case] access: FeatureAccess,
-    #[case] shown: SyncAccess,
-) {
+#[case::locked(free())]
+#[case::unknown_platform(FeatureAccess::unknown_platform())]
+fn without_pro_the_preferences_window_cannot_write_the_folder(#[case] access: FeatureAccess) {
     let folder = tempfile::tempdir().unwrap();
     let mut desk = Machine::new(access);
     let preferences = preferences_model(&desk.app);
-    assert_eq!(state(&preferences).access, shown);
-    assert_eq!(
-        SECTION.offered(&preferences),
-        shown != SyncAccess::Unsupported
-    );
-
+    assert!(!SECTION.offered(&preferences));
+    assert!(!preferences.pages.contains_key(SECTION.id()));
     for request in [
         SyncChange::SetFolder(folder.path().to_string_lossy().into_owned()),
         SyncChange::Now,
@@ -258,7 +252,7 @@ fn with_pro_the_preferences_window_sets_the_folder_and_shows_it() {
 
     assert!(desk.settings_enabled());
     let sync = state(&preferences_model(&desk.app));
-    assert_eq!(sync.access, SyncAccess::Available);
+
     assert!(sync.enabled);
     assert!(sync.folder.is_some());
     assert_eq!(sync.last_export_minutes, Some(0));

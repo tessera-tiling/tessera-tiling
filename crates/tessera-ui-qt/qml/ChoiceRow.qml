@@ -50,6 +50,7 @@ FieldRow {
         }
 
         QQC2.Label {
+            textFormat: Text.PlainText
             objectName: root.objectName + "-help"
             visible: root.help !== ""
             Layout.fillWidth: true

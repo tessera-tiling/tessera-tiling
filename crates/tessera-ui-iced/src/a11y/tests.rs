@@ -44,7 +44,7 @@ fn root() -> CoreId {
 }
 
 /// The painted items of the preferences surface for `nodes`.
-fn items(nodes: &[TreeNode]) -> Vec<Item> {
+pub(super) fn items(nodes: &[TreeNode]) -> Vec<Item> {
     let store = MirrorStore::new();
     for node in nodes {
         put(&store, node);
@@ -87,7 +87,7 @@ fn sample() -> Vec<TreeNode> {
 #[test]
 fn a_pane_is_a_window_of_its_nodes() {
     let painted = items(&sample());
-    let update = tree(&painted, "fallback", false);
+    let update = tree(&painted, "fallback", false, Some(&root().child("gaps")));
     let root = root();
 
     let (id, window) = &update.nodes[0];
@@ -99,7 +99,7 @@ fn a_pane_is_a_window_of_its_nodes() {
         .map(|name| node_id(&root.child(name)))
         .collect();
     assert_eq!(window.children(), children.as_slice());
-    assert_eq!(update.focus, ROOT);
+    assert_eq!(update.focus, node_id(&root.child("gaps")));
     assert_eq!(update.tree.as_ref().map(|info| info.root), Some(ROOT));
 
     let gaps = node(&update, &root.child("gaps"));
@@ -128,7 +128,7 @@ fn a_pane_is_a_window_of_its_nodes() {
 #[test]
 fn a_dialog_pane_is_a_dialog_named_by_its_title() {
     let painted = items(&sample()[1..]);
-    let update = tree(&painted, "Rule", true);
+    let update = tree(&painted, "Rule", true, None);
     assert_eq!(update.nodes[0].1.role(), Role::Dialog);
     assert_eq!(update.nodes[0].1.label(), Some("Rule"));
 }
@@ -136,8 +136,8 @@ fn a_dialog_pane_is_a_dialog_named_by_its_title() {
 /// A repaint keeps every node's identity, so a reader keeps its place.
 #[test]
 fn a_repaint_keeps_the_node_ids() {
-    let first = tree(&items(&sample()), "", false);
-    let second = tree(&items(&sample()), "", false);
+    let first = tree(&items(&sample()), "", false, None);
+    let second = tree(&items(&sample()), "", false, None);
     let ids = |update: &accesskit::TreeUpdate| -> Vec<NodeId> {
         update.nodes.iter().map(|(id, _)| *id).collect()
     };
@@ -154,10 +154,11 @@ fn every_kind_has_a_role_and_every_pressable_widget_answers_click() {
         .map(|(index, kind)| {
             TreeNode::new(root.keyed("kind", index.to_string()), kind)
                 .with_text(TextRef::verbatim("x"))
+                .with_accessible_name(TextRef::verbatim("Reader name"))
         })
         .collect();
     let painted = items(&nodes);
-    let update = tree(&painted, "", false);
+    let update = tree(&painted, "", false, None);
     let window = |item: &&Item| {
         matches!(
             item.semantics.role,
@@ -171,6 +172,12 @@ fn every_kind_has_a_role_and_every_pressable_widget_answers_click() {
             "{:?} has no role",
             item.id
         );
+        let name = if node.role() == Role::Label {
+            node.value()
+        } else {
+            node.label()
+        };
+        assert_eq!(name, Some("Reader name"), "{:?}", item.id);
         let pressable = matches!(
             item.widget,
             Widget::Button(_)
@@ -178,6 +185,25 @@ fn every_kind_has_a_role_and_every_pressable_widget_answers_click() {
                 | Widget::Switch(_)
                 | Widget::Check { .. }
                 | Widget::Radio { .. }
+        );
+        let can_focus = item.enabled
+            && (pressable
+                || matches!(
+                    item.widget,
+                    Widget::Entry { .. } | Widget::Slider { .. } | Widget::Choice { .. }
+                ));
+        assert_eq!(
+            node.supports_action(Action::Focus),
+            can_focus,
+            "{:?}",
+            item.id
+        );
+        let focused = tree(&painted, "", false, Some(&item.id));
+        assert_eq!(
+            focused.focus,
+            if can_focus { node_id(&item.id) } else { ROOT },
+            "{:?}",
+            item.id
         );
         assert_eq!(
             node.supports_action(Action::Click),
@@ -219,18 +245,69 @@ fn click_sends_the_press_of_the_widget() {
     );
 }
 
-/// Focus belongs to the core, and a disabled or unknown node does nothing.
 #[test]
-fn focus_and_a_disabled_or_unknown_target_send_nothing() {
+fn tab_follows_the_page_tree_in_both_directions_and_skips_disabled_controls() {
+    let nodes = sample();
+    let mut painted = items(&nodes);
+    let page = tessera_ui::toolkit::component::Tree::new(
+        TreeNode::new(root(), NodeKind::Window).with_children(nodes[1..].to_vec()),
+    )
+    .unwrap();
+    crate::surface_draw::set_order(&mut painted, &page);
+    let mut focus = None;
+    for (reverse, name) in [
+        (false, "gaps"),
+        (false, "select"),
+        (false, "apply"),
+        (false, "gaps"),
+        (true, "apply"),
+    ] {
+        focus = crate::shell::next_focus(&painted, focus.as_ref(), reverse);
+        let update = tree(&painted, "", false, focus.as_ref());
+        assert_eq!(update.focus, node_id(&root().child(name)));
+    }
+}
+
+#[test]
+fn no_live_control_means_window_focus() {
+    let painted = items(&sample());
+    for focus in [
+        None,
+        Some(root().child("missing")),
+        Some(root().child("reset")),
+    ] {
+        assert_eq!(tree(&painted, "", false, focus.as_ref()).focus, ROOT);
+    }
+}
+
+#[test]
+fn a_reader_moves_the_focus_that_takes_space_and_tab() {
+    let painted = items(&sample());
+    let gaps = root().child("gaps");
+    let focus = super::focus_target(&painted, node_id(&gaps)).unwrap();
+    let update = tree(&painted, "", false, Some(focus));
+    assert!(node(&update, &gaps).supports_action(Action::Focus));
+    assert_eq!(update.focus, node_id(&gaps));
+    assert_eq!(
+        super::activate(&painted, focus),
+        Some(Msg(gaps, IcedInput::Toggle(false)))
+    );
+    assert_eq!(
+        crate::shell::next_focus(&painted, Some(focus), false),
+        Some(root().child("select"))
+    );
+}
+
+#[test]
+fn disabled_and_unknown_targets_cannot_take_focus_or_receive_a_click() {
     let root = root();
-    let painted = items(&[
-        TreeNode::new(root.child("apply"), NodeKind::Button).with_text(TextRef::verbatim("Apply")),
-        TreeNode::new(root.child("reset"), NodeKind::Button)
-            .with_text(TextRef::verbatim("Reset"))
-            .with_enabled(false),
-    ]);
-    let apply = node_id(&root.child("apply"));
-    assert_eq!(input(&painted, apply, Action::Focus), None);
+    let painted = items(&sample());
+    let reset = root.child("reset");
+    let update = tree(&painted, "", false, Some(&root.child("apply")));
+    assert!(!node(&update, &reset).supports_action(Action::Focus));
+    for id in [node_id(&reset), ROOT, NodeId(7)] {
+        assert_eq!(super::focus_target(&painted, id), None);
+    }
     assert_eq!(
         input(&painted, node_id(&root.child("reset")), Action::Click),
         None
@@ -255,6 +332,7 @@ fn a_text_is_read_with_its_words() {
             .with_text(TextRef::verbatim("Choose an app"))]),
         "Tessera",
         false,
+        None,
     );
     let text = node(&update, &hint);
     assert_eq!(text.role(), Role::Label);
@@ -289,7 +367,7 @@ fn a_control_that_is_off_says_why() {
             |node, room| crate::preferences::measure(node, room, &localizer),
         )
         .expect("the page realizes");
-        tree(&plan(&store, Surface::Preferences), "", false)
+        tree(&plan(&store, Surface::Preferences), "", false, None)
     };
     assert_disabled_reason_conforms::<crate::IcedProfile>(tessera_ui::Platform::Linux, |step| {
         let update = draw(&step.tree);
@@ -349,6 +427,38 @@ fn a_control_that_is_off_says_why() {
 }
 
 #[test]
+fn failure_live_region_changes_only_with_its_reason() {
+    use tessera_ui::preferences::pages::notices::{Failure, failure_band};
+    let mut previous = None;
+    for (reason, changed) in [
+        ("Disk full", true),
+        ("Disk full", false),
+        ("Volume read only", true),
+    ] {
+        let band = failure_band(
+            &root(),
+            &Failure {
+                title: Some(TextRef::verbatim("Not saved")),
+                lines: vec![TextRef::verbatim(reason)],
+                retry: TextRef::verbatim("Retry"),
+            },
+        );
+        let update = tree(&items(&[band]), "Preferences", false, None);
+        let live: Vec<_> = update
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.live() == Some(accesskit::Live::Assertive))
+            .collect();
+        assert_eq!(live.len(), 1);
+        let (id, n) = live[0];
+        let label = n.label().or_else(|| n.value()).expect("spoken reason");
+        assert!(label.contains(reason));
+        let current = (*id, label.to_owned());
+        assert_eq!(previous.as_ref() != Some(&current), changed);
+        previous = Some(current);
+    }
+}
+#[test]
 fn folds_and_chips_expose_both_states_on_the_same_node() {
     let fold = root().child("fold");
     let chip = root().child("chip");
@@ -360,6 +470,7 @@ fn folds_and_chips_expose_both_states_on_the_same_node() {
             ]),
             "",
             false,
+            None,
         );
         assert_eq!(node(&update, &fold).is_expanded(), Some(on));
         assert_eq!(node(&update, &chip).is_selected(), Some(on));

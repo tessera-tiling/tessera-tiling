@@ -58,7 +58,7 @@ fn english() -> Rc<Localizer> {
 fn model() -> PreferencesModel {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
     // Every section is offered, so every page's anchors are checked.
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Locked;
+    model.features = Default::default();
     model.general.screen_padding = Margins {
         top: 10,
         right: 0,

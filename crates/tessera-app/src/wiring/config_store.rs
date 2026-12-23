@@ -2,6 +2,7 @@
 //! The session's configuration: the file it reads and writes, the
 //! configuration in effect, and when the next write is due.
 
+use super::startup::first_start;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -91,6 +92,7 @@ pub(super) struct ConfigStore {
 }
 
 pub(super) mod fault;
+mod floating;
 mod monitors;
 mod save_due;
 impl ConfigStore {
@@ -128,6 +130,11 @@ impl ConfigStore {
             };
         let file_present = file_text.is_some();
         let mut config = file_config.clone();
+        if fault.is_none()
+            && let Some(enabled) = first_start::fallback(&path, file_text.as_deref())
+        {
+            config.tiling_enabled = enabled;
+        }
         config.apply_overrides(overrides);
         config.tiling_enabled &= fault.is_none();
         let store = Self {
@@ -190,6 +197,11 @@ impl ConfigStore {
         self.candidate = None;
         self.file_config = file_config;
         self.config = self.layered(&self.base());
+        if let Some(enabled) = first_start::fallback(&self.path, file_text.as_deref())
+            && self.tiling_override().is_none()
+        {
+            self.config.tiling_enabled = enabled;
+        }
         self.file_warnings = if file_text.is_some() {
             diagnostics.clone()
         } else {
@@ -321,6 +333,8 @@ impl ConfigStore {
                 path: self.path.clone(),
             });
         }
+        // Import has no fresh document against which to retire an answer.
+        let answer = first_start::remembered(&self.path);
         let document = apply_shared(&self.path, &self.file_config, changes)?;
         let lost = self.is_lost_now();
         let request = SaveRequest::new(self.file_text.as_deref(), &self.flush_directory);
@@ -339,6 +353,16 @@ impl ConfigStore {
         });
         self.brought_back |= lost;
         self.config = self.layered(&self.base());
+        // Sync rewrote the file without saving the local choice. Renew the
+        // record so the next load does not treat that write as a manual edit.
+        if let Some(enabled) = answer {
+            if let Err(error) = first_start::remember(&self.path, enabled) {
+                tracing::warn!(%error, "cannot renew first tiling decision");
+            }
+            if self.tiling_override().is_none() {
+                self.config.tiling_enabled = enabled;
+            }
+        }
         Ok(())
     }
 
@@ -441,6 +465,9 @@ impl ConfigStore {
         .save_observing(before_write)
         .map_err(|error| AppError::config_save(&error))?;
         self.adopt_saved(saved);
+        if self.tiling_override().is_none() && first_start::remembered(&self.path).is_some() {
+            first_start::answered(&self.path);
+        }
         self.brought_back |= lost;
         Ok(())
     }
@@ -505,43 +532,6 @@ impl ConfigStore {
             self.failed_change_stays = false;
         }
         saved
-    }
-
-    /// Removes and saves one rule, retaining its template and syntax only after
-    /// a successful write. A failed removal leaves the previous undo intact.
-    pub(super) fn remove_floating_rule(&mut self, index: usize) -> Result<bool, AppError> {
-        let previous = self.config.clone();
-        let Some(removed) = self.config.remove_floating_rule(index) else {
-            return Ok(false);
-        };
-        let source = self.file_text.clone();
-        self.save_or_restore(previous)?;
-        self.floating_undo = Some((removed, source));
-        Ok(true)
-    }
-
-    /// Uses the saved removal rather than the UI's typed-only row. The source
-    /// supplies formatting, never values that could overwrite a later edit.
-    pub(super) fn restore_floating_rule(
-        &mut self,
-        removed: RemovedFloatingRule,
-    ) -> Result<(), AppError> {
-        let previous = self.config.clone();
-        let undo = self.floating_undo.take();
-        let matching = undo
-            .as_ref()
-            .filter(|(saved, _)| saved.index == removed.index && saved.bundle == removed.bundle);
-        let (removed, source) = matching.map_or((removed, None), |(saved, source)| {
-            (saved.clone(), source.as_deref())
-        });
-        self.config.restore_floating_rule(removed);
-        let result = self.save_from(source, || {});
-        if result.is_err() {
-            self.config = previous;
-            self.failed_change_stays = false;
-            self.floating_undo = undo;
-        }
-        result
     }
 
     /// Applies a layout setter to the configuration in effect and reports

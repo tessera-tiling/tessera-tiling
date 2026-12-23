@@ -11,6 +11,7 @@ Parts of `../config_store.rs`, the session's configuration file, the configurati
 |---|---|
 | `monitors.rs` | The entries of the connected monitors, read under each of their names. |
 | `fault.rs` | The pause while the settings file is broken, and its texts. |
+| `floating.rs` | The removal of one floating rule and its undo. |
 | `save_due.rs` | When the next write is due: the scheduled save, and the new try of a save that failed. |
 | `tests.rs` | Unit tests included by `config_store.rs`. |
 

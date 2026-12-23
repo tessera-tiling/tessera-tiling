@@ -97,6 +97,7 @@ GridLayout {
     // The flow's title, in the band before the parts of the row: `MinTextWidth`, the gap to the
     // parts included.
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: root.flowing ? root.name + "-label" : ""
         readonly property string nodeId: root.flowing ? root.titleNodeId : ""
         visible: root.flowing && root.hasLabel
@@ -120,6 +121,7 @@ GridLayout {
     // The flow's help, under the title at the start of the row, as wide as the room the parts
     // leave (the core's text column); the node it draws is read by the peer-frame test.
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: root.flowing ? root.name + "-description" : ""
         readonly property string nodeId: root.descriptionNodeId
         readonly property string geometryProbeNodeId: root.flowing ? root.descriptionProbeNodeId : ""
@@ -138,6 +140,7 @@ GridLayout {
     }
 
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: root.flowing ? "" : root.name + "-label"
         visible: root.hasLabel && !root.flowing
         Layout.row: 0
@@ -179,6 +182,7 @@ GridLayout {
     }
 
     QQC2.Label {
+        textFormat: Text.PlainText
         objectName: root.flowing ? "" : root.name + "-description"
         // Read back by the geometry probe: the live height of the text the font gives it.
         readonly property string nodeId: root.descriptionNodeId

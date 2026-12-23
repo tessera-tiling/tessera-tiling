@@ -114,11 +114,13 @@ impl App {
                 && seen.workspace == state.workspace
                 && seen.policy == state.policy
                 && seen.layouts == *state.layouts()
+                && seen.last_write_failure == self.store.last_write_failure
                 && seen.config == self.store.config
         }) {
             return;
         }
         let seen = PreferencesSeen {
+            last_write_failure: self.store.last_write_failure.clone(),
             welcome: self.welcome(),
             reached,
             waiting,

@@ -367,6 +367,29 @@ fn a_save_over_a_lost_file_writes_every_setting_back(#[case] left: Option<&str>)
 }
 
 #[test]
+fn first_question_shared_import_keeps_the_unsaved_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tessera.yml");
+    std::fs::write(&path, "tiling-enabled: true\n").unwrap();
+    super::super::startup::first_start::remember(&path, false).unwrap();
+    let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+    store
+        .import_shared(&BTreeMap::from([(
+            "window-margin-size".to_owned(),
+            Some(serde_json::from_value(serde_json::json!(20)).unwrap()),
+        )]))
+        .unwrap();
+    assert!(store.saved().tiling_enabled);
+    assert!(!store.config.tiling_enabled);
+    assert!(dir.path().join("welcome-pending").exists());
+    store.reload().unwrap();
+    assert!(!store.config.tiling_enabled);
+    store.save().unwrap();
+    assert!(!store.saved().tiling_enabled);
+    assert!(!dir.path().join("welcome-pending").exists());
+}
+
+#[test]
 fn broken_configuration_pauses_even_with_override_and_never_saves() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("config.yml");
@@ -535,4 +558,99 @@ fn a_broken_file_is_not_a_missing_one() {
     let (store, _) = ConfigStore::load(path, &ConfigOverrides::default()).unwrap();
     assert!(store.fault.is_some());
     assert!(!store.file_is_missing());
+}
+
+fn older_refusal(path: &std::path::Path) {
+    super::super::startup::first_start::remember(path, false).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(path.with_file_name("welcome-pending"))
+        .unwrap()
+        .set_modified(
+            std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000),
+        )
+        .unwrap();
+}
+
+#[test]
+fn first_question_fault_keeps_the_answer_until_recovery() {
+    for bytes in [b"tiling-enabled: [".as_slice(), b"\xff"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tessera.yml");
+        older_refusal(&path);
+        std::fs::write(&path, bytes).unwrap();
+        let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+        assert!(store.fault.is_some());
+        assert!(!store.file_is_missing());
+        assert!(!store.config.tiling_enabled);
+        assert_eq!(
+            std::fs::read(dir.path().join("welcome-pending")).unwrap(),
+            b"off"
+        );
+        std::fs::write(&path, "window-max-count: 2\n").unwrap();
+        store.reload().unwrap();
+        assert!(store.fault.is_none());
+        assert!(!store.config.tiling_enabled);
+    }
+}
+
+#[test]
+fn first_question_only_a_newer_explicit_switch_retires_the_answer() {
+    for (text, explicit) in [
+        ("", false),
+        ("# tiling-enabled: true\nwindow-max-count: 2\n", false),
+        ("{\"tiling-enabled\": true}", true),
+    ] {
+        for reload in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("tessera.yml");
+            older_refusal(&path);
+            let load = || {
+                ConfigStore::load(path.clone(), &ConfigOverrides::default())
+                    .unwrap()
+                    .0
+            };
+            let previous = reload.then(load);
+            std::fs::write(&path, text).unwrap();
+            let store = if let Some(mut store) = previous {
+                store.reload().unwrap();
+                store
+            } else {
+                load()
+            };
+            assert_eq!(
+                store.config.tiling_enabled, explicit,
+                "{text:?}, reload={reload}"
+            );
+            assert_eq!(dir.path().join("welcome-pending").exists(), !explicit);
+        }
+    }
+}
+
+#[test]
+fn first_question_retry_preserves_a_newer_explicit_switch() {
+    for force in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tessera.yml");
+        let initial = "tiling-enabled: true\n";
+        std::fs::write(&path, initial).unwrap();
+        let (mut store, _) = ConfigStore::load(path.clone(), &ConfigOverrides::default()).unwrap();
+        store.config.tiling_enabled = false;
+        store.config.window_margin_size = 13;
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let now = std::time::Instant::now();
+        assert!(store.save_or_retry(now).is_err());
+        older_refusal(&path);
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, initial).unwrap();
+
+        let due = store.save_due().unwrap();
+        store
+            .flush_scheduled_save(if force { now } else { due }, force)
+            .unwrap();
+        assert!(store.saved().tiling_enabled);
+        assert_eq!(store.saved().window_margin_size, 13);
+        assert!(!path.with_file_name("welcome-pending").exists());
+    }
 }

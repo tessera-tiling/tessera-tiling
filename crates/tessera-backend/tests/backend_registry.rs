@@ -525,8 +525,8 @@ fn facet_support_round_trips_and_formats() {
         BackendOperation::OutputEnumerate.as_str(),
         "output_enumerate"
     );
-    assert!(BackendOperation::WindowMove.is_required_for_tiling());
-    assert!(!BackendOperation::GlobalHotkeyRegister.is_required_for_tiling());
+    assert!(BackendOperation::TILING_REQUIRED.contains(&BackendOperation::WindowMove));
+    assert!(!BackendOperation::TILING_REQUIRED.contains(&BackendOperation::GlobalHotkeyRegister));
     assert_eq!(
         OperationSet::from_slice(&BackendOperation::TILING_REQUIRED),
         OperationSet::empty()

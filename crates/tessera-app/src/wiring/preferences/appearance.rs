@@ -27,9 +27,8 @@ pub(super) fn apply(
             Ok(None)
         }
         PreferencesChange::SetSmartGaps(mode) => {
-            session.update_prefs(|p| p.smart_gaps = mode)?;
-            session.project(ProjectionCause::PreferenceChange)?;
-            Ok(None)
+            session.store.edit_prefs(|p| p.smart_gaps = mode)?;
+            super::margins::apply_sizes(session)
         }
         PreferencesChange::SetHideMenuBarIcon(val) => {
             session.update_prefs(|p| p.hide_menu_bar_icon = val)?;
@@ -84,6 +83,16 @@ pub(super) fn apply(
                 return Err(unsupported(tessera_settings::HUD_DURATION_KEY));
             }
             session.update_prefs(|p| p.hud_duration_ms = ms)?;
+            Ok(None)
+        }
+        PreferencesChange::SetNotifyNewVersion(on) => {
+            let old = session.config().preferences().unwrap_or_default();
+            session.update_prefs(|p| p.notify_new_version = on)?;
+            session.consent_changed(old.notify_new_version, on, old.notification_style);
+            Ok(None)
+        }
+        PreferencesChange::CheckNewVersion => {
+            session.check_versions(true);
             Ok(None)
         }
         // Not a preference: the announcement is the whole effect, shown through

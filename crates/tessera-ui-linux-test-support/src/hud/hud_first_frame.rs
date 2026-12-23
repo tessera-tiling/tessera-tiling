@@ -237,9 +237,6 @@ fn run_child(harness: Harness) {
             !has_black(frame),
             "composited={composited}: frame {n} (HUD from {first}) has a black pixel"
         );
-        // The window shows its own colour until GTK's first paint, which comes after the
-        // map: at most the very first frame may be the bare card colour, never black and
-        // never for longer.
         let flat = |frame: &[u8]| {
             let card =
                 tessera_ui_tables::gtk::GnomeHig::resolve(HUD_CARD.background, true).opaque();
@@ -249,7 +246,8 @@ fn run_child(harness: Harness) {
                     .all(|px| close(at(frame, px, py), [card.red, card.green, card.blue]))
             })
         };
-        if !composited && !(n == first && flat(frame)) {
+        if !composited {
+            assert!(!flat(frame), "bare HUD at frame {n}, first {first}");
             // No fade without a compositor: the first frame with the HUD is the card.
             let differing = |frame: &[u8]| {
                 rows.clone()

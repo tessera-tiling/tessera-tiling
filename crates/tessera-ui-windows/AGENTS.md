@@ -31,14 +31,14 @@ Obeys `tessera-ui` (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*)
 - Read `std::env` or depend on `tessera-config`, `tessera-backend*`, or another UI provider crate.
 
 ## Error model
-`Win32PreferencesError` (`src/error.rs`) derives `thiserror::Error` and wraps preference edit/modifier-group rejections. OS and shell failures (`Win32UiError`, `NativeFailure`, `Win32NativeError`, `WinUiBootstrapError`, `WinUiCallbackFailure`) live in `tessera-ui-platform-windows` and drain through `AppLifecycle::take_failures`; no hand-written `Display`.
+OS and shell failures (`Win32UiError`, `NativeFailure`, `Win32NativeError`, `WinUiBootstrapError`, `WinUiCallbackFailure`) live in `tessera-ui-platform-windows` and drain through `AppLifecycle::take_failures`; no hand-written `Display`.
 
 ## Testing
 Focal: `cargo nextest run --locked -p tessera-ui-windows` (Windows-only tests are `#![cfg(windows)]`). Cross lint: `cross clippy --target x86_64-pc-windows-msvc -p tessera-ui-windows`. Tests check application behavior only.
 `tests/peer_factory.rs` `every_swept_page_keeps_the_layout_invariants` (Windows only: GDI measures the text) checks every swept page against the layout invariants of `tessera_ui_test_support::conformance`.
 
 ## Dependencies
-Workspace: `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-ui-platform-windows`, `tessera-ui-tables`, `tessera-settings`. External: `thiserror`, `tracing`, `windows`, `windows-reactor`.
+Workspace: `tessera-core`, `tessera-i18n`, `tessera-ui`, `tessera-ui-platform-windows`, `tessera-ui-tables`, `tessera-settings`. External: `tracing`, `windows`, `windows-reactor`.
 
 ## Manual Notes
 

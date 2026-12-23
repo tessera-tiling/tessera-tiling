@@ -107,6 +107,7 @@ fn a_late_window_claims_its_entry_only_by_class_and_frame() {
         let row = Entry {
             class: "Editor".into(),
             last: OFF_PLAN_FRAME,
+            before_order: None,
             first: InitialFrame {
                 frame: expected,
                 extents: None,

@@ -78,3 +78,37 @@ fn the_banner_is_highlighted_with_the_danger_colour_at_1280_px() {
         window.destroy();
     });
 }
+
+#[test]
+#[ignore = "needs a GTK display for the rendered failure glyph"]
+fn failure_icon_contrast_in_both_schemes() {
+    gtk4::test_synced(|| {
+        let app = application("gtk-contrast");
+        let settings = gtk4::Settings::default().expect("GTK settings");
+        let original = settings.is_gtk_application_prefer_dark_theme();
+        let window = window_with_failed_save(&app, Rc::new(PlainLook), WIDTH);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for dark in [false, true] {
+                settings.set_gtk_application_prefer_dark_theme(dark);
+                tessera_ui_linux_test_support::gtk::error_banner::assert_icon_contrast(&window);
+            }
+        }));
+        settings.set_gtk_application_prefer_dark_theme(original);
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
+        }
+        window.destroy();
+    });
+}
+
+#[test]
+#[ignore = "needs a GTK display and AT-SPI"]
+fn native_failure_announcements() {
+    gtk4::test_synced(|| {
+        let app = application("gtk-live");
+        tessera_ui_linux_test_support::gtk::error_banner::native_failure_announcements(
+            &app,
+            Rc::new(PlainLook),
+        );
+    });
+}

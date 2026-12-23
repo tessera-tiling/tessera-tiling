@@ -5,6 +5,8 @@ use tessera_i18n::Localizer;
 
 use super::{SWEPT_SCHEMES, viewport};
 use crate::Platform;
+use crate::preferences::PreferencesModel;
+use crate::preferences::edit::Edit;
 use crate::toolkit::component::{Tree, TreeNode};
 use crate::toolkit::layout::Viewport;
 use crate::toolkit::names::ColorScheme;
@@ -33,6 +35,7 @@ pub fn welcome_sweep(platform: Platform) -> impl Iterator<Item = (Tree, Viewport
                     start_at_login,
                 });
                 let mut root = tessera_ui::preferences::welcome::tree(&model).unwrap();
+                assert_welcome(&root, &model);
                 fn localize(node: &mut TreeNode, l: &Localizer) {
                     if let Some(text) = node.text.as_mut() {
                         *text = crate::toolkit::component::TextRef::verbatim(text.resolve(l));
@@ -61,5 +64,44 @@ pub fn welcome_window_tree() -> Tree {
         needs_permission: false,
         start_at_login: Some(true),
     });
-    Tree::new(tessera_ui::preferences::welcome::tree(&model).unwrap()).unwrap()
+    let root = tessera_ui::preferences::welcome::tree(&model).unwrap();
+    assert_welcome(&root, &model);
+    Tree::new(root).unwrap()
+}
+
+fn assert_welcome(root: &TreeNode, model: &PreferencesModel) {
+    use tessera_ui::preferences::{PreferencesChange as C, WelcomePress as P, welcome};
+    let state = model.welcome.unwrap();
+    let footer = root.children.last().unwrap();
+    let later = footer.id.child("later");
+    let main = welcome::main_button();
+    assert_eq!(footer.children.len(), 2);
+    assert_eq!(footer.children[0].id, later);
+    assert_eq!(footer.children[1].id, main);
+    let expected = if state.can_arrange || state.needs_permission {
+        &main
+    } else {
+        &later
+    };
+    assert_eq!(welcome::initial_focus(footer), expected);
+    assert_eq!(
+        welcome::event(state, &later, Edit::Press),
+        Some(welcome::Action::Change(C::PressWelcome(P::NotNow)))
+    );
+    let action = if state.needs_permission {
+        Some(welcome::Action::Permissions)
+    } else if state.can_arrange {
+        Some(welcome::Action::Change(C::PressWelcome(P::Arrange)))
+    } else {
+        None
+    };
+    assert_eq!(welcome::event(state, &main, Edit::Press), action);
+    let login = &root.children[root.children.len() - 2];
+    assert_eq!(login.id, root.id.child("login"));
+    assert_eq!(
+        welcome::event(state, &login.id, Edit::Toggle(false)),
+        state
+            .start_at_login
+            .map(|_| welcome::Action::Change(C::SetWelcomeStartAtLogin(false)))
+    );
 }

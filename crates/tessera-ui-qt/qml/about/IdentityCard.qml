@@ -54,6 +54,7 @@ Item {
     // One fact of the environment as a pill; `kind` names the fact in the page's objectNames and
     // `fact` is what a reader hears before the value.
     component Chip: QQC2.Label {
+        textFormat: Text.PlainText
         property string kind: ""
         property string fact: ""
 
@@ -118,6 +119,7 @@ Item {
                 spacing: Translation.values.spacingTight
 
                 Kirigami.Heading {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: Ui.part(identityCard.texts, "title")?.id ?? ""
                     objectName: "about-brand"
                     Layout.fillWidth: true
@@ -131,6 +133,7 @@ Item {
                 }
 
                 QQC2.Label {
+                    textFormat: Text.PlainText
                     readonly property string nodeId: identityCard.keyed(identityCard.texts, "line", "0")?.id ?? ""
                     objectName: "about-version"
                     Layout.fillWidth: true

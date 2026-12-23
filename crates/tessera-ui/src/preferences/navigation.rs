@@ -77,7 +77,7 @@ impl SectionId {
     /// Whether the page of this section is offered: its row's [`SectionDescriptor::offered`].
     #[must_use]
     pub fn offered(self, model: &super::PreferencesModel) -> bool {
-        (self.descriptor().offered)(model)
+        model.features.shows(self.descriptor().requires) && (self.descriptor().offered)(model)
     }
 
     /// The section whose slug is `slug` among [`Self::all`].
@@ -190,8 +190,10 @@ pub struct SectionDescriptor {
     pub group: NavGroup,
     /// The controls the local search reaches in this section.
     pub anchors: SectionAnchors,
+    /// The grant needed before building this page.
+    pub requires: Option<crate::extension::Feature>,
     /// Whether the page is offered to the session `model` describes. A feature the platform
-    /// does not support is absent, never explained; a locked section is still offered.
+    /// does not support is absent, never explained.
     pub offered: fn(&super::PreferencesModel) -> bool,
 }
 
@@ -309,6 +311,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         glyph: Some("◫"),
         group: NavGroup::General,
         anchors: SectionAnchors::Controls(APPLICATION_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
@@ -320,6 +323,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         glyph: Some("▣"),
         group: NavGroup::Organization,
         anchors: SectionAnchors::Controls(SESSION_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
@@ -331,6 +335,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         glyph: Some("▦"),
         group: NavGroup::Organization,
         anchors: SectionAnchors::Controls(LAYOUTS_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
@@ -342,6 +347,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         glyph: Some("≡"),
         group: NavGroup::Organization,
         anchors: SectionAnchors::Controls(RULES_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
@@ -353,6 +359,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         glyph: Some("↔"),
         group: NavGroup::Organization,
         anchors: SectionAnchors::Controls(SPACING_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
@@ -366,6 +373,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         anchors: SectionAnchors::Shortcuts {
             synonym_ids: &[SHORTCUTS],
         },
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
@@ -377,6 +385,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         glyph: Some("↗"),
         group: NavGroup::Input,
         anchors: SectionAnchors::Controls(MOUSE_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
     SectionDescriptor {
@@ -388,6 +397,7 @@ pub const SECTIONS: &[SectionDescriptor] = &[
         glyph: Some("ⓘ"),
         group: NavGroup::Footer,
         anchors: SectionAnchors::Controls(ABOUT_ANCHORS),
+        requires: None,
         offered: always_offered,
     },
 ];
@@ -503,4 +513,20 @@ pub fn navigation_result_count(localizer: &Localizer, count: usize) -> String {
 
 fn always_offered(_: &super::PreferencesModel) -> bool {
     true
+}
+
+/// The page a new Preferences window opens on: Areas and windows, whatever row it is in the
+/// sidebar.
+pub const OPENING_PAGE: SectionId = SectionId::Session;
+
+/// Keep the selected page whenever possible, otherwise stay in its group.
+pub(super) fn resolve(wanted: SectionId, model: &super::PreferencesModel) -> SectionId {
+    if wanted.offered(model) {
+        return wanted;
+    }
+    SectionId::all()
+        .iter()
+        .copied()
+        .find(|section| section.group() == wanted.group() && section.offered(model))
+        .unwrap_or(OPENING_PAGE)
 }

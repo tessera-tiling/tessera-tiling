@@ -240,7 +240,6 @@ fn the_tray_shows_the_profile_chosen_from_it() {
         Some(TrayProfiles {
             names: vec!["docked".to_owned()],
             manual: Some("docked".to_owned()),
-            locked: false,
         })
     );
 }

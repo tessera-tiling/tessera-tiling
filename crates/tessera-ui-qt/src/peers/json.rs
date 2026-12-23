@@ -426,7 +426,8 @@ pub(crate) fn tag_json(drawn: &DrawnValues) -> serde_json::Value {
 /// role of its text and fill (`NavBadgeValues::ink`) and the opacity of its fill, in percent.
 pub(crate) fn nav_badge_json(drawn: &DrawnValues, level: Level) -> serde_json::Value {
     let badge = drawn.nav_badge;
-    let own_ink = |dark| (level == Level::Warning).then(|| NavBadgeValues::warning_ink(dark).hex());
+    let hex = |[r, g, b]: [u8; 3]| format!("#{r:02x}{g:02x}{b:02x}");
+    let own_ink = |dark| hex(badge.colors(level, dark).1);
     serde_json::json!({
         "radius": badge.pill.radius,
         "paddingBlock": badge.pill.padding_block,
@@ -438,7 +439,7 @@ pub(crate) fn nav_badge_json(drawn: &DrawnValues, level: Level) -> serde_json::V
         // The core's own ink per scheme, in place of the theme's; null for the levels without one.
         "inkLight": own_ink(false),
         "inkDark": own_ink(true),
-        "fillAlphaPercent": badge.fill(level).alpha,
+        "fillLight":hex(badge.colors(level,false).0),"fillDark":hex(badge.colors(level,true).0),"fillAlphaPercent": badge.fill(level).alpha,
     })
 }
 

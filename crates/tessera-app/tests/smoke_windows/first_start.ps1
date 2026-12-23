@@ -14,6 +14,19 @@ function Wait-Until([scriptblock]$condition) {
         Start-Sleep -Milliseconds 100
     }
 }
+$reportedWindows = @{}
+function Trace-Window($window) {
+    $info = $window.Current
+    $key = "$case controller=$($daemon.Id) pid=$($info.ProcessId) hwnd=$($info.NativeWindowHandle) title='$($info.Name)'"
+    if ($reportedWindows.ContainsKey($key)) { return }
+    $reportedWindows[$key] = $true
+    $parent = 'unknown'
+    try {
+        $process = Get-CimInstance Win32_Process -Filter "ProcessId=$($info.ProcessId)" -ErrorAction Stop
+        if ($process) { $parent = $process.ParentProcessId }
+    } catch { [Console]::Error.WriteLine("Parent lookup failed: $_") }
+    [Console]::Error.WriteLine("$key parent=$parent fixture=$PID")
+}
 function Welcome {
     $byPid = [System.Windows.Automation.PropertyCondition]::new(
         [System.Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$daemon.Id)
@@ -21,6 +34,7 @@ function Welcome {
         [System.Windows.Automation.TreeScope]::Children, $byPid)
     $visible = @($windows | Where-Object { !$_.Current.IsOffscreen })
     $matchesTitle = @($visible | Where-Object { $_.Current.Name -eq 'Welcome to Tessera' })
+    foreach ($window in $visible) { Trace-Window $window }
     if ($matchesTitle.Count -gt 1) { throw 'Duplicate welcome window' }
     if ($matchesTitle.Count -and ($visible.Current.Name -match 'Preferences')) { throw 'Preferences opened behind welcome' }
     $matchesTitle | Select-Object -First 1
@@ -69,8 +83,9 @@ try {
         New-Item -ItemType Directory -Path $env:XDG_CONFIG_HOME | Out-Null
         $marker = Join-Path $env:XDG_CONFIG_HOME 'tessera\welcome-pending'
         $settings = Join-Path $env:XDG_CONFIG_HOME 'tessera\tessera.yml'
-        [void][FirstStartFrame]::MoveWindow($a,64,60,440,370,$true)
-        [void][FirstStartFrame]::MoveWindow($b,98,94,430,360,$true)
+        # A window under 500 pixels floats by default, so no answer would arrange it.
+        [void][FirstStartFrame]::MoveWindow($a,64,60,760,570,$true)
+        [void][FirstStartFrame]::MoveWindow($b,98,94,750,560,$true)
         Start-Sleep -Milliseconds 500
         $firstA = (Frame $a) -join ','
         $firstB = (Frame $b) -join ','

@@ -90,6 +90,8 @@ pub mod test {
     pub use crate::declaration::{EventCall, EventValue, PropertyValue};
     pub use crate::generated::{EventId, ObjectType, PropertyId, RelationId};
     #[cfg(feature = "test")]
+    pub use crate::native::inspection;
+    #[cfg(feature = "test")]
     pub use crate::native::{
         LiveRenderingSubscription, LiveTickSubscription, schedule_live_test_exit,
         subscribe_live_interval, subscribe_live_rendering,

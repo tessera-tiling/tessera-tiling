@@ -250,7 +250,9 @@ fn decoration_refusal_notes_are_listed_under_the_choice_and_the_page_declares() 
 
     let mut model = UiModel::for_locale("en");
 
-    model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.preferences.general.decorations_support = DecorationsSupport::Supported {
         refusals: vec![
             "First window keeps its decorations.".to_owned(),

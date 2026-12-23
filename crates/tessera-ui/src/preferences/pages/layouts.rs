@@ -61,6 +61,11 @@ pub struct Refusals {
     pub cli_command: CustomCliCommand,
 }
 
+pub(super) fn custom_visible(model: &PreferencesModel) -> bool {
+    crate::preferences::navigation::anchor_of_key(custom::FOLDER)
+        .is_some_and(|anchor| model.features.shows(anchor.requires))
+}
+
 /// The structure of a field of the page: one value column wide ([`Measure::ValueWidth`]), the
 /// choice that adds a layout and every column of the "Where to use" table. A library gives the
 /// area name that leads each row of the table the same width, so the columns line up.
@@ -155,16 +160,16 @@ pub(super) fn bound_page(
     });
     rows.iter_mut().for_each(behavior::number_fields);
     let main_pane = main_pane_step(&id, &mut grouped);
-    let mut folder =
-        (model.custom_layouts != crate::extension::FeatureGate::Unsupported).then(|| {
-            custom(
-                bindings,
-                &id,
-                model,
-                refusals.folder.as_ref(),
-                refusals.cli_command,
-            )
-        });
+    let visible = custom_visible(model);
+    let mut folder = visible.then(|| {
+        custom(
+            bindings,
+            &id,
+            model,
+            refusals.folder.as_ref(),
+            refusals.cli_command,
+        )
+    });
     let groups = behavior_groups(&id)
         .into_iter()
         .filter_map(|group_id| {
@@ -181,7 +186,7 @@ pub(super) fn bound_page(
         })
         .collect();
     let children = [
-        failed_scripts(model).map(|failures| {
+        failed_scripts(model).filter(|_| visible).map(|failures| {
             bindings
                 .0
                 .insert(custom_layout_error_action(&id), Message::Folder);

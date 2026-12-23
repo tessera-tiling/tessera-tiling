@@ -8,6 +8,14 @@ use crate::scripted_x::*;
 use tessera_backend_x11::client::controller::XSession;
 
 #[test]
+fn the_x11_session_advertises_mouse_resize_events() {
+    let (session, _, _, thread) = clocked_session(Script::default());
+    assert!(session.reports_mouse_resize());
+    drop(session);
+    thread.join().expect("the scripted server");
+}
+
+#[test]
 fn a_window_gone_while_its_frame_settles_does_not_cost_the_others_their_outcome() {
     let (gone, kept) = (0x0060_0005_u32, 0x0060_0006_u32);
     let (session, clock, server, thread) = clocked_session(Script::default());

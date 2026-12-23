@@ -205,12 +205,6 @@ impl MonitorScopeSpec {
     pub fn resolution_label(&self) -> String {
         format!("{}×{}", self.width, self.height)
     }
-
-    /// List heading label: `Janelas em <Área> · <Monitor>`.
-    #[must_use]
-    pub fn list_heading(&self, area_name: &str) -> String {
-        format!("Janelas em {area_name} · {}", self.monitor_name)
-    }
 }
 
 /// Single-selector contract for monitor topology with scope strip and anti-clipping minimum width.

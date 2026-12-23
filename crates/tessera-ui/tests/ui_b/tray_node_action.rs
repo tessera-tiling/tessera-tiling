@@ -65,11 +65,9 @@ fn what_only_shows_or_opens_a_submenu_acts_on_nothing() {
 
 #[test]
 fn every_layout_option_names_the_layout_it_selects() {
-    let tree = tray_menu(&model().with_custom_layouts(
-        vec!["ripple".to_owned()],
-        Some("ripple".to_owned()),
-        tessera_ui::extension::FeatureGate::Available,
-    ));
+    let tree = tray_menu(
+        &model().with_custom_layouts(vec!["ripple".to_owned()], Some("ripple".to_owned())),
+    );
     let layout = node(&tree, "tray/menu/layout");
     let actions: Vec<_> = layout
         .children

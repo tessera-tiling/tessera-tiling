@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! With no window manager reached (the GNOME extension is absent) the mouse controls stay
-//! visible but disabled, each with the localized reason; with one reached they are as before.
+//! visible but disabled, each with the localized reason; resize also needs mouse events.
 
 use tessera_i18n::Localizer;
 use tessera_ui::MouseControlAvailability;
@@ -95,12 +95,81 @@ fn the_shared_mouse_page_disables_its_controls_when_no_window_manager_is_reached
         assert!(!control.enabled, "{} stays enabled", control.id);
         assert_eq!(control.description, reason);
     }
-    for control in page_controls(Some(&["native"]))
-        .iter()
-        .chain(&page_controls(None))
-    {
-        assert!(control.enabled, "{} must stay enabled", control.id);
+    for control in page_controls(None) {
+        assert!(
+            control.enabled,
+            "{} must stay enabled in previews",
+            control.id
+        );
     }
+}
+
+#[test]
+fn mouse_resize_follows_the_event_capability_and_keeps_the_saved_value() {
+    use tessera_ui::SectionId;
+    use tessera_ui::view_model::{PreferencesDraft, UiModel};
+
+    for locale in tessera_i18n::shipped_locales() {
+        let localizer = Localizer::with_locale(locale);
+        for (id, support) in [
+            ("kwin", None),
+            ("gnome_wayland", Some("unavailable")),
+            ("windows", None),
+            ("xfwm4", Some("native")),
+            ("macos", Some("native")),
+            ("unknown", Some("native")),
+        ] {
+            for saved in [false, true] {
+                let mut ui = UiModel::for_locale(locale);
+                ui.preferences.mouse.mouse_resizes_windows = saved;
+                let mut facts = backend(&["native"]).unwrap();
+                facts.id = id.to_owned();
+                if let Some(code) = support {
+                    facts.capabilities.push(("mouse_resize".to_owned(), code));
+                }
+                ui.preferences.debug.backend = Some(facts);
+                let rows = PreferencesDraft::from_model(ui)
+                    .pages(&localizer)
+                    .into_iter()
+                    .find(|page| page.section == SectionId::Mouse)
+                    .unwrap()
+                    .controls;
+                assert_eq!(rows.len(), 4);
+                let resize = rows
+                    .iter()
+                    .find(|row| row.id == "mouse.resizes-windows")
+                    .unwrap();
+                assert_eq!(resize.value, saved.to_string());
+                assert!(
+                    rows.iter()
+                        .filter(|row| row.id != resize.id)
+                        .all(|row| row.enabled)
+                );
+                assert_eq!(resize.enabled, support == Some("native"), "{id}");
+                assert_eq!(resize.disabled_reason.is_some(), !resize.enabled);
+                if !resize.enabled {
+                    let reason = localizer.text("ui-control-unavailable-mouse-resize");
+                    assert!(!reason.is_empty() && !reason.contains("ui-control-"));
+                    assert_eq!(resize.description, reason);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn mouse_resize_events_alone_do_not_prove_a_reachable_window_manager() {
+    let mut debug = DebugPaneModel {
+        backend: backend(&["unavailable"]),
+        ..DebugPaneModel::default()
+    };
+    debug
+        .backend
+        .as_mut()
+        .unwrap()
+        .capabilities
+        .push(("mouse_resize".to_owned(), "native"));
+    assert!(!debug.window_manager_reachable());
 }
 
 /// The page lists the pointer moving to the

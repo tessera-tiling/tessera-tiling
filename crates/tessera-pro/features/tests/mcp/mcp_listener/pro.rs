@@ -55,7 +55,7 @@ fn wait_for_wake(woken: &mut UnixStream) {
 }
 
 #[test]
-fn an_enabled_listener_without_pro_is_locked_and_binds_nothing() {
+fn an_enabled_listener_without_pro_is_stopped_and_binds_nothing() {
     #[cfg(unix)]
     let dir = tempfile::tempdir().unwrap();
     let on = config("mcp-enabled: true\n");
@@ -65,7 +65,7 @@ fn an_enabled_listener_without_pro_is_locked_and_binds_nothing() {
         assert!(error.is_none(), "{access:?}");
         assert!(follower.host().is_none(), "{access:?}");
         let expected = match access {
-            Access::Locked => McpListenerState::Locked,
+            Access::Locked => McpListenerState::Stopped,
             _ => McpListenerState::Unsupported,
         };
         assert_eq!(follower.state(), expected);
@@ -80,7 +80,7 @@ fn gaining_pro_starts_the_listener_and_switching_off_while_locked_stops_it() {
     let on = config("mcp-enabled: true\n");
     let mut follower = McpFollower::default();
     follower.follow(&on, Access::Locked, &en(), |_| unreachable!());
-    assert_eq!(follower.state(), McpListenerState::Locked);
+    assert_eq!(follower.state(), McpListenerState::Stopped);
 
     let error = follower.follow(&on, Access::Available, &en(), |policy| {
         let (waker, _wakes) = wake_channel().unwrap();
@@ -94,7 +94,7 @@ fn gaining_pro_starts_the_listener_and_switching_off_while_locked_stops_it() {
     let host = follower.take_host().expect("the running listener");
     drop(host);
     follower.follow(&on, Access::Locked, &en(), |_| unreachable!());
-    assert_eq!(follower.state(), McpListenerState::Locked);
+    assert_eq!(follower.state(), McpListenerState::Stopped);
 
     let off = config("mcp-enabled: false\n");
     follower.follow(&off, Access::Locked, &en(), |_| unreachable!());

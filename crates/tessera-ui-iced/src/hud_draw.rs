@@ -72,8 +72,9 @@ pub(crate) fn card_geometry(view: &HudView, work: Rect) -> Option<Rect> {
 
 /// The card's opacity `age` after it was shown: the core timeline's, held until the shell's
 /// own deadline hides the card.
-fn card_alpha(card: HudCard, age: Duration) -> f32 {
-    let mut timeline = HudTimeline::new(card, Duration::MAX);
+pub(crate) fn card_alpha(view: &HudView, age: Duration) -> f32 {
+    let mut timeline = HudTimeline::new(view.card, Duration::MAX);
+    timeline.set_reduced_motion(view.reduced_motion);
     timeline.trigger();
     timeline.advance(age);
     timeline.opacity() as f32
@@ -83,7 +84,7 @@ fn card_alpha(card: HudCard, age: Duration) -> f32 {
 /// the card's own look. `age` drives the fade-in the card declares.
 pub(crate) fn card_element<M: 'static>(view: &HudView, age: Duration) -> Element<'static, M> {
     let card = view.card;
-    let alpha = card_alpha(card, age);
+    let alpha = card_alpha(view, age);
 
     let mut lines = iced::widget::Column::new().spacing(card.spacing as f32);
     if !view.title.is_empty() {
@@ -289,6 +290,7 @@ mod tests {
 
     fn view(title: &str, detail: Option<&str>) -> HudView {
         HudView {
+            reduced_motion: false,
             press: Default::default(),
             title: title.to_string(),
             detail: detail.map(str::to_string),
@@ -349,7 +351,7 @@ mod tests {
         let mut reference = HudTimeline::new(HUD_CARD, Duration::from_secs(60));
         reference.trigger();
         for step in 0..=HUD_CARD.fade_in_ms / 16 + 4 {
-            let shown = f64::from(card_alpha(HUD_CARD, frame * step));
+            let shown = f64::from(card_alpha(&view("Layout", None), frame * step));
             assert!(
                 (shown - reference.opacity()).abs() <= 1.0 / 255.0,
                 "frame {step}: the card shows {shown}, the core timeline {}",
@@ -357,7 +359,10 @@ mod tests {
             );
             reference.advance(frame);
         }
-        assert_eq!(card_alpha(HUD_CARD, Duration::from_secs(30)), 1.0);
+        assert_eq!(
+            card_alpha(&view("Layout", None), Duration::from_secs(30)),
+            1.0
+        );
     }
 
     /// The card sits inside the work area the session hands it, and the core's

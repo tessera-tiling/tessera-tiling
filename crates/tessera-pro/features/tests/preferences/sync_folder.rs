@@ -9,7 +9,7 @@ use std::rc::Rc;
 use tessera_i18n::Localizer;
 use tessera_pro::preferences::sync::state;
 use tessera_pro::preferences::sync::{SECTION, choose_id, folder_path_id, page_id};
-use tessera_pro::preferences::sync_pane::{SyncAccess, SyncChange, SyncPaneModel};
+use tessera_pro::preferences::sync_pane::{SyncChange, SyncPaneModel};
 use tessera_ui::extension::{contributed_change, set_page_state};
 use tessera_ui::preferences::edit::Edit;
 use tessera_ui::preferences::navigation::SectionId;
@@ -42,7 +42,7 @@ fn content() -> NodeId {
         .child("content")
 }
 
-fn controller(
+pub(super) fn controller(
     localizer: Rc<Localizer>,
     snapshot: Rc<dyn Fn() -> PreferencesModel>,
 ) -> WindowController {
@@ -71,11 +71,11 @@ fn sync_window() -> (WindowController, Rc<RefCell<PreferencesModel>>, NodeId) {
     registered();
     let localizer = Rc::new(Localizer::with_locale("en"));
     let mut model = PreferencesModel::new(&localizer);
+    model.features = [tessera_app::Feature::CONFIG_SYNC].into_iter().collect();
     set_page_state(
         &mut model,
         SECTION,
         &SyncPaneModel {
-            access: SyncAccess::Available,
             folder: Some("/home/ana/old sync".into()),
             ..SyncPaneModel::default()
         },
@@ -183,14 +183,15 @@ fn sync_ignores_a_choice_after_its_scope_is_lost(#[case] scope: &str) {
             );
         }
         "access" => {
-            edit_sync(&mut model.borrow_mut(), |sync| {
-                sync.access = SyncAccess::Locked
-            });
+            use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
+            tessera_pro::preferences::set_access(
+                &mut model.borrow_mut(),
+                &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
+            );
             window.handle(WindowInput::ModelChanged, &mut host);
-            edit_sync(&mut model.borrow_mut(), |sync| {
-                sync.access = SyncAccess::Available
-            });
+            model.borrow_mut().features = [tessera_app::Feature::CONFIG_SYNC].into_iter().collect();
             window.handle(WindowInput::ModelChanged, &mut host);
+            window.handle(WindowInput::SectionPicked(SECTION), &mut host);
         }
         _ => unreachable!(),
     }
@@ -242,4 +243,25 @@ fn sync_never_submits_a_lossy_native_path() {
             .iter()
             .any(|command| matches!(command, WindowCommand::Submit(_)))
     );
+}
+
+#[test]
+fn losing_sync_announces_the_end_once_and_selects_activate() {
+    let (mut window, model, _) = sync_window();
+    assert_eq!(window.shown(), SECTION);
+    use tessera_pro::access::{FeatureAccess, FreeReason, ProStatus};
+    tessera_pro::preferences::set_access(
+        &mut model.borrow_mut(),
+        &FeatureAccess::offered(ProStatus::Free(FreeReason::Absent)),
+    );
+    model.borrow_mut().pages.clear();
+    let mut host = Vec::new();
+    let ended = WindowCommand::Announce(tessera_ui::toolkit::component::TextRef::new(
+        tessera_i18n::ids::UI_PRO_ENDED,
+    ));
+    for _ in 0..2 {
+        window.handle(WindowInput::ModelChanged, &mut host);
+        assert_eq!(window.shown(), tessera_pro::preferences::pro::SECTION);
+        assert_eq!(host.iter().filter(|command| **command == ended).count(), 1);
+    }
 }

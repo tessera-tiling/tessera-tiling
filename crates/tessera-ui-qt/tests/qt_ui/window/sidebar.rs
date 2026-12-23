@@ -205,6 +205,13 @@ crate::support::qt_tests! {
         }
         let open_row = open.page_of(SectionId::Spacing);
         open.choose(SectionId::Spacing);
+        for row in 0..pages.len() {
+            assert_eq!(
+                open.root.accessible_selected(&format!("section-{row}")),
+                Some(row == open_row),
+                "selection of row {row}"
+            );
+        }
         let highlighted = || open.text(&format!("section-{open_row}"), "highlighted");
         assert_eq!(highlighted(), "true", "the open row has no native highlight");
         assert!(open.root.emit(&format!("section-{open_row}"), "pressed"));

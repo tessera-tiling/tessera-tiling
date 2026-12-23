@@ -15,7 +15,6 @@ use iced::widget::{
 use iced::{Color as Rgb, Element, Length, Theme};
 
 use tessera_ui::preferences::pages::dialogs::FOOTER_KEY;
-use tessera_ui::toolkit::drawn::{DrawnValues, TagValues};
 use tessera_ui::toolkit::factory::ResolvedNode;
 use tessera_ui::toolkit::id::NodeId;
 use tessera_ui::toolkit::names::Color;
@@ -25,6 +24,11 @@ use crate::picture::{Picture, PictureProgram};
 
 mod icon;
 pub(crate) use icon::TabIcon;
+mod look;
+pub(crate) use look::{
+    BODY, CHECK_GAP, CHECK_SIDE, FONT, HEADING_ONE, HEADING_TWO, RADIO_GAP, RADIO_SIDE, pill,
+    pill_text, role, theme,
+};
 mod notice;
 use notice::notice_ink;
 mod parts;
@@ -120,6 +124,7 @@ pub(crate) struct Item {
 /// fill, which an assistive technology never sees.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Semantics {
+    pub(crate) order: Option<usize>,
     pub(crate) role: Option<tessera_ui::toolkit::component::Role>,
     /// The core's accessible name, else the node's text.
     pub(crate) name: String,
@@ -128,6 +133,18 @@ pub(crate) struct Semantics {
     pub(crate) expanded: Option<bool>,
     pub(crate) selected: Option<bool>,
     pub(crate) live: Option<tessera_ui::toolkit::component::Live>,
+}
+
+/// Preserve paint stacking while keeping the core's traversal order.
+pub(crate) fn set_order(items: &mut [Item], tree: &tessera_ui::toolkit::component::Tree) {
+    let order: std::collections::HashMap<_, _> = tree
+        .nodes()
+        .enumerate()
+        .map(|(index, node)| (&node.id, index))
+        .collect();
+    for item in items {
+        item.semantics.order = order.get(&item.id).copied();
+    }
 }
 
 impl Semantics {
@@ -139,6 +156,7 @@ impl Semantics {
             _ => None,
         };
         Self {
+            order: None,
             expanded: checked.filter(|_| node.kind == NodeKind::Fold),
             selected: checked.filter(|_| node.kind == NodeKind::Chip),
             // A separator is decorative: no assistive technology lists it.
@@ -161,6 +179,11 @@ impl Semantics {
 pub(crate) struct Style {
     pub(crate) scrolls: bool,
     pub(crate) ink: Option<Color>,
+    pub(crate) badge: Option<(
+        tessera_ui::toolkit::drawn::NavBadgeValues,
+        tessera_ui::toolkit::component::Level,
+    )>,
+    pub(crate) levels: Option<((Color, Color, Color), bool)>,
     /// Surface against which a notice glyph must retain graphical contrast.
     contrast_ground: Option<Color>,
     pub(crate) size: Option<f32>,
@@ -169,97 +192,16 @@ pub(crate) struct Style {
     pub(crate) placeholder: Option<String>,
     /// A button with no frame of its own: a bare glyph or text.
     pub(crate) flat: bool,
+    /// What fills a prominent button: the accent, or the colour of a failure when it destroys.
+    pub(crate) fill: Option<Color>,
+    pub(crate) wrap_answer: bool,
     /// The key cap a key hint draws in.
     pub(crate) keycap: Option<tessera_ui::toolkit::drawn::KeycapValues>,
-}
-
-/// The system sans-serif family every text of the provider uses. iced's bundled face ships
-/// without a bold weight, so a bold heading in it falls back to a monospace face.
-#[cfg(target_os = "macos")]
-const SYSTEM_SANS: &str = "Helvetica";
-#[cfg(windows)]
-const SYSTEM_SANS: &str = "Segoe UI";
-#[cfg(not(any(target_os = "macos", windows)))]
-const SYSTEM_SANS: &str = "DejaVu Sans";
-pub(crate) const FONT: iced::Font = iced::Font::with_name(SYSTEM_SANS);
-
-/// The painter's body text size; the measurer shapes at the same size.
-pub(crate) const BODY: f32 = 16.0;
-pub(crate) const HEADING_ONE: f32 = 28.0;
-pub(crate) const HEADING_TWO: f32 = tessera_ui::toolkit::design_values::DesignValues::text(
-    tessera_ui::toolkit::names::Text::Subhead,
-) as f32;
-/// The side of a check box, and the gap between it and its caption.
-pub(crate) const CHECK_SIDE: u32 = 16;
-pub(crate) const CHECK_GAP: u32 = 9;
-/// The circle of a radio button and the gap before its label.
-pub(crate) const RADIO_SIDE: u32 = 16;
-pub(crate) const RADIO_GAP: u32 = 8;
-
-/// The values of a pill the core draws for `look`, if it is one.
-pub(crate) const fn pill(
-    look: tessera_ui::toolkit::component::Look,
-    drawn: &DrawnValues,
-) -> Option<TagValues> {
-    use tessera_ui::toolkit::component::Look;
-    match look {
-        Look::Tag(_) => Some(drawn.areas.tag),
-        Look::Here => Some(drawn.areas.here),
-        Look::NavBadge(_) => Some(drawn.nav_badge.pill),
-        _ => None,
-    }
-}
-
-/// The text size of a pill: its share of the body text.
-pub(crate) fn pill_text(values: TagValues) -> f32 {
-    BODY * values.text_percent as f32 / 100.0
 }
 
 /// A control's output for a node.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Msg(pub(crate) NodeId, pub(crate) IcedInput);
-
-/// iced's own theme for the light or dark mode, its primary the accent in force when the core
-/// holds one.
-fn native(dark: bool) -> Theme {
-    let stock = if dark { Theme::Dark } else { Theme::Light };
-    match tessera_ui::accent::accent_in_force(dark) {
-        Some([red, green, blue]) => Theme::custom(
-            String::from("Tessera"),
-            iced::theme::Palette {
-                primary: iced::Color::from_rgb8(red, green, blue),
-                ..stock.palette()
-            },
-        ),
-        None => stock,
-    }
-}
-
-/// The role as the active theme resolves it: a role iced's palette names is that system
-/// colour; any other role keeps the value `tessera-ui` declares.
-pub(crate) fn role(color: Color, dark: bool) -> Rgb {
-    let theme = native(dark);
-    let palette = theme.extended_palette();
-    match color {
-        Color::WindowBackground | Color::Field => palette.background.base.color,
-        Color::Text => palette.background.base.text,
-        Color::Card | Color::Sidebar | Color::Surface => palette.background.weakest.color,
-        Color::Outline | Color::Separator => palette.background.strong.color,
-        Color::Hover | Color::Inset => palette.background.weak.color,
-        Color::Accent | Color::Focus => palette.primary.base.color,
-        Color::OnAccent => palette.primary.base.text,
-        Color::Selection => palette.primary.weak.color,
-        other => {
-            let [red, green, blue] = other.srgb(dark);
-            Rgb::from_rgb8(red, green, blue)
-        }
-    }
-}
-
-/// The iced theme of the surface: iced's own light or dark theme.
-pub(crate) fn theme(dark: bool) -> Theme {
-    native(dark)
-}
 
 /// The surface a group, card or sidebar draws behind its rows: a card is iced's bordered box.
 fn surface_style(theme: &Theme, fill: Color, dark: bool) -> container::Style {
@@ -272,7 +214,35 @@ fn surface_style(theme: &Theme, fill: Color, dark: bool) -> container::Style {
     }
 }
 
-fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
+pub(crate) fn button_style(
+    style: &Style,
+    theme: &Theme,
+    status: button::Status,
+    dark: bool,
+) -> button::Style {
+    if let Some(((track, fill, ink), on)) = style.levels {
+        let mut level = button::secondary(theme, status);
+        level.background = Some(role(if on { fill } else { track }, dark).into());
+        level.text_color = role(if on { ink } else { Color::Text }, dark);
+        return level;
+    }
+    // A destructive answer also carries the prominent button's OnAccent ink.
+    if style.fill == Some(Color::Danger) {
+        button::danger(theme, status)
+    } else if style.fill == Some(Color::Accent) || style.ink == Some(Color::OnAccent) {
+        accent_button(theme, status)
+    } else if style.ink == Some(Color::OnSelection) {
+        let mut pill = button::text(theme, status);
+        pill.text_color = role(Color::OnSelection, dark);
+        pill
+    } else if style.flat {
+        button::text(theme, status)
+    } else {
+        button::secondary(theme, status)
+    }
+}
+
+pub(crate) fn accent_button(theme: &Theme, status: button::Status) -> button::Style {
     let [r, g, b, _] = theme.extended_palette().primary.base.color.into_rgba8();
     let ([r, g, b], [red, green, blue]) = tessera_ui::accent::accent_fill([r, g, b]);
     let mut style = button::primary(theme, status);
@@ -316,6 +286,20 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
                     weight: iced::font::Weight::Bold,
                     ..FONT
                 });
+            }
+            if let Some((badge, level)) = item.style.badge {
+                let ([r, g, b], [ir, ig, ib]) = badge.colors(level, dark);
+                return container(label.color(Rgb::from_rgb8(ir, ig, ib)))
+                    .center(Length::Fill)
+                    .style(move |_| {
+                        container::Style::default()
+                            .background(Rgb::from_rgb8(r, g, b))
+                            .border(
+                                iced::Border::default()
+                                    .rounded(f32::from(badge.pill.radius as u16)),
+                            )
+                    })
+                    .into();
             }
             if let Some(ink) = item.style.ink {
                 label = label.color(match item.style.contrast_ground {
@@ -424,36 +408,22 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             }
             field.into()
         }
-        Widget::Button(label) => {
-            // A pill (tinted backdrop) is its own surface: the button adds no chrome over it.
-            let primary = item.style.ink == Some(Color::OnAccent);
-            let pill = item.style.ink == Some(Color::OnSelection);
-            let flat = item.style.flat;
-            button(
-                words(label.as_str())
-                    .size(BODY)
-                    .wrapping(iced::widget::text::Wrapping::None)
-                    .align_y(iced::alignment::Vertical::Center)
-                    .height(Length::Fill),
-            )
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(move |theme: &Theme, status| {
-                if primary {
-                    accent_button(theme, status)
-                } else if pill {
-                    let mut style = button::text(theme, status);
-                    style.text_color = role(Color::OnSelection, dark);
-                    style
-                } else if flat {
-                    button::text(theme, status)
+        Widget::Button(label) => button(
+            words(label.as_str())
+                .size(BODY)
+                .wrapping(if item.style.wrap_answer {
+                    iced::widget::text::Wrapping::WordOrGlyph
                 } else {
-                    button::secondary(theme, status)
-                }
-            })
-            .on_press_maybe(on.then_some(Msg(id, IcedInput::Press)))
-            .into()
-        }
+                    iced::widget::text::Wrapping::None
+                })
+                .align_y(iced::alignment::Vertical::Center)
+                .height(Length::Fill),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(move |theme, status| button_style(&item.style, theme, status, dark))
+        .on_press_maybe(on.then_some(Msg(id, IcedInput::Press)))
+        .into(),
         // A navigation row reads as a row, not as a chip.
         Widget::Tab {
             label,
@@ -501,18 +471,35 @@ pub(crate) fn content_height<'a>(items: impl IntoIterator<Item = &'a Item>) -> u
         .unwrap_or(0)
 }
 
+pub(crate) const WELCOME_SCROLL: &str = "welcome-scroll";
+
+fn footer_id(items: &[Item]) -> Option<&NodeId> {
+    items
+        .iter()
+        .find(|item| item.id.name() == Some(FOOTER_KEY))
+        .map(|item| &item.id)
+}
+
+pub(crate) fn focus_offset(items: &[Item], focus: &NodeId) -> Option<u32> {
+    if footer_id(items).is_some_and(|footer| focus.is_under(footer)) {
+        return None;
+    }
+    items
+        .iter()
+        .find(|item| item.id == *focus)
+        .map(|item| item.frame.1)
+}
+
 /// The surface as one stack, each item pinned at its frame, scrolling when the page is taller
 /// than the window. A cycle row reports the pointer's drag steps, and `drag` draws its line.
 pub(crate) fn element<'a>(
     items: &'a [Item],
     dark: bool,
     drag: Option<&RowDrag>,
+    focus: Option<&NodeId>,
 ) -> Element<'a, Report> {
     // The footer of a dialog keeps its place at the bottom of the window while the form scrolls.
-    let footer = items
-        .iter()
-        .find(|item| item.id.name() == Some(FOOTER_KEY))
-        .map(|item| &item.id);
+    let footer = footer_id(items);
     let (pinned, scrolled): (Vec<&Item>, Vec<&Item>) = items
         .iter()
         .partition(|item| footer.is_some_and(|id| item.id == *id || item.id.is_under(id)));
@@ -546,10 +533,23 @@ pub(crate) fn element<'a>(
         } else {
             drawn
         };
-        pin(container(drawn).width(width as f32).height(height as f32))
-            .x(x as f32)
-            .y(y as f32)
-            .into()
+        let cell = container(drawn).width(width as f32).height(height as f32);
+        let mut layers = stack![cell];
+        if Some(&item.id) == focus {
+            let ring = container(iced::widget::space())
+                .width(width as f32)
+                .height(height as f32)
+                .style(move |_| container::Style {
+                    border: iced::Border {
+                        width: 2.,
+                        color: role(Color::Focus, dark),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                });
+            layers = layers.push(ring);
+        }
+        pin(layers).x(x as f32).y(y as f32).into()
     };
     let placed = scrolled.into_iter().map(|item| place(item, 0));
     let accent = role(Color::Accent, dark);
@@ -567,8 +567,11 @@ pub(crate) fn element<'a>(
             .y(y as f32)
             .into()
         });
-    let form =
+    let mut form =
         iced::widget::scrollable(stack(placed.chain(line)).width(Length::Fill).height(height));
+    if focus.is_some() {
+        form = form.id(WELCOME_SCROLL);
+    }
     if pinned.is_empty() {
         return form.into();
     }
@@ -885,7 +888,7 @@ mod tests {
         );
         assert_eq!(drop_line(&items, &drag(Some("b"))), None);
         assert_eq!(drop_line(&items, &drag(None)), None);
-        let _ = element(&items, false, Some(&drag(Some("c"))));
+        let _ = element(&items, false, Some(&drag(Some("c"))), None);
     }
 
     /// A kind with no widget draws a visible placeholder naming it, not nothing.
@@ -903,10 +906,49 @@ mod tests {
         assert!(
             matches!(&items[0].widget, Widget::Placeholder(label) if label.contains("TrayMenu"))
         );
-        let _ = element(&items, false, None);
+        let _ = element(&items, false, None, None);
     }
 
-    /// A surface paints only its own nodes, at the frames solved for them.
+    #[test]
+    fn painted_notice_icons_in_both_schemes() {
+        use tessera_ui::toolkit::component::{Level, Look, Symbol};
+        for (key, level) in [
+            ("layout-suggestion", Level::Info),
+            ("warning", Level::Warning),
+            ("information", Level::Info),
+            ("save-failed", Level::Failure),
+        ] {
+            let store = MirrorStore::new();
+            let id = NodeId::root(Surface::Preferences).keyed("banner", key);
+            put_node(
+                &store,
+                &TreeNode::new(id.clone(), NodeKind::Banner)
+                    .with_level(level)
+                    .with_symbol(Symbol::Level(level))
+                    .with_look(Look::StatusBanner),
+            );
+            let items = plan(&store, Surface::Preferences);
+            let mut icons = items.iter().filter(|item| item.id == id.child("icon"));
+            let (x, y, w, h) = icons.next().expect("banner paints its symbol").frame;
+            assert!(icons.next().is_none(), "duplicate icon for {key}");
+            for dark in [false, true] {
+                let pixels = crate::preferences::snapshot::render(&items, (144, 56), dark);
+                let rgb = |x: u32, y: u32| {
+                    let at = ((144 * y + x) * 4) as usize;
+                    [pixels[at], pixels[at + 1], pixels[at + 2]].map(f64::from)
+                };
+                let ground = rgb(x + w + 2, y + h / 2);
+                let mut peak = 0.0_f64;
+                for row in y..y + h {
+                    for col in x..x + w {
+                        peak = peak.max(tessera_ui::wcag::contrast_ratio(rgb(col, row), ground));
+                    }
+                }
+                assert!(peak >= 3.0, "{key} dark={dark}: {peak}");
+            }
+        }
+    }
+
     #[test]
     fn plan_filters_by_surface_and_keeps_frames() {
         let store = MirrorStore::new();
@@ -1115,6 +1157,6 @@ mod tests {
             Widget::Picture(Picture::Preview(_), _)
         ));
         assert!(matches!(by("board"), Widget::Container));
-        let _ = element(&items, true, None);
+        let _ = element(&items, true, None, None);
     }
 }

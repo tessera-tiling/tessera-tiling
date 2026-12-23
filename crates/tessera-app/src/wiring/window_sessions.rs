@@ -334,7 +334,14 @@ impl App {
         restore.run.claim(&windows);
         let workspace_moves = self.workspace_moves();
         for (index, window) in restore.run.placing() {
-            // A window that closed is left to the timeout.
+            // Only place a window whose application is still observable and eligible.
+            let entry = &restore.run.entries()[index];
+            if !windows.iter().any(|current| {
+                current.id == window
+                    && current.identity.get_field(entry.app.field) == Some(entry.app.value.as_str())
+            }) {
+                continue;
+            }
             let Some(observed) = self.state.windows.get(&window) else {
                 continue;
             };

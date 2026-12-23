@@ -96,6 +96,7 @@ pub fn wanted_policy(config: &AppConfig, localizer: &Localizer) -> Option<Policy
 
 /// The running listener.
 pub struct McpHost {
+    log: tessera_mcp::agent_log::AgentLog,
     /// Carries how long the connections may finish writing before they are cut.
     stop: Option<oneshot::Sender<Duration>>,
     thread: Option<JoinHandle<()>>,
@@ -114,6 +115,7 @@ pub struct McpHost {
 /// the signal raised when that count changes.
 #[derive(Clone)]
 struct Agents {
+    log: tessera_mcp::agent_log::AgentLog,
     slots: Arc<Semaphore>,
     changed: Arc<AgentsChanged>,
 }
@@ -162,6 +164,16 @@ impl McpHost {
         check: PeerCheck,
         opts: LoopOptions,
     ) -> Result<Self, McpHostError> {
+        Self::start_logged(endpoint, policy, waker, check, opts, Default::default())
+    }
+    pub(super) fn start_logged(
+        endpoint: &Path,
+        policy: Policy,
+        waker: LoopWaker,
+        check: PeerCheck,
+        opts: LoopOptions,
+        log: tessera_mcp::agent_log::AgentLog,
+    ) -> Result<Self, McpHostError> {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -179,6 +191,7 @@ impl McpHost {
         let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
         let changed = Arc::new(AgentsChanged::default());
         let announcing = Agents {
+            log: log.clone(),
             slots: Arc::clone(&slots),
             changed: Arc::clone(&changed),
         };
@@ -190,6 +203,7 @@ impl McpHost {
                 ))
             })?;
         Ok(Self {
+            log,
             stop: Some(stop),
             thread: Some(thread),
             policy,
@@ -202,6 +216,9 @@ impl McpHost {
         })
     }
 
+    pub fn activity(&self) -> tessera_core::mcp::activity::AgentActivity {
+        self.log.snapshot()
+    }
     /// Returns the broadcast sender used to publish session change topics.
     pub fn events(&self) -> &broadcast::Sender<SessionChangeTopic> {
         &self.events
@@ -310,7 +327,11 @@ async fn accept_loop(
     agents: Agents,
     opts: LoopOptions,
 ) {
-    let Agents { slots, changed } = agents;
+    let Agents {
+        slots,
+        changed,
+        log,
+    } = agents;
     let timeouts = opts.timeouts;
     let clock = opts.clock;
     let origin = clock();
@@ -374,6 +395,7 @@ async fn accept_loop(
         };
         let (read, write) = tokio::io::split(stream);
         let server = TesseraServer::new(Arc::clone(&port), policy.get())
+            .with_log(&log)
             .with_shared_policy(policy.clone())
             .with_shared_limiter(limiter.clone())
             .with_clock(clock)

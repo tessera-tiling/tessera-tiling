@@ -52,6 +52,8 @@ tessera-ui-platform-macos = { workspace = true }
 # The HUD dresses its NSWindow: mouse pass-through and non-activating.
 objc2 = { workspace = true }
 objc2-app-kit = { workspace = true, features = [
+  "NSAccessibility",
+  "NSWorkspace",
   "NSApplication",
   "NSOpenPanel",
   "NSPanel",

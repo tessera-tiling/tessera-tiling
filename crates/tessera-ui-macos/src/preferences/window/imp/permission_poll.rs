@@ -47,7 +47,14 @@ pub(super) fn start_permission_poll() {
                     }
                 });
             }
-            if visible {
+            if visible
+                && (poll
+                    || app
+                        .controller
+                        .borrow()
+                        .page()
+                        .is_none_or(|page| page.follow_due()))
+            {
                 // The pages read the session again, and the title bar the grant.
                 app.post(WindowInput::ModelChanged);
             }
