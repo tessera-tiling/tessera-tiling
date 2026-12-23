@@ -401,7 +401,7 @@ impl Painter<'_, '_> {
                     None => row,
                 }
             }
-            NodeKind::Group if node.look == Look::Segmented => {
+            NodeKind::Group if matches!(node.look, Look::Segmented | Look::Levels) => {
                 let outer = self.segmented.replace(true);
                 let view = self.group(node);
                 self.segmented.set(outer);

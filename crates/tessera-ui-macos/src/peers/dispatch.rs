@@ -62,7 +62,7 @@ impl ToolkitFactory for AppKitFactory {
 
     /// The tree draws a segmented group as one control.
     fn group(&mut self, node: &ResolvedNode) -> AppKitPeer {
-        if node.look == Look::Segmented {
+        if matches!(node.look, Look::Segmented | Look::Levels) {
             self.realize_segments(node)
         } else if node.look == Look::Carded {
             self.carded(node, NodeKind::Group)

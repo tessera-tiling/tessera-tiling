@@ -150,6 +150,7 @@ impl Semantics {
 pub(crate) struct Style {
     pub(crate) scrolls: bool,
     pub(crate) ink: Option<Color>,
+    pub(crate) levels: Option<((Color, Color, Color), bool)>,
     pub(crate) size: Option<f32>,
     pub(crate) bold: bool,
     pub(crate) placeholder: Option<String>,
@@ -398,6 +399,7 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             // A pill (tinted backdrop) is its own surface: the button adds no chrome over it.
             let pill = item.style.ink == Some(Color::OnSelection);
             let flat = item.style.flat;
+            let levels = item.style.levels;
             button(
                 words(label.as_str())
                     .size(BODY)
@@ -408,7 +410,12 @@ fn control(item: &Item, dark: bool) -> Element<'_, Msg> {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(move |theme: &Theme, status| {
-                if pill {
+                if let Some(((track, fill, ink), on)) = levels {
+                    let mut style = button::secondary(theme, status);
+                    style.background = Some(role(if on { fill } else { track }, dark).into());
+                    style.text_color = role(if on { ink } else { Color::Text }, dark);
+                    style
+                } else if pill {
                     let mut style = button::text(theme, status);
                     style.text_color = role(Color::OnSelection, dark);
                     style

@@ -43,7 +43,7 @@ Item {
     readonly property var heading: Ui.part(Ui.part(node, "copy"), "title")
     // A switch or a field a bare group holds is a row of its own, its control the node itself.
     readonly property var control: Ui.part(node, "control") ?? (node && (node.kind === "Switch" || node.kind === "TextField") ? node : null) ?? (heading ? ((node.children ?? []).find(child => child.kind === "Button") ?? null) : null)
-    readonly property var description: Ui.part(node, "description") ?? (heading ? Ui.part(Ui.part(node, "copy"), "snapshots") : null)
+    readonly property var description: Ui.part(node, "description") ?? (heading ? Ui.part(Ui.part(node, "copy"), "description") : null)
     // What a reader hears after the title of the row: the core's words, also why it is off.
     readonly property string spoken: Ui.spoken(choice ?? control) || Ui.text(description)
     // The strip that picks the format of the command: one toggle each.
@@ -79,6 +79,42 @@ Item {
     readonly property var formControls: formed ? node.children.slice(node.children.indexOf(formCopy) + 1) : []
     readonly property string slot: spec.count === 1 ? "only" : (spec.position === 0 ? "first" : (spec.position === spec.count - 1 ? "last" : "middle"))
 
+    Component {
+        id: levelsPart
+        ColumnLayout {
+            QQC2.Button {
+                flat: true
+                text: Ui.text(cell.heading)
+                onClicked: cell.controller.press(cell.heading.id)
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: Ui.text(cell.description)
+            }
+            Flow {
+                Layout.fillWidth: true
+                implicitHeight: childrenRect.height
+                Repeater {
+                    model: Ui.part(cell.node, "level").children
+                    QQC2.Button {
+                        required property var modelData
+                        text: Ui.text(modelData)
+                        checked: modelData.checked === true
+                        checkable: true
+                        highlighted: checked
+                        Accessible.name: Ui.text(cell.heading) + " " + text
+                        onClicked: cell.controller.press(modelData.id)
+                        background: Rectangle {
+                            radius: Translation.measureControlRadius
+                            color: parent.checked ? Ui.accentColor : Ui.surfaceBackground
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // The component that draws the item.
     readonly property Component chosen: {
         switch (kind) {
@@ -95,6 +131,7 @@ Item {
         case "tree": return treePart;
         case "fold": return foldPart;
         case "row":
+            if (Ui.part(node,"level")) return levelsPart;
             if (command)
                 return commandPart;
             if (formed)
