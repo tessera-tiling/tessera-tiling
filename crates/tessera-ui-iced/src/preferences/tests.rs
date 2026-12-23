@@ -299,7 +299,7 @@ fn a_section_row_shows_its_glyph_and_is_a_navigation_row_high() {
             continue;
         };
         assert!(
-            matches!(row.widget, Widget::Tab { icon: Some(glyph), .. } if glyph == section.glyph()),
+            matches!(row.widget, Widget::Tab { icon: Some(crate::surface_draw::TabIcon::Glyph(glyph)), .. } if Some(glyph) == section.glyph()),
             "{section:?}: {:?}",
             row.widget
         );
