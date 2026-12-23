@@ -916,11 +916,9 @@ mod tests {
                     .with_look(Look::StatusBanner),
             );
             let items = plan(&store, Surface::Preferences);
-            let (x, y, w, h) = items
-                .iter()
-                .find(|item| item.id == id.child("icon"))
-                .expect("banner paints its symbol")
-                .frame;
+            let mut icons = items.iter().filter(|item| item.id == id.child("icon"));
+            let (x, y, w, h) = icons.next().expect("banner paints its symbol").frame;
+            assert!(icons.next().is_none(), "duplicate icon for {key}");
             for dark in [false, true] {
                 let pixels = crate::preferences::snapshot::render(&items, (144, 56), dark);
                 let rgb = |x: u32, y: u32| {

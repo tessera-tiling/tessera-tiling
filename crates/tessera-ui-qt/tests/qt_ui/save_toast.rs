@@ -95,6 +95,7 @@ pub mod saves {
             }
         }
         let open = OpenWindow::builder()
+            .edit(|model| model.stopped = true)
             .judge(|_, before| {
                 Err(ChangeFailure::NotSaved {
                     message: if before == 0 {
@@ -111,11 +112,14 @@ pub mod saves {
         let _recording = Recording;
         for reason in ["Disk full", "Volume read only"] {
             flip(&open);
-            assert!(open.text("feedback", "text").contains(reason));
+            let failure = open.text("feedback-1", "text");
+            assert_eq!(failure.matches(reason).count(), 1);
+            assert_eq!(open.text("feedback-1-retry", "visible"), "true");
+            assert_eq!(open.text("feedback-1-second", "visible"), "false");
             let heard = shim::take_announcements();
             assert_eq!(heard.len(), 1, "{heard:?}");
             assert_eq!(heard[0].0, Politeness::Assertive);
-            assert!(heard[0].1.contains(reason));
+            assert_eq!(heard[0].1, failure.replace('\n', " "));
             assert!(open.root.grab_stats().is_some());
             support::settle();
             assert!(shim::take_announcements().is_empty());
