@@ -488,6 +488,7 @@ pub fn assert_page_sheet(mut presented: impl FnMut(&dyn PreferencesPage) -> Opti
                     [
                         TreeNode::new(id.child("cancel"), NodeKind::Button),
                         TreeNode::new(id.child("delete"), NodeKind::Button),
+                        TreeNode::new(id.child("confirm"), NodeKind::Button),
                     ],
                 ))
                 .unwrap(),
@@ -515,6 +516,22 @@ pub fn assert_page_sheet(mut presented: impl FnMut(&dyn PreferencesPage) -> Opti
                 }
                 "cancel" => self.dialog = None,
                 "delete" => self.show("delete"),
+                "confirm" => {
+                    let root = self.tree.root();
+                    let removed = self.opener.as_ref()?.key("edit")?.parse().ok()?;
+                    let remaining = root.children.len() - 2; // Exclude New and the deleted row.
+                    let edit = |at: usize| root.id.keyed("edit", at.to_string());
+                    let new = root.id.child("new");
+                    self.opener =
+                        Some(tessera_ui::preferences::pages::driver::focus_after_removal(
+                            removed,
+                            0..remaining,
+                            edit,
+                            || new.clone(),
+                        ));
+                    self.tree = list(&root.id, remaining);
+                    self.dialog = None;
+                }
                 _ => return None,
             }
             Some(vec![PageEffect::Realize])
@@ -584,6 +601,34 @@ pub fn assert_page_sheet(mut presented: impl FnMut(&dyn PreferencesPage) -> Opti
     page.handle_escape();
     check(&page, "edit");
     page.handle_escape();
-    assert!(presented(&page).is_none());
+    check(&page, "");
     assert_eq!(page.focus_return(), Some(edit));
+
+    fn list(id: &NodeId, count: usize) -> Tree {
+        Tree::new(
+            TreeNode::new(id.clone(), NodeKind::Group)
+                .with_child(TreeNode::new(id.child("new"), NodeKind::Button))
+                .with_children(
+                    (0..count).map(|at| {
+                        TreeNode::new(id.keyed("edit", at.to_string()), NodeKind::Button)
+                    }),
+                ),
+        )
+        .unwrap()
+    }
+    check_removal_focus(|removed, remaining, expected| {
+        page.tree = list(&id, remaining + 1);
+        let edit = |at: usize| id.keyed("edit", at.to_string());
+        page.handle_event(&edit(removed), Edit::Press).unwrap();
+        let editor = check(&page, "edit");
+        page.handle_event(&editor.child("delete"), Edit::Press)
+            .unwrap();
+        let question = check(&page, "delete");
+        page.handle_event(&question.child("confirm"), Edit::Press)
+            .unwrap();
+        check(&page, "");
+        let target = expected.map_or_else(|| id.child("new"), edit);
+        assert_eq!(page.focus_return(), Some(target.clone()));
+        assert!(page.tree().nodes().any(|n| n.id == target && n.enabled));
+    });
 }
