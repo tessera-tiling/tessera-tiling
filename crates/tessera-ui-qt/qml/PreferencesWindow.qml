@@ -671,6 +671,9 @@ QQC2.ApplicationWindow {
                                 model: rows.feedbackLines ? JSON.parse(rows.feedbackLines) : []
                                 QQC2.Label {
                                     required property var modelData
+                                    required property int index
+                                    objectName: "feedback-line-" + index
+                                    color: modelData[2] ? Kirigami.Theme.textColor : Ui.mutedText
                                     readonly property string nodeId: modelData[0]
                                     text: modelData[1]
                                     font.weight: modelData[2] ? Font.DemiBold : Font.Normal
@@ -679,12 +682,12 @@ QQC2.ApplicationWindow {
                                     Accessible.ignored: true
                                 }
                             }
-                        }
-                        QQC2.Button {
-                            objectName: "feedback-retry"
-                            text: rows.feedbackAction
-                            visible: text !== ""
-                            onClicked: rows.retry()
+                            QQC2.Button {
+                                objectName: "feedback-retry"
+                                text: rows.feedbackAction
+                                visible: text !== ""
+                                onClicked: rows.retry()
+                            }
                         }
                     }
                 }
