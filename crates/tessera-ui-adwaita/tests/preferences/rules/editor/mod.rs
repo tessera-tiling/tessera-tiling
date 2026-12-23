@@ -186,6 +186,27 @@ fn escape_closes_the_editor_and_it_opens_again() {
     });
 }
 
+/// An editor opened a second time has the keyboard as the first one had: Escape closes it.
+#[test]
+#[ignore = "live session: run with --ignored under the live-session harness"]
+fn escape_closes_an_editor_that_was_opened_again() {
+    crate::support::synced(|| {
+        for (style, look) in looks() {
+            let (open, _page) = open(style, look, false, None);
+            for turn in ["first", "second", "third"] {
+                let (_new, form) = open_editor(&open.window);
+                support::press_keys(&holder(&form), &["Escape"]);
+                assert!(
+                    support::wait_until(|| editor_anywhere(&open.window).is_none()),
+                    "{style}: Escape closes the {turn} editor"
+                );
+                // The closed dialog leaves the window once it has faded out.
+                support::settle_for(40, std::time::Duration::from_millis(20));
+            }
+        }
+    });
+}
+
 /// "New rule" pressed right after Cancel opens a new form: the closing of the old editor is not
 /// told to the page afterwards, where it would close the new one.
 #[test]

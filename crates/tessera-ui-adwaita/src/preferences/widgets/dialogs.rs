@@ -409,6 +409,11 @@ impl AdwDialogHandle {
         *self.release.borrow_mut() = Some(release);
         self.adw
             .present_dialog(self.dialog.upcast_ref::<glib::Object>(), anchor);
+        // libadwaita moves the focus into a dialog only the first time it shows: later the keys,
+        // Escape among them, would stay with the window under it.
+        if is_drawn(&self.dialog) {
+            self.dialog.grab_focus();
+        }
         // The form measured before the dialog took its style asks for less than it needs once
         // drawn: the height is taken again from the styled form.
         if let Some((layout, room, width)) = refit {
