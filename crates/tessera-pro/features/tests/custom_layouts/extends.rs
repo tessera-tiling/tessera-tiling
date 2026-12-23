@@ -925,7 +925,7 @@ fn check_accepts_tall_for_every_count_and_reports_a_real_script_error() {
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("derived.js");
-    let evaluator = EngineEvaluator::new(Arc::default());
+    let evaluator: Arc<dyn LayoutEvaluator> = Arc::new(EngineEvaluator::new(Arc::default()));
     std::fs::write(&path, CHECK_SCRIPT).unwrap();
     let report = check_layout_file(&path, &evaluator);
     assert!(report.ok, "{:?}", report.errors);
@@ -949,7 +949,7 @@ fn watch_reloads_an_extending_script_after_an_edit() {
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("derived.js");
-    let evaluator = EngineEvaluator::new(Arc::default());
+    let evaluator: Arc<dyn LayoutEvaluator> = Arc::new(EngineEvaluator::new(Arc::default()));
     std::fs::write(
         &path,
         "function layout() { throw new Error('unfinished'); }",
