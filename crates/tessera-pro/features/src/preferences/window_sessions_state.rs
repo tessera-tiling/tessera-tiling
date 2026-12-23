@@ -98,8 +98,8 @@ impl WindowSessionsPageState {
             return None;
         }
         let pane = page::state(&model);
-        let sessions = pane.sessions;
-        let of = |button| page::session_of(&id, node, &sessions, button).map(str::to_owned);
+        let sessions = &pane.sessions;
+        let of = |button| page::session_of(&id, node, sessions, button).map(str::to_owned);
         let change = |change| vec![WindowSessionsEffect::Change(change)];
         Some(match input {
             Edit::Press => {
