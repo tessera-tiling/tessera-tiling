@@ -11,12 +11,20 @@ impl App {
         let link = self.sync.link.as_ref().ok_or(SyncError::Off)?;
         let folder = link.folder.as_ref().ok_or(SyncError::Off)?;
         let mut base = link.base();
+        // A user can choose the previous shared value, producing no outgoing edit.
+        // Wait for the scheduled dock save before comparing the file with the restore.
+        let overrides = base.monitor_settings.len();
+        if overrides != 0 && self.store.save_due().is_none() {
+            let saved = shared_keys(self.store.path(), self.store.saved())?;
+            base.monitor_settings
+                .retain(|key, (local, _)| saved.get(key) == local.as_ref());
+        }
         let local = self.local_sync_files(&base)?;
         let refused = local.first_refusal();
         let folders = base.folders.clone();
         base.commit(&link.machine, &local, self.store.path(), self.store.saved())?;
         if base.published && [&base.exported, &base.imported].contains(&&base.edits) {
-            if base.folders != folders {
+            if base.folders != folders || base.monitor_settings.len() != overrides {
                 link.save_base(&base)?;
             }
             return Ok(refused);

@@ -81,8 +81,6 @@ impl Base {
         let generation = next_generation(self.seen.values().copied());
         let files = local.known(&self.files);
         let now = entries(&files, path)?;
-        self.monitor_settings
-            .retain(|key, (_, shared)| now.get(key) == shared.as_ref());
         let before = if self.files.is_empty() {
             let mut defaults = shared_keys(path, &AppConfig::default())?;
             defaults.retain(|name, _| now.contains_key(name));
