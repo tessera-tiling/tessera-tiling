@@ -6,11 +6,12 @@ use std::sync::{
 use tessera_app::wiring::{App, Input, StartupEnv, SystemClock, preferences_model};
 use tessera_backend::BackendRegistry;
 
-#[test]
-fn off_never_starts_a_reader_even_on_reload_tick_or_opening_preferences() {
+#[rstest::rstest]
+#[case::absent("layouts: [tall]\n")]
+#[case::disabled("layouts: [tall]\nnotify-new-version: false\n")]
+fn off_never_starts_a_reader_even_on_reload_tick_or_opening_preferences(#[case] text: &str) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tessera.yml");
-    let text = "layouts: [tall]\n";
     std::fs::write(&path, text).unwrap();
     let count = Arc::new(AtomicUsize::new(0));
     let calls = count.clone();
