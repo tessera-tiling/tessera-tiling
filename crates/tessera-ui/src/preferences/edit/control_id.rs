@@ -97,6 +97,7 @@ control_ids! {
     ResizeInterval => "layouts.resize-interval", tessera_i18n::ids::UI_LABEL_WINDOW_RESIZE_INTERVAL,
     PerWorkspaceLayouts => "workspaces.per-workspace-layouts", tessera_i18n::ids::UI_LABEL_PER_WORKSPACE_LAYOUTS,
     FollowThrown => "workspaces.follow-thrown", tessera_i18n::ids::UI_LABEL_FOLLOW_SPACE_THROWN_WINDOWS,
+    ReturnMonitor => "session.return-monitor", tessera_i18n::ids::UI_LABEL_RETURN_MONITOR,
     WorkspaceAutoBackAndForth => "workspaces.auto-back-and-forth", tessera_i18n::ids::UI_LABEL_WORKSPACE_AUTO_BACK_AND_FORTH,
     RuleBlacklist => "window-rules.blacklist", tessera_i18n::ids::UI_LABEL_FLOATING_IS_BLACKLIST,
     RuleSmallWindows => "window-rules.small-windows", tessera_i18n::ids::UI_LABEL_FLOAT_SMALL_WINDOWS,

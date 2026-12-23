@@ -121,6 +121,12 @@ pub const CONTROLS: &[Control] = &[
     ),
     control(
         SectionId::Session,
+        "session.return-monitor",
+        "session.return-monitor",
+        Kind::Switch,
+    ),
+    control(
+        SectionId::Session,
         "session.workspace-auto-back-and-forth",
         "workspaces.auto-back-and-forth",
         Kind::Switch,

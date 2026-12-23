@@ -501,6 +501,7 @@ pub fn keep(model: &mut PreferencesModel, change: &PreferencesChange) {
         C::SetDebugLayoutInfo(on) => model.debug.debug_layout_info = *on,
         C::SetWindowSessionsLaunch(on) => model.general.window_sessions_launch = *on,
         C::SetFollowSpaceThrownWindows(on) => model.general.follow_space_thrown_windows = *on,
+        C::SetReturnMonitor(on) => model.general.return_windows_with_monitor = *on,
         C::RemoveFloatingRule { index } if *index < model.floating.applications.len() => {
             model.floating.applications.remove(*index);
         }

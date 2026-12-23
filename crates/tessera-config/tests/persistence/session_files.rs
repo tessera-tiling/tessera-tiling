@@ -97,15 +97,15 @@ fn a_corrupt_file_is_refused_and_never_overwritten() {
 #[test]
 fn a_file_of_a_newer_version_is_refused_and_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let text = r#"{"version":2,"name":"work","saved_at_unix":1,"entries":[]}"#;
+    let text = r#"{"version":3,"name":"work","saved_at_unix":1,"entries":[]}"#;
     let path = write_text(dir.path(), "work", text);
     assert!(matches!(
         read_session(dir.path(), &name("work")),
-        Err(SessionFileError::Version { found: 2, .. })
+        Err(SessionFileError::Version { found: 3, .. })
     ));
     assert!(matches!(
         write_session(dir.path(), &session("work", 1)),
-        Err(SessionFileError::Version { found: 2, .. })
+        Err(SessionFileError::Version { found: 3, .. })
     ));
     assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
 }

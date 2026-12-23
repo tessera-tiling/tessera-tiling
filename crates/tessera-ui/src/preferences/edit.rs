@@ -300,6 +300,7 @@ pub fn sides_row_shown(id: &str, sides: bool) -> bool {
 pub fn follow_change(control: ControlId, on: bool) -> Option<PreferencesChange> {
     match control {
         ControlId::FollowThrown => Some(PreferencesChange::SetFollowSpaceThrownWindows(on)),
+        ControlId::ReturnMonitor => Some(PreferencesChange::SetReturnMonitor(on)),
         ControlId::WorkspaceAutoBackAndForth => {
             Some(PreferencesChange::SetWorkspaceAutoBackAndForth(on))
         }
@@ -447,9 +448,10 @@ pub fn change_for(
                 tessera_i18n::ids::ERROR_UI_WINDOW_RESIZE_INTERVAL,
             )),
         (Some(K::PerWorkspaceLayouts), Edit::Toggle(on)) => Ok(C::SetPerWorkspaceLayouts(on)),
-        (Some(follow @ (K::FollowThrown | K::WorkspaceAutoBackAndForth)), Edit::Toggle(on)) => {
-            Ok(follow_change(follow, on)?)
-        }
+        (
+            Some(follow @ (K::ReturnMonitor | K::FollowThrown | K::WorkspaceAutoBackAndForth)),
+            Edit::Toggle(on),
+        ) => Ok(follow_change(follow, on)?),
         (None, Edit::Choice(index)) if id.starts_with(WORKSPACE_ROW) => {
             let workspace = id[WORKSPACE_ROW.len()..].parse().ok()?;
             Ok(C::SetWorkspaceLayout {
