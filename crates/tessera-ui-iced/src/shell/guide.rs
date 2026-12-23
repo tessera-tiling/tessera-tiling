@@ -143,12 +143,13 @@ pub(super) fn apply_guide(
         visible: false,
         ..Default::default()
     });
+    a11y::adapter::expect(id, tree);
     state.guide = Some(GuideWindow::new(id, panel.title, canvas.clone()));
     let shared = Arc::clone(shared);
     task.then(move |window| {
-        let (tree, shared, canvas) = (tree.clone(), Arc::clone(&shared), canvas.clone());
+        let (shared, canvas) = (Arc::clone(&shared), canvas.clone());
         window::run(window, move |handle| {
-            a11y::adapter::attach(handle, window, tree, shared);
+            a11y::adapter::attach(handle, window, shared);
         })
         .then(move |()| window::scale_factor(window))
         .then(move |scale| place(window, &canvas, area, scale))

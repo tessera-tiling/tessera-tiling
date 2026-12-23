@@ -33,11 +33,12 @@ pub(super) fn apply_pane(
                 ..window::Settings::default()
             });
             panes.opened(key, window);
+            a11y::adapter::expect(window, tree);
             let shared = Arc::clone(shared);
             task.then(move |window| {
-                let (tree, shared) = (tree.clone(), Arc::clone(&shared));
+                let shared = Arc::clone(&shared);
                 window::run(window, move |handle| {
-                    a11y::adapter::attach(handle, window, tree, shared);
+                    a11y::adapter::attach(handle, window, shared);
                 })
                 .then(move |()| window::set_mode(window, window::Mode::Windowed))
                 // Where it landed, for a dialog that opens over it later.
