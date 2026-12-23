@@ -198,7 +198,7 @@ impl SectionContribution for Section {
 
 crate::support::qt_tests! {
     /// A shortcut a row holds is recorded there: Escape records nothing, a combination reaches the
-    /// page and is shown, the row drawn again keeps the focus, the refusal stands under the
+    /// page and is shown, the row drawn again keeps the focus, the refusal covers none of the
     /// controls, and Remove takes the shortcut away.
     fn a_form_row_records_its_shortcut_and_shows_the_refusal() {
         if std::env::var_os(CHILD).is_none() {
@@ -277,16 +277,21 @@ crate::support::qt_tests! {
                     assert!(rect[2] > 0.0 && rect[3] > 0.0, "{width} px: {name} has no size: {rect:?}");
                     rect
                 };
-                // The page places its controls when it draws the next frame, late on a busy machine.
-                let under = || {
-                    let [[_, y, _, h], [_, below, ..]] = [bounds(&remove), bounds(&refused)];
-                    below >= y + h
+                // The core's flow holds the refusal on the line of the controls while it has room there.
+                let placed = || {
+                    let [x, y, w, h] = bounds(&refused);
+                    let covers = [&recorder, &label, &remove].into_iter().any(|name| {
+                        let [left, top, wide, high] = bounds(name);
+                        x < left + wide && left < x + w && y < top + high && top < y + h
+                    });
+                    let [_, top, _, high] = bounds(&remove);
+                    !covers && (width == "1120" || y >= top + high)
                 };
                 assert!(
-                    support::until(under),
-                    "{width} px: the refusal {:?} stands under the controls {:?}",
+                    support::until(placed),
+                    "{width} px: {refused} {:?} covers a control, or is not under them in the narrow window: {:?}",
                     bounds(&refused),
-                    bounds(&remove)
+                    [&recorder, &label, &remove].map(|name| bounds(name))
                 );
                 let delete = "settings-row-session-delete".to_owned();
                 for name in [&recorder, &label, &remove, &refused, &delete] {
