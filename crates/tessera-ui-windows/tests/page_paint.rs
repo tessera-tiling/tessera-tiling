@@ -50,7 +50,9 @@ fn monitor_cards_tree() -> Tree {
 
 fn areas_tree_with(left_size: (u32, u32), adjust: impl FnOnce(&mut PreferencesModel)) -> Tree {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.monitor_move_targets = vec![(1, "Left".to_owned()), (2, "Right".to_owned())];
     model.monitor_sizes.insert(1, left_size);
     model.monitor_sizes.insert(2, (3840, 1080));
@@ -67,7 +69,9 @@ fn areas_tree_with(left_size: (u32, u32), adjust: impl FnOnce(&mut PreferencesMo
 
 fn layouts_tree() -> Tree {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let mut ui = UiModel::for_locale("en");
     ui.preferences = model;
     let draft = PreferencesDraft::from_model(ui);
@@ -176,7 +180,9 @@ fn behavior_groups_are_groups_not_folds() {
 #[test]
 fn the_page_tree_carries_its_description_once() {
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let id = tessera_ui::preferences::sections::page_description_id(SectionId::Layouts, &model);
     let shown = layouts_tree()
         .nodes()

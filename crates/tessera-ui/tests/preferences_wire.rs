@@ -57,12 +57,15 @@ fn the_gate_and_the_extension_state_survive_the_wire(
     #[case] extension: serde_json::Value,
 ) {
     let mut model = model();
-    model.custom_layouts = gate;
+    model.features = (gate == tessera_ui::extension::FeatureGate::Available)
+        .then_some(tessera_ui::extension::Feature::CUSTOM_LAYOUTS)
+        .into_iter()
+        .collect();
     model.extension = extension;
     let back = decode_model(&encode_model(&model)).expect("the model decodes");
     assert_eq!(
-        (back.custom_layouts, back.extension),
-        (model.custom_layouts, model.extension)
+        (back.features, back.extension),
+        (model.features, model.extension)
     );
 }
 

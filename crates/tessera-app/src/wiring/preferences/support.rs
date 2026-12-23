@@ -58,8 +58,8 @@ mod tests {
         );
         assert_eq!(session.license_access(), &before);
         assert_eq!(
-            preferences_model(&session).custom_layouts,
-            session.feature_gate(crate::extensions::Feature::CUSTOM_LAYOUTS)
+            preferences_model(&session).features,
+            session.extensions.license.granted(session.license_access())
         );
     }
 

@@ -94,7 +94,7 @@ fn controller() -> WindowController {
 /// A model whose session offers every section, so the sidebar lists the whole table.
 fn offering_every_section(localizer: &Localizer) -> PreferencesModel {
     let mut model = PreferencesModel::new(localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Locked;
+    model.features = Default::default();
     model
 }
 

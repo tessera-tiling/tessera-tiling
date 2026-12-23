@@ -542,7 +542,10 @@ fn pro_host(
 ) -> Host {
     let localizer = Localizer::with_locale("en");
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = gate;
+    model.features = (gate == tessera_ui::extension::FeatureGate::Available)
+        .then_some(tessera_ui::extension::Feature::CUSTOM_LAYOUTS)
+        .into_iter()
+        .collect();
     let windows = tessera_ui::preferences::OpenWindows::Listed(Vec::new());
     let session = WindowSession::new(
         Rc::new(localizer),

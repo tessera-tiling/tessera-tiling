@@ -319,7 +319,9 @@ fn about_names_the_missing_windows_bridge_and_licensed_mcp_offers_its_switch() {
     assert!(row.reason.contains("tessera mcp"), "{}", row.reason);
     model.general.unavailable =
         unavailable_controls(&session.backend, &en, false, Some(Platform::Linux));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     assert!(model.general.control_offered("application.mcp-enabled"));
 }
 /// A start-at-login state the platform could not read is "unavailable", never

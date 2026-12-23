@@ -309,7 +309,9 @@ fn fresh_config_duration(model: &mut PreferencesModel) {
 }
 
 fn pro_licensed(model: &mut PreferencesModel) {
-    model.custom_layouts = crate::extension::FeatureGate::Available;
+    model.features = [crate::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
 }
 
 /// The session that organizes nothing: the report of the page words the tiling as off.

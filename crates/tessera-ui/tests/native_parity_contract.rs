@@ -53,7 +53,9 @@ fn provider_pages_match_the_neutral_section_controls_in_both_locales() {
         let localizer = Localizer::with_locale(locale);
         let mut draft = PreferencesDraft::for_locale(locale);
         // A session that keeps saved window sessions and offers Pro offers every section.
-        draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+        draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+            .into_iter()
+            .collect();
         let pages = draft.pages(&localizer);
 
         let offered: Vec<SectionId> = SectionId::all()
@@ -97,7 +99,9 @@ fn provider_pages_match_the_neutral_section_controls_in_both_locales() {
 #[test]
 fn a_replaced_preferences_snapshot_drives_the_gap_slider_and_the_selected_page() {
     let mut draft = PreferencesDraft::for_locale("en");
-    draft.model.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    draft.model.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     draft.model.preferences.general.window_margin_size = 17;
     draft.model.preferences.active_tab = SectionId::Layouts;
 

@@ -128,7 +128,9 @@ pub fn layout_suggestion_page_tree<P: crate::toolkit::profile::Profile>() -> Tre
         },
     ];
     let mut model = PreferencesModel::new(&Localizer::with_locale("en"));
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model.layout_suggestions = rows.clone();
     let page = LayoutsPageState::<P>::new(
         window.child("content"),

@@ -926,7 +926,9 @@ fn the_organization_card_rows_keep_the_card_padding() {
     let localizer = Localizer::with_locale("pt-BR");
     let mut licensed = model(&localizer);
     // The folder row of the reader's layouts shows only where custom layouts are offered.
-    licensed.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    licensed.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let adapter = open_host(licensed, OpenWindows::Unsupported, Rc::new(|_| Ok(())));
     let window = open_section(&adapter, SectionId::Layouts);
     let title = localizer.text("ui-layouts-folder-label");

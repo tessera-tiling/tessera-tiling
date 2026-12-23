@@ -209,7 +209,9 @@ pub fn model_with_looks(localizer: &Localizer) -> PreferencesModel {
         label_id,
     };
     let mut model = PreferencesModel::from_config(Settings::default(), localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     // The overlay switches apply only to the overlay channel and the smart margins only to the
     // window margins: a disabled control refuses input by design.
     model.general.notification_style = tessera_settings::NotificationStyle::Hud;

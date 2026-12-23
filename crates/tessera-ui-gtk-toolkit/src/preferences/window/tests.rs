@@ -48,7 +48,9 @@ fn default_model() -> PreferencesModel {
 
 /// `model` with Pro licensed: the pages show the Pro features (custom layouts).
 fn licensed(mut model: PreferencesModel) -> PreferencesModel {
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     model
 }
 

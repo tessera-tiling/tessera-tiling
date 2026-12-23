@@ -109,10 +109,8 @@ pub struct PreferencesModel {
     pub mouse: MousePaneModel,
     pub debug: DebugPaneModel,
     pub about: AboutPaneModel,
-    /// Whether the reader's own layouts can be used; a model read without it offers none.
-    #[serde(default)]
-    pub custom_layouts: crate::extension::FeatureGate,
     /// Features granted when this snapshot was built.
+    #[serde(default)]
     pub features: crate::extension::FeatureSet,
     /// State an extension writes and only its own pages read; the core carries it unread.
     #[serde(default)]
@@ -558,7 +556,6 @@ impl PreferencesModel {
             debug,
             about: AboutPaneModel::default(),
             features: Default::default(),
-            custom_layouts: crate::extension::FeatureGate::Unsupported,
             extension: serde_json::Value::Null,
             pages: BTreeMap::new(),
             active_tab: PreferenceTab::Session,

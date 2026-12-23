@@ -742,7 +742,12 @@ fn no_enabled_control_of_the_page_is_without_an_effect(#[case] custom_layouts: F
     with_pro_section();
     let fresh = || {
         let session = Session::new();
-        session.edit(|model| model.custom_layouts = custom_layouts);
+        session.edit(|model| {
+            model.features = (custom_layouts == tessera_ui::extension::FeatureGate::Available)
+                .then_some(tessera_ui::extension::Feature::CUSTOM_LAYOUTS)
+                .into_iter()
+                .collect()
+        });
         session
     };
     let root = fresh().state();
@@ -781,26 +786,4 @@ fn no_enabled_control_of_the_page_is_without_an_effect(#[case] custom_layouts: F
         }
     }
     assert_eq!(dead, Vec::<String>::new());
-}
-
-/// Without a licence the custom layouts say what they need, and the link beside it goes there.
-#[test]
-fn the_link_of_the_locked_custom_layouts_opens_the_pro_page() {
-    with_pro_section();
-    let session = Session::new();
-    session.edit(|model| model.custom_layouts = FeatureGate::Locked);
-    let mut state = session.state();
-    let mut found = Vec::new();
-    controls(node(&state, &page()).expect("the page"), &mut found);
-    let link = found
-        .into_iter()
-        .find(|control| control.kind == NodeKind::Link)
-        .expect("the link is offered");
-    let id = link.id.clone();
-
-    assert!(
-        state
-            .on_event(&id, Edit::Press)
-            .contains(&PageEffect::Navigate(PRO.id))
-    );
 }

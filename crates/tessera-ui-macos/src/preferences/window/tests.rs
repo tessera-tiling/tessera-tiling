@@ -198,7 +198,9 @@ fn every_sidebar_icon_is_a_system_symbol() {
 #[test]
 fn the_sidebar_follows_the_shared_section_order() {
     let mut ui = tessera_ui::view_model::UiModel::for_locale("en");
-    ui.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let provider = AppKitUiProvider::new(ui);
     let localizer = Localizer::with_locale("en");
     let plan = plan(&provider, &localizer);
@@ -221,7 +223,9 @@ fn the_sidebar_follows_the_shared_section_order() {
 #[test]
 fn every_section_of_the_table_has_a_page_with_its_heading() {
     let mut ui = tessera_ui::view_model::UiModel::for_locale("en");
-    ui.preferences.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    ui.preferences.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let provider = AppKitUiProvider::new(ui);
     let localizer = Localizer::with_locale("en");
     let pages = pages(&provider);

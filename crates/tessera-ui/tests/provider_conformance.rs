@@ -166,7 +166,9 @@ fn the_provider_priorities_order_the_toolkits_of_one_platform() {
 fn an_empty_rule_list_always_says_what_goes_in_it() {
     let localizer = Rc::new(Localizer::with_locale("en"));
     let mut model = PreferencesModel::new(&localizer);
-    model.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    model.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     let state = RulesState::new(
         model.clone(),
         localizer,
@@ -270,7 +272,9 @@ fn every_row_of_the_table_is_driven_through_the_state_of_its_page() {
         }
     }
     let mut prefs = tessera_ui::view_model::UiModel::for_locale("en").preferences;
-    prefs.custom_layouts = tessera_ui::extension::FeatureGate::Available;
+    prefs.features = [tessera_ui::extension::Feature::CUSTOM_LAYOUTS]
+        .into_iter()
+        .collect();
     // The overlay switches apply only to the overlay channel and the smart margins only to the
     // window margins; a disabled control refuses input by design.
     prefs.general.notification_style = tessera_settings::NotificationStyle::Hud;
