@@ -15,7 +15,31 @@ use tessera_core::{
     },
 };
 
-struct Probe(Rc<dyn Launcher>);
+const SHORTCUTS: [(&str, u8); 3] = [("work", 7), ("absent", 8), ("pending", 9)];
+
+fn configuration() -> String {
+    let mut yaml = String::from("layouts: [tall]\nsession-shortcuts:\n");
+    for (name, key) in SHORTCUTS {
+        yaml.push_str(&format!("  {name}: '<Control><Shift>F{key}'\n"));
+    }
+    yaml
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn working_set_keys_are_free_in_the_default_configuration() {
+    use tessera_core::actions::chord::PrimaryModifier;
+    for primary in [PrimaryModifier::Control, PrimaryModifier::Command] {
+        let mut config = tessera_config::AppConfig::default();
+        for (name, key) in SHORTCUTS {
+            config
+                .set_session_shortcut(name, &format!("<Control><Shift>F{key}"), primary)
+                .unwrap();
+        }
+    }
+}
+
+struct Probe(Rc<dyn Launcher>, std::cell::Cell<bool>);
 impl Launcher for Probe {
     fn application_id(&self, pid: Option<u32>, exe: &str) -> Option<String> {
         self.0.application_id(pid, exe)
@@ -29,6 +53,7 @@ impl Launcher for Probe {
     }
     fn launch(&self, handle: &LaunchHandle) -> Result<(), LaunchError> {
         if matches!(handle,LaunchHandle::Activate(id) if id=="test.pending") {
+            self.1.set(true);
             return Ok(());
         }
         self.0.launch(handle)
@@ -75,7 +100,7 @@ pub fn run() {
     let home = tempfile::tempdir().unwrap();
     let sessions = home.path().join("sessions");
     let config = home.path().join("tessera.yml");
-    std::fs::write(&config,"layouts: [tall]\nsession-shortcuts: {work: '<Control><Alt>F7', absent: '<Control><Alt>F8', pending: '<Control><Alt>F9'}\n").unwrap();
+    std::fs::write(&config, configuration()).unwrap();
     tessera_app::platform::serve_integrations(&tessera_app::ProcessLanguage::default()).unwrap();
     let registry = tessera_app::platform::backend_registry().unwrap();
     let backend = registry.select(None).unwrap();
@@ -123,7 +148,10 @@ pub fn run() {
         )
         .unwrap();
     }
-    let launcher = Rc::new(Probe(tessera_pro::launcher::session_launcher()));
+    let launcher = Rc::new(Probe(
+        tessera_pro::launcher::session_launcher(),
+        std::cell::Cell::new(false),
+    ));
     let (mut app, _) = App::load_with_registry_and_env(
         config,
         "en",
@@ -145,7 +173,7 @@ pub fn run() {
     };
     launcher.launch(&handle).unwrap();
     until(&mut app, |a| !a.state().windows.is_empty());
-    println!("Press Ctrl+Alt+F7 (open both fixtures)");
+    println!("Press Ctrl+Shift+F7 (open both fixtures)");
     until(&mut app, |a| a.last_restore_report().is_some());
     let result = &app.last_restore_report().unwrap().outcomes;
     assert_eq!(result.len(), 2);
@@ -154,16 +182,18 @@ pub fn run() {
         RestoreOutcome::Placed | RestoreOutcome::AlreadyPlaced
     ));
     assert_eq!(result[1], RestoreOutcome::LaunchedAndPlaced);
-    println!("Press Ctrl+Alt+F8");
+    println!("Press Ctrl+Shift+F8");
     until(&mut app, |a| {
         a.last_restore_report()
             .is_some_and(|r| r.outcomes == [RestoreOutcome::NotLaunchable])
     });
-    println!("Press Ctrl+Alt+F9");
-    until(&mut app, App::restore_in_progress);
-    println!("Press Ctrl+Alt+F9 again");
+    let focus = app.state().active_window().expect("a fixture has focus");
+    println!("Press Ctrl+Shift+F9");
+    until(&mut app, |a| a.restore_in_progress() && launcher.1.get());
+    println!("Press Ctrl+Shift+F9 again");
     until(&mut app, |a| {
         a.last_restore_report()
             .is_some_and(|r| r.outcomes == [RestoreOutcome::Canceled])
     });
+    assert_eq!(app.state().active_window(), Some(focus));
 }
