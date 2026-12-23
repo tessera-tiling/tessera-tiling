@@ -86,6 +86,7 @@ pub mod qobject {
         #[qproperty(i32, count)]
         #[qproperty(QString, drawn)]
         #[qproperty(QString, feedback)]
+        #[qproperty(QString, feedback_lines, cxx_name = "feedbackLines")]
         #[qproperty(QString, feedback_action, cxx_name = "feedbackAction")]
         #[qproperty(bool, restart_pending, cxx_name = "restartPending")]
         #[qproperty(QString, header_title, cxx_name = "headerTitle")]
@@ -497,6 +498,7 @@ pub struct RowsModelRust {
     count: i32,
     drawn: QString,
     feedback: QString,
+    feedback_lines: QString,
     feedback_action: QString,
     restart_pending: bool,
     header_title: QString,

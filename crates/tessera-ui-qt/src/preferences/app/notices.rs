@@ -100,26 +100,27 @@ impl QtApp {
         let words = self.localizer.borrow().clone();
         let parent = content();
         let said = |node: &TreeNode| node.text.as_ref().map(|text| text.resolve(&words));
-        let lines = |band: &TreeNode| -> Vec<String> {
-            band.children
-                .iter()
-                .filter(|part| part.kind == NodeKind::Group)
-                .flat_map(|group| &group.children)
-                .filter(|line| line.kind == NodeKind::Note)
-                .filter_map(&said)
-                .collect()
-        };
         let band = notices.band_under(&parent);
+        let lines: Vec<_> = band
+            .iter()
+            .flat_map(|band| &band.children)
+            .filter(|part| part.kind == NodeKind::Group)
+            .flat_map(|group| &group.children)
+            .filter(|line| line.kind == NodeKind::Note)
+            .filter_map(|line| Some((line.id.to_string(), said(line)?, line.heading.is_some())))
+            .collect();
         let button = band.as_ref().and_then(|band| {
             band.children
                 .iter()
                 .find(|part| part.kind == NodeKind::Button)
         });
         Feedback {
-            text: band
-                .as_ref()
-                .map(|band| lines(band).join("\n"))
-                .unwrap_or_default(),
+            text: lines
+                .iter()
+                .map(|(_, text, _)| text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+            lines,
             action: button.and_then(said).unwrap_or_default(),
             retry: button.map(|button| button.id.clone()),
             restart_pending: notices.restart_pending(),

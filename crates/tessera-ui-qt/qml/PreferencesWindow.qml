@@ -668,12 +668,12 @@ QQC2.ApplicationWindow {
                         ColumnLayout {
                             Layout.fillWidth: true
                             Repeater {
-                                model: rows.feedback.split("\n")
+                                model: rows.feedbackLines ? JSON.parse(rows.feedbackLines) : []
                                 QQC2.Label {
-                                    required property string modelData
-                                    required property int index
-                                    text: modelData
-                                    font.weight: index === 0 ? Font.DemiBold : Font.Normal
+                                    required property var modelData
+                                    readonly property string nodeId: modelData[0]
+                                    text: modelData[1]
+                                    font.weight: modelData[2] ? Font.DemiBold : Font.Normal
                                     wrapMode: Text.Wrap
                                     Layout.fillWidth: true
                                     Accessible.ignored: true
