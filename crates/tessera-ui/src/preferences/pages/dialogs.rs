@@ -268,15 +268,18 @@ pub fn consent(window: &NodeId, action: IntegrationAction, status: &IntegrationS
     use tessera_i18n::ids as m;
     let texts = status.kind.texts();
     let (title, body, confirm) = match action {
-        IntegrationAction::Install => (
-            texts.install_title,
-            texts.install,
-            match status.state {
-                IntegrationState::Installed => m::UI_INTEGRATION_CONFIRM_ENABLE,
-                IntegrationState::Outdated => m::UI_INTEGRATION_CONFIRM_UPDATE,
-                _ => m::UI_INTEGRATION_CONFIRM_INSTALL,
-            },
-        ),
+        IntegrationAction::Install => {
+            let (title, confirm) = match status.state {
+                IntegrationState::Installed => {
+                    (texts.enable_title, m::UI_INTEGRATION_CONFIRM_ENABLE)
+                }
+                IntegrationState::Outdated => {
+                    (texts.update_title, m::UI_INTEGRATION_CONFIRM_UPDATE)
+                }
+                _ => (texts.install_title, m::UI_INTEGRATION_CONFIRM_INSTALL),
+            };
+            (title, texts.install, confirm)
+        }
         IntegrationAction::Remove => (
             texts.remove_title,
             texts.remove,

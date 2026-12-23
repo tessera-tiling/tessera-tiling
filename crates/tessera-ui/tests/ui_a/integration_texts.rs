@@ -109,11 +109,17 @@ fn the_install_question_says_what_the_integration_does_and_what_it_changes() {
 /// The title asks what the button does, about the integration that the page names.
 #[test]
 fn the_title_of_the_question_names_the_desktop_and_the_change() {
+    const QUESTIONS: [(IntegrationAction, IntegrationState); 4] = [
+        (IntegrationAction::Install, IntegrationState::Absent),
+        (IntegrationAction::Install, IntegrationState::Outdated),
+        (IntegrationAction::Install, IntegrationState::Installed),
+        (IntegrationAction::Remove, IntegrationState::Installed),
+    ];
     let titles = |locale: &str, kind: IntegrationKind| {
-        [IntegrationAction::Install, IntegrationAction::Remove].map(|action| {
+        QUESTIONS.map(|(action, state)| {
             let status = IntegrationStatus {
                 kind,
-                state: IntegrationState::Absent,
+                state,
                 location: "/PATH".to_owned(),
             };
             let question = consent(&window_id(), action, &status);
@@ -127,15 +133,17 @@ fn the_title_of_the_question_names_the_desktop_and_the_change() {
         titles("en", GNOME),
         [
             "Install the GNOME integration?",
+            "Update the GNOME integration?",
+            "Turn on the GNOME integration?",
             "Remove the GNOME integration?"
         ]
     );
     for (locale, ..) in LOCALES {
         for (kind, desktop) in [(GNOME, "GNOME"), (IntegrationKind::script(), "KDE Plasma")] {
-            let [install, remove] = titles(locale, kind);
-            assert_ne!(install, remove, "{locale}");
-            for title in [install, remove] {
+            let titles = titles(locale, kind);
+            for (at, title) in titles.iter().enumerate() {
                 assert!(title.contains(desktop), "{locale}: {title}");
+                assert!(!titles[..at].contains(title), "{locale}: {title} twice");
             }
         }
     }
