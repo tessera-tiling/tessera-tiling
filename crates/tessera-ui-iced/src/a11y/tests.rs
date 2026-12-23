@@ -301,7 +301,7 @@ fn a_control_that_is_off_says_why() {
         step.rows
             .iter()
             .map(|row| ShownReason {
-                line: said(&row.line).and_then(|line| Some(line.label()?.to_owned())),
+                line: said(&row.line).and_then(|line| Some(line.value()?.to_owned())),
                 description: said(&row.control)
                     .expect("the control stays")
                     .description()
