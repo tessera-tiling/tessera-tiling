@@ -116,10 +116,7 @@ fn restart_gui() -> Result<(), AppError> {
         asked,
         process_alive,
         || std::thread::sleep(RESTART_POLL),
-        |pid| {
-            terminate_in_session(pid);
-            true
-        },
+        terminate_in_session,
         start_gui,
     )
 }
@@ -132,19 +129,26 @@ fn finish_restart(
     start: impl FnOnce() -> Result<(), AppError>,
 ) -> Result<(), AppError> {
     use super::relaunch::{RestartPlan, await_exit_or_terminate, restart_plan};
+    let mut stays = false;
     let forced = match restart_plan(asked) {
         RestartPlan::AwaitExit(pid) => await_exit_or_terminate(
             RESTART_POLLS,
             || alive(pid),
             pause,
             || {
-                let _ = terminate(pid);
+                stays = !terminate(pid) && alive(pid);
             },
         ),
         RestartPlan::StartFresh => true,
     };
     if !forced {
         return Ok(());
+    }
+    if stays {
+        return Err(AppError::with_detail(
+            crate::message_ids::SERVICE_COMMAND_ERROR,
+            "the running Tessera does not end".to_owned(),
+        ));
     }
     start()
 }
@@ -163,7 +167,7 @@ fn start_gui() -> Result<(), AppError> {
 
 #[allow(unsafe_code)]
 fn process_alive(pid: u32) -> bool {
-    use windows::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
+    use windows::Win32::Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, WAIT_OBJECT_0};
     use windows::Win32::System::Threading::{
         OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
     };
@@ -171,11 +175,12 @@ fn process_alive(pid: u32) -> bool {
     unsafe {
         match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
             Ok(handle) => {
-                let alive = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
+                let alive = WaitForSingleObject(handle, 0) != WAIT_OBJECT_0;
                 let _ = CloseHandle(handle);
                 alive
             }
-            Err(_) => false,
+            // Access denied is not evidence of exit.
+            Err(error) => error.code() != ERROR_INVALID_PARAMETER.to_hresult(),
         }
     }
 }
@@ -183,17 +188,18 @@ fn process_alive(pid: u32) -> bool {
 /// Ends `pid` only when it is a Tessera of this installation in this process's session (never
 /// another user's, never another program).
 #[allow(unsafe_code)]
-fn terminate_in_session(pid: u32) {
-    use windows::Win32::Foundation::CloseHandle;
+fn terminate_in_session(pid: u32) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
     use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
     use windows::Win32::System::Threading::{
         GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-        PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
+        PROCESS_SYNCHRONIZE, PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess,
+        WaitForSingleObject,
     };
     use windows::core::PWSTR;
 
     let Ok(current) = std::env::current_exe().and_then(std::fs::canonicalize) else {
-        return;
+        return false;
     };
     let session = |pid| {
         let mut id = 0;
@@ -206,11 +212,11 @@ fn terminate_in_session(pid: u32) {
     // and closed; `image` is valid for the `length` units that the call may write.
     unsafe {
         if session(pid).is_none() || session(pid) != session(GetCurrentProcessId()) {
-            return;
+            return false;
         }
-        let rights = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
+        let rights = PROCESS_SYNCHRONIZE | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
         let Ok(handle) = OpenProcess(rights, false, pid) else {
-            return;
+            return false;
         };
         let mut image = [0u16; 1024];
         let mut length = image.len() as u32;
@@ -220,13 +226,14 @@ fn terminate_in_session(pid: u32) {
             PWSTR(image.as_mut_ptr()),
             &mut length,
         );
-        if named.is_ok()
+        let ended = named.is_ok()
             && std::fs::canonicalize(String::from_utf16_lossy(&image[..length as usize]))
                 .is_ok_and(|image| super::relaunch::is_tessera(&image, &current))
-        {
-            let _ = TerminateProcess(handle, 1);
-        }
+            && TerminateProcess(handle, 1).is_ok()
+            // Termination is asynchronous. Wait on the same process handle.
+            && WaitForSingleObject(handle, 500) == WAIT_OBJECT_0;
         let _ = CloseHandle(handle);
+        ended
     }
 }
 
@@ -273,13 +280,14 @@ mod tests {
             .spawn()
             .expect("a process that waits");
 
-        super::terminate_in_session(child.id());
+        let reported = super::terminate_in_session(child.id());
 
         // SAFETY: `child` keeps its handle open for the whole wait.
         #[allow(unsafe_code)]
         let gone = unsafe { WaitForSingleObject(HANDLE(child.as_raw_handle()), 500) };
         let _ = child.kill();
         let _ = child.wait();
+        assert_eq!(reported, ended);
         assert_eq!(gone == WAIT_OBJECT_0, ended);
     }
 }
