@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+use tessera_ui::preferences::navigation::{navigation_result_count, navigation_result_label};
+use tessera_ui_qt::platform::shim::{self, Politeness};
+
 use crate::support;
 use crate::support::fixtures::{KEY_DOWN, KEY_ESCAPE, KEY_RETURN, KEY_SPACE, KEY_UP, Probe};
 
@@ -257,6 +260,56 @@ crate::support::qt_tests! {
             open.number("preferences", "compactPageInset") > 0.0,
             "the narrow page pads its sides"
         );
+    }
+
+    /// A change of spelling with the same count must not repeat the status.
+    fn search_speaks_the_count_and_no_matches_once() {
+        let open = open();
+        let app = open.app();
+        let count = app.search("margin").len();
+        assert!(count > 0);
+        let words = app.localizer();
+        let edit = |query: &str| {
+            shim::record_announcements(true);
+            let changed = open.root.set_text("search", "text", query);
+            support::settle();
+            let heard = shim::take_announcements();
+            shim::record_announcements(false);
+            assert!(changed);
+            heard
+        };
+        assert_eq!(
+            edit("margin"),
+            vec![(Politeness::Polite, navigation_result_count(&words, count))]
+        );
+        assert!(edit("Margin").is_empty());
+        assert_eq!(
+            edit("zzzzqqqq"),
+            vec![(Politeness::Polite, words.text("ui-nav-search-no-results"))]
+        );
+        assert!(edit("zzzzqqqqx").is_empty());
+        assert!(edit("").is_empty());
+    }
+
+    /// Only moving to a different answer speaks its name and localized page.
+    fn search_speaks_each_answer_chosen_with_the_arrows() {
+        let open = open();
+        let app = open.app();
+        let hits = app.search("shortcut");
+        assert!(hits.len() >= 2);
+        assert!(open.root.set_text("search", "text", "shortcut"));
+        support::settle();
+        for (key, index) in [(KEY_DOWN, 0), (KEY_DOWN, 1), (KEY_UP, 0)] {
+            shim::record_announcements(true);
+            let pressed = open.root.press_key("search", key, 0, "");
+            support::settle();
+            let heard = shim::take_announcements();
+            shim::record_announcements(false);
+            assert!(pressed);
+            let hit = &hits[index];
+            let page = navigation_result_label(&app.localizer(), hit.section);
+            assert_eq!(heard, vec![(Politeness::Polite, format!("{}. {page}", hit.label))]);
+        }
     }
 
     /// The search field sits at the top of the sidebar, before its sections, with no label of its
