@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use super::*;
+use crate::preferences::WorkspaceLayoutRow;
+use crate::toolkit::id::Surface;
+use tessera_core::layout::LayoutId;
+
+struct Session(Rc<RefCell<Model>>);
+
+impl PageOpener for Session {
+    fn snapshot(&self) -> Option<Model> {
+        Some(self.0.borrow().clone())
+    }
+
+    fn open(&self, _: SectionId) -> Result<Box<dyn PreferencesPage>, RowsError> {
+        unreachable!("undo does not navigate")
+    }
+
+    fn set_localizer(&self, _: Rc<Localizer>) {}
+}
+
+fn window(edits: Vec<Delta>) -> (WindowController, Rc<RefCell<Model>>) {
+    let words = Rc::new(Localizer::with_locale("en"));
+    let mut model = Model::new(&words);
+    model.per_workspace_layouts = true;
+    model.active_workspace = 0;
+    model.main_pane_ratio_percent = 50;
+    model.main_pane_count = 1;
+    model.selected_layout = LayoutId::Tall;
+    model.workspace_layout_rows = ["Studio", "Mail"]
+        .into_iter()
+        .zip(0..2)
+        .map(|(name, workspace)| WorkspaceLayoutRow {
+            workspace,
+            name: name.into(),
+            layout: LayoutId::Tall,
+        })
+        .collect();
+    let model = Rc::new(RefCell::new(model));
+    let root = NodeId::root(Surface::Preferences).child("window");
+    let mut w = WindowController::new(
+        NoticesState::new(root.clone(), root.child("content"), true, false),
+        SessionTerms::default(),
+        words,
+    );
+    w.handle(WindowInput::Open { page: None }, &mut vec![]);
+    let mut w = w.with_pages(Box::new(Session(model.clone())));
+    w.history.steps.push(Step {
+        page: SectionId::Layouts,
+        area: 0,
+        focus: None,
+        restored: edits.len() > 1,
+        edits,
+    });
+    (w, model)
+}
+
+fn ratio() -> Delta {
+    Delta {
+        key: Setting::Control(ControlId::MainPaneRatio),
+        before: C::SetMainPaneRatio(70),
+        after: C::SetMainPaneRatio(50),
+    }
+}
+
+fn writes(host: Vec<WindowCommand>) -> Vec<C> {
+    host.into_iter()
+        .filter_map(|cmd| match cmd {
+            WindowCommand::Submit(c) => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn saved_inverse_finishes_even_when_arranging_fails() {
+    let (mut w, model) = window(vec![ratio()]);
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert_eq!(writes(host), [ratio().before]);
+    model.borrow_mut().main_pane_ratio_percent = 70;
+    w.handle(
+        WindowInput::ChangeAnswered(
+            ratio().before,
+            Err(ChangeFailure::Rejected("arrangement failed".into())),
+        ),
+        &mut vec![],
+    );
+    assert!(!w.can_undo());
+    assert!(w.history.retry.is_empty());
+}
+
+#[test]
+fn switch_between_answers_defers_only_the_remaining_inverse() {
+    let count = Delta {
+        key: Setting::Control(ControlId::MainPaneCount),
+        before: C::SetMainPaneCount(2),
+        after: C::SetMainPaneCount(1),
+    };
+    let (mut w, model) = window(vec![ratio(), count.clone()]);
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert_eq!(writes(host), [ratio().before]);
+    model.borrow_mut().active_workspace = 1;
+    let mut host = vec![];
+    w.handle(
+        WindowInput::ChangeAnswered(ratio().before, Ok(())),
+        &mut host,
+    );
+    assert!(writes(host).is_empty());
+    assert_eq!(w.history.steps.last().unwrap().edits, [count.clone()]);
+    model.borrow_mut().active_workspace = 0;
+    model.borrow_mut().main_pane_ratio_percent = 70;
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert_eq!(writes(host), [count.before]);
+}
+
+#[test]
+fn other_workspace_names_the_target_and_keeps_the_step() {
+    let (mut w, model) = window(vec![Delta {
+        key: Setting::Control(ControlId::TilingLayout),
+        before: C::SelectLayout(LayoutId::Wide),
+        after: C::SelectLayout(LayoutId::Tall),
+    }]);
+    let wanted = w.history.steps[0].edits[0].before.clone();
+    model.borrow_mut().active_workspace = 1;
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert!(writes(host).is_empty());
+    assert!(w.can_undo());
+    let text = w
+        .notices()
+        .toast()
+        .unwrap()
+        .text
+        .unwrap()
+        .resolve(&w.localizer);
+    assert!(text.contains("Studio"), "{text}");
+    model.borrow_mut().active_workspace = 0;
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert_eq!(writes(host), [wanted]);
+}
+
+#[test]
+fn missing_workspace_never_borrows_the_active_layout() {
+    let (mut w, model) = window(vec![Delta {
+        key: Setting::Area(1, None),
+        before: C::SetWorkspaceLayout {
+            workspace: 1,
+            layout: LayoutId::Wide,
+        },
+        after: C::SetWorkspaceLayout {
+            workspace: 1,
+            layout: LayoutId::Tall,
+        },
+    }]);
+    model.borrow_mut().workspace_layout_rows.pop();
+    let mut host = vec![];
+    w.handle(WindowInput::Undo, &mut host);
+    assert!(writes(host).is_empty());
+    assert!(
+        Setting::Area(1, Some("DP".into()))
+            .value_of(&model.borrow())
+            .is_none()
+    );
+}

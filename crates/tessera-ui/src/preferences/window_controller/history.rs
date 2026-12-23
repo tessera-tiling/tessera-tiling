@@ -518,3 +518,6 @@ impl WindowController {
         }
     }
 }
+
+#[cfg(test)]
+mod rare_undo;
