@@ -119,8 +119,11 @@ impl App {
         else {
             return;
         };
-        if let Err(error) = self.require(crate::extensions::Feature::WINDOW_SESSIONS) {
-            self.push_feedback(error.render(&self.localizer));
+        if self
+            .require(crate::extensions::Feature::WINDOW_SESSIONS)
+            .is_err()
+        {
+            self.push_feedback(self.localizer.text(tessera_i18n::ids::UI_WORKING_LICENSE));
         } else if self.opening_name() == Some(&name) {
             self.cancel_opening();
         } else if let Err(error) = self.restore_session_named(&name) {

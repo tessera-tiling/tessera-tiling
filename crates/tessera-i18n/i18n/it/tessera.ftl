@@ -1904,6 +1904,7 @@ ui-working-workspace = Spazio non disponibile.
 ui-working-failed = Impossibile aprire o spostare la finestra.
 ui-working-canceled = Annullato prima di questa finestra.
 ui-working-retry = Riprova
+ui-working-license = Per aprire serve Tessera Pro. Nessuna finestra spostata. La sessione resta salvata.
 ui-working-close = Chiudi
 
 

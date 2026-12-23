@@ -1973,6 +1973,7 @@ ui-working-workspace = Рабочий стол недоступен.
 ui-working-failed = Не удалось открыть или переместить окно.
 ui-working-canceled = Отменено до этого окна.
 ui-working-retry = Повторить
+ui-working-license = Нужна Tessera Pro. Окна не изменены. Сеанс сохранён.
 ui-working-close = Закрыть
 
 

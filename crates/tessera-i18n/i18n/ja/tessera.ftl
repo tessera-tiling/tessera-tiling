@@ -1863,6 +1863,7 @@ ui-working-workspace = ワークスペースが使えません。
 ui-working-failed = 開くか移動できませんでした。
 ui-working-canceled = この前にキャンセルされました。
 ui-working-retry = 再試行
+ui-working-license = 開くには Tessera Pro が必要です。ウィンドウは変更されず、セッションは保存されています。
 ui-working-close = 閉じる
 
 

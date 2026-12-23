@@ -1921,6 +1921,7 @@ ui-working-workspace = Área de trabalho indisponível.
 ui-working-failed = Não foi possível abrir ou mover a janela.
 ui-working-canceled = Cancelado antes de chegar a esta janela.
 ui-working-retry = Tentar de novo
+ui-working-license = Abrir uma sessão requer o Tessera Pro. Nenhuma janela mudou. Sua sessão continua salva.
 ui-working-close = Fechar
 
 

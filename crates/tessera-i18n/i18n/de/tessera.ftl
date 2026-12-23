@@ -1898,6 +1898,7 @@ ui-working-workspace = Arbeitsfläche nicht verfügbar.
 ui-working-failed = Fenster konnte nicht geöffnet oder verschoben werden.
 ui-working-canceled = Vor diesem Fenster abgebrochen.
 ui-working-retry = Erneut versuchen
+ui-working-license = Zum Öffnen ist Tessera Pro erforderlich. Alle Fenster sind unverändert. Die Sitzung bleibt gespeichert.
 ui-working-close = Schließen
 
 

@@ -1863,6 +1863,7 @@ ui-working-workspace = 工作区不可用。
 ui-working-failed = 无法打开或移动窗口。
 ui-working-canceled = 此窗口之前已取消。
 ui-working-retry = 重试
+ui-working-license = 打开会话需要 Tessera Pro。窗口未更改，会话仍已保存。
 ui-working-close = 关闭
 
 

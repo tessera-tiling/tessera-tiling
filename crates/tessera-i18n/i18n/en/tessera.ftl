@@ -1914,6 +1914,7 @@ ui-working-workspace = Workspace unavailable.
 ui-working-failed = Could not open or place the window.
 ui-working-canceled = Canceled before this window.
 ui-working-retry = Try again
+ui-working-license = Opening a session requires Tessera Pro. No window changed. Your session is still saved.
 ui-working-close = Close
 
 
