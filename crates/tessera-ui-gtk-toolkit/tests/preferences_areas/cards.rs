@@ -327,7 +327,7 @@ fn a_card_shows_its_layout_and_changing_it_is_a_change() {
 
 #[test]
 #[ignore = "live session: run with --ignored under the live-session harness"]
-fn a_layout_that_could_not_be_saved_reports_its_own_message_and_reverts() {
+fn a_layout_that_could_not_be_saved_reports_its_own_message_and_stays_chosen() {
     gtk4::test_synced(|| {
         gtk4::init().expect("GTK display");
         let app = support::application("app.tesseratiling.test.preferences_areas_page.not-saved");
@@ -364,7 +364,8 @@ fn a_layout_that_could_not_be_saved_reports_its_own_message_and_reverts() {
             "the failure reports its own message: {:?}",
             texts(root)
         );
-        assert_eq!(layout.selected(), before);
+        // The page keeps a value the session could not write, for "Save again".
+        assert_eq!(layout.selected(), before + 1);
         window.close();
     });
 }
