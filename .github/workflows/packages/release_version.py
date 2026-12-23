@@ -12,6 +12,7 @@ import argparse
 import os
 import re
 import subprocess
+import tomllib
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -168,7 +169,9 @@ def synchronize(
     crates = root / "crates"
     members = list(crates.glob("*/Cargo.toml"))
     members.extend(crates.glob("tessera-pro/*/Cargo.toml"))
-    path_crates = {manifest.parent.name for manifest in members}
+    path_crates = {
+        tomllib.loads(manifest.read_text(encoding="utf-8"))["package"]["name"] for manifest in members
+    }
     for manifest in members:
         if "version.workspace = true" not in manifest.read_text(encoding="utf-8").splitlines():
             raise ValueError(f"{manifest} must use version.workspace = true")
