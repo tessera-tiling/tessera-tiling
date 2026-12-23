@@ -250,20 +250,24 @@ fn lines_of(list: &Sequence, text: &str) -> Option<Vec<Lines>> {
                 }
             }
         }
-        // The node can hold the lines after the entry: those are blank or comments.
+        // The node can hold the lines after the entry: those are blank, or comments that do not
+        // stand deeper than its dash. A deeper one can be a line of a text block.
+        let column = text[dash..].find('-')?;
+        let deeper = |line: &str| line.len() - line.trim_start().len() > column;
         let own = &text[range.start as usize..range.end as usize];
         let mut end = range.start as usize;
         let mut read = end;
         for line in own.split_inclusive('\n') {
             read += line.len();
-            if !line.trim().is_empty() && !line.trim_start().starts_with('#') {
+            if !line.trim().is_empty() && (!line.trim_start().starts_with('#') || deeper(line)) {
                 end = read;
             }
         }
-        end = match text[end.saturating_sub(1)..].find('\n') {
-            Some(line) => end.saturating_sub(1) + line + 1,
-            None => text.len(),
-        };
+        if !text[..end].ends_with('\n') {
+            end += text[end..]
+                .find('\n')
+                .map_or(text.len() - end, |line| line + 1);
+        }
         entries.push(Lines {
             comments: above..dash,
             dash,

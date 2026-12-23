@@ -197,6 +197,55 @@ workspace-assignments:
 }
 
 #[test]
+fn entries_that_end_with_any_letter_keep_their_comments() {
+    let text = "\
+floating:
+  - id: org.example.Mail
+    window-titles:
+      # the inbox
+      - Входящие
+      - 收件箱 # in Chinese
+      - Café
+";
+    let gone = after(text, |config| {
+        config.floating[0].window_titles.pop();
+    });
+    assert_eq!(gone, text.replace("      - Café\n", ""));
+    let moved = after(text, |config| config.floating[0].window_titles.swap(0, 1));
+    assert_eq!(
+        moved,
+        text.replace("      - 收件箱 # in Chinese\n", "")
+            .replace("      # the", "      - 收件箱 # in Chinese\n      # the")
+    );
+}
+
+#[test]
+fn a_text_block_moves_with_its_last_line() {
+    let text = "\
+floating:
+  - id: org.example.Calculator
+    note: |
+      my text
+      # not a comment
+  # the clock
+  - org.example.Clock
+";
+    let moved = after(text, |config| config.floating.swap(0, 1));
+    assert_eq!(
+        moved,
+        "\
+floating:
+  # the clock
+  - org.example.Clock
+  - id: org.example.Calculator
+    note: |
+      my text
+      # not a comment
+"
+    );
+}
+
+#[test]
 fn a_layout_moves_in_the_cycle_with_its_comment() {
     let text = "layouts:\r\n  - tall # mine\r\n  # for reading\r\n  - wide\r\n  - column\r\n";
     let moved = after(text, |config| {
