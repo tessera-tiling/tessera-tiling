@@ -90,3 +90,21 @@ fn installed(program: PathBuf) -> PathBuf {
         None => program,
     }
 }
+
+#[test]
+fn windows_copies_the_console_program_next_to_the_gui() {
+    let pane = AgentsPaneModel::of(
+        Some(Platform::Windows),
+        Some(Path::new(r"C:\Program Files\Tessera\tessera-gui.exe")),
+        None,
+    );
+    let json: serde_json::Value = serde_json::from_str(&pane.json()).unwrap();
+    assert_eq!(
+        json["mcpServers"]["tessera"]["command"],
+        r"C:\Program Files\Tessera\tessera.exe"
+    );
+    assert_eq!(
+        pane.cli(),
+        r#"& 'C:\Program Files\Tessera\tessera.exe' mcp"#
+    );
+}

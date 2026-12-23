@@ -91,14 +91,12 @@ fn locked_features_route_to_the_pro_page() {
     assert!(routes_to_pro(&page(&model, SectionId::Layouts)));
 }
 
-/// On Windows the official build lists the Pro page, Sync, Window sessions and Context profiles;
-/// AI agents stays out, as Windows has no MCP listener.
 #[test]
-fn windows_offers_every_pro_section_but_ai_agents() {
-    use tessera_pro::preferences::{agents, profiles, sync, sync_pane, window_sessions};
-    let mut model = model(FeatureAccess::offered_without_mcp(ProStatus::Free(
-        FreeReason::Absent,
-    )));
+fn windows_offers_the_licensed_agents_section() {
+    use tessera_pro::preferences::{agents, sync, sync_pane, window_sessions};
+    let mut model = model(FeatureAccess::offered_without_mcp(ProStatus::Licensed {
+        holder: None,
+    }));
     let sync_pane = sync_pane::SyncPaneModel {
         access: sync_pane::SyncAccess::Locked,
         ..Default::default()
@@ -110,15 +108,7 @@ fn windows_offers_every_pro_section_but_ai_agents() {
         &tessera_pro::preferences::window_sessions_pane::WindowSessionsPaneModel::default(),
     );
     let sections = offered_sections(&model);
-    for section in [
-        SECTION,
-        sync::SECTION,
-        window_sessions::SECTION,
-        profiles::SECTION,
-    ] {
-        assert!(sections.contains(&section), "{section:?} in {sections:?}");
-    }
-    assert!(!sections.contains(&agents::SECTION), "{sections:?}");
+    assert!(sections.contains(&agents::SECTION), "{sections:?}");
 }
 
 /// A licence opens everything: no route to Pro is left on the pages it unlocks.

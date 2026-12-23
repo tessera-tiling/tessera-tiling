@@ -225,7 +225,7 @@ mod tests {
         limited.in_flatpak_sandbox = true;
         let rows = unavailable_for_desktop(&en, &limited);
         for id in [ControlId::McpEnabled, ControlId::McpMode] {
-            assert_eq!(rows[id.id()], en.text("ui-unavailable-mcp-windows"));
+            assert!(!rows.contains_key(id.id()));
         }
         assert_eq!(
             rows[ControlId::Autostart.id()],

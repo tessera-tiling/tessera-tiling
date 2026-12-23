@@ -38,7 +38,7 @@ fn every_free_status_locks_every_feature_where_pro_is_offered() {
 }
 
 #[test]
-fn without_an_mcp_listener_only_mcp_is_unsupported() {
+fn windows_gates_every_feature_by_licence() {
     let table = [
         (ProStatus::Licensed { holder: None }, Access::Available),
         (ProStatus::Free(FreeReason::Absent), Access::Locked),
@@ -48,11 +48,7 @@ fn without_an_mcp_listener_only_mcp_is_unsupported() {
         assert_eq!(access.offer(), ProOffer::Offered);
         assert_eq!(access.status(), &status);
         for feature in FEATURES {
-            let want = if feature == ProFeature::Mcp {
-                Access::Unsupported
-            } else {
-                expected
-            };
+            let want = expected;
             assert_eq!(access.access(feature), want, "{status:?} {feature:?}");
         }
     }

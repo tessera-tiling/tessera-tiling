@@ -408,7 +408,7 @@ fn the_licence_report_names_status_features_and_path_but_never_the_holder() {
         )["features"],
         json!({
             "custom_layouts": "locked",
-            "mcp": "unsupported",
+            "mcp": "locked",
             "layout_presets": "locked",
             "context_profiles": "locked",
         })
