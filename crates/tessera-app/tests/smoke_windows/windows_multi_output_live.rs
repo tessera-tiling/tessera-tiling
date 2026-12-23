@@ -72,8 +72,7 @@ if ($Fixture) {
         $hr = $dwm::DwmSetWindowAttribute($form.Handle, 13, [ref]$cloak, 4)
         Set-Content "$ask.new" ('{0} 0x{1:X8}' -f $cloak, $hr)
         # The test can be reading the old answer: the next tick tries again.
-        Move-Item -Force "$ask.new" "$ask.done" -ErrorAction Stop
-        $script:cloaked = $cloak
+        try { Move-Item -Force "$ask.new" "$ask.done" -ErrorAction Stop; $script:cloaked = $cloak } catch { }
     })
     $timer.Start()
     [System.Windows.Forms.Application]::Run($form)
