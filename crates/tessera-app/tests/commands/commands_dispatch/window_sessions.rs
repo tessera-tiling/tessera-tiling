@@ -147,10 +147,11 @@ fn a_session_is_neither_restored_nor_replaced_before_the_desktop_is_read() {
         .fold(FakeLauncher::default(), |launcher, (_, class)| {
             launcher.with_app(key(class), gimp())
         });
+    let launcher = std::rc::Rc::new(launcher);
 
     let refused = [
         waiting.save_window_session(dir.path(), saved.name.clone(), true, 1),
-        waiting.start_restore(saved.clone(), &launcher, true),
+        waiting.start_restore(saved.clone(), launcher.clone(), true),
     ];
 
     let kept = tessera_config::read_session(dir.path(), &saved.name).unwrap();
