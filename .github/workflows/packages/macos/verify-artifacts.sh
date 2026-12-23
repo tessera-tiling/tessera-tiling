@@ -5,7 +5,7 @@
 #   Both must hold a universal Tessera.app (app + layout worker) with the
 #   release Info.plist and a valid signature. CODESIGN_IDENTITY set -> the
 #   hardened runtime is required; the LICENSE is the official licence
-#   (TESSERA_LICENSE_FILE or the one pro/packaging.env names); NOTARIZED=true -> Gatekeeper (spctl) must
+#   (TESSERA_LICENSE_FILE or the one crates/tessera-pro/packaging.env names); NOTARIZED=true -> Gatekeeper (spctl) must
 #   accept the app and the .dmg, and both must carry a stapled ticket.
 # The .dmg is mounted read-only and always detached on exit.
 set -euo pipefail
@@ -50,7 +50,8 @@ check_app() {
     [ "$(plist_value "$app" CFBundleShortVersionString)" = "${version%%-*}" ] || fail "$app: wrong CFBundleShortVersionString"
     [ "$(plist_value "$app" CFBundleVersion)" = "${version%%-*}" ] || fail "$app: wrong CFBundleVersion"
     cmp -s "$app/Contents/Resources/LICENSE" "$licence" || fail "$app: Contents/Resources/LICENSE is not $licence"
-    [ -s "$app/Contents/Resources/THIRD_PARTY_LICENSES.txt" ] || fail "$app: missing Contents/Resources/THIRD_PARTY_LICENSES.txt"
+    bash "$script_dir/../check-edition.sh" official "$app/Contents/MacOS/tessera"
+    cmp -s "$(bundle_notices)" "$app/Contents/Resources/THIRD_PARTY_LICENSES.txt" || fail "$app: missing Contents/Resources/THIRD_PARTY_LICENSES.txt"
     # --version exits before the AppKit loop and the Accessibility backend start.
     [ "$("$app/Contents/MacOS/tessera" --version | awk '{print $NF}')" = "$version" ] || fail "$app: tessera --version mismatch"
     codesign --verify --strict --deep --all-architectures "$app"
