@@ -104,7 +104,7 @@ Rule stated once in (`AGENTS.md`, *UI rules for `tessera-ui` and `tessera-ui-*`*
 ## Testing & Focal Command
 
 - Focal command: `cargo nextest run --locked -p tessera-ui --all-features`
-- Conformance command: `cargo nextest run --locked -p tessera-ui --test provider_conformance --test control_plan --test os_providers_contract_test`
+- Conformance command: `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^provider_conformance::/)) or (binary(=ui_c) and test(/^control_plan::/)) or (binary(=ui_a) and test(/^os_providers_contract_test::/))'`
 - Tests check only Tessera application behavior. Never write tests that inspect source text, documentation files, CI workflows, shell scripts, or host OS state.
 
 ## Known deviations

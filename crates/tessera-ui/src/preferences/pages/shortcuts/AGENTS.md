@@ -21,7 +21,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - The page tree is `../shortcuts.rs`.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test pages_shortcuts --test pages_shortcuts_state --test pages_shortcuts_announce --test shortcuts_chord`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_d) and test(/^pages_shortcuts::/)) or (binary(=ui_a) and test(/^pages_shortcuts_state::/)) or (binary(=ui_b) and test(/^pages_shortcuts_announce::/)) or (binary(=ui_a) and test(/^shortcuts_chord::/))'`.
 
 ## Dependencies
 

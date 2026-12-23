@@ -29,7 +29,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - Placement and fit are pure functions of rectangles and points passed in.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --all-features`; integration tests: `cargo nextest run --locked -p tessera-ui --test hud_card --test hud_place_wm --test hud_placement_contract --test hud_surface_feed --test hud_text_room --test hud_text_styles`.
+`cargo nextest run --locked -p tessera-ui --all-features`; integration tests: `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^hud_card::/)) or (binary(=ui_b) and test(/^hud_place_wm::/)) or (binary(=ui_a) and test(/^hud_placement_contract::/)) or (binary(=ui_a) and test(/^hud_surface_feed::/)) or (binary(=ui_d) and test(/^hud_text_room::/)) or (binary(=ui_b) and test(/^hud_text_styles::/))'`.
 
 ## Dependencies
 

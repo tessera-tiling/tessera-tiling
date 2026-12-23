@@ -1,0 +1,542 @@
+---
+source: crates/tessera-ui/tests/ui_d/pages_rules/editor_fields.rs
+expression: "outlined(&[(\"rules\", &listed), (\"a rule was removed\", &removed),\n(\"no areas\", &no_areas), (\"hand-written pattern\", &by_hand),\n(\"no open window\", &no_windows),])"
+---
+== rules
+preferences/window Window Info
+  preferences/window/content Page Info gap=Section pad=Page
+    preferences/window/content/page:rules Group Info gap=Section
+      preferences/window/content/page:rules/page-head Group Info gap=Head
+        preferences/window/content/page:rules/page-head/title Info Info ui-tab-rules
+        preferences/window/content/page:rules/page-head/line Group Info gap=Row lead=Tight
+          preferences/window/content/page:rules/page-head/line/description Note Info ui-header-desc-rules
+          preferences/window/content/page:rules/page-head/line/new Button Info ui-rules-new
+      preferences/window/content/page:rules/test Card Info gap=Related lead=Head pad=Related
+        preferences/window/content/page:rules/test/label Info Info ui-rules-test-label
+        preferences/window/content/page:rules/test/window Choice Info named=ui-rules-test-label
+          * org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
+        preferences/window/content/page:rules/test/verdict Group Success gap=Related
+          preferences/window/content/page:rules/test/verdict/glyph Diagram Info
+          preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
+            preferences/window/content/page:rules/test/verdict/lines/chain Group Info gap=Tight
+              preferences/window/content/page:rules/test/verdict/lines/chain/trail Info Info ui-rules-verdict-chain window="Firefox" rule="Firefox · all windows" outcome=<ui-verbatim value="Workspace 1">
+              preferences/window/content/page:rules/test/verdict/lines/chain/edit-rule Button Info ui-rules-verdict-edit
+            preferences/window/content/page:rules/test/verdict/lines/line:0 Group Info gap=Tight
+              preferences/window/content/page:rules/test/verdict/lines/line:0/what Info Info ui-rules-verdict-tile
+              preferences/window/content/page:rules/test/verdict/lines/line:0/why Note Info ui-rules-cause-default
+            preferences/window/content/page:rules/test/verdict/lines/line:1 Group Info gap=Tight
+              preferences/window/content/page:rules/test/verdict/lines/line:1/what Info Info ui-rules-verdict-area-open area="Workspace 1"
+              preferences/window/content/page:rules/test/verdict/lines/line:1/why Note Info ui-rules-cause-area-rule position=1 rule="Firefox · all windows"
+      preferences/window/content/page:rules/areas Group Info gap=Related
+        preferences/window/content/page:rules/areas/heading Info Info ui-rules-area-title
+        preferences/window/content/page:rules/areas/hint Group Info gap=Tight
+          preferences/window/content/page:rules/areas/hint/sentence Note Info ui-rules-area-hint
+          preferences/window/content/page:rules/areas/hint/more Note Info ui-rules-order-keys modifier=<ui-key-alt>
+        preferences/window/content/page:rules/areas/list List Info gap=ListRowGap named=ui-rules-area-title
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application Firefox; match: all windows; action: Open on Workspace 1"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip Diagram Info
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip/place Info Info ui-verbatim value="1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/icon:org.mozilla.firefox Diagram Info ui-verbatim value="org.mozilla.firefox"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="Firefox"
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open on Workspace 1" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open on Workspace 1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="Firefox" [Checked(true)]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="Firefox"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="Firefox"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open on Workspace 2"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip Diagram Info
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip/place Info Info ui-verbatim value="2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/icon:org.slack.Slack Diagram Info ui-verbatim value="org.slack.Slack"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.slack.Slack"
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.slack.Slack" [Checked(true)]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.slack.Slack"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.slack.Slack"
+      preferences/window/content/page:rules/exceptions Group Info gap=Related
+        preferences/window/content/page:rules/exceptions/heading Info Info ui-rules-exceptions-title
+        preferences/window/content/page:rules/exceptions/hint Note Info ui-rules-exceptions-description effect=<ui-rules-effect-float>
+        preferences/window/content/page:rules/exceptions/list List Info gap=ListRowGap named=ui-rules-exceptions-title
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gnome.Calculator; match: all windows; action: Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/icon:org.gnome.Calculator Diagram Info ui-verbatim value="org.gnome.Calculator"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.gnome.Calculator"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.gnome.Calculator" [Checked(true)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.gnome.Calculator"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.gnome.Calculator"
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gimp.Gimp; match: title contains “Inbox”; action: Keep floating (Disabled)"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/icon:org.gimp.Gimp Diagram Info ui-verbatim value="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.gimp.Gimp"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· title contains “Inbox”" named=ui-verbatim value="· title contains “Inbox”"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-disabled-for app="org.gimp.Gimp" [Checked(false)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gimp.Gimp; match: title contains “Notes”; action: Keep floating (Disabled)"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/icon:org.gimp.Gimp Diagram Info ui-verbatim value="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/when/app Info Info ui-verbatim value="org.gimp.Gimp"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/when/condition Note Info ui-verbatim value="· title contains “Notes”" named=ui-verbatim value="· title contains “Notes”"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/enabled Switch Info gap=Related named=ui-rules-disabled-for app="org.gimp.Gimp" [Checked(false)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/edit Button Info named=ui-rules-edit-for app="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
+      preferences/window/content/page:rules/others Group Info gap=Related ui-rules-others-title
+        preferences/window/content/page:rules/others/card Card Info
+          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
+            preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
+            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 1, high: 4096, step: 1, draft: None })]
+            preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=OptionColumn ui-unit-pixels
+            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=OptionColumn ui-label-float-small-windows [Checked(true)]
+          preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
+            preferences/window/content/page:rules/others/card/mode/option:tile Radio Info ui-rules-mode-tile-unlisted [Checked(true)]
+              preferences/window/content/page:rules/others/card/mode/option:tile/hint Note Info ui-rules-mode-tile-unlisted-hint
+            preferences/window/content/page:rules/others/card/mode/option:float Radio Info ui-rules-mode-float-unlisted [Checked(false)]
+              preferences/window/content/page:rules/others/card/mode/option:float/hint Note Info ui-rules-mode-float-unlisted-hint
+            preferences/window/content/page:rules/others/card/mode/default-note Note Info lead=Help ui-rules-default-flips count=3 effect=<ui-rules-effect-float>
+== a rule was removed
+preferences/window Window Info
+  preferences/window/content Page Info gap=Section pad=Page
+    preferences/window/content/page:rules Group Info gap=Section
+      preferences/window/content/page:rules/page-head Group Info gap=Head
+        preferences/window/content/page:rules/page-head/title Info Info ui-tab-rules
+        preferences/window/content/page:rules/page-head/line Group Info gap=Row lead=Tight
+          preferences/window/content/page:rules/page-head/line/description Note Info ui-header-desc-rules
+          preferences/window/content/page:rules/page-head/line/new Button Info ui-rules-new
+      preferences/window/content/page:rules/test Card Info gap=Related lead=Head pad=Related
+        preferences/window/content/page:rules/test/label Info Info ui-rules-test-label
+        preferences/window/content/page:rules/test/window Choice Info named=ui-rules-test-label
+          * org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
+        preferences/window/content/page:rules/test/verdict Group Success gap=Related
+          preferences/window/content/page:rules/test/verdict/glyph Diagram Info
+          preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
+            preferences/window/content/page:rules/test/verdict/lines/chain Group Info gap=Tight
+              preferences/window/content/page:rules/test/verdict/lines/chain/trail Info Info ui-rules-verdict-chain window="Firefox" rule="Firefox · all windows" outcome=<ui-verbatim value="Workspace 1">
+              preferences/window/content/page:rules/test/verdict/lines/chain/edit-rule Button Info ui-rules-verdict-edit
+            preferences/window/content/page:rules/test/verdict/lines/line:0 Group Info gap=Tight
+              preferences/window/content/page:rules/test/verdict/lines/line:0/what Info Info ui-rules-verdict-tile
+              preferences/window/content/page:rules/test/verdict/lines/line:0/why Note Info ui-rules-cause-default
+            preferences/window/content/page:rules/test/verdict/lines/line:1 Group Info gap=Tight
+              preferences/window/content/page:rules/test/verdict/lines/line:1/what Info Info ui-rules-verdict-area-open area="Workspace 1"
+              preferences/window/content/page:rules/test/verdict/lines/line:1/why Note Info ui-rules-cause-area-rule position=1 rule="Firefox · all windows"
+      preferences/window/content/page:rules/areas Group Info gap=Related
+        preferences/window/content/page:rules/areas/heading Info Info ui-rules-area-title
+        preferences/window/content/page:rules/areas/hint Group Info gap=Tight
+          preferences/window/content/page:rules/areas/hint/sentence Note Info ui-rules-area-hint
+          preferences/window/content/page:rules/areas/hint/more Note Info ui-rules-order-keys modifier=<ui-key-alt>
+        preferences/window/content/page:rules/areas/list List Info gap=ListRowGap named=ui-rules-area-title
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application Firefox; match: all windows; action: Open on Workspace 1"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip Diagram Info
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip/place Info Info ui-verbatim value="1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/icon:org.mozilla.firefox Diagram Info ui-verbatim value="org.mozilla.firefox"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="Firefox"
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open on Workspace 1" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open on Workspace 1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="Firefox" [Checked(true)]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="Firefox"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="Firefox"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open on Workspace 2"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip Diagram Info
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip/place Info Info ui-verbatim value="2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/icon:org.slack.Slack Diagram Info ui-verbatim value="org.slack.Slack"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.slack.Slack"
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.slack.Slack" [Checked(true)]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.slack.Slack"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.slack.Slack"
+      preferences/window/content/page:rules/exceptions Group Info gap=Related
+        preferences/window/content/page:rules/exceptions/heading Info Info ui-rules-exceptions-title
+        preferences/window/content/page:rules/exceptions/hint Note Info ui-rules-exceptions-description effect=<ui-rules-effect-float>
+        preferences/window/content/page:rules/exceptions/list List Info gap=ListRowGap named=ui-rules-exceptions-title
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gimp.Gimp; match: title contains “Inbox”; action: Keep floating (Disabled)"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/icon:org.gimp.Gimp Diagram Info ui-verbatim value="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.gimp.Gimp"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· title contains “Inbox”" named=ui-verbatim value="· title contains “Inbox”"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-disabled-for app="org.gimp.Gimp" [Checked(false)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gimp.Gimp; match: title contains “Notes”; action: Keep floating (Disabled)"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/copy/icon:org.gimp.Gimp Diagram Info ui-verbatim value="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/copy/words/when/app Info Info ui-verbatim value="org.gimp.Gimp"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/copy/words/when/condition Note Info ui-verbatim value="· title contains “Notes”" named=ui-verbatim value="· title contains “Notes”"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/controls/enabled Switch Info gap=Related named=ui-rules-disabled-for app="org.gimp.Gimp" [Checked(false)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/controls/edit Button Info named=ui-rules-edit-for app="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#1/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
+      preferences/window/content/page:rules/others Group Info gap=Related ui-rules-others-title
+        preferences/window/content/page:rules/others/card Card Info
+          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
+            preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
+            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 1, high: 4096, step: 1, draft: None })]
+            preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=OptionColumn ui-unit-pixels
+            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=OptionColumn ui-label-float-small-windows [Checked(true)]
+          preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
+            preferences/window/content/page:rules/others/card/mode/option:tile Radio Info ui-rules-mode-tile-unlisted [Checked(true)]
+              preferences/window/content/page:rules/others/card/mode/option:tile/hint Note Info ui-rules-mode-tile-unlisted-hint
+            preferences/window/content/page:rules/others/card/mode/option:float Radio Info ui-rules-mode-float-unlisted [Checked(false)]
+              preferences/window/content/page:rules/others/card/mode/option:float/hint Note Info ui-rules-mode-float-unlisted-hint
+            preferences/window/content/page:rules/others/card/mode/default-note Note Info lead=Help ui-rules-default-flips count=2 effect=<ui-rules-effect-float>
+      preferences/window/content/page:rules/toast:removed Toast Info pad=Related ui-rules-removed
+        preferences/window/content/page:rules/toast:removed/action Button Info ui-rules-undo
+== no areas
+preferences/window Window Info
+  preferences/window/content Page Info gap=Section pad=Page
+    preferences/window/content/page:rules Group Info gap=Section
+      preferences/window/content/page:rules/page-head Group Info gap=Head
+        preferences/window/content/page:rules/page-head/title Info Info ui-tab-rules
+        preferences/window/content/page:rules/page-head/line Group Info gap=Row lead=Tight
+          preferences/window/content/page:rules/page-head/line/description Note Info ui-header-desc-rules
+          preferences/window/content/page:rules/page-head/line/new Button Info ui-rules-new
+      preferences/window/content/page:rules/test Card Info gap=Related lead=Head pad=Related
+        preferences/window/content/page:rules/test/label Info Info ui-rules-test-label
+        preferences/window/content/page:rules/test/window Choice Info named=ui-rules-test-label
+          * org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
+        preferences/window/content/page:rules/test/verdict Group Success gap=Related
+          preferences/window/content/page:rules/test/verdict/glyph Diagram Info
+          preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
+            preferences/window/content/page:rules/test/verdict/lines/line:0 Group Info gap=Tight
+              preferences/window/content/page:rules/test/verdict/lines/line:0/what Info Info ui-rules-verdict-tile
+              preferences/window/content/page:rules/test/verdict/lines/line:0/why Note Info ui-rules-cause-default
+      preferences/window/content/page:rules/exceptions Group Info gap=Related
+        preferences/window/content/page:rules/exceptions/heading Info Info ui-rules-exceptions-title
+        preferences/window/content/page:rules/exceptions/hint Note Info ui-rules-exceptions-description effect=<ui-rules-effect-float>
+        preferences/window/content/page:rules/exceptions/list List Info gap=ListRowGap named=ui-rules-exceptions-title
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gnome.Calculator; match: all windows; action: Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/icon:org.gnome.Calculator Diagram Info ui-verbatim value="org.gnome.Calculator"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.gnome.Calculator"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.gnome.Calculator" [Checked(true)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.gnome.Calculator"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.gnome.Calculator"
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gimp.Gimp; match: title contains “Inbox”; action: Keep floating (Disabled)"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/icon:org.gimp.Gimp Diagram Info ui-verbatim value="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.gimp.Gimp"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· title contains “Inbox”" named=ui-verbatim value="· title contains “Inbox”"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-disabled-for app="org.gimp.Gimp" [Checked(false)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gimp.Gimp; match: title contains “Notes”; action: Keep floating (Disabled)"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/icon:org.gimp.Gimp Diagram Info ui-verbatim value="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/when/app Info Info ui-verbatim value="org.gimp.Gimp"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/when/condition Note Info ui-verbatim value="· title contains “Notes”" named=ui-verbatim value="· title contains “Notes”"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/enabled Switch Info gap=Related named=ui-rules-disabled-for app="org.gimp.Gimp" [Checked(false)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/edit Button Info named=ui-rules-edit-for app="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
+      preferences/window/content/page:rules/others Group Info gap=Related ui-rules-others-title
+        preferences/window/content/page:rules/others/card Card Info
+          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
+            preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
+            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 1, high: 4096, step: 1, draft: None })]
+            preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=OptionColumn ui-unit-pixels
+            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=OptionColumn ui-label-float-small-windows [Checked(true)]
+          preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
+            preferences/window/content/page:rules/others/card/mode/option:tile Radio Info ui-rules-mode-tile-unlisted [Checked(true)]
+              preferences/window/content/page:rules/others/card/mode/option:tile/hint Note Info ui-rules-mode-tile-unlisted-hint
+            preferences/window/content/page:rules/others/card/mode/option:float Radio Info ui-rules-mode-float-unlisted [Checked(false)]
+              preferences/window/content/page:rules/others/card/mode/option:float/hint Note Info ui-rules-mode-float-unlisted-hint
+            preferences/window/content/page:rules/others/card/mode/default-note Note Info lead=Help ui-rules-default-flips count=3 effect=<ui-rules-effect-float>
+== hand-written pattern
+preferences/window Window Info
+  preferences/window/content Page Info gap=Section pad=Page
+    preferences/window/content/page:rules Group Info gap=Section
+      preferences/window/content/page:rules/page-head Group Info gap=Head
+        preferences/window/content/page:rules/page-head/title Info Info ui-tab-rules
+        preferences/window/content/page:rules/page-head/line Group Info gap=Row lead=Tight
+          preferences/window/content/page:rules/page-head/line/description Note Info ui-header-desc-rules
+          preferences/window/content/page:rules/page-head/line/new Button Info ui-rules-new
+      preferences/window/content/page:rules/test Card Info gap=Related lead=Head pad=Related
+        preferences/window/content/page:rules/test/label Info Info ui-rules-test-label
+        preferences/window/content/page:rules/test/window Choice Info named=ui-rules-test-label
+          * org.mozilla.firefox ui-window-picker-candidate app="Firefox" title="Mozilla Firefox"
+        preferences/window/content/page:rules/test/verdict Group Success gap=Related
+          preferences/window/content/page:rules/test/verdict/glyph Diagram Info
+          preferences/window/content/page:rules/test/verdict/lines Group Info gap=ListRowGap
+            preferences/window/content/page:rules/test/verdict/lines/chain Group Info gap=Tight
+              preferences/window/content/page:rules/test/verdict/lines/chain/trail Info Info ui-rules-verdict-chain window="Firefox" rule="Firefox · all windows" outcome=<ui-verbatim value="Workspace 1">
+              preferences/window/content/page:rules/test/verdict/lines/chain/edit-rule Button Info ui-rules-verdict-edit
+            preferences/window/content/page:rules/test/verdict/lines/line:0 Group Info gap=Tight
+              preferences/window/content/page:rules/test/verdict/lines/line:0/what Info Info ui-rules-verdict-tile
+              preferences/window/content/page:rules/test/verdict/lines/line:0/why Note Info ui-rules-cause-default
+            preferences/window/content/page:rules/test/verdict/lines/line:1 Group Info gap=Tight
+              preferences/window/content/page:rules/test/verdict/lines/line:1/what Info Info ui-rules-verdict-area-open area="Workspace 1"
+              preferences/window/content/page:rules/test/verdict/lines/line:1/why Note Info ui-rules-cause-area-rule position=1 rule="Firefox · all windows"
+      preferences/window/content/page:rules/areas Group Info gap=Related
+        preferences/window/content/page:rules/areas/heading Info Info ui-rules-area-title
+        preferences/window/content/page:rules/areas/hint Group Info gap=Tight
+          preferences/window/content/page:rules/areas/hint/sentence Note Info ui-rules-area-hint
+          preferences/window/content/page:rules/areas/hint/more Note Info ui-rules-order-keys modifier=<ui-key-alt>
+        preferences/window/content/page:rules/areas/list List Info gap=ListRowGap named=ui-rules-area-title
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application Firefox; match: all windows; action: Open on Workspace 1"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip Diagram Info
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip/place Info Info ui-verbatim value="1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/icon:org.mozilla.firefox Diagram Info ui-verbatim value="org.mozilla.firefox"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="Firefox"
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="Firefox · all windows → Open on Workspace 1" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="Firefox · all windows → Open on Workspace 1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="Firefox" [Checked(true)]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="Firefox"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="Firefox"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open on Workspace 2"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip Diagram Info
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip/place Info Info ui-verbatim value="2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/icon:org.slack.Slack Diagram Info ui-verbatim value="org.slack.Slack"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.slack.Slack"
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.slack.Slack" [Checked(true)]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.slack.Slack"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.slack.Slack"
+      preferences/window/content/page:rules/exceptions Group Info gap=Related
+        preferences/window/content/page:rules/exceptions/heading Info Info ui-rules-exceptions-title
+        preferences/window/content/page:rules/exceptions/hint Note Info ui-rules-exceptions-description effect=<ui-rules-effect-float>
+        preferences/window/content/page:rules/exceptions/list List Info gap=ListRowGap named=ui-rules-exceptions-title
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gnome.Calculator; match: title matches ^Doc.*s$; action: Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/icon:org.gnome.Calculator Diagram Info ui-verbatim value="org.gnome.Calculator"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.gnome.Calculator"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when/before Note Info ui-verbatim value="· title matches"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when/pattern Info Info ui-verbatim value="^Doc.*s$" named=ui-verbatim value="^Doc.*s$"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/tag Diagram Info named=ui-rules-regex-tag
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.gnome.Calculator" [Checked(true)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.gnome.Calculator"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.gnome.Calculator"
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gimp.Gimp; match: title contains “Inbox”; action: Keep floating (Disabled)"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/icon:org.gimp.Gimp Diagram Info ui-verbatim value="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.gimp.Gimp"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· title contains “Inbox”" named=ui-verbatim value="· title contains “Inbox”"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-disabled-for app="org.gimp.Gimp" [Checked(false)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gimp.Gimp; match: title contains “Notes”; action: Keep floating (Disabled)"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/icon:org.gimp.Gimp Diagram Info ui-verbatim value="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/when/app Info Info ui-verbatim value="org.gimp.Gimp"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/when/condition Note Info ui-verbatim value="· title contains “Notes”" named=ui-verbatim value="· title contains “Notes”"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/enabled Switch Info gap=Related named=ui-rules-disabled-for app="org.gimp.Gimp" [Checked(false)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/edit Button Info named=ui-rules-edit-for app="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
+      preferences/window/content/page:rules/others Group Info gap=Related ui-rules-others-title
+        preferences/window/content/page:rules/others/card Card Info
+          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
+            preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
+            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 1, high: 4096, step: 1, draft: None })]
+            preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=OptionColumn ui-unit-pixels
+            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=OptionColumn ui-label-float-small-windows [Checked(true)]
+          preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
+            preferences/window/content/page:rules/others/card/mode/option:tile Radio Info ui-rules-mode-tile-unlisted [Checked(true)]
+              preferences/window/content/page:rules/others/card/mode/option:tile/hint Note Info ui-rules-mode-tile-unlisted-hint
+            preferences/window/content/page:rules/others/card/mode/option:float Radio Info ui-rules-mode-float-unlisted [Checked(false)]
+              preferences/window/content/page:rules/others/card/mode/option:float/hint Note Info ui-rules-mode-float-unlisted-hint
+            preferences/window/content/page:rules/others/card/mode/default-note Note Info lead=Help ui-rules-default-flips count=3 effect=<ui-rules-effect-float>
+== no open window
+preferences/window Window Info
+  preferences/window/content Page Info gap=Section pad=Page
+    preferences/window/content/page:rules Group Info gap=Section
+      preferences/window/content/page:rules/page-head Group Info gap=Head
+        preferences/window/content/page:rules/page-head/title Info Info ui-tab-rules
+        preferences/window/content/page:rules/page-head/line Group Info gap=Row lead=Tight
+          preferences/window/content/page:rules/page-head/line/description Note Info ui-header-desc-rules
+          preferences/window/content/page:rules/page-head/line/new Button Info ui-rules-new
+      preferences/window/content/page:rules/test Card Info gap=Related lead=Head pad=Related
+        preferences/window/content/page:rules/test/label Info Info ui-rules-test-label
+        preferences/window/content/page:rules/test/window Choice Info named=ui-rules-test-label
+        preferences/window/content/page:rules/test/none Note Info ui-rules-test-none
+      preferences/window/content/page:rules/areas Group Info gap=Related
+        preferences/window/content/page:rules/areas/heading Info Info ui-rules-area-title
+        preferences/window/content/page:rules/areas/hint Group Info gap=Tight
+          preferences/window/content/page:rules/areas/hint/sentence Note Info ui-rules-area-hint
+          preferences/window/content/page:rules/areas/hint/more Note Info ui-rules-order-keys modifier=<ui-key-alt>
+        preferences/window/content/page:rules/areas/list List Info gap=ListRowGap named=ui-rules-area-title
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.mozilla.firefox; match: all windows; action: Open on Workspace 1"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip Diagram Info
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/grip/place Info Info ui-verbatim value="1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/icon:org.mozilla.firefox Diagram Info ui-verbatim value="org.mozilla.firefox"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.mozilla.firefox"
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 1"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.mozilla.firefox · all windows → Open on Workspace 1" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.mozilla.firefox · all windows → Open on Workspace 1"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.mozilla.firefox" [Checked(true)]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.mozilla.firefox"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.mozilla.firefox"
+          preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.slack.Slack; match: all windows; action: Open on Workspace 2"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip Diagram Info
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/grip/place Info Info ui-verbatim value="2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/icon:org.slack.Slack Diagram Info ui-verbatim value="org.slack.Slack"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.slack.Slack"
+                  preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Open on Workspace 2"
+            preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-earlier Button Info named=ui-rules-move-earlier rule="org.slack.Slack · all windows → Open on Workspace 2"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/move-later Button Info named=ui-rules-move-later rule="org.slack.Slack · all windows → Open on Workspace 2" [off]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.slack.Slack" [Checked(true)]
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.slack.Slack"
+              preferences/window/content/page:rules/areas/list/row:rules.assignment-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.slack.Slack"
+      preferences/window/content/page:rules/exceptions Group Info gap=Related
+        preferences/window/content/page:rules/exceptions/heading Info Info ui-rules-exceptions-title
+        preferences/window/content/page:rules/exceptions/hint Note Info ui-rules-exceptions-description effect=<ui-rules-effect-float>
+        preferences/window/content/page:rules/exceptions/list List Info gap=ListRowGap named=ui-rules-exceptions-title
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gnome.Calculator; match: all windows; action: Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/icon:org.gnome.Calculator Diagram Info ui-verbatim value="org.gnome.Calculator"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.gnome.Calculator"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· all windows" named=ui-verbatim value="· all windows"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-enabled-for app="org.gnome.Calculator" [Checked(true)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.gnome.Calculator"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-0.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.gnome.Calculator"
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gimp.Gimp; match: title contains “Inbox”; action: Keep floating (Disabled)"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/icon:org.gimp.Gimp Diagram Info ui-verbatim value="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/when/app Info Info ui-verbatim value="org.gimp.Gimp"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/when/condition Note Info ui-verbatim value="· title contains “Inbox”" named=ui-verbatim value="· title contains “Inbox”"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls/enabled Switch Info gap=Related named=ui-rules-disabled-for app="org.gimp.Gimp" [Checked(false)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls/edit Button Info named=ui-rules-edit-for app="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#0/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
+          preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1 ListRow Info gap=RowPadH named=ui-verbatim value="Application org.gimp.Gimp; match: title contains “Notes”; action: Keep floating (Disabled)"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy Group Info gap=RowPadH
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/icon:org.gimp.Gimp Diagram Info ui-verbatim value="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words Group Info gap=Tight
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/when Group Info gap=Tight
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/when/app Info Info ui-verbatim value="org.gimp.Gimp"
+                  preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/when/condition Note Info ui-verbatim value="· title contains “Notes”" named=ui-verbatim value="· title contains “Notes”"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/arrow Info Info ui-verbatim value="→"
+                preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/copy/words/effect Info Info ui-verbatim value="Keep floating"
+            preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls Group Info gap=Tight pad=CompactIndent
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/enabled Switch Info gap=Related named=ui-rules-disabled-for app="org.gimp.Gimp" [Checked(false)]
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/edit Button Info named=ui-rules-edit-for app="org.gimp.Gimp"
+              preferences/window/content/page:rules/exceptions/list/row:rules.floating-1.enabled#1/controls/remove Button Info named=ui-rules-remove-for app="org.gimp.Gimp"
+      preferences/window/content/page:rules/others Group Info gap=Related ui-rules-others-title
+        preferences/window/content/page:rules/others/card Card Info
+          preferences/window/content/page:rules/others/card/small-windows ListRow Info gap=Row ui-label-float-small-windows
+            preferences/window/content/page:rules/others/card/small-windows/description Note Info ui-tooltip-float-small-windows
+            preferences/window/content/page:rules/others/card/small-windows/threshold Number Info gap=Related ui-label-small-window-threshold [Number(NumberState { value: 500, low: 1, high: 4096, step: 1, draft: None })]
+            preferences/window/content/page:rules/others/card/small-windows/unit Info Info lead=OptionColumn ui-unit-pixels
+            preferences/window/content/page:rules/others/card/small-windows/switch Switch Info gap=Related lead=OptionColumn ui-label-float-small-windows [Checked(true)]
+          preferences/window/content/page:rules/others/card/mode Group Info gap=Related ui-label-floating-is-blacklist
+            preferences/window/content/page:rules/others/card/mode/option:tile Radio Info ui-rules-mode-tile-unlisted [Checked(true)]
+              preferences/window/content/page:rules/others/card/mode/option:tile/hint Note Info ui-rules-mode-tile-unlisted-hint
+            preferences/window/content/page:rules/others/card/mode/option:float Radio Info ui-rules-mode-float-unlisted [Checked(false)]
+              preferences/window/content/page:rules/others/card/mode/option:float/hint Note Info ui-rules-mode-float-unlisted-hint
+            preferences/window/content/page:rules/others/card/mode/default-note Note Info lead=Help ui-rules-default-flips count=3 effect=<ui-rules-effect-float>

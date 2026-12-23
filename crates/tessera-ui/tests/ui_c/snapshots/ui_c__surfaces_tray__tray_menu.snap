@@ -1,0 +1,125 @@
+---
+source: crates/tessera-ui/tests/ui_c/surfaces_tray.rs
+expression: "outlined(&[(\"organizing\".to_owned(), tray_menu(&organizing)),\n(\"shortcuts\".to_owned(), tray_menu(&shortcuts)),\n(\"permission missing\".to_owned(), tray_menu(&paused)),\n(\"tiling off\".to_owned(), tray_menu(&off)),\n(\"place and custom layouts\".to_owned(), tray_menu(&placed)),\n(\"numbered workspace\".to_owned(), tray_menu(&numbered)),\n(\"monitor\".to_owned(), tray_menu(&monitor)),])"
+---
+# organizing
+tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-on> layout=<ui-layout-grid>
+  tray/menu/state MenuItem MenuItem disabled ui-tray-state-line state=<ui-tray-state-on> layout=<ui-layout-grid>
+  tray/menu/organize MenuItem MenuItem checked=true ui-tray-organize
+  tray/menu/layout MenuItem MenuItem ui-tray-layout layout=<ui-layout-grid>
+    tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
+    tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
+  tray/menu/reevaluate MenuItem MenuItem ui-command-reevaluate-windows
+  tray/menu/separator-windows MenuItem MenuItem disabled
+  tray/menu/preferences MenuItem MenuItem ui-tray-preferences
+  tray/menu/help MenuItem MenuItem ui-tray-help
+    tray/menu/help/about MenuItem MenuItem ui-tray-about
+    tray/menu/help/copy-report MenuItem MenuItem ui-tray-copy-report
+    tray/menu/help/reset-layouts MenuItem MenuItem ui-tray-reset-layouts
+    tray/menu/help/relaunch MenuItem MenuItem ui-tray-relaunch
+  tray/menu/separator-quit MenuItem MenuItem disabled
+  tray/menu/quit MenuItem MenuItem ui-tray-quit
+# shortcuts
+tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-on> layout=<ui-layout-grid>
+  tray/menu/state MenuItem MenuItem disabled ui-tray-state-line state=<ui-tray-state-on> layout=<ui-layout-grid>
+  tray/menu/organize MenuItem MenuItem checked=true accelerator=Control+Alt+T ui-tray-organize
+  tray/menu/layout MenuItem MenuItem ui-tray-layout layout=<ui-layout-grid>
+    tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
+    tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
+  tray/menu/reevaluate MenuItem MenuItem ui-command-reevaluate-windows
+  tray/menu/separator-windows MenuItem MenuItem disabled
+  tray/menu/preferences MenuItem MenuItem ui-tray-preferences
+  tray/menu/help MenuItem MenuItem ui-tray-help
+    tray/menu/help/about MenuItem MenuItem ui-tray-about
+    tray/menu/help/copy-report MenuItem MenuItem ui-tray-copy-report
+    tray/menu/help/reset-layouts MenuItem MenuItem ui-tray-reset-layouts
+    tray/menu/help/relaunch MenuItem MenuItem ui-tray-relaunch
+  tray/menu/separator-quit MenuItem MenuItem disabled
+  tray/menu/quit MenuItem MenuItem ui-tray-quit
+# permission missing
+tray/menu TrayMenu Menu attention=ui-tray-state-permission ui-tray-tooltip-permission
+  tray/menu/state MenuItem MenuItem disabled ui-tray-state-permission
+  tray/menu/organize MenuItem MenuItem checked=false attention=ui-tray-state-permission ui-tray-give-permission
+  tray/menu/layout MenuItem MenuItem disabled ui-tray-layout layout=<ui-layout-grid>
+    tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
+    tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
+  tray/menu/reevaluate MenuItem MenuItem disabled ui-command-reevaluate-windows
+  tray/menu/separator-windows MenuItem MenuItem disabled
+  tray/menu/preferences MenuItem MenuItem ui-tray-preferences
+  tray/menu/help MenuItem MenuItem ui-tray-help
+    tray/menu/help/about MenuItem MenuItem ui-tray-about
+    tray/menu/help/copy-report MenuItem MenuItem ui-tray-copy-report
+    tray/menu/help/reset-layouts MenuItem MenuItem ui-tray-reset-layouts
+    tray/menu/help/relaunch MenuItem MenuItem ui-tray-relaunch
+  tray/menu/separator-quit MenuItem MenuItem disabled
+  tray/menu/quit MenuItem MenuItem ui-tray-quit
+# tiling off
+tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-off> layout=<ui-layout-grid>
+  tray/menu/state MenuItem MenuItem disabled ui-tray-state-line state=<ui-tray-state-off> layout=<ui-layout-grid>
+  tray/menu/organize MenuItem MenuItem checked=false ui-tray-organize
+  tray/menu/layout MenuItem MenuItem ui-tray-layout layout=<ui-layout-grid>
+    tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
+    tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
+  tray/menu/reevaluate MenuItem MenuItem disabled ui-command-reevaluate-windows
+  tray/menu/separator-windows MenuItem MenuItem disabled
+  tray/menu/preferences MenuItem MenuItem ui-tray-preferences
+  tray/menu/help MenuItem MenuItem ui-tray-help
+    tray/menu/help/about MenuItem MenuItem ui-tray-about
+    tray/menu/help/copy-report MenuItem MenuItem ui-tray-copy-report
+    tray/menu/help/reset-layouts MenuItem MenuItem ui-tray-reset-layouts
+    tray/menu/help/relaunch MenuItem MenuItem ui-tray-relaunch
+  tray/menu/separator-quit MenuItem MenuItem disabled
+  tray/menu/quit MenuItem MenuItem ui-tray-quit
+# place and custom layouts
+tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-on> layout=<ui-layout-grid>
+  tray/menu/state MenuItem MenuItem disabled ui-tray-state-line state=<ui-tray-state-on> layout=<ui-layout-grid>
+  tray/menu/organize MenuItem MenuItem checked=true ui-tray-organize
+  tray/menu/layout MenuItem MenuItem ui-tray-layout-in where="Mail"
+    tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=false ui-layout-grid
+    tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
+    tray/menu/layout/custom:ripple MenuItem MenuItem checked=false ui-verbatim value="ripple"
+    tray/menu/layout/custom:spiral MenuItem MenuItem checked=true ui-verbatim value="spiral"
+  tray/menu/reevaluate MenuItem MenuItem ui-command-reevaluate-windows
+  tray/menu/separator-windows MenuItem MenuItem disabled
+  tray/menu/preferences MenuItem MenuItem ui-tray-preferences
+  tray/menu/help MenuItem MenuItem ui-tray-help
+    tray/menu/help/about MenuItem MenuItem ui-tray-about
+    tray/menu/help/copy-report MenuItem MenuItem ui-tray-copy-report
+    tray/menu/help/reset-layouts MenuItem MenuItem ui-tray-reset-layouts
+    tray/menu/help/relaunch MenuItem MenuItem ui-tray-relaunch
+  tray/menu/separator-quit MenuItem MenuItem disabled
+  tray/menu/quit MenuItem MenuItem ui-tray-quit
+# numbered workspace
+tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-on> layout=<ui-layout-grid>
+  tray/menu/state MenuItem MenuItem disabled ui-tray-state-line state=<ui-tray-state-on> layout=<ui-layout-grid>
+  tray/menu/organize MenuItem MenuItem checked=true ui-tray-organize
+  tray/menu/layout MenuItem MenuItem ui-tray-layout-in where=<ui-workspace-name>
+    tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
+    tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
+  tray/menu/reevaluate MenuItem MenuItem ui-command-reevaluate-windows
+  tray/menu/separator-windows MenuItem MenuItem disabled
+  tray/menu/preferences MenuItem MenuItem ui-tray-preferences
+  tray/menu/help MenuItem MenuItem ui-tray-help
+    tray/menu/help/about MenuItem MenuItem ui-tray-about
+    tray/menu/help/copy-report MenuItem MenuItem ui-tray-copy-report
+    tray/menu/help/reset-layouts MenuItem MenuItem ui-tray-reset-layouts
+    tray/menu/help/relaunch MenuItem MenuItem ui-tray-relaunch
+  tray/menu/separator-quit MenuItem MenuItem disabled
+  tray/menu/quit MenuItem MenuItem ui-tray-quit
+# monitor
+tray/menu TrayMenu Menu ui-tray-tooltip state=<ui-tray-state-on> layout=<ui-layout-grid>
+  tray/menu/state MenuItem MenuItem disabled ui-tray-state-line state=<ui-tray-state-on> layout=<ui-layout-grid>
+  tray/menu/organize MenuItem MenuItem checked=true ui-tray-organize
+  tray/menu/layout MenuItem MenuItem ui-tray-layout-in where="HDMI-1"
+    tray/menu/layout/layout:layout-grid MenuItem MenuItem checked=true ui-layout-grid
+    tray/menu/layout/layout:layout-bsp MenuItem MenuItem checked=false ui-layout-bsp
+  tray/menu/reevaluate MenuItem MenuItem ui-command-reevaluate-windows
+  tray/menu/separator-windows MenuItem MenuItem disabled
+  tray/menu/preferences MenuItem MenuItem ui-tray-preferences
+  tray/menu/help MenuItem MenuItem ui-tray-help
+    tray/menu/help/about MenuItem MenuItem ui-tray-about
+    tray/menu/help/copy-report MenuItem MenuItem ui-tray-copy-report
+    tray/menu/help/reset-layouts MenuItem MenuItem ui-tray-reset-layouts
+    tray/menu/help/relaunch MenuItem MenuItem ui-tray-relaunch
+  tray/menu/separator-quit MenuItem MenuItem disabled
+  tray/menu/quit MenuItem MenuItem ui-tray-quit

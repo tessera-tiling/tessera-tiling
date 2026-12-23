@@ -43,7 +43,7 @@ run = ["mise run test:tier3", "mise run test:doc"]
 run = "cargo nextest run --profile tier1 --workspace --lib --locked"
 
 [tasks."test:tier2"]
-run = "cargo nextest run --profile tier2 --workspace --all-targets -E 'binary(~contract)' --locked"
+run = "cargo nextest run --profile tier2 --workspace --all-targets -E '(binary(~contract) or (package(=tessera-ui) and kind(test) and test(/^[^:]*contract[^:]*::/)))' --locked"
 
 [tasks."test:tier3"]
 run = "cargo nextest run --profile tier3 --workspace --all-targets --locked"

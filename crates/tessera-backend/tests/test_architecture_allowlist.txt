@@ -79,7 +79,7 @@ programs:tessera-control 2
 programs:tessera-core 3
 programs:tessera-i18n 4
 programs:tessera-settings 2
-programs:tessera-ui 202
+programs:tessera-ui 4
 programs:tessera-ui-adwaita 15
 programs:tessera-ui-gtk 3
 programs:tessera-ui-gtk-toolkit 24

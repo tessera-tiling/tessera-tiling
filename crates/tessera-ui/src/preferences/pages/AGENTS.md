@@ -48,7 +48,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - Page trees are pinned by snapshots in `tests/snapshots/` (insta); review a snapshot diff, do not accept it blindly.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test pages_about --test pages_areas --test pages_layouts --test pages_rows --test pages_rules --test pages_settings --test pages_shell --test pages_shortcuts`, the `*_state` targets (`pages_areas_state`, `pages_layouts_state`, `pages_rules_state`, `pages_shortcuts_state`, `pages_notices_state`, `pages_dialogs_state`) and `--test general_page`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_a) and test(/^pages_about::/)) or (binary(=ui_b) and test(/^pages_areas::/)) or (binary(=ui_b) and test(/^pages_layouts::/)) or (binary(=ui_c) and test(/^pages_rows::/)) or (binary(=ui_d) and test(/^pages_rules::/)) or (binary(=ui_a) and test(/^pages_settings::/)) or (binary(=ui_d) and test(/^pages_shell::/)) or (binary(=ui_d) and test(/^pages_shortcuts::/))'`, the `*_state` targets (`pages_areas_state`, `pages_layouts_state`, `pages_rules_state`, `pages_shortcuts_state`, `pages_notices_state`, `pages_dialogs_state`) and `-E '(binary(=ui_c) and test(/^general_page::/))'`.
 
 ## Dependencies
 

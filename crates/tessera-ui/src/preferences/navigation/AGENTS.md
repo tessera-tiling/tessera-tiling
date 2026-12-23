@@ -24,7 +24,7 @@ The crate charter (`crates/tessera-ui/AGENTS.md`) applies: pure data and rules, 
 - There is exactly one section table; do not add a second.
 
 ### Testing Requirements
-`cargo nextest run --locked -p tessera-ui --test preferences_navigation --test navigation_query --test preferences_last_page --test search_index_parity`.
+`cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^preferences_navigation::/)) or (binary(=ui_b) and test(/^navigation_query::/)) or (binary(=ui_b) and test(/^preferences_last_page::/)) or (binary(=ui_c) and test(/^search_index_parity::/))'`.
 
 ## Dependencies
 

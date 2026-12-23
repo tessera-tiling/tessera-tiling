@@ -1,0 +1,40 @@
+---
+source: crates/tessera-ui/tests/ui_d/pages_dialogs.rs
+expression: outlined(&all())
+---
+# reset
+preferences/window/question:reset-layouts Question Dialog Info enabled=true ui-reset-layouts-confirm-title anchor=Center buttons=End
+  preferences/window/question:reset-layouts/body Note Label Info enabled=true ui-reset-layouts-confirm-body
+  preferences/window/question:reset-layouts/cancel Button Button Info enabled=true ui-reset-layouts-cancel
+  preferences/window/question:reset-layouts/confirm Button Button Info enabled=true ui-reset-layouts-confirm
+# consent install
+preferences/window/question:consent Question Dialog Info enabled=true ui-integration-action-install anchor=Center buttons=End
+  preferences/window/question:consent/body Note Label Info enabled=true ui-integration-consent-install path=<core-provided> wrap_at=DescriptionChars
+  preferences/window/question:consent/cancel Button Button Info enabled=true ui-integration-cancel
+  preferences/window/question:consent/confirm Button Button Info enabled=true ui-integration-confirm-install
+# consent remove
+preferences/window/question:consent Question Dialog Failure enabled=true ui-integration-action-remove anchor=Center buttons=End
+  preferences/window/question:consent/body Note Label Info enabled=true ui-integration-consent-remove path=<core-provided> wrap_at=DescriptionChars
+  preferences/window/question:consent/cancel Button Button Info enabled=true ui-integration-cancel
+  preferences/window/question:consent/confirm Button Button Info enabled=true ui-integration-confirm-remove
+# add, two outside
+preferences/window/sheet:add-to-cycle Sheet Dialog Info enabled=true ui-layouts-add-title anchor=Center
+  preferences/window/sheet:add-to-cycle/close Button Button Info enabled=true
+  preferences/window/sheet:add-to-cycle/catalog Group Group Info enabled=true
+    preferences/window/sheet:add-to-cycle/catalog/family:grid-columns Group Group Info enabled=true
+      preferences/window/sheet:add-to-cycle/catalog/family:grid-columns/heading Info Label Info enabled=true ui-layouts-family-grid-columns
+      preferences/window/sheet:add-to-cycle/catalog/family:grid-columns/cards Group Group Info enabled=true
+        preferences/window/sheet:add-to-cycle/catalog/family:grid-columns/cards/card:layout-grid Card Group Info enabled=true ui-layout-grid
+          preferences/window/sheet:add-to-cycle/catalog/family:grid-columns/cards/card:layout-grid/preview:grid Preview Image Info enabled=true ui-layout-grid
+          preferences/window/sheet:add-to-cycle/catalog/family:grid-columns/cards/card:layout-grid/name Info Label Info enabled=true ui-layout-grid
+    preferences/window/sheet:add-to-cycle/catalog/family:spiral-flow Group Group Info enabled=true
+      preferences/window/sheet:add-to-cycle/catalog/family:spiral-flow/heading Info Label Info enabled=true ui-layouts-family-spiral-flow
+      preferences/window/sheet:add-to-cycle/catalog/family:spiral-flow/cards Group Group Info enabled=true
+        preferences/window/sheet:add-to-cycle/catalog/family:spiral-flow/cards/card:layout-bsp Card Group Info enabled=true ui-layout-bsp
+          preferences/window/sheet:add-to-cycle/catalog/family:spiral-flow/cards/card:layout-bsp/preview:bsp Preview Image Info enabled=true ui-layout-bsp
+          preferences/window/sheet:add-to-cycle/catalog/family:spiral-flow/cards/card:layout-bsp/name Info Label Info enabled=true ui-layout-bsp
+  preferences/window/sheet:add-to-cycle/count Note Label Info enabled=true ui-layouts-gallery-count available=2 total=20
+# add, none outside
+preferences/window/sheet:add-to-cycle Sheet Dialog Info enabled=true ui-layouts-add-title anchor=Center
+  preferences/window/sheet:add-to-cycle/close Button Button Info enabled=true
+  preferences/window/sheet:add-to-cycle/none Note Label Info enabled=true ui-layouts-all-in-cycle

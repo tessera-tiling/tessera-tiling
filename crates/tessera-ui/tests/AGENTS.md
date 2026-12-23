@@ -48,7 +48,7 @@ Integration tests of `tessera-ui`. Each top-level `*.rs` file is its own test ta
 ### Testing Requirements
 - All: `cargo nextest run --locked -p tessera-ui --all-features`.
 - One target: `cargo nextest run --locked -p tessera-ui --test <name>` (file stem or directory name).
-- Conformance: `cargo nextest run --locked -p tessera-ui --test provider_conformance --test control_plan --test os_providers_contract_test`.
+- Conformance: `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^provider_conformance::/)) or (binary(=ui_c) and test(/^control_plan::/)) or (binary(=ui_a) and test(/^os_providers_contract_test::/))'`.
 
 ### Common Patterns
 - Directory targets split into domain-named module files plus `support.rs`.

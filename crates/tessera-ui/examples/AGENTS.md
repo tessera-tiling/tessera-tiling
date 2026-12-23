@@ -17,7 +17,7 @@ Holds the single example binary of the crate.
 The example only calls public `tessera_ui` items (`preview::build_scene`, `preview::svg::render_svg`, `preferences::layout_preview_slug`, `toolkit::drawn::DrawnValues`); keep it that way. It writes under `assets/layouts/`.
 
 ### Testing Requirements
-`cargo run -p tessera-ui --example generate_layout_svgs`; the output is checked by `cargo nextest run --locked -p tessera-ui --test layout_svgs`.
+`cargo run -p tessera-ui --example generate_layout_svgs`; the output is checked by `cargo nextest run --locked -p tessera-ui -E '(binary(=ui_c) and test(/^layout_svgs::/))'`.
 
 ## Dependencies
 
