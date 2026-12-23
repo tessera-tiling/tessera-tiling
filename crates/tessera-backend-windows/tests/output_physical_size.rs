@@ -72,3 +72,31 @@ fn each_output_carries_its_monitors_millimetres_checked_against_the_frame() {
         ]
     );
 }
+
+#[test]
+fn monitor_identity_and_physical_size_are_independent() {
+    let client = Arc::new(FakeWin32Client::new());
+    let mut panel = monitor(1, 0, 96, None);
+    let identity = tessera_backend::MonitorIdentity::new("Example", "Panel", "synthetic-only")
+        .expect("valid monitor identity");
+    panel.identity = Some(identity.clone());
+    client.insert_monitor(panel);
+    client.insert_monitor(monitor(2, 1920, 96, Some((597, 336))));
+    let session = WindowsUser32Session::new(client, Arc::new(FakeClock::default()));
+
+    let outputs = session.outputs().expect("outputs");
+    assert_eq!(outputs[0].identity.as_ref(), Some(&identity));
+    assert_eq!(
+        outputs[0].physical_size,
+        PhysicalSize::Unknown(PhysicalUnknown::NotProvided)
+    );
+    assert!(outputs[1].identity.is_none());
+    assert_eq!(
+        outputs[1].physical_size,
+        PhysicalSize::Reported {
+            width_mm: 597,
+            height_mm: 336
+        }
+    );
+    assert!(!format!("{outputs:?}").contains("synthetic-only"));
+}
