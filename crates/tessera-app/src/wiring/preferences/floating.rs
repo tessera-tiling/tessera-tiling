@@ -184,7 +184,9 @@ fn set_rules(session: &mut App, rules: RuleFields) -> Result<Option<Announcement
         })
         .collect();
 
-    let floating_changed = session.store.config.floating != new_floating;
+    let config = &session.store.config;
+    let floating_changed = config.floating != new_floating;
+    let size_before = (config.float_small_windows, config.small_window_size);
     session.store.config.floating = new_floating;
     // When the rule is off, keep the selected size so turning it back on restores it.
     if let Some(threshold) = rules.small_window_threshold {
@@ -192,8 +194,8 @@ fn set_rules(session: &mut App, rules: RuleFields) -> Result<Option<Announcement
             tessera_settings::limits::small_window_size(threshold);
     }
     session.store.config.float_small_windows = rules.small_window_threshold.is_some();
-    let size_changed = prev_config.float_small_windows != session.store.config.float_small_windows
-        || prev_config.small_window_size != session.store.config.small_window_size;
+    let config = &session.store.config;
+    let size_changed = size_before != (config.float_small_windows, config.small_window_size);
     session.save_or_keep()?;
     if floating_changed {
         release_all_deferred(session);
