@@ -544,3 +544,44 @@ fn one_failure_is_announced_once_across_the_band_toast_and_voice() {
         assert!(draw(&notices).is_empty());
     }
 }
+
+/// The band keeps its words when a second change fails to save for the same reason; the toast
+/// has other words for a rule, so the toast is what the reader hears.
+#[test]
+fn a_second_failure_under_the_same_band_is_told_once() {
+    use tessera_ui::preferences::{ChangeFailure, PreferencesChange, RuleSource, SessionTerms};
+
+    let factory = RecordingFactory::default();
+    let mut realizer = Realizer::new(factory.clone());
+    let mut notices = NoticesState::new(window(), content(), true, false);
+    let mut draw = |state: &NoticesState| {
+        let root = TreeNode::new(window(), NodeKind::Window)
+            .with_child(TreeNode::new(content(), NodeKind::Group).with_children(state.band()))
+            .with_children(state.toast())
+            .with_children(state.voice());
+        realizer
+            .realize(
+                &Tree::new(root).expect("notice tree"),
+                &DrawnValues::DEFAULT,
+                &english(),
+                Placement::Containers,
+            )
+            .expect("notice peers");
+        factory.take_told().len()
+    };
+    assert_eq!(draw(&notices), 0);
+    for change in [
+        PreferencesChange::SetWindowMargins(false),
+        PreferencesChange::SetRuleEnabled {
+            source: RuleSource::Floating { index: 0 },
+            enabled: false,
+        },
+    ] {
+        let failure = ChangeFailure::NotSaved {
+            message: "Write failed".into(),
+            detail: "private diagnostic".into(),
+        };
+        notices.record(&change, &Err(failure), SessionTerms::default());
+        assert_eq!(draw(&notices), 1, "{change:?}");
+    }
+}

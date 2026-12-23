@@ -172,12 +172,12 @@ impl NoticesState {
     /// the failure is new to the reader.
     fn not_saved(&mut self, kept: Kept, message: &str) {
         let toast_id = kept.change.not_saved_toast_id();
-        let news = self.write_failures.last().is_none_or(|(old, old_message)| {
-            old_message != message || old.not_saved_toast_id() != toast_id
-        });
-        if news {
+        let last = self.write_failures.last();
+        let band_is_new = last.is_none_or(|(_, old_message)| old_message != message);
+        if band_is_new || last.is_some_and(|(old, _)| old.not_saved_toast_id() != toast_id) {
             self.float(Level::Failure, toast_id);
-            self.silent_toast = Some(self.toasts);
+            // A band that keeps its words is not told again, so the toast speaks for it.
+            self.silent_toast = band_is_new.then_some(self.toasts);
         } else if self.announcement.is_none() {
             self.announce(TextRef::new(toast_id));
         }
