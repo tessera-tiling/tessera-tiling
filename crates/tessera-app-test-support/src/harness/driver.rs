@@ -82,9 +82,9 @@ impl SessionDriver for Driver {
     fn output_storage_key(&self, output: OutputId) -> Option<tessera_backend::OutputStorageKey> {
         let key = self.0.storage_keys.lock().unwrap().get(&output).cloned()?;
         Some(tessera_backend::OutputStorageKey {
+            names: vec![key.clone()],
             key,
-            legacy: Vec::new(),
-            retired: Vec::new(),
+            with_handle: None,
         })
     }
 

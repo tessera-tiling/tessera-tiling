@@ -124,60 +124,75 @@ fn a_key_has_only_lower_case_letters_digits_and_hyphens() {
     }
 }
 
-/// The names that are read, in their order, for each form of the key.
+fn names(outputs: &[OutputInfo], at: usize) -> Vec<String> {
+    keys(outputs).swap_remove(at).names
+}
+
+/// The key is the last thing that was saved, so no older name comes before it.
 #[test]
-fn the_other_names_follow_in_a_fixed_order() {
+fn a_monitor_without_a_twin_reads_its_key_first() {
+    let monitor = [output("DP-1", DELL)];
     assert_eq!(
-        keys(&[output("DP-1", DELL)]),
+        keys(&monitor),
         [OutputStorageKey {
             key: "del-a0b1-0012ab34".into(),
-            legacy: vec![
+            names: vec![
+                "del-a0b1-0012ab34".into(),
                 "del-a0b1-0012ab34-dp-1".into(),
                 "port-dp-1".into(),
                 "DP-1".into(),
             ],
-            retired: vec![],
+            with_handle: Some("del-a0b1-0012ab34-dp-1".into()),
         }]
     );
-    let twins = keys(&[output("DP-1", DELL), output("DP-2", DELL)]);
-    assert_eq!(
-        twins[1].legacy,
-        ["del-a0b1-0012ab34", "port-dp-2", "DP-2"],
-        "a twin still reads the entry from the time when it was alone"
-    );
-    assert_eq!(keys(&[output("DP-1", None)])[0].legacy, ["DP-1"]);
+    assert_eq!(names(&[output("DP-1", None)], 0), ["port-dp-1", "DP-1"]);
 }
 
 #[test]
-fn earlier_keys_come_last_and_only_the_ones_of_one_monitor_retire() {
-    let display = output("DP-1", DELL);
-    let handle = OutputHandle {
-        handle: "37D8832A".into(),
-        retired_keys: vec!["37D8832A".into(), "Display 7".into()],
-        shared_keys: vec!["Studio Display".into()],
-    };
+fn a_twin_reads_the_name_of_both_after_the_names_of_its_port() {
+    let twins = [output("DP-1", DELL), output("DP-2", DELL)];
     assert_eq!(
-        output_storage_keys(&[(&display, handle)]),
-        [OutputStorageKey {
-            key: "del-a0b1-0012ab34".into(),
-            legacy: vec![
-                "del-a0b1-0012ab34-37d8832a".into(),
-                "port-37d8832a".into(),
-                "37D8832A".into(),
-                "Display 7".into(),
-                "Studio Display".into(),
-            ],
-            retired: vec!["37D8832A".into(), "Display 7".into()],
-        }]
+        names(&twins, 1),
+        [
+            "del-a0b1-0012ab34-dp-2",
+            "port-dp-2",
+            "DP-2",
+            "del-a0b1-0012ab34",
+        ]
     );
+    assert_eq!(keys(&twins)[1].with_handle, None);
+}
+
+#[test]
+fn the_older_keys_of_the_adapter_come_last() {
+    for (monitors, key) in [
+        (vec![DELL], "del-a0b1-0012ab34"),
+        (vec![DELL, DELL], "del-a0b1-0012ab34"),
+        (vec![None], "37D8832A"),
+    ] {
+        let outputs: Vec<_> = ["37D8832A", "9AA1B2C3"]
+            .into_iter()
+            .zip(monitors)
+            .map(|(handle, numbers)| output(handle, numbers))
+            .collect();
+        let listed: Vec<_> = outputs
+            .iter()
+            .map(|output| {
+                let mut handle = OutputHandle::of(output);
+                handle.older_keys = vec!["Display 7".into(), "Studio Display".into()];
+                (output, handle)
+            })
+            .collect();
+        let names = output_storage_keys(&listed).swap_remove(0).names;
+        assert_eq!(names[names.len() - 2..], ["Display 7", "Studio Display"]);
+        assert!(names.contains(&key.to_owned()), "{names:?}");
+    }
 }
 
 /// A monitor named like the key of another one does not get the entries of that one.
 #[test]
-fn the_key_of_a_connected_monitor_is_no_other_name_of_another() {
+fn the_key_of_a_connected_monitor_is_no_name_of_another() {
     let monitors = [output("DP-1", DELL), output("del-a0b1-0012ab34", None)];
-    let keys = keys(&monitors);
-    assert_eq!(keys[0].key, "del-a0b1-0012ab34");
-    assert_eq!(keys[1].key, "port-del-a0b1-0012ab34");
-    assert_eq!(keys[1].legacy, Vec::<String>::new());
+    assert_eq!(names(&monitors, 0)[0], "del-a0b1-0012ab34");
+    assert_eq!(names(&monitors, 1), ["port-del-a0b1-0012ab34"]);
 }

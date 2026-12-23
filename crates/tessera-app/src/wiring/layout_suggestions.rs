@@ -393,12 +393,12 @@ impl App {
     /// inside any workspace's entry.
     fn remembers_layout(&self, key: &tessera_backend::OutputStorageKey) -> bool {
         let config = &self.store.config;
-        let names: Vec<&String> = std::iter::once(&key.key).chain(&key.legacy).collect();
+        let names = &key.names;
         let outputs = config.output_layouts();
-        names.iter().any(|name| outputs.contains_key(*name))
+        names.iter().any(|name| outputs.contains_key(name))
             || config.workspace_layouts().keys().any(|workspace| {
                 let entries = config.workspace_output_layout_entries(*workspace);
-                names.iter().any(|name| entries.contains_key(*name))
+                names.iter().any(|name| entries.contains_key(name))
             })
     }
 

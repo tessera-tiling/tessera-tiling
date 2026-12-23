@@ -407,16 +407,17 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
             .ok()?
             .into_iter()
             .find(|d| d.output_id == output)?;
+        let key = display.uuid?;
         Some(tessera_backend::OutputStorageKey {
-            key: display.uuid?,
-            legacy: vec![format!("Display {}", output.raw())],
-            retired: Vec::new(),
+            names: vec![key.clone(), format!("Display {}", output.raw())],
+            key,
+            with_handle: None,
         })
     }
 
-    /// The display UUID, or the localized name of a display without one. Earlier builds wrote
-    /// the UUID and `Display <CGDirectDisplayID>`, which name one display, and the localized
-    /// name, which equal displays share.
+    /// The display UUID, or the localized name of a display without one. Earlier builds also
+    /// wrote `Display <CGDirectDisplayID>`, a number that can mean another display after a
+    /// restart, and the localized name, which equal displays share.
     fn output_handle(&self, output: OutputId) -> Option<tessera_backend::OutputHandle> {
         let display = self
             .cached_or_query_displays()
@@ -425,12 +426,7 @@ impl<C: AxClient> SessionDriver for MacOsAxSession<C> {
             .find(|d| d.output_id == output)?;
         Some(tessera_backend::OutputHandle {
             handle: display.uuid.as_ref().unwrap_or(&display.name).clone(),
-            retired_keys: display
-                .uuid
-                .into_iter()
-                .chain([format!("Display {}", output.raw())])
-                .collect(),
-            shared_keys: vec![display.name],
+            older_keys: vec![format!("Display {}", output.raw()), display.name],
         })
     }
 

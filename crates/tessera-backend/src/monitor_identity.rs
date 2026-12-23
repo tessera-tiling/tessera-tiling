@@ -109,10 +109,8 @@ fn model_name(block: &[u8; 128]) -> Option<String> {
 pub struct OutputHandle {
     /// The port, the device or the display id.
     pub handle: String,
-    /// Earlier keys that name only this monitor.
-    pub retired_keys: Vec<String>,
-    /// Earlier keys that can also name another monitor.
-    pub shared_keys: Vec<String>,
+    /// Earlier keys other than the handle, which can also name another monitor.
+    pub older_keys: Vec<String>,
 }
 
 impl OutputHandle {
@@ -121,8 +119,7 @@ impl OutputHandle {
     pub fn of(output: &OutputInfo) -> Self {
         Self {
             handle: output.connector.as_ref().unwrap_or(&output.name).clone(),
-            retired_keys: Vec::new(),
-            shared_keys: Vec::new(),
+            older_keys: Vec::new(),
         }
     }
 }
@@ -160,33 +157,36 @@ pub fn output_storage_keys(outputs: &[(&OutputInfo, OutputHandle)]) -> Vec<Outpu
             keys[at] = format!("{base}-{number}");
         }
     }
-    outputs
-        .iter()
-        .enumerate()
-        .map(|(at, (_, handle))| {
-            let names = monitors[at]
-                .iter()
-                .cloned()
-                .chain([
-                    with_port(at),
-                    format!("port-{}", handle_text(&handle.handle)),
-                    handle.handle.clone(),
-                ])
-                .chain(handle.retired_keys.iter().cloned())
-                .chain(handle.shared_keys.iter().cloned());
-            let mut legacy: Vec<String> = Vec::new();
-            for name in names {
+    (0..outputs.len())
+        .map(|at| {
+            let handle = &outputs[at].1;
+            let alone = monitors[at].as_ref() == Some(&keys[at]);
+            let own = [
+                with_port(at),
+                format!("port-{}", handle_text(&handle.handle)),
+                handle.handle.clone(),
+            ];
+            // The numbers name both twins, so a twin reads them after the names of its port.
+            let numbers = monitors[at].iter().cloned();
+            let mut read: Vec<String> = if alone {
+                numbers.chain(own).collect()
+            } else {
+                own.into_iter().chain(numbers).collect()
+            };
+            read.extend(handle.older_keys.iter().cloned());
+            let mut names = vec![keys[at].clone()];
+            for name in read {
                 // A name that is the key of a connected monitor belongs to that monitor.
-                if !name.is_empty() && !taken.contains(&name) && !legacy.contains(&name) {
-                    legacy.push(name);
+                if !name.is_empty() && !taken.contains(&name) && !names.contains(&name) {
+                    names.push(name);
                 }
             }
-            let mut retired = handle.retired_keys.clone();
-            retired.retain(|name| legacy.contains(name));
             OutputStorageKey {
                 key: keys[at].clone(),
-                legacy,
-                retired,
+                names,
+                with_handle: alone
+                    .then(|| with_port(at))
+                    .filter(|name| !taken.contains(name)),
             }
         })
         .collect()

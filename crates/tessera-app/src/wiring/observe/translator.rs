@@ -131,8 +131,8 @@ impl ObservationTranslator {
                     .output_storage_key(output.output)
                     .unwrap_or(OutputStorageKey {
                         key: output.name.clone(),
-                        legacy: Vec::new(),
-                        retired: Vec::new(),
+                        names: vec![output.name.clone()],
+                        with_handle: None,
                     });
             let key = OutputKey::new(storage_key.key.clone());
             output_keys.insert(core_id, storage_key);

@@ -115,14 +115,15 @@ pub fn assign_output(
 /// How one output is keyed in files that outlive the session.
 ///
 /// The backend output id is not kept across sessions on every platform, and the display name is
-/// presentation. `key` is written; `legacy` lists the other names of the same output, so entries
-/// under them are read, not discarded.
+/// presentation. `key` is written. `names` has every name of the output, `key` first, and the first
+/// one with an entry is read: entries of earlier builds stay in the file and in effect.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OutputStorageKey {
     pub key: String,
-    pub legacy: Vec<String>,
-    /// The part of `legacy` that names only this output. A write under `key` removes its entries.
-    pub retired: Vec<String>,
+    pub names: Vec<String>,
+    /// `key` with the handle of the output, when `key` has none. The output reads this name first
+    /// once an equal one is connected.
+    pub with_handle: Option<String>,
 }
 
 /// Window-manager decoration sizes around the client area.

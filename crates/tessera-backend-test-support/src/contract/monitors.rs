@@ -66,6 +66,24 @@ fn monitor(port: &'static str, maker: &str, product: u16, serial: u32) -> Native
     }
 }
 
+/// Makes `folder` list `connected` as the Linux kernel lists its ports in `/sys/class/drm`.
+pub fn write_kernel_ports(folder: &std::path::Path, connected: &[NativeMonitor]) {
+    use std::fs;
+    for entry in fs::read_dir(folder).expect("the folder").flatten() {
+        fs::remove_dir_all(entry.path()).expect("an old port");
+    }
+    for monitor in connected {
+        let entry = folder.join(format!("card0-{}", monitor.port));
+        fs::create_dir(&entry).expect("a port");
+        fs::write(entry.join("status"), "connected\n").expect("status");
+        fs::write(
+            entry.join("edid"),
+            monitor.edid.as_deref().unwrap_or_default(),
+        )
+        .expect("edid");
+    }
+}
+
 /// What macOS reports for a display without a usable EDID: the maker `unkn`.
 const UNKNOWN: [u32; 3] = [0x756e_6b6e, 0x717, 0];
 
@@ -126,6 +144,22 @@ pub fn monitor_cases() -> Vec<MonitorCase> {
             "two equal monitors",
             vec![dell("DP-1"), dell("DP-2")],
             ExpectedKey::WithHandle("del-a0b1-0012ab34"),
+        ),
+        case(
+            "two equal monitors without a serial number",
+            vec![
+                monitor("DP-1", "BOE", 0x0a1b, 0),
+                monitor("DP-2", "BOE", 0x0a1b, 0),
+            ],
+            ExpectedKey::WithHandle("boe-0a1b"),
+        ),
+        case(
+            "two equal monitors with the serial number that some makers give to all",
+            vec![
+                monitor("DP-1", "GSM", 0x5b09, 0x0101_0101),
+                monitor("DP-2", "GSM", 0x5b09, 0x0101_0101),
+            ],
+            ExpectedKey::WithHandle("gsm-5b09-01010101"),
         ),
         case(
             "no EDID",

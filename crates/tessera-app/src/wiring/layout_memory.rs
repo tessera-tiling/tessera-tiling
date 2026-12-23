@@ -43,9 +43,7 @@ impl App {
             .iter()
             .filter(|(output, _)| include(**output))
             .filter_map(|(output, key)| {
-                let entry = std::iter::once(&key.key)
-                    .chain(&key.legacy)
-                    .find_map(|name| stored.get(name))?;
+                let entry = key.names.iter().find_map(|name| stored.get(name))?;
                 Some((*output, entry.clone()))
             })
             .collect();
@@ -531,16 +529,8 @@ impl App {
         self.translator
             .output_keys()
             .iter()
-            .find_map(|(output, key)| {
-                if key.key == name {
-                    Some((*output, false))
-                } else {
-                    key.legacy
-                        .iter()
-                        .any(|legacy| legacy == name)
-                        .then_some((*output, true))
-                }
-            })
+            .find(|(_, key)| key.names.iter().any(|known| known == name))
+            .map(|(output, key)| (*output, key.key != name))
     }
 }
 

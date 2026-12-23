@@ -197,14 +197,17 @@ fn the_storage_key_is_the_display_uuid_and_the_old_display_id_key_is_a_legacy_al
     let key = session.output_storage_key(id).expect("a key");
     // A display UUID fixture, not a secret.
     assert_eq!(key.key, "37D8832A-2D66-02CA-B9F7-8F30A301B230"); // gitleaks:allow
-    assert_eq!(key.legacy, vec![format!("Display {}", id.raw())]);
+    assert_eq!(
+        key.names,
+        [key.key.clone(), format!("Display {}", id.raw())]
+    );
     // Without a UUID the output keeps its name as the key rather than a made-up identity.
     assert_eq!(session.output_storage_key(odd), None);
 }
 
-/// Equal displays share the localized name, so only the UUID and the display id may retire.
+/// The keys that earlier builds wrote are still read, after the UUID.
 #[test]
-fn the_handle_is_the_display_uuid_and_only_keys_of_one_display_retire() {
+fn the_handle_is_the_display_uuid_with_the_older_keys_beside_it() {
     use tessera_backend::registry::SessionDriver;
     const UUID: &str = "9AA1B2C3-0000-4000-8000-000000000001";
     let frame = Rect::new(0, 0, 1512, 982).unwrap();
@@ -218,13 +221,15 @@ fn the_handle_is_the_display_uuid_and_only_keys_of_one_display_retire() {
         session.output_handle(id),
         Some(tessera_backend::OutputHandle {
             handle: UUID.into(),
-            retired_keys: vec![UUID.into(), format!("Display {}", id.raw())],
-            shared_keys: vec!["Studio Display".into()],
+            older_keys: vec![format!("Display {}", id.raw()), "Studio Display".into()],
         })
     );
     let handle = session.output_handle(odd).expect("a handle");
     assert_eq!(handle.handle, "odd");
-    assert_eq!(handle.retired_keys, [format!("Display {}", odd.raw())]);
+    assert_eq!(
+        handle.older_keys,
+        [format!("Display {}", odd.raw()), "odd".to_owned()]
+    );
 }
 
 #[test]

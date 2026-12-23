@@ -194,8 +194,8 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
         let placed = layout.placed().iter().find(|p| p.output == output)?;
         Some(tessera_backend::OutputStorageKey {
             key: placed.monitor.name.clone(),
-            legacy: Vec::new(),
-            retired: Vec::new(),
+            names: vec![placed.monitor.name.clone()],
+            with_handle: None,
         })
     }
 
@@ -208,8 +208,7 @@ impl<C: Win32Client + 'static> SessionDriver for WindowsUser32Session<C> {
         let placed = layout.placed().iter().find(|p| p.output == output)?;
         Some(tessera_backend::OutputHandle {
             handle: placed.monitor.name.clone(),
-            retired_keys: Vec::new(),
-            shared_keys: Vec::new(),
+            older_keys: Vec::new(),
         })
     }
 

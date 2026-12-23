@@ -67,7 +67,7 @@ impl App {
         let seen = keys
             .flat_map(|(output, key)| {
                 let spans = self.state.spans_workspaces(*output);
-                let names = std::iter::once(&key.key).chain(&key.legacy);
+                let names = key.names.iter();
                 names.map(move |name| (name.as_str(), spans))
             })
             .collect();
