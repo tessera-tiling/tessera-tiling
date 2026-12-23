@@ -1628,3 +1628,54 @@ fn a_corrected_file_gives_the_layouts_of_a_normal_start(
         "on the desktop b"
     );
 }
+
+#[test]
+fn global_monitor_sizes_stay_beneath_the_profile_layout() {
+    let config = format!(
+        "{}window-margin-size: 12\ntopology-profiles:\n  A: {{ layout-memory: global, main-pane-ratio: 0.7, gap: 9 }}\n",
+        base(false, false).replace(
+            "window-margin-size: 5",
+            "window-margin-size: 5\n      layouts: [wide]"
+        )
+    );
+    let mut fx = started(&config, 0, false);
+    fx.handle(Input::Command(Command::SetMainPaneRatio(0.6)))
+        .unwrap();
+    fx.write_scheduled_save();
+    let wall = std::sync::Arc::new(FakeWallClock::default());
+    wall.set(at(19));
+    fx.session
+        .install_context_profiles(Box::new(FakeContextProfiles::new(wall.clone())));
+    fx.session.with_feature_access(pro());
+    fx.handle(Input::Tick).unwrap();
+    let clock = fx.manual_clock();
+    for (dock, ratio, gap) in [(false, 0.7, 9), (true, 0.6, 12)] {
+        monitor_set(&mut fx, &clock, 0, dock);
+        let shown = fx.session.state().effective(None);
+        assert!(shown.shows_profile_layout());
+        assert_eq!(shown.layout(), Wide);
+        assert_eq!(shown.options.main_pane_ratio, 0.5);
+        assert_eq!(shown.user().options.main_pane_ratio, ratio);
+        assert_eq!(fx.session.config().window_margin_size, 5);
+        let (file, _) = tessera_config::load_config(&fx.config).unwrap();
+        assert_eq!(
+            file.every_output_entry().unwrap().main_pane_ratio,
+            Some(ratio)
+        );
+        assert_eq!(file.window_margin_size, gap);
+    }
+    wall.set(at(12));
+    fx.handle(Input::Tick).unwrap();
+    for (dock, ratio, gap) in [(true, 0.6, 12), (false, 0.7, 9)] {
+        monitor_set(&mut fx, &clock, 0, dock);
+        let entry = fx.session.state().effective(None);
+        assert_eq!(entry.layout(), Tall);
+        assert_eq!(entry.options.main_pane_ratio, ratio);
+        assert_eq!(fx.session.config().window_margin_size, gap);
+    }
+    fx.session = restart(&fx);
+    assert_eq!(
+        fx.session.state().effective(None).options.main_pane_ratio,
+        0.7
+    );
+}
