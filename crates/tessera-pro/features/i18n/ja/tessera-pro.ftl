@@ -359,6 +359,7 @@ ui-mcp-open-desktop = Claudeを完全に終了して開き直します。
 ui-mcp-server = エージェントのMCPサーバー設定に貼り付けます。
 ui-mcp-restart = エージェントを再起動します。
 ui-mcp-keep-others = mcpServersがある場合は「tessera」だけを追加し、他の項目は残します。
+ui-mcp-path-refused = Tesseraがあるフォルダーのパスに、次のいずれかの記号があります: $ ` % “ ” „。Windowsのターミナルはこれらの記号を変えてしまうため、コピーできるコマンドはありません。これらの記号がないフォルダーにTesseraを移動してください。
 ui-mcp-check = 接続の確認コマンド
 ui-mcp-active = 有効
 

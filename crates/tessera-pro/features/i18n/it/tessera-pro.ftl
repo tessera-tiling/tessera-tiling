@@ -362,6 +362,7 @@ ui-mcp-open-desktop = Chiudi del tutto Claude e riaprilo.
 ui-mcp-server = Incolla nelle impostazioni del server MCP dell’agente.
 ui-mcp-restart = Riavvia l’agente.
 ui-mcp-keep-others = Se esiste già mcpServers, aggiungi solo “tessera” e conserva le altre voci.
+ui-mcp-path-refused = Tessera si trova in una cartella il cui percorso contiene uno di questi segni: $ ` % “ ” „. I terminali di Windows li modificano, quindi non c’è un comando da copiare. Sposta Tessera in una cartella senza questi segni.
 ui-mcp-check = Per verificare la connessione, esegui
 ui-mcp-active = Attivo
 
