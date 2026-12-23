@@ -92,10 +92,13 @@ fn per_output_layout_survives_reload_and_restart() {
         LayoutId::Tall
     );
 
-    // The choice is on disk under the Tessera extension key, by output name.
+    // The choice is on disk under the Tessera extension key, by the key of the output.
     fx.write_scheduled_save();
     let (stored, diagnostics) = tessera_config::load_config(&fx.config).unwrap();
-    assert_eq!(stored.output_layouts().get("A"), Some(&LayoutId::Column));
+    assert_eq!(
+        stored.output_layouts().get("port-a"),
+        Some(&LayoutId::Column)
+    );
     assert!(
         diagnostics
             .iter()
@@ -230,8 +233,11 @@ fn saving_per_output_layouts_keeps_unknown_yaml_keys_and_entries() {
 
     let text = std::fs::read_to_string(&fx.config).unwrap();
     let (stored, _) = tessera_config::load_config(&fx.config).unwrap();
-    assert_eq!(stored.output_layouts().get("A"), Some(&LayoutId::Column));
-    assert_eq!(stored.output_layouts().get("B"), Some(&LayoutId::Wide));
+    assert_eq!(
+        stored.output_layouts().get("port-a"),
+        Some(&LayoutId::Column)
+    );
+    assert_eq!(stored.output_layouts().get("port-b"), Some(&LayoutId::Wide));
     assert!(text.contains("mystery-key"), "unknown key kept: {text}");
     assert!(
         text.contains("Offline-1") && text.contains("future-layout"),
@@ -370,7 +376,7 @@ fn restore_layouts_on_launch_off_still_persists_the_chosen_layouts() {
 
     let (stored, _) = tessera_config::load_config(&fx.config).unwrap();
     assert_eq!(
-        stored.output_layouts().get("A"),
+        stored.output_layouts().get("port-a"),
         Some(&LayoutId::Column),
         "the preference off must not destroy the stored layouts"
     );

@@ -44,12 +44,7 @@ impl App {
             .output_keys()
             .iter()
             .filter(|(output, _)| include(**output))
-            .filter_map(|(output, key)| {
-                let entry = std::iter::once(&key.key)
-                    .chain(&key.legacy)
-                    .find_map(|name| stored.get(name))?;
-                Some((*output, entry.clone()))
-            })
+            .filter_map(|(output, key)| Some((*output, stored.get(&key.key)?.clone())))
             .collect();
         for (output, stored) in found {
             if self.state.policy.arrangement == ArrangementMode::Shared {
@@ -133,7 +128,7 @@ impl App {
     /// The stored preference decides; a configuration whose preferences cannot
     /// be decoded keeps the default, so a broken preference never drops the
     /// remembered layouts behind the user's back.
-    fn restore_layouts_on_launch(&self) -> bool {
+    pub(super) fn restore_layouts_on_launch(&self) -> bool {
         self.store
             .config
             .preferences()
@@ -488,23 +483,20 @@ impl App {
             let base_options = self.state.effective(None).options;
             let options = seeded_options(base_options, &entry);
             let stays = |output| !apply_active && target_ws == self.state.live_workspace(output);
-            // An entry an earlier build wrote under the legacy key goes first, so the entry
-            // under the current key wins when both exist.
-            let mut entries: Vec<_> = self
+            let entries: Vec<_> = self
                 .store
                 .config
                 .workspace_output_layout_entries(index)
                 .into_iter()
                 .filter_map(|(name, stored)| {
-                    let (output, legacy) = self.output_of_key(&name)?;
+                    let output = self.output_of_key(&name)?;
                     (monitors.is_none_or(|monitors| monitors.contains(&output))
                         && !stays(Some(output)))
-                    .then_some((output, legacy, stored))
+                    .then_some((output, stored))
                 })
                 .collect();
             let shared_stays = monitors.is_some() || stays(None);
-            entries.sort_by_key(|(_, legacy, _)| !legacy);
-            for (output, _, stored) in entries {
+            for (output, stored) in entries {
                 if self.state.policy.arrangement == ArrangementMode::Shared {
                     continue;
                 }
@@ -527,22 +519,13 @@ impl App {
         Ok(())
     }
 
-    /// The output a stored key names, and whether that key is a legacy one an earlier build
-    /// wrote (see `OutputStorageKey`).
-    pub(super) fn output_of_key(&self, name: &str) -> Option<(OutputId, bool)> {
+    /// The connected output with the storage key `name`. The store has put the entries of its
+    /// other names under this key.
+    pub(super) fn output_of_key(&self, name: &str) -> Option<OutputId> {
         self.translator
             .output_keys()
             .iter()
-            .find_map(|(output, key)| {
-                if key.key == name {
-                    Some((*output, false))
-                } else {
-                    key.legacy
-                        .iter()
-                        .any(|legacy| legacy == name)
-                        .then_some((*output, true))
-                }
-            })
+            .find_map(|(output, key)| (key.key == name).then_some(*output))
     }
 }
 

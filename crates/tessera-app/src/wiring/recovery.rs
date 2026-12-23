@@ -4,7 +4,7 @@ use super::*;
 use std::time::{Duration, Instant};
 use tessera_config::first_frames::{self, Entry};
 use tessera_core::conciliation::OrderWait;
-use tessera_core::observed::{Window, matching_frame};
+use tessera_core::observed::{ObsSeq, Window, matching_frame};
 use tessera_ui::hud::{HudNotice, RestoreOutcome};
 
 #[derive(Default)]
@@ -295,7 +295,9 @@ impl App {
         }
         self.reconcile_now()
             .map_err(EffectFailure::into_app_error)?;
-        if quitting && !pending {
+        // A session that never observed the desktop put no window of the record back.
+        let observed = self.state.observed_seq != ObsSeq::ZERO;
+        if quitting && !pending && observed {
             for w in self.state.windows.values_mut() {
                 w.model.initial = None;
             }

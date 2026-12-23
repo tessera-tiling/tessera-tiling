@@ -107,6 +107,13 @@ impl App {
         if labels_changed {
             self.record_preferences_change(SessionChange::Outputs);
         }
+        self.follow_monitor_names();
+        // Before anything is saved: the layouts of another monitor must not go under a new key.
+        let mut late: std::collections::BTreeSet<_> = unseen
+            .into_iter()
+            .filter_map(|output| self.translator.output_id(output))
+            .collect();
+        self.forget_changed_monitors(&mut late);
 
         let ignore_menu_bar = self
             .store
@@ -283,7 +290,7 @@ impl App {
         let target_before = self.state.resolve_scope(None).ok();
         let custom_layouts = self.state.custom_layout_keys();
         let moved = self.translator.renumbered_workspaces(&snapshot);
-        self.follow_renumbered_workspaces(&moved);
+        let renumbered = self.follow_renumbered_workspaces(&moved);
         // Which one was removed is not known without names, so no recorded number is certain.
         if count_known
             && snapshot.workspace_keys.is_empty()
@@ -292,7 +299,10 @@ impl App {
             self.monitors.forget_workspaces();
         }
         self.remember_workspace_numbers();
-        self.restore_late_workspaces(&workspaces)?;
+        // The observation goes on: the changed monitors are not told a second time.
+        if let Err(error) = self.restore_late_workspaces(&workspaces) {
+            crate::runtime::hud_controller::report(&self.localizer, &error);
+        }
         let delta = self.state.observe(change);
         self.remember_spanning_monitors();
         self.finish_restores();
@@ -307,11 +317,13 @@ impl App {
             self.seed_workspace_layouts()?;
             self.resume_custom_layouts();
         }
-        let late = unseen
-            .into_iter()
-            .filter_map(|output| self.translator.output_id(output))
-            .collect();
         self.restore_late_monitors(&late)?;
+        self.persist_renamed_monitors();
+        if renumbered {
+            // A monitor that showed the shared layout of a removed workspace has its own now.
+            self.persist_workspace_layouts();
+            self.schedule_save();
+        }
         if self.state.custom_layout_keys() != custom_layouts {
             self.resume_custom_layouts();
         }
@@ -359,8 +371,8 @@ impl App {
         new_topology_key: tessera_core::model::TopologyKey,
     ) -> Result<(), AppError> {
         if self.observed_once
-            && let Some(prev_key) = self.current_topology_key.as_ref()
-            && prev_key != &new_topology_key
+            && let Some(prev_key) = self.current_topology_key.clone()
+            && prev_key != new_topology_key
         {
             let active_profile = tessera_core::model::TopologyProfile {
                 layout_memory: self.state.policy.layout_memory,
@@ -369,8 +381,9 @@ impl App {
                 gap: self.store.config.window_margin_size,
                 scope: self.state.policy.scope,
             };
+            self.adopt_topology_profile(&new_topology_key);
             let mut restored = self.topology_profiles.on_outputs_changed(
-                prev_key,
+                &prev_key,
                 &new_topology_key,
                 active_profile,
             );
@@ -482,7 +495,7 @@ mod outputs;
 #[cfg(test)]
 mod tests;
 mod translator;
-pub(in crate::wiring) use translator::ObservationTranslator;
+pub(in crate::wiring) use translator::{MonitorChange, ObservationTranslator};
 mod windows;
 #[cfg(test)]
 use windows::hold_planned_outputs;

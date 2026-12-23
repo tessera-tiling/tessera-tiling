@@ -205,6 +205,15 @@ impl BspTree {
             .is_some_and(|current| std::mem::replace(current, milli) != milli)
     }
 
+    /// Puts every split at the default and forgets what was read from storage. The windows keep
+    /// their order.
+    pub fn reset_splits(&mut self) {
+        self.ratios.fill(DEFAULT_SPLIT_RATIO);
+        self.flipped.fill(false);
+        self.remembered.clear();
+        self.remembered_flips.clear();
+    }
+
     /// The splits whose position moves the edges of `window`, nearest first.
     pub fn splits_above(&self, window: WindowId) -> Vec<usize> {
         let Some(index) = self.windows.iter().position(|id| *id == window) else {

@@ -2,9 +2,9 @@
 //! Output cases: enumeration, watching, identity and rotation.
 
 use super::{ContractFixture, ContractSubject};
-use tessera_backend::OutputInfo;
 use tessera_backend::facets::{OutputEnumeration, OutputGeometry, OutputId, WorkAreaSource};
 use tessera_backend::registry::BackendError;
+use tessera_backend::{OutputHandle, OutputInfo};
 use tessera_core::geometry::{Rect, Rotation};
 
 use super::fakes::FacetDriver;
@@ -197,8 +197,9 @@ pub fn reserved_edge_violations(
 /// The identity of an output does not depend on the order it is listed in.
 ///
 /// `before` and `after` list the same displays in a different order (or
-/// with a different positional index): every name keeps its [`OutputId`], and
-/// the ids of one listing are unique.
+/// with a different positional index): every handle keeps its [`OutputId`], and
+/// the ids of one listing are unique. The name does not tell outputs apart: two equal monitors
+/// share it.
 pub fn output_identity_violations(
     before: &[tessera_backend::facets::OutputInfo],
     after: &[tessera_backend::facets::OutputInfo],
@@ -213,15 +214,16 @@ pub fn output_identity_violations(
         }
     }
     for info in before {
-        match after.iter().find(|other| other.name == info.name) {
+        let handle = OutputHandle::of(info);
+        match after.iter().find(|other| OutputHandle::of(other) == handle) {
             Some(other) if other.output == info.output => {}
             Some(other) => found.push(format!(
                 "outputs.identity-shifts-with-order: {}: {} then {}",
-                info.name,
+                handle.handle,
                 info.output.raw(),
                 other.output.raw()
             )),
-            None => found.push(format!("outputs.name-lost: {}", info.name)),
+            None => found.push(format!("outputs.name-lost: {}", handle.handle)),
         }
     }
     found

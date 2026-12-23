@@ -15,6 +15,7 @@ Layouts remembered per output and per global workspace, stored in an extension o
 | `bsp.rs` | BSP split positions, their flips and line weights remembered per output. |
 | `decode.rs` | Reads stored layout entries and their options. |
 | `desktops.rs` | The workspace number of each desktop, for a system that names its desktops (Windows). |
+| `monitors.rs` | Gives the key of a connected monitor what the file has under its other names. |
 | `renumber.rs` | Moves what is stored for a workspace whose number changes. |
 | `encode.rs` | Writes layout entries back and the one descent every in-place edit uses. |
 | `validate.rs` | Judges stored entries for the load diagnostic. |

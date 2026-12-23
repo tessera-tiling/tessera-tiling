@@ -1271,7 +1271,7 @@ topology-profiles:\n  A+B: {{ gap: 12, layout-memory: per-workspace, main-pane-r
     let Some(RawValue::Mapping(profiles)) = file.extra.get("topology-profiles") else {
         panic!("{:?}", file.extra);
     };
-    let Some(RawValue::Mapping(profile)) = profiles.get("A+B") else {
+    let Some(RawValue::Mapping(profile)) = profiles.get("port-a+port-b") else {
         panic!("{profiles:?}");
     };
     assert_eq!(profile.get("workspace"), Some(&RawValue::Integer(owner)));

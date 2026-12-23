@@ -89,6 +89,7 @@ struct World {
     /// Whether the managed window is gone from the compositor.
     removed: bool,
     events: Vec<BackendEvent>,
+    outputs: Vec<OutputInfo>,
 }
 
 type Shared = Arc<Mutex<World>>;
@@ -111,9 +112,17 @@ impl FakeCompositor {
                 focused: None,
                 removed: false,
                 events: Vec::new(),
+                outputs: population().0.outputs,
             })),
             clock: SystemClock,
         }
+    }
+
+    /// The compositor with these outputs in place of the ones of the population.
+    pub fn with_outputs(outputs: Vec<OutputInfo>) -> Self {
+        let compositor = Self::new();
+        lock(&compositor.world).outputs = outputs;
+        compositor
     }
 
     /// A handle that removes the managed window from the compositor, as a client closing it does.
@@ -224,7 +233,7 @@ impl CompositorBridgeClient for FakeClient {
                 elsewhere: tessera_core::observed::Observed::Known(Vec::new()),
                 workspace_names: vec![String::new()],
                 workspace_keys: Vec::new(),
-                outputs: populated.outputs,
+                outputs: world.outputs.clone(),
             },
         })
     }
@@ -372,7 +381,7 @@ impl CompositorPlatform for FakeCompositor {
     }
 
     fn outputs(&self, _: &BridgeSessionCore<FakeClient>) -> Result<Vec<OutputInfo>, BackendError> {
-        Ok(population().0.outputs)
+        Ok(lock(&self.world).outputs.clone())
     }
 
     // The top bar is on the first output only.

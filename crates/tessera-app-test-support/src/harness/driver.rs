@@ -43,6 +43,9 @@ impl Driver {
 
 impl SessionDriver for Driver {
     fn snapshot(&self) -> Result<Snapshot, BackendError> {
+        if *self.0.faults.no_inventory.lock().unwrap() {
+            return Err(BackendError::NoInventory);
+        }
         if *self.0.faults.fail_snapshot.lock().unwrap() {
             return Err(BackendError::protocol(
                 tessera_backend::BackendOperation::WindowEnumerate,
@@ -79,12 +82,8 @@ impl SessionDriver for Driver {
         *self.0.builtin_output.lock().unwrap()
     }
 
-    fn output_storage_key(&self, output: OutputId) -> Option<tessera_backend::OutputStorageKey> {
-        let key = self.0.storage_keys.lock().unwrap().get(&output).cloned()?;
-        Some(tessera_backend::OutputStorageKey {
-            key,
-            legacy: Vec::new(),
-        })
+    fn output_handle(&self, output: OutputId) -> Option<tessera_backend::OutputHandle> {
+        self.0.handles.lock().unwrap().get(&output).cloned()
     }
 
     fn restore_workspace_ids(

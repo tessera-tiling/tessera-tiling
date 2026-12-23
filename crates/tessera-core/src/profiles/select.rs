@@ -50,17 +50,18 @@ impl<T> Fact<T> {
     }
 }
 
-/// A connected output: its storage key and, when the platform has one, its
-/// connector name.
+/// A connected output.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Eq, PartialEq)]
 pub struct ConnectedOutput {
-    pub key: String,
+    /// Its storage key, the keys of earlier builds and its connector.
+    pub names: Vec<String>,
+    /// Its connector, when the platform has one.
     pub connector: Option<String>,
 }
 
 impl ConnectedOutput {
     fn named(&self, name: &str) -> bool {
-        self.key == name || self.connector.as_deref() == Some(name)
+        self.names.iter().any(|own| own == name)
     }
 }
 

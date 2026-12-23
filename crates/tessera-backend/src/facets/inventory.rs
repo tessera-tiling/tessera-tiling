@@ -64,9 +64,10 @@ pub enum ScreenSpace {
 /// One output as the backend sees it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OutputInfo {
-    pub identity: Option<crate::MonitorIdentity>,
+    /// What the EDID says about the monitor; `None` where the adapter cannot read one.
+    pub identity: Option<crate::EdidIdentity>,
     pub output: OutputId,
-    /// Connector name (`HDMI-1`, `eDP-1`); presentation only.
+    /// The name for the screen; never a key.
     pub name: String,
     /// The physical connector (`DP-2`, `eDP-1`) as the backend observes it; `None` where the
     /// platform exposes none. Never the storage key.
@@ -114,12 +115,22 @@ pub fn assign_output(
 /// How one output is keyed in files that outlive the session.
 ///
 /// The backend output id is not kept across sessions on every platform, and the display name is
-/// presentation. `key` is the adapter's own stable identity; `legacy` lists the keys earlier
-/// builds wrote for the same output, so their entries are read, not discarded.
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// presentation. `key` is written. `names` has every name of the output, `key` first, and the first
+/// one with an entry is read: entries of earlier builds stay in the file and in effect. A name can
+/// hold the serial number of the monitor, so a log line shows none.
+#[derive(Clone, Eq, PartialEq)]
 pub struct OutputStorageKey {
     pub key: String,
-    pub legacy: Vec<String>,
+    pub names: Vec<String>,
+    /// `key` with the handle of the output, when `key` has none. The output reads this name first
+    /// once an equal one is connected.
+    pub with_handle: Option<String>,
+}
+
+impl std::fmt::Debug for OutputStorageKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OutputStorageKey([redacted])")
+    }
 }
 
 /// Window-manager decoration sizes around the client area.

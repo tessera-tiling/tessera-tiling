@@ -34,29 +34,6 @@ impl OutputKey {
         Self(key.into())
     }
 
-    /// Composes the persistent key from monitor EDID facts, falling back to connector when serial is absent.
-    pub fn from_edid(
-        monitor_name: &str,
-        manufacturer: &str,
-        product: u16,
-        serial: Option<u32>,
-        connector: &str,
-    ) -> Self {
-        let key = match serial {
-            Some(serial) => {
-                format!("monitor:{monitor_name}:edid:{manufacturer}:{product:04x}:{serial:08x}")
-            }
-            None => {
-                format!("monitor:{monitor_name}:edid:{manufacturer}:{product:04x}:port:{connector}")
-            }
-        };
-        Self(key)
-    }
-
-    pub fn from_connector(connector: &str) -> Self {
-        Self(format!("connector:{connector}"))
-    }
-
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -79,19 +56,6 @@ impl OutputOrderKey {
 #[cfg(test)]
 mod output_key_tests {
     use super::{OutputKey, OutputOrderKey};
-
-    #[test]
-    fn output_keys_encode_edid_and_connector_fallback() {
-        assert_eq!(
-            OutputKey::from_edid("Panel", "DEL", 0x4123, Some(77), "DP-1").as_str(),
-            "monitor:Panel:edid:DEL:4123:0000004d"
-        );
-        assert_eq!(
-            OutputKey::from_edid("Panel", "DEL", 0x4123, None, "DP-1").as_str(),
-            "monitor:Panel:edid:DEL:4123:port:DP-1"
-        );
-        assert_eq!(OutputKey::from_connector("DP-1").as_str(), "connector:DP-1");
-    }
 
     #[test]
     fn output_order_uses_position_then_stable_identity() {

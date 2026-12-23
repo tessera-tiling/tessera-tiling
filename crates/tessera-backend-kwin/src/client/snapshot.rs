@@ -54,7 +54,7 @@ impl KWinIpcClient {
         pages: Vec<KWinSnapshotPage>,
         update_live_caches: bool,
     ) -> Result<Snapshot, KWinIpcError> {
-        let assembled = assemble(&pages)?;
+        let assembled = assemble(&pages, &self.kernel_ports)?;
         let mut state = self.shared.state();
         if update_live_caches {
             state.gate.replace_frames(assembled.frames);
@@ -202,7 +202,10 @@ struct Assembled {
     geometries: HashMap<OutputId, KWinOutputGeometry>,
 }
 
-fn assemble(pages: &[KWinSnapshotPage]) -> Result<Assembled, KWinIpcError> {
+fn assemble(
+    pages: &[KWinSnapshotPage],
+    kernel_ports: &std::path::Path,
+) -> Result<Assembled, KWinIpcError> {
     let mut windows = Vec::new();
     let mut frames = HashMap::new();
     let mut metadata = HashMap::new();
@@ -228,7 +231,8 @@ fn assemble(pages: &[KWinSnapshotPage]) -> Result<Assembled, KWinIpcError> {
             outputs = Vec::with_capacity(page.outputs.len());
             for output in &page.outputs {
                 // A connector name is unique; a repeated one is told apart by its wire index.
-                let id = if outputs.iter().any(|known| known.name == output.name) {
+                let repeated = |known: &OutputInfo| known.connector.as_ref() == Some(&output.name);
+                let id = if outputs.iter().any(repeated) {
                     OutputId::from_stable_key(&format!("{}#{}", output.name, output.id))
                 } else {
                     OutputId::from_stable_key(&output.name)
@@ -243,15 +247,16 @@ fn assemble(pages: &[KWinSnapshotPage]) -> Result<Assembled, KWinIpcError> {
                         scale,
                     },
                 );
+                let identity = tessera_backend_bridge::kernel_edid(kernel_ports, &output.name);
                 outputs.push(OutputInfo {
-                    identity: output
-                        .identity
-                        .as_ref()
-                        .and_then(tessera_backend::MonitorIdentity::from_parts),
                     output: id,
                     // The connector KWin reports for the output.
                     connector: Some(output.name.clone()),
-                    name: output.name.clone(),
+                    name: tessera_backend::EdidIdentity::name_on_screen(
+                        identity.as_ref(),
+                        &output.name,
+                    ),
+                    identity,
                     frame,
                     physical_size: tessera_core::PhysicalSize::Unknown(
                         tessera_core::PhysicalUnknown::Unsupported,
@@ -358,6 +363,7 @@ fn not_a_desktop(wire: u32) -> KWinIpcError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn bounding_box_is_none_when_outputs_have_no_usable_frame() {
@@ -374,18 +380,10 @@ mod tests {
             connected: true,
             connector: None,
         };
-        assert_eq!(bounding_box(&[no_frame]), None);
+        assert_eq!(bounding_box(std::slice::from_ref(&no_frame)), None);
         let with_frame = OutputInfo {
-            identity: None,
-            output: OutputId::new(2),
-            name: "DP-1".to_owned(),
             frame: Rect::new(0, 0, 1920, 1080),
-            physical_size: tessera_core::PhysicalSize::Unknown(
-                tessera_core::PhysicalUnknown::Unsupported,
-            ),
-            primary: true,
-            connected: true,
-            connector: None,
+            ..no_frame
         };
         assert_eq!(bounding_box(&[with_frame]), Rect::new(0, 0, 1920, 1080));
     }
@@ -417,7 +415,7 @@ mod tests {
             page(0, &[window(1, r#"{"id":3}"#), window(2, r#"{"id":99}"#)]),
             page(1, &[window(3, r#""none""#)]),
         ];
-        let assembled = assemble(&pages).unwrap();
+        let assembled = assemble(&pages, Path::new("/no/ports")).unwrap();
         let parent = |id: u64| assembled.metadata[&WindowId::new(id)].parent;
         assert_eq!(
             [parent(1), parent(2), parent(3)],
@@ -432,7 +430,7 @@ mod tests {
     #[test]
     fn an_empty_snapshot_page_list_is_rejected() {
         assert!(matches!(
-            assemble(&[]),
+            assemble(&[], Path::new("/no/ports")),
             Err(KWinIpcError::Fault(IpcFault::Serialization(message)))
                 if message == "KWin reported no snapshot pages"
         ));
@@ -479,7 +477,7 @@ mod tests {
             "active_workspace":1,"workspaces_count":1,"focused_window":1}}"#
         ))
         .unwrap();
-        let assembled = assemble(&[page]).unwrap();
+        let assembled = assemble(&[page], Path::new("/no/ports")).unwrap();
         let ids = |windows: &mut dyn Iterator<Item = &WindowInfo>| {
             windows.map(|info| info.window).collect::<Vec<_>>()
         };
@@ -502,7 +500,13 @@ mod tests {
                 "active_workspace":1,"workspaces_count":1,"focused_window":null}}"#
             ))
             .unwrap();
-            assert_eq!(assemble(&[page]).unwrap().snapshot.workspace_keys, want);
+            assert_eq!(
+                assemble(&[page], Path::new("/no/ports"))
+                    .unwrap()
+                    .snapshot
+                    .workspace_keys,
+                want
+            );
         }
     }
 }
