@@ -98,7 +98,8 @@ fn listen(state: Preference) -> Result<(), dbus::Error> {
     })?;
 
     // Subscribe first so a change during ReadOne is queued for process().
-    let portal = bus.with_proxy(PORTAL, PATH, Duration::from_millis(50));
+    // The first call can start the portal, and nobody waits for this thread.
+    let portal = bus.with_proxy(PORTAL, PATH, Duration::from_secs(25));
     state.initialize(|group, key| {
         let reply: Result<(Setting,), _> = portal.method_call(SETTINGS, "ReadOne", (group, key));
         reply.ok().map(|(value,)| value)
