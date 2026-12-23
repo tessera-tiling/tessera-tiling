@@ -1287,7 +1287,7 @@ topology-profiles:
             "window-margin-size: 5\n      layouts: [grid]"
         )
     );
-    let mut fx = fixture_with(&config, Some(without_b(snapshot())));
+    let fx = fixture_with(&config, Some(without_b(snapshot())));
     let alone = without_b(beside_b(&fx, 1, false));
     *fx.shared.inventory.lock().unwrap() = Some(alone);
     fx
