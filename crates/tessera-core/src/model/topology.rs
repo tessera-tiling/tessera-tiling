@@ -204,6 +204,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn recapture_keeps_unseen_workspace_sizes_after_removal() {
+        let [active, former, unseen, removed, moved] = [0, 1, 2, 3, 4].map(WorkspaceId::new);
+        let dock = TopologyKey::from_outputs([OutputKey::new("dock")]);
+        let laptop = TopologyKey::from_outputs([OutputKey::new("laptop")]);
+        let mut store = TopologyProfileStore::default();
+        let mut session = crate::Session::default();
+        session.update_policy(|policy| policy.layout_memory = LayoutMemory::PerWorkspace);
+        session.slot_mut(None).options.main_pane_ratio = 0.63;
+        store.save(
+            dock.clone(),
+            TopologyProfile {
+                workspace: Some(former),
+                main_pane_ratio: Some(0.7),
+                workspace_ratios: [(active, 0.4), (unseen, 0.55), (removed, 0.8)].into(),
+                ..TopologyProfile::capture(&session, 5)
+            },
+        );
+        assert!(store.renumber_workspaces(&[(moved, removed)].into()));
+        store.on_outputs_changed(&dock, &laptop, TopologyProfile::capture(&session, 9));
+        let saved = store.get(&dock).unwrap();
+        assert_eq!(saved.workspace, Some(active));
+        assert_eq!(saved.main_pane_ratio, Some(0.63));
+        assert_eq!(
+            saved.workspace_ratios,
+            [(former, 0.7), (unseen, 0.55)].into()
+        );
+    }
+
+    #[test]
     fn topology_key_normalizes_and_dedups_output_order() {
         let a = TopologyKey::from_outputs([
             OutputKey::new("DP-1"),
